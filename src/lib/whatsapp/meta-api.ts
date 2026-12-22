@@ -1,5 +1,6 @@
 import { leaseFetch as fetch } from '@/lib/jobs/lease'
 import { INTERACTIVE_LIMITS } from './interactive-limits'
+import { PRODUCT_CAROUSEL_LIMITS } from '@/lib/commerce/product-carousel'
 import type { InteractiveButtonAction, InteractiveMedia } from './interactive'
 export { INTERACTIVE_LIMITS } from './interactive-limits'
 import { WHATSAPP_GRAPH_BASE as META_API_BASE } from './graph-version'
@@ -2306,6 +2307,37 @@ export async function sendProductListMessage(args: CommerceSendBase & {
     body: { text: args.bodyText },
     ...(args.footerText ? { footer: { text: args.footerText } } : {}),
     action: { catalog_id: args.catalogId, sections: wire },
+  })
+}
+
+/**
+ * Two to ten different products of one catalogue as swipeable cards (v3.0-h). Body required; Meta
+ * allows no header, footer or buttons.
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/catalogs/interactive-product-carousel-messages
+ */
+export async function sendProductCarouselMessage(args: CommerceSendBase & {
+  catalogId: string
+  bodyText: string
+  productRetailerIds: string[]
+}): Promise<MetaSendResult> {
+  requireCatalogId(args.catalogId)
+  if (!args.bodyText?.trim()) throw new Error(ti('bodyRequired'))
+  validateInteractiveBody(args.bodyText)
+  const ids = (args.productRetailerIds ?? []).map(requireRetailerId)
+  const { minCards: min, maxCards: max } = PRODUCT_CAROUSEL_LIMITS
+  if (ids.length < min || ids.length > max || new Set(ids).size !== ids.length) {
+    throw new Error(tc('carouselCount', { min, max }))
+  }
+  return postInteractive(args, {
+    type: 'carousel',
+    body: { text: args.bodyText },
+    action: {
+      cards: ids.map((id, i) => ({
+        card_index: i,
+        type: 'product',
+        action: { product_retailer_id: id, catalog_id: args.catalogId },
+      })),
+    },
   })
 }
 

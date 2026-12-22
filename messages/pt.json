@@ -1602,6 +1602,10 @@
       "hidden": "Mensagem ocultada da equipe",
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
+    },
+    "productInquiry": {
+      "label": "Perguntou sobre este produto",
+      "notFound": "Produto não encontrado"
     }
   },
   "Contacts": {
@@ -9968,7 +9972,8 @@
       "sectionCount": "Uma lista de produtos precisa de 1 a {max} seções.",
       "productCount": "Uma lista de produtos precisa de 1 a {max} produtos no total, e cada seção de pelo menos um.",
       "sectionTitleRequired": "Dê um título a cada seção quando houver mais de uma.",
-      "sectionTitleTooLong": "Os títulos das seções podem ter no máximo {max} caracteres."
+      "sectionTitleTooLong": "Os títulos das seções podem ter no máximo {max} caracteres.",
+      "carouselCount": "Um carrossel de produtos precisa de {min} a {max} produtos diferentes."
     },
     "payments": {
       "not_connected": "Conecte o Razorpay em Configurações → Pagamentos primeiro.",
@@ -11850,7 +11855,8 @@
         "kinds": {
           "product": "Um produto",
           "product_list": "Lista de produtos",
-          "catalog": "Catálogo"
+          "catalog": "Catálogo",
+          "product_carousel": "Carrossel"
         },
         "header": "Cabeçalho (até {max} caracteres)",
         "body": "Mensagem (até {max} caracteres)",
@@ -11865,7 +11871,8 @@
         "windowHelp": "Só é possível enviar produtos até 24 horas após a última mensagem do cliente.",
         "send": "Enviar",
         "sent": "Enviado.",
-        "failed": "Não foi possível enviar a mensagem."
+        "failed": "Não foi possível enviar a mensagem.",
+        "carouselProducts": "Produtos (de {min} a {max})"
       },
       "manager": {
         "title": "Catálogos",
