@@ -4,7 +4,9 @@
 // customQuestions?: (string | { label, options: 2-10 strings })[] (up to 5),
 // higherIntent?: boolean (people check their answers before sending),
 // intro?: { title, text }, privacyUrl (https), privacyText?,
-// thankYouTitle?, thankYouBody?, websiteUrl? }. 201 { form: { id, name } }.
+// thankYouTitle?, thankYouBody?, button?: none | website | whatsapp (the Page's
+// own linked number), websiteUrl? (https, needed for website) }.
+// 201 { form: { id, name } }.
 // A name already used on the Page is refused (409 name_taken); after an unclear
 // outcome the form is looked up by name instead of being made twice.
 // 503 meta_ads_not_enabled / manage_not_enabled, 400 invalid_request, 403,

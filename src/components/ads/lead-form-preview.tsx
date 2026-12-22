@@ -10,10 +10,12 @@ import { Handset } from '@/components/flows/phone-frame';
 import { PANE_PHONE } from './step-panes';
 
 export type LeadFormStep = 'questions' | 'privacy' | 'thanks';
+/** Mirrors LEAD_FORM_BUTTONS in src/lib/meta-ads/graph.ts (server-only). */
+export type LeadFormButton = 'none' | 'website' | 'whatsapp';
 /** A question of the business's own; options null is a short answer. */
 export type LeadFormQuestion = { label: string; options: string[] | null };
 
-export function LeadFormPreview({ step, pageName, questions, custom, intro, higherIntent, privacyText, thankYouTitle, thankYou, showWebsite }: {
+export function LeadFormPreview({ step, pageName, questions, custom, intro, higherIntent, privacyText, thankYouTitle, thankYou, button }: {
   step: LeadFormStep;
   pageName: string | null;
   /** Standard question types, in the order they are sent. */
@@ -24,7 +26,7 @@ export function LeadFormPreview({ step, pageName, questions, custom, intro, high
   privacyText: string;
   thankYouTitle: string;
   thankYou: string;
-  showWebsite: boolean;
+  button: LeadFormButton;
 }) {
   const t = useTranslations('Ads.leadForm');
   const tp = useTranslations('Ads.preview');
@@ -76,13 +78,14 @@ export function LeadFormPreview({ step, pageName, questions, custom, intro, high
                 })}
               </p>
             ) : (
-              <div className="flex flex-col items-center gap-3 pt-6 text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                  <Check className="size-6" aria-hidden />
+              <div className="flex flex-1 flex-col items-center gap-2 text-center">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  <Check className="size-5" aria-hidden />
                 </span>
                 <span className="text-base font-semibold">{thankYouTitle.trim() || t('thankYouTitlePlaceholder')}</span>
                 <span className="text-muted-foreground">{thankYou.trim() || t('thankYouPlaceholder')}</span>
-                {showWebsite && <span className={`${bar} self-stretch`}>{t('visitWebsite')}</span>}
+                {/* Pinned to the foot of the screen, so it shows however short the phone is. */}
+                {button !== 'none' && <span className={`${bar} sticky bottom-0 mt-auto self-stretch`}>{button === 'whatsapp' ? t('chatOnWhatsApp') : t('visitWebsite')}</span>}
               </div>
             )}
           </div>

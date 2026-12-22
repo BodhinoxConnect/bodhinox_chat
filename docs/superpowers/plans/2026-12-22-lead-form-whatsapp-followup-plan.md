@@ -61,14 +61,16 @@ These come from Meta's documentation or are guesses. Whoever holds the Meta app 
 3. Does the same field come back on `{form}/leads`, which the backfill uses, and not only on `{lead}`?
 4. Does the form creation call accept `custom_disclaimer` with our Page token, and what are the length limits?
 5. Can a finished form's box or wording be changed in Ads Manager? If it can, decision 4 needs a check that the wording still matches.
-6. Which fields does the `WHATSAPP` thank-you button need (`business_phone_number`?), and does it need the number linked to the Page?
+6. **Partly answered from reading (2026-12-22), not tried.** `button_type: WHATSAPP` needs no phone number and opens the Page's primary linked WhatsApp number. The only source for this is an [unresolved Meta forum post](https://developers.facebook.com/community/threads/1862377094933219/): sending `business_phone_number` made a call button (`tel:`) without any error, adding `country_code` gave error 192, and there is no field to pick another linked number. [Meta's help page](https://www.facebook.com/business/help/314132612401196) says the Page must be linked to a WhatsApp Business account, not a personal one. On the first real form, check: it opens WhatsApp and not the dialer; which number it opens; whether Meta takes our `button_text`; and what Meta answers for a Page with no linked number.
 7. Does `phone_otp_verification_type` work for our ad accounts? With it Meta checks that the phone number is really the person's. If it works, offer it beside the permission box, because it removes most wrong-number messages.
 
 ## Part A. "Chat on WhatsApp" button (System B, no migration)
 
 - `parseLeadFormInput` and `leadFormBody`: a thank-you button choice of website, WhatsApp or none.
 - `lead-form-dialog.tsx`, thank-you step: the same three choices, shown in the phone preview.
-- Blocked by check 6. If Meta wants a linked number and there is none, say so beside the choice.
+- No phone number is sent (check 6). The window says which number opens, and that chats reach the inbox only if that number is connected in Bodhinox. We do not check the link with Meta; if Meta refuses the form, the message says to check it.
+
+**Status (2026-12-22): built, not verified.** The unit test for the three bodies is written but not run, and no real form has been made.
 
 Done when: a unit test shows the exact body sent for each of the three choices, and one real form shows the button.
 
@@ -177,7 +179,7 @@ The header in `leads.ts` ("never opted in" stays true; name the one message); th
 | Step | Who | Needs | Migration |
 |---|---|---|---|
 | 0. The seven Meta checks | Meta app login holder | both approvals, or a test Page | no |
-| A. Chat on WhatsApp button | System B | check 6 | no |
+| A. Chat on WhatsApp button (built, not verified) | System B | check 6 on a real form | no |
 | B. Database | System A | Ads branch merged | yes |
 | C. Permission box and answer | System A | B | no |
 | D. Send once | System A | C | no |

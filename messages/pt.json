@@ -20813,7 +20813,8 @@
         "name_taken": "Sua Página já tem um formulário com esse nome.",
         "missing_scope": "Reconecte a Meta e permita gerenciar os anúncios da Página.",
         "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
-        "generic": "A Meta não criou o formulário. Tente de novo."
+        "generic": "A Meta não criou o formulário. Tente de novo.",
+        "whatsapp": "A Meta não criou o formulário. Verifique se a sua Página do Facebook está vinculada a um número do WhatsApp Business e tente de novo."
       },
       "privacySection": "Privacidade",
       "privacyText": "Texto do link (opcional)",
@@ -20822,7 +20823,7 @@
       "thankYouHelp": "O que as pessoas veem depois de enviar o formulário.",
       "thankYouTitle": "Título (opcional)",
       "thankYouTitlePlaceholder": "Obrigado, entraremos em contato",
-      "websiteUrl": "Link do botão para o site (opcional)",
+      "websiteUrl": "Link do site",
       "websiteHelp": "Adiciona um botão \"Visit website\" que abre esta página.",
       "websiteInvalid": "Use um link que comece com https://",
       "steps": {
@@ -20835,7 +20836,7 @@
         "contact": "Escolha Telefone ou E-mail para continuar.",
         "custom": "Preencha ou remova a pergunta vazia.",
         "privacy": "Adicione um link de privacidade que comece com https://.",
-        "website": "Verifique o link do site.",
+        "website": "Adicione um link do site que comece com https://.",
         "intro": "Preencha ou remova a introdução.",
         "options": "Coloque pelo menos duas opções diferentes em cada pergunta."
       },
@@ -20861,7 +20862,12 @@
       "removeOption": "Remover opção",
       "terms": "O administrador da sua Página precisa aceitar uma vez os termos da Meta para anúncios de cadastro.",
       "termsLink": "Ler os termos",
-      "checkNote": "Você confere suas respostas antes de enviar."
+      "checkNote": "Você confere suas respostas antes de enviar.",
+      "button": "Botão",
+      "buttonNone": "Nenhum",
+      "buttonWebsite": "Site",
+      "chatOnWhatsApp": "Conversar no WhatsApp",
+      "whatsappHelp": "As pessoas tocam nele para escrever primeiro. Ele abre o número principal do WhatsApp Business vinculado à sua Página do Facebook. As conversas chegam à sua caixa de entrada só se esse número estiver conectado aqui."
     },
     "forms": {
       "new": "Adicionar formulário",

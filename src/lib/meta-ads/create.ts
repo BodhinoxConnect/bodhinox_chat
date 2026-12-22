@@ -27,7 +27,7 @@ import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
   AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
-  createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
+  createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_FORM_BUTTONS, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
   searchTargeting, type CarouselCard, type Placement, type TargetInterest, type TargetingOption, type TargetingSearchType,
   type TargetPlace, type LeadFormInput, type LeadQuestionType, type ReachEstimate,
 } from './graph';
@@ -1024,8 +1024,11 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
   const thankYouBody = text(b.thankYouBody ?? 'We will contact you soon.', 160, 1);
   const websiteUrl = b.websiteUrl === undefined || b.websiteUrl === null || b.websiteUrl === '' ? null : httpsLink(b.websiteUrl);
   if (!name || !privacyUrl || !privacyText || !thankYouTitle || !thankYouBody || (b.websiteUrl && !websiteUrl)) return null;
+  // Without a choice, a website link alone still means the website button.
+  const button = b.button === undefined || b.button === null ? (websiteUrl ? 'website' : 'none') : LEAD_FORM_BUTTONS.find((x) => x === b.button);
+  if (!button || (button === 'website' && !websiteUrl)) return null;
   const higherIntent = b.higherIntent === true;
-  return { name, questions: questions as LeadQuestionType[], customQuestions, higherIntent, intro, privacyUrl, privacyText, thankYouTitle, thankYouBody, websiteUrl };
+  return { name, questions: questions as LeadQuestionType[], customQuestions, higherIntent, intro, privacyUrl, privacyText, thankYouTitle, thankYouBody, button, websiteUrl: button === 'website' ? websiteUrl : null };
 }
 
 /**

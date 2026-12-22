@@ -1219,6 +1219,8 @@ export async function getAdPreview(adId: string, token: string, format: PreviewF
 
 export const LEAD_QUESTION_TYPES = ['FULL_NAME', 'EMAIL', 'PHONE', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
 export type LeadQuestionType = (typeof LEAD_QUESTION_TYPES)[number];
+export const LEAD_FORM_BUTTONS = ['none', 'website', 'whatsapp'] as const;
+export type LeadFormButton = (typeof LEAD_FORM_BUTTONS)[number];
 export interface LeadFormInput {
   name: string;
   questions: LeadQuestionType[];
@@ -1232,8 +1234,20 @@ export interface LeadFormInput {
   privacyText: string;
   thankYouTitle: string;
   thankYouBody: string;
-  /** Where the thank-you button goes (optional). */
+  /**
+   * The thank-you screen's button. 'whatsapp' opens a chat with the Page's own (primary) linked
+   * WhatsApp number: Meta has no field to pick another one.
+   */
+  button: LeadFormButton;
+  /** Where the website button goes; null for the other choices. */
   websiteUrl: string | null;
+}
+
+/** What the thank-you button sends. No phone number for WhatsApp: Meta would make it a call button. */
+function thankYouButton(input: LeadFormInput): Record<string, string> {
+  if (input.button === 'whatsapp') return { button_type: 'WHATSAPP', button_text: 'Chat on WhatsApp' };
+  if (input.button === 'website' && input.websiteUrl) return { button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: input.websiteUrl };
+  return { button_type: 'NONE' };
 }
 
 /** Meta's leadgen_forms body for an instant form (questions, privacy policy, thank-you screen). */
@@ -1249,10 +1263,7 @@ export function leadFormBody(input: LeadFormInput): Record<string, string> {
     name: input.name,
     questions: JSON.stringify(questions),
     privacy_policy: JSON.stringify({ url: input.privacyUrl, link_text: input.privacyText }),
-    thank_you_page: JSON.stringify({
-      title: input.thankYouTitle, body: input.thankYouBody,
-      ...(input.websiteUrl ? { button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: input.websiteUrl } : { button_type: 'NONE' }),
-    }),
+    thank_you_page: JSON.stringify({ title: input.thankYouTitle, body: input.thankYouBody, ...thankYouButton(input) }),
     ...(input.higherIntent ? { is_optimized_for_quality: 'true' } : {}),
     ...(input.intro
       ? { context_card: JSON.stringify({ title: input.intro.title, style: 'PARAGRAPH_STYLE', content: [input.intro.text], button_text: 'Continue' }) }

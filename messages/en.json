@@ -20813,7 +20813,8 @@
         "name_taken": "Your Page already has a form with that name.",
         "missing_scope": "Reconnect Meta and allow managing the Page's ads.",
         "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
-        "generic": "Meta did not create the form. Try again."
+        "generic": "Meta did not create the form. Try again.",
+        "whatsapp": "Meta did not create the form. Check that your Facebook Page is linked to a WhatsApp Business number, then try again."
       },
       "privacySection": "Privacy",
       "privacyText": "Link text (optional)",
@@ -20822,7 +20823,7 @@
       "thankYouHelp": "What people see after they send the form.",
       "thankYouTitle": "Heading (optional)",
       "thankYouTitlePlaceholder": "Thanks, we will be in touch",
-      "websiteUrl": "Website button link (optional)",
+      "websiteUrl": "Website link",
       "websiteHelp": "Adds a \"Visit website\" button that opens this page.",
       "websiteInvalid": "Use a link that starts with https://",
       "steps": {
@@ -20835,7 +20836,7 @@
         "contact": "Choose Phone or Email to continue.",
         "custom": "Fill in or remove the empty question.",
         "privacy": "Add a privacy link that starts with https://.",
-        "website": "Check the website link.",
+        "website": "Add a website link that starts with https://.",
         "intro": "Fill in or remove the intro.",
         "options": "Give each question at least two different choices."
       },
@@ -20861,7 +20862,12 @@
       "removeOption": "Remove choice",
       "terms": "Your Page admin needs to accept Meta's lead ad terms once.",
       "termsLink": "Read the terms",
-      "checkNote": "You check your answers before sending."
+      "checkNote": "You check your answers before sending.",
+      "button": "Button",
+      "buttonNone": "None",
+      "buttonWebsite": "Website",
+      "chatOnWhatsApp": "Chat on WhatsApp",
+      "whatsappHelp": "People tap it to message you first. It opens the main WhatsApp Business number linked to your Facebook Page. Chats reach your inbox only if that number is connected here."
     },
     "forms": {
       "new": "Add form",

@@ -88,6 +88,20 @@ describe('lead form builder', () => {
     expect(JSON.parse(body.privacy_policy)).toEqual({ url: 'https://shop.example/privacy', link_text: 'Privacy policy' });
     expect(JSON.parse(body.thank_you_page)).toMatchObject({ button_type: 'VIEW_WEBSITE', website_url: 'https://shop.example/' });
   });
+
+  it('sends the chosen thank-you button, and never a phone number for WhatsApp', () => {
+    const page = (extra: Record<string, unknown>) =>
+      JSON.parse(leadFormBody(parseLeadFormInput({ ...form, thankYouTitle: 'Thanks', thankYouBody: 'Soon', ...extra })!).thank_you_page);
+    expect(page({})).toEqual({ title: 'Thanks', body: 'Soon', button_type: 'NONE' });
+    expect(page({ button: 'none', websiteUrl: 'https://shop.example' })).toEqual({ title: 'Thanks', body: 'Soon', button_type: 'NONE' });
+    expect(page({ button: 'website', websiteUrl: 'https://shop.example' }))
+      .toEqual({ title: 'Thanks', body: 'Soon', button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: 'https://shop.example/' });
+    // A number here makes Meta show a call button, so only the type and its words go out.
+    expect(page({ button: 'whatsapp', websiteUrl: 'https://shop.example' }))
+      .toEqual({ title: 'Thanks', body: 'Soon', button_type: 'WHATSAPP', button_text: 'Chat on WhatsApp' });
+    expect(parseLeadFormInput({ ...form, button: 'website' })).toBeNull();
+    expect(parseLeadFormInput({ ...form, button: 'call' })).toBeNull();
+  });
 });
 
 describe('engagement and website audiences', () => {

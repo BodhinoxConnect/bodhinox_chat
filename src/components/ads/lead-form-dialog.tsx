@@ -5,7 +5,8 @@
 // (people check their answers), an optional intro, the standard questions, up
 // to five questions of the business's own (short answer or multiple choice), a
 // privacy policy link (and its words) and a thank-you screen: heading, message
-// and an optional website button. The new form is then chosen for the ad.
+// and a button (none, website, or a WhatsApp chat with the Page's own linked
+// number; Meta takes no other number). The new form is then chosen for the ad.
 // Three steps (questions, privacy, thank-you) beside a live phone preview.
 
 import { useRef, useState } from 'react';
@@ -19,7 +20,7 @@ import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
-import { LeadFormPreview, type LeadFormQuestion, type LeadFormStep } from './lead-form-preview';
+import { LeadFormPreview, type LeadFormButton, type LeadFormQuestion, type LeadFormStep } from './lead-form-preview';
 import { showStep, StepPanes } from './step-panes';
 
 /** Mirrors LEAD_QUESTION_TYPES in src/lib/meta-ads/graph.ts (server-only). */
@@ -55,10 +56,11 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   const [privacyText, setPrivacyText] = useState('');
   const [thankYouTitle, setThankYouTitle] = useState('');
   const [thankYou, setThankYou] = useState('');
+  const [button, setButton] = useState<LeadFormButton>('none');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const websiteOk = !websiteUrl.trim() || HTTPS.test(websiteUrl.trim());
+  const websiteOk = HTTPS.test(websiteUrl.trim());
   const hasContact = questions.includes('PHONE') || questions.includes('EMAIL');
   const missingIn = (i: number) => {
     if (i === 0) {
@@ -69,7 +71,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
       return custom.every((c) => !c.options || optionsOk(c.options)) ? null : 'options';
     }
     if (i === 1) return HTTPS.test(privacyUrl.trim()) ? null : 'privacy';
-    return websiteOk ? null : 'website';
+    return button !== 'website' || websiteOk ? null : 'website';
   };
   const at = STEPS.indexOf(step);
   const stepValid = STEPS.map((_, i) => !missingIn(i));
@@ -104,7 +106,8 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
           ...(privacyText.trim() ? { privacyText: privacyText.trim() } : {}),
           ...(thankYouTitle.trim() ? { thankYouTitle: thankYouTitle.trim() } : {}),
           ...(thankYou.trim() ? { thankYouBody: thankYou.trim() } : {}),
-          ...(websiteUrl.trim() ? { websiteUrl: websiteUrl.trim() } : {}),
+          button,
+          ...(button === 'website' ? { websiteUrl: websiteUrl.trim() } : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { form?: { id: string; name: string }; error?: string };
@@ -112,9 +115,11 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
       toast.success(t('created'));
       onCreated(body.form);
       close();
-      setName(''); setCustom([]); setHigherIntent(false); setIntro(null); setThankYouTitle(''); setThankYou(''); setWebsiteUrl('');
+      setName(''); setCustom([]); setHigherIntent(false); setIntro(null); setThankYouTitle(''); setThankYou(''); setButton('none'); setWebsiteUrl('');
     } catch (error) {
-      const code = error instanceof Error ? error.message : 'generic';
+      const sent = error instanceof Error ? error.message : 'generic';
+      // Meta's refusal has no reason here; with this button the likely one is a Page without WhatsApp.
+      const code = sent === 'meta_error' && button === 'whatsapp' ? 'whatsapp' : sent;
       toast.error(t.has(`errors.${code}`) ? t(`errors.${code}`) : t('errors.generic'));
     } finally {
       setBusy(false);
@@ -249,12 +254,22 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
         <Label htmlFor="lead-form-thanks">{t('thankYou')}</Label>
         <Input id="lead-form-thanks" value={thankYou} maxLength={160} onChange={(e) => setThankYou(e.target.value)} placeholder={t('thankYouPlaceholder')} />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="lead-form-website">{t('websiteUrl')}</Label>
-        <Input id="lead-form-website" type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://"
-          aria-invalid={!websiteOk || undefined} aria-describedby="lead-form-website-help" />
-        <p id="lead-form-website-help" className={cn('text-xs', websiteOk ? 'text-muted-foreground' : 'text-destructive')}>{websiteOk ? t('websiteHelp') : t('websiteInvalid')}</p>
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-foreground">{t('button')}</p>
+        <SegmentedControl<LeadFormButton> aria-label={t('button')} value={button} onValueChange={setButton}
+          options={[{ value: 'none', label: t('buttonNone') }, { value: 'website', label: t('buttonWebsite') }, { value: 'whatsapp', label: 'WhatsApp' }]} />
+        <p className="text-xs text-muted-foreground" aria-live="polite">{button === 'whatsapp' ? t('whatsappHelp') : ''}</p>
       </div>
+      {button === 'website' && (
+        <div className="space-y-1">
+          <Label htmlFor="lead-form-website">{t('websiteUrl')}</Label>
+          <Input id="lead-form-website" type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://"
+            aria-invalid={(!!websiteUrl.trim() && !websiteOk) || undefined} aria-describedby="lead-form-website-help" />
+          <p id="lead-form-website-help" className={cn('text-xs', !websiteUrl.trim() || websiteOk ? 'text-muted-foreground' : 'text-destructive')}>
+            {!websiteUrl.trim() || websiteOk ? t('websiteHelp') : t('websiteInvalid')}
+          </p>
+        </div>
+      )}
     </section>
   );
 
@@ -292,7 +307,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
         <StepPanes bodyRef={bodyRef} label={t(`steps.${step}`)}
           preview={(
             <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
-              thankYouTitle={thankYouTitle} thankYou={thankYou} showWebsite={HTTPS.test(websiteUrl.trim())} />
+              thankYouTitle={thankYouTitle} thankYou={thankYou} button={button} />
           )}>
           {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}
         </StepPanes>
