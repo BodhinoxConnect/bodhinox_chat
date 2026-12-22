@@ -2362,6 +2362,40 @@ model meta_leads {
   @@index([account_id, contact_id], map: "meta_leads_contact")
 }
 
+model meta_lead_followup_rules {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  form_id String
+  enabled Boolean @default(false)
+  template_name String
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  variable_map Json @db.JsonB @default("{}")
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  enabled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  // 20270313200000: a CHECK refuses enabled without consent_confirmed_at and enabled_at.
+  @@unique([account_id, form_id])
+  @@unique([account_id, id])
+}
+
+model meta_lead_followups {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  lead_id String @db.Uuid
+  form_id String?
+  status String @default("queued")
+  reason String?
+  template_name String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, lead_id])
+  @@unique([account_id, id])
+  @@index([account_id, status, settled_at(sort: Desc)], map: "meta_lead_followups_status_idx")
+}
+
 model meta_ad_insights {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   connection_id String @db.Uuid

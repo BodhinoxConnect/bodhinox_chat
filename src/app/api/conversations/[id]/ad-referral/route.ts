@@ -1,6 +1,7 @@
 // GET /api/conversations/{id}/ad-referral — every member, viewers included.
 //   The ad or post that started this conversation, for the inbox badge:
 //   200 { referral: { headline, source_url, source_type, created_at } | null }
+//   and, while AD_LEAD_FOLLOWUP_ENABLED is on, free_window { referral_at, first_reply_at } in the referral.
 //   404 when the conversation is not visible. Stored data only (no Meta call,
 //   so it is not gated on the Meta ads flag). Never returns the click id.
 
@@ -26,6 +27,9 @@ export async function GET(_request: Request, context: Context) {
           source_url: referral.sourceUrl,
           source_type: referral.sourceType,
           created_at: referral.createdAt,
+          ...(referral.freeWindow
+            ? { free_window: { referral_at: referral.freeWindow.referralAt, first_reply_at: referral.freeWindow.firstReplyAt } }
+            : {}),
         },
       },
       { headers: NO_STORE },

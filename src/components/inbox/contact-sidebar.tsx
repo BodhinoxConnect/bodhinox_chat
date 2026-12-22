@@ -375,7 +375,7 @@ export function ContactSidebar({
               )}
               {/* Started from an ad; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && (
-                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} lastMessageAt={lastMessageAt} /></span>
               )}
               {/* v1.3-j: the tracked chat link or QR code this chat came from; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && chatSourceTrackingUiEnabled() && (
