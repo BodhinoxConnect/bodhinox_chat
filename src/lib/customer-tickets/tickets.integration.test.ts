@@ -160,6 +160,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets on Postgre
     const worker = getWorkerPrisma();
     await expect(withTenant({ accountId: A }, (tx) => tx.$executeRaw`INSERT INTO tickets(number,subject) VALUES(999,'x')`, worker)).rejects.toThrow(DENIED);
     await expect(withTenant({ accountId: A }, (tx) => tx.$executeRaw`UPDATE tickets SET subject='x' WHERE id=${ticket.id}::uuid`, worker)).rejects.toThrow(DENIED);
+    // v2.2-e: the worker stamps the due marks, and only those.
+    expect(await withTenant({ accountId: A }, (tx) => tx.$executeRaw`UPDATE tickets SET due_alert_sent_at=now(), overdue_marked_at=now() WHERE id=${ticket.id}::uuid`, worker)).toBe(1);
     expect((await stored(ticket.id)).subject).toBe(SECRET);
   });
 

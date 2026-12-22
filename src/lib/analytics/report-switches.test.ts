@@ -22,4 +22,18 @@ describe('the message log export kind', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
     expect(['message_log', 'call_summary'].map(runKindAvailable)).toEqual([false, true]);
   });
+
+  it('ticket_summary follows CUSTOMER_TICKETS_ENABLED only (v2.2-e)', () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    for (const value of ['', '1']) {
+      vi.stubEnv('CUSTOMER_TICKETS_ENABLED', value);
+      expect(runKindAvailable('ticket_summary')).toBe(false);
+    }
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    expect(['ticket_summary', 'call_summary'].map(runKindAvailable)).toEqual([true, false]);
+    expect(requestableKinds(false)).not.toContain('ticket_summary');
+    expect(requestableKinds(false, true)).toContain('ticket_summary');
+    expect(shareRolesFor('ticket_summary')).toEqual(['admin']);
+  });
 });

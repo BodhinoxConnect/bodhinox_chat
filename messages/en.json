@@ -105,6 +105,7 @@
     "ads": "Ads",
     "appointments": "Appointments",
     "tasks": "Tasks",
+    "tickets": "Tickets",
     "catalogue": "Catalogue",
     "storeSettings": "Store settings",
     "groups": {
@@ -16525,7 +16526,8 @@
         "ads_summary": "Meta ads summary",
         "call_summary": "WhatsApp calls by day",
         "saved_report": "Saved report",
-        "message_log": "Message log"
+        "message_log": "Message log",
+        "ticket_summary": "Customer tickets"
       },
       "range": "Date range",
       "presets": {
@@ -27749,6 +27751,91 @@
       "tooMany": "Too many changes at once. Wait a moment and try again.",
       "closed": "This ticket is closed and cannot be changed.",
       "failed": "Could not save the ticket. Check the details and try again."
+    },
+    "page": {
+      "search": "Search by number or subject",
+      "overdue": "Overdue",
+      "openChat": "Open chat",
+      "empty": "Create a ticket from a chat to see it here.",
+      "emptyFiltered": "No tickets match these filters.",
+      "loadMore": "Load more"
+    },
+    "filters": {
+      "anyPriority": "Any priority",
+      "anyone": "Anyone",
+      "me": "Me",
+      "anyTeam": "Any team",
+      "clear": "Clear filters"
+    },
+    "views": {
+      "title": "Saved views",
+      "empty": "No saved views yet.",
+      "private": "Only you see your saved views.",
+      "save": "Save current filters",
+      "manage": "Manage views",
+      "name": "View name",
+      "rename": "Rename view {name}",
+      "delete": "Delete view {name}",
+      "limit": "You can save up to {max} views.",
+      "failed": "Could not save the view. Check the name and try again."
+    },
+    "fields": {
+      "title": "Ticket fields",
+      "add": "Add field",
+      "name": "Field name",
+      "type": "Field type",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "date": "Date",
+        "choice": "Choice"
+      },
+      "choices": "Choices, one per line",
+      "choicesOf": "Choices of {name}, one per line",
+      "rename": "Rename field {name}",
+      "moveUp": "Move {name} up",
+      "delete": "Delete field {name}",
+      "deleteConfirm": "Its values are removed from every ticket. This cannot be undone.",
+      "limit": "You can add up to {max} fields.",
+      "nameTaken": "A field with this name already exists.",
+      "choicesInvalid": "Add between 2 and 50 choices, each a short text.",
+      "failed": "Could not save the field. Check the details and try again."
+    },
+    "settings": {
+      "title": "Ticket settings",
+      "saved": "Ticket settings saved",
+      "failed": "Could not save the ticket settings. Try again.",
+      "solvedMessage": {
+        "title": "Message when a ticket is solved",
+        "toggle": "Let the team tell the customer",
+        "text": "Message",
+        "hint": "Sent on WhatsApp only when someone asks for it while solving the ticket, and only within 24 hours of the customer’s last message. {placeholder} becomes the ticket number.",
+        "required": "Write the message first, at most 1,000 characters."
+      }
+    },
+    "solvedMessage": {
+      "defaultText": "Your ticket #{placeholder} is solved. If you still need help, just reply here.",
+      "notify": "Tell the customer it is solved",
+      "pending": "The customer message is on its way.",
+      "sent": "The customer was told on {date}.",
+      "notSent": "The customer was not told: {reason}",
+      "unknown": "We could not confirm this was sent. Check the chat before sending again.",
+      "reasons": {
+        "switch_off": "tickets are switched off.",
+        "setting_off": "the message is turned off in ticket settings.",
+        "reopened": "the ticket was changed again first.",
+        "no_chat": "the chat was deleted.",
+        "channel": "the chat is not on WhatsApp.",
+        "contact": "the contact is no longer there.",
+        "blocked": "the contact opted out or is blocked.",
+        "workspace": "this workspace cannot send messages now.",
+        "window_closed": "the customer has not written in the last 24 hours.",
+        "provider_rejected": "WhatsApp did not accept the message."
+      }
+    },
+    "notification": {
+      "dueSoon": "A ticket is due soon",
+      "overdue": "A ticket is overdue"
     }
   }
 }

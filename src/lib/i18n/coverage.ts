@@ -29,6 +29,8 @@ export const PART1_HI = [
  * English key needs a Hindi text (src/i18n/messages.test.ts).
  */
 export const HI_KEEP_ENGLISH = [
+  // v2.2-e: the suggested "your ticket is solved" message to customers.
+  'CustomerTickets.solvedMessage.defaultText',
   'StarterFlows', 'StarterAutomations', 'TemplateLibrary', 'AppointmentNotices', 'OrderNotices', 'AiHolding',
   'Instagram.quickAutomations.flows',
   'Interactive.defaultListButton',

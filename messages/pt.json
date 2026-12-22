@@ -105,6 +105,7 @@
     "ads": "Anúncios",
     "appointments": "Agendamentos",
     "tasks": "Tarefas",
+    "tickets": "Tickets",
     "catalogue": "Catálogo",
     "storeSettings": "Configurações da loja",
     "groups": {
@@ -16525,7 +16526,8 @@
         "ads_summary": "Resumo de anúncios da Meta",
         "call_summary": "Chamadas do WhatsApp por dia",
         "saved_report": "Relatório salvo",
-        "message_log": "Registro de mensagens"
+        "message_log": "Registro de mensagens",
+        "ticket_summary": "Tickets de clientes"
       },
       "range": "Período",
       "presets": {
@@ -27749,6 +27751,91 @@
       "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
       "closed": "Este ticket está fechado e não pode ser alterado.",
       "failed": "Não foi possível salvar o ticket. Verifique os dados e tente de novo."
+    },
+    "page": {
+      "search": "Buscar por número ou assunto",
+      "overdue": "Atrasado",
+      "openChat": "Abrir conversa",
+      "empty": "Crie um ticket a partir de uma conversa para vê-lo aqui.",
+      "emptyFiltered": "Nenhum ticket corresponde a estes filtros.",
+      "loadMore": "Carregar mais"
+    },
+    "filters": {
+      "anyPriority": "Qualquer prioridade",
+      "anyone": "Qualquer pessoa",
+      "me": "Eu",
+      "anyTeam": "Qualquer equipe",
+      "clear": "Limpar filtros"
+    },
+    "views": {
+      "title": "Visualizações salvas",
+      "empty": "Ainda não há visualizações salvas.",
+      "private": "Só você vê suas visualizações salvas.",
+      "save": "Salvar filtros atuais",
+      "manage": "Gerenciar visualizações",
+      "name": "Nome da visualização",
+      "rename": "Renomear a visualização {name}",
+      "delete": "Excluir a visualização {name}",
+      "limit": "Você pode salvar até {max} visualizações.",
+      "failed": "Não foi possível salvar a visualização. Verifique o nome e tente novamente."
+    },
+    "fields": {
+      "title": "Campos do ticket",
+      "add": "Adicionar campo",
+      "name": "Nome do campo",
+      "type": "Tipo do campo",
+      "types": {
+        "text": "Texto",
+        "number": "Número",
+        "date": "Data",
+        "choice": "Opção"
+      },
+      "choices": "Opções, uma por linha",
+      "choicesOf": "Opções de {name}, uma por linha",
+      "rename": "Renomear o campo {name}",
+      "moveUp": "Mover {name} para cima",
+      "delete": "Excluir o campo {name}",
+      "deleteConfirm": "Os valores são removidos de todos os tickets. Não é possível desfazer.",
+      "limit": "Você pode adicionar até {max} campos.",
+      "nameTaken": "Já existe um campo com este nome.",
+      "choicesInvalid": "Adicione entre 2 e 50 opções, cada uma com um texto curto.",
+      "failed": "Não foi possível salvar o campo. Verifique os dados e tente novamente."
+    },
+    "settings": {
+      "title": "Configurações de tickets",
+      "saved": "Configurações de tickets salvas",
+      "failed": "Não foi possível salvar as configurações de tickets. Tente novamente.",
+      "solvedMessage": {
+        "title": "Mensagem quando um ticket é resolvido",
+        "toggle": "Permitir que a equipe avise o cliente",
+        "text": "Mensagem",
+        "hint": "Enviada pelo WhatsApp só quando alguém pede ao resolver o ticket, e só nas 24 horas após a última mensagem do cliente. {placeholder} vira o número do ticket.",
+        "required": "Escreva a mensagem primeiro, com no máximo 1.000 caracteres."
+      }
+    },
+    "solvedMessage": {
+      "defaultText": "Seu ticket nº {placeholder} foi resolvido. Se ainda precisar de ajuda, responda aqui.",
+      "notify": "Avisar o cliente que foi resolvido",
+      "pending": "A mensagem ao cliente está a caminho.",
+      "sent": "O cliente foi avisado em {date}.",
+      "notSent": "O cliente não foi avisado: {reason}",
+      "unknown": "Não foi possível confirmar o envio. Verifique a conversa antes de enviar de novo.",
+      "reasons": {
+        "switch_off": "os tickets estão desativados.",
+        "setting_off": "a mensagem está desativada nas configurações de tickets.",
+        "reopened": "o ticket mudou de novo antes.",
+        "no_chat": "a conversa foi excluída.",
+        "channel": "a conversa não é do WhatsApp.",
+        "contact": "o contato não existe mais.",
+        "blocked": "o contato cancelou o recebimento ou está bloqueado.",
+        "workspace": "este espaço de trabalho não pode enviar mensagens agora.",
+        "window_closed": "o cliente não escreveu nas últimas 24 horas.",
+        "provider_rejected": "o WhatsApp não aceitou a mensagem."
+      }
+    },
+    "notification": {
+      "dueSoon": "Um ticket vence em breve",
+      "overdue": "Um ticket está atrasado"
     }
   }
 }

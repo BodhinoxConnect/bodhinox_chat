@@ -1,6 +1,9 @@
-// GET   /api/tickets/[id] — any member who can see the ticket. 200 { item, events }, events oldest first (at most 200).
-// PATCH /api/tickets/[id] { subject?, description?, status?, priority?, due_at?, assigned_to?, team_id? } — agents and above.
-//   200 { item }. The number and what the ticket is about cannot change; a closed ticket is 409 conflict.
+// GET   /api/tickets/[id] — any member who can see the ticket. 200 { item, events, fields, customer_notice }, events
+//   oldest first (at most 200); fields are the workspace's own ticket fields with this ticket's values, customer_notice what became of
+//   the latest solved message ({ status, reason, created_at }) or null.
+// PATCH /api/tickets/[id] { subject?, description?, status?, priority?, due_at?, assigned_to?, team_id?, fields?: { <field id>: text | null },
+//   notify_customer? } — agents and above. notify_customer: true, with the status set to solved here, asks the worker for the workspace's
+//   solved message (at most once per change, only when it is turned on). 200 { item }. The number and what the ticket is about cannot change; a closed ticket is 409 conflict.
 // A ticket of a chat the member cannot see or of another workspace is 404 not_found, and so is everything while
 // CUSTOMER_TICKETS_ENABLED is off.
 export const runtime = 'nodejs';
@@ -18,8 +21,8 @@ export async function GET(request: Request, context: Context) {
     const { id } = await context.params;
     const caller = await staffCaller(request, { min: 'viewer' });
     if (!isId(id)) throw new AppointmentError('not_found');
-    const { ticket, events } = await inTenantOpen(caller, (tx) => getTicket(tx, caller.accountId, id));
-    return json({ item: ticket, events });
+    const { ticket, events, fields, notice } = await inTenantOpen(caller, (tx) => getTicket(tx, caller.accountId, id));
+    return json({ item: ticket, events, fields, customer_notice: notice });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

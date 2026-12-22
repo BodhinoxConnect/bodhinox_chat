@@ -6723,8 +6723,12 @@ model tickets {
   closed_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v2.2-e: when the worker told someone it is due soon, and when it marked it overdue; both cleared when due_at changes.
+  due_alert_sent_at DateTime? @db.Timestamptz(6)
+  overdue_marked_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, number])
+  @@index([due_at], map: "tickets_due_open_idx")
   @@index([account_id, status, due_at], map: "tickets_status_idx")
   // Partial indexes (WHERE in SQL).
   @@index([account_id, contact_id], map: "tickets_contact_idx")
@@ -6753,4 +6757,73 @@ model ticket_events {
 model ticket_counters {
   account_id String @id @db.Uuid
   next_number Int @default(1)
+}
+
+// v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).
+/// The workspace's own ticket fields; apart from custom_fields, which are the contact's.
+model ticket_fields {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  /// text | number | date | choice; fixed once made
+  field_type String
+  choices Json?
+  position Int @default(0)
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+}
+
+/// One ticket's value for one field, as checked text; goes with the ticket or the field.
+model ticket_field_values {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  field_id String @db.Uuid
+  value String
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, ticket_id, field_id])
+  @@index([account_id, field_id], map: "ticket_field_values_field_idx")
+}
+
+/// A member's private saved views of the Tickets page; never the search text.
+model ticket_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  name String
+  filters Json @default("{}")
+  position Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, user_id, position], map: "ticket_views_user_idx")
+}
+
+/// The "your ticket is solved" message, off by default; the text is the admin's own.
+model ticket_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  solved_message_enabled Boolean @default(false)
+  solved_message_text String?
+  updated_by String? @db.Uuid
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// One requested solved message per ticket and status change; the worker writes the outcome.
+model ticket_customer_notices {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  /// The ticket_events row of the change to solved.
+  event_id String @db.Uuid
+  conversation_id String @db.Uuid
+  requested_by String? @db.Uuid
+  /// pending | sending | sent | skipped | failed | unknown (may have been sent: a person checks, nothing re-sends)
+  status String @default("pending")
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, event_id])
+  @@index([account_id, ticket_id, created_at], map: "ticket_customer_notices_ticket_idx")
 }

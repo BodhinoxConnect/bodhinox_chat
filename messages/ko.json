@@ -105,6 +105,7 @@
     "ads": "광고",
     "appointments": "예약",
     "tasks": "할 일",
+    "tickets": "티켓",
     "catalogue": "카탈로그",
     "storeSettings": "스토어 설정",
     "groups": {
@@ -16525,7 +16526,8 @@
         "ads_summary": "Meta 광고 요약",
         "call_summary": "일별 WhatsApp 통화",
         "saved_report": "저장된 보고서",
-        "message_log": "메시지 기록"
+        "message_log": "메시지 기록",
+        "ticket_summary": "고객 티켓"
       },
       "range": "기간",
       "presets": {
@@ -27749,6 +27751,91 @@
       "tooMany": "한 번에 너무 많이 변경했습니다. 잠시 후 다시 시도하세요.",
       "closed": "이 티켓은 종료되어 변경할 수 없습니다.",
       "failed": "티켓을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요."
+    },
+    "page": {
+      "search": "번호 또는 제목으로 검색",
+      "overdue": "기한 지남",
+      "openChat": "채팅 열기",
+      "empty": "채팅에서 티켓을 만들면 여기에 표시됩니다.",
+      "emptyFiltered": "이 필터에 맞는 티켓이 없습니다.",
+      "loadMore": "더 보기"
+    },
+    "filters": {
+      "anyPriority": "모든 우선순위",
+      "anyone": "모든 담당자",
+      "me": "나",
+      "anyTeam": "모든 팀",
+      "clear": "필터 지우기"
+    },
+    "views": {
+      "title": "저장된 보기",
+      "empty": "아직 저장된 보기가 없습니다.",
+      "private": "저장된 보기는 본인만 볼 수 있습니다.",
+      "save": "현재 필터 저장",
+      "manage": "보기 관리",
+      "name": "보기 이름",
+      "rename": "{name} 보기 이름 변경",
+      "delete": "{name} 보기 삭제",
+      "limit": "보기는 최대 {max}개까지 저장할 수 있습니다.",
+      "failed": "보기를 저장하지 못했습니다. 이름을 확인하고 다시 시도하세요."
+    },
+    "fields": {
+      "title": "티켓 필드",
+      "add": "필드 추가",
+      "name": "필드 이름",
+      "type": "필드 유형",
+      "types": {
+        "text": "텍스트",
+        "number": "숫자",
+        "date": "날짜",
+        "choice": "선택"
+      },
+      "choices": "선택 항목, 한 줄에 하나씩",
+      "choicesOf": "{name}의 선택 항목, 한 줄에 하나씩",
+      "rename": "{name} 필드 이름 변경",
+      "moveUp": "{name} 위로 이동",
+      "delete": "{name} 필드 삭제",
+      "deleteConfirm": "모든 티켓에서 이 필드의 값이 삭제됩니다. 되돌릴 수 없습니다.",
+      "limit": "필드는 최대 {max}개까지 추가할 수 있습니다.",
+      "nameTaken": "같은 이름의 필드가 이미 있습니다.",
+      "choicesInvalid": "짧은 선택 항목을 2~50개 추가하세요.",
+      "failed": "필드를 저장하지 못했습니다. 내용을 확인하고 다시 시도하세요."
+    },
+    "settings": {
+      "title": "티켓 설정",
+      "saved": "티켓 설정을 저장했습니다",
+      "failed": "티켓 설정을 저장하지 못했습니다. 다시 시도하세요.",
+      "solvedMessage": {
+        "title": "티켓 해결 시 메시지",
+        "toggle": "팀이 고객에게 알릴 수 있도록 허용",
+        "text": "메시지",
+        "hint": "티켓을 해결할 때 팀원이 요청한 경우에만, 고객의 마지막 메시지 후 24시간 이내에만 WhatsApp으로 전송됩니다. {placeholder}은(는) 티켓 번호로 바뀝니다.",
+        "required": "먼저 메시지를 1,000자 이내로 작성하세요."
+      }
+    },
+    "solvedMessage": {
+      "defaultText": "티켓 #{placeholder}이(가) 해결되었습니다. 도움이 더 필요하시면 여기에 답장해 주세요.",
+      "notify": "고객에게 해결되었다고 알리기",
+      "pending": "고객 메시지를 보내는 중입니다.",
+      "sent": "{date}에 고객에게 알렸습니다.",
+      "notSent": "고객에게 알리지 못했습니다: {reason}",
+      "unknown": "전송 여부를 확인하지 못했습니다. 다시 보내기 전에 채팅을 확인하세요.",
+      "reasons": {
+        "switch_off": "티켓 기능이 꺼져 있습니다.",
+        "setting_off": "티켓 설정에서 메시지가 꺼져 있습니다.",
+        "reopened": "그 전에 티켓이 다시 변경되었습니다.",
+        "no_chat": "채팅이 삭제되었습니다.",
+        "channel": "WhatsApp 채팅이 아닙니다.",
+        "contact": "연락처가 더 이상 없습니다.",
+        "blocked": "연락처가 수신을 거부했거나 차단되었습니다.",
+        "workspace": "이 워크스페이스는 지금 메시지를 보낼 수 없습니다.",
+        "window_closed": "최근 24시간 동안 고객이 메시지를 보내지 않았습니다.",
+        "provider_rejected": "WhatsApp이 메시지를 받아들이지 않았습니다."
+      }
+    },
+    "notification": {
+      "dueSoon": "곧 기한이 되는 티켓이 있습니다",
+      "overdue": "기한이 지난 티켓이 있습니다"
     }
   }
 }

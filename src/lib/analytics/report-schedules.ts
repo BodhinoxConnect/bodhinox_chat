@@ -28,6 +28,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { addDays, localDay, localMidnight, previousCompletePeriod, workspaceTimezone, type ReportCadence } from './range';
 import { isReportFormat, isReportKind, isRunKind, REPORT_JOB, type ReportFormat, type ReportParams, type RunKind } from './reports';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { kindAvailable, SAVED_REPORT_KIND } from './report-kinds';
 import { parseSnapshot } from './saved-report-shape';
@@ -199,8 +200,8 @@ export async function listSchedules(actor: ScheduleActor): Promise<ReportSchedul
 
 export async function createSchedule(actor: ScheduleActor, input: ScheduleInput): Promise<ReportSchedule> {
   assertAdmin(actor);
-  // call_summary only while WHATSAPP_CALLING_ENABLED is on (refused like an unknown kind otherwise).
-  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled()) || !isCadence(input.cadence) || (input.format !== undefined && !isReportFormat(input.format))
+  // call_summary only while WHATSAPP_CALLING_ENABLED is on, ticket_summary while CUSTOMER_TICKETS_ENABLED is (refused like an unknown kind otherwise).
+  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled(), customerTicketsEnabled()) || !isCadence(input.cadence) || (input.format !== undefined && !isReportFormat(input.format))
     || (input.hourLocal !== undefined && !isHour(input.hourLocal))) throw new ScheduleError('invalid', 400);
   const kind = input.kind, cadence = input.cadence;
   const format: ReportFormat = input.format === 'pdf' ? 'pdf' : 'csv';
@@ -347,9 +348,9 @@ async function runOneDueSchedule(accountId: string, now: Date): Promise<{ id: st
       if (report) params.report = report;
     }
     let outcome: ScheduleOutcome = 'repeat';
-    // A call_summary schedule is skipped while calling is off (next_run_at still advances; nothing is paused).
+    // A call_summary schedule is skipped while calling is off, a ticket_summary one while tickets are (next_run_at still advances; nothing is paused).
     const runnable = (s.kind === SAVED_REPORT_KIND ? Boolean(params.report) : isReportKind(s.kind))
-      && kindAvailable(s.kind, callingEnabled());
+      && kindAvailable(s.kind, callingEnabled(), customerTicketsEnabled());
     if (runnable && isRunKind(s.kind) && isReportFormat(s.format)) {
       const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO report_runs
         (account_id,kind,format,params,requested_by,email_requested,schedule_id)

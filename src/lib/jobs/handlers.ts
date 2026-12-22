@@ -128,6 +128,9 @@ export async function scheduleWork() {
   // v1.3-h: due task reminders, one job per workspace (returns 0 without a query while its switch is off).
   await import('@/lib/tasks/reminders').then((m) => m.scheduleTaskReminders())
     .catch(() => console.error('[worker] task reminder scheduling failed'));
+  // v2.2-e: customer tickets due soon or overdue, one job per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/customer-tickets/due').then((m) => m.scheduleTicketDueSweeps())
+    .catch(() => console.error('[worker] ticket due scheduling failed'));
   // v1.3-i: deals closing soon, once a day per workspace (returns 0 without a query while its switch is off).
   await import('@/lib/tasks/deal-closing').then((m) => m.scheduleDealClosingReminders())
     .catch(() => console.error('[worker] deal closing scheduling failed'));
@@ -647,6 +650,15 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'tasks.reminders_due')
       // v1.3-h: each due reminder is stamped and notified in one transaction.
       await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);
+    else if (job.type === 'tickets.due_sweep')
+      // v2.2-e: each ticket is marked and its alert created in one transaction.
+      await (await import('@/lib/customer-tickets/due')).runTicketDueSweep(accountId);
+    else if (job.type === 'tickets.event')
+      // v2.2-e: outbound webhooks of one ticket change, queued once (dispatchOnce).
+      await (await import('@/lib/customer-tickets/webhook-events')).handleTicketEventJob(accountId, job.payload);
+    else if (job.type === 'tickets.solved_message')
+      // v2.2-e: at most one message per ticket and status change; an unclear outcome waits for a person.
+      await (await import('@/lib/customer-tickets/solved-message')).runTicketSolvedMessage(accountId, job.payload);
     else if (job.type === 'deals.closing_reminders')
       // v1.3-i: one task per deal and close date (unique index); tasks.reminders_due notifies.
       await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);

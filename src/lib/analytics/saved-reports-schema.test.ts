@@ -42,9 +42,9 @@ describe('saved report migrations', () => {
     expect(quoted(line('range_preset'))).toEqual([...SAVED_RANGES]);
     expect(quoted(line('format')).filter((v, i, a) => a.indexOf(v) === i).sort()).toEqual([...SAVED_FORMATS].sort());
     // 20261126000000_ads_report_kind widens these again for 'ads_summary', 20270207500000 for 'call_summary',
-    // 20270217500000 for 'message_log'.
+    // 20270217500000 for 'message_log', 20270316100500 for 'ticket_summary'.
     for (const check of create.match(/CHECK \(kind IN \([^)]*\)\)/g) ?? [])
-      expect(quoted(check)).toEqual(RUN_KINDS.filter((k) => k !== 'ads_summary' && k !== 'call_summary' && k !== 'message_log'));
+      expect(quoted(check)).toEqual(RUN_KINDS.filter((k) => k !== 'ads_summary' && k !== 'call_summary' && k !== 'message_log' && k !== 'ticket_summary'));
     expect(create.match(/CHECK \(kind IN/g)).toHaveLength(2);
   });
 
@@ -75,7 +75,7 @@ describe('call summary report kind migrations (v2.0-f)', () => {
   it('lists every kind of its release in both checks, each NOT VALID, and validates both in the second migration', () => {
     const checks = [...widen.matchAll(/ADD CONSTRAINT (\w+)\s+CHECK \(kind IN \(([^)]*)\)\) NOT VALID;/g)];
     expect(checks.map((m) => m[1]).sort()).toEqual(['report_runs_kind_check', 'report_schedules_kind_check']);
-    for (const m of checks) expect(quoted(m[2]).sort()).toEqual(RUN_KINDS.filter((k) => k !== 'message_log').sort());
+    for (const m of checks) expect(quoted(m[2]).sort()).toEqual(RUN_KINDS.filter((k) => k !== 'message_log' && k !== 'ticket_summary').sort());
     expect(widen).toContain("SET LOCAL lock_timeout = '5s';");
     expect(widen).not.toContain('VALIDATE');
     expect([...check.matchAll(/ALTER TABLE (\w+) VALIDATE CONSTRAINT (\w+);/g)].map((m) => `${m[1]}.${m[2]}`).sort())
@@ -90,10 +90,10 @@ describe('message log report kind migrations (v1.3-n)', () => {
   const check = sql('20270217500100_message_log_report_kind_validate');
   const index = sql('20270217500200_messages_outbound_log_idx');
 
-  it('lists exactly RUN_KINDS for report_runs, NOT VALID, and validates it later; schedules keep their kinds', () => {
+  it('lists every kind of its release for report_runs, NOT VALID, and validates it later; schedules keep their kinds', () => {
     const checks = [...widen.matchAll(/ADD CONSTRAINT (\w+)\s+CHECK \(kind IN \(([^)]*)\)\) NOT VALID;/g)];
     expect(checks.map((m) => m[1])).toEqual(['report_runs_kind_check']);
-    expect(quoted(checks[0][2]).sort()).toEqual([...RUN_KINDS].sort());
+    expect(quoted(checks[0][2]).sort()).toEqual(RUN_KINDS.filter((k) => k !== 'ticket_summary').sort());
     expect(widen).toContain("SET LOCAL lock_timeout = '5s';");
     expect(widen).not.toMatch(/ALTER TABLE report_schedules|VALIDATE CONSTRAINT/);
     expect(check).toContain('VALIDATE CONSTRAINT report_runs_kind_check;');
@@ -105,5 +105,22 @@ describe('message log report kind migrations (v1.3-n)', () => {
     expect(statements[0]).toMatch(/^CREATE INDEX CONCURRENTLY messages_outbound_log_idx\s+ON messages/);
     for (const name of ['20270217500000_message_log_report_kind', '20270217500100_message_log_report_kind_validate', '20270217500200_messages_outbound_log_idx'])
       expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('ticket summary report kind migrations (v2.2-e)', () => {
+  it('allow exactly RUN_KINDS for runs and all but the message log for schedules, one table per file, validated later', () => {
+    for (const [name, constraint, kinds] of [
+      ['20270316100500_ticket_summary_report_runs_kind', 'report_runs_kind_check', RUN_KINDS],
+      ['20270316100600_ticket_summary_report_schedules_kind', 'report_schedules_kind_check', RUN_KINDS.filter((kind) => kind !== 'message_log')],
+    ] as const) {
+      const widen = sql(name);
+      const checks = [...widen.matchAll(/ADD CONSTRAINT (\w+)\s+CHECK \(kind IN \(([^)]*)\)\) NOT VALID;/g)];
+      expect(checks.map((m) => m[1])).toEqual([constraint]);
+      expect(quoted(checks[0][2]).sort()).toEqual([...kinds].sort());
+      expect(widen).not.toContain('VALIDATE CONSTRAINT');
+    }
+    const validate = sql('20270316100700_ticket_summary_report_kind_validate');
+    for (const constraint of ['report_runs_kind_check', 'report_schedules_kind_check']) expect(validate).toContain(`VALIDATE CONSTRAINT ${constraint};`);
   });
 });
