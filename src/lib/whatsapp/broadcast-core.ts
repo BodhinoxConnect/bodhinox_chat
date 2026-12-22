@@ -534,6 +534,7 @@ export async function deliverBroadcast(
     const content = contentFor(recipient);
     const guardKey = broadcastGuardKey(plan.broadcastId, recipient.recipientRowId);
     let guardReserved = false;
+    let guardTaken = false;
     if (options && guard) {
       const verdict = await checkSendGuard({ accountId: options.accountId, contactId: recipient.contactId ?? null, phone: recipient.phone,
         category: content.templateRow?.category, key: guardKey, source: 'campaign', guard });
@@ -546,27 +547,37 @@ export async function deliverBroadcast(
         continue;
       }
       if (verdict.kind === 'skip') {
+        // Paused or cancelled meanwhile: this person and the rest stay as they are.
+        if (await options.shouldStop?.()) return done({ throttled: false, sent, stopped: true });
         options.assertLease();
         guardSkipped = true;
         // Not a delivery failure, so no failure tag. "Retry failed" tries the person again.
         const skipped = await db.from('broadcast_recipients')
           .update({ status: 'failed', error_message: MARKETING_LIMIT_SKIP_MESSAGE, error_code: null, outcome_uncertain_at: null })
           .eq('id', recipient.recipientRowId)
-          .neq('status', 'sent');
+          .in('status', ['pending', 'failed']);
         if (skipped.error) throw new Error('Broadcast recipient persistence failed');
         continue;
       }
       guardReserved = verdict.reserved;
+      guardTaken = verdict.taken === true;
     }
     // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
     if (options?.pace) await options.pace();
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
-    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
+    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) {
+      // Only a slot taken just now: an older one may belong to an attempt whose outcome is unclear.
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      return done({ throttled: false, sent, stopped: true });
+    }
     // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
     // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).
     if (options?.claimCost && position >= costClaimedTo) {
       const granted = await options.claimCost(plan.planned.slice(position, position + COST_CLAIM_BATCH));
-      if (granted === 0) return done({ throttled: false, sent, stopped: true });
+      if (granted === 0) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        return done({ throttled: false, sent, stopped: true });
+      }
       costClaimedTo = position + granted;
     }
     index++;

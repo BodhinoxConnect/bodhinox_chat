@@ -19,6 +19,7 @@
  * logic has to live outside the component to be testable.
  */
 
+import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { dedupeByPhone } from '@/lib/contacts/dedupe';
 import { parseContactCsv } from '@/lib/contacts/parse-contact-csv';
 import { checkCampaignNumber, parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
@@ -107,6 +108,24 @@ function checkRows<T extends { phone: string }>(rows: T[], defaultCountryCode: s
   const seen = new Set<string>();
   const unique = accepted.filter((row) => !seen.has(row.phone) && seen.add(row.phone));
   return { accepted, unique, duplicates: accepted.length - unique.length, invalid: rows.length - accepted.length };
+}
+
+/** The wizard's read of a CSV: with a country code (the campaign check) or, when undefined, as before ie-b. */
+export function readCampaignCsv(text: string, keepDuplicates: boolean | undefined, code: string | undefined): ParseBroadcastCsvResult {
+  return parseBroadcastCsv(text, { withValues: true, keepDuplicates, ...(code === undefined ? {} : { check: { defaultCountryCode: code || null } }) });
+}
+
+/** The same file read again with another country code; the people may differ, so consent is asked again. */
+export function withCsvCountryCode(audience: AudienceConfig, code: string): AudienceConfig {
+  const result = audience.csvText ? readCampaignCsv(audience.csvText, audience.allowDuplicates, code) : null;
+  return { ...audience, csvCountryCode: code,
+    ...(result ? { csvContacts: result.ok ? result.contacts : undefined, consentConfirmed: false } : {}) };
+}
+
+/** A CSV picked before the list tools loaded was read without the check: the re-read audience, or null when nothing is owed. */
+export function recheckedCsv(audience: AudienceConfig, defaultCountryCode: string | null): AudienceConfig | null {
+  return audience.type === 'csv' && audience.csvText && audience.csvCountryCode === undefined
+    ? withCsvCountryCode(audience, defaultCountryCode ?? '') : null;
 }
 
 /** "Paste numbers": the most entries and characters one paste may hold. */

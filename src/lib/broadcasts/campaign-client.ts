@@ -114,8 +114,11 @@ export interface CampaignListTools {
 
 /** null when the tools are off (404) or could not be read: the wizard then shows nothing new. */
 export async function fetchCampaignListTools(): Promise<CampaignListTools | null> {
+  const read = () => authFetch('/api/broadcasts/list-tools', { cache: 'no-store' });
   try {
-    const response = await authFetch('/api/broadcasts/list-tools', { cache: 'no-store' });
+    let response = await read().catch(() => null);
+    // Once more after a network or server error; 404 means switched off.
+    if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
     const body = await response.json() as { default_country_code?: string | null; paste_limit?: number };
     return typeof body.paste_limit === 'number' ? { defaultCountryCode: body.default_country_code ?? null, pasteLimit: body.paste_limit } : null;

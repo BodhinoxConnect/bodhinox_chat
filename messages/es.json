@@ -2792,7 +2792,7 @@
       "resumeHint": "{count} destinatarios fallaron. Reintentar les vuelve a enviar desde el servidor.",
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
       "quietWaitTitle": "Esperando a que terminen las horas de silencio",
-      "quietWaitHint": "El envío continúa a las {until}.",
+      "quietWaitHint": "Cada persona recibe el mensaje cuando terminan las horas de silencio en su zona horaria.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
       "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
@@ -2943,6 +2943,7 @@
         "checkNumbers": {
           "title": "Comprobar números",
           "hint": "Añade el código de país a los números escritos sin + y quita los números repetidos e imposibles.",
+          "uploadAgain": "Este borrador guarda los números, pero no el archivo. Vuelve a subir el archivo para comprobarlo con un código de país.",
           "countryCode": "Código de país para números sin +",
           "ready": "Listos para enviar: {count}",
           "completed": "Escritos sin +, leídos como +{code}: {count}",
@@ -5745,7 +5746,13 @@
       "aiHint": "La IA responde solo si las respuestas con IA están activadas en este widget y no se ha alcanzado el límite diario.",
       "issueIntent": "La coincidencia por significado no está disponible en el chat del sitio web. Usa palabras.",
       "issueWhen": "Elige qué chats nuevos inician este flujo.",
-      "issueCaption": "En el chat del sitio web, un PDF se muestra con el nombre del archivo, así que este texto no se ve. Envíalo como un mensaje aparte."
+      "issueCaption": "En el chat del sitio web, un PDF se muestra con el nombre del archivo, así que este texto no se ve. Envíalo como un mensaje aparte.",
+      "issueTextTooLong": "Los mensajes del chat del sitio web tienen un límite de {max} caracteres. Acorta este.",
+      "issueMediaType": "El chat del sitio web solo puede enviar una imagen (PNG, JPEG, WebP o GIF) o un PDF. Elige otro archivo.",
+      "issueLinkButtons": "El chat del sitio web no tiene botones de enlace. Quítalos y pon el enlace en el texto.",
+      "issueSavePhone": "La respuesta de un visitante no se puede guardar como teléfono del contacto. Guárdala en otro campo o no la guardes.",
+      "issueOnSuccess": "Las acciones tras una respuesta válida no se ejecutan en el chat del sitio web. Quítalas de esta pregunta.",
+      "issueAiGoals": "Los objetivos de IA y las tareas que guardan respuestas no funcionan en el chat del sitio web. Quítalos de este paso."
     }
   },
   "Settings": {
@@ -24211,7 +24218,9 @@
       "until": "Hasta",
       "weeklyLimit": "Mensajes de marketing por persona en 7 días",
       "noLimit": "Sin límite",
-      "neverHeld": "Nunca se retienen ni se cuentan: las respuestas en un chat abierto, las plantillas de utilidad y autenticación, y los mensajes que tu equipo envía a mano.",
+      "scope": "Se aplica a las plantillas de marketing que envían las campañas, las secuencias, los flujos, las reglas y los mensajes por eventos de la tienda. Los recordatorios de carrito, navegación, precio y stock, las solicitudes de reseñas y otros mensajes integrados de la tienda aún no están incluidos.",
+      "neverHeld": "Nunca se retienen ni se cuentan: las respuestas en un chat abierto (incluido un flujo o una regla que responde en los 15 minutos siguientes al mensaje del cliente), las plantillas de utilidad y autenticación, y los mensajes que tu equipo envía a mano.",
+      "alreadyWaiting": "Un mensaje que ya está en espera conserva su hora prevista aunque cambies estos ajustes.",
       "save": "Guardar",
       "saved": "Ajustes guardados",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",

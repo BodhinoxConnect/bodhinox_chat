@@ -2792,7 +2792,7 @@
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
       "quietWaitTitle": "Aguardando o fim do horário de silêncio",
-      "quietWaitHint": "O envio continua às {until}.",
+      "quietWaitHint": "Cada pessoa recebe a mensagem quando o horário de silêncio termina no fuso horário dela.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
@@ -2943,6 +2943,7 @@
         "checkNumbers": {
           "title": "Verificar números",
           "hint": "Adiciona o código do país aos números escritos sem + e remove números repetidos e impossíveis.",
+          "uploadAgain": "Este rascunho guarda os números, mas não o arquivo. Envie o arquivo novamente para verificá-lo com um código do país.",
           "countryCode": "Código do país para números sem +",
           "ready": "Prontos para enviar: {count}",
           "completed": "Escritos sem +, lidos como +{code}: {count}",
@@ -5745,7 +5746,13 @@
       "aiHint": "A IA responde somente enquanto as respostas com IA estiverem ativadas neste widget e o limite diário não for atingido.",
       "issueIntent": "A correspondência por significado não está disponível no chat do site. Use palavras.",
       "issueWhen": "Escolha quais novos chats iniciam este fluxo.",
-      "issueCaption": "No chat do site, um PDF aparece só com o nome do arquivo, então esta legenda não é exibida. Envie o texto em uma mensagem separada."
+      "issueCaption": "No chat do site, um PDF aparece só com o nome do arquivo, então esta legenda não é exibida. Envie o texto em uma mensagem separada.",
+      "issueTextTooLong": "As mensagens do chat do site têm limite de {max} caracteres. Encurte esta.",
+      "issueMediaType": "O chat do site só envia uma imagem (PNG, JPEG, WebP ou GIF) ou um PDF. Escolha outro arquivo.",
+      "issueLinkButtons": "O chat do site não tem botões de link. Remova-os e coloque o link no texto.",
+      "issueSavePhone": "A resposta de um visitante não pode ser salva como telefone do contato. Salve em outro campo ou não salve.",
+      "issueOnSuccess": "As ações após uma resposta válida não são executadas no chat do site. Remova-as desta pergunta.",
+      "issueAiGoals": "Metas de IA e tarefas que salvam respostas não funcionam no chat do site. Remova-as desta etapa."
     }
   },
   "Settings": {
@@ -24211,7 +24218,9 @@
       "until": "Até",
       "weeklyLimit": "Mensagens de marketing por pessoa em 7 dias",
       "noLimit": "Sem limite",
-      "neverHeld": "Nunca são retidos nem contados: respostas em uma conversa aberta, modelos de utilidade e autenticação e mensagens que sua equipe envia manualmente.",
+      "scope": "Vale para modelos de marketing enviados por campanhas, sequências, fluxos, regras e mensagens de eventos da loja. Lembretes de carrinho, navegação, preço e estoque, pedidos de avaliação e outras mensagens integradas da loja ainda não estão incluídos.",
+      "neverHeld": "Nunca são retidos nem contados: respostas em uma conversa aberta (inclusive um fluxo ou uma regra que responde em até 15 minutos após a mensagem do cliente), modelos de utilidade e autenticação e mensagens que sua equipe envia manualmente.",
+      "alreadyWaiting": "Uma mensagem que já está aguardando mantém o horário previsto quando você altera estas configurações.",
       "save": "Salvar",
       "saved": "Configurações salvas",
       "saveFailed": "Não foi possível salvar. Tente novamente.",

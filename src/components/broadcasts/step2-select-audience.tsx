@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/data/client';
 import { createPastedList, estimateInstagramAudience, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
 import { audienceReach, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
-import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS } from '@/lib/broadcast-csv';
+import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, readCampaignCsv, recheckedCsv, withCsvCountryCode } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -74,7 +74,7 @@ interface Step2Props {
 }
 
 /** "Country code for numbers without +". */
-function CountryCodeInput({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (code: string) => void }) {
+function CountryCodeInput({ id, label, value, disabled, onChange }: { id: string; label: string; value: string; disabled?: boolean; onChange: (code: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
@@ -86,6 +86,7 @@ function CountryCodeInput({ id, label, value, onChange }: { id: string; label: s
           maxLength={3}
           placeholder="91"
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 3))}
           className="h-8 w-20"
         />
@@ -185,14 +186,21 @@ export function Step2SelectAudience({
   const [pasteCode, setPasteCode] = useState<string | null>(null);
   const [pasteConsent, setPasteConsent] = useState(false);
   const [pasting, setPasting] = useState(false);
+  // Exclude tags and skip-recent stay usable while a paste is saved: the save must keep what they are then.
+  const audienceRef = useRef(audience);
+  useEffect(() => { audienceRef.current = audience; }, [audience]);
   const [pasted, setPasted] = useState<{ listId: string; members: number; optedOut: number } | null>(null);
   const pasteCountryCode = pasteCode ?? listTools?.defaultCountryCode ?? '';
   const pasteCheck = useMemo(() => (pasteText.trim() ? checkPastedNumbers(pasteText, pasteCountryCode || null) : null), [pasteText, pasteCountryCode]);
 
   // Check numbers: the CSV read with the member's country code. The counts come from the same read as the rows.
   const csvCountryCode = audience.csvCountryCode ?? listTools?.defaultCountryCode ?? '';
-  const readCsv = (text: string, keepDuplicates: boolean | undefined, code: string | undefined) =>
-    parseBroadcastCsv(text, { withValues: true, keepDuplicates, ...(code === undefined ? {} : { check: { defaultCountryCode: code || null } }) });
+  // A reopened draft holds the rows but not the file, so another code cannot be applied until it is uploaded again.
+  const csvFileMissing = !!audience.csvContacts?.length && !audience.csvText;
+  useEffect(() => {
+    const rechecked = listTools && recheckedCsv(audience, listTools.defaultCountryCode);
+    if (rechecked) onUpdate(rechecked);
+  }, [listTools, audience, onUpdate]);
   const csvCheck = useMemo(() => (audience.type === 'csv' && audience.csvText && audience.csvCountryCode !== undefined
     ? parseBroadcastCsv(audience.csvText, { keepDuplicates: audience.allowDuplicates, check: { defaultCountryCode: audience.csvCountryCode || null } })
     : null), [audience.type, audience.csvText, audience.csvCountryCode, audience.allowDuplicates]);
@@ -306,7 +314,7 @@ export function Step2SelectAudience({
 
     const text = await selected.text();
     const code = hasListTools ? csvCountryCode : undefined;
-    const result = readCsv(text, audience.allowDuplicates, code);
+    const result = readCampaignCsv(text, audience.allowDuplicates, code);
 
     if (!result.ok) {
       toast.error(
@@ -338,13 +346,6 @@ export function Step2SelectAudience({
     onUpdate({ ...audience, csvContacts: result.contacts, csvText: text, csvFileName: selected.name.slice(0, 255), consentConfirmed: false, csvCountryCode: code });
   }
 
-  /** Another country code reads the same file again; the people may differ, so consent is asked again. */
-  function changeCsvCountryCode(code: string) {
-    const result = audience.csvText ? readCsv(audience.csvText, audience.allowDuplicates, code) : null;
-    onUpdate({ ...audience, csvCountryCode: code,
-      ...(result ? { csvContacts: result.ok ? result.contacts : undefined, consentConfirmed: false } : {}) });
-  }
-
   async function savePasted() {
     setPasting(true);
     try {
@@ -354,7 +355,7 @@ export function Step2SelectAudience({
       setPasteMode(false);
       setPasteText('');
       setPasteConsent(false);
-      onUpdate({ ...audience, type: 'list', listId: list.id });
+      onUpdate({ ...audienceRef.current, type: 'list', listId: list.id });
       toast.success(t('selectAudience.paste.saved', { name: list.name }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('selectAudience.paste.failed'));
@@ -364,7 +365,7 @@ export function Step2SelectAudience({
   }
 
   function toggleDuplicates(allow: boolean) {
-    const result = audience.csvText ? readCsv(audience.csvText, allow, audience.csvCountryCode) : null;
+    const result = audience.csvText ? readCampaignCsv(audience.csvText, allow, audience.csvCountryCode) : null;
     onUpdate({ ...audience, allowDuplicates: allow, ...(result?.ok ? { csvContacts: result.contacts } : {}) });
   }
 
@@ -647,8 +648,9 @@ export function Step2SelectAudience({
           {listTools && (
             <div className="space-y-1.5 rounded-lg bg-muted/50 p-3">
               <p className="text-sm font-medium text-foreground">{t('selectAudience.checkNumbers.title')}</p>
-              <p className="text-xs text-muted-foreground">{t('selectAudience.checkNumbers.hint')}</p>
-              <CountryCodeInput id="csv-country-code" label={t('selectAudience.checkNumbers.countryCode')} value={csvCountryCode} onChange={changeCsvCountryCode} />
+              <p className="text-xs text-muted-foreground">{t(csvFileMissing ? 'selectAudience.checkNumbers.uploadAgain' : 'selectAudience.checkNumbers.hint')}</p>
+              <CountryCodeInput id="csv-country-code" label={t('selectAudience.checkNumbers.countryCode')} value={csvFileMissing ? '' : csvCountryCode}
+                disabled={csvFileMissing} onChange={(code) => onUpdate(withCsvCountryCode(audience, code))} />
             </div>
           )}
 
@@ -804,6 +806,7 @@ export function Step2SelectAudience({
         <Button
           variant="outline"
           onClick={onBack}
+          disabled={pasting}
           className="text-muted-foreground"
         >
           <ArrowLeft className="h-4 w-4" />

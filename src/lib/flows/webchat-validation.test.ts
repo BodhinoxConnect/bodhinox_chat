@@ -30,6 +30,33 @@ describe('[left-e] publish checks of a website chat flow', () => {
       expect(webchatIssues({ trigger_type: 'first_inbound_message', trigger_config: { webchat_when } }, [])).toEqual([]);
   });
 
+  it('says what to change in a step that is set up in a way a website chat cannot run', () => {
+    const of = (node_type: string, config: Record<string, unknown>) => validate(flow(), [START, { ...HI, node_type, config }])
+      .filter((i) => i.severity === 'error' && i.node_key === 'hi').map((i) => i.message);
+    const buttons = [{ reply_id: 'a', title: 'A', next_node_key: '' }];
+    for (const [type, config, key] of [
+      ['collect_input', { prompt_text: 'Number?', var_key: 'n', save_to: { target: 'contact_field', key: 'phone' } }, 'issueSavePhone'],
+      ['collect_input', { prompt_text: 'Name?', var_key: 'n', on_success_actions: [{ type: 'add_tag', tag_id: 'x' }] }, 'issueOnSuccess'],
+      ['send_buttons', { text: 'Pick', buttons, link_buttons: [{ title: 'Shop', url: 'https://shop.example.com' }] }, 'issueLinkButtons'],
+      ['ai_reply', { goals: [{ type: 'share_link', url: 'https://shop.example.com' }] }, 'issueAiGoals'],
+      ['ai_reply', { tasks: [{ text: 'Ask', save_to: { target: 'contact_field', key: 'email' } }] }, 'issueAiGoals'],
+      ['send_media', { media_type: 'video', media_url: 'https://x.test/a.mp4' }, 'issueMediaType'],
+    ] as const) {
+      expect(of(type, config), key).toContain(t(key));
+      expect(of(type, config).join(), key).not.toContain('is not available');
+    }
+  });
+
+  it('refuses a text, question or other wording over 4000 characters; 4000 is fine', () => {
+    const tooLong = t('issueTextTooLong', { max: 4000 });
+    const of = (node_type: string, config: Record<string, unknown>) => validate(flow(), [START, { ...HI, node_type, config }])
+      .filter((i) => i.message === tooLong).map((i) => i.severity);
+    expect(of('send_message', { text: 'x'.repeat(4001) })).toEqual(['error']);
+    expect(of('collect_input', { prompt_text: 'x'.repeat(4001), var_key: 'n' })).toEqual(['error']);
+    expect(of('send_message', { text: 'x', alt_texts: ['x'.repeat(4001)] })).toEqual(['error']);
+    expect(of('send_message', { text: 'x'.repeat(4000) })).toEqual([]);
+  });
+
   it('warns that a PDF caption is not shown', () => {
     const pdf = { node_key: 'pdf', node_type: 'send_media', config: { media_type: 'document', caption: 'Our menu' } };
     expect(webchatIssues({ trigger_type: 'first_inbound_message', trigger_config: {} }, [pdf]))

@@ -328,8 +328,8 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
  * own stage checkpoint and sent only to endpoints that opted into 'webchat'. v1.5-i: with WEBCHAT_AI_ENABLED
  * on, the AI auto-reply runs for a visitor's text (its own stage, before lifecycle, as on Instagram; it reads
  * the workspace and widget switches itself), and an image or document is recorded as unreadable. left-e: with
- * WEBCHAT_FLOWS_ENABLED on, flows come first (their own stage); the AI runs only when no flow took the message,
- * so one visitor message never gets two answers. Nothing else
+ * WEBCHAT_FLOWS_ENABLED on, flows come first (their own stage); the AI runs only when no flow took the message
+ * or a menu handed the question to it, so one visitor message never gets two answers. Nothing else
  * runs on a web chat: no consent keywords, automation rules, AI assessment, labels or routing to staff, away
  * message, campaign reply credit, forms, orders or booking codes.
  */
@@ -353,7 +353,9 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
       consumed=!flow||flow.consumed;
       aiFallback=flow?.outcome==="ai_fallback";
     }
-    if(!consumed&&webchatAiEnabled()) {
+    // A menu set to "answer with AI" keeps its run and hands this question over (consumed, outcome 'ai_fallback'). With the
+    // AI switched off that call hands the chat to a person instead of leaving the visitor without an answer.
+    if(aiFallback||(!consumed&&webchatAiEnabled())) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
       if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
@@ -665,6 +667,10 @@ async function webchatFlowMessage(db:ReturnType<typeof createAdminClient>,input:
       JOIN messages i ON i.account_id=m.account_id AND i.id=${input.messageId}::uuid AND i.conversation_id=m.conversation_id
     WHERE m.account_id=${input.accountId}::uuid AND m.conversation_id=${input.conversationId}::uuid
       AND m.sender_type IN ('agent','bot') AND m.created_at<i.created_at
+      -- An AI answer between a menu and its tap is skipped while a run still waits on that menu (fallback "answer with AI").
+      AND NOT (m.ai_generated AND EXISTS (SELECT 1 FROM flow_runs r JOIN messages p ON p.account_id=r.account_id AND p.conversation_id=r.conversation_id
+        AND starts_with(p.message_id,'flow:'||r.id::text||':'||r.current_node_key||':') AND p.interactive_payload->'buttons' IS NOT NULL
+        WHERE r.account_id=m.account_id AND r.conversation_id=m.conversation_id AND r.status='active' AND r.run_kind<>'event'))
     ORDER BY m.created_at DESC,m.id DESC LIMIT 1`,getWorkerPrisma());
   const payload=last?.sender_type==="bot" ? last.interactive_payload as {wc?:{flow?:unknown};buttons?:unknown}|null : null;
   if(payload?.wc?.flow!==true||!Array.isArray(payload.buttons)) return message;

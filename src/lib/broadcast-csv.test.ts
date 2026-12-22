@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS } from './broadcast-csv';
+import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, recheckedCsv, withCsvCountryCode } from './broadcast-csv';
 
 describe('parseBroadcastCsv', () => {
   it('parses phone + name into the audience shape', () => {
@@ -194,5 +194,26 @@ describe('checkPastedNumbers', () => {
   it('takes 500 entries and refuses 501', () => {
     expect(checkPastedNumbers(many(PASTE_LIMITS.numbers), '91').numbers).toHaveLength(500);
     expect(checkPastedNumbers(many(PASTE_LIMITS.numbers + 1), '91')).toMatchObject({ numbers: [], tooMany: true });
+  });
+});
+
+describe('another country code for a picked CSV', () => {
+  const picked = { type: 'csv' as const, csvText: 'phone\n9876543210\n+14155551212', csvContacts: [{ phone: '+14155551212' }], excludeTagIds: ['t'], consentConfirmed: true };
+
+  it('reads the file again and asks for consent again', () => {
+    const next = withCsvCountryCode(picked, '91');
+    expect(next.csvContacts?.map((row) => row.phone)).toEqual(['+919876543210', '+14155551212']);
+    expect(next).toMatchObject({ csvCountryCode: '91', consentConfirmed: false, excludeTagIds: ['t'] });
+    expect(withCsvCountryCode({ ...picked, csvText: 'phone\n98' }, '91').csvContacts).toBeUndefined();
+  });
+
+  it('checks a file picked before the tools loaded once, and never a draft without its file', () => {
+    const next = recheckedCsv(picked, '91');
+    expect(next?.csvContacts).toHaveLength(2);
+    expect(recheckedCsv(next!, '91')).toBeNull();
+    // No connected number: checked without a default code, and still only once.
+    expect(recheckedCsv(picked, null)).toMatchObject({ csvCountryCode: '' });
+    expect(recheckedCsv({ ...picked, csvText: undefined }, '91')).toBeNull();
+    expect(recheckedCsv({ type: 'all' }, '91')).toBeNull();
   });
 });

@@ -81,7 +81,9 @@ export function SendGuardForm({ data }: { data: SendGuardData }) {
           placeholder={t('noLimit')} value={limit} disabled={!editable} onChange={(e) => setLimit(e.target.value)} />
       </SettingsRow>
       <SettingsBlock className="space-y-3">
+        <p className="text-xs text-muted-foreground">{t('scope')}</p>
         <p className="text-xs text-muted-foreground">{t('neverHeld')}</p>
+        <p className="text-xs text-muted-foreground">{t('alreadyWaiting')}</p>
         {canEdit ? (
           <div className="flex justify-end">
             <Button type="button" className="min-h-11 sm:min-h-9" disabled={!editable} onClick={() => void save()}>

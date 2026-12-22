@@ -364,7 +364,7 @@ export async function dispatchInboundToAiReply(
       return
     }
     // left-e: a flow is talking in this chat, so the inbox AI stands down (a burst queued before the flow started ends here).
-    // A flow that handed this turn to the AI (requireHandoffOnUnavailable) has ended its run and is let through.
+    // A flow that handed this turn to the AI (requireHandoffOnUnavailable) is let through: its run stays active on the menu and sends nothing for this message.
     webchatFlowGuard = webchat && webchatFlowsEnabled() && !requireHandoffOnUnavailable
     if (webchatFlowGuard && await webchatFlowRunActive(accountId, conversationId)) { await record('skipped', 'automation_active'); return }
     // The thread's number was disconnected: replies are refused, never sent from

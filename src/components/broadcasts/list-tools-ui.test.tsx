@@ -41,6 +41,19 @@ describe('the audience step', () => {
     expect(step2({ listTools: tools, channel: 'instagram', audience: { type: 'all' } })).not.toContain('selectAudience.paste');
   });
 
+  it('locks the country code of a reopened draft, whose file is gone', () => {
+    const input = (out: string) => out.match(/<input[^>]*id="csv-country-code"[^>]*>/)?.[0] ?? '';
+    const reopened = step2({ listTools: tools, audience: { type: 'csv', csvContacts: [{ phone: '+919876543210' }] } });
+    expect(reopened).toContain('checkNumbers.uploadAgain');
+    expect(reopened).not.toContain('checkNumbers.hint');
+    expect(input(reopened)).toMatch(/ disabled=""/);
+    expect(input(reopened)).toContain('value=""');
+    const fresh = step2({ listTools: tools });
+    expect(fresh).toContain('checkNumbers.hint');
+    expect(input(fresh)).not.toMatch(/ disabled=""/);
+    expect(input(fresh)).toContain('value="91"');
+  });
+
   it('counts what the check did with the file', () => {
     const csvText = 'phone\n9876543210\n+919876543210\n12';
     const out = step2({ listTools: tools, audience: { type: 'csv', csvText, csvCountryCode: '91', csvContacts: [{ phone: '+919876543210' }] } });

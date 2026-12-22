@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), intents: [] as string[], verdicts: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), intents: [] as string[], released: [] as string[], verdicts: {} as Record<string, unknown> }));
 vi.mock('./send-retry-log', () => ({ recordSendRetry: async () => {} }));
 vi.mock('./meta-api', async (original) => ({ ...(await original<typeof import('./meta-api')>()), sendTemplateMessage: mocks.send }));
 vi.mock('@/lib/jobs/dispatch', () => ({
@@ -11,6 +11,7 @@ vi.mock('@/lib/jobs/dispatch', () => ({
 }));
 vi.mock('@/lib/send-guard/guard', async (original) => ({
   ...(await original<typeof import('@/lib/send-guard/guard')>()),
+  releaseSendGuard: async (_account: string, key: string) => { mocks.released.push(key); },
   loadActiveSendGuard: async () => (Object.keys(mocks.verdicts).length ? {} : null),
   checkSendGuard: async ({ phone }: { phone: string }) => mocks.verdicts[phone] ?? { kind: 'allow', reserved: false },
 }));
@@ -39,7 +40,7 @@ const ids = (calls: Upcoming[][]) => calls.map(([chunk]) => chunk.map((r) => r.r
 describe('the cost claim in a dispatch pass', () => {
   beforeEach(() => {
     mocks.send.mockReset().mockImplementation(async () => ({ messageId: 'm' }));
-    mocks.intents.length = 0; updates.length = 0; mocks.verdicts = {};
+    mocks.intents.length = 0; mocks.released.length = 0; updates.length = 0; mocks.verdicts = {};
   });
 
   it('claims the next batch from the current person, and again only after it', async () => {
@@ -62,6 +63,15 @@ describe('the cost claim in a dispatch pass', () => {
     expect(await deliverBroadcast(db, plan(2), { ...options, claimCost: async () => 0 })).toEqual({ throttled: false, sent: 0, stopped: true });
     expect(mocks.send).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
+  });
+
+  it('gives back a marketing slot taken just now when the cap stops it, never an older one', async () => {
+    mocks.verdicts = { [phone(0)]: { kind: 'allow', reserved: true, taken: true } };
+    await deliverBroadcast(db, plan(1), { ...options, claimCost: async () => 0 });
+    expect(mocks.released).toEqual([expect.stringContaining('r0')]);
+    mocks.verdicts = { [phone(0)]: { kind: 'allow', reserved: true } };
+    await deliverBroadcast(db, plan(1), { ...options, claimCost: async () => 0 });
+    expect(mocks.released).toHaveLength(1);
   });
 
   it('claims nothing once the campaign was stopped', async () => {

@@ -107,12 +107,12 @@ export function parseImportPhone(raw: string | null | undefined, defaultCountryC
 
 /**
  * Digits (country code first) that no phone can have, for the campaign "Check numbers" step. Conservative on
- * purpose, because a wrong "impossible" drops a real customer: one repeated digit at the end, India (+91: ten
- * national digits, not starting with 0; landlines on WhatsApp are real, so 6-9 is not required) and North America
+ * purpose, because a wrong "impossible" drops a real customer: the last ten digits all the same (fewer can be a real
+ * vanity number, like 98888 88888), India (+91: ten national digits, not starting with 0; landlines on WhatsApp are real, so 6-9 is not required) and North America
  * (+1 NXX NXX XXXX). Every other country is left to isValidE164.
  */
 export function impossibleNumber(digits: string): boolean {
-  if (/(\d)\1{7}$/.test(digits)) return true;
+  if (/(\d)\1{9}$/.test(digits)) return true;
   if (digits.startsWith('91')) return digits.length !== 12 || digits[2] === '0';
   if (digits.startsWith('1')) return !/^1[2-9]\d{2}[2-9]\d{6}$/.test(digits);
   return false;
