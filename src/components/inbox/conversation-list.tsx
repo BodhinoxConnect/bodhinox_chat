@@ -126,8 +126,10 @@ import {
   Eye,
   Archive,
   ArchiveRestore,
+  Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
 import { format } from 'date-fns';
 
 /** The row's last-message time, short like a phone's chat list: now, 5m, 7h, 3d, then the date. */
@@ -264,7 +266,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', 'blocked', ...TAB_VIEWS];
 
 // The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
 const TAG_COLOURS = [
@@ -495,6 +497,12 @@ export function ConversationList({
   // WhatsApp consent (opt-in / opt-out); not part of saved views.
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('any');
   const tConsent = useTranslations('Inbox.consent');
+  // v3.0-b: last message dates, campaign, custom field and who replied last, only while the server has them on.
+  const v2On = features?.filters_v2 === true;
+  const [pickedV2, setPickedV2] = useState<ListFiltersV2>(NO_FILTERS_V2);
+  const filtersV2 = v2On ? pickedV2 : NO_FILTERS_V2;
+  const filterChoices = useListFilterChoices(v2On);
+  const changeV2 = (next: Partial<ListFiltersV2>) => setPickedV2((now) => ({ ...now, ...next }));
 
   // Everything the list filters by, as the server query (inbox-filters.ts).
   const listQuery: InboxListQuery = useMemo(
@@ -510,8 +518,9 @@ export function ConversationList({
       consent: consentFilter,
       search: debouncedSearch,
       session: sessionFilter,
+      ...filtersV2,
     }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -877,8 +886,14 @@ export function ConversationList({
       ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
       search,
       channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
+      // v3.0-b: only what is set, for the same reason.
+      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
+      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
+      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
+      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
+      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
     }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter]
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
   );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
@@ -887,6 +902,9 @@ export function ConversationList({
     setNumberFilter(next.numberId);
     setAccountFilter(next.instagramAccountId ?? null);
     setSearch(next.search);
+    setPickedV2(v2On
+      ? { lastFrom: next.lastFrom ?? null, lastTo: next.lastTo ?? null, campaign: next.campaign ?? null, customField: next.customField ?? null, lastReplyBy: next.lastReplyBy ?? null }
+      : NO_FILTERS_V2);
     if (allChannels) setChannelFilter(next.channel);
     selectFilter(next.filter);
   };
@@ -1070,7 +1088,9 @@ export function ConversationList({
           },
         ]
       : []),
+    ...listFilterCategories({ on: v2On, value: filtersV2, choices: filterChoices, t, onChange: changeV2 }),
   ];
+  const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
   // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
   const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
   const expiredPicked = sessionFilter === 'expired';
@@ -1082,7 +1102,8 @@ export function ConversationList({
     (activeNumberFilter !== null ? 1 : 0) +
     (activeAccountFilter !== null ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
-    (consentFilter !== 'any' ? 1 : 0);
+    (consentFilter !== 'any' ? 1 : 0) +
+    v2Chips.length;
 
   // Up / Down move through the list (not while typing, or with a menu or dialog open).
   const filteredRef = useRef<Conversation[]>([]);
@@ -1227,6 +1248,13 @@ export function ConversationList({
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
+      {v2Chips.map(({ id, icon: Icon, label, clear }) => (
+        <button type="button" key={id} data-filter-chip={id} onClick={() => changeV2(clear)} className={chip}>
+          <Icon className="h-3 w-3" aria-hidden />
+          <span className="max-w-28 truncate"><Bdi>{label}</Bdi></span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      ))}
     </>
   );
   // Only real chips, each with its own ×. The channel toggle and status tabs already show their own state.
@@ -1242,6 +1270,7 @@ export function ConversationList({
     setAccountFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
+    setPickedV2(NO_FILTERS_V2);
   };
   const viewSave =
     savedStore.loaded && canSaveInboxView(savedStore.allViews, currentFilters, scope)
@@ -1298,7 +1327,9 @@ export function ConversationList({
   const adViews = features?.ad_chats && scope !== 'instagram' ? [{ value: 'from-ads' as const, label: tFolders('fromAds') }] : [];
   // v3.0-a: resolved chats a member archived, on every channel, only while the switch is on.
   const archiveViews = features?.archive ? [{ value: 'archived' as const, label: tResolve('view') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews, ...archiveViews];
+  // v3.0-b: chats whose contact is blocked in the app; they stay in the other views too.
+  const blockedViews = v2On ? [{ value: 'blocked' as const, label: tFolders('blocked') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1365,7 +1396,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {[...favouriteViews, ...adViews, ...spamViews, ...archiveViews].map((view) => (
+          {[...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1374,7 +1405,7 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : view.value === 'archived' ? <Archive /> : <Star />}
+              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : view.value === 'archived' ? <Archive /> : view.value === 'blocked' ? <Ban /> : <Star />}
               <span className="flex-1">{view.label}</span>
               {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />

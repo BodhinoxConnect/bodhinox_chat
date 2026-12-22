@@ -2376,3 +2376,12 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** (1) handback: in a workspace whose AI answers WhatsApp, take over a chat, resolve it: nothing is sent, the chat is unassigned and not paused; write from that phone: the bot answers that message once. (2) Summary: turn it on in Settings > Inbox, resolve a chat with 6 or more messages: one private note appears within a minute; resolve several in bulk: no notes. (3) Archive: archive a resolved chat: it is only under **Archived**; write from that phone: it is back under Open.
 - **Watch:** failed jobs of type `inbox.resolve_summary`, and `inbox.bulk_archive` in Settings > Audit log. Logs carry ids and codes only.
 - **Rollback:** unset the variables. Chats already handed back stay with the bot, notes stay, and archived chats are back among the resolved ones. Leave the migrations in place.
+
+### More chat list filters (v3.0-b), off by default
+
+- **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.
+- **One new variable:** `INBOX_FILTERS_V2_ENABLED=true` (exactly) on Bodhinox-Web only. Read at run time: a restart is enough. No job, route, table, dependency or Meta permission; the worker does not read it.
+- **While it is off:** the inbox is unchanged. A saved view with one of the new filters opens without that filter, and a bulk action from a tab that still has one is refused.
+- **Check after turning it on:** in the inbox's **Filter** button pick **Last message**, **Last 7 days**: the count and the rows change together. Block a test contact: its chat is under **Blocked** in the status menu and still in All. As an agent limited to their own chats, the same filters show only their chats.
+- **Watch:** 503 `timeout` answers of `GET /api/inbox/conversations` (the list's 8 second limit).
+- **Rollback:** unset the variable. Leave the index in place.

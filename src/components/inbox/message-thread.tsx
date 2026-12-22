@@ -407,6 +407,9 @@ export function MessageThread({
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
+  // v3.0-b: the thread shows only the team's notes; a view of this open chat, never kept.
+  const [notesOnly, setNotesOnly] = useState(false);
+  const showNotesOnly = notesOnly && features?.filters_v2 === true;
   const [resolving, setResolving] = useState(false);
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
@@ -921,6 +924,7 @@ export function MessageThread({
   // a quote pulled from conversation A shouldn't bleed into conversation B.
   useEffect(() => {
     setReplyTo(null);
+    setNotesOnly(false);
   }, [conversationId]);
 
   // Reset the server-side unread_count to 0 whenever an unread count
@@ -1657,7 +1661,7 @@ export function MessageThread({
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
+    showNotesOnly ? buildTimeline([], threadNotes.notes, false) : buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
       threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
       callPermission?.events),
     workspaceZone
@@ -2050,6 +2054,12 @@ export function MessageThread({
                   <PanelIcon icon={StickyNote} tone="amber" />
                   {notesOpen ? t('hideNotes') : t('showNotes')}
                 </DropdownMenuItem>
+                {features?.filters_v2 && (
+                  <DropdownMenuItem onClick={() => setNotesOnly((on) => !on)} className="text-sm" data-thread-notes-only>
+                    <PanelIcon icon={StickyNote} tone="amber" />
+                    {showNotesOnly ? t('notesOnlyOff') : t('notesOnlyOn')}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
@@ -2176,6 +2186,14 @@ export function MessageThread({
           notesOpen ? 'hidden sm:flex' : 'flex'
         )}
       >
+      {showNotesOnly && (
+        <div className="border-border bg-muted/40 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs" data-thread-notes-only-bar>
+          <span className="text-muted-foreground">{t('notesOnlyBar')}</span>
+          <button type="button" onClick={() => setNotesOnly(false)} className="text-primary rounded-md px-2 py-1 font-medium hover:underline pointer-coarse:min-h-11">
+            {t('showAllMessages')}
+          </button>
+        </div>
+      )}
       {/* Messages Area */}
       <div
         ref={scrollRef}
@@ -2191,7 +2209,7 @@ export function MessageThread({
           </div>
         ) : loadFailedFor === conversationId ? (
           <InlineError message={t('loadFailed')} onRetry={() => setRetryToken((n) => n + 1)} />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !showNotesOnly ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground text-sm">
               {t('noMessagesYet')}
@@ -2202,7 +2220,7 @@ export function MessageThread({
           </div>
         ) : (
           <div className="space-y-4">
-            {history?.conversationId === conversationId &&
+            {!showNotesOnly && history?.conversationId === conversationId &&
               history?.hasOlder && (
                 <button
                   type="button"

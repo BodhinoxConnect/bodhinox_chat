@@ -547,7 +547,26 @@
       "bulkConfirmMatching": "इससे फ़िल्टर से मेल खाने वाली हर बातचीत बदलेगी, वे भी जो अभी लोड नहीं हुई हैं।",
       "bulkConfirmResolve": "हल की गई बातचीत “खुली” व्यू से हट जाती हैं।",
       "loadingMore": "और लोड हो रही हैं",
-      "websiteVisitor": "वेबसाइट विज़िटर"
+      "websiteVisitor": "वेबसाइट विज़िटर",
+      "lastMessage": "आखिरी मैसेज",
+      "lastMessageFrom": "इस तारीख से",
+      "lastMessageTo": "इस तारीख तक",
+      "presetToday": "आज",
+      "preset7Days": "पिछले 7 दिन",
+      "preset30Days": "पिछले 30 दिन",
+      "lastReplyBy": "आखिरी जवाब किसका",
+      "lastReplyAny": "कोई भी",
+      "lastReplyCustomer": "ग्राहक",
+      "lastReplyTeam": "टीम",
+      "campaign": "कैंपेन",
+      "anyCampaignReset": "कोई भी चैट",
+      "anyCampaign": "कोई भी कैंपेन मिला",
+      "customField": "कस्टम फ़ील्ड",
+      "customFieldIs": "बराबर है",
+      "customFieldContains": "में शामिल है",
+      "customFieldSet": "वैल्यू मौजूद है",
+      "customFieldValue": "वैल्यू",
+      "applyFilter": "लागू करें"
     },
     "messageThread": {
       "backToConversations": "बातचीत की सूची पर वापस जाएँ",
@@ -643,7 +662,11 @@
       "blockBody": "उन तक कोई ऑटोमेटेड मैसेज, फ़्लो या AI जवाब नहीं पहुँचेगा और यह बातचीत हल कर दी जाएगी। आप उन्हें कभी भी अनब्लॉक कर सकते हैं।",
       "cancel": "रद्द करें",
       "blockConfirm": "ब्लॉक करें",
-      "loadFailed": "ये मैसेज लोड नहीं हो सके।"
+      "loadFailed": "ये मैसेज लोड नहीं हो सके।",
+      "notesOnlyOn": "सिर्फ़ नोट दिखाएँ",
+      "notesOnlyOff": "सभी मैसेज दिखाएँ",
+      "notesOnlyBar": "सिर्फ़ नोट दिख रहे हैं",
+      "showAllMessages": "सभी मैसेज दिखाएँ"
     },
     "sessionTimer": {
       "expired": "खत्म",
@@ -1274,7 +1297,8 @@
       "failed": "असफल",
       "title": "फ़ोल्डर",
       "spam": "स्पैम",
-      "fromAds": "विज्ञापनों से"
+      "fromAds": "विज्ञापनों से",
+      "blocked": "ब्लॉक किए गए"
     },
     "history": {
       "title": "चैट का इतिहास",
