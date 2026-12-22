@@ -5,7 +5,7 @@ import { isHoliday, isValidTimeZone, parseWorkingHours, WEEKDAYS, type HoursSche
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { addDays, localDay, localMidnight } from './range';
 
-/** Longer waits count only their first days (a wait ends within 7 days, so this only bounds the loop). */
+/** Longer waits count only their first days (waits older than 400 days are not measured, so this only bounds the loop). */
 const MAX_DAYS = 400;
 const WHOLE_DAY: TimeRange[] = [{ start: '00:00', end: '24:00' }];
 

@@ -149,6 +149,18 @@ describe('report queries', () => {
     expect(lines[1]).toBe('"2026-10-02","INR","500.00","20.00","480.00"');
   });
 
+  it('writes amounts and rates as numbers in Excel, a negative one too, and ids as text', async () => {
+    h.respond = () => [{ key: '0042', name: 'Ashwagandha', currency: 'INR', orders: 2, units: 3, gross: BigInt(150000), discounts: BigInt(0),
+      refunds: BigInt(151200), net: BigInt(-1200) }];
+    const file = await buildReport(tx as never, A, 'product_summary', range, 'xlsx');
+    const zip = await JSZip.loadAsync(file.bytes);
+    const parts = Object.values(zip.files).filter((f) => /worksheets\/sheet[^/]*\.xml$|sharedStrings\.xml$/.test(f.name));
+    const xml = (await Promise.all(parts.map((f) => f.async('string')))).join('');
+    for (const value of ['1500', '1512', '-12']) expect(xml).toContain(`<v>${value}</v>`);
+    expect(xml).toContain('>0042<');
+    expect(xml).not.toMatch(/-12\.00/);
+  });
+
   it('renders a PDF of the same table, capped at PDF_MAX_ROWS', async () => {
     const row = { campaignId: R, campaign: 'Diwali', template: 'promo', status: 'sent', createdBy: 'Olu', createdAt: '2026-10-03 11:30',
       scheduledAt: null, recipients: 4, sent: 3, delivered: 2, read: 1, replied: 1, clicked: 0, failed: 1 };

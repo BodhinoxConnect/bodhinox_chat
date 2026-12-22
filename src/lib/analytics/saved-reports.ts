@@ -189,14 +189,14 @@ export async function updateSavedReport(actor: SavedReportActor, id: string, inp
   });
 }
 
-/** A copy named "<name> copy" (then "copy 2", ...), without the schedule. */
+/** A copy named "<name> copy" (then "copy 2", ...), without the schedule. A copy of an Excel report is CSV while Excel is off. */
 export async function duplicateSavedReport(actor: SavedReportActor, id: string): Promise<SavedReport> {
   assertAdmin(actor);
   assertId(id);
   return withTenant(actor, async (tx) => {
     const source = definition(await loadRow(tx, actor.accountId, id));
     const names = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM analytics_saved_reports WHERE account_id=${actor.accountId}::uuid`;
-    const copy = await insert(tx, actor, { ...source, name: copyName(source.name, names.map((n) => n.name)) });
+    const copy = await insert(tx, actor, { ...source, format: formatAvailable(source.format, reportXlsxEnabled()) ? source.format : 'csv', name: copyName(source.name, names.map((n) => n.name)) });
     await audit(tx, actor, 'analytics.saved_report_created', copy, { duplicateOf: id });
     return (await toReports(tx, actor.accountId, [await loadRow(tx, actor.accountId, copy)]))[0];
   });
@@ -291,6 +291,7 @@ export async function setSavedReportSchedule(actor: SavedReportActor, id: string
     // The same lock createSchedule takes, so the workspace limit holds across both paths.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`report-schedules:${actor.accountId}`}, 0))`;
     const report = await loadRow(tx, actor.accountId, id, true);
+    assertFormat(storedFormat(report.format));
     await assertAdminRecipients(tx, actor.accountId, recipients);
     const next = nextRunAt(cadence, hour, await workspaceTimezone(tx, actor.accountId), new Date(), minute);
     const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM report_schedules

@@ -333,10 +333,10 @@ const FUNNEL_COLUMNS: CsvColumn<FunnelRow>[] = [
   { header: 'failed', value: (r) => r.failed },
 ];
 const RATE_COLUMNS: CsvColumn<FunnelRow>[] = [
-  { header: 'delivery_rate_pct', value: (r) => rate(r.delivered, r.sent) },
-  { header: 'read_rate_pct', value: (r) => rate(r.read, r.delivered) },
-  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.delivered) },
-  { header: 'click_rate_pct', value: (r) => rate(r.clicked, r.delivered) },
+  { header: 'delivery_rate_pct', value: (r) => rate(r.delivered, r.sent), numeric: true },
+  { header: 'read_rate_pct', value: (r) => rate(r.read, r.delivered), numeric: true },
+  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.delivered), numeric: true },
+  { header: 'click_rate_pct', value: (r) => rate(r.clicked, r.delivered), numeric: true },
 ];
 
 export interface BuiltReport {
@@ -418,10 +418,10 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'currency', value: (r) => r.currency },
       { header: 'orders', value: (r) => r.orders },
       { header: 'units', value: (r) => r.units },
-      { header: 'gross', value: (r) => money(r.grossMinor, r.currency) },
-      { header: 'discounts', value: (r) => money(r.discountsMinor, r.currency) },
-      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency) },
-      { header: 'net', value: (r) => money(r.netMinor, r.currency) },
+      { header: 'gross', value: (r) => money(r.grossMinor, r.currency), numeric: true },
+      { header: 'discounts', value: (r) => money(r.discountsMinor, r.currency), numeric: true },
+      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency), numeric: true },
+      { header: 'net', value: (r) => money(r.netMinor, r.currency), numeric: true },
     ], await productStats(tx, accountId, range));
   if (kind === 'service_summary')
     return finish<ServiceSummaryRow>([
@@ -432,8 +432,8 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'cancelled', value: (r) => r.cancelled },
       { header: 'completed', value: (r) => r.completed },
       { header: 'no_show', value: (r) => r.noShow },
-      { header: 'no_show_rate_pct', value: (r) => rate(r.noShow, r.completed + r.noShow) },
-      { header: 'show_rate_pct', value: (r) => rate(r.completed, r.completed + r.noShow) },
+      { header: 'no_show_rate_pct', value: (r) => rate(r.noShow, r.completed + r.noShow), numeric: true },
+      { header: 'show_rate_pct', value: (r) => rate(r.completed, r.completed + r.noShow), numeric: true },
       { header: 'paid_bookings', value: (r) => r.paidBookings },
       { header: 'revenue', value: (r) => revenueText(r.revenue) },
     ], await serviceSummaryRows(tx, accountId, range));
@@ -443,10 +443,10 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'campaign_id', value: (r) => r.campaignId },
       { header: 'campaign', value: (r) => r.campaign },
       { header: 'currency', value: (r) => r.currency },
-      { header: 'spend', value: (r) => r.spend.toFixed(2) },
+      { header: 'spend', value: (r) => r.spend.toFixed(2), numeric: true },
       { header: 'impressions', value: (r) => r.impressions },
       { header: 'clicks', value: (r) => r.clicks },
-      { header: 'ctr_pct', value: (r) => rate(r.clicks, r.impressions) },
+      { header: 'ctr_pct', value: (r) => rate(r.clicks, r.impressions), numeric: true },
       { header: 'link_clicks', value: (r) => r.linkClicks },
       { header: 'chats_started_meta', value: (r) => r.chatsStarted },
       { header: 'leads', value: (r) => r.leads },
@@ -463,7 +463,7 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'answered', value: (r) => r.answered },
       { header: 'missed', value: (r) => r.missed },
       { header: 'rejected', value: (r) => r.rejected },
-      { header: 'answer_rate_pct', value: (r) => rate(r.answered, r.answered + r.missed + r.rejected) },
+      { header: 'answer_rate_pct', value: (r) => rate(r.answered, r.answered + r.missed + r.rejected), numeric: true },
       { header: 'outgoing', value: (r) => r.outgoing },
       { header: 'outgoing_answered', value: (r) => r.outgoingAnswered },
       { header: 'talk_seconds', value: (r) => r.talkSeconds },
@@ -475,9 +475,9 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
     return finish<CommerceDay>([
       { header: `day (${tz})`, value: (r) => r.day },
       { header: 'currency', value: (r) => r.currency },
-      { header: 'collected', value: (r) => money(r.collectedMinor, r.currency) },
-      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency) },
-      { header: 'net_collected', value: (r) => money(r.collectedMinor - r.refundsMinor, r.currency) },
+      { header: 'collected', value: (r) => money(r.collectedMinor, r.currency), numeric: true },
+      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency), numeric: true },
+      { header: 'net_collected', value: (r) => money(r.collectedMinor - r.refundsMinor, r.currency), numeric: true },
     ], (await commerceStats(tx, accountId, range)).daily);
   if (kind === 'campaign_daily')
     return finish<CampaignDailyRow>([
@@ -528,12 +528,14 @@ export interface RenderMeta {
   generatedAt?: Date;
 }
 
+const decimal = (value: unknown) => (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value);
+
 /** Renders a table: CSV up to MAX_REPORT_ROWS rows, PDF up to PDF_MAX_ROWS, Excel up to XLSX_MAX_ROWS (each flags truncation). */
 export async function renderReport(table: ReportTable, format: ReportFormat, meta: RenderMeta): Promise<BuiltReport> {
   const title = () => (meta.kind === SAVED_REPORT_KIND && meta.params.report ? meta.params.report.name : getT('Analytics.reports')(`kinds.${meta.kind}`));
   if (format === 'xlsx') {
     const kept = table.rows.slice(0, XLSX_MAX_ROWS);
-    const bytes = await toXlsx({ name: title(), columns: table.columns.map((c) => c.header), rows: kept.map((row) => table.columns.map((c) => c.value(row))) });
+    const bytes = await toXlsx({ name: title(), columns: table.columns.map((c) => c.header), rows: kept.map((row) => table.columns.map((c) => (c.numeric ? decimal(c.value(row)) : c.value(row)))) });
     return { bytes, rowCount: kept.length, truncated: table.rows.length > kept.length };
   }
   if (format === 'pdf') {

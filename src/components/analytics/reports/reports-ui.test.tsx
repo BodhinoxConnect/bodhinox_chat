@@ -13,7 +13,7 @@ import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { REPORT_KIND_OPTIONS } from './reports-tab';
 
 import { ReportsTab } from './reports-tab';
-import { ExportMenu } from './saved-reports';
+import { ExportMenu, PreviewTable } from './saved-reports';
 import { SchedulesPanel } from './schedules-panel';
 import { SharePanel } from './share-panel';
 
@@ -55,6 +55,19 @@ describe('reports UI', () => {
     const html = render(<SchedulesPanel />);
     for (const cadence of ['daily', 'weekly', 'monthly']) expect(html).toContain(`Analytics.reports.schedules.cadences.${cadence}`);
     expect(html).toContain('08:00');
+  });
+
+  it('previews the business-hours median beside the clock one, only when the server sends it (v3.0-e)', () => {
+    const table = (open?: { firstResponseOpen: number | null }) => render(<PreviewTable name="Weekly" rowName={(r) => r.key}
+      preview={{ group: 'channel', metrics: ['first_response', 'new'], range: { startDay: '2026-11-01', endDay: '2026-11-07', days: 7, timezone: 'UTC' },
+        rows: [{ key: 'whatsapp', name: null, values: { first_response: 60, new: 4 }, ...open }] }} />);
+    const column = 'Analytics.insights.replyMeasure.column';
+    const on = table({ firstResponseOpen: null });
+    expect(on.indexOf(column)).toBeGreaterThan(on.indexOf('metric.first_response'));
+    expect(on.indexOf(column)).toBeLessThan(on.indexOf('metric.new'));
+    expect(on.match(/<td/g)).toHaveLength(3);
+    expect(table()).not.toContain(column);
+    expect(table().match(/<td/g)).toHaveLength(2);
   });
 
   it('offers Excel only when the server lists it (v3.0-e)', () => {
