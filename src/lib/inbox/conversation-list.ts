@@ -198,9 +198,12 @@ function spamSql(query: InboxListQuery): Prisma.Sql | null {
   return query.filter === 'spam' ? Prisma.sql`c.spam_at IS NOT NULL` : Prisma.sql`c.spam_at IS NULL`;
 }
 
-/** v3.0-a: archived chats are in the Archived view and in no other; null (no condition) while the switch is off. */
+/**
+ * v3.0-a: archived chats are in the Archived view and in no other; null (no condition) while the switch is off. Spam wins
+ * over archive: the Spam view also holds the archived ones, or a chat that is both would be in no view.
+ */
 function archiveSql(query: InboxListQuery): Prisma.Sql | null {
-  if (!inboxArchiveEnabled()) return null;
+  if (!inboxArchiveEnabled() || (query.filter === 'spam' && spamProtectionEnabled())) return null;
   return query.filter === 'archived' ? archivedSql('c') : Prisma.sql`NOT ${archivedSql('c')}`;
 }
 

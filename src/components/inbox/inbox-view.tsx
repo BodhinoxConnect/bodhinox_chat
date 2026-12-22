@@ -840,11 +840,12 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleStatusChange = useCallback(
     (conversationId: string, status: ConversationStatus) => {
+      // v3.0-a: archived ends when a chat is reopened, and a new resolve never brings it back (isArchived).
       setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
+        prev.map((c) => (c.id === conversationId ? { ...c, status, archived_at: null } : c))
       );
       if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
+        setActiveConversation((prev) => (prev ? { ...prev, status, archived_at: null } : prev));
       }
     },
     [activeConversation]

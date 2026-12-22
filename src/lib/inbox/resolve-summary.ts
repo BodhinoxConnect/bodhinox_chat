@@ -2,8 +2,9 @@
 // resolve-summary-queue.ts). Never sent to the customer and never logged: log lines carry a reason code only.
 //
 // Once per resolve: the note's id is worked out from the chat and its cycle (how often it was reopened), and the job
-// looks for that id, deleted notes included, before it asks the AI. So a retry neither writes a second note nor pays
-// for a second answer once the note exists.
+// looks for that id, deleted notes included, before it asks the AI. So a retry never writes a second note, and
+// asks nothing once the note exists. If saving the note fails after the AI answered, a retry (at most two) does ask the AI
+// again: the workspace is not charged twice (same usage key), the platform's own AI key is.
 import { createHash } from 'node:crypto';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';

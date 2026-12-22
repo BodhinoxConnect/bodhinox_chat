@@ -111,6 +111,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('archived chats (v3.0-a)', {
     expect(await ids('closed')).toEqual([c.id]);
   });
 
+  it('leaves a spam chat in Spam: it cannot be archived, and an archived chat marked spam shows there', async () => {
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+    const spam = await chat('closed'), later = await chat('closed');
+    await archive([later.id]);
+    await q("UPDATE conversations SET spam_at=now(), spam_reason='manual' WHERE id = ANY($1::uuid[])", [[spam.id, later.id]]);
+    expect(await archive([spam.id])).toEqual([]);
+    expect((await state(spam.id)).archived_at).toBeNull();
+    expect((await ids('spam')).sort()).toEqual([spam.id, later.id].sort());
+    expect((await list('all')).counts?.spam).toBe(2);
+    expect([await ids('archived'), await ids('all')]).toEqual([[], []]);
+    expect((await matchInboxConversations(asOwner, query('spam'), { ids: [later.id] })).conversations.map((row) => row.id)).toEqual([later.id]);
+    // With spam protection off, spam_at means nothing: the chat can be archived.
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
+    expect(await archive([spam.id])).toEqual([spam.id]);
+  });
+
+  it('archives a chat resolved after the archive transaction began', async () => {
+    const c = await chat('open');
+    const changed = await withTenant(asAgent, async (tx) => {
+      await tx.$queryRaw`SELECT now()`;
+      await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.id]);
+      return archiveConversations(tx, A, [c.id], true);
+    }, getPrisma());
+    expect(changed).toEqual([c.id]);
+    expect(await ids('archived')).toEqual([c.id]);
+  });
+
   it('means nothing while the switch is off', async () => {
     const c = await chat('closed');
     await archive([c.id]);
