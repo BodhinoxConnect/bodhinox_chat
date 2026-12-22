@@ -80,6 +80,7 @@
   /* iPhone shows no scrollbar beside the page. */
   .studio-shell .studio-main { scrollbar-width: none; }
   .studio-shell .studio-main::-webkit-scrollbar { display: none; }
+  .studio-shell [data-slot="scroll-area-scrollbar"] { display: none; }
   /* The page's name in the bar: iPhone shows it once the large title has scrolled away. */
   .mobile-bar-title { transition: opacity 220ms ease, transform 320ms var(--ios); }
   .mobile-bar-title ol { font-size: 17px; }

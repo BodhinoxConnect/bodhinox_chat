@@ -1872,7 +1872,7 @@ export function ConversationList({
               {newMessageButton(false)}
             </div>
             <div className="-mx-3 flex min-w-0 items-center max-sm:-mx-4">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] max-sm:px-4">{pills(false)}</div>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] max-sm:px-4 max-sm:pe-8 rtl:[mask-image:linear-gradient(to_left,black_calc(100%-28px),transparent)]">{pills(false)}</div>
               {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
             </div>
           </>
