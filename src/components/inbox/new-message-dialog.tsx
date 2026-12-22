@@ -9,6 +9,9 @@
 // With two or more connected numbers a "Send from" picker chooses the number
 // (the default one first): its conversation opens, or the template starts one there,
 // and the template picker lists only that number's templates (its WABA).
+// A number typed with + and country code that is not a saved contact gets its own
+// row (ie-c, only when GET /api/inbox/new-number says so): it starts on WhatsApp
+// with a template, and the contact is saved when that template is sent.
 import { useEffect, useState } from "react";
 import { Check, Loader2, Phone, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -25,7 +28,10 @@ import { CONVERSATION_SELECT, normalizeConversation } from "@/lib/inbox/conversa
 import { renderTemplateBody } from "@/lib/whatsapp/template-body";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationChannel, MessageTemplate } from "@/types";
+import { contactPhoneTerm, loadNewNumberAvailable, NEW_NUMBER_ID, newNumberTerm, newNumberToOffer, NewNumberRow, sendFirstTemplate } from "./new-number";
 import { TemplatePicker, type TemplateSendValues } from "./template-picker";
+
+export { contactPhoneTerm };
 
 interface ContactOption {
   id: string;
@@ -57,14 +63,6 @@ export function pickWhatsAppConversation<T extends object>(
 
 function initialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
-}
-
-/** v2.1-k: a search that is a whole phone number (8 to 15 digits, spaces, dashes and a leading + allowed): its digits, else null. */
-export function contactPhoneTerm(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
-  const digits = trimmed.replace(/\D/g, "");
-  return /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
 }
 
 /** A contact search term made safe for an ilike pattern. */
@@ -148,6 +146,9 @@ export function NewMessageDialog({
   const [search, setSearch] = useState(initialSearch ?? "");
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [searching, setSearching] = useState(false);
+  // The search the listed contacts belong to: a new number is offered only once its own search has answered.
+  const [listedFor, setListedFor] = useState<string | null>(null);
+  const [newAllowed, setNewAllowed] = useState(false);
   const [contactId, setContactId] = useState("");
   const [channel, setChannel] = useState<ConversationChannel>(channels[0] ?? "whatsapp");
   const [error, setError] = useState("");
@@ -162,6 +163,13 @@ export function NewMessageDialog({
   useEffect(() => {
     if (!open) return;
     let live = true;
+    void loadNewNumberAvailable(authFetch).then((available) => { if (live) setNewAllowed(available); });
+    return () => { live = false; };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
     const timer = setTimeout(() => {
       setSearching(true);
       const q = applyContactSearch(
@@ -171,6 +179,7 @@ export function NewMessageDialog({
       void q.then(({ data }) => {
         if (!live) return;
         setContacts(((data ?? []) as ContactOption[]).filter((c) => !c.blocked_at));
+        setListedFor(search);
         setSearching(false);
       });
     }, 250);
@@ -193,6 +202,10 @@ export function NewMessageDialog({
   };
 
   const picked = contacts.find((c) => c.id === contactId) ?? null;
+  const newAvailable = newAllowed && channels.includes("whatsapp") && listedFor === search;
+  const newDigits = newAvailable ? newNumberToOffer(search, initialSearch ?? null, contacts) : null;
+  const needsPlus = newAvailable && !!contactPhoneTerm(search) && !newNumberTerm(search, initialSearch ?? null);
+  const pickedNew = contactId === NEW_NUMBER_ID ? newDigits : null;
 
   const findConversation = async (id: string, on: ConversationChannel): Promise<Conversation | null> => {
     const { data } = await createClient()
@@ -209,6 +222,10 @@ export function NewMessageDialog({
   };
 
   const start = async () => {
+    if (pickedNew) {
+      setTemplateOpen(true);
+      return;
+    }
     if (!picked) {
       setError(t("chooseContact"));
       return;
@@ -241,30 +258,24 @@ export function NewMessageDialog({
   };
 
   const sendTemplate = async (template: MessageTemplate, values: TemplateSendValues) => {
-    if (!picked) return;
+    const to = pickedNew ? { digits: pickedNew } : picked ? { contactId: picked.id } : null;
+    if (!to) return;
     setBusy(true);
     try {
-      const res = await authFetch("/api/whatsapp/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contact_id: picked.id,
-          message_type: "template",
-          template_name: template.name,
-          template_language: template.language,
-          template_message_params: values,
-          template_params: values.body,
-          content_text: renderTemplateBody(template.body_text, values.body),
-          ...(fromNumber ? { whatsapp_config_id: fromNumber } : {}),
-        }),
+      const sent = await sendFirstTemplate(authFetch, to, {
+        template_name: template.name,
+        template_language: template.language,
+        template_message_params: values,
+        template_params: values.body,
+        content_text: renderTemplateBody(template.body_text, values.body),
+        ...(fromNumber ? { whatsapp_config_id: fromNumber } : {}),
       });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        toast.error(t("sendFailed", { reason: payload.error || `HTTP ${res.status}` }));
+      if ("error" in sent) {
+        toast.error(t("sendFailed", { reason: sent.error }));
         return;
       }
-      const created = await findConversation(picked.id, "whatsapp");
-      toast.success(t("started", { name: picked.name || whatsappLabel(picked) }));
+      const created = await findConversation(sent.contactId, "whatsapp");
+      toast.success(t("started", { name: picked ? picked.name || whatsappLabel(picked) : `+${pickedNew}` }));
       close(false);
       if (created) onOpen(created);
     } catch {
@@ -277,7 +288,9 @@ export function NewMessageDialog({
   // A contact who withholds their number (WhatsApp username): @username, never the opaque BSUID.
   const whatsappLabel = (c: ContactOption) => c.phone || (c.wa_username ? `@${c.wa_username}` : t("whatsappUser"));
 
-  const hint = !picked
+  const hint = pickedNew
+    ? t("hintNewNumber", { to: `+${pickedNew}` })
+    : !picked
     ? t("hintPick")
     : activeChannel === "whatsapp"
       ? picked.phone || picked.wa_user_id
@@ -306,6 +319,8 @@ export function NewMessageDialog({
             <NewMessageSearchField search={search} searching={searching} notice={notice} onChange={(value) => {
               setSearch(value);
               setError("");
+              // A choice of the typed number never carries over to another one.
+              if (contactId === NEW_NUMBER_ID) setContactId("");
             }} />
 
             {(channels.length > 1 || (activeChannel === "whatsapp" && sendable.length > 1)) && (
@@ -321,6 +336,7 @@ export function NewMessageDialog({
                         onClick={() => {
                           setChannel(value);
                           setError("");
+                          if (value !== "whatsapp" && contactId === NEW_NUMBER_ID) setContactId("");
                         }}
                         className={cn(PILL, activeChannel === value && PILL_ON)}
                       >
@@ -358,10 +374,26 @@ export function NewMessageDialog({
             )}
 
             <div role="listbox" aria-label={t("contact")} className="min-h-0 flex-1 overflow-y-auto p-2 slim-scroll">
+              {newDigits && (
+                <NewNumberRow
+                  digits={newDigits}
+                  selected={!!pickedNew}
+                  onSelect={() => {
+                    setContactId(NEW_NUMBER_ID);
+                    setChannel("whatsapp");
+                    setError("");
+                  }}
+                  onStart={() => void start()}
+                />
+              )}
               {searching && contacts.length === 0 ? (
                 <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">{t("searching")}</p>
               ) : contacts.length === 0 ? (
-                <p className="text-muted-foreground py-10 text-center text-sm">{t("noContacts")}</p>
+                !newDigits && (
+                  <p className="text-muted-foreground py-10 text-center text-sm">
+                    {needsPlus ? t("newNumberNeedsPlus") : t("noContacts")}
+                  </p>
+                )
               ) : (
                 contacts.map((c) => {
                   const selected = c.id === contactId;
@@ -409,7 +441,7 @@ export function NewMessageDialog({
                 {error || hint}
               </p>
               <Button type="button" variant="ghost" size="sm" onClick={() => close(false)}>{t("cancel")}</Button>
-              <Button type="submit" size="sm" disabled={busy || !picked}>
+              <Button type="submit" size="sm" disabled={busy || (!picked && !pickedNew)}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t("start")}
               </Button>

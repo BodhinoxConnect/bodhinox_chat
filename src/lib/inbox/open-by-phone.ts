@@ -6,13 +6,22 @@
 // number the member has no access to. A member whose numbers are masked (account_memberships.mask_phone_numbers) always gets the
 // unknown-number answer, hit or miss, so the link cannot confirm a full number (the rule repositories/query.ts applies to searches).
 // The number is never logged.
+//
+// New message to a typed number (ie-c, INBOX_NEW_NUMBER_ENABLED): contactForNewNumber saves the contact when the first template is sent.
+// A masked member is refused before the input is even read, so the answer is the same for a saved, an unknown and an invalid number.
 import { Prisma } from '@prisma/client';
+import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { appOrigin } from '@/lib/auth/csrf';
 import { getWorkspaceChannels } from '@/lib/channels/workspace';
+import { hasMinRole } from '@/lib/auth/roles';
+import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { conversationInboxPath, conversationVisibleSql } from './inbox-scope';
-import { loadPhoneMask } from './masking-apply';
+import { loadPhoneMask, resolvePhoneMask } from './masking-apply';
 import type { ConversationChannel } from '@/types';
+
+type Member = Required<Pick<TenantContext, 'accountId' | 'userId' | 'role'>>;
 
 const E164_DIGITS = /^[1-9]\d{7,14}$/;
 
@@ -27,7 +36,7 @@ export function openPhoneDigits(raw: unknown): string | null {
 export const openByPhoneUrl = (digits: string): string => `${appOrigin()}/inbox/open?phone=${digits}`;
 
 /** Where the inbox should go for this number: the member's latest visible chat with it, the new-message dialog, or the inbox. */
-export async function openByPhonePath(tenant: Required<Pick<TenantContext, 'accountId' | 'userId' | 'role'>>, raw: unknown): Promise<string> {
+export async function openByPhonePath(tenant: Member, raw: unknown): Promise<string> {
   const digits = openPhoneDigits(raw);
   if (!digits) return '/inbox';
   const { accountId } = tenant;
@@ -44,4 +53,38 @@ export async function openByPhonePath(tenant: Required<Pick<TenantContext, 'acco
     if (!row) return '/inbox?compose=1';
     return conversationInboxPath(row.channel, (await getWorkspaceChannels(tx, accountId)).enabled, row.id);
   });
+}
+
+export const inboxNewNumberEnabled = (env: Record<string, string | undefined> = process.env): boolean => env.INBOX_NEW_NUMBER_ENABLED === 'true';
+
+const NEW_NUMBER_STATUS = { phone_masked: 403, invalid_phone: 400, contact_blocked: 409 } as const;
+
+export class NewNumberError extends Error {
+  readonly status: (typeof NEW_NUMBER_STATUS)[keyof typeof NEW_NUMBER_STATUS];
+  constructor(readonly code: keyof typeof NEW_NUMBER_STATUS) {
+    super(code);
+    this.name = 'NewNumberError';
+    this.status = NEW_NUMBER_STATUS[code];
+  }
+}
+
+/** Whether New message may offer this member a number that is not a saved contact. */
+export async function newNumberAvailable(tenant: Member): Promise<boolean> {
+  return inboxNewNumberEnabled() && hasMinRole(tenant.role, 'agent') && !(await resolvePhoneMask(tenant));
+}
+
+/** The contact for a typed number (leading + and country code), saved when it is new and the plan has room (PlanLimitError). */
+export async function contactForNewNumber(db: DataClient, tenant: Member, raw: unknown): Promise<{ contactId: string; created: boolean }> {
+  // First, before the input is read: a masked member must not learn anything about a number.
+  if (await resolvePhoneMask(tenant)) throw new NewNumberError('phone_masked');
+  const digits = typeof raw === 'string' && raw.length <= 64 ? parseInternationalPhone(raw) : null;
+  if (!digits) throw new NewNumberError('invalid_phone');
+  const { id, created } = await findOrCreateContact(db, tenant.accountId, tenant.userId, { phone: `+${digits}` }, { enforceLimit: true });
+  if (!created) {
+    // The dialog hides blocked contacts, so a blocked number would look new there.
+    const [row] = await withTenant(tenant, (tx) => tx.$queryRaw<{ blocked: boolean }[]>`
+      SELECT blocked_at IS NOT NULL AS blocked FROM contacts WHERE account_id = ${tenant.accountId}::uuid AND id = ${id}::uuid`);
+    if (row?.blocked) throw new NewNumberError('contact_blocked');
+  }
+  return { contactId: id, created };
 }

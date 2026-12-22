@@ -1710,6 +1710,8 @@ model workspace_inbox_settings {
   push_preview_forbidden Boolean @default(false)
   /// v1.3-q (20270219400000_read_receipts_setting): opening an unread WhatsApp chat shows the customer blue ticks.
   send_read_receipts Boolean @default(false)
+  /// ie-c (20270313100000_auto_assign_method): 'round_robin' | 'fewest_open', who automatic assignment picks among several members.
+  auto_assign_method String @default("round_robin")
 }
 
 model routing_rules {

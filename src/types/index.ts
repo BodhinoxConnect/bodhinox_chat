@@ -268,6 +268,10 @@ export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 export const AUTO_ASSIGN_MODES = ['off', 'basic', 'rules'] as const;
 export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 
+/** ie-c, workspace_inbox_settings.auto_assign_method: who gets the next chat when several members share them. */
+export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
+export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
+
 /** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
 export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
@@ -291,6 +295,8 @@ export interface InboxBehaviourSettings {
   handoff_reminder_minutes: number;
   /** v1.3-q: opening an unread WhatsApp chat shows the customer blue ticks (acts only while READ_RECEIPTS_ENABLED is on). */
   send_read_receipts: boolean;
+  /** ie-c: in turn, or the member with the fewest open chats (acts only while ROUTING_WORKLOAD_ENABLED is on). */
+  auto_assign_method: AutoAssignMethod;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -299,11 +305,13 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_visibility: 'all',
   handoff_reminder_minutes: 15,
   send_read_receipts: false,
+  auto_assign_method: 'round_robin',
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
+  'auto_assign_method',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */

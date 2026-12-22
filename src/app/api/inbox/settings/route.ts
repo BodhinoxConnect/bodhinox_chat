@@ -1,6 +1,6 @@
 // GET /api/inbox/settings (any member) — the workspace's inbox settings:
 //   200 { settings: { timezone, working_hours, away_message_enabled, away_message,
-//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled }, read_receipts_available }
+//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled }, read_receipts_available, workload_routing_available }
 //   (defaults when never saved).
 // PUT /api/inbox/settings (admins and owners) — replaces them with the same shape;
 //   instagram_away_message_enabled is optional (absent keeps it; it needs the away text).
@@ -10,11 +10,13 @@
 //   minutes before one reminder about an AI handoff nobody took) is optional the same way.
 //   v1.3-q: send_read_receipts (boolean) is optional the same way, and ignored while READ_RECEIPTS_ENABLED
 //   is off; both answers carry read_receipts_available, that switch.
+//   ie-c: auto_assign_method (round_robin | fewest_open) is optional the same way, and ignored while
+//   ROUTING_WORKLOAD_ENABLED is off; both answers carry workload_routing_available, that switch.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
-//   200 { settings, read_receipts_available }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
+//   200 { settings, read_receipts_available, workload_routing_available }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
 //   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
-//   invalid_read_receipts.
+//   invalid_read_receipts | invalid_assignment_method.
 
 import { NextResponse } from 'next/server';
 
@@ -28,16 +30,18 @@ import {
   parseInboxSettingsInput,
   saveInboxSettings,
 } from '@/lib/inbox/inbox-settings';
+import { workloadRoutingEnabled } from '@/lib/inbox/routing';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 const t = getT('Validation.inboxSettings');
+const switches = () => ({ read_receipts_available: readReceiptsEnabled(), workload_routing_available: workloadRoutingEnabled() });
 const headers = { 'Cache-Control': 'private, no-store' };
 
 export async function GET() {
   try {
     const ctx = await requireRole('viewer');
-    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), read_receipts_available: readReceiptsEnabled() }, { headers });
+    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), ...switches() }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -50,10 +54,11 @@ export async function PUT(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const settings = parseInboxSettingsInput(await request.json().catch(() => null));
     if (!readReceiptsEnabled()) delete settings.send_read_receipts;
+    if (!workloadRoutingEnabled()) delete settings.auto_assign_method;
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);
-    return NextResponse.json({ settings: saved, read_receipts_available: readReceiptsEnabled() }, { headers });
+    return NextResponse.json({ settings: saved, ...switches() }, { headers });
   } catch (error) {
     if (error instanceof InboxSettingsError)
       return NextResponse.json({ error: t(error.code), code: error.code }, { status: 400 });

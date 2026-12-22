@@ -14,10 +14,10 @@ describe('WorkingHoursCard save body', () => {
     const settings = {
       ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
-      handoff_reminder_minutes: 30, send_read_receipts: true,
+      handoff_reminder_minutes: 30, send_read_receipts: true, auto_assign_method: 'fewest_open' as const,
     };
     const body = workingHoursBody(settings);
-    for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts']) expect(body).not.toHaveProperty(key);
+    for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts', 'auto_assign_method']) expect(body).not.toHaveProperty(key);
     expect(body).toMatchObject({ timezone: settings.timezone, instagram_away_message_enabled: true, working_hours: {} });
     // The input is not mutated (it is the card's state).
     expect(settings.auto_assign_mode).toBe('basic');
