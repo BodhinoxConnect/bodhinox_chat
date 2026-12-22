@@ -1,6 +1,6 @@
 /** How much of the English catalogue another one translates. Used by the tests and scripts/i18n-coverage.ts. */
 
-/** Dotted path prefixes of en.json of the daily screens: all that German, French, Chinese and Arabic cover so far (v1.1-q, v1.1-p). Hindi covers the whole catalogue. */
+/** Dotted path prefixes of en.json of the daily screens: all that German, French, Chinese and Arabic (v1.1-q, v1.1-p) and DAILY_INDIC cover so far. Hindi and FULL_INDIC cover the whole catalogue. */
 export const PART1_HI = [
   // Shell and navigation
   'Sidebar', 'Header', 'DashboardShell', 'ModeToggle', 'PageSearch', 'Workspaces', 'WorkspaceLink',
@@ -24,7 +24,7 @@ export const PART1_HI = [
 ] as const;
 
 /**
- * The only keys hi.json may miss, and must miss, so they show in English: text that is sent to customers or
+ * The only keys hi.json may miss, and must miss (as must the eight files of scripts/i18n-fill.ts), so they show in English: text that is sent to customers or
  * saved into something they receive. A team member's interface language must not change that. Every other
  * English key needs a Hindi text (src/i18n/messages.test.ts).
  */

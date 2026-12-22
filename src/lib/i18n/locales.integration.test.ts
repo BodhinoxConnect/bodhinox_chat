@@ -1,4 +1,4 @@
-// v1.1-m on PostgreSQL: the language columns accept the nine codes and nothing else; APP_EXTRA_LOCALES decides whether a
+// v1.1-m on PostgreSQL: the language columns accept the seventeen codes and nothing else; APP_EXTRA_LOCALES decides whether a
 // stored Hindi choice is used; and one workspace never reads or changes another's language.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -58,7 +58,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('interface languages on Post
     await disconnectDatabases();
   });
 
-  it('accepts the nine codes and NULL, refuses anything else, with both checks validated', async () => {
+  it('accepts the seventeen codes and NULL, refuses anything else, with both checks validated', async () => {
     for (const code of [...ALL_LOCALES, null]) {
       await owner.query('UPDATE accounts SET default_language=$2 WHERE id=$1', [accountB, code]);
       await owner.query('UPDATE member_preferences SET language=$2 WHERE account_id=$1', [accountB, code]);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLocaleT, staffEmailLocale } from './email-locale';
-import { verificationEmail, deliveryTestEmail } from '@/lib/auth/email-content';
+import { verificationEmail, deliveryTestEmail, newDeviceEmail } from '@/lib/auth/email-content';
 import { buildDigestEmails, type DigestEntry } from '@/lib/notifications/digest';
 import { billingEmailKey, groupByLocale, noticeText } from '@/lib/billing/billing-notify';
 
@@ -56,6 +56,23 @@ describe('an extra language', () => {
     expect(mail).toMatch(/[\u0900-\u097f]/);
     expect(mail).toContain('12');
     expect(mail).not.toMatch(/[{}]|AuthEmails/);
+  });
+
+  it('writes Telugu, and English for a daily-screens language that lacks the key', () => {
+    const subject = getLocaleT('te', 'AuthEmails')('resetSubject');
+    expect(subject).toMatch(/[\u0c00-\u0c7f]/);
+    expect(subject).toContain('Bodhinox');
+    expect(getLocaleT('mr', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+  });
+
+  it.each(['mr', 'bn'] as const)('writes numbers and dates in Latin digits in %s', (code) => {
+    const text = getLocaleT(code, 'Inbox')('bubble.info.retrySent', { count: 12 });
+    expect(text).toMatch(/[\u0900-\u09ff]/);
+    expect(text).toContain('12');
+    expect(noticeText('trial_ending', { plan: 'Pro', date: '2026-12-22T10:00:00Z' }, code).body).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
+    const mail = newDeviceEmail({ userAgent: null, at: new Date('2026-12-22T10:30:00Z'), ip: null, country: 'IN', workspace: 'Shop' }, 'https://x.test/b', code);
+    expect(mail.text).toContain('2026');
+    expect(mail.text).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
   });
 
   it('is used for emails only while the switch lists it', () => {

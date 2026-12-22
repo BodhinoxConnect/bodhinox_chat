@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useBrowserNotifications } from "@/hooks/use-browser-notifications";
 import { authFetch } from "@/lib/auth/client";
 import { reloadForRegion, syncLocale } from "@/lib/i18n/locale-client";
+import { baseLocale } from "@/lib/i18n/locales";
 import { QUIET_HOURS_EVENT, setQuietHours } from "@/lib/notifications/quiet-hours-store";
 
 /**
@@ -21,7 +22,7 @@ export function BrowserNotificationsListener() {
   useBrowserNotifications();
   const { accountId } = useAuth();
   const router = useRouter();
-  const locale = useLocale();
+  const locale = baseLocale(useLocale());
   // Once per workspace: later changes come from the settings forms, which reload after everything is saved.
   const regionChecked = useRef<string | null>(null);
 
