@@ -3,7 +3,8 @@
 //     (process-webhook.ts, ai-comments.ts).
 //   - the owner's sending limits (igp-b, none by default): comment DMs per hour, and automatic public replies per hour,
 //     per post and to 1 in N comments (private-reply.ts).
-//   - hiding comments automatically (igp-e, off by default): links, blocked words, AI spam (comment-auto-hide.ts).
+//   - hiding comments automatically (igp-e, off by default): links, blocked words, AI spam, and
+//     the hourly limit for all three (fix-d, 200 unless changed) (comment-auto-hide.ts).
 // Each part has its own switch (INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED, INSTAGRAM_OWNER_LIMITS_ENABLED,
 // INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED): a part that is off is left out of the view and a change to it is refused; with
 // all of them off every call is refused.
@@ -18,10 +19,13 @@ import { withTenant } from '@/lib/db/tenant';
 import { auditTx } from '@/lib/payments/ledger';
 import { normalizeBlockedWords } from '@/lib/moderation/text-match';
 import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled } from './config';
+import { autoHideSlotTaken } from './comment-auto-hide';
 import { asWorker, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import { respreadWaitingReplies } from './private-reply';
-import { OWNER_LIMIT_KEYS, type OwnerLimitKey, type OwnerLimits } from './owner-limits';
+import {
+  AUTO_HIDE_HOURLY_RANGE, effectiveAutoHideHourlyLimit, OWNER_LIMIT_KEYS, type OwnerLimitKey, type OwnerLimits,
+} from './owner-limits';
 
 export interface AutomationSettingsView {
   instagramAccountId: string;
@@ -31,12 +35,16 @@ export interface AutomationSettingsView {
   ownerLimits?: OwnerLimits;
   /** What the hourly limits count: comment DMs and automatic public replies in the last hour. With `ownerLimits`. */
   usage?: { dmsLastHour: number; publicRepliesLastHour: number };
-  /** Absent while igp-e's switch is off. `hiddenLastDay`: comments hidden automatically, or queued to be, in 24 hours. */
-  autoHide?: { links: boolean; words: string[]; aiSpam: boolean; hiddenLastDay: number };
+  /**
+   * Absent while igp-e's switch is off. `hiddenLastDay`: comments hidden automatically, or queued to be, in 24 hours.
+   * `hiddenLastHour`: what `hourlyLimit` (fix-d) counts, so a hide that failed or is unclear is in it too.
+   */
+  autoHide?: { links: boolean; words: string[]; aiSpam: boolean; hiddenLastDay: number; hourlyLimit: number; hiddenLastHour: number };
 }
 
 export type AutomationSettingsPatch = {
   ignoreThreadReplies?: boolean; autoHideLinks?: boolean; autoHideWords?: string[]; autoHideAiSpam?: boolean;
+  autoHideHourlyLimit?: number;
 } & Partial<OwnerLimits>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,18 +66,22 @@ export async function getAutomationSettings(actor: InstagramActor, instagramAcco
   return withTenant(actor, async (tx) => {
     await requireFeature(tx, actor.accountId, 'instagram');
     const [account] = await tx.$queryRaw<({ status: string; ignore_thread_replies: boolean; auto_hide_links: boolean; auto_hide_words: string[];
-      auto_hide_ai_spam: boolean } & Record<LimitColumn, number | null>)[]>`
+      auto_hide_ai_spam: boolean; auto_hide_hourly_limit: number } & Record<LimitColumn, number | null>)[]>`
       SELECT status, ignore_thread_replies, dm_hourly_limit, public_reply_hourly_limit, public_reply_post_limit, public_reply_every_n,
-        auto_hide_links, auto_hide_words, auto_hide_ai_spam
+        auto_hide_links, auto_hide_words, auto_hide_ai_spam, auto_hide_hourly_limit
       FROM instagram_accounts WHERE account_id=${actor.accountId}::uuid AND id=${instagramAccountId}::uuid`;
     if (!account) throw new InstagramError('not_found');
     if (account.status === 'disconnected') throw new InstagramError('instagram_account_disconnected');
     const view: AutomationSettingsView = { instagramAccountId, ...(threadReplies ? { ignoreThreadReplies: account.ignore_thread_replies } : {}) };
     if (autoHide) {
-      const [hidden] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM instagram_comment_actions
-        WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND source='auto'
-          AND status IN ('queued','done') AND created_at > now() - interval '24 hours'`;
-      view.autoHide = { links: account.auto_hide_links, words: account.auto_hide_words, aiSpam: account.auto_hide_ai_spam, hiddenLastDay: hidden.n };
+      const [hidden] = await tx.$queryRaw<{ day: number; hour: number }[]>`
+        SELECT (count(*) FILTER (WHERE status IN ('queued','done')))::int AS day, (count(*) FILTER (WHERE ${autoHideSlotTaken}))::int AS hour
+        FROM instagram_comment_actions WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
+          AND source='auto' AND created_at > now() - interval '24 hours'`;
+      view.autoHide = {
+        links: account.auto_hide_links, words: account.auto_hide_words, aiSpam: account.auto_hide_ai_spam, hiddenLastDay: hidden.day,
+        hourlyLimit: effectiveAutoHideHourlyLimit(account.auto_hide_hourly_limit), hiddenLastHour: hidden.hour,
+      };
     }
     if (!limits) return view;
     // The same counts private-reply.ts makes; each has its own partial index.
@@ -90,7 +102,7 @@ export async function getAutomationSettings(actor: InstagramActor, instagramAcco
 export async function updateAutomationSettings(actor: InstagramActor, instagramAccountId: string,
   patch: AutomationSettingsPatch): Promise<AutomationSettingsView> {
   if (!hasMinRole(actor.role, 'admin')) throw new InstagramError('forbidden');
-  const changed: Partial<Record<'ignore_thread_replies' | 'auto_hide_links' | 'auto_hide_ai_spam' | LimitColumn, boolean | number | null>> = {};
+  const changed: Partial<Record<'ignore_thread_replies' | 'auto_hide_links' | 'auto_hide_ai_spam' | 'auto_hide_hourly_limit' | LimitColumn, boolean | number | null>> = {};
   if (patch.ignoreThreadReplies !== undefined) {
     if (!instagramIgnoreThreadRepliesEnabled()) throw new InstagramError('instagram_not_enabled');
     changed.ignore_thread_replies = patch.ignoreThreadReplies;
@@ -102,10 +114,16 @@ export async function updateAutomationSettings(actor: InstagramActor, instagramA
     changed[LIMIT_COLUMNS[key]] = value;
   }
   let words: string[] | null = null;
-  if (patch.autoHideLinks !== undefined || patch.autoHideWords !== undefined || patch.autoHideAiSpam !== undefined) {
+  if (patch.autoHideLinks !== undefined || patch.autoHideWords !== undefined || patch.autoHideAiSpam !== undefined
+    || patch.autoHideHourlyLimit !== undefined) {
     if (!instagramCommentAutoHideEnabled()) throw new InstagramError('instagram_not_enabled');
     if (patch.autoHideLinks !== undefined) changed.auto_hide_links = patch.autoHideLinks;
     if (patch.autoHideAiSpam !== undefined) changed.auto_hide_ai_spam = patch.autoHideAiSpam;
+    if (patch.autoHideHourlyLimit !== undefined) {
+      const value = patch.autoHideHourlyLimit;
+      if (!Number.isInteger(value) || value < AUTO_HIDE_HOURLY_RANGE[0] || value > AUTO_HIDE_HOURLY_RANGE[1]) throw new InstagramError('invalid_request');
+      changed.auto_hide_hourly_limit = value;
+    }
     if (patch.autoHideWords !== undefined) {
       words = normalizeBlockedWords(patch.autoHideWords);
       if (!words) throw new InstagramError('invalid_request');

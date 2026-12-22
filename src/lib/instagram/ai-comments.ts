@@ -298,6 +298,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
     const mediaId = mayHide ? c.media_id : null;
     if (!mediaId) return skip('spam', draft.sentiment, 'spam');
     // One transaction: the skip row keeps the comment from being read again, so the hide must not be lost after it.
+    // Over the hourly limit for automatic hides the comment is recorded as not hidden instead.
     await worker(accountId, async (tx) => {
       await insertRow(tx, accountId, c, { sentiment: draft.sentiment, intent: 'spam', reply: '-', auto: false, skip: 'spam' });
       await queueAutoHide(tx, { accountId, instagramAccountId: c.instagram_account_id, mediaId, commentId: c.comment_id, reason: 'ai_spam' });

@@ -18,7 +18,7 @@ import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
-import { automatedConsentRefusal } from './send-suppression';
+import { automatedConsentRefusal, marketingOptedOut } from './send-suppression';
 
 const databases = fixtureDatabaseUrls();
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -93,6 +93,25 @@ describe.skipIf(!databases)('opt-out strength on PostgreSQL (v1.1-i)', { timeout
     const spy = vi.spyOn(getWorkerPrisma(), '$transaction');
     expect(await refusals(c)).toEqual([null, null]);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('marketing opt-out is read with the switch off too, and only in its own workspace', async () => {
+    vi.stubEnv('CONSENT_STATUS_V2_ENABLED', '');
+    const c = await chat();
+    expect(await marketingOptedOut(a.accountId, c.contact)).toBe(true);
+    expect(await marketingOptedOut(b.accountId, c.contact)).toBe(false);
+    expect(await marketingOptedOut(a.accountId, (await chat(false)).contact)).toBe(false);
+  });
+
+  it('a MARKETING template from the shared sender never reaches an opted-out contact, with the switch off', async () => {
+    vi.stubEnv('CONSENT_STATUS_V2_ENABLED', '');
+    await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text)
+      VALUES($1,$2,'offer','en_US','Marketing','APPROVED','Big sale.')`, [a.accountId, a.users.owner.userId]);
+    const send = (c: Chat) => engineSendTemplate({ ...base(c), templateName: 'offer', language: 'en_US', params: [] });
+    await expect(send(await chat())).rejects.toMatchObject({ name: 'ConsentSuppressedError' });
+    expect(meta).not.toHaveBeenCalled();
+    await send(await chat(false));
+    expect(meta).toHaveBeenCalledTimes(1);
   });
 
   it('refuses by the workspace choice, only an opted-out contact, only on WhatsApp, only in its own workspace', async () => {

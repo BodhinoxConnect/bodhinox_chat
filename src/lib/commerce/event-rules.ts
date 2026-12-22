@@ -19,6 +19,7 @@ import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
 import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
+import { newestMarketingAnswerTx } from './contact-marketing-consent';
 import { isCurrencyCode } from './money';
 import { isVariableMap, PAYLOAD_FIELD as FIELD } from './variable-map';
 
@@ -41,6 +42,8 @@ export { isVariableMap };
  *      store says no consent (false)     → skipped 'no_marketing_consent'
  *      contact created by this event and
  *      store consent not true            → skipped 'no_marketing_consent'
+ *      at send time only, the contact's newest dated answer from any
+ *      order, checkout or the shop is no → skipped 'no_marketing_consent'
  *    i.e. marketing needs marketingConsent === true, or an existing contact
  *    that has not opted out and was not refused by the store.
  *  - utility / transactional templates go to any contact that is not blocked.
@@ -455,6 +458,10 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       contact: { ...contact, createdNow: event.created_contact_id !== null && event.created_contact_id === contact.id },
     });
     if (refusal) return { kind: 'skip', reason: refusal };
+    // The contact's newest answer from any order, checkout or the shop: a later no stops this one. Only here, not in
+    // recordCommerceEvent, where this event's own answer is not stored yet. No answer at all keeps the rule above.
+    if (isMarketingSend(event.event, category) && (await newestMarketingAnswerTx(tx, accountId, contact.id)) === false)
+      return { kind: 'skip', reason: 'no_marketing_consent' };
     let config;
     try {
       config = await getNumberConfig(tx, accountId, rule.whatsapp_config_id);

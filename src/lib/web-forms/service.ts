@@ -11,7 +11,7 @@ import { getT } from '@/lib/i18n/translate';
 import { emptyFormDefinition, normaliseFormDefinition, validateFormDefinition } from '@/lib/whatsapp/forms/definition';
 import type { FormDefinition, FormValidationError } from '@/lib/whatsapp/forms/types';
 import { EMAIL_TOOL_FIELD_ID, emailToolsEnabled } from '@/lib/integrations/email-tools/config';
-import { MAX_FORMS_PER_WORKSPACE } from './config';
+import { ANSWER_RETENTION_DAYS, MAX_FORMS_PER_WORKSPACE } from './config';
 
 export const WEB_FORM_STATUSES = ['draft', 'live', 'closed'] as const;
 export type WebFormStatus = (typeof WEB_FORM_STATUSES)[number];
@@ -60,6 +60,8 @@ export interface WebFormDraftRow {
   reminder_status: string | null;
   reminder_reason: string | null;
   answers: Record<string, unknown>;
+  /** Form field ids whose answer differs from the contact's own value (the contact was not changed). */
+  conflict_fields: string[];
   created_at: Date;
   updated_at: Date;
   finished_at: Date | null;
@@ -235,6 +237,31 @@ export async function deleteWebForm(ctx: TenantContext, id: string): Promise<boo
   return count > 0;
 }
 
+export interface WebFormSettings { answer_retention_days: number }
+
+export async function getWebFormSettings(ctx: TenantContext): Promise<WebFormSettings> {
+  const [row] = await withTenant(ctx, (tx) => tx.$queryRaw<WebFormSettings[]>`
+    SELECT web_form_answer_retention_days AS answer_retention_days FROM accounts WHERE id=${ctx.accountId}::uuid`);
+  if (!row) throw new Error('Workspace not found');
+  return row;
+}
+
+/** Audited as settings.web_forms with field names only (admins; RLS enforces the same rule). */
+export async function updateWebFormSettings(ctx: TenantContext, body: unknown): Promise<WebFormSettings> {
+  const days = body && typeof body === 'object' ? (body as { answer_retention_days?: unknown }).answer_retention_days : undefined;
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < ANSWER_RETENTION_DAYS.min || days > ANSWER_RETENTION_DAYS.max) {
+    throw new WebFormError('invalid_retention', 400);
+  }
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx.$queryRaw<WebFormSettings[]>`UPDATE accounts SET web_form_answer_retention_days=${days}, updated_at=now()
+      WHERE id=${ctx.accountId}::uuid RETURNING web_form_answer_retention_days AS answer_retention_days`;
+    if (!row) throw new Error('Web form settings not updated');
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'settings.web_forms',${ctx.accountId},${JSON.stringify({ retention_changed: true })}::jsonb)`;
+    return row;
+  });
+}
+
 /** One page of a form's drafts, newest first; `cursor` is the last row's id. */
 export async function listWebFormDrafts(ctx: TenantContext, formId: string,
   options: { status?: 'open' | 'finished'; cursor?: string | null } = {}): Promise<{ drafts: WebFormDraftRow[]; next: string | null } | null> {
@@ -246,7 +273,7 @@ export async function listWebFormDrafts(ctx: TenantContext, formId: string,
     const cursor = options.cursor ?? null;
     const rows = await tx.$queryRaw<WebFormDraftRow[]>`
       SELECT d.id::text AS id, d.contact_id::text AS contact_id, c.name AS contact_name, d.step, d.status,
-        d.reminder_status, d.reminder_reason, d.answers, d.created_at, d.updated_at, d.finished_at
+        d.reminder_status, d.reminder_reason, d.answers, d.conflict_fields, d.created_at, d.updated_at, d.finished_at
       FROM web_form_drafts d LEFT JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id
       WHERE d.account_id=${ctx.accountId}::uuid AND d.form_id=${formId}::uuid
         AND (${status}::text IS NULL OR d.status=${status}::text)

@@ -18,6 +18,15 @@ export interface ContactFieldWriteOptions {
   eventId?: string
 }
 
+/** 'same' and 'different' only with onlyIfEmpty: the contact already has a value, and nothing was written. */
+export type ContactFieldFill = 'written' | 'same' | 'different' | 'refused'
+
+/** How a value the contact already has compares with a new one (letter case and repeated spaces do not count for name, email and company). */
+const compared = (field: string, old: string, value: string): ContactFieldFill => {
+  const norm = (text: string) => (field.startsWith('custom:') ? text.trim() : text.trim().replace(/\s+/g, ' ').toLowerCase())
+  return norm(old) === norm(value) ? 'same' : 'different'
+}
+
 /**
  * Writes `name` / `email` / `company`, or a custom field given as
  * `custom:<custom_field_id>`. Returns false when the field is not
@@ -31,11 +40,25 @@ export interface ContactFieldWriteOptions {
  */
 export async function writeContactField(db: DataClient, accountId: string, contactId: string, field: string, rawValue: string,
   options: ContactFieldWriteOptions = {}): Promise<boolean> {
-  if (!UUID.test(contactId)) return false
+  return (await writeField(db, accountId, contactId, field, rawValue, options)) === 'written'
+}
+
+/**
+ * writeContactField for a value from someone who may not be the contact (a forwarded personal form link): fills an
+ * empty field only. A field that has a value is left alone, with no event, and the answer says whether it was the same.
+ */
+export async function fillEmptyContactField(db: DataClient, accountId: string, contactId: string, field: string,
+  rawValue: string): Promise<ContactFieldFill> {
+  return writeField(db, accountId, contactId, field, rawValue, { onlyIfEmpty: true })
+}
+
+async function writeField(db: DataClient, accountId: string, contactId: string, field: string, rawValue: string,
+  options: ContactFieldWriteOptions & { onlyIfEmpty?: boolean }): Promise<ContactFieldFill> {
+  if (!UUID.test(contactId)) return 'refused'
   let value = rawValue
   if (field.startsWith('custom:')) {
     const customFieldId = field.slice('custom:'.length)
-    if (!UUID.test(customFieldId)) return false
+    if (!UUID.test(customFieldId)) return 'refused'
     // Defense in depth: the worker client is scoped, but confirm the field
     // definition belongs to this account before writing.
     const { data: definition } = await db
@@ -44,39 +67,41 @@ export async function writeContactField(db: DataClient, accountId: string, conta
       .eq('id', customFieldId)
       .eq('account_id', accountId)
       .maybeSingle()
-    if (!definition) return false
+    if (!definition) return 'refused'
     // A number, date or choice field only stores a value of its type; text takes any value as before.
     if (fieldType(definition as TypedField) !== 'text') {
       const typed = normalizeFieldValue(definition as TypedField, value)
-      if (!typed.ok) return false
+      if (!typed.ok) return 'refused'
       value = typed.value
     }
-    return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    return withTenant({ accountId, role: 'owner' }, async (tx): Promise<ContactFieldFill> => {
       const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`
-      if (!contact) return false
+      if (!contact) return 'refused'
       const [old] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
         WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid`
+      if (options.onlyIfEmpty && old?.value && present(old.value)) return compared(field, old.value, value)
       // UNIQUE(contact_id, custom_field_id): repeated runs overwrite rather than duplicate.
       await tx.$executeRaw`INSERT INTO contact_custom_values(account_id, contact_id, custom_field_id, value)
         VALUES(${accountId}::uuid, ${contactId}::uuid, ${customFieldId}::uuid, ${value})
         ON CONFLICT (contact_id, custom_field_id) DO UPDATE SET value=EXCLUDED.value`
       if ((old?.value ?? null) !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
         event: { type: 'field_changed', field, hadValue: present(old?.value), hasValue: present(value) } })
-      return true
+      return 'written'
     }, getWorkerPrisma()).catch(() => { throw new Error('Custom field write failed') })
   }
-  if (!(WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field)) return false
+  if (!(WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field)) return 'refused'
   // A fixed column name from the list above, never input.
   const column = Prisma.raw(field)
-  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+  return withTenant({ accountId, role: 'owner' }, async (tx): Promise<ContactFieldFill> => {
     const [old] = await tx.$queryRaw<{ value: string | null }[]>(Prisma.sql`SELECT ${column}::text AS value FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`)
-    if (!old) return false
+    if (!old) return 'refused'
+    if (options.onlyIfEmpty && old.value && present(old.value)) return compared(field, old.value, value)
     await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${column}=${value}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`)
     if (old.value !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
       event: { type: 'field_changed', field, hadValue: present(old.value), hasValue: present(value) } })
-    return true
+    return 'written'
   }, getWorkerPrisma()).catch(() => { throw new Error('Contact field write failed') })
 }

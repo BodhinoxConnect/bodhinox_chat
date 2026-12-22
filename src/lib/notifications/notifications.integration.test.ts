@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { notifyAssignedMessage } from './emit';
@@ -128,6 +128,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('notification emit, preferen
     expect(pending.rows[0].n).toBe(0);
     // Nothing left: a retry or the next window sends nothing again.
     expect(await sendNotificationDigest(accountA, { send: async (message) => { sent.push(message); } })).toMatchObject({ claimed: 0 });
+    expect(sent).toHaveLength(1);
+
+    // fix-c: a lost connection is unclear. The entry stays claimed and marked, and nothing sends it again.
+    const queue = (title: string, instant = false) => owner.query(
+      `INSERT INTO notification_email_queue(account_id,user_id,event,title,instant,created_at) VALUES($1,$2,'mention',$3,$4,now()-interval '11 minutes')`,
+      [accountA, agentA, title, instant]);
+    const state = async (title: string) =>
+      (await owner.query('SELECT sent_at, send_unclear_at FROM notification_email_queue WHERE account_id=$1 AND title=$2', [accountA, title])).rows[0];
+    await queue('Line lost');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendNotificationDigest(accountA, { send: async () => { throw Object.assign(new Error('closed'), { code: 'ECONNECTION' }); } }))
+      .toMatchObject({ status: 'done', claimed: 1, sent: 0 });
+    errors.mockRestore();
+    const lost = await state('Line lost');
+    expect(lost.sent_at).toBeInstanceOf(Date);
+    expect(lost.send_unclear_at).toEqual(lost.sent_at);
+    expect(await sendNotificationDigest(accountA, { send: async (message) => { sent.push(message); } })).toMatchObject({ claimed: 0 });
+
+    // Email switched off after queueing: claimed without an email, an instant entry that was not forced included.
+    await queue('Ordinary');
+    await queue('Urgent', true);
+    await saveNotificationPreferences(asAgent, [{ event: 'mention', in_app: true, email: false }]);
+    expect(await sendNotificationDigest(accountA, { send: async (message) => { sent.push(message); } })).toMatchObject({ claimed: 2, sent: 0 });
+    expect(await state('Urgent')).toMatchObject({ sent_at: expect.any(Date), send_unclear_at: null });
     expect(sent).toHaveLength(1);
     // The app role cannot read the digest queue at all.
     await expect(withTenant(asAgent, (tx) => tx.$queryRaw`SELECT 1 FROM notification_email_queue`)).rejects.toThrow();

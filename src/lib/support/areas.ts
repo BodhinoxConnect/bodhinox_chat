@@ -269,7 +269,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "forms.builder.fields": { crumbs: ["Form builder", "Fields"], files: ["src/components/forms/form-builder.tsx", "src/components/forms/field-editor.tsx"] },
   "forms.builder.palette": { crumbs: ["Form builder", "Add field"], files: ["src/components/forms/form-builder.tsx"] },
   "forms.builder.settings": { crumbs: ["Form builder", "Form settings"], files: ["src/components/forms/form-builder.tsx"] },
-  "webforms.list": { crumbs: ["Forms", "Web forms"], files: ["src/app/(dashboard)/forms/web/page.tsx"] },
+  "webforms.list": { crumbs: ["Forms", "Web forms"], files: ["src/app/(dashboard)/forms/web/page.tsx", "src/components/web-forms/answer-retention.tsx"] },
   "webforms.builder": { crumbs: ["Web form builder"], files: ["src/components/web-forms/web-form-builder.tsx", "src/app/(dashboard)/forms/web/[id]/page.tsx"] },
   "forms.builder.preview": { crumbs: ["Form builder", "Preview"], files: ["src/components/forms/form-builder.tsx", "src/components/forms/form-preview.tsx"] },
   "forms.builder.responses": { crumbs: ["Form builder", "Responses"], files: ["src/components/forms/form-responses.tsx", "src/components/forms/form-builder.tsx"] },

@@ -5,6 +5,9 @@
 // 'utility'). It can only refuse more than the marketing rule at the older call sites, which stay as they are. Never
 // refused here: service text (the opt-out confirmation, appointment replies), an agent's own reply, the public API,
 // and any other channel than WhatsApp.
+//
+// A third gate, marketingOptedOut, does not depend on that switch or the strength: the shared template sender
+// (automations/meta-send) never sends a MARKETING template to a contact who opted out, whatever its caller checked.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { sendSuppression, type OptOutBlocks } from './consent';
@@ -25,4 +28,11 @@ export async function automatedConsentRefusal(accountId: string, target: { conve
         WHERE c.account_id=${accountId}::uuid AND c.id=${target.contactId}::uuid`, getWorkerPrisma());
   // A block is not passed: the senders already handle it.
   return row ? sendSuppression({ opted_out_at: row.opted_out_at?.toISOString() ?? null }, kind, row.opt_out_blocks ?? 'marketing') : null;
+}
+
+/** Whether the contact opted out of marketing. Always on: it reads the contact, not CONSENT_STATUS_V2_ENABLED. */
+export async function marketingOptedOut(accountId: string, contactId: string): Promise<boolean> {
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ opted_out_at: Date | null }[]>`
+    SELECT opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`, getWorkerPrisma());
+  return row?.opted_out_at != null;
 }

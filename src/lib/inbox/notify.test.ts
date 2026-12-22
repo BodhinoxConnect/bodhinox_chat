@@ -160,7 +160,9 @@ describe('instant email for urgent alerts (v1.3-a)', () => {
     const jobs = () => fake.writes.filter((w) => w.sql.includes('INSERT INTO jobs'));
     return { tx, emails, jobs, reads: () => settingsReads };
   }
-  const instant = (write: { values: unknown[] }) => write.values.at(-1);
+  // The INSERT's last two values are `instant` and `forced`.
+  const instant = (write: { values: unknown[] }) => write.values.at(-2);
+  const forced = (write: { values: unknown[] }) => write.values.at(-1);
 
   it.each(['', 'TRUE'])('changes nothing with the switch %j, forceEmail included', async (value) => {
     vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', value);
@@ -176,6 +178,7 @@ describe('instant email for urgent alerts (v1.3-a)', () => {
     const t = settingsTx([{ user_id: bob, in_app: true, email: true }, { user_id: carol, in_app: false, email: true }]);
     await createNotification(t.tx, { ...urgent, userIds: [bob, carol] });
     expect(t.emails().map(instant)).toEqual([true, true]);
+    expect(t.emails().map(forced)).toEqual([false, false]);
     expect(t.jobs()).toHaveLength(1);
     expect(t.jobs()[0].values).toEqual(['inbox.notification_instant_email', account]);
   });
@@ -188,6 +191,7 @@ describe('instant email for urgent alerts (v1.3-a)', () => {
     await createNotification(unlisted.tx, { ...urgent, userIds: [bob], forceEmail: true });
     for (const t of [other, unlisted]) {
       expect(t.emails().map(instant)).toEqual([false]);
+      expect(t.emails().map(forced)).toEqual([false]);
       expect(t.jobs()).toHaveLength(0);
     }
     expect(other.reads()).toBe(0);

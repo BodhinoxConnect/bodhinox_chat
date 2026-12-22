@@ -76,7 +76,8 @@ vi.mock('./admin-client', () => ({
 }))
 vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => 'Thanks for waiting!') }))
 
-import { dispatchInboundToAiReply } from './auto-reply'
+import { enqueueJob } from '@/lib/jobs/queue'
+import { AI_AUTO_REPLY_BURST_JOB, dispatchInboundToAiReply } from './auto-reply'
 import { WEBCHAT_REPLY_RULE } from './agent-profile'
 import { WebchatAiRefusal } from './webchat-send'
 
@@ -132,6 +133,16 @@ describe('the website chat auto-reply (v1.5-i)', () => {
     h.reserveAi.mockClear()
     await dispatchInboundToAiReply({ ...ARGS, conversationId: 'conv-2' })
     expect(h.reserveAi).toHaveBeenCalledWith('acct-1', 'inbound:webchat:conv-2:wc_in-1', expect.anything(), expect.anything())
+  })
+
+  it('two visitors whose browsers send the same message id get a job each, keyed by our own row ids', async () => {
+    for (const [conversationId, inboundRowId] of [['conv-1', 'row-1'], ['conv-2', 'row-2']])
+      expect(await dispatchInboundToAiReply({ ...ARGS, conversationId, inboundRowId, waitForBurst: true })).toBe('deferred')
+    const calls = vi.mocked(enqueueJob).mock.calls
+    expect(calls.map(([type]) => type)).toEqual([AI_AUTO_REPLY_BURST_JOB, AI_AUTO_REPLY_BURST_JOB])
+    const keys = calls.map(([, , options]) => options?.dedupeKey)
+    expect(keys).toEqual(['ai-autoreply-burst:row-1', 'ai-autoreply-burst:row-2'])
+    expect(h.generateReply).not.toHaveBeenCalled()
   })
 
   it('makes no model call with any of the three switches off', async () => {

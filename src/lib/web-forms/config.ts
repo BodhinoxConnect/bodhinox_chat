@@ -26,13 +26,20 @@ export const MAX_STEP_BODY_BYTES = 32_768;
 export const MAX_ANSWERS_BYTES = 65_536;
 /** New anonymous drafts one form may start per day (a signed personal link is not held by it). */
 export const NEW_DRAFTS_PER_FORM_PER_DAY = 2000;
+/** Days a finished answer with no contact is kept (accounts.web_form_answer_retention_days and its CHECK). */
+export const ANSWER_RETENTION_DAYS = { default: 180, min: 30, max: 730 } as const;
 /** The public form key: 12 lowercase letters or digits (the column's CHECK). */
 export const PUBLIC_KEY = /^[a-z0-9]{12}$/;
 
-/** Burst limits per client IP (database counted, src/lib/rate-limit.ts). */
+/** Burst limits (database counted, src/lib/rate-limit.ts). */
 export const WEB_FORM_LIMITS = {
+  /** Per client IP: the form API, its saves, and renders of the page /f/<key> (`view`, only with RATE_LIMIT_REAL_IP_ENABLED). */
   page: { limit: 120, windowMs: 60_000 },
   step: { limit: 120, windowMs: 60_000 },
+  view: { limit: 60, windowMs: 60_000 },
+  /** Per form, all addresses together (limits.ts). Opening a form is two reads: the page, then the form API. */
+  formRead: { limit: 1200, windowMs: 60_000 },
+  formWrite: { limit: 1200, windowMs: 60_000 },
 } as const;
 /** Durable per-IP limit on new anonymous drafts (hashed key in auth_rate_limits). */
 export const WEB_FORM_DRAFT_OPEN_LIMIT = { action: 'webforms:draft:ip', maximum: 30, windowSeconds: 3600 } as const;

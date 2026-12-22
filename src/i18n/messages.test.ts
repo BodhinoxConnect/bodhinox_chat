@@ -147,7 +147,7 @@ describe('the eight Indian languages of i18n:fill', () => {
         if (reasons.length) bad.push(`${key}: ${reasons.join(' ')}`);
       }
       expect(bad, 'after an edit to en.json, run: npm run i18n:fill -- prune').toEqual([]);
-    });
+    }, 60_000); // 21,000 texts take about 4 seconds, and more on a busy machine
 
     // smsConsentTimes (src/lib/contacts/import.ts) reads only the English words, so a translated "no" would lose an opt-out.
     it('names the words the contact import accepts for SMS consent', () => {

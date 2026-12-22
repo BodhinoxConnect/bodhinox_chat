@@ -86,6 +86,15 @@ describe('inbox.notification_instant_email', () => {
   });
 });
 
+describe('whatsapp.phone_app_email', () => {
+  it('is retired: a job left by an older release completes and does nothing (fix-c)', async () => {
+    await expect(handleJob(job('whatsapp.phone_app_email', { configId: RUN, stage: 12, anchor: '2027-02-01T00:00:00.000Z' }))).resolves.not.toThrow();
+    expect(h.instant).not.toHaveBeenCalled();
+    expect(h.versionQueries).toEqual([]);
+    await expect(handleJob(job('whatsapp.nope'))).rejects.toThrow('Unsupported job type');
+  });
+});
+
 describe('whatsapp.message_cost_sync', () => {
   it('checks the spend alert after the figures are in, and not when the sync fails (v1.3-e)', async () => {
     await handleJob(job('whatsapp.message_cost_sync'));

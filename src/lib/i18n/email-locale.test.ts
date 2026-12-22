@@ -50,12 +50,12 @@ describe('an extra language', () => {
     expect(getLocaleT('ar', 'Inbox')('bubble.info.retrySent', { count: 3 })).toMatch(/[\u0600-\u06ff]/);
   });
 
-  it('writes the phone-app warning in Hindi with its label and days', () => {
-    const t = getLocaleT('hi', 'whatsappNumbers.phoneAppInactivity');
-    const mail = `${t('emailSubject', { label: 'Shop', days: 12, daysLeft: 2 })} ${t('emailBody', { label: 'Shop', days: 12, daysLeft: 2 })}`;
+  it('writes the notification digest in Hindi with its count', () => {
+    const t = getLocaleT('hi', 'AuthEmails.digest');
+    const mail = `${t('subject', { count: 12, title: 'Shop' })} ${t('intro', { count: 12 })}`;
     expect(mail).toMatch(/[\u0900-\u097f]/);
-    for (const value of ['Shop', '12', '2 दिन']) expect(mail).toContain(value);
-    expect(mail).not.toMatch(/[{}]|whatsappNumbers/);
+    expect(mail).toContain('12');
+    expect(mail).not.toMatch(/[{}]|AuthEmails/);
   });
 
   it('writes Telugu, and English for a daily-screens language that lacks the key', () => {

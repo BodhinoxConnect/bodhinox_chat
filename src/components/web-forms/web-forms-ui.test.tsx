@@ -1,0 +1,74 @@
+import React, { type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+// The form's error is the only state that starts as null: `h.error` renders the form as it is after a failed save.
+const h = vi.hoisted(() => ({ error: null as string | null }));
+vi.mock('react', async (original) => {
+  const actual = await original<typeof import('react')>();
+  const useState = (initial: unknown) => actual.useState(initial === null ? h.error : initial);
+  return { ...actual, default: { ...actual, useState }, useState };
+});
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: null }) }));
+
+import { AnswerRetentionForm, parseRetentionDays } from './answer-retention';
+import { AnswerValue } from './web-form-builder';
+
+const render = (node: ReactNode) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+    {node}
+  </NextIntlClientProvider>,
+);
+
+describe('AnswerValue', () => {
+  const MARK = 'WebForms.responses.differentValue<';
+  const row = { answers: { full_name: 'Ana', mail: 'ana@x.test' }, conflict_fields: ['mail'] };
+
+  it('marks only the answer that differs from the contact, outside the cut-off text', () => {
+    const mail = render(<AnswerValue row={row} fieldId="mail" />);
+    expect(mail).toContain('<div class="truncate">ana@x.test</div>');
+    expect(mail).toContain(MARK);
+    expect(mail).toContain('whitespace-normal');
+    expect(mail).not.toContain('whitespace-nowrap');
+    expect(render(<AnswerValue row={row} fieldId="full_name" />)).toBe('<div class="truncate">Ana</div>');
+  });
+});
+
+describe('AnswerRetentionForm', () => {
+  const form = (days: string, canManage: boolean) => render(<AnswerRetentionForm initialDays={days} canManage={canManage} />);
+
+  it('lets admins change the days and shows everyone else a locked field with no Save', () => {
+    const admin = form('180', true);
+    expect(admin).toContain('value="180"');
+    expect(admin).toContain('WebForms.list.retentionSave');
+    expect(admin).not.toContain('disabled=""');
+    const member = form('180', false);
+    expect(member).toMatch(/<input[^>]*disabled=""/);
+    expect(member).not.toContain('WebForms.list.retentionSave');
+  });
+
+  it('calls the number invalid only when it is, and ties the help and the error to the field', () => {
+    const after = (error: string | null) => {
+      h.error = error;
+      try { return form('180', true); } finally { h.error = null; }
+    };
+    const input = (html: string) => html.match(/<input[^>]*>/)![0];
+    const HELP = 'web-form-retention-help', ERROR = 'web-form-retention-error';
+    expect(after(null)).toContain(`<p id="${HELP}"`);
+    expect(input(after(null))).toContain(`aria-describedby="${HELP}"`);
+    expect(input(after(null))).toContain('aria-invalid="false"');
+    for (const [error, invalid] of [['retentionError', false], ['retentionInvalid', true]] as const) {
+      const html = after(error);
+      expect(input(html), error).toContain(`aria-invalid="${invalid}"`);
+      expect(input(html)).toContain(`aria-describedby="${HELP} ${ERROR}"`);
+      expect(html).toMatch(new RegExp(`<p id="${ERROR}" role="alert"[^>]*>WebForms.list.${error}<`));
+    }
+  });
+
+  it('refuses days out of range', () => {
+    expect(['', ' ', '29', '30.5', '731', 'x'].map(parseRetentionDays)).toEqual(Array(6).fill(null));
+    expect(['30', '180', '730'].map(parseRetentionDays)).toEqual([30, 180, 730]);
+  });
+});

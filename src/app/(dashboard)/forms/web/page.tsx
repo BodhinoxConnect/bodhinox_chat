@@ -24,6 +24,7 @@ import { InlineError } from "@/components/ui/inline-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CampaignHeader } from "@/components/broadcasts/campaign-ui";
 import { WebFormStatusBadge } from "@/components/web-forms/web-form-builder";
+import { AnswerRetention } from "@/components/web-forms/answer-retention";
 import { createWebForm, deleteWebForm, listWebForms, type WebFormSummary } from "@/components/web-forms/web-form-api";
 
 export default function WebFormsPage() {
@@ -164,6 +165,8 @@ export default function WebFormsPage() {
           </Table>
         </GroupedList>
       )}
+
+      <AnswerRetention canManage={canManage} />
 
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
         <SheetContent>

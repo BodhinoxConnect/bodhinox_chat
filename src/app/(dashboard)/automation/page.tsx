@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { RequestedChannelGate } from '@/components/channels/channel-gate';
 import { FlowList } from '@/components/flows/flow-list';
 
 // Automation › My Automations: every channel's flows in one list, as ManyChat lays it out.
@@ -6,7 +7,9 @@ import { FlowList } from '@/components/flows/flow-list';
 export default function AutomationPage() {
   return (
     <Suspense>
-      <FlowList channel="all" kind="flow" />
+      <RequestedChannelGate>
+        <FlowList channel="all" kind="flow" />
+      </RequestedChannelGate>
     </Suspense>
   );
 }
