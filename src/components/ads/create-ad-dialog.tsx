@@ -1022,11 +1022,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           {step !== 'review' ? (
             <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at]}>{t('next')}</Button>
           ) : (
+            // They stand where Next was: the second click of a double click on Next must not make or publish the ad.
             <>
-              <Button type="button" variant="outline" onClick={() => void submit(false)} disabled={busy || !ready}>
+              <Button type="button" variant="outline" onClick={(e) => { if (e.detail < 2) void submit(false); }} disabled={busy || !ready}>
                 {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
               </Button>
-              <Button type="button" onClick={() => void submit(true)} disabled={busy || !ready}>
+              <Button type="button" onClick={(e) => { if (e.detail < 2) void submit(true); }} disabled={busy || !ready}>
                 {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
               </Button>
             </>
