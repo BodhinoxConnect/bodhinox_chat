@@ -1,4 +1,4 @@
--- left-e (wave 30): a flow can run on the website chat (flows.channel_scope 'webchat'), behind WEBCHAT_FLOWS_ENABLED.
+-- left-e (wave 33): a flow can run on the website chat (flows.channel_scope 'webchat'), behind WEBCHAT_FLOWS_ENABLED.
 --
 -- The check is a superset of 20261109101000_conversation_channel, so every existing row still passes. It is
 -- re-added NOT VALID and validated by 20270312100100_flows_scope_webchat_validate. 'any' keeps meaning

@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { checkSendGuard, releaseUnsent } from '@/lib/send-guard/guard';
+import { checkSendGuard, guardWakeAt, releaseUnsent } from '@/lib/send-guard/guard';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
@@ -384,7 +384,7 @@ async function checkoutCompleted(tx: TenantTransaction, accountId: string, event
  * when an attempt had already claimed it. Everything else is a no-op, so a
  * redelivered job never sends twice.
  */
-export async function handleCommerceEventJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+export async function handleCommerceEventJob(accountId: string, payload: Record<string, unknown>, jobId = 'direct'): Promise<void> {
   const eventId = typeof payload.eventId === 'string' && UUID.test(payload.eventId) ? payload.eventId : null;
   const step = payload.step === undefined ? 1 : payload.step;
   if (!eventId || (step !== 1 && step !== 2 && step !== 3)) throw new Error('Invalid commerce event job');
@@ -508,9 +508,11 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   const guard = await checkSendGuard({ accountId, contactId, phone: plan.contactPhone, category, key: intentKey, source: 'store_rule' });
   if (guard.kind === 'hold') {
     const until = guard.until;
+    // Named after this job, which may itself be the wake-up run early by a slow clock: its own key would queue nothing.
+    const runAt = guardWakeAt(until);
     await withTenant({ accountId, role: 'owner' }, async (tx) => {
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-        VALUES(${COMMERCE_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ eventId, ...(step > 1 ? { step } : {}) })}::jsonb,${`commerce:${eventId}:${step}:guard:${until.getTime()}`},${until})
+        VALUES(${COMMERCE_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ eventId, ...(step > 1 ? { step } : {}) })}::jsonb,${`commerce:${eventId}:${step}:guard:${until.getTime()}:${jobId}`},${runAt})
         ON CONFLICT(dedupe_key) DO NOTHING`;
       if (step === 1) await tx.$executeRaw`UPDATE commerce_events SET scheduled_for=${until}
         WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND status='scheduled'`;
