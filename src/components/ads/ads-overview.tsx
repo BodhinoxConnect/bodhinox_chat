@@ -143,7 +143,7 @@ export function AdsPerformance({ range, adAccountId, controls }: { range: AdsRan
   );
 }
 
-export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
+export function AdsOverview({ range, adAccountId, onlyAccount }: { range: AdsRange; adAccountId: string | null; onlyAccount?: string | null }) {
   const t = useTranslations('Ads.overview');
   const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
@@ -164,9 +164,11 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   if (!data) return <LoadingRows rows={4} label={t('loading')} />;
 
   const { totals } = data;
-  const { money } = moneyOf(data);
+  const { money, mixed } = moneyOf(data);
   const empty = totals.impressions === 0 && totals.spend === 0 && data.conversationsInBodhinox === 0;
 
+  // Amounts in different currencies cannot be added up into one bar.
+  const noTrend = mixed && metric === 'spend';
   const values = data.daily.map((d) => d[metric]);
   const peak = Math.max(0, ...values);
   const max = peak || 1;
@@ -203,6 +205,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
               ))}
             </div>
           </div>
+          {noTrend ? <p className="py-6 text-sm text-muted-foreground">{t('trendMixed')}</p> : (
           <figure className="space-y-1.5">
             <p aria-hidden className="min-h-4 text-end text-xs tabular-nums text-muted-foreground">{peak > 0 && fmt(peak) !== '-' && fmt(peak)}</p>
             <div className="relative h-40">
@@ -242,6 +245,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
               {[data.daily[0], data.daily[data.daily.length - 1]].map((d, i) => d && <span key={i}>{formatWith(`${d.day}T12:00:00Z`, { month: 'short', day: 'numeric' })}</span>)}
             </figcaption>
           </figure>
+          )}
         </div>
       </section>
 
@@ -329,7 +333,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
       </div>
 
       <AdsQuality range={range} adAccountId={adAccountId} />
-      <AdsBreakdowns range={range} adAccountId={adAccountId} />
+      <AdsBreakdowns range={range} adAccountId={adAccountId} onlyAccount={onlyAccount} />
 
       <p className="text-xs text-muted-foreground">
         {data.insightsSyncedAt ? t('syncedAt', { time: formatWith(data.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}

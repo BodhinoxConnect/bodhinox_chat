@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -61,6 +62,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
   const confirm = useConfirm();
   const { formatWith } = useWorkspaceTime();
   const [audiences, setAudiences] = useState<AudienceDto[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [lookalikeOf, setLookalikeOf] = useState<AudienceDto | null>(null);
   const canAdd = canManage && accounts.length > 0;
@@ -68,13 +70,15 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
     : adding && canAdd ? { kind: 'customer_list' as const } : null;
   const closeDialog = () => { setLookalikeOf(null); onAddingChange(false); };
 
+  // A list already on screen stays when a refresh fails.
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await authFetch('/api/meta-ads/audiences', { cache: 'no-store' });
-      if (res.ok) setAudiences(((await res.json()) as { audiences: AudienceDto[] }).audiences);
-      else setAudiences((list) => list ?? []);
+      if (!res.ok) throw new Error();
+      setAudiences(((await res.json()) as { audiences: AudienceDto[] }).audiences);
     } catch {
-      setAudiences((list) => list ?? []);
+      setFailed(true);
     }
   }, []);
   useEffect(() => { void load(); }, [load, refreshKey]);
@@ -218,7 +222,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
       <p className="text-sm text-muted-foreground">{t('description')}</p>
 
       {audiences === null ? (
-        <LoadingRows rows={3} />
+        failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : <LoadingRows rows={3} />
       ) : audiences.length === 0 ? (
         <div className="rounded-group border border-separator bg-grouped-surface">
           <EmptyState icon={Users} title={t('emptyTitle')} body={t('emptyBody')}
@@ -303,12 +307,13 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
 
   return (
     <Sheet open onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-      <SheetContent size="md" className="w-full overflow-y-auto" data-testid="new-audience-dialog">
-        <SheetHeader>
+      <SheetContent size="md" className="w-full gap-0 p-0" data-testid="new-audience-dialog">
+        <SheetHeader className="pe-12">
           <SheetTitle>{lookalike ? t('newLookalikeTitle') : source === 'contacts' ? t('newTitle') : t('newRuleTitle')}</SheetTitle>
           <SheetDescription>{lookalike ? t('newLookalikeDescription', { name: lookalike.name }) : source === 'contacts' ? t('newDescription') : t('newRuleDescription')}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-4 px-4">
+        {/* Only this part scrolls, so the buttons are always in sight. */}
+        <div className="slim-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-1 [@media(max-height:720px)]:space-y-3">
           {!lookalike && (
             <div data-testid="audience-source">
               <ChoiceList label={t('source')}>
@@ -348,17 +353,19 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
               <p className="text-xs text-muted-foreground">{t('segmentHelp')}</p>
             </div>
           )}
-          <div className="space-y-1">
-            <Label htmlFor="audience-name">{t('name')}</Label>
-            <Input id="audience-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
-          </div>
-          {!lookalike && accounts.length > 1 && (
-            <div className="space-y-1">
-              <Label htmlFor="audience-account">{t('adAccount')}</Label>
-              <OptionSelect id="audience-account" value={adAccountId} onValueChange={setAdAccountId}
-                options={accounts.map((a) => ({ value: a.adAccountId, label: a.name ?? a.adAccountId }))} />
+          <div className={cn('grid gap-4', !lookalike && accounts.length > 1 && 'sm:grid-cols-2')}>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="audience-name">{t('name')}</Label>
+              <Input id="audience-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
             </div>
-          )}
+            {!lookalike && accounts.length > 1 && (
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="audience-account">{t('adAccount')}</Label>
+                <OptionSelect id="audience-account" value={adAccountId} onValueChange={setAdAccountId}
+                  options={accounts.map((a) => ({ value: a.adAccountId, label: a.name ?? a.adAccountId }))} />
+              </div>
+            )}
+          </div>
           {lookalike ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">

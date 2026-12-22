@@ -9,6 +9,8 @@ import { OptionSelect } from '@/components/ui/option-select';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import { customRange, presetRange, type AdsRange, type RangePreset } from './ads-shared';
 import { DatePicker } from '@/components/ui/date-picker';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { toZonedInput } from '@/lib/time/workspace-time';
 
 const PRESETS: Exclude<RangePreset, 'custom'>[] = ['last_7d', 'last_30d', 'last_90d'];
 
@@ -23,6 +25,7 @@ export function AdsToolbar({ accounts, adAccountId, onAccount, range, onRange, d
   dates?: boolean;
 }) {
   const t = useTranslations('Ads.toolbar');
+  const { timeZone } = useWorkspaceTime();
   if (accounts.length <= 1 && !dates) return null;
   return (
     <div data-support-area="ads.toolbar" className="flex max-w-full flex-wrap items-center gap-2" data-testid="ads-toolbar">
@@ -52,7 +55,7 @@ export function AdsToolbar({ accounts, adAccountId, onAccount, range, onRange, d
         <div className="flex items-center gap-2">
           <DatePicker label={t('from')} value={range.from} onChange={(v) => v && onRange(customRange(v, range.to))} max={range.to} className="w-40" />
           <span className="text-muted-foreground" aria-hidden>–</span>
-          <DatePicker label={t('to')} value={range.to} onChange={(v) => v && onRange(customRange(range.from, v))} min={range.from} className="w-40" />
+          <DatePicker label={t('to')} value={range.to} onChange={(v) => v && onRange(customRange(range.from, v))} min={range.from} max={toZonedInput(new Date(), timeZone).slice(0, 10)} className="w-40" />
         </div>
       )}
     </div>

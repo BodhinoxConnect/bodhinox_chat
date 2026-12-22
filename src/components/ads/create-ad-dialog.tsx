@@ -203,6 +203,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [imagePrompt, setImagePrompt] = useState('');
   const [uploading, setUploading] = useState(false);
   const [forms, setForms] = useState<{ id: string; name: string | null }[] | null>(null);
+  const [formsFailed, setFormsFailed] = useState(false);
+  const [formsTry, setFormsTry] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const [audiences, setAudiences] = useState<{ id: string; name: string; adAccountId: string; kind: string }[] | null>(null);
   const [include, setInclude] = useState<string[]>([]);
@@ -220,6 +222,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [leadFormOpen, setLeadFormOpen] = useState(false);
   const ts = useTranslations('Ads.setups');
+  const tAds = useTranslations('Ads');
   const currency = accounts.find((a) => a.adAccountId === account)?.currency ?? null;
   const accountAudiences = (audiences ?? []).filter((a) => a.adAccountId === account);
   // A form that is gone from the Page (an old setup or ad) is not kept.
@@ -388,11 +391,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   useEffect(() => {
     if (!open || kind !== 'lead_form' || forms) return;
+    setFormsFailed(false);
     authFetch('/api/meta-ads/leads/forms', { cache: 'no-store' })
-      .then(async (res) => (res.ok ? ((await res.json()) as { forms: { id: string; name: string | null }[] }).forms : []))
+      .then(async (res) => { if (!res.ok) throw new Error(); return ((await res.json()) as { forms: { id: string; name: string | null }[] }).forms; })
       .then(setForms)
-      .catch(() => setForms([]));
-  }, [open, kind, forms]);
+      .catch(() => setFormsFailed(true));
+  }, [open, kind, forms, formsTry]);
 
   // Ready audiences (Ads → Audiences) the ad can include or leave out.
   useEffect(() => {
@@ -544,7 +548,14 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     if (!CAROUSEL_KINDS.includes(kind)) setFormat((current) => (current === 'carousel' ? 'image' : current));
   }, [kind]);
   // Uploads belong to one ad account's library.
-  useEffect(() => { setVideo(null); setCards((list) => list.map((c) => ({ ...c, image: null }))); }, [account]);
+  useEffect(() => { setImage(null); setVideo(null); setCards((list) => list.map((c) => ({ ...c, image: null }))); }, [account]);
+  // 900 rupees is not 900 dollars: in another currency the amounts are typed again.
+  const typedIn = useRef(currency);
+  useEffect(() => {
+    if (!currency) return;
+    if (typedIn.current && typedIn.current !== currency) { setBudget(''); setBidCap(''); }
+    typedIn.current = currency;
+  }, [currency]);
 
   // The usual countries first, then every other one by name.
   const countryChoices = useMemo(() => {
@@ -611,6 +622,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     cards: kind === 'website' ? cards : cards.map((c) => ({ ...c, link: '' })),
   });
 
+  // The button picked for one type of ad may not exist for another: then that type's first one.
+  const adCta = kind === 'lead_form' || kind === 'website' ? (CTAS[kind].includes(cta) ? cta : CTAS[kind][0]) : undefined;
   const submit = async (publish: boolean) => {
     const cover = format === 'carousel' ? cards[0]?.image : image;
     if (!adReady(stepValid) || budgetMinor === null || !cover || !startAt) return;
@@ -624,7 +637,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? formId : null,
-          ctaType: kind === 'lead_form' || kind === 'website' ? (cta || CTAS[kind][0]) : undefined,
+          ctaType: adCta,
           imageHash: cover.hash, imageUrl: cover.url, whatsappNumber: kind === 'whatsapp' && whatsappNumber.trim() ? whatsappNumber.trim() : null,
           welcomeMessage: kind === 'whatsapp' && welcome.trim() ? welcome.trim() : null, publish,
           bidCapMinor: bidCap.trim() ? bidCapMinor : null,
@@ -652,7 +665,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // Where the ad shows: Meta's choice, WhatsApp Status (Instagram Stories always goes with it), or chosen places.
   const placeMode = placements.length === 0 ? 'automatic' : placements.length === 1 && placements[0] === 'whatsapp_status' ? 'status' : 'manual';
   const noStatusIn = placements.includes('whatsapp_status') ? countries.filter((c) => NO_STATUS_COUNTRIES.has(c)) : [];
-  const previewCta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'instagram_direct' || kind === 'messenger' ? tp('ctaMessage') : t(`ctas.${cta || CTAS[kind][0]}`);
+  const previewCta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'instagram_direct' || kind === 'messenger' ? tp('ctaMessage') : t(`ctas.${adCta}`);
   const bidCapBad = !!bidCap.trim() && (bidCapMinor === null || (budgetMinor !== null && bidCapMinor > budgetMinor));
 
   const at = SECTIONS.indexOf(step);
@@ -702,12 +715,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         {accounts.length > 1 && (
           <div className="space-y-1">
             <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
-            <OptionSelect id="create-ad-account" value={account} disabled={filling} onValueChange={(v) => {
-                setAccount(v);
-                setImage(null);
-                // 900 rupees is not 900 dollars: the amounts are typed again.
-                if (accounts.find((a) => a.adAccountId === v)?.currency !== currency) { setBudget(''); setBidCap(''); }
-              }}
+            <OptionSelect id="create-ad-account" value={account} disabled={filling} onValueChange={setAccount}
               options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
           </div>
         )}
@@ -1042,9 +1050,15 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <div className="space-y-1.5">
               <Label htmlFor="create-ad-form">{t('leadForm')}</Label>
               <OptionSelect id="create-ad-form" value={formId} onValueChange={setLeadFormId}
-                placeholder={forms === null ? t('loadingForms') : t('chooseForm')}
+                placeholder={forms === null && !formsFailed ? t('loadingForms') : t('chooseForm')}
                 options={(forms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
               {forms !== null && forms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
+              {forms === null && formsFailed && (
+                <p role="alert" className="flex flex-wrap items-center gap-x-2 text-xs text-destructive">
+                  {tAds('loadFailed')}
+                  <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => setFormsTry((n) => n + 1)}>{tAds('retry')}</Button>
+                </p>
+              )}
               <Button type="button" variant="outline" size="sm" onClick={() => setLeadFormOpen(true)} data-testid="create-ad-new-form">
                 <Plus className="size-3.5" /> {t('newForm')}
               </Button>
@@ -1052,7 +1066,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           )}
           <div className="space-y-1">
             <Label htmlFor="create-ad-cta">{t('cta')}</Label>
-            <OptionSelect id="create-ad-cta" value={cta || CTAS[kind][0]} onValueChange={setCta}
+            <OptionSelect id="create-ad-cta" value={adCta ?? ''} onValueChange={setCta}
               options={CTAS[kind].map((c) => ({ value: c, label: t(`ctas.${c}`) }))} />
           </div>
         </div>

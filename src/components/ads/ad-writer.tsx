@@ -138,7 +138,8 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
               {t('chooseProduct')}
             </Button>
           )}
-          <Button type="submit" className="ms-auto" disabled={!values.business.trim() || busy}>
+          {/* Keeps the keyboard's place while Khaga writes. */}
+          <Button type="submit" className="ms-auto data-disabled:pointer-events-none data-disabled:opacity-50" focusableWhenDisabled={busy} disabled={!values.business.trim() || busy}>
             <AiSparkles className="size-4" />
             {result ? tc('ai.again') : t('write')}
           </Button>

@@ -6,7 +6,7 @@
 // shared EmptyState), search box, soft status pill. Markup only — no data, no handlers of their own.
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
-import { useRef, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
@@ -59,8 +59,18 @@ export function PillTabs<T extends string>({
   const t = useTranslations('UiKit');
   const fadeRef = useEdgeFade<HTMLDivElement>();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const groupRef = useRef<HTMLDivElement>(null);
   const picked = more.find((option) => option.value === value);
   const selected = options.findIndex((option) => option.value === value);
+  // On a phone the row scrolls sideways: the picked pill is brought into it (only the row moves, never the page).
+  useEffect(() => {
+    const row = groupRef.current?.parentElement;
+    const pill = groupRef.current?.querySelector('[aria-checked="true"], [data-pill-on="true"]')?.getBoundingClientRect();
+    if (!row || !pill) return;
+    const view = row.getBoundingClientRect();
+    if (pill.left < view.left) row.scrollLeft -= view.left - pill.left + 24;
+    else if (pill.right > view.right) row.scrollLeft += pill.right - view.right + 24;
+  }, [value]);
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = nextIndex(index, event.key, options.map(() => false));
     if (target === null) return;
@@ -70,7 +80,7 @@ export function PillTabs<T extends string>({
   };
   return (
     <div ref={fadeRef} className={cn('pill-tabs edge-fade-x min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', className)}>
-      <div role="radiogroup" aria-label={ariaLabel} className="relative inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]">
+      <div ref={groupRef} role="radiogroup" aria-label={ariaLabel} className="relative inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]">
         <SlidingPill />
         {options.map((option, index) => {
           const checked = index === selected;

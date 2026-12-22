@@ -13,7 +13,7 @@
 // prefilled with "clicked this ad"; "WhatsApp reply" makes a WhatsApp automation (off)
 // that starts when someone writes in from that ad, and opens it to be finished.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BarChart3, Columns3, Download, ImageOff, MessageCircleReply, RefreshCw, Search, Target } from 'lucide-react';
 import { toast } from 'sonner';
@@ -155,7 +155,10 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
     } catch { /* storage blocked: this view only */ }
   };
 
+  // An answer to an earlier choice is dropped: a campaign's row must never sit under "Ad".
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setFailed(false);
     setRows(null);
     try {
@@ -163,11 +166,12 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
       const res = await authFetch(`/api/meta-ads/ads?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error();
       const body = (await res.json()) as { rows: AdRow[]; insightsSyncedAt: string | null; reachPreset: string | null };
+      if (mine !== latest.current) return;
       setRows(body.rows);
       setSyncedAt(body.insightsSyncedAt);
       setShowReach(body.reachPreset !== null);
     } catch {
-      setFailed(true);
+      if (mine === latest.current) setFailed(true);
     }
   }, [level, range.from, range.to, adAccountId]);
 

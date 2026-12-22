@@ -11,6 +11,7 @@ import { AppIcon } from '@/components/ai/kit/app-icon';
 import type { TileTone } from '@/components/settings/settings-sections';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OptionSelect } from '@/components/ui/option-select';
+import { PageLoading } from '@/components/ui/page-loading';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -207,7 +208,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
         />
       </div>
 
-      {events === null ? null : events.length === 0 ? (
+      {events === null ? <PageLoading rows={4} /> : events.length === 0 ? (
         <EmptyState icon={Send} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />
       ) : (
         <AdsList>

@@ -7,7 +7,7 @@
 // (the ad account) and in an ad's detail drawer (objectId).
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,10 @@ type Split = (typeof SPLITS)[number];
 /** Results that count for any objective: chats, leads, link clicks and purchases together. */
 const resultsOf = (r: MetaBreakdownRow) => r.conversationsStarted + r.leads + r.purchases;
 
-export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = false }: {
+export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = false, onlyAccount = null }: {
   range: AdsRange; adAccountId: string | null; objectId?: string | null; compact?: boolean;
+  /** With several ad accounts and none chosen, Meta's split covers the main one only: its name. */
+  onlyAccount?: string | null;
 }) {
   const t = useTranslations('Ads.breakdowns');
   const tAds = useTranslations('Ads');
@@ -33,7 +35,10 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
   const [data, setData] = useState<{ currency: string | null; rows: MetaBreakdownRow[] } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
+  // An answer to an earlier choice is dropped.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setFailed(null);
     setData(null);
     try {
@@ -43,9 +48,9 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
       const res = await authFetch(`/api/meta-ads/breakdowns?${params.toString()}`, { cache: 'no-store' });
       const body = (await res.json().catch(() => ({}))) as { currency?: string | null; rows?: MetaBreakdownRow[]; error?: string };
       if (!res.ok || !body.rows) throw new Error(body.error ?? 'generic');
-      setData({ currency: body.currency ?? null, rows: body.rows });
+      if (mine === latest.current) setData({ currency: body.currency ?? null, rows: body.rows });
     } catch (error) {
-      setFailed(error instanceof Error ? error.message : 'generic');
+      if (mine === latest.current) setFailed(error instanceof Error ? error.message : 'generic');
     }
   }, [range.from, range.to, split, adAccountId, objectId]);
 
@@ -63,6 +68,7 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
 
   const body = (
     <div className="space-y-3">
+      {onlyAccount && <p className="text-sm text-muted-foreground">{t('onlyAccount', { account: onlyAccount })}</p>}
       <div role="radiogroup" aria-label={t('split')} className="relative inline-flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
         <SlidingPill />
         {SPLITS.map((s) => (

@@ -122,6 +122,8 @@ function AdsPageContent() {
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
   const [accounts, setAccounts] = useState<LinkedAdAccount[]>([]);
+  // Until they are read, "no ad account" is not known to be true.
+  const [accountsReady, setAccountsReady] = useState(false);
   const [prefs] = useState<Prefs>(() => (typeof window === 'undefined' ? {} : readPrefs()));
   const [adAccountId, setAdAccountId] = useState<string | null>(prefs.account ?? null);
   const [range, setRange] = useState<AdsRange>(() => prefs.range ?? presetRange('last_30d'));
@@ -180,9 +182,9 @@ function AdsPageContent() {
     let live = true;
     setCreateFailed(false);
     authFetch('/api/meta-ads/accounts', { cache: 'no-store' })
-      .then(async (res) => (res.ok ? ((await res.json()) as { accounts: LinkedAdAccount[] }).accounts : []))
-      .then((list) => { if (live) setAccounts(list); })
-      .catch(() => {});
+      .then(async (res) => { if (!res.ok) throw new Error(); return ((await res.json()) as { accounts: LinkedAdAccount[] }).accounts; })
+      .then((list) => { if (live) { setAccounts(list); setAccountsReady(true); } })
+      .catch(() => { if (live) setCreateFailed(true); });
     authFetch('/api/meta-ads/manage', { cache: 'no-store' })
       .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as CreateState; })
       .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
@@ -223,7 +225,7 @@ function AdsPageContent() {
         footer={<AdsReferralCount />}
       />
     ))
-    : isAdmin && active && create !== null && !numbersLoading && tab !== 'setup'
+    : isAdmin && active && create !== null && accountsReady && !numbersLoading && tab !== 'setup'
       ? <AdsSetupChecklist steps={steps} canFix />
       : null;
   const openTab = (next: Tab) => { setAdding(false); setTab(next); paneRef.current?.scrollTo(0, 0); };
@@ -251,7 +253,7 @@ function AdsPageContent() {
       <Plus className="size-4" /> {t('createAd')}
     </Button>
   // Not before it is known whether ads can be added here: the button would change in front of the user.
-  ) : active && managerAccount && (create || createFailed) ? (
+  ) : active && managerAccount && ((create && accountsReady) || createFailed) ? (
     <Button
       render={<a href={adsManagerUrl(managerAccount)} target="_blank" rel="noopener noreferrer" />}
       nativeButton={false}
@@ -289,6 +291,13 @@ function AdsPageContent() {
               {isAdmin && <Link href="/settings?tab=ads" className="font-medium text-primary hover:underline">{t('openSettings')}</Link>}
             </div>
           )}
+          {/* Without these two answers there is no Add button; Setup shows the same in its place. */}
+          {isAdmin && createFailed && tab !== 'setup' && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+              {t('loadFailed')}
+              <Button type="button" variant="outline" size="sm" onClick={() => setCreateTry((n) => n + 1)}>{t('retry')}</Button>
+            </div>
+          )}
           <div className="flex flex-col gap-6">
             <PillTabs<Tab>
               aria-label={t('tabsLabel')}
@@ -321,13 +330,13 @@ function AdsPageContent() {
                 <ConversionsPanel canResolve={isAdmin} />
               </div>
             )}
-            {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || numbersLoading ? <PageLoading /> : (
+            {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || !accountsReady || numbersLoading ? <PageLoading /> : (
               <AdsSetupChecklist steps={steps} canFix={isAdmin} dismissible={false}
                 footer={isAdmin ? <Link href="/settings?tab=ads" className="text-sm font-medium text-primary hover:underline">{t('openSettings')}</Link> : undefined} />
             ))}
             {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} adding={adding} onAddingChange={setAdding} />}
-            {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} />}
-            {tab === 'campaigns' && <CampaignsPanel canManage={canManage} adAccountId={adAccountId} />}
+            {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} onlyAccount={accounts.length > 1 && !adAccountId ? accounts.find((a) => a.adAccountId === primary)?.name ?? primary : null} />}
+            {tab === 'campaigns' && <CampaignsPanel key={adAccountId ?? 'all'} canManage={canManage} adAccountId={adAccountId} />}
             {tab === 'rules' && <RulesPanel canManage={canManage} canPause={!!create?.manageEnabled} adding={adding} onAddingChange={setAdding} />}
             {tab === 'forms' && (
               <LeadFormsPanel

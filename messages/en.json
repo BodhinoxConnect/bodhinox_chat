@@ -19905,7 +19905,8 @@
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
       "segmentFailed": "Could not create a segment for these leads.",
-      "openContact": "Open contact"
+      "openContact": "Open contact",
+      "campaignNarrowed": "A campaign goes to everyone who sent the form. Clear the ad and date filters to send one."
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -20121,7 +20122,8 @@
       "changeDown": "▼ {value}% vs previous period",
       "moreMetrics": "More metrics",
       "fewerMetrics": "Fewer metrics",
-      "performance": "Performance"
+      "performance": "Performance",
+      "trendMixed": "Your ad accounts use different currencies. Choose one account above to see spend by day."
     },
     "platforms": {
       "facebook": "Facebook",
@@ -20612,7 +20614,7 @@
         "lt": "below"
       },
       "outcomes": {
-        "queued": "Pausing",
+        "queued": "Pause sent",
         "notified": "Alerted",
         "skipped": "Could not pause"
       },
@@ -20742,7 +20744,8 @@
         "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
         "rate_limited": "Meta is busy. Try again in a minute.",
         "not_connected": "Connect Meta in Settings > Ads first."
-      }
+      },
+      "onlyAccount": "This shows {account} only. Choose another ad account above to see its people."
     },
     "quality": {
       "title": "From ad to customer",

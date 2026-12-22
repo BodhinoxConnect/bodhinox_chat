@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -34,6 +35,9 @@ const TILES: Record<AdRuleDto['action'], { icon: LucideIcon; tone: TileTone }> =
   notify: { icon: Bell, tone: 'red' },
 };
 
+/** A typed amount: "12,50" is 12.50, as people write it in many countries. */
+const typedNumber = (text: string) => Number(text.trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2'));
+
 async function post(body: Record<string, unknown>) {
   const res = await authFetch('/api/meta-ads/rules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const payload = await res.json().catch(() => ({}));
@@ -49,14 +53,17 @@ export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
   const confirm = useConfirm();
   const { formatWith } = useWorkspaceTime();
   const [data, setData] = useState<{ rules: AdRuleDto[]; actions: AdRuleActionDto[] } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await authFetch('/api/meta-ads/rules', { cache: 'no-store' });
-      setData(res.ok ? await res.json() : { rules: [], actions: [] });
+      if (!res.ok) throw new Error();
+      setData(await res.json());
     } catch {
-      setData((d) => d ?? { rules: [], actions: [] });
+      setFailed(true);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -98,7 +105,7 @@ export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
     <section data-support-area="ads.rules" aria-label={t('title')} className="space-y-3" data-testid="ads-rules">
       <p className="text-sm text-muted-foreground">{t('description')}</p>
       {data === null ? (
-        <LoadingRows rows={3} />
+        failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : <LoadingRows rows={3} />
       ) : data.rules.length === 0 ? (
         <div className="rounded-group border border-separator bg-grouped-surface">
           <EmptyState icon={Zap} title={t('emptyTitle')} body={t('emptyBody')}
@@ -137,7 +144,7 @@ export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
               detail={data.rules.find((r) => r.id === a.ruleId)?.name}
               value={(
                 <>
-                  <span className={a.outcome === 'queued' ? 'text-amber-700 dark:text-amber-300' : undefined}>{t(`outcomes.${a.outcome}`)}</span>
+                  {t(`outcomes.${a.outcome}`)}
                   {' · '}{when(a.createdAt)}
                 </>
               )}
@@ -166,8 +173,8 @@ function NewRuleDialog({ canPause, onClose, onCreated }: { canPause: boolean; on
   const [minSpend, setMinSpend] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const value = Number(threshold);
-  const min = minSpend.trim() ? Number(minSpend) : 0;
+  const value = typedNumber(threshold);
+  const min = minSpend.trim() ? typedNumber(minSpend) : 0;
   const valid = name.trim().length > 0 && threshold.trim() !== '' && Number.isFinite(value) && value >= 0 && Number.isFinite(min) && min >= 0
     && (metric !== 'ctr' || value <= 100);
 

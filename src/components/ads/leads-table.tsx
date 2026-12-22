@@ -155,11 +155,14 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
       setLeads((prev) => (after ? [...prev, ...body.leads] : body.leads));
       setCursor(body.nextCursor);
     } catch {
-      if (sequencer.current.isCurrent(token)) setFailed(true);
+      if (!sequencer.current.isCurrent(token)) return;
+      // The leads already on screen stay; "Load more" is there to try again.
+      if (after) toast.error(t('loadFailed'));
+      else setFailed(true);
     } finally {
       if (sequencer.current.isCurrent(token)) setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   // Reload from the first page whenever a filter changes (the ad id once it is a full id or cleared).
   const adReady = filters.adId === '' || /^\d{1,32}$/.test(filters.adId);
@@ -211,6 +214,8 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
       }
       setLeads((prev) => prev.filter((l) => l.id !== lead.id));
       toast.success(t('leads.deleted'));
+    } catch {
+      toast.error(t('loadFailed'));
     } finally {
       setBusy(null);
     }
@@ -224,7 +229,8 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: t('leads.segmentName', { form: form?.name || filters.formId || t('leads.allForms') }).slice(0, 100),
+          // With the time, so a second campaign to the same form does not meet a taken name.
+          name: `${t('leads.segmentName', { form: form?.name || filters.formId || t('leads.allForms') }).slice(0, 65)} · ${receivedWhen(new Date().toISOString())}`.slice(0, 100),
           filter: { conditions: [{ field: 'lead_form', op: 'submitted_any', formIds: filters.formId ? [filters.formId] : [] }] },
         }),
       });
@@ -251,6 +257,8 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
     filters.to && { key: 'to', label: `${t('leads.to')} ${filters.to}`, clear: () => set('to')('') },
   ].filter((c): c is FilterChip => !!c);
   const clearFilters = () => setFilters(EMPTY);
+  // A segment knows the form, not the ad or the dates: with those set, a campaign would reach more people than the list shows.
+  const narrowed = !!(filters.adId || filters.from || filters.to);
   const open = leads.find((l) => l.id === openId) ?? null;
 
   return (
@@ -281,7 +289,8 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
           </FiltersPanel>
           <div className="ms-auto flex flex-wrap gap-2">
             {canSegment && (
-              <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={broadcastToLeads}>
+              <Button type="button" variant="outline" size="sm" disabled={busy !== null || narrowed || failed || leads.length === 0} onClick={broadcastToLeads}
+                aria-describedby={narrowed ? 'leads-campaign-note' : undefined}>
                 {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
                 {t('broadcastLeads')}
               </Button>
@@ -296,6 +305,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
         </div>
 
         <FilterChips chips={chips} onClearAll={clearFilters} />
+        {canSegment && narrowed && <p id="leads-campaign-note" className="text-xs text-muted-foreground">{t('leads.campaignNarrowed')}</p>}
 
         {failed ? (
           <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />

@@ -89,15 +89,20 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const polls = useRef(0);
+  // After Refresh: the time of the data then on screen, until newer data is in.
+  const [awaited, setAwaited] = useState<{ from: string | null; tries: number } | null>(null);
 
-  const load = useCallback(async () => {
-    setFailed(false);
+  /** quiet: a reload in the background, which leaves the list on screen when it fails. */
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setFailed(false);
     try {
       const res = await authFetch(`/api/meta-ads/manage?adAccountId=${encodeURIComponent(adAccountId ?? 'all')}`, { cache: 'no-store' });
       if (!res.ok) throw new Error();
       setView((await res.json()) as AdManageView);
+      return true;
     } catch {
-      setFailed(true);
+      if (!quiet) setFailed(true);
+      return false;
     }
   }, [adAccountId]);
 
@@ -114,10 +119,20 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     if (polls.current >= POLL_LIMIT) return;
     const timer = setTimeout(() => {
       polls.current += 1;
-      void load();
+      void load(true);
     }, POLL_MS);
     return () => clearTimeout(timer);
   }, [queued, view, load]);
+
+  // Meta's answer comes from the worker: look for it until it is here, for at most two minutes.
+  const synced = view?.syncedAt ?? null;
+  useEffect(() => {
+    if (!awaited || synced !== awaited.from || awaited.tries >= POLL_LIMIT) return;
+    const timer = setTimeout(() => {
+      void load(true).finally(() => setAwaited((a) => a && { ...a, tries: a.tries + 1 }));
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [awaited, synced, load]);
 
   const currency = view?.currency ?? null;
   const canChange = canManage && !!view?.manageEnabled && (view?.missingScopes.length ?? 1) === 0;
@@ -251,6 +266,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
       const res = await authFetch('/api/meta-ads/manage/sync', { method: 'POST' });
       if (!res.ok) throw new Error();
       toast.success(t('refreshQueued'));
+      setAwaited({ from: synced, tries: 0 });
     } catch {
       toast.error(t('failed'));
     } finally {
@@ -459,7 +475,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
 
       <Sheet open={edit !== null} onOpenChange={(next) => { if (!next && !busy) setEdit(null); }}>
         <SheetContent side="right" size="md" className="gap-0 p-0">
-          <SheetHeader className="border-b border-border/50 pr-12">
+          <SheetHeader className="border-b border-border/50 pe-12">
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription>
               {edit?.kind === 'cap' ? t('capHelp')

@@ -19905,7 +19905,8 @@
       "segmentName": "리드: {form}",
       "segmentCreated": "이 리드로 세그먼트를 만들었습니다",
       "segmentFailed": "이 리드로 세그먼트를 만들지 못했습니다.",
-      "openContact": "연락처 열기"
+      "openContact": "연락처 열기",
+      "campaignNarrowed": "캠페인은 양식을 제출한 모든 사람에게 전송됩니다. 보내려면 광고 및 날짜 필터를 지우세요."
     },
     "conversions": {
       "empty": "아직 전환 이벤트가 없습니다.",
@@ -20121,7 +20122,8 @@
       "changeDown": "이전 기간 대비 ▼ {value}%",
       "moreMetrics": "지표 더 보기",
       "fewerMetrics": "지표 줄이기",
-      "performance": "광고 성과"
+      "performance": "광고 성과",
+      "trendMixed": "광고 계정마다 통화가 다릅니다. 일별 지출을 보려면 위에서 계정 하나를 선택하세요."
     },
     "platforms": {
       "facebook": "Facebook",
@@ -20612,7 +20614,7 @@
         "lt": "미만"
       },
       "outcomes": {
-        "queued": "일시 중지 중",
+        "queued": "일시 중지 요청됨",
         "notified": "알림 보냄",
         "skipped": "일시 중지 실패"
       },
@@ -20742,7 +20744,8 @@
         "token_invalid": "Meta 로그인이 만료되었습니다. 설정 > 광고에서 다시 연결하세요.",
         "rate_limited": "Meta가 바쁩니다. 잠시 후 다시 시도하세요.",
         "not_connected": "먼저 설정 > 광고에서 Meta를 연결하세요."
-      }
+      },
+      "onlyAccount": "{account} 계정만 표시됩니다. 다른 계정의 결과를 보려면 위에서 선택하세요."
     },
     "quality": {
       "title": "광고에서 고객까지",

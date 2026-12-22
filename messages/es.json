@@ -19905,7 +19905,8 @@
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento creado para estos leads",
       "segmentFailed": "No se pudo crear un segmento para estos leads.",
-      "openContact": "Abrir contacto"
+      "openContact": "Abrir contacto",
+      "campaignNarrowed": "Una campaña llega a todos los que enviaron el formulario. Quita los filtros de anuncio y fecha para enviarla."
     },
     "conversions": {
       "empty": "Aún no hay eventos de conversión.",
@@ -20121,7 +20122,8 @@
       "changeDown": "▼ {value}% vs. periodo anterior",
       "moreMetrics": "Más métricas",
       "fewerMetrics": "Menos métricas",
-      "performance": "Rendimiento"
+      "performance": "Rendimiento",
+      "trendMixed": "Tus cuentas publicitarias usan monedas distintas. Elige una cuenta arriba para ver el gasto por día."
     },
     "platforms": {
       "facebook": "Facebook",
@@ -20612,7 +20614,7 @@
         "lt": "por debajo de"
       },
       "outcomes": {
-        "queued": "Pausando",
+        "queued": "Pausa enviada",
         "notified": "Avisado",
         "skipped": "No se pudo pausar"
       },
@@ -20742,7 +20744,8 @@
         "token_invalid": "El inicio de sesión de Meta caducó. Vuelve a conectar en Configuración > Anuncios.",
         "rate_limited": "Meta está ocupado. Inténtalo en un minuto.",
         "not_connected": "Primero conecta Meta en Configuración > Anuncios."
-      }
+      },
+      "onlyAccount": "Esto muestra solo {account}. Elige otra cuenta publicitaria arriba para ver a su público."
     },
     "quality": {
       "title": "Del anuncio al cliente",

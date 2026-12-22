@@ -277,9 +277,9 @@ html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="t
 [data-slot="dialog-content"] { border-color: transparent; border-radius: var(--radius-sheet); box-shadow: var(--window-rim), 0 28px 90px -12px rgb(0 0 0 / .38); }
 :is([data-slot="dialog-close"], [data-slot="sheet-close"]) { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 :is([data-slot="dialog-close"], [data-slot="sheet-close"]):hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
-/* A side panel floats beside the page instead of touching the window's edges. */
+/* A side panel floats beside the page instead of touching the window's edges. One taller than the window scrolls. */
 @media (min-width: 640px) {
-  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: var(--radius-sheet); overflow: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: var(--radius-sheet); overflow-x: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
   [data-slot="sheet-content"][data-side="right"] { margin-right: 10px; }
   [data-slot="sheet-content"][data-side="left"] { margin-left: 10px; }
 }

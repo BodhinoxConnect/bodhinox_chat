@@ -19905,7 +19905,8 @@
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento criado para estes leads",
       "segmentFailed": "Não foi possível criar um segmento para estes leads.",
-      "openContact": "Abrir contato"
+      "openContact": "Abrir contato",
+      "campaignNarrowed": "Uma campanha vai para todos que enviaram o formulário. Limpe os filtros de anúncio e data para enviar."
     },
     "conversions": {
       "empty": "Ainda não há eventos de conversão.",
@@ -20121,7 +20122,8 @@
       "changeDown": "▼ {value}% vs. período anterior",
       "moreMetrics": "Mais métricas",
       "fewerMetrics": "Menos métricas",
-      "performance": "Desempenho"
+      "performance": "Desempenho",
+      "trendMixed": "Suas contas de anúncios usam moedas diferentes. Escolha uma conta acima para ver o gasto por dia."
     },
     "platforms": {
       "facebook": "Facebook",
@@ -20612,7 +20614,7 @@
         "lt": "abaixo de"
       },
       "outcomes": {
-        "queued": "Pausando",
+        "queued": "Pausa enviada",
         "notified": "Avisado",
         "skipped": "Não foi possível pausar"
       },
@@ -20742,7 +20744,8 @@
         "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
         "rate_limited": "A Meta está ocupada. Tente em um minuto.",
         "not_connected": "Conecte a Meta em Configurações > Anúncios primeiro."
-      }
+      },
+      "onlyAccount": "Isto mostra apenas {account}. Escolha outra conta de anúncios acima para ver o público dela."
     },
     "quality": {
       "title": "Do anúncio ao cliente",
