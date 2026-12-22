@@ -3,14 +3,18 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { flowSend } from '@/lib/flows/channel-send';
 import { engineSendText } from '@/lib/flows/meta-send';
+import { getT } from '@/lib/i18n/translate';
 import { InstagramError } from '@/lib/instagram/errors';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
+import { scheduleFor, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
-import { nextWindowKey } from './working-hours';
+import { NOTE_BODY_MAX } from './notes';
+import { closedSince, isValidTimeZone, nextWindowKey } from './working-hours';
 
 /**
  * The workspace away message: one free-form text per conversation per
@@ -32,6 +36,12 @@ import { nextWindowKey } from './working-hours';
  * inside the 24-hour window (automated sends never carry the Human Agent tag);
  * a closed window, an unusable account or text over Instagram's limit is a
  * skip with its reason, decided before anything is claimed.
+ *
+ * v3.0-c (WORKING_HOURS_V2_ENABLED): the hours are the chat's own (number, team,
+ * workspace, minus holidays). A holiday added during a closed stretch moves the
+ * window key, so any claim since the stretch began also counts as sent. With
+ * away_reply_mode 'note', a WhatsApp or Instagram chat gets the text as one
+ * private note, written with the claim, and nothing is sent to the customer.
  */
 
 export type AwayMessageOutcome =
@@ -41,7 +51,9 @@ export type AwayMessageOutcome =
   /** Instagram: the account is disconnected, its token or permission is missing, or Instagram is off. */
   | 'account_unavailable'
   /** Instagram: the away text is over Instagram's 1000-byte limit. */
-  | 'invalid_for_channel';
+  | 'invalid_for_channel'
+  /** v3.0-c: written as a private note; the customer got nothing. */
+  | 'noted';
 
 export interface AwayMessageInput {
   accountId: string;
@@ -73,8 +85,21 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     // Each channel has its own switch over the one away text; Instagram's defaults to off.
     if (!(instagram ? settings.instagram_away_message_enabled : settings.away_message_enabled) || !text) return { outcome: 'off' as const };
     // The window the customer wrote in, not when this job happens to run.
-    const windowKey = nextWindowKey(settings, receivedAt);
+    const v2 = workingHoursV2Enabled();
+    const schedule = v2 ? await scheduleFor(tx, accountId, { kind: 'conversation', conversationId }) : settings;
+    const windowKey = nextWindowKey(schedule, receivedAt);
     if (!windowKey) return { outcome: 'within_hours' as const };
+    if (v2) {
+      const since = closedSince(schedule, receivedAt);
+      const zone = isValidTimeZone(schedule.timezone) ? schedule.timezone : DEFAULT_TIME_ZONE;
+      const prior = since ? await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM away_message_sends
+        WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
+          AND (sent_at AT TIME ZONE ${zone}) >= ${since}::text::timestamp LIMIT 1` : [];
+      if (prior.length) return { outcome: 'already_sent' as const };
+      // Before the number and Instagram checks: a note sends nothing.
+      if (settings.away_reply_mode === 'note' && (instagram || conversation?.channel === 'whatsapp'))
+        return { outcome: null, text, windowKey, instagram, note: true };
+    }
     if (instagram) {
       // The Instagram account, the 24-hour window and Instagram's text limit,
       // checked before anything is claimed (the send repeats the checks).
@@ -85,7 +110,7 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
         if (refused) return { outcome: refused };
         throw error;
       }
-      return { outcome: null, text, windowKey, instagram };
+      return { outcome: null, text, windowKey, instagram, note: false };
     }
     try {
       if (conversation) assertWhatsAppConversation(conversation);
@@ -95,10 +120,23 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
       if (error instanceof NoNumberError) return { outcome: 'number_unavailable' as const };
       throw error;
     }
-    return { outcome: null, text, windowKey, instagram };
+    return { outcome: null, text, windowKey, instagram, note: false };
   }, getWorkerPrisma());
   if (plan.outcome) return plan.outcome;
   if (await botRepliesPaused(accountId, conversationId)) return 'bot_paused';
+
+  if (plan.note) {
+    // The claim and the note commit together: one note per closed stretch, never a claim without its note.
+    const body = getT('InboxAwayNote')('body', { text: plan.text }).slice(0, NOTE_BODY_MAX);
+    return withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const first = await tx.$executeRaw`INSERT INTO away_message_sends(account_id,conversation_id,window_key)
+        VALUES(${accountId}::uuid,${conversationId}::uuid,${plan.windowKey}) ON CONFLICT DO NOTHING`;
+      if (!first) return 'already_sent';
+      await tx.$executeRaw`INSERT INTO conversation_notes(account_id,conversation_id,author_id,body,mentions)
+        VALUES(${accountId}::uuid,${conversationId}::uuid,${input.userId}::uuid,${body},'{}'::uuid[])`;
+      return 'noted';
+    }, getWorkerPrisma());
+  }
 
   const claimed = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO away_message_sends(account_id,conversation_id,window_key)
     VALUES(${accountId}::uuid,${conversationId}::uuid,${plan.windowKey}) ON CONFLICT DO NOTHING`, getWorkerPrisma());
