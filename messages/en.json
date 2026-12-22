@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "Choose the button where the customer agrees to emails. Only a tap on that button in this run sends their email. Mailchimp emails them to confirm first.",
         "emailListButton": "Consent button",
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
-        "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses"
+        "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
+        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
+      "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
       "valueNotText": "{field} must be text.",
       "valueTooLong": "{field} can be at most {max} characters.",
       "valueNotList": "{field} must be a list of values.",
@@ -11599,10 +11601,6 @@
       "lastActivity": "Last activity from the phone app: {days, plural, =0 {today} one {# day ago} other {# days ago}}",
       "noActivity": "No activity from the phone app seen since this number was connected {days, plural, =0 {today} one {# day ago} other {# days ago}}",
       "activityNote": "We can only see messages you send and contacts you change in the WhatsApp Business app. We cannot see when the app is simply opened, so this can show more days than Meta counts."
-    },
-    "phoneAppInactivity": {
-      "emailSubject": "{label}: open the WhatsApp Business app on your phone",
-      "emailBody": "We have seen no activity from the WhatsApp Business app on {label} for {days} days. Meta disconnects a number when its app is not opened for 14 days, so open the app on that phone within {daysLeft, plural, one {# day} other {# days}}. We can only see messages sent and contacts changed in the app; if you opened it recently, you can ignore this email."
     },
     "link": {
       "title": "Chat link and QR code",
@@ -22234,6 +22232,7 @@
         "meta_rejected": "Instagram refused this. The comment or post may have been removed.",
         "invalid": "Instagram can’t accept this request.",
         "staging_refused": "The test site may not change comments on Instagram.",
+        "hourly_limit": "The hourly limit for automatic hiding was reached. Hide it yourself if needed.",
         "generic": "Something went wrong. Try again."
       },
       "autoHidden": {
@@ -22271,6 +22270,10 @@
       "autoHideLinksHelp": "Web addresses such as example.com. Mentions and hashtags don’t count.",
       "autoHideAiSpam": "Hide comments the AI calls spam",
       "autoHideAiSpamHelp": "Works while AI comment replies are on.",
+      "autoHideHourlyLimit": "Automatic hides per hour",
+      "autoHideHourlyLimitHelp": "Over this number a matching comment stays visible and starts no automation. It is marked under Moderate so you can hide it yourself.",
+      "autoHideHourlyLimitInvalid": "Enter a whole number from {min} to {max}.",
+      "autoHiddenLastHour": "{count, plural, one {# hidden in the last hour} other {# hidden in the last hour}}",
       "autoHideWords": "Blocked words",
       "autoHideWordsHelp": "One word or phrase per line, up to {max}. Capital letters don’t matter, and only whole words match.",
       "autoHideWordsInvalid": "Use {min} to {max} characters per line, and at most {count} lines.",
@@ -26944,7 +26947,14 @@
       "create": "Create",
       "cancel": "Cancel",
       "createError": "Could not create the web form",
-      "limit": "This workspace has reached the limit of 100 web forms."
+      "limit": "This workspace has reached the limit of 100 web forms.",
+      "retentionTitle": "Anonymous answers",
+      "retentionHelp": "Finished answers that are not linked to a contact are deleted after this many days (30 to 730). Lowering it also deletes older ones that night. This cannot be undone.",
+      "retentionDays": "Days to keep",
+      "retentionSave": "Save",
+      "retentionSaved": "Saved",
+      "retentionInvalid": "Enter a whole number from 30 to 730",
+      "retentionError": "Could not save"
     },
     "builder": {
       "back": "Back to web forms",
@@ -26991,7 +27001,9 @@
       "yes": "Yes",
       "no": "No",
       "loading": "Loading",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "differentValue": "Customer typed a different value",
+      "differentValueHint": "The contact already had another value, so it was not changed."
     },
     "reminderStatus": {
       "queued": "Waiting",

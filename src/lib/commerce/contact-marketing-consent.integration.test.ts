@@ -7,7 +7,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { mapShopifyEvent } from '@/lib/integrations/shopify/webhooks';
 import { buildWooCommerceInputs, parseWooOrder, type WooTopic } from '@/lib/integrations/woocommerce/mapping';
-import { contactMarketingRefusalTx } from './contact-marketing-consent';
+import { contactMarketingRefusalTx, newestMarketingAnswerTx } from './contact-marketing-consent';
 import { recordCommerceEvent, type RecordCommerceEventInput } from './event-rules';
 
 // Which marketing answer of a buyer is the newest, on PostgreSQL. Store events go through the real webhook mapping and
@@ -79,6 +79,16 @@ describe.skipIf(!ownerUrl || !workerUrl)('the newest marketing answer of a buyer
       await db.end();
     }
     await disconnectDatabases();
+  });
+
+  it('tells a no from no answer at all', async () => {
+    const b = await buyer(), answer = (accountId = account) => worker((tx) => newestMarketingAnswerTx(tx, accountId, b.id), accountId);
+    expect(await answer()).toBeNull();
+    await shop(b, false, 10);
+    expect(await answer()).toBe(false);
+    expect(await answer(other)).toBeNull();
+    await shop(b, true, 5);
+    expect(await answer()).toBe(true);
   });
 
   it('an older yes order that completes later does not beat a newer no of the shop or the store', async () => {

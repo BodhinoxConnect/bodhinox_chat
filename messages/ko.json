@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "고객이 이메일 수신에 동의하는 버튼을 선택하세요. 이번 실행에서 그 버튼을 눌렀을 때만 이메일이 전송됩니다. Mailchimp가 먼저 확인 이메일을 보냅니다.",
         "emailListButton": "동의 버튼",
         "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
-        "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요"
+        "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요",
+        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요."
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "인증 템플릿은 한 사람에게 일회용 코드를 입력하는 받은편지함이나 API에서만 보낼 수 있습니다. 캠페인, 자동화, 플로우에서는 보낼 수 없습니다.",
+      "namedPlaceholders": "이 템플릿은 {example}처럼 이름이 있는 자리표시자를 사용합니다. 캠페인, 자동화, 플로우는 {numbered} 같은 번호 자리표시자만 채울 수 있습니다.",
       "valueNotText": "{field}은(는) 텍스트여야 합니다.",
       "valueTooLong": "{field}은(는) 최대 {max}자까지 입력할 수 있습니다.",
       "valueNotList": "{field}은(는) 값 목록이어야 합니다.",
@@ -11599,10 +11601,6 @@
       "lastActivity": "휴대폰 앱의 마지막 활동: {days, plural, =0 {오늘} other {#일 전}}",
       "noActivity": "이 번호를 연결한 시점({days, plural, =0 {오늘} other {#일 전}}) 이후 휴대폰 앱의 활동이 확인되지 않았습니다",
       "activityNote": "WhatsApp Business 앱에서 보낸 메시지와 변경한 연락처만 확인할 수 있습니다. 앱을 열기만 한 경우는 확인할 수 없으므로 Meta가 계산하는 일수보다 많게 표시될 수 있습니다."
-    },
-    "phoneAppInactivity": {
-      "emailSubject": "{label}: 휴대폰에서 WhatsApp Business 앱을 열어 주세요",
-      "emailBody": "{label}의 WhatsApp Business 앱에서 {days}일 동안 활동이 확인되지 않았습니다. Meta는 앱을 14일 동안 열지 않으면 번호 연결을 해제하므로 {daysLeft, plural, other {#일}} 이내에 해당 휴대폰에서 앱을 열어 주세요. 앱에서 보낸 메시지와 변경한 연락처만 확인할 수 있으므로, 최근에 앱을 열었다면 이 이메일을 무시해도 됩니다."
     },
     "link": {
       "title": "채팅 링크와 QR 코드",
@@ -22234,6 +22232,7 @@
         "meta_rejected": "Instagram이 거부했습니다. 댓글이나 게시물이 삭제되었을 수 있습니다.",
         "invalid": "Instagram이 이 요청을 처리할 수 없습니다.",
         "staging_refused": "테스트 사이트에서는 Instagram 댓글을 변경할 수 없습니다.",
+        "hourly_limit": "자동 숨기기의 시간당 한도에 도달했습니다. 필요하면 직접 숨기세요.",
         "generic": "문제가 발생했습니다. 다시 시도하세요."
       },
       "autoHidden": {
@@ -22271,6 +22270,10 @@
       "autoHideLinksHelp": "example.com 같은 웹 주소입니다. 멘션과 해시태그는 해당하지 않습니다.",
       "autoHideAiSpam": "AI가 스팸으로 분류한 댓글 숨기기",
       "autoHideAiSpamHelp": "AI 댓글 답글이 켜져 있을 때 작동합니다.",
+      "autoHideHourlyLimit": "시간당 자동 숨기기 수",
+      "autoHideHourlyLimitHelp": "이 수를 넘으면 규칙에 걸린 댓글도 계속 표시되며 자동화를 시작하지 않습니다. “댓글 관리”에 표시되므로 직접 숨길 수 있습니다.",
+      "autoHideHourlyLimitInvalid": "{min}에서 {max} 사이의 정수를 입력하세요.",
+      "autoHiddenLastHour": "{count, plural, other {지난 1시간 동안 #개 숨김}}",
       "autoHideWords": "차단 단어",
       "autoHideWordsHelp": "한 줄에 단어나 문구 하나씩, 최대 {max}개입니다. 대소문자는 구분하지 않으며 단어 전체가 일치해야 합니다.",
       "autoHideWordsInvalid": "한 줄에 {min}~{max}자, 최대 {count}줄까지 입력하세요.",
@@ -26944,7 +26947,14 @@
       "create": "만들기",
       "cancel": "취소",
       "createError": "웹 양식을 만들지 못했습니다",
-      "limit": "이 워크스페이스는 웹 양식 100개 한도에 도달했습니다."
+      "limit": "이 워크스페이스는 웹 양식 100개 한도에 도달했습니다.",
+      "retentionTitle": "익명 답변",
+      "retentionHelp": "연락처와 연결되지 않은 완료된 답변은 이 일수가 지나면 삭제됩니다(30~730일). 일수를 줄이면 그보다 오래된 답변도 그날 밤 삭제됩니다. 되돌릴 수 없습니다.",
+      "retentionDays": "보관 일수",
+      "retentionSave": "저장",
+      "retentionSaved": "저장됨",
+      "retentionInvalid": "30에서 730 사이의 정수를 입력하세요",
+      "retentionError": "저장하지 못했습니다"
     },
     "builder": {
       "back": "웹 양식으로 돌아가기",
@@ -26991,7 +27001,9 @@
       "yes": "예",
       "no": "아니요",
       "loading": "불러오는 중",
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "differentValue": "고객이 다른 값을 입력했습니다",
+      "differentValueHint": "연락처에 이미 다른 값이 있어 변경하지 않았습니다."
     },
     "reminderStatus": {
       "queued": "대기 중",

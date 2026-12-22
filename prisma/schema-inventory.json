@@ -15664,6 +15664,14 @@
         "default": "false",
         "reference": null,
         "definition": "auto_hide_ai_spam boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "auto_hide_hourly_limit",
+        "type": "integer",
+        "nullable": false,
+        "default": "200",
+        "reference": null,
+        "definition": "auto_hide_hourly_limit integer NOT NULL DEFAULT 200"
       }
     ],
     "contact_channel_identities": [

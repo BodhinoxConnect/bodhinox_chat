@@ -126,6 +126,24 @@ describe('public web form routes', () => {
     expect((await post(step, { screen: 0, answers: {} })).status).toBe(429);
   });
 
+  it('answer 429 from the per-form limit before any tenant work, counted by the resolved form id', async () => {
+    h.limit.mockImplementation(async (key: string) => ({ success: !key.startsWith('webforms:form:'), limit: 1, remaining: 0, reset: 0 }));
+    const get = () => GET(new Request(`${ORIGIN}/api/public/forms/${KEY}`), params);
+    for (const res of [await get(), await post(draft, {}), await post(step, { screen: 0, answers: {} })]) {
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ code: 'too_many' });
+    }
+    const formKeys = () => h.limit.mock.calls.map(([key]) => key as string).filter((key) => key.startsWith('webforms:form:'));
+    expect(formKeys()).toEqual(['webforms:form:read:f', 'webforms:form:write:f', 'webforms:form:write:f']);
+    expect(h.tenant).not.toHaveBeenCalled();
+    // An unknown key and a filled honeypot never reach (or create) a form's counter.
+    h.limit.mockClear();
+    h.resolve.mockResolvedValue(null);
+    for (const res of [await get(), await post(draft, {}), await post(step, { screen: 0, answers: {} })]) expect(res.status).toBe(404);
+    expect((await post(draft, { website: 'x' })).status).toBe(201);
+    expect(formKeys()).toEqual([]);
+  });
+
   it('save a step and map draft errors to codes (save_to is queued inside saveStep)', async () => {
     expect(await (await post(step, { token: TOKEN, screen: 0, answers: { a: 'x' } })).json()).toEqual({ step: 1, finished: false });
     h.save.mockResolvedValueOnce({ step: 1, finished: true });

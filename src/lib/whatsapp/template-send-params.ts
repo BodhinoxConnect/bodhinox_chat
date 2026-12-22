@@ -7,7 +7,10 @@
  *     picker shows exactly those inputs.
  *   - `templateSendRefusal` keeps authentication templates to the inbox
  *     and the API: a one-time code is typed for one person, so bulk and
- *     automatic senders never carry one.
+ *     automatic senders never carry one. It also keeps templates with
+ *     named placeholders ({{first_name}}) out of campaigns, automations
+ *     and flows: Meta wants a `parameter_name` for each, we send none,
+ *     so every such send would fail.
  *   - `parseSendTimeParams` checks untrusted JSON (browser, public API)
  *     before it reaches `buildSendComponents`.
  *   - Campaigns freeze carousel card variables after the top body values
@@ -42,17 +45,49 @@ export type TemplateSendSurface = 'inbox' | 'api' | 'campaign' | 'automation' | 
 /** Surfaces where a person (or an API caller) supplies the one-time code. */
 const AUTH_SURFACES: ReadonlySet<TemplateSendSurface> = new Set(['inbox', 'api']);
 
+/** The names in `{{first_name}}`-style placeholders (Meta: lowercase letters, digits, underscores), each once, in order. */
+export function extractNamedPlaceholders(text: string): string[] {
+  return [...new Set([...text.matchAll(/\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g)].map((m) => m[1]))];
+}
+
+/** The columns the send rules read; a caller that has only some of them is checked on those. */
+type CheckedTemplate = {
+  template_kind?: TemplateKind | null;
+  body_text?: string | null;
+  header_type?: string | null;
+  header_content?: string | null;
+  buttons?: readonly { type: string; url?: string }[] | null;
+  cards?: readonly { body_text?: string | null; buttons?: readonly { type: string; url?: string }[] | null }[] | null;
+};
+
+/** The names of a template's named placeholders, each once: body, text header, URL buttons and cards. */
+export function templateNamedPlaceholders(template: CheckedTemplate): string[] {
+  const urls = (buttons: CheckedTemplate['buttons']) => (buttons ?? []).map((b) => (b.type === 'URL' ? b.url : null));
+  const texts = [
+    template.body_text,
+    template.header_type === 'text' ? template.header_content : null,
+    ...urls(template.buttons),
+    ...(template.cards ?? []).flatMap((card) => [card.body_text, ...urls(card.buttons)]),
+  ].filter((text): text is string => typeof text === 'string');
+  return [...new Set(texts.flatMap(extractNamedPlaceholders))];
+}
+
 /**
- * Why `template` cannot be sent from `surface`, or null when it can.
- * Today only authentication templates are restricted.
+ * Why `template` cannot be sent from `surface`, or null when it can:
+ * authentication templates and templates with named placeholders are
+ * kept out of campaigns, automations and flows.
  */
 export function templateSendRefusal(
-  template: { template_kind?: TemplateKind | null } | null | undefined,
+  template: CheckedTemplate | null | undefined,
   surface: TemplateSendSurface,
 ): string | null {
   if (!template) return null;
   if (templateKindOf(template) === 'authentication' && !AUTH_SURFACES.has(surface)) {
     return t('authOnlyInbox');
+  }
+  if (surface === 'campaign' || surface === 'automation' || surface === 'flow') {
+    const [name] = templateNamedPlaceholders(template);
+    if (name) return t('namedPlaceholders', { example: `{{${name}}}`, numbered: '{{1}}' });
   }
   return null;
 }
@@ -67,7 +102,7 @@ export class TemplateSendRefusedError extends Error {
 }
 
 export function assertTemplateSendable(
-  template: { template_kind?: TemplateKind | null } | null | undefined,
+  template: CheckedTemplate | null | undefined,
   surface: TemplateSendSurface,
 ): void {
   const refusal = templateSendRefusal(template, surface);

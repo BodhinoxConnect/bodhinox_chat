@@ -777,6 +777,8 @@ model accounts {
   default_language String?
   /// 20270214600000_region_format: the Intl tag for dates and numbers (src/lib/format/region.ts); NULL = follow the language.
   region_format String?
+  /// 20270308200000_web_form_answer_retention: days a finished web form answer with no contact is kept (CHECK 30-730).
+  web_form_answer_retention_days Int @default(180)
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
   /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
@@ -1756,6 +1758,9 @@ model notification_email_queue {
   /// v1.3-a: sent at once instead of in the digest, and when it was.
   instant Boolean @default(false)
   instant_sent_at DateTime? @db.Timestamptz(6)
+  /// fix-c: queued whatever the member's email choice; and when a send ended without a clear answer (never sent again).
+  forced Boolean @default(false)
+  send_unclear_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -3279,6 +3284,8 @@ model instagram_accounts {
   auto_hide_links Boolean @default(false)
   auto_hide_words String[] @default([])
   auto_hide_ai_spam Boolean @default(false)
+  /// 20270308400000 (fix-d): automatic hides per hour, 1 to 1000
+  auto_hide_hourly_limit Int @default(200)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3420,7 +3427,8 @@ model instagram_ai_comment_queue {
 /// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
 /// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
 /// (one queued action per comment or post) and the guard trigger; 20270220200200 (igp-e): the partial unique index
-/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once).
+/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once); 20270308400200 (fix-d): the
+/// partial index instagram_comment_actions_auto_hour_idx (automatic hides of an account in the last hour).
 model instagram_comment_actions {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -5927,6 +5935,8 @@ model auth_known_devices {
   last_seen_at DateTime @default(now()) @db.Timestamptz(6)
   approved_at DateTime? @db.Timestamptz(6)
   alert_claimed_at DateTime? @db.Timestamptz(6)
+  /// fix-c: the alert's send ended without a clear answer; it is never sent again.
+  alert_unclear_at DateTime? @db.Timestamptz(6)
   blocked_at DateTime? @db.Timestamptz(6)
   @@unique([user_id, device_hash])
   @@index([last_seen_at], map: "auth_known_devices_last_seen_idx")
@@ -6207,6 +6217,8 @@ model web_form_drafts {
   /// sha256 hex of the anonymous visitor's draft token; never readable by the app role.
   token_hash String? @unique
   answers Json @default("{}")
+  /// 20270308200200_web_form_draft_conflict_fields: form field ids whose answer differs from the contact's own value (never values).
+  conflict_fields String[] @default([])
   step Int @default(0) @db.SmallInt
   /// open | finished
   status String @default("open")

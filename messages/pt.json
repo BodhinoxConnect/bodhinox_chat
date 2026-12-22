@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "Escolha o botão em que o cliente aceita receber emails. Só um toque nesse botão nesta execução envia o email dele. O Mailchimp envia antes um email para confirmar.",
         "emailListButton": "Botão de consentimento",
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
-        "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use"
+        "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
+        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão."
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
+      "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
       "valueNotText": "{field} precisa ser texto.",
       "valueTooLong": "{field} pode ter no máximo {max} caracteres.",
       "valueNotList": "{field} precisa ser uma lista de valores.",
@@ -11599,10 +11601,6 @@
       "lastActivity": "Última atividade do app no celular: {days, plural, =0 {hoje} one {há # dia} other {há # dias}}",
       "noActivity": "Nenhuma atividade do app no celular foi vista desde que este número foi conectado {days, plural, =0 {hoje} one {há # dia} other {há # dias}}",
       "activityNote": "Só conseguimos ver as mensagens que você envia e os contatos que você altera no app WhatsApp Business. Não conseguimos ver quando o app é apenas aberto, por isso aqui podem aparecer mais dias do que a Meta conta."
-    },
-    "phoneAppInactivity": {
-      "emailSubject": "{label}: abra o app WhatsApp Business no seu celular",
-      "emailBody": "Não vimos atividade do app WhatsApp Business em {label} por {days} dias. A Meta desconecta um número quando o app dele não é aberto por 14 dias, então abra o app nesse celular em até {daysLeft, plural, one {# dia} other {# dias}}. Só conseguimos ver as mensagens enviadas e os contatos alterados no app; se você o abriu recentemente, pode ignorar este e-mail."
     },
     "link": {
       "title": "Link de chat e código QR",
@@ -22234,6 +22232,7 @@
         "meta_rejected": "O Instagram recusou. O comentário ou a publicação pode ter sido removido.",
         "invalid": "O Instagram não pode aceitar esta solicitação.",
         "staging_refused": "O site de testes não pode alterar comentários no Instagram.",
+        "hourly_limit": "O limite por hora para ocultar automaticamente foi atingido. Oculte você mesmo, se necessário.",
         "generic": "Algo deu errado. Tente novamente."
       },
       "autoHidden": {
@@ -22271,6 +22270,10 @@
       "autoHideLinksHelp": "Endereços da web como example.com. Menções e hashtags não contam.",
       "autoHideAiSpam": "Ocultar comentários que a IA considera spam",
       "autoHideAiSpamHelp": "Funciona enquanto as respostas de IA a comentários estão ativadas.",
+      "autoHideHourlyLimit": "Comentários ocultados automaticamente por hora",
+      "autoHideHourlyLimitHelp": "Acima desse número, um comentário que se encaixa em uma regra continua visível e não inicia nenhuma automação. Ele é marcado em Moderar para que você mesmo o oculte.",
+      "autoHideHourlyLimitInvalid": "Digite um número inteiro de {min} a {max}.",
+      "autoHiddenLastHour": "{count, plural, one {# ocultado na última hora} other {# ocultados na última hora}}",
       "autoHideWords": "Palavras bloqueadas",
       "autoHideWordsHelp": "Uma palavra ou frase por linha, até {max}. Maiúsculas não importam e só palavras inteiras contam.",
       "autoHideWordsInvalid": "Use de {min} a {max} caracteres por linha e no máximo {count} linhas.",
@@ -26944,7 +26947,14 @@
       "create": "Criar",
       "cancel": "Cancelar",
       "createError": "Não foi possível criar o formulário web",
-      "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web."
+      "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web.",
+      "retentionTitle": "Respostas anônimas",
+      "retentionHelp": "Respostas concluídas que não estão vinculadas a um contato são excluídas após este número de dias (de 30 a 730). Se você reduzir o número, as mais antigas também serão excluídas na mesma noite. Isso não pode ser desfeito.",
+      "retentionDays": "Dias para manter",
+      "retentionSave": "Salvar",
+      "retentionSaved": "Salvo",
+      "retentionInvalid": "Digite um número inteiro de 30 a 730",
+      "retentionError": "Não foi possível salvar"
     },
     "builder": {
       "back": "Voltar aos formulários web",
@@ -26991,7 +27001,9 @@
       "yes": "Sim",
       "no": "Não",
       "loading": "Carregando",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "differentValue": "O cliente digitou um valor diferente",
+      "differentValueHint": "O contato já tinha outro valor, por isso ele não foi alterado."
     },
     "reminderStatus": {
       "queued": "Aguardando",

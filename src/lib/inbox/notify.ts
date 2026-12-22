@@ -129,7 +129,10 @@ export interface CreateNotificationInput {
   whatsappConfigId?: string | null;
   /** Recipients who get no in-app row for this one (email and push still follow their choices). */
   skipInAppUserIds?: string[];
-  /** Email recipients whose email choice is off too. Honoured only when the instant email applies (phone-app disconnect warning). */
+  /**
+   * Email recipients whose email choice is off too. Honoured only when the instant email applies (phone-app disconnect
+   * warning). The entries are marked forced, so the email choice read again at send time does not drop them.
+   */
   forceEmail?: boolean;
 }
 
@@ -214,9 +217,9 @@ export async function createNotification(
     }
     if (recipient.email || (instant && input.forceEmail)) {
       const queued = await tx.$executeRaw`
-        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant)
+        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant,forced)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,
-          ${title},${body},${link},${dedupeKey},${instant})
+          ${title},${body},${link},${dedupeKey},${instant},${instant && input.forceEmail === true})
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
       if (queued && instant) instantQueued = true;

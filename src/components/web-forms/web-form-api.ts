@@ -35,6 +35,8 @@ export interface WebFormDraftRow {
   reminder_status: string | null;
   reminder_reason: string | null;
   answers: Record<string, unknown>;
+  /** Form field ids whose answer differs from the contact's own value (the contact was not changed). */
+  conflict_fields: string[];
   created_at: string;
   updated_at: string;
   finished_at: string | null;
@@ -100,6 +102,19 @@ export async function listWebFormResponses(id: string, options: { status?: "open
   if (!res.ok) throw new Error(`web form responses ${res.status}`);
   const json = await readJson(res);
   return { drafts: (json.drafts as WebFormDraftRow[] | undefined) ?? [], next: typeof json.next === "string" ? json.next : null };
+}
+
+/** Days finished answers with no contact are kept. */
+export async function getWebFormSettings(): Promise<number> {
+  const res = await authFetch("/api/web-forms/settings", { cache: "no-store" });
+  if (!res.ok) throw new Error(`web form settings ${res.status}`);
+  return Number((await readJson(res)).answer_retention_days);
+}
+
+/** 'invalid' when the server refuses the number, 'error' for anything else. */
+export async function saveWebFormSettings(days: number): Promise<"saved" | "invalid" | "error"> {
+  const res = await authFetch("/api/web-forms/settings", { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ answer_retention_days: days }) });
+  return res.ok ? "saved" : res.status === 400 ? "invalid" : "error";
 }
 
 // ---- public (anonymous visitor) ----

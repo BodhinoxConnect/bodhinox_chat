@@ -8,14 +8,17 @@
 //     conversation; the contact has one open draft per form. Only such a draft can get the one finish reminder,
 //     queued with the draft in the same transaction, and only the contact's first draft of that form: once a draft
 //     was finished or had a reminder, a new one gets none. Finishing it queues a web_forms.save_to job in the same
-//     transaction, which applies the form's save_to fields to the contact (retried by the queue, idempotent writes).
+//     transaction, which fills the contact's empty save_to fields (retried by the queue, idempotent). The link may have
+//     been forwarded, so a value the contact already has is never replaced: the draft's conflict_fields names the form
+//     fields whose answer differs, for staff only. The visitor's answer is the same either way.
 // Logs carry ids and codes only: never the key, token, ref or answers.
 import { createAdminClient } from '@/lib/data/admin';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
-import { applyFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
+import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
+import { fillFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
@@ -236,16 +239,35 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   return { step, finished: false };
 }
 
+/** Digits without leading zeros, so 0987..., 987... and +91987... of one number compare as equal by their endings. */
+const phoneDigits = (value: unknown) => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
+
+/** 'phone' answers that are not the contact's own number. A form never writes the phone, so these are only flagged. */
+function differentPhones(definition: FormDefinition, answers: FormAnswers, contactPhone: string | null): string[] {
+  const own = phoneDigits(contactPhone);
+  if (!own) return [];
+  return formInputFields(definition).filter((field) => {
+    const typed = field.type === 'phone' ? phoneDigits(answers[field.id]) : '';
+    return typed !== '' && !own.endsWith(typed) && !typed.endsWith(own);
+  }).map((field) => field.id);
+}
+
 /**
- * Job web_forms.save_to: a finished linked draft's save_to fields on its contact. Idempotent writes, so a retry is safe;
+ * Job web_forms.save_to: a finished linked draft's save_to fields on its contact, empty ones only; the fields whose
+ * answer differs from the contact are kept on the draft (conflict_fields). Idempotent, so a retry is safe;
  * a draft or contact that is gone is nothing to do. Errors are thrown for the queue to retry (it logs ids only).
  */
 export async function handleWebFormSaveToJob(accountId: string, { draftId }: { draftId: string }): Promise<'applied' | null> {
-  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string; answers: FormAnswers; definition: unknown }[]>`
-    SELECT d.contact_id::text AS contact_id, d.answers, f.definition
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string; phone: string | null; answers: FormAnswers; definition: unknown }[]>`
+    SELECT d.contact_id::text AS contact_id, c.phone, d.answers, f.definition
     FROM web_form_drafts d JOIN web_forms f ON f.account_id=d.account_id AND f.id=d.form_id
+      JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id
     WHERE d.account_id=${accountId}::uuid AND d.id=${draftId}::uuid AND d.status='finished' AND d.contact_id IS NOT NULL`, getWorkerPrisma());
   if (!row) return null;
-  await applyFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, row.contact_id, normaliseFormDefinition(row.definition), row.answers ?? {});
+  const definition = normaliseFormDefinition(row.definition), answers = row.answers ?? {};
+  const { different } = await fillFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, row.contact_id, definition, answers);
+  const conflicts = [...new Set([...different, ...differentPhones(definition, answers, row.phone)])];
+  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE web_form_drafts SET conflict_fields=${conflicts}::text[]
+    WHERE account_id=${accountId}::uuid AND id=${draftId}::uuid AND conflict_fields IS DISTINCT FROM ${conflicts}::text[]`, getWorkerPrisma());
   return 'applied';
 }

@@ -141,6 +141,100 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     expect((await owner.query('SELECT status FROM commerce_events WHERE id=$1', [event.id])).rows[0].status).toBe('sent');
   });
 
+  describe('the contact’s newest marketing answer at send time', () => {
+    const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const event = (name: 'checkout_abandoned' | 'order_paid', phone: string, consent: boolean | null, consentAt?: string, accountId = accountA) => {
+      const token = randomUUID();
+      return withTenant(asWorker(accountId), (tx) => recordCommerceEvent(tx, {
+        accountId, source: 'shopify', event: name, dedupeKey: `answer:${token}`, externalId: token, phone, name: 'Asha', marketingConsent: consent,
+        payload: { checkout_token: token, ...(consentAt ? { consent_at: consentAt } : {}) },
+      }), getWorkerPrisma());
+    };
+    const customer = async (accountId = accountA, user = adminA) => {
+      const phone = `+9196${seed}${n++}`.padEnd(13, '0');
+      const { id } = (await owner.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Asha') RETURNING id", [accountId, user, phone])).rows[0];
+      return { id: id as string, phone };
+    };
+    const outcome = async (id: string) => (await owner.query('SELECT status,reason FROM commerce_events WHERE id=$1', [id])).rows[0];
+    const intents = async (id: string) => (await owner.query('SELECT 1 FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2', [accountA, `%commerce:${id}%`])).rowCount;
+    const shopOrder = (contactId: string, yes: boolean, when: string) => owner.query(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,status,
+      marketing_opt_in,marketing_opt_in_at,created_at) VALUES($1,'storefront',$2,'INR',100,'new',$3,$4,$4)`, [accountA, contactId, yes, when]);
+
+    it('an opt-out after the order stops the store template, and an older no does not', async () => {
+      const later = await customer(), earlier = await customer();
+      const stopped = await event('checkout_abandoned', later.phone, true, at(5));
+      await event('order_paid', later.phone, false, at(1));
+      await run(stopped.eventId);
+      expect(await outcome(stopped.eventId)).toEqual({ status: 'skipped', reason: 'no_marketing_consent' });
+      expect(await intents(stopped.eventId)).toBe(0);
+      expect(meta.send).not.toHaveBeenCalled();
+
+      await event('order_paid', earlier.phone, false, at(5));
+      const sent = await event('checkout_abandoned', earlier.phone, true, at(1));
+      await run(sent.eventId);
+      expect(await outcome(sent.eventId)).toEqual({ status: 'sent', reason: null });
+      expect(sentTemplates()).toEqual(['cart_1']);
+    });
+
+    it('a newer no in the Bodhinox shop stops it too', async () => {
+      const c = await customer();
+      const { eventId } = await event('checkout_abandoned', c.phone, true, at(5));
+      await shopOrder(c.id, false, at(1));
+      await run(eventId);
+      expect(await outcome(eventId)).toEqual({ status: 'skipped', reason: 'no_marketing_consent' });
+      expect(meta.send).not.toHaveBeenCalled();
+    });
+
+    it('a contact who never answered is still sent to, and a newer yes does not undo the event’s own no', async () => {
+      const silent = await customer(), refused = await customer();
+      const unknown = await event('checkout_abandoned', silent.phone, null);
+      await run(unknown.eventId);
+      expect(await outcome(unknown.eventId)).toEqual({ status: 'sent', reason: null });
+      const no = await event('checkout_abandoned', refused.phone, null);
+      await owner.query('UPDATE commerce_events SET marketing_consent=false WHERE id=$1', [no.eventId]);
+      await shopOrder(refused.id, true, new Date(Date.now() + 60_000).toISOString());
+      await run(no.eventId);
+      expect(await outcome(no.eventId)).toEqual({ status: 'skipped', reason: 'no_marketing_consent' });
+    });
+
+    it('an order message with a utility template still goes out', async () => {
+      await owner.query("INSERT INTO message_templates(account_id,user_id,name,body_text,status,category,language) VALUES($1,$2,'paid_note','Paid','APPROVED','Utility','en')", [accountA, adminA]);
+      await owner.query("INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language) VALUES($1,'shopify','order_paid',true,'paid_note','en')", [accountA]);
+      try {
+        const c = await customer();
+        const { eventId } = await event('order_paid', c.phone, true, at(5));
+        await shopOrder(c.id, false, at(1));
+        await run(eventId);
+        expect(await outcome(eventId)).toEqual({ status: 'sent', reason: null });
+        expect(sentTemplates()).toEqual(['paid_note']);
+      } finally {
+        await owner.query("DELETE FROM commerce_event_rules WHERE account_id=$1 AND event='order_paid'", [accountA]);
+      }
+    });
+
+    it('stops reminder 2, and an opt-out keeps its own reason', async () => {
+      const c = await customer(), optedOut = await customer();
+      const { eventId } = await event('checkout_abandoned', c.phone, true, at(5));
+      await run(eventId);
+      await shopOrder(c.id, false, at(1));
+      await run(eventId, 2);
+      expect(await result(eventId)).toEqual([[2, 'skipped', 'no_marketing_consent']]);
+      expect(sentTemplates()).toEqual(['cart_1']);
+      const other = await event('checkout_abandoned', optedOut.phone, true, at(5));
+      await owner.query('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [optedOut.id]);
+      await run(other.eventId);
+      expect(await outcome(other.eventId)).toEqual({ status: 'skipped', reason: 'contact_opted_out' });
+    });
+
+    it('a no given to another workspace by the same phone changes nothing here', async () => {
+      const c = await customer();
+      const { eventId } = await event('checkout_abandoned', c.phone, true, at(5));
+      expect((await event('order_paid', c.phone, false, at(1), accountB)).contactId).not.toBe(c.id);
+      await run(eventId);
+      expect(await outcome(eventId)).toEqual({ status: 'sent', reason: null });
+    });
+  });
+
   it.each(['shopify', 'woocommerce'] as const)('stops a %s series when the customer orders with another token, but not for an older order', async (source) => {
     const orderEvent = (contactId: string, event: string, orderId: string, at: string) => owner.query(`INSERT INTO commerce_events(account_id,source,event,external_id,dedupe_key,contact_id,payload,created_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,now()+$8::interval)`, [accountA, source, event, orderId, `${source}:${orderId}:${event}`, contactId, JSON.stringify({ checkout_token: randomUUID() }), at]);

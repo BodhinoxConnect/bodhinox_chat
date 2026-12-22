@@ -968,7 +968,7 @@ describe('dispatchInboundToAiReply — AI activity log', () => {
       inboundMessageId: 'wamid.inbound-1', messageId: ROW_ID, requireHandoffOnUnavailable: true, attempt: 1,
     })
     expect(options.tenantId).toBe('acct-1')
-    expect(options.dedupeKey).toBe('ai-autoreply-retry:wamid.inbound-1:1')
+    expect(options.dedupeKey).toBe(`ai-autoreply-retry:${ROW_ID}:1`)
     expect(options.runAt.getTime()).toBeGreaterThan(Date.now())
   })
 
@@ -1101,7 +1101,7 @@ describe('burst wait', () => {
     const [type, payload, options] = h.enqueueJob.mock.calls[0]
     expect(type).toBe(AI_AUTO_REPLY_BURST_JOB)
     expect(payload).toEqual({ ...ids, inboundMessageId: 'wamid.inbound-1', messageId: ROW_ID, requireHandoffOnUnavailable: false })
-    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: 'ai-autoreply-burst:wamid.inbound-1' })
+    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: `ai-autoreply-burst:${ROW_ID}` })
     expect(options.runAt.getTime()).toBeGreaterThanOrEqual(before + AI_BURST_WAIT_MS)
   })
 

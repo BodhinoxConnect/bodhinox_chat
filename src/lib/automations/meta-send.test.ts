@@ -4,6 +4,12 @@ vi.mock('@/lib/whatsapp/bot-pause', () => ({
   assertBotRepliesEnabled: async () => {},
 }));
 
+const consent = vi.hoisted(() => ({ optedOut: vi.fn<(accountId: string, contactId: string) => Promise<boolean>>() }));
+vi.mock('@/lib/contacts/send-suppression', () => ({
+  automatedConsentRefusal: async () => null,
+  marketingOptedOut: consent.optedOut,
+}));
+
 const state = vi.hoisted(() => ({
   templateRows: [] as unknown[],
   insertedMessage: null as Record<string, unknown> | null,
@@ -117,6 +123,7 @@ beforeEach(() => {
   state.numbers = SINGLE_NUMBER;
   state.conversationNumber = null;
   fetchMock.mockClear();
+  consent.optedOut.mockReset().mockResolvedValue(false);
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -287,5 +294,38 @@ describe('engineSendText with a last check (v1.5-g)', () => {
     await engineSendText(args);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(state.insertedMessage).toMatchObject({ content_text: 'Still want it?' });
+  });
+});
+
+describe('engineSendTemplate — marketing opt-out', () => {
+  const marketing = { ...BASE_ROW, category: 'Marketing' };
+
+  // automatedConsentRefusal answers null here, as with CONSENT_STATUS_V2_ENABLED off: this check does not depend on it.
+  it('refuses a MARKETING template for an opted-out contact before Meta is called', async () => {
+    state.templateRows = [marketing];
+    consent.optedOut.mockResolvedValue(true);
+    const beforeSend = vi.fn(async () => {});
+    await expect(engineSendTemplate({ ...SEND_ARGS, beforeSend })).rejects.toMatchObject({ name: 'ConsentSuppressedError' });
+    expect(consent.optedOut).toHaveBeenCalledWith('acct-1', 'ct-1');
+    expect(beforeSend).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.insertedMessage).toBeNull();
+  });
+
+  it('sends a MARKETING template to a contact that has not opted out', async () => {
+    state.templateRows = [marketing];
+    await engineSendTemplate(SEND_ARGS);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for a utility template, an unknown template or a text', async () => {
+    consent.optedOut.mockResolvedValue(true);
+    state.templateRows = [BASE_ROW];
+    await engineSendTemplate(SEND_ARGS);
+    state.templateRows = [];
+    await engineSendTemplate(SEND_ARGS);
+    await engineSendText({ accountId: 'acct-1', userId: 'u-1', conversationId: 'cv-1', contactId: 'ct-1', text: 'Hello' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(consent.optedOut).not.toHaveBeenCalled();
   });
 });

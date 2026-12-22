@@ -801,8 +801,9 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * two comments by the same person, so only one of them is their first on a post.
  * `ignoreReplies` (igp-a): a reply under another comment is stored and starts nothing. It keeps the status 'none' (every
  * other comment leaves this function with another one), which still tells it apart once the setting is off.
- * `autoHide` (igp-e): a comment its rules match is hidden, starts nothing and keeps the status 'none'. Not on a Live (Meta's
- * hide is not confirmed there), not without a post id (the action needs one) and not while an admin's action on it is
+ * `autoHide` (igp-e): a comment its rules match is hidden, starts nothing and keeps the status 'none'. Over the account's
+ * hourly limit (fix-d) it stays visible, is recorded as not hidden and starts nothing either. Not on a Live (Meta does not
+ * support hiding comments on a Live), not without a post id (the action needs one) and not while an admin's action on it is
  * still queued: those go on as usual.
  */
 async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false,
@@ -825,8 +826,10 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
     if (known) await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${known}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     const hideReason = autoHide && !comment.live && comment.mediaId ? autoHideReason(comment.text, autoHide) : null;
-    // Not queued (an admin's action on this comment is still waiting): it goes on as any other comment.
-    if (hideReason && await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason })) return 'other';
+    const hidden = hideReason
+      ? await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason }) : 'skipped';
+    // Skipped (an admin's action on this comment is still waiting): it goes on as any other comment.
+    if (hidden !== 'skipped') return 'other';
     const person = known ?? comment.fromIgsid;
     // Legacy comment rules are for posts: a Live comment never matches one. A plan without
     // Instagram stores the comment and queues no private reply (no rule, no flow).

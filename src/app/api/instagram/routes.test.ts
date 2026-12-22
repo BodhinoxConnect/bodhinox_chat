@@ -68,6 +68,8 @@ vi.mock('@/lib/instagram/comment-rules', () => ({
   },
 }));
 
+import { cookieNames } from '@/lib/auth/cookies';
+import { signInstagramState } from '@/lib/instagram/connection';
 import { InstagramError } from '@/lib/instagram/errors';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { GET as status } from './status/route';
@@ -81,6 +83,13 @@ import { GET as listPosts } from './accounts/[id]/posts/route';
 
 const req = (path: string, method = 'GET', body?: unknown) =>
   new Request(`https://app.example.test${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const NONCE = 'n'.repeat(43);
+/** Written cookies; never a session one. */
+function cookiesOf(res: Response): string[] {
+  const cookies = res.headers.getSetCookie();
+  for (const name of Object.values(cookieNames())) expect(cookies.join()).not.toContain(name);
+  return cookies;
+}
 const idCtx = (id = IG) => ({ params: Promise.resolve({ id }) });
 const ruleCtx = (ruleId = RULE, id = IG) => ({ params: Promise.resolve({ id, ruleId }) });
 
@@ -130,7 +139,7 @@ describe('while Instagram is off', () => {
     expect(h.calls).toEqual([]);
   });
 
-  it('the callback redirects with the not-enabled code and clears the state cookie', async () => {
+  it('the callback redirects with the not-enabled code and writes no cookie', async () => {
     const res = await callback(req('/api/instagram/callback?code=abc&state=x'));
     expect(res.status).toBe(303);
     const location = new URL(res.headers.get('location')!);
@@ -138,7 +147,7 @@ describe('while Instagram is off', () => {
     expect(location.searchParams.get('tab')).toBe('instagram');
     expect(location.searchParams.get('instagram')).toBe('error');
     expect(location.searchParams.get('code')).toBe('instagram_not_enabled');
-    expect(res.headers.get('set-cookie')).toMatch(/bx_ig_oauth=;/);
+    expect(res.headers.get('set-cookie')).toBeNull();
     expect(h.sessions).toBe(0);
   });
 });
@@ -208,6 +217,7 @@ describe('when enabled', () => {
       const res = await callback(req('/api/instagram/callback?code=abc&state=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn'));
       const location = new URL(res.headers.get('location')!);
       expect(location.searchParams.get('code')).toBe('state_mismatch');
+      expect(cookiesOf(res)).toEqual([]);
     }
     expect(graph.exchangeCode).not.toHaveBeenCalled();
   });
@@ -223,6 +233,27 @@ describe('when enabled', () => {
     h.role = 'admin';
     expect(await codeOf()).toBe('denied');
     expect(graph.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('the callback ends only the sign-in this admin started (fix-c)', async () => {
+    const pending = (over = {}) => signInstagramState('test-only-ig-secret', {
+      nonce: NONCE, accountId: ACCOUNT, userId: USER, expiresAt: Date.now() + 60_000, comments: false, ...over,
+    });
+    const visit = async (query: string) => cookiesOf(await callback(req(`/api/instagram/callback?${query}`)));
+    h.cookie = pending();
+    // Opened by any other site: the sign-in under way stays.
+    for (const query of ['error=access_denied', 'error=access_denied&state=made-up', 'code=abc&state=made-up']) expect(await visit(query)).toEqual([]);
+    const ended = [expect.stringMatching(/^bx_ig_oauth=;.*Max-Age=0/i)];
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual(ended);
+    graph.exchangeCode.mockRejectedValue(new InstagramError('meta_error'));
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual(ended);
+    h.cookie = pending({ userId: ACCOUNT });
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual([]);
+    h.cookie = pending();
+    h.role = 'agent';
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
+    h.signedIn = false;
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
   });
 
   it('disconnect and health check need an admin mutation and a well-formed id', async () => {

@@ -26,6 +26,7 @@ describe('automationTemplateRefusal', () => {
     ['limited-time offer', { template_kind: 'limited_time_offer', lto: { text: 'Sale', has_expiration: false } }],
     ['location header', { header_type: 'location' }],
     ['header variable', { header_type: 'text', header_content: 'Hello {{1}}' }],
+    ['named placeholder', { body_text: 'Hi {{first_name}}' }],
     ['URL button variable', { buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }] }],
   ])('refuses a %s template with a reason', (_label, over) => {
     const reason = automationTemplateRefusal(tpl(over));
@@ -55,6 +56,7 @@ function fakeDb(rows: Record<string, unknown>[]): DataClient {
 describe('automationTemplateIssues', () => {
   const db = fakeDb([
     { id: 't1', user_id: 'u1', name: 'promo', language: 'en_US', ...tpl({ template_kind: 'limited_time_offer', lto: { text: 'x', has_expiration: true } }) },
+    { id: 't3', user_id: 'u1', name: 'named', language: 'en_US', ...tpl({ body_text: 'Hi {{first_name}}' }) },
     { id: 't2', user_id: 'u1', name: 'hello', language: 'en_US', ...BASE },
   ]);
 
@@ -70,6 +72,13 @@ describe('automationTemplateIssues', () => {
     expect(issues).toHaveLength(1);
     expect(issues[0].path).toBe('steps[1].no.steps[0].template_name');
     expect(issues[0].message).toBeTruthy();
+  });
+
+  it('refuses a named placeholder with no value at save, at the top level and in a branch', async () => {
+    const named = { step_type: 'send_template', step_config: { template_name: 'named' } };
+    const issues = await automationTemplateIssues(db, 'acc-1', [named, { step_type: 'condition', step_config: {}, branches: { yes: [named] } }]);
+    expect(issues.map((i) => i.path)).toEqual(['steps[0].template_name', 'steps[1].yes.steps[0].template_name']);
+    expect(issues[0].message).toContain('{{first_name}}');
   });
 
   it('passes body-only and unknown templates', async () => {

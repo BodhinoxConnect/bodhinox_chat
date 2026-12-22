@@ -66,6 +66,16 @@ export function requestIpKey(source: Request | Headers, legacyHop: 'last' | 'fir
   return (hop || headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
 }
 
+/** requestIpKey for a page, which has next/headers' read-only headers instead of a Request. */
+export function pageIpKey(incoming: Pick<Headers, 'get'>): string {
+  const address = new Headers();
+  for (const name of ['x-real-ip', 'x-forwarded-for']) {
+    const value = incoming.get(name);
+    if (value) address.set(name, value);
+  }
+  return requestIpKey(address);
+}
+
 /**
  * A member's access token (a JWT) or session cookie; an API key or a customer's request has neither.
  * An Authorization header decides alone, so an API-key caller cannot add a cookie to look like a member.

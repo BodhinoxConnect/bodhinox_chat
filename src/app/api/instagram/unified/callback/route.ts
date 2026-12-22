@@ -4,19 +4,21 @@
 // the signed cookie (before any Meta call), then exchanges the code. One shared
 // Instagram account is connected at once (?instagram=connected); several set the
 // sealed choice cookie (?instagram_unified=select). Failures redirect with
-// ?instagram=error&code=<fixed code>. Always clears the state cookie. No token or
-// Meta text ever reaches the URL.
+// ?instagram=error&code=<fixed code>. Clears the state cookie only for the person's
+// own answer (any other site can open this address). No token or Meta text ever
+// reaches the URL.
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { appOrigin } from '@/lib/auth/csrf';
+import { isOwnOAuthAnswer } from '@/lib/auth/oauth-answer';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { unifiedLoginConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import {
-  completeUnifiedLogin, logUnified, UNIFIED_COOKIE_PATH, UNIFIED_PICK_COOKIE, UNIFIED_SETTINGS_PATH, UNIFIED_STATE_COOKIE, UNIFIED_TTL_MS,
+  completeUnifiedLogin, logUnified, readUnifiedState, UNIFIED_COOKIE_PATH, UNIFIED_PICK_COOKIE, UNIFIED_SETTINGS_PATH, UNIFIED_STATE_COOKIE, UNIFIED_TTL_MS,
   type UnifiedLoginOutcome,
 } from '@/lib/instagram/unified-login';
 import { actorOf, CALLBACK_ERROR_CODES, type CallbackErrorCode } from '../../_lib/route';
@@ -25,7 +27,8 @@ export const runtime = 'nodejs';
 
 const cookieBase = () => ({ path: UNIFIED_COOKIE_PATH, httpOnly: true, sameSite: 'lax' as const, secure: appOrigin().startsWith('https:') });
 
-function back(outcome: UnifiedLoginOutcome | { code: CallbackErrorCode }): NextResponse {
+/** `ended`: the person's own answer came back, so the pending sign-in is over. */
+function back(outcome: UnifiedLoginOutcome | { code: CallbackErrorCode }, ended = false): NextResponse {
   const target = new URL(UNIFIED_SETTINGS_PATH, appOrigin());
   if ('instagramAccountId' in outcome) target.searchParams.set('instagram', 'connected');
   else if ('pickCookie' in outcome) target.searchParams.set('instagram_unified', 'select');
@@ -34,7 +37,7 @@ function back(outcome: UnifiedLoginOutcome | { code: CallbackErrorCode }): NextR
     target.searchParams.set('code', outcome.code);
   }
   const response = NextResponse.redirect(target, { status: 303 });
-  response.cookies.set(UNIFIED_STATE_COOKIE, '', { ...cookieBase(), maxAge: 0 });
+  if (ended) response.cookies.set(UNIFIED_STATE_COOKIE, '', { ...cookieBase(), maxAge: 0 });
   if ('pickCookie' in outcome)
     response.cookies.set(UNIFIED_PICK_COOKIE, outcome.pickCookie, { ...cookieBase(), maxAge: Math.floor(UNIFIED_TTL_MS / 1000) });
   response.headers.set('Cache-Control', 'private, no-store');
@@ -55,7 +58,8 @@ function codeOf(error: unknown): CallbackErrorCode {
 }
 
 export async function GET(request: Request) {
-  if (!unifiedLoginConfig()) return back({ code: 'instagram_not_enabled' });
+  const config = unifiedLoginConfig();
+  if (!config) return back({ code: 'instagram_not_enabled' });
   let session;
   try {
     session = await requireSession(request);
@@ -68,22 +72,25 @@ export async function GET(request: Request) {
     return back({ code: 'forbidden' });
   }
   const params = new URL(request.url).searchParams;
+  const cookieState = (await cookies()).get(UNIFIED_STATE_COOKIE)?.value ?? null;
+  // Only this person's own answer ends the pending sign-in; any site can open this address.
+  const own = isOwnOAuthAnswer(session, params.get('state'), readUnifiedState(config.appSecret, cookieState));
   // The admin declined on Meta's consent page (Meta's fixed reason words only, cut short).
   if (params.get('error')) {
     logUnified('callback_failed', { code: 'denied', metaError: safeWord(params.get('error')), metaReason: safeWord(params.get('error_reason')) });
-    return back({ code: 'denied' });
+    return back({ code: 'denied' }, own);
   }
   try {
     return back(await completeUnifiedLogin(actorOf(session), {
       state: params.get('state'),
-      cookieState: (await cookies()).get(UNIFIED_STATE_COOKIE)?.value ?? null,
+      cookieState,
       code: params.get('code'),
-    }));
+    }), own);
   } catch (error) {
     const code = codeOf(error);
     if (code === 'save_failed') console.error('[instagram] unified login failed', error instanceof Error ? error.name : 'unknown');
     // Meta failures are logged with their step where they happen; this line covers the checks before Meta.
     else if (code === 'state_mismatch' || code === 'invalid_request' || code === 'feature_unavailable') logUnified('callback_failed', { code });
-    return back({ code });
+    return back({ code }, own);
   }
 }

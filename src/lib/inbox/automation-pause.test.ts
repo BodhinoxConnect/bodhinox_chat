@@ -128,7 +128,7 @@ describe('pause writers', () => {
   });
   it('clears only a pause whose time has passed', async () => {
     await clearExpiredPause(ACCOUNT, CONVERSATION);
-    expect(h.executed[0]).toContain('bot_paused_until IS NOT NULL AND bot_paused_until <= now()');
+    expect(h.executed[0]).toContain('c.bot_paused_until IS NOT NULL AND c.bot_paused_until <= now()');
   });
   it('pauses for the workspace setting on an agent reply, keeping an until-resumed pause and never shortening one', async () => {
     await pauseForAgentReply(tx as never, ACCOUNT, CONVERSATION, USER);

@@ -55,9 +55,8 @@ describe('worker lanes', () => {
     expect(conversationLaneKey('c-1')).toBe('conversation:c-1');
   });
 
-  it('runs the phone-app inactivity check on the timers lane and its email on the inbound lane (v1.1-e)', () => {
+  it('runs the phone-app inactivity check on the timers lane (v1.1-e)', () => {
     expect(jobLane('whatsapp.phone_app_inactivity')).toBe('timers');
-    expect(jobLane('whatsapp.phone_app_email')).toBe('inbound');
   });
 
   it('runs the summary of failed automations on the timers lane (v1.3-d)', () => {

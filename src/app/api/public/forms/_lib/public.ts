@@ -5,6 +5,7 @@
  *   checks its own Origin (assertOrigin).
  * - Keys are format-checked before the database is touched, then resolved through resolve_web_form with the
  *   worker client. All tenant work runs in withTenant(role 'owner') on the worker client (drafts.ts).
+ * - Burst limits: per IP before anything is read, then per form once the key resolved (src/lib/web-forms/limits.ts).
  * - An unknown, draft or closed form and a suspended workspace all get the same plain 404.
  * - Responses are code-only and never cached; logs carry no key, token, ref or answer.
  */

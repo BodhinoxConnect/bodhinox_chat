@@ -201,8 +201,13 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
   it("locks at most one existing table per migration from wave 15 on", () => {
     const recent = names.filter((name) => name >= ONE_TABLE_FROM);
     // One release's migrations share the date in their names.
-    const created = (date: string) => new Set(recent.filter((name) => name.startsWith(date)).flatMap((name) => statements(read(name))
-      .flatMap((s) => s.match(new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE}`, "i"))?.[1]?.toLowerCase() ?? [])));
+    const byDate = new Map<string, Set<string>>();
+    const created = (date: string) => {
+      const known = byDate.get(date) ?? new Set(recent.filter((name) => name.startsWith(date)).flatMap((name) => statements(read(name))
+        .flatMap((s) => s.match(new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE}`, "i"))?.[1]?.toLowerCase() ?? [])));
+      byDate.set(date, known);
+      return known;
+    };
     expect(recent.map((name) => [name, lockedTables(read(name), created(name.slice(0, 8)))] as const).filter(([, tables]) => tables.length > 1)).toEqual([]);
     const none = new Set<string>();
     expect(lockedTables("ALTER TABLE broadcasts ADD COLUMN a text; ALTER TABLE messages ADD COLUMN a text;", none)).toEqual(["broadcasts", "messages"]);
