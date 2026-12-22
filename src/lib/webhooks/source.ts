@@ -5,6 +5,7 @@ import { parseChatLinkRef } from '@/lib/chat-links/ref';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
+import type { DispatchWebhookOptions } from './deliver';
 import { webhookSourceEnabled } from './events';
 
 /** All four keys are always present, in this order. */
@@ -50,12 +51,16 @@ export async function messageWebhookSource(input: {
   }
 }
 
-/** Adds `source` as the last key. Switch off: the same object, and nothing is read. `load` null: a channel without sources. */
-export async function withWebhookSource<T extends Record<string, unknown>>(
-  data: T, load: (() => Promise<WebhookSource>) | null,
-): Promise<T | (T & { source: WebhookSource })> {
-  if (!webhookSourceEnabled()) return data;
-  return { ...data, source: load ? await load() : EMPTY_WEBHOOK_SOURCE };
+/**
+ * The last argument of dispatchWebhookEvent, spread into the call. Switch on: it also carries the source's lookup, which
+ * runs only once an endpoint will receive the event. Switch off: the options as given, or no argument at all.
+ * `load` null: a channel without sources.
+ */
+export function webhookSourceOptions(
+  load: (() => Promise<WebhookSource>) | null, options?: DispatchWebhookOptions,
+): [] | [DispatchWebhookOptions] {
+  if (!webhookSourceEnabled()) return options ? [options] : [];
+  return [{ ...options, source: load ?? (async () => EMPTY_WEBHOOK_SOURCE) }];
 }
 
 /**

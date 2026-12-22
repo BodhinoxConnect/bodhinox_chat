@@ -9,7 +9,8 @@
 //      contact's number on a phone number only this workspace has ever held (receipts on a
 //      number that moved between workspaces are left to the 30-day retention sweep);
 //   3. clears finished job payloads of this workspace that mention the contact and
-//      cancels its still-pending outbound webhook deliveries that name the contact's id;
+//      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
+//      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;

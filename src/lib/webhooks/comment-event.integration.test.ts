@@ -1,6 +1,5 @@
 // v3.2-d on PostgreSQL: a new Instagram comment queues one signed-delivery job per endpoint that asked for it, in the
 // comment's own transaction and only inside its workspace. Driven through the real webhook job; Meta is a mocked fetch.
-import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -114,15 +113,53 @@ describe.skipIf(!databases)('the Instagram comment webhook on PostgreSQL', { tim
     expect(others.rowCount).toBe(0);
   });
 
-  it("queues nothing for the account's own comment or an old comment of a catch-up run", async () => {
+  it("queues nothing for the account's own comment", async () => {
     // The other id Unified Login may give the account: only the username tells it is ours.
     const own = comment({ from: { id: metaId('7'), username: 'my.shop' } });
     await deliver(own);
     expect(await stored(own.id)).toBe(1);
-    const old = { commentId: metaId(), mediaId: metaId('17'), parentCommentId: null, fromIgsid: metaId('7'), text: TEXT };
-    await recordCatchupComment({ accountId: a.accountId, instagramAccountId: igA } as Parameters<typeof recordCatchupComment>[0], old,
-      { flowId: randomUUID(), runId: randomUUID(), commentedAt: new Date() }).catch(() => undefined);
     expect(await queued()).toEqual([]);
+  });
+
+  it('queues nothing for an old comment a catch-up run takes', async () => {
+    const user = a.users.owner.userId, media = metaId('17');
+    const trigger = { instagram_account_id: igA, post_scope: 'any' };
+    const flowId = (await pool().query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope)
+      VALUES($1,$2,'Catch-up','ig_comment',$3,'start','instagram') RETURNING id::text AS id`, [a.accountId, user, trigger])).rows[0].id as string;
+    const nodes = [
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'pr' } },
+      { node_key: 'pr', node_type: 'ig_private_reply', config: { text: 'Hi', next_node_key: 'done' } },
+      { node_key: 'done', node_type: 'end', config: {} },
+    ];
+    const versionId = (await pool().query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+      VALUES($1,$2,1,'ig_comment',$3,'start','{}'::jsonb,'instagram',$4,$5) RETURNING id::text AS id`, [a.accountId, flowId, trigger, JSON.stringify(nodes), user])).rows[0].id;
+    await pool().query("UPDATE flows SET status='active', published_version_id=$1 WHERE id=$2", [versionId, flowId]);
+    try {
+      const old = { commentId: metaId(), mediaId: media, parentCommentId: null, fromIgsid: metaId('7'), text: TEXT };
+      const runId = (await pool().query(`INSERT INTO instagram_comment_catchup_runs(account_id,instagram_account_id,flow_id,flow_version_id,media_ids,comment_ids,status)
+        VALUES($1,$2,$3,$4,$5,$6,'running') RETURNING id::text AS id`, [a.accountId, igA, flowId, versionId, [media], [old.commentId]])).rows[0].id as string;
+      const outcome = await recordCatchupComment({ accountId: a.accountId, instagramAccountId: igA }, old, { flowId, runId, commentedAt: new Date() });
+      expect(outcome).toBe('queued');
+      expect(await stored(old.commentId)).toBe(1);
+      expect(await queued()).toEqual([]);
+    } finally {
+      await pool().query("UPDATE flows SET status='archived' WHERE id=$1", [flowId]);
+    }
+  });
+
+  it('queues nothing while own comments cannot be told apart: Unified Login without a stored username', async () => {
+    await pool().query("UPDATE instagram_accounts SET connection_kind='facebook_page', facebook_page_id='123', username=NULL WHERE id=$1", [igA]);
+    try {
+      const value = comment();
+      await deliver(value);
+      expect(await stored(value.id)).toBe(1);
+      expect(await queued()).toEqual([]);
+      await pool().query("UPDATE instagram_accounts SET username='my.shop' WHERE id=$1", [igA]);
+      await deliver(comment());
+      expect(await queued()).toHaveLength(1);
+    } finally {
+      await pool().query("UPDATE instagram_accounts SET connection_kind='instagram_login', facebook_page_id=NULL, username='my.shop' WHERE id=$1", [igA]);
+    }
   });
 
   it('a plan without API access stores the comment and queues nothing', async () => {

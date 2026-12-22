@@ -13,7 +13,7 @@ import {
 } from '@/lib/whatsapp/wa-identity'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
-import { withWebhookSource } from '@/lib/webhooks/source'
+import { webhookSourceOptions } from '@/lib/webhooks/source'
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
@@ -529,7 +529,7 @@ async function processMessage(
   // into `messages`, never bump unread_count, never update last_message_text.
   // Done before parseMessageContent so the media-URL fetch is skipped.
   if (message.type === 'reaction') {
-    if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',await withWebhookSource({conversation_id:conversation.id,contact_id:contactRecord.id},null));
+    if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',{conversation_id:conversation.id,contact_id:contactRecord.id},...webhookSourceOptions(null));
     await handleReaction(message, conversation.id, contactRecord.id)
     return
   }

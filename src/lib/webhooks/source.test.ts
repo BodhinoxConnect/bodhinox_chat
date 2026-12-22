@@ -1,4 +1,4 @@
-// v3.2-d: the switch, and `source` added as the last key only while it is on.
+// v3.2-d: the switch, and the dispatch options that carry the lookup only while it is on.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker' }));
@@ -6,10 +6,9 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: async () => { throw new Error('c
 
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { webhookSourceEnabled } from './events';
-import { conversationSources, EMPTY_WEBHOOK_SOURCE, messageWebhookSource, withWebhookSource } from './source';
+import { conversationSources, EMPTY_WEBHOOK_SOURCE, messageWebhookSource, webhookSourceOptions } from './source';
 
 afterEach(() => vi.unstubAllEnvs());
-const data = { conversation_id: 'c', contact_id: 'p' };
 const source = { ad_id: '1', ad_name: 'Ad', product_id: 'SKU', chat_link_id: 'l' };
 
 describe('webhookSourceEnabled', () => {
@@ -32,20 +31,22 @@ describe('a failed read', () => {
   });
 });
 
-describe('withWebhookSource', () => {
-  it('off: the very same object, and nothing is read', async () => {
+describe('webhookSourceOptions', () => {
+  it('off: the call keeps exactly its own arguments', () => {
     vi.stubEnv('WEBHOOK_SOURCE_ENABLED', '');
     const load = vi.fn();
-    expect(await withWebhookSource(data, load)).toBe(data);
+    expect(webhookSourceOptions(load)).toEqual([]);
+    expect(webhookSourceOptions(null, { channel: 'instagram' })).toStrictEqual([{ channel: 'instagram' }]);
     expect(load).not.toHaveBeenCalled();
   });
-  it('on: the source comes last, and is empty for a channel without one', async () => {
+  it('on: carries the lookup without running it, and an empty source for a channel without one', async () => {
     vi.stubEnv('WEBHOOK_SOURCE_ENABLED', 'true');
-    expect(JSON.stringify(await withWebhookSource(data, async () => source)))
-      .toBe('{"conversation_id":"c","contact_id":"p","source":{"ad_id":"1","ad_name":"Ad","product_id":"SKU","chat_link_id":"l"}}');
-    expect(JSON.stringify(await withWebhookSource(data, null)))
-      .toBe('{"conversation_id":"c","contact_id":"p","source":{"ad_id":null,"ad_name":null,"product_id":null,"chat_link_id":null}}');
-    expect(data).not.toHaveProperty('source');
+    const load = vi.fn(async () => source);
+    expect(webhookSourceOptions(load)).toEqual([{ source: load }]);
+    expect(load).not.toHaveBeenCalled();
+    const [options] = webhookSourceOptions(null, { channel: 'webchat' });
+    expect(options?.channel).toBe('webchat');
+    expect(await options?.source?.()).toEqual({ ad_id: null, ad_name: null, product_id: null, chat_link_id: null });
     expect(Object.isFrozen(EMPTY_WEBHOOK_SOURCE)).toBe(true);
   });
 });

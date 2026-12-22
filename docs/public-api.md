@@ -589,7 +589,9 @@ installation; without it, creating an endpoint with it, or adding it to an
 existing endpoint, is refused with `400`, and an endpoint that already has it
 keeps it. The endpoint must also list `instagram` in `channels`. It carries the
 comment's text. It is sent once per new comment, also one that Bodhinox hides
-automatically, and not for your own comments.
+automatically, and not for your own comments. While Bodhinox cannot tell your own
+comments apart (an account connected through Facebook whose username is not
+known yet), it is not sent at all.
 
 ### Managing endpoints
 

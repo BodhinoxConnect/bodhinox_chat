@@ -1,6 +1,7 @@
 // v3.2-d: the instagram.comment_received webhook, behind WEBHOOK_SOURCE_ENABLED. Queued in the transaction that records the
-// comment (instagram/process-webhook.ts), so a redelivered comment queues nothing twice and a crash loses nothing. Bodhinox
-// keeps no comment text: it lives only in these delivery jobs, and only when an endpoint asked for the event and Instagram.
+// comment (instagram/process-webhook.ts), so a redelivered comment queues nothing twice and a crash loses nothing. The text
+// is in these delivery jobs only when an endpoint asked for the event and Instagram. Apart from them it is only in Meta's raw
+// webhook receipt (webhook_receipts), as before this event: the retention sweep deletes that, a contact erasure does not.
 import { randomUUID } from 'node:crypto';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';

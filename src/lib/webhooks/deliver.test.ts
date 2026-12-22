@@ -72,6 +72,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 vi.mock('@/lib/jobs/queue', () => ({
   enqueueJob: vi.fn(async () => 'queued-job'),
 }));
+import { planIncludes } from '@/lib/billing/feature-gate';
 import { isDeliverableUrl } from './ssrf';
 import { retryDecision } from '@/lib/jobs/retry';
 // Delivery goes through safeFetch (pinned DNS, no redirects, size and time caps).
@@ -602,5 +603,33 @@ describe('an Instagram-only event (v3.2-d)', () => {
     expect(vi.mocked(enqueueJob).mock.calls.map((call) => call[1].endpointId)).toEqual(['w2', 'w3']);
     expect(JSON.parse(vi.mocked(enqueueJob).mock.calls[0][1].payload as string).channel).toBe('instagram');
     expect(tables).toEqual(['webhook_endpoints']);
+  });
+});
+
+describe('the lookup of where an event came from (v3.2-d)', () => {
+  const source = { ad_id: '1', ad_name: 'Ad', product_id: 'SKU', chat_link_id: 'l' };
+  const endpoint = (id: string, channels: string[]) => ({ id, channels, url: 'https://a.test', secret: 's' }) as unknown as Row;
+  const dispatch = (rows: Row[], load: () => Promise<typeof source>) =>
+    dispatchWebhookEvent(makeDb(rows, emptyCalls()), 'acct', 'conversation.created', { contact_id: 'p' }, { channel: 'whatsapp', source: load });
+
+  it('runs once for all endpoints and is the last key of data', async () => {
+    const load = vi.fn(async () => source);
+    await dispatch([endpoint('w1', ['whatsapp']), endpoint('w2', ['whatsapp'])], load);
+    expect(load).toHaveBeenCalledTimes(1);
+    const payloads = vi.mocked(enqueueJob).mock.calls.map((call) => call[1].payload as string);
+    expect(payloads).toHaveLength(2);
+    for (const payload of payloads) expect(payload.endsWith(`"data":{"contact_id":"p","source":${JSON.stringify(source)}}}`)).toBe(true);
+  });
+  it('does not run without an endpoint, for another channel or on a plan without API access', async () => {
+    const load = vi.fn(async () => { throw new Error('lookup failed'); });
+    await dispatch([], load);
+    await dispatch([endpoint('w1', ['instagram'])], load);
+    vi.mocked(planIncludes).mockResolvedValueOnce(false);
+    await dispatch([endpoint('w1', ['whatsapp'])], load);
+    expect(load).not.toHaveBeenCalled();
+  });
+  it('that fails queues nothing', async () => {
+    await expect(dispatch([endpoint('w1', ['whatsapp'])], async () => { throw new Error('lookup failed'); })).rejects.toThrow('lookup failed');
+    expect(enqueueJob).not.toHaveBeenCalled();
   });
 });
