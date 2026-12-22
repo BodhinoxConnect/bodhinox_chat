@@ -60,13 +60,14 @@ export function AnswerRetentionForm({ initialDays, canManage }: { initialDays: s
     <form className="space-y-3 rounded-xl border border-border p-4" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="space-y-0.5">
         <h2 className="text-sm font-medium">{t("retentionTitle")}</h2>
-        <p className="text-xs text-muted-foreground">{t("retentionHelp")}</p>
+        <p id="web-form-retention-help" className="text-xs text-muted-foreground">{t("retentionHelp")}</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1.5">
           <Label htmlFor="web-form-retention">{t("retentionDays")}</Label>
           <Input id="web-form-retention" type="number" inputMode="numeric" min={min} max={max} step={1} className="w-28" value={days}
-            disabled={!canManage || saving} aria-invalid={error !== null}
+            disabled={!canManage || saving} aria-invalid={error === "retentionInvalid"}
+            aria-describedby={error ? "web-form-retention-help web-form-retention-error" : "web-form-retention-help"}
             onChange={(e) => { setDays(e.target.value); setSaved(false); setError(null); }} />
         </div>
         {canManage && (
@@ -77,7 +78,7 @@ export function AnswerRetentionForm({ initialDays, canManage }: { initialDays: s
         )}
         {saved && <p role="status" className="pb-2 text-xs text-muted-foreground">{t("retentionSaved")}</p>}
       </div>
-      {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+      {error && <p id="web-form-retention-error" role="alert" className="text-xs text-destructive">{t(error)}</p>}
     </form>
   );
 }

@@ -7,8 +7,8 @@
 //                                   reads as not paused (pauseActive) and is
 //                                   cleared on the next write (clearExpiredPause),
 //                                   which also hands an assigned chat back to the
-//                                   AI when a member started the pause and no
-//                                   teammate has written since
+//                                   AI when the member who paused still holds it
+//                                   and no teammate has written since
 //   conversations.bot_paused_by     the member who paused (null: a flow, an
 //                                   automation, or a path that predates Stage 5)
 //
@@ -99,7 +99,7 @@ export async function resumeAutomations(accountId: string, input: ResumeInput, t
  * A member's Resume. Where the AI answers this channel it also hands the chat back to the AI, like "Resume AI":
  * the AI never answers an assigned chat, so the assignment is released and its reply count starts again.
  * Without AI on the channel the assignment stays. Flows use resumeAutomations and never unassign anyone;
- * clearExpiredPause does the same release for a timed pause that ends by itself.
+ * clearExpiredPause does the same release for a timed pause that ends by itself, if its author still holds the chat.
  */
 export async function resumeFromInbox(accountId: string, input: ResumeInput, tx: TenantTransaction): Promise<void> {
   await resumeAutomations(accountId, input, tx);
@@ -115,14 +115,15 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
  * resumed, is untouched. Returns whether it cleared one.
  *
  * It also releases the assignment as resumeFromInbox does (the AI never answers
- * an assigned chat), when a member started the pause (their reply, or the pause
- * control), the AI answers this channel and no teammate has written since the
- * pause ended. A pause with no author (a flow, an automation, the phone app)
- * says nothing about the assignment, so the person keeps the chat. A chat with the AI switched off (an AI handoff,
+ * an assigned chat), when the chat is still assigned to the member who started
+ * the pause (their reply, or the pause control), the AI answers this channel and
+ * no teammate has written since the pause ended. Anyone else holding the chat was
+ * given it by a manager, a rule or an automation, and a pause with no author (a
+ * flow, an automation, the phone app) says nothing about the assignment: both keep it. A chat with the AI switched off (an AI handoff,
  * a flow's Assign step) keeps its person: the AI would stay silent there.
  */
 export async function clearExpiredPause(accountId: string, conversationId: string, tx?: TenantTransaction): Promise<boolean> {
-  const release = Prisma.sql`(c.bot_paused_by IS NOT NULL AND NOT c.ai_autoreply_disabled
+  const release = Prisma.sql`(c.assigned_agent_id=c.bot_paused_by AND NOT c.ai_autoreply_disabled
     AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
       AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
         WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const next = vi.hoisted(() => ({ headers: vi.fn() }));
 vi.mock('next/headers', () => ({ headers: next.headers }));
 
-import { currentRequestIp, normalizeIp, requestIp, requestIpKey, setAuditIp } from './request-ip';
+import { currentRequestIp, normalizeIp, pageIpKey, requestIp, requestIpKey, setAuditIp } from './request-ip';
 import { clientIp as bookingIp } from '@/app/api/public/booking/_lib/public';
 import { clientIp as shopIp } from '@/app/api/public/shop/_lib/public';
 import { hashRequestIp } from '@/lib/platform/audit';
@@ -86,6 +86,14 @@ describe('requestIpKey', () => {
     // The audit row keeps the full address.
     expect(requestIp(from({ 'x-real-ip': '2001:db8:0:1::1' }))).toBe('2001:db8:0:1::1');
   });
+});
+
+it('pageIpKey counts a page view like a request, from headers that can only be read', () => {
+  for (const enabled of ['true', '']) {
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', enabled);
+    for (const sent of [{ 'x-real-ip': '203.0.113.9', 'x-forwarded-for': '192.0.2.1, 192.0.2.2' }, { 'x-forwarded-for': '192.0.2.1' }, {}] as Record<string, string>[])
+      expect(pageIpKey({ get: (name) => sent[name] ?? null })).toBe(requestIpKey(from(sent)));
+  }
 });
 
 it('no other file reads the address headers, and nothing calls the unswitched clientIpOf left in rate-limit.ts', () => {

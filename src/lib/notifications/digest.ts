@@ -47,7 +47,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,255}$/;
 /**
  * nodemailer codes raised only before the message text leaves: nothing was delivered. Not here on purpose: ECONNECTION,
- * ESOCKET and ETIMEDOUT, which also come when the line drops after the whole message was handed over.
+ * ESOCKET and ETIMEDOUT, which also come when the line drops after the whole message was handed over (isUndelivered
+ * picks out the cases of those that cannot).
  */
 const NOT_DELIVERED = new Set(['EAUTH', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']);
 
@@ -159,10 +160,15 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   return emails;
 }
 
-/** Proves the message was not delivered: its nodemailer code, or a connection that never opened (refused, unreachable, no greeting). */
+/**
+ * Proves the message was not delivered: its nodemailer code, a connection that never opened (refused, unreachable, no
+ * greeting before the timeout), or a server that ended the session at EHLO, which always comes before the message. A server
+ * that closes the line without a greeting stays unclear: nodemailer gives it the same error as a drop after the message.
+ */
 export function isUndelivered(error: unknown): boolean {
-  const { code, syscall, timeoutType } = (error ?? {}) as { code?: unknown; syscall?: unknown; timeoutType?: unknown };
+  const { code, command, syscall, timeoutType } = (error ?? {}) as { code?: unknown; command?: unknown; syscall?: unknown; timeoutType?: unknown };
   return (typeof code === 'string' && NOT_DELIVERED.has(code))
+    || (code === 'ECONNECTION' && command === 'EHLO')
     || syscall === 'connect' || timeoutType === 'CONNECT_TIMEOUT' || timeoutType === 'GREETING_TIMEOUT';
 }
 

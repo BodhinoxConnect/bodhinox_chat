@@ -146,10 +146,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('timed pause of automated re
     const ai = (account: string, user: string, on: Channel[], active = true) => q(`INSERT INTO ai_configs(account_id,created_by,provider,model,api_key,is_active,
         auto_reply_enabled,instagram_auto_reply_enabled,webchat_auto_reply_enabled) VALUES($1,$2,'openai','test','test-only',$3,$4,$5,$6)`,
       [account, user, active, on.includes('whatsapp'), on.includes('instagram'), on.includes('webchat')]);
-    async function held(until = past(), account = A, user = ownerA, assignee = agentA) {
+    /** Assigned to the member who paused it, unless another author is given. */
+    async function held(until = past(), account = A, user = ownerA, assignee = agentA, by = assignee) {
       const c = await conversation(account, user);
       await q("UPDATE conversations SET assigned_agent_id=$2, ai_reply_count=3, ai_handoff_summary='note' WHERE id=$1", [c.id, assignee]);
-      await pausedUntil(c.id, until);
+      await pausedUntil(c.id, until, by);
       return c;
     }
     const row = async (id: string) => (await q(`SELECT bot_paused, assigned_agent_id::text AS assigned, ai_reply_count, ai_handoff_summary, ai_autoreply_disabled
@@ -174,6 +175,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('timed pause of automated re
       const read = await held();
       expect(await botRepliesPaused(A, read.id)).toBe(false);
       expect(await row(read.id)).toEqual(released);
+    });
+
+    it('keeps a person other than the one who paused, also when assigned after the pause ended', async () => {
+      await ai(A, ownerA, ['whatsapp']);
+      const given = await held(past(), A, ownerA, agentA, ownerA);
+      expect(await clearExpiredPause(A, given.id)).toBe(true);
+      expect(await row(given.id)).toEqual(kept);
+      expect((await state(given.id)).bot_paused_by).toBeNull();
+      // The author held it when the pause ended; a manager then gave it to someone else before the next message.
+      const later = await held(past(), A, ownerA, ownerA);
+      await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [later.id, agentA]);
+      expect(await botRepliesPaused(A, later.id)).toBe(false);
+      expect(await row(later.id)).toEqual(kept);
     });
 
     it('keeps the person who replied after the pause ended', async () => {

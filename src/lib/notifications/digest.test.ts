@@ -300,6 +300,10 @@ describe('sendNotificationDigest', () => {
     expect(isUndelivered({ code: 'ESOCKET', originalCode: 'ECONNREFUSED', syscall: 'connect' })).toBe(true);
     for (const timeoutType of ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT']) expect(isUndelivered({ code: 'ETIMEDOUT', timeoutType }), timeoutType).toBe(true);
     expect(isUndelivered({ code: 'ESOCKET', originalCode: 'ECONNRESET', syscall: 'read' })).toBe(false);
+    // Ended at EHLO, before the message; 'CONN' is also what a drop after the message says.
+    expect(isUndelivered({ code: 'ECONNECTION', command: 'EHLO' })).toBe(true);
+    expect(isUndelivered({ code: 'ECONNECTION', command: 'CONN' })).toBe(false);
+    expect(isUndelivered({ code: 'EPROTOCOL', command: 'EHLO' })).toBe(false);
     expect(isUndelivered({ code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT' })).toBe(false);
   });
 });

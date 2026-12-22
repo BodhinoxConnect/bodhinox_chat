@@ -4,6 +4,13 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+// The form's error is the only state that starts as null: `h.error` renders the form as it is after a failed save.
+const h = vi.hoisted(() => ({ error: null as string | null }));
+vi.mock('react', async (original) => {
+  const actual = await original<typeof import('react')>();
+  const useState = (initial: unknown) => actual.useState(initial === null ? h.error : initial);
+  return { ...actual, default: { ...actual, useState }, useState };
+});
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: null }) }));
 
 import { AnswerRetentionForm, parseRetentionDays } from './answer-retention';
@@ -40,6 +47,24 @@ describe('AnswerRetentionForm', () => {
     const member = form('180', false);
     expect(member).toMatch(/<input[^>]*disabled=""/);
     expect(member).not.toContain('WebForms.list.retentionSave');
+  });
+
+  it('calls the number invalid only when it is, and ties the help and the error to the field', () => {
+    const after = (error: string | null) => {
+      h.error = error;
+      try { return form('180', true); } finally { h.error = null; }
+    };
+    const input = (html: string) => html.match(/<input[^>]*>/)![0];
+    const HELP = 'web-form-retention-help', ERROR = 'web-form-retention-error';
+    expect(after(null)).toContain(`<p id="${HELP}"`);
+    expect(input(after(null))).toContain(`aria-describedby="${HELP}"`);
+    expect(input(after(null))).toContain('aria-invalid="false"');
+    for (const [error, invalid] of [['retentionError', false], ['retentionInvalid', true]] as const) {
+      const html = after(error);
+      expect(input(html), error).toContain(`aria-invalid="${invalid}"`);
+      expect(input(html)).toContain(`aria-describedby="${HELP} ${ERROR}"`);
+      expect(html).toMatch(new RegExp(`<p id="${ERROR}" role="alert"[^>]*>WebForms.list.${error}<`));
+    }
   });
 
   it('refuses days out of range', () => {
