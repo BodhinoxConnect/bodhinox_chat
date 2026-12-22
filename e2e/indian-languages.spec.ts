@@ -8,7 +8,7 @@ import { fixtures, login, settled } from './fixtures';
 
 const AVAILABLE = ['en', 'es', 'ko', 'pt', 'te', 'ml', 'bn'];
 const KEY_PATH = /^[A-Z][A-Za-z]+\.[a-zA-Z]/;
-type Texts = { Sidebar: { inbox: string }; Contacts: { page: { addContactBtn: string } } };
+type Texts = { Sidebar: { inbox: string }; Inbox: { conversationList: { searchPlaceholder: string } }; Contacts: { page: { addContactBtn: string } } };
 const texts = (code: string): Texts => JSON.parse(readFileSync(path.join(__dirname, '..', 'messages', `${code}.json`), 'utf8'));
 
 /** Answers the locale endpoint from memory; a saved language also sets the cookie, as the real route does. */
@@ -60,6 +60,8 @@ for (const [code, font] of [['te', /Telugu/i], ['ml', /Malayalam/i]] as const) {
     for (const [name, url] of [['inbox', '/inbox'], ['settings', '/settings'], ['contacts', '/contacts']] as const) {
       await page.goto(url);
       await settled(page);
+      if (name === 'inbox') await expect(page.getByPlaceholder(texts(code).Inbox.conversationList.searchPlaceholder)).toBeVisible();
+      await expect(page.locator('main .animate-pulse')).toHaveCount(0);
       await expect(page.locator('html')).toHaveAttribute('lang', code);
       expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(font);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scrolling').toBe(true);

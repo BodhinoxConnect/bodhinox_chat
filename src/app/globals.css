@@ -185,6 +185,21 @@
 :root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) * { letter-spacing: 0 !important; }
 :root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) :is(.truncate, [class*="line-clamp-"], .leading-none, .leading-tight, .leading-snug) { line-height: 1.5; }
 :root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) :is(.text-\[10px\], .text-\[11px\]) { font-size: 12px; }
+/* A word longer than a clamped line breaks instead of losing its last letters. */
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) [class*="line-clamp-"] { overflow-wrap: break-word; }
+/* The design scale with room for those signs: about 1.5 times the letter size, and nothing under 12px. */
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) {
+  --text-large-title--line-height: 2.625rem;
+  --text-title-2--line-height: 2.0625rem;
+  --text-title-3--line-height: 1.875rem;
+  --text-headline--line-height: 1.5625rem;
+  --text-body--line-height: 1.375rem;
+  --text-callout--line-height: 1.3125rem;
+  --text-subhead--line-height: 1.25rem;
+  --text-footnote--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
+}
 
 /* Chinese uses the device's own font: no web font is loaded for it. */
 :root:lang(zh) {

@@ -44,6 +44,9 @@ const linkClass = (isActive: boolean) =>
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
   );
 
+// In the desktop column a long name goes on to a second line instead of being cut off.
+const labelClass = 'min-w-0 flex-1 lg:whitespace-normal lg:break-words';
+
 const iconClass = (isActive: boolean) =>
   cn('size-4 shrink-0', isActive ? 'text-primary' : 'text-muted-foreground');
 
@@ -130,7 +133,7 @@ export function SettingsRail({
                   className={linkClass(isActive)}
                 >
                   <Icon className={iconClass(isActive)} />
-                  <span className="flex-1">{s === 'channels' ? tChannels('title') : t(`sections.${s}`)}</span>
+                  <span className={labelClass}>{s === 'channels' ? tChannels('title') : t(`sections.${s}`)}</span>
                   {isUnsaved ? (
                     <span className="size-2 shrink-0 rounded-full bg-primary" title={t('unsavedChanges')}>
                       <span className="sr-only">{t('unsavedChanges')}</span>
@@ -164,7 +167,7 @@ export function SettingsRail({
                     className={linkClass(isActive)}
                   >
                     <Icon className={iconClass(isActive)} />
-                    <span className="flex-1">{item.label}</span>
+                    <span className={labelClass}>{item.label}</span>
                     {item.badge != null ? (
                       <span className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white">
                         {item.badge}
