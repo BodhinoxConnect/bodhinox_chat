@@ -36,7 +36,7 @@ import { assertMedia, variableMapping } from './create-campaign';
 import { campaignNumberId } from './api-campaign';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
 
-const tSend = getT('Validation.commerceSend');
+const tSend = getT('Validation.templateSend');
 
 export const MAX_TEST_NUMBERS = 3;
 const inputSchema = z.object({

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getT } from '@/lib/i18n/translate';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { assertInteractiveTargets, bindInteractiveActions } from './interactive-actions';
 import { createInteractiveDelivery } from './interactive-delivery';
@@ -70,7 +70,7 @@ import {
   templateContentText,
 } from '@/lib/whatsapp/template-body';
 
-const tSend = getT('Validation.commerceSend');
+const tSend = getT('Validation.templateSend');
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -640,7 +640,7 @@ export async function sendMessageToConversation(
       }
     }
 
-    throw lastError;
+    throw lastError ?? new NotDispatchedError('No phone variant to send to');
   };
   try {
     let sent: { id: string; route?: string };

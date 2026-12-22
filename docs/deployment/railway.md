@@ -1762,7 +1762,7 @@ Meta's optimised marketing delivery (v1.4-e, `feat/v1-4-e`): four additive migra
 Inbox, public API and campaign test templates on Meta's marketing route (fix-f, `feat/fix-f`): no migration, no new variable, job, dependency or Meta permission. It uses `WHATSAPP_MARKETING_API_ENABLED` above.
 - **Behaviour change with the variable unset, or for a number not turned on or not ready:** none.
 - **The web value now decides real sends:** these templates are sent by Bodhinox-Web. Turn the variable on for the worker first, then web.
-- **If Meta's answer is lost:** the inbox and the API answer 409 `send_uncertain`, a test send shows it on that number, and the send is listed in Settings > Needs review. Nothing is sent again by itself. Check the chat first.
+- **If Meta's answer is lost:** the inbox and the API answer 409 `send_uncertain`, a test send shows it on that number, and the send is listed in Settings > Needs review. Nothing is sent again by itself. The chat does not show the message, so check with the customer first. A send cut off by a restart is listed there too, after 10 minutes.
 - **Check after turning it on:** send one real marketing template from the inbox to your own test number. It arrives, and `SELECT send_route FROM messages WHERE send_route IS NOT NULL ORDER BY created_at DESC LIMIT 1;` shows `marketing_api`.
 - **Rollback:** unset the variable on both services.
 

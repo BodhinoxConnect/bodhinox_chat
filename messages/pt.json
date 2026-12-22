@@ -9761,6 +9761,7 @@
       "footerTooLong": "O footerText interativo excede {max} caracteres."
     },
     "templateSend": {
+      "uncertain": "Não conseguimos confirmar se o modelo foi enviado. Confirme com o cliente, ou peça a um administrador para olhar em Para revisar, antes de enviar de novo.",
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
       "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
       "valueNotText": "{field} precisa ser texto.",

@@ -89,7 +89,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign test sends on the 
   it('a lost answer is that number\'s error after one request, and the other number is still sent', async () => {
     fetchMock.mockImplementationOnce(() => Promise.reject(new DOMException('timed out', 'TimeoutError')));
     expect(await run('test_promo')).toEqual([
-      { phone: one1, ok: false, error: getT('Validation.commerceSend')('uncertain') }, { phone: two2, ok: true },
+      { phone: one1, ok: false, error: getT('Validation.templateSend')('uncertain') }, { phone: two2, ok: true },
     ]);
     expect(paths()).toEqual(['marketing_messages', 'marketing_messages']);
     expect((await intents()).map((r) => r.status).sort()).toEqual(['accepted', 'unknown']);

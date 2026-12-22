@@ -9761,6 +9761,7 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
       "valueNotText": "{field} must be text.",

@@ -193,7 +193,7 @@ writes; send an approved template instead; nothing is sent to Meta),
 send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
 a marketing template was lost, so it may or may not have been sent; it is
 listed under Needs review in the app and is never sent again by itself, so
-check the chat before sending again; only possible when optimised marketing
+check with the customer before sending again (no message is stored); only possible when optimised marketing
 delivery is on for the number).
 
 ### `GET /api/v1/contacts`

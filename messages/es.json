@@ -9761,6 +9761,7 @@
       "footerTooLong": "El footerText interactivo supera los {max} caracteres."
     },
     "templateSend": {
+      "uncertain": "No pudimos confirmar si la plantilla se envió. Consulta con el cliente, o pide a un administrador que mire en Por revisar, antes de enviarla de nuevo.",
       "authOnlyInbox": "Las plantillas de autenticación solo se pueden enviar desde la bandeja de entrada o la API, donde se introduce un código de un solo uso para una persona. Las campañas, automatizaciones y flujos no pueden enviarlas.",
       "namedPlaceholders": "Esta plantilla usa marcadores con nombre como {example}. Las campañas, automatizaciones y flujos solo pueden rellenar marcadores numerados como {numbered}.",
       "valueNotText": "{field} debe ser texto.",
