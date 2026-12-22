@@ -12178,7 +12178,13 @@
           "order_edited": "Pedido editado",
           "store_answer_saved": "Resposta salva no WooCommerce",
           "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá.",
-          "cod_prepaid_paid": "Pago online com o desconto por pagar agora"
+          "cod_prepaid_paid": "Pago online com o desconto por pagar agora",
+          "cod_unconfirmed": "Sem resposta à pergunta de pagamento na entrega",
+          "cod_auto_cancelled": "Cancelado automaticamente: o cliente não confirmou",
+          "cod_auto_cancel_requested": "Cancelamento automático enviado ao WooCommerce",
+          "cod_late_answer": "O cliente respondeu à pergunta de pagamento na entrega depois do cancelamento automático",
+          "store_cancel_saved": "Cancelamento automático salvo no WooCommerce",
+          "store_cancel_failed": "O WooCommerce não cancelou o pedido automaticamente. Verifique lá."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12198,7 +12204,8 @@
           "repeat_purchase": "Lembrete de recompra",
           "cod_confirm": "Confirmação na entrega",
           "review_request": "Pedido de avaliação",
-          "digital_delivery": "Link de download"
+          "digital_delivery": "Link de download",
+          "cod_reminder": "Lembrete de pagamento na entrega"
         },
         "messageStatuses": {
           "sent": "Enviado",
@@ -12217,7 +12224,23 @@
           "store_blocked": "o endereço da loja não é permitido",
           "store_bad_answer": "a loja deu uma resposta inesperada",
           "store_disconnected": "a loja está desconectada",
-          "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá."
+          "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá.",
+          "plugin_outdated": "o plugin é muito antigo. Atualize para a versão 1.3.0 ou mais recente",
+          "customer_confirmed": "o cliente respondeu nesse meio-tempo"
+        },
+        "codFollowupReasons": {
+          "tag_only_source": "não cancelado: pedidos desta loja nunca são cancelados automaticamente",
+          "question_not_sent": "não cancelado: a pergunta não foi enviada",
+          "reminder_not_sent": "não cancelado: o lembrete não foi enviado",
+          "customer_replied": "não cancelado: o cliente escreveu na conversa",
+          "order_not_open": "não cancelado: o pedido já tinha avançado",
+          "paid": "não cancelado: já havia dinheiro registrado",
+          "shipment_live": "não cancelado: há um envio pela transportadora",
+          "prepaid_offer_open": "não cancelado: há uma oferta de pagamento aberta"
+        },
+        "lateAnswers": {
+          "yes": "quer o pedido",
+          "no": "não quer o pedido"
         }
       },
       "cod": {
@@ -12229,7 +12252,8 @@
           "pending": "Na entrega: aguardando",
           "confirmed": "Na entrega: confirmado",
           "declined": "Na entrega: recusado"
-        }
+        },
+        "lateYes": "O cliente confirmou este pedido depois que ele foi cancelado automaticamente ou o cancelamento foi solicitado. Verifique o pedido e fale com o cliente."
       },
       "filterCodConfirmation": "Filtrar por confirmação na entrega",
       "allCodConfirmations": "Todas as confirmações",
@@ -13866,6 +13890,29 @@
             "failed": "Não foi possível salvar. Tente de novo."
           },
           "range": "De {min} a {max}"
+        },
+        "codFollowup": {
+          "title": "Pedidos com pagamento na entrega não confirmados",
+          "help": "Quando um cliente não responde à pergunta de pagamento na entrega, ele recebe um lembrete e depois o pedido é etiquetado.",
+          "enabled": "Acompanhar pedidos com pagamento na entrega sem resposta",
+          "reminderGap": "Enviar o lembrete depois de (horas)",
+          "finalGap": "Esperar uma resposta depois do lembrete (horas)",
+          "range": "De {min} a {max}",
+          "autoCancel": "Cancelar o pedido automaticamente se ainda não houver resposta",
+          "autoCancelHelp": "Somente quando a pergunta e o lembrete foram enviados, o cliente não escreveu nada desde então e o pedido continua aberto, não pago, sem envio pela transportadora e sem oferta de pagamento aberta. Caso contrário, o pedido só recebe a etiqueta cod_unconfirmed.",
+          "shopDoesNotAsk": "Sua loja não pede que os clientes confirmem pedidos com pagamento na entrega. Ative isso primeiro.",
+          "noTemplate": "Nenhum modelo de confirmação de pagamento na entrega foi definido. Sem ele, nenhum lembrete é enviado fora da janela de 24 horas e o pedido não é cancelado.",
+          "notes": {
+            "template": "Fora da janela de 24 horas, o lembrete usa o modelo de confirmação de pagamento na entrega.",
+            "woocommerce": "Pedidos do WooCommerce só são cancelados com a versão 1.3.0 ou mais recente do plugin do WordPress.",
+            "shopify": "Pedidos da Shopify nunca são cancelados automaticamente."
+          },
+          "save": "Salvar",
+          "saved": "Salvo",
+          "errors": {
+            "invalid": "Verifique as configurações: todos os números devem estar no intervalo.",
+            "failed": "Não foi possível salvar. Tente novamente."
+          }
         }
       },
       "states": "Estados",
@@ -19367,7 +19414,10 @@
     "digitalDelivery": "Obrigado pelo seu pedido {ref}. Seu download está pronto: {url}",
     "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas.",
     "codPrepaidOffer": "Seu pedido {ref} é com pagamento na entrega. Pague agora e economize {save}: {amount} em vez de {total}. Pague aqui: {url}\nPara pagar na entrega, você não precisa fazer nada.",
-    "paymentReminder": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar aqui: {url}"
+    "paymentReminder": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar aqui: {url}",
+    "codReminderBody": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser.",
+    "codReminderBodyCancel": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser. Sem resposta, o pedido será cancelado.",
+    "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você."
   },
   "AiSettings": {
     "features": {

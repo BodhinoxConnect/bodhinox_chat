@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ order: null as unknown }));
+const h = vi.hoisted(() => ({ order: null as unknown, timeline: null as unknown }));
 // A static render runs no effect, so the loaded state is put in place of the first two pieces of state (order, "loading").
 vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>();
@@ -12,6 +12,12 @@ vi.mock('react', async (original) => {
       const order = h.order;
       h.order = null;
       return react.useState(order);
+    }
+    // The next state that starts as null is the timeline.
+    if (h.timeline && initial === null) {
+      const timeline = h.timeline;
+      h.timeline = null;
+      return react.useState(timeline);
     }
     return react.useState(initial === 'loading' ? 'ready' : initial);
   };
@@ -99,5 +105,16 @@ describe('OrderView', () => {
       expect(html.includes('Cancel offer'), `${status} ${link}`).toBe(cancel);
     }
     expect(show('sent', 'paid', null)).not.toContain('ay-now offer');
+  });
+
+  it('v3.1-f: warns staff about a Yes that came after the automatic cancel, and about nothing else', () => {
+    const show = (kind: string, detail: string | null) => {
+      h.timeline = { documents: [], messages: [], events: [{ id: 'e1', kind, detail, from_status: null, to_status: null, actor: 'customer', actor_name: null, created_at: '2026-12-16T10:00:00Z' }] };
+      return render({ source: 'storefront', external_id: null, external_number: null, read_only: false, store_url: null, payment_method: 'cod', status: 'cancelled', paid_at: null, amount_paid_minor: 0 });
+    };
+    const banner = en.Commerce.orders.cod.lateYes;
+    expect(show('cod_late_answer', 'yes')).toContain(banner);
+    expect(show('cod_late_answer', 'no')).not.toContain(banner);
+    expect(show('cod_unconfirmed', null)).not.toContain(banner);
   });
 });

@@ -5,7 +5,7 @@ Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
 WC requires at least: 9.2
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,7 +16,7 @@ WhatsApp order updates and abandoned cart reminders for WooCommerce, through you
 * Sets up the WooCommerce order webhooks for you.
 * Adds a WhatsApp box to the classic and the block checkout. This plugin never ticks it. WooCommerce's block checkout can show a returning customer's own earlier choice; a cart reminder still needs a tick in the current visit.
 * Tells Bodhinox Connect when a shopper who ticked the box leaves a cart behind, with a link that restores it.
-* Writes a buyer's WhatsApp answer to a cash on delivery order (confirmed or cancelled) to the order, as a note and, if you choose so in Bodhinox Connect, a status.
+* Writes a buyer's WhatsApp answer to a cash on delivery order (confirmed or cancelled) to the order, as a note and, if you choose so in Bodhinox Connect, a status. An order nobody confirmed in time can be cancelled the same way (since 1.3.0).
 * Shows your Bodhinox Connect website chat widget on every shop page, from the install code you paste (since 1.2.0).
 
 You need WooCommerce 9.2 or newer, and a Bodhinox Connect workspace with a WhatsApp number and approved message templates.
@@ -44,6 +44,9 @@ If you added the two order webhooks by hand before, delete them under WooCommerc
 WooCommerce disables an order webhook after repeated failed deliveries. Saving the settings of this plugin switches it on again.
 
 == Changelog ==
+
+= 1.3.0 =
+* Cash on delivery: when you choose automatic cancelling in Bodhinox Connect, an order the buyer did not confirm on WhatsApp in time is cancelled, unless it was changed meanwhile.
 
 = 1.2.0 =
 * Website chat: paste the widget's install code under WooCommerce > Bodhinox Connect and tick "Show the chat widget" to show it on every shop page.

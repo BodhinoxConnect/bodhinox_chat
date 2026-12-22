@@ -69,6 +69,8 @@ export const BULK_JOB_TYPES = [
   'email_tools.push',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
+  // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
+  'commerce.store_cod_cancel',
 ] as const;
 
 export const TIMER_JOB_TYPES = [
@@ -84,7 +86,7 @@ export const TIMER_JOB_TYPES = [
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
-  'shop.referral_reward', 'commerce.cod_prepaid_offer', 'payments.link_reminder',
+  'shop.referral_reward', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',

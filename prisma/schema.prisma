@@ -6697,3 +6697,14 @@ model indiamart_leads {
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
 }
+
+/// v3.1-f: reminder, tags and automatic cancel for unanswered cash-on-delivery questions; no row = off.
+model cod_followup_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean @default(false)
+  reminder_gap_minutes Int @default(120)
+  final_gap_minutes Int @default(720)
+  auto_cancel Boolean @default(false)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
