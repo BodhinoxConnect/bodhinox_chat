@@ -14,7 +14,8 @@ interface FocusViewProps {
   onClose: () => void;
   /** Draws the chart with a plot of this height in pixels. */
   chart: (height: number) => ReactNode;
-  table: ReactNode;
+  /** Left out for a chart that is a table already. */
+  table?: ReactNode;
   notes?: ReactNode;
 }
 
@@ -36,10 +37,12 @@ function Inside({ title, chart, table, notes }: Omit<FocusViewProps, 'open' | 'o
     <>
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-separator py-2.5 ps-5 pe-14">
         <DialogTitle title={title} className="max-w-full min-w-0 truncate pe-0 text-[17px] font-semibold">{title}</DialogTitle>
-        <SegmentedControl aria-label={t('label')} value={view} onValueChange={setView} size="sm"
-          options={[{ value: 'chart', label: t('chart') }, { value: 'table', label: t('table') }]} />
+        {table && (
+          <SegmentedControl aria-label={t('label')} value={view} onValueChange={setView} size="sm"
+            options={[{ value: 'chart', label: t('chart') }, { value: 'table', label: t('table') }]} />
+        )}
       </header>
-      {view === 'chart' ? <Fill chart={chart} /> : <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-5">{table}</div>}
+      {view === 'chart' || !table ? <Fill chart={chart} /> : <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-5">{table}</div>}
       {notes && <div className="shrink-0 space-y-0.5 px-5 pb-4 text-xs text-muted-foreground">{notes}</div>}
     </>
   );

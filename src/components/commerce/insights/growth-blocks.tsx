@@ -20,7 +20,7 @@ import type { ExploreAnswer, ExploreQuery } from '@/lib/analytics/explore/types'
 import { formatMoney } from '@/lib/format/money';
 
 const ask = (id: string, patch: Pick<ExploreQuery, 'measures' | 'group'> & Partial<ExploreQuery>): ExploreQuery =>
-  ({ id, split: null, channel: null, outlook: false, ...patch });
+  ({ id, split: null, channel: null, where: [], outlook: false, ...patch });
 
 const QUERIES: ExploreQuery[] = [
   ask('growth-buyers', { measures: ['sales.revenue'], group: 'time', split: 'buyer' }),
@@ -127,7 +127,7 @@ export function GrowthBlocks() {
             </div>
           ) : (
             <div className="space-y-4">
-              <MetricStrip bare label={t('earned.title')} items={[
+              <MetricStrip bare label={t('earned.title')} className={showSources ? 'lg:[&>div]:grid-cols-2' : undefined} items={[
                 { key: 'spend', label: words.measure('ads.spend'), value: adsFormat(ads?.totals[0] ?? null, 'money') },
                 { key: 'revenue', label: words.measure('ads.revenue'), value: adsFormat(ads?.totals[1] ?? null, 'money') },
                 { key: 'return', label: words.measure('ads.return'), value: adsFormat(ads?.totals[2] ?? null, 'ratio') },

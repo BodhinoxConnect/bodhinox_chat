@@ -381,8 +381,22 @@ Analytics → **My dashboards** lets you build your own charts.
 
 1. Start from a ready-made dashboard (overview, sales, team, campaigns or ads) or a blank one.
 2. Add a chart: choose what to measure (up to three figures) and how to group it, for example by day, channel, product or member.
-3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, bars, pie, donut, treemap, funnel, radar, scatter, calendar or table. A type that cannot show your figures says why.
-4. From a chart's menu you can edit, copy, resize, move, download it as CSV or remove it. **Arrange** lets you drag charts into a new order.
+3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, columns with lines, bars, stacked bars, pie, donut, treemap, funnel, waterfall, ribbon, radar, scatter, calendar or table. A type that cannot show your figures says why.
+4. Drag a chart by its title to move it, and pull an edge or a corner to make it any size. Double-click an edge to fill the empty space beside it. From a chart's menu you can also open a larger view, copy, resize, move, download it as CSV or remove it.
+
+**Look closer**
+
+- Click a bar, slice or point for a menu: filter the whole page by it, break it down by something else (for example one state by product), or see the chats behind it. Clicking the same mark again takes the filter away.
+- **Add filter** above the charts filters the page by up to four things, such as state, product, label or campaign. A chart whose figures do not know a filter says "Not filtered by ...". In a chart's own settings you can add filters for that chart only.
+- **Calculate** joins two figures in one chart: add, subtract, divide or show one as a percentage of the other, for example revenue minus ad spend.
+- Under **Look** you can add lines for the average, median, highest, lowest and trend, show stacks as 100%, colour the cells of a table, set a goal and choose colours.
+
+**The whole dashboard** (the ... menu beside **Add chart**)
+
+- **Add text** puts a heading or note between charts.
+- **Present** shows the dashboard on the full screen. **Print or save as PDF** prints it with its name and period.
+- **Color of the charts** changes every chart that has no colour of its own. **Lock layout** stops charts being moved or changed by accident.
+- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Filters by team member are left out of it.
 
 - The period, the WhatsApp number and **Compare** above the page apply to your charts. Each chart can also be limited to one channel.
 - On some chat charts you can click a point to see the chats behind it. You only see chats you are allowed to open, so the list can be shorter than the number on the chart.

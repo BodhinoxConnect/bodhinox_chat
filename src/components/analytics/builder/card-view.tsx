@@ -148,8 +148,8 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   const notes = !view || quiet || failed ? [] : [
     // Inside a value the app picked the way to look, not the member.
     why && !steps.length && t('shownAs', { kind: words.kind(kind), reason: words.misfit(why) }),
-    // A split with one part looks like no split at all.
-    drawn.split && view.data.columns.length === 1 && `${words.group(drawn.split)}: ${view.data.columns[0].name}`,
+    // A split with one part looks like no split at all, unless the type names its only colour.
+    drawn.split && view.data.columns.length === 1 && !(card.legend && (kind === 'stackedBars' || kind === 'ribbon')) && `${words.group(drawn.split)}: ${view.data.columns[0].name}`,
     odd > 0 && t('oddDays', { count: odd }),
     answer?.otherCurrencies && t('otherCurrencies'),
     answer?.more && t('more', { count: MAX_ROWS }),
@@ -218,7 +218,7 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
       </div>
       {notes.length > 0 && <div className="space-y-0.5 text-xs text-muted-foreground">{notes.map((note) => <p key={note}>{note}</p>)}</div>}
       {marks.menu}
-      {view && <FocusView title={title} open={large} onClose={() => setLarge(false)} chart={(height) => chart(height)} table={chart(400, 'table')}
+      {view && <FocusView title={title} open={large} onClose={() => setLarge(false)} chart={(height) => chart(height)} table={kind === 'table' ? undefined : chart(400, 'table')}
         notes={notes.length > 0 ? <div className="space-y-0.5 text-xs text-muted-foreground">{notes.map((note) => <p key={note}>{note}</p>)}</div> : undefined} />}
     </section>
   );

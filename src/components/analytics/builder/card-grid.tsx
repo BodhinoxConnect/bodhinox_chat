@@ -61,12 +61,14 @@ export function CardGrid({ cards, locked = false, onChange, children }: {
   };
   const start = (e: PointerEvent<HTMLLIElement>, card: DashboardCard) => {
     const target = e.target as HTMLElement;
-    const way = target.closest<HTMLElement>('[data-way]')?.dataset.way as Way | undefined;
+    const handle = target.closest<HTMLElement>('[data-way]');
+    const way = handle?.dataset.way as Way | undefined;
     // A finger on the title scrolls the page; the bar and the corner are for it.
     if (locked || !way || e.button !== 0 || (e.pointerType !== 'mouse' && !target.closest('button')) || !window.matchMedia('(min-width: 1000px)').matches) return;
     const at = pointer(e);
     grab.current = way === 'move' ? { x: at.x - card.x * at.unit, y: at.y - card.y * ROW } : { x: at.x, y: at.y };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // The handle takes the pointer, not the chart: a double-click goes to whoever has it.
+    handle!.setPointerCapture(e.pointerId);
     setDrag({ id: card.id, way, cards, left: card.x * at.unit, top: card.y * ROW });
   };
   const move = (e: PointerEvent, card: DashboardCard) => {

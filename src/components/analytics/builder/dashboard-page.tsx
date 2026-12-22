@@ -244,7 +244,7 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
 function PeriodCaption() {
   const t = useTranslations('Analytics.channel');
   const { channel } = useAnalyticsFilters();
-  return <RangeCaption channelName={t(channel ?? 'all')} />;
+  return <RangeCaption channelName={t(channel || 'all')} />;
 }
 
 function Notice({ action, children }: { action?: ReactNode; children: ReactNode }) {
