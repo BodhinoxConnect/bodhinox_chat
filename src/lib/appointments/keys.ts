@@ -4,6 +4,7 @@
  * one differently. jobs.dedupe_key is globally unique, so every job key
  * carries the appointment id; dispatchOnce prefixes the account itself.
  */
+import { createHash } from 'node:crypto';
 import type { AppointmentEventKind, NoticeKind, ReminderKind } from './types';
 
 export const appointmentKeys = {
@@ -32,6 +33,9 @@ export const reminderKeyPrefix = (id: string) => `appt-rem:${id}:`;
 export const sourceRefs = {
   flow: (runId: string, nodeKey: string, transitionSeq: number) => `flow:${runId}:${nodeKey}:${transitionSeq}`,
   public: (pageId: string, requestId: string) => `public:${pageId}:${requestId}`,
+  /** v2.2-h: a booking made in another app, by that app's own id (hashed: it can be a long address). */
+  external: (connectionId: string, externalId: string) =>
+    `ext:${connectionId}:${createHash('sha256').update(externalId).digest('hex').slice(0, 40)}`,
 } as const;
 
 /**
@@ -44,6 +48,8 @@ export const lockKeys = {
   contact: (accountId: string, contactId: string) => `appt:${accountId}:contact:${contactId}`,
   /** Offering configuration for one (service, location): pooled xor staffed. */
   config: (accountId: string, serviceId: string, locationId: string) => `appt:cfg:${accountId}:${serviceId}:${locationId}`,
+  /** v2.2-h: one booking-app connection's deliveries run one at a time. */
+  externalConnection: (accountId: string, connectionId: string) => `extbk:${accountId}:${connectionId}`,
 } as const;
 
 /** Unique keys in the one global order every caller uses, so nothing deadlocks. */

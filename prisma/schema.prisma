@@ -2649,6 +2649,7 @@ model appointments {
   local_date DateTime? @db.Date @default(dbgenerated())
   status String
   version Int @default(1)
+  /// staff | public | flow | calendly | zoho_bookings (v2.2-h: the last two are read-only copies)
   source String
   source_ref String?
   booking_page_id String? @db.Uuid
@@ -6888,4 +6889,45 @@ model ticket_customer_notices {
   @@unique([account_id, id])
   @@unique([account_id, event_id])
   @@index([account_id, ticket_id, created_at], map: "ticket_customer_notices_ticket_idx")
+}
+
+/// v2.2-h: one booking app (Calendly, Zoho Bookings) connected to this workspace. The app role cannot read token_hash
+/// or signing_key_enc; service_id and location_id are re-checked at save and at each delivery (no foreign key).
+model external_booking_connections {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// calendly | zoho_bookings
+  provider String
+  name String
+  token_hash String @unique
+  token_prefix String
+  enabled Boolean @default(true)
+  service_id String @db.Uuid
+  location_id String @db.Uuid
+  default_country_code String?
+  phone_field String?
+  signing_key_enc String?
+  /// organization | user
+  calendly_scope String?
+  calendly_subscription_uri String?
+  hourly_cap Int @default(500)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  last_received_at DateTime? @db.Timestamptz(6)
+  last_saved_at DateTime? @db.Timestamptz(6)
+  last_problem String?
+  last_problem_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// v2.2-h: the booking app's own id -> our appointment. A NULL appointment_id is a booking cancelled before it was saved.
+model external_booking_refs {
+  account_id String @db.Uuid
+  connection_id String @db.Uuid
+  external_id String
+  appointment_id String? @db.Uuid
+  cancelled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, connection_id, external_id])
 }

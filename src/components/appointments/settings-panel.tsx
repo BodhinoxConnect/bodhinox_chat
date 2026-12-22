@@ -25,7 +25,8 @@ import {
 import {
   APPOINTMENT_TEMPLATE_SLOTS, type AppointmentSettingsRow, type AppointmentTemplateSlot,
 } from '@/lib/appointments/types';
-import { apiRequest, useFailureText, type ApiFailure } from './shared';
+import { ExternalBookingsCard } from './external-bookings-card';
+import { apiRequest, useFailureText, type ApiFailure, type AppointmentConfig } from './shared';
 
 export type TemplateOption = AppointmentCheckedTemplate & { id: string; name: string; language: string };
 
@@ -75,7 +76,7 @@ const SWITCHES: { key: 'reminder_24h' | 'reminder_2h' | 'staff_notify'; label: s
   { key: 'staff_notify', label: 'staffNotify' },
 ];
 
-export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
+export function SettingsPanel({ canEdit, config }: { canEdit: boolean; config: AppointmentConfig }) {
   const t = useTranslations('AppointmentSettings');
   const failureText = useFailureText();
   /** The settings as last loaded or saved: the form only ever sends what differs from it. */
@@ -193,6 +194,7 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
         })}
       </div>
       {canEdit && <Button type="button" disabled={busy} onClick={() => void save()}>{t('save')}</Button>}
+      {canEdit && <ExternalBookingsCard config={config} />}
     </div>
   );
 }
