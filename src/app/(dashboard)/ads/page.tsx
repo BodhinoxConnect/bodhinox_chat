@@ -121,6 +121,9 @@ function AdsPageContent() {
   const [range, setRange] = useState<AdsRange>(() => prefs.range ?? presetRange('last_30d'));
   const [tab, setTab] = useState<Tab>(prefs.tab ?? 'ads');
   const [create, setCreate] = useState<CreateState | null>(null);
+  // That request failed: Setup says so instead of loading forever. A new number asks again.
+  const [createFailed, setCreateFailed] = useState(false);
+  const [createTry, setCreateTry] = useState(0);
   const [creating, setCreating] = useState(false);
   const [adStart, setAdStart] = useState<AdStart | null>(null);
   // The add window of the open tab: Audiences, Rules or Forms.
@@ -169,16 +172,17 @@ function AdsPageContent() {
   useEffect(() => {
     if (!reporting) return;
     let live = true;
+    setCreateFailed(false);
     authFetch('/api/meta-ads/accounts', { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as { accounts: LinkedAdAccount[] }).accounts : []))
       .then((list) => { if (live) setAccounts(list); })
       .catch(() => {});
     authFetch('/api/meta-ads/manage', { cache: 'no-store' })
-      .then(async (res) => (res.ok ? ((await res.json()) as CreateState) : null))
-      .then((view) => { if (live && view) setCreate({ manageEnabled: view.manageEnabled, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
-      .catch(() => {});
+      .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as CreateState; })
+      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
+      .catch(() => { if (live) setCreateFailed(true); });
     return () => { live = false; };
-  }, [reporting]);
+  }, [reporting, createTry]);
 
   // Keep the choices; drop a saved ad account that is no longer linked.
   useEffect(() => {
@@ -306,7 +310,7 @@ function AdsPageContent() {
                 <ConversionsPanel canResolve={isAdmin} />
               </div>
             )}
-            {tab === 'setup' && (create === null || numbersLoading ? <PageLoading /> : (
+            {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || numbersLoading ? <PageLoading /> : (
               <AdsSetupChecklist steps={steps} canFix={isAdmin} dismissible={false}
                 footer={isAdmin ? <Link href="/settings?tab=ads" className="text-sm font-medium text-primary hover:underline">{t('openSettings')}</Link> : undefined} />
             ))}
