@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 const SETTINGS_TAB: Record<BindingChannel, string> = { whatsapp: '/settings?tab=whatsapp', instagram: '/settings?tab=instagram' };
 /** A row with a 28px mark at its start; its hairline begins after the mark. */
 const ROW = cn(ROW_HAIRLINE, 'flex min-h-11 items-start gap-3 px-4 py-3 not-first:before:start-14');
-const ACTION = 'inline-flex min-h-11 items-center text-subhead font-medium text-primary sm:min-h-8';
+const ACTION = 'inline-flex min-h-11 items-center text-[13px] font-medium text-primary sm:min-h-8';
 /** The channel's own mark, drawn at the size of a list icon. */
 const MARK = 'size-7 justify-center rounded-[8px] p-0 [&_svg]:size-4';
 

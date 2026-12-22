@@ -151,7 +151,7 @@ export function SourceDialog({ state, onClose, onSaved }: {
             )}
             {mode === 'file' && (
               <>
-                <label className="relative flex cursor-pointer flex-col items-center gap-1.5 rounded-group border border-dashed border-separator bg-grouped-surface px-4 py-8 text-center text-muted-foreground transition-colors duration-150 focus-within:border-primary focus-within:bg-primary-soft hover:border-primary hover:bg-primary-soft">
+                <label className="relative flex cursor-pointer flex-col items-center gap-1.5 rounded-group border border-dashed border-foreground/25 bg-grouped-surface px-4 py-8 text-center text-muted-foreground transition-colors duration-150 focus-within:border-primary focus-within:bg-primary-soft hover:border-primary hover:bg-primary-soft">
                   <input type="file" accept={ACCEPTED_UPLOADS} className="absolute inset-0 size-full cursor-pointer opacity-0" aria-label={t('add.file')}
                     onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} />
                   <FileUp className="size-6 text-primary" aria-hidden />
@@ -171,7 +171,7 @@ export function SourceDialog({ state, onClose, onSaved }: {
                   <Input id="src-q" maxLength={300} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t('add.questionPlaceholder')} className={stackedField} />
                 </GroupedListField>
                 <GroupedListField stacked label={t('add.answer')} htmlFor="src-a">
-                  <Textarea id="src-a" rows={6} maxLength={4000} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('add.answerPlaceholder')} className={cn(stackedField, 'resize-none')} />
+                  <Textarea id="src-a" rows={6} maxLength={4000} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('add.answerPlaceholder')} className={cn(stackedField, 'max-h-[45vh] min-h-32 resize-none')} />
                 </GroupedListField>
               </GroupedList>
             )}
@@ -181,7 +181,7 @@ export function SourceDialog({ state, onClose, onSaved }: {
                   <Input id="src-title" maxLength={300} value={name} onChange={(e) => setName(e.target.value)} className={stackedField} />
                 </GroupedListField>
                 <GroupedListField stacked label={t('add.textContent')} htmlFor="src-content">
-                  <Textarea id="src-content" rows={9} maxLength={100_000} value={content} onChange={(e) => setContent(e.target.value)} className={cn(stackedField, 'resize-none')} />
+                  <Textarea id="src-content" rows={9} maxLength={100_000} value={content} onChange={(e) => setContent(e.target.value)} className={cn(stackedField, 'max-h-[45vh] min-h-52 resize-none')} />
                 </GroupedListField>
               </GroupedList>
             )}

@@ -272,6 +272,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
             </small>
           </button>
           {status(s)}
+          {!running && <span className="block text-footnote text-muted-foreground md:hidden">{updated(s)}</span>}
         </div>
         <span className="hidden shrink-0 text-end text-footnote text-muted-foreground tabular-nums md:block">
           {!running && <span className="block">{updated(s)}</span>}
