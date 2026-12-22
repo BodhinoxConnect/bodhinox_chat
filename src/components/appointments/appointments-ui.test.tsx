@@ -87,6 +87,7 @@ describe('prices', () => {
     expect(toMinor('1000', 'JPY')).toBe(1000);
     expect(toMinor('', 'INR')).toBeNull();
     expect(toMinor('12,5', 'INR')).toBeUndefined();
+    for (const text of ['USD 500', '$500', '500 USD']) expect(toMinor(text, 'INR')).toBeUndefined();
     expect(toMinor('1.999', 'INR')).toBeUndefined(); // was rounded to 2.00
     expect(toMinor('1,234.50', 'inr')).toBe(123450);
     expect(fromMinor(49950, 'INR')).toBe('499.50');

@@ -110,7 +110,7 @@ const COMMA_ROWS: Row[] = [
   ['1,234', 'KWD', 1234], ['1.234,500', 'KWD', 1234500], ['1.234.567', 'KWD', 1234567000],
   ['1,234', 'EUR', 'refuse'], ['1,234.50', 'EUR', 'refuse'], ['1234.50', 'EUR', 'refuse'], ['1.5', 'EUR', 'refuse'], ['1,2,3', 'EUR', 'refuse'],
   ['1.23.456', 'EUR', 'refuse'], ['1 234.567,00', 'EUR', 'refuse'], ['1.234 567,00', 'EUR', 'refuse'], ['1234.567', 'EUR', 'refuse'],
-  ['0.500', 'EUR', 'refuse'], ['1.234', 'KWD', 'refuse'], ['500,00', 'JPY', 'refuse'], ['1,2345', 'KWD', 'refuse'], [',5', 'EUR', 'refuse'],
+  ['0.500', 'EUR', 'refuse'], ['1.234', 'KWD', 'refuse'], ['1.234', 'CLF', 'refuse'], ['500,00', 'JPY', 'refuse'], ['1,2345', 'KWD', 'refuse'], [',5', 'EUR', 'refuse'],
   ['-5,00', 'EUR', 'refuse'], ['5,00,000', 'EUR', 'refuse'], ['1  234', 'EUR', 'refuse'], ['abc', 'EUR', 'refuse'], ['', 'EUR', 'refuse'],
   ['1e5', 'EUR', 'refuse'], ['99999999999999999', 'EUR', 'refuse'], ['1.234,50 ₹', 'INR', 123450], ['1,500 KWD', 'KWD', 1500],
   ['1,5 KWD', 'EUR', 'refuse'], ['500 USD', 'EUR', 'refuse'], ['500 $', 'EUR', 'refuse'],

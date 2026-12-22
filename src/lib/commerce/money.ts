@@ -116,8 +116,8 @@ export function parseTypedMoney(text: string, currency: string, region: string |
   const match = (comma ? COMMA_AMOUNT : DOT_AMOUNT).exec(value);
   if (!match) throw new MoneyError('Type the amount again');
   const [, whole, fraction = ''] = match;
-  // "1.234" with a 3-decimal currency could be 1.234 or 1234.
-  const unclear = comma && exponent === 3 && /^\d+\.\d{3}$/.test(value);
+  // "1.234" with a 3- or 4-decimal currency could be 1.234 or 1234.
+  const unclear = comma && exponent >= 3 && /^\d+\.\d{3}$/.test(value);
   if (unclear || fraction.length > exponent) throw new MoneyError('Type the amount again');
   const minor = BigInt(whole.replace(/\D/g, '') + fraction.padEnd(exponent, '0'));
   if (minor > BigInt(MAX_MINOR)) throw new MoneyError('Amount is out of range');

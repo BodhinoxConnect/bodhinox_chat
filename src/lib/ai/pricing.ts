@@ -98,7 +98,8 @@ async function loadPrices(accountId: string, db: PrismaClient): Promise<ModelPri
 /** The price in effect now for a call, or null (no price, or the table could not be read). */
 export async function currentPrice(accountId: string, provider: string, model: string, kind: AiPriceKind,
   db: PrismaClient = getWorkerPrisma()): Promise<ModelPrice | null> {
-  return priceInEffect(await loadPrices(accountId, db), provider, model, kind)
+  // The database already kept only rows in effect by its own clock; this process's clock may run behind it.
+  return priceInEffect(await loadPrices(accountId, db), provider, model, kind, new Date(8.64e15))
 }
 
 export interface UsageRow {

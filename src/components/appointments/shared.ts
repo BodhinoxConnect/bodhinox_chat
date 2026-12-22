@@ -218,6 +218,8 @@ function inputCurrency(currency: string | null): string {
 export function toMinor(value: string, currency: string | null): number | null | undefined {
   const trimmed = value.trim();
   if (!trimmed) return null;
+  // A price is typed as a number: "USD 500" in a rupee service must not be saved as 500 rupees.
+  if (/^[^\d.,-]/.test(trimmed)) return undefined;
   try {
     return parseMoneyInput(trimmed, inputCurrency(currency));
   } catch (error) {
