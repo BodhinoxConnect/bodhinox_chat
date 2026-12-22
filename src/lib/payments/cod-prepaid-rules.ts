@@ -1,11 +1,13 @@
 /**
  * ie-f: the rules of a "pay now instead of cash on delivery" offer, shared by checkout, the COD answer, the offer job, link
  * creation, settlement and courier booking. A leaf: it imports nothing from settle, links or offline, so all of them can use it.
+ * fix-m: also the one definition of "paid and not booked yet" for any payment link of an order (paidUnbookedLinkTx, order edits).
  *
  * The cod_prepaid_offers row is the proof that an order may be paid online for less than it costs. Only the worker role can write
  * one (the app role can insert payment links with any amount, so a link alone proves nothing).
  */
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { minorFromDb } from '@/lib/commerce/money';
 import { COD_PREPAID_LIMITS, codToPrepaidEnabled } from './nudge-flags';
@@ -82,6 +84,13 @@ export async function matchingOfferTx(tx: TenantTransaction, accountId: string, 
 /** How long after its end an unpaid link still counts as open: time for the payment sweep to read a last-minute payment. */
 const ENDED_LINK_GRACE_HOURS = 6;
 
+/**
+ * The link is paid at the provider and its payment is not booked here yet. Alias `l` is payment_links. A payment settled, listed as an
+ * exception or counted without a subject (unattached) is booked; one still pending, or no payment row at all, is not.
+ */
+const LINK_PAID_UNBOOKED = Prisma.sql`(l.status='paid' AND NOT EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id
+  AND p.payment_link_id=l.id AND p.status='captured' AND p.settlement<>'pending'))`;
+
 /** How an offer holds its order: its link can still take money, or was paid and that payment is not recorded here yet. */
 export type PrepaidOfferHold = 'open' | 'paid';
 
@@ -91,14 +100,33 @@ export type PrepaidOfferHold = 'open' | 'paid';
  * A paid one never stops by itself: the buyer's money is there, and staff reconnect the provider so that it can be recorded.
  */
 export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<PrepaidOfferHold | null> {
-  const rows = await tx.$queryRaw<{ paid: boolean }[]>`SELECT l.status='paid' AS paid FROM cod_prepaid_offers o
+  const rows = await tx.$queryRaw<{ paid: boolean }[]>(Prisma.sql`SELECT l.status='paid' AS paid FROM cod_prepaid_offers o
     JOIN payment_links l ON l.account_id=o.account_id AND l.reference_id=o.reference_id
     WHERE o.account_id=${accountId}::uuid AND o.order_id=${orderId}::uuid
       AND (l.status='partially_paid'
         OR (l.status IN ('creating','created','unknown')
           AND COALESCE(l.expires_at,o.expires_at) > now() - (${ENDED_LINK_GRACE_HOURS}::int * interval '1 hour'))
-        OR (l.status='paid' AND NOT EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id
-          AND p.status='captured' AND p.settlement<>'pending')))
-    LIMIT 1`;
+        OR ${LINK_PAID_UNBOOKED})
+    LIMIT 1`);
   return rows[0] ? (rows[0].paid ? 'paid' : 'open') : null;
+}
+
+/** How long a paid link whose payment is not booked holds its order against an edit. */
+export const PAID_UNBOOKED_HOLD_HOURS = 24;
+
+/**
+ * Any payment link of the order (ordinary, balance or offer) that is paid at the provider and not booked here yet. It ends when the
+ * payment is booked, when the link has an open payment exception (it is listed for review) and no recorded payment still pending, or
+ * PAID_UNBOOKED_HOLD_HOURS after it was paid: a disconnected provider opens no exception, and that must not hold the order for ever.
+ * A paid link without paid_at counts from its creation, because updated_at moves with every fetch. An edit holds the order row lock,
+ * which every settlement takes, so the answer cannot change under it.
+ */
+export async function paidUnbookedLinkTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT l.id::text AS id FROM payment_links l
+    WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND ${LINK_PAID_UNBOOKED}
+      AND COALESCE(l.paid_at,l.created_at) > now() - (${PAID_UNBOOKED_HOLD_HOURS}::int * interval '1 hour')
+      AND (NOT EXISTS (SELECT 1 FROM payment_exceptions e WHERE e.account_id=l.account_id AND e.payment_link_id=l.id AND e.status='open')
+        OR EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id AND p.settlement='pending'))
+    LIMIT 1`);
+  return rows.length > 0;
 }

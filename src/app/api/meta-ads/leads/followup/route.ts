@@ -1,7 +1,8 @@
 // The lead form auto-reply rules (ie-d). 404 while AD_LEAD_FOLLOWUP_ENABLED is off, 503 while Meta ads are not enabled.
-// GET    — any member: { rules, templates, fields }.
-// PUT    { formId, enabled, templateName, templateLanguage?, whatsappConfigId?, variableMap, consentConfirmed } — admin:
+// GET    — any member: { rules, templates, fields, dailyLimit }.
+// PUT    { formId, enabled, templateName, templateLanguage?, whatsappConfigId?, variableMap, consentConfirmed, dailyLimit? } — admin:
 //        creates or replaces one form's rule. It can not be on without the consent confirmation (400 consent_required).
+//        dailyLimit (1 to 5000) is for all forms of the workspace. Answers { rule, dailyLimit }.
 // DELETE ?formId= — admin: removes it.
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole } from '@/lib/auth/account';
@@ -10,7 +11,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import {
-  deleteLeadFollowupRule, leadFollowupSettings, LeadFollowupRuleBody, LeadFollowupRuleError, saveLeadFollowupRule,
+  deleteLeadFollowupRule, leadFollowupDailyLimitTx, leadFollowupSettings, LeadFollowupRuleBody, LeadFollowupRuleError, saveLeadFollowupRule,
 } from '@/lib/meta-ads/lead-followup';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { leadsErrorResponse, NO_STORE, notEnabledResponse } from '@/lib/meta-ads/leads-http';
@@ -56,8 +57,10 @@ export async function PUT(request: Request) {
     const parsed = LeadFollowupRuleBody.safeParse(await request.json().catch(() => null));
     if (!parsed.success)
       return refused(parsed.error.issues.some((issue) => issue.message === 'consent_required') ? 'consent_required' : 'invalid_rule');
-    const rule = await withTenant(tenantOf(ctx), (tx) => saveLeadFollowupRule(tx, ctx, parsed.data));
-    return NextResponse.json({ rule }, { headers: NO_STORE });
+    const saved = await withTenant(tenantOf(ctx), async (tx) => ({
+      rule: await saveLeadFollowupRule(tx, ctx, parsed.data), dailyLimit: await leadFollowupDailyLimitTx(tx, ctx.accountId),
+    }));
+    return NextResponse.json(saved, { headers: NO_STORE });
   } catch (error) {
     return error instanceof LeadFollowupRuleError ? refused(error.code) : leadsErrorResponse(error);
   }
