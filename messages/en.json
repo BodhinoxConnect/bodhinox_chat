@@ -20114,12 +20114,12 @@
       "description": "Make a new ad on Meta from Bodhinox.",
       "descriptionPage": "Make a new ad that runs from your Page {page}.",
       "steps": {
-        "goal": "Goal",
-        "audience": "Audience & budget",
-        "ad": "Ad",
+        "goal": "Ad type",
+        "audience": "People and budget",
+        "ad": "Your ad",
         "review": "Review"
       },
-      "goal": "Goal",
+      "goal": "What should the ad do?",
       "kinds": {
         "whatsapp": {
           "title": "WhatsApp chats",
@@ -20146,7 +20146,6 @@
       "instagramNote": "Your Facebook Page needs an Instagram professional account linked to it.",
       "whatsappNote": "Your Facebook Page needs your WhatsApp Business number linked to it (Page settings > Linked accounts).",
       "name": "Name",
-      "namePlaceholder": "Diwali offer – WhatsApp",
       "dailyBudget": "Daily budget ({currency})",
       "budgetInvalid": "Enter an amount above 0.",
       "gender": "Gender",
@@ -20158,11 +20157,8 @@
       "start": "Starts",
       "end": "Ends (optional)",
       "endHint": "At least one day after the start. Leave empty to run until you pause it.",
-      "ageMin": "Minimum age",
-      "ageMax": "Maximum age",
       "countries": "Countries",
       "removeCountry": "Remove {country}",
-      "countryPlaceholder": "Code, e.g. IN",
       "primaryText": "Primary text",
       "primaryTextPlaceholder": "What should people know? Keep it short and clear.",
       "headline": "Headline (optional)",
@@ -20257,7 +20253,6 @@
         "statusOnly": "WhatsApp Status and Instagram Stories",
         "statusOnlyHelp": "Meta always runs the two together, so an ad cannot be in Status alone.",
         "manual": "Choose the places",
-        "manualRowHelp": "Pick Facebook, Instagram and others yourself.",
         "statusNotIn": "Status ads do not show in: {countries}.",
         "statusTips": {
           "shape": "Use a tall picture or video (9:16, at least 720 × 1280).",
@@ -20311,8 +20306,6 @@
           "generic": "That did not work. Try again."
         }
       },
-      "moreTargeting": "More targeting",
-      "moreTargetingHint": "Audiences, places, interests, languages",
       "moreTargetingCount": "{count, plural, one {# choice} other {# choices}}",
       "messengerNote": "Messenger chats arrive in your Facebook Page inbox. Bodhinox does not show Messenger conversations yet.",
       "page": "Facebook Page",
@@ -20325,7 +20318,6 @@
       "bidCapInvalid": "Enter an amount above zero and no higher than the daily budget.",
       "newForm": "Add form",
       "sectionDone": "Done",
-      "finishSections": "Complete steps 1–3 to create the ad.",
       "totalSpend": "About {total} in total over {days, plural, one {# day} other {# days}}.",
       "reach": {
         "title": "Audience size",
@@ -20333,7 +20325,36 @@
         "check": "Check size",
         "range": "About {low} to {high} people.",
         "none": "Meta has no size for this audience. The ad can still run."
-      }
+      },
+      "missing": {
+        "account": "Choose an ad account.",
+        "budget": "Add a daily budget to continue.",
+        "country": "Add a country to continue.",
+        "dates": "Check the dates.",
+        "cap": "Check the cost cap under More options.",
+        "text": "Write the ad text to continue.",
+        "link": "Add a website address that starts with https://.",
+        "form": "Choose a form to continue.",
+        "image": "Add an image to continue.",
+        "video": "Add a video and its thumbnail to continue.",
+        "cards": "Add an image to every card to continue.",
+        "cardLink": "Card links must start with https://."
+      },
+      "stepsLabel": "Steps",
+      "back": "Back",
+      "goalPlain": "Ad type",
+      "age": "Age",
+      "ageFrom": "Youngest age",
+      "ageTo": "Oldest age",
+      "ageJoin": "to",
+      "addCountry": "Add a country",
+      "peopleTitle": "Who sees it",
+      "budgetTitle": "Budget and dates",
+      "moreOptions": "More options",
+      "moreAudienceHint": "Cities, interests, languages, cost cap",
+      "moreAdHint": "Description, phone number, first message",
+      "moreAdHintShort": "Description",
+      "nameHelp": "Only your team sees this name."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",

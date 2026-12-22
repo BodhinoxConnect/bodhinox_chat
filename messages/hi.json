@@ -16161,12 +16161,12 @@
       "description": "Bodhinox से Meta पर नया विज्ञापन बनाएँ।",
       "descriptionPage": "नया विज्ञापन बनाएँ जो आपके पेज {page} से चलता है।",
       "steps": {
-        "goal": "लक्ष्य",
-        "audience": "ऑडियंस और बजट",
-        "ad": "विज्ञापन",
+        "goal": "विज्ञापन का प्रकार",
+        "audience": "लोग और बजट",
+        "ad": "आपका विज्ञापन",
         "review": "जाँचें"
       },
-      "goal": "लक्ष्य",
+      "goal": "विज्ञापन को क्या करना चाहिए?",
       "kinds": {
         "whatsapp": {
           "title": "WhatsApp चैट",
@@ -16193,7 +16193,6 @@
       "instagramNote": "आपके Facebook पेज से Instagram प्रोफ़ेशनल अकाउंट लिंक होना चाहिए।",
       "whatsappNote": "आपके Facebook पेज से आपका WhatsApp Business नंबर लिंक होना चाहिए (पेज सेटिंग्स > Linked accounts)।",
       "name": "नाम",
-      "namePlaceholder": "दिवाली ऑफ़र – WhatsApp",
       "dailyBudget": "रोज़ का बजट ({currency})",
       "budgetInvalid": "0 से ज़्यादा रकम डालें।",
       "gender": "जेंडर",
@@ -16205,11 +16204,8 @@
       "start": "शुरुआत",
       "end": "खत्म होने का समय (वैकल्पिक)",
       "endHint": "शुरू होने के कम से कम एक दिन बाद। रोकने तक चलाने के लिए खाली छोड़ें।",
-      "ageMin": "न्यूनतम उम्र",
-      "ageMax": "अधिकतम उम्र",
       "countries": "देश",
       "removeCountry": "{country} हटाएँ",
-      "countryPlaceholder": "कोड, जैसे IN",
       "primaryText": "मुख्य टेक्स्ट",
       "primaryTextPlaceholder": "लोगों को क्या पता होना चाहिए? छोटा और साफ़ लिखें।",
       "headline": "हेडलाइन (वैकल्पिक)",
@@ -16304,7 +16300,6 @@
         "statusOnly": "WhatsApp स्टेटस और Instagram Stories",
         "statusOnlyHelp": "Meta इन दोनों को हमेशा साथ चलाता है, इसलिए विज्ञापन सिर्फ़ स्टेटस में नहीं चल सकता।",
         "manual": "जगहें खुद चुनें",
-        "manualRowHelp": "Facebook, Instagram और बाकी जगहें खुद चुनें।",
         "statusNotIn": "स्टेटस विज्ञापन यहाँ नहीं दिखते: {countries}।",
         "statusTips": {
           "shape": "लंबी इमेज या वीडियो इस्तेमाल करें (9:16, कम से कम 720 × 1280)।",
@@ -16358,8 +16353,6 @@
           "generic": "यह नहीं हो सका। दोबारा कोशिश करें।"
         }
       },
-      "moreTargeting": "और टारगेटिंग",
-      "moreTargetingHint": "ऑडियंस, जगहें, रुचियाँ, भाषाएँ",
       "moreTargetingCount": "{count, plural, one {# चुनाव} other {# चुनाव}}",
       "messengerNote": "Messenger की चैट आपके Facebook पेज के इनबॉक्स में आती हैं। Bodhinox अभी Messenger की बातचीत नहीं दिखाता।",
       "page": "Facebook पेज",
@@ -16372,7 +16365,6 @@
       "bidCapInvalid": "शून्य से ज़्यादा और रोज़ के बजट से ज़्यादा न हो, ऐसी रकम डालें।",
       "newForm": "नया फ़ॉर्म",
       "sectionDone": "हो गया",
-      "finishSections": "विज्ञापन बनाने के लिए चरण 1–3 पूरे करें।",
       "totalSpend": "{days, plural, one {# दिन} other {# दिनों}} में कुल लगभग {total}।",
       "reach": {
         "title": "ऑडियंस का आकार",
@@ -16380,7 +16372,36 @@
         "check": "आकार देखें",
         "range": "लगभग {low} से {high} लोग।",
         "none": "Meta के पास इस ऑडियंस का आकार नहीं है। विज्ञापन फिर भी चल सकता है।"
-      }
+      },
+      "missing": {
+        "account": "विज्ञापन अकाउंट चुनें।",
+        "budget": "आगे बढ़ने के लिए रोज़ का बजट डालें।",
+        "country": "आगे बढ़ने के लिए कोई देश जोड़ें।",
+        "dates": "तारीखें जाँचें।",
+        "cap": "“और विकल्प” में खर्च की सीमा जाँचें।",
+        "text": "आगे बढ़ने के लिए विज्ञापन का टेक्स्ट लिखें।",
+        "link": "https:// से शुरू होने वाला वेबसाइट का पता डालें।",
+        "form": "आगे बढ़ने के लिए फ़ॉर्म चुनें।",
+        "image": "आगे बढ़ने के लिए इमेज जोड़ें।",
+        "video": "आगे बढ़ने के लिए वीडियो और उसका थंबनेल जोड़ें।",
+        "cards": "आगे बढ़ने के लिए हर कार्ड में इमेज जोड़ें।",
+        "cardLink": "कार्ड के लिंक https:// से शुरू होने चाहिए।"
+      },
+      "stepsLabel": "चरण",
+      "back": "वापस",
+      "goalPlain": "विज्ञापन का प्रकार",
+      "age": "उम्र",
+      "ageFrom": "सबसे कम उम्र",
+      "ageTo": "सबसे ज़्यादा उम्र",
+      "ageJoin": "से",
+      "addCountry": "देश जोड़ें",
+      "peopleTitle": "कौन देखेगा",
+      "budgetTitle": "बजट और तारीखें",
+      "moreOptions": "और विकल्प",
+      "moreAudienceHint": "शहर, रुचियाँ, भाषाएँ, खर्च की सीमा",
+      "moreAdHint": "विवरण, फ़ोन नंबर, पहला मैसेज",
+      "moreAdHintShort": "विवरण",
+      "nameHelp": "यह नाम सिर्फ़ आपकी टीम को दिखता है।"
     },
     "drafts": {
       "title": "Bodhinox में बनाए गए विज्ञापन",

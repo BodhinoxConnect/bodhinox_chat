@@ -2,14 +2,13 @@
 
 // "Create ad" (admins, ad management on): the ad builder that makes a
 // click-to-WhatsApp, click-to-Instagram-Direct, instant-form lead or website
-// traffic ad on the connected Page. Four accordion sections, each showing a
-// one-line summary once filled in: 1. goal and ad account; 2. audience
-// (places, interests, languages, saved audiences, placements incl. WhatsApp
-// Status), budget and schedule; 3. the ad (one image, a video, or a carousel;
-// text, button); 4. review. A live preview of the ad stays on the right (below
-// on narrow screens). "Create paused" or "Publish" (Meta reviews a published
-// ad before it runs) turn on once the first three sections are complete.
-// Meta's reach estimate is not shown: no route provides it yet.
+// traffic ad on the connected Page. One step on screen at a time, with Back and
+// Next in the footer: 1. the ad type and ad account; 2. people (countries, age,
+// gender, where it shows incl. WhatsApp Status), budget and dates; 3. the ad (one
+// image, a video, or a carousel; text, button) beside a live preview; 4. review,
+// with Meta's audience size. Rarely used fields sit under "More options", and an
+// unnamed ad is named after its type and start day. "Save paused" and "Publish"
+// (Meta reviews a published ad before it runs) are on the review step.
 // The image uploads to the ad account first (POST /api/meta-ads/images); the
 // ad is then queued (POST /api/meta-ads/drafts) and made by the worker; its
 // progress shows in "Ads created in Bodhinox".
@@ -17,13 +16,12 @@
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AtSign, Bookmark, Check, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Trash2, UserPlus } from 'lucide-react';
+import { AtSign, Bookmark, Check, ChevronDown, Film, Globe, ImagePlus, Loader2, MessageCircle, MessagesSquare, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
@@ -33,6 +31,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
 import { isCurrencyCode, minorToDecimalString, parseMoney } from '@/lib/commerce/money';
+import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
@@ -76,7 +75,18 @@ interface Card { key: number; image: UploadedImage | null; headline: string; des
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
 const AI_ERRORS = new Set(['ai_not_configured', 'image_not_supported', 'image_refused', 'rate_limited', 'invalid_key', 'manage_not_enabled']);
 const COMMON_COUNTRIES = ['IN', 'US', 'GB', 'AE', 'SA', 'SG', 'AU', 'CA', 'DE', 'BR', 'ID', 'MX'];
+/** Every country code, for "Add a country" (shown by name). */
+const ALL_COUNTRIES = (
+  'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG ' +
+  'CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH ' +
+  'GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ ' +
+  'LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI ' +
+  'NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR ' +
+  'SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'
+).split(' ');
+const AGES = Array.from({ length: 48 }, (_, i) => 18 + i);
 const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
+type Step = (typeof SECTIONS)[number];
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'token_invalid', 'manage_not_enabled',
   'not_connected', 'rate_limited', 'meta_error']);
 
@@ -121,8 +131,9 @@ export interface CreateAdDialogProps {
 export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
-  const [section, setSection] = useState<string[]>(['goal']);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const locale = useLocale();
+  const [step, setStep] = useState<Step>('goal');
+  const bodyRef = useRef<HTMLDivElement>(null);
   const tp = useTranslations('Ads.preview');
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Kind>('whatsapp');
@@ -132,7 +143,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [start, setStart] = useState(() => toZonedInput(new Date(), timeZone));
   const [end, setEnd] = useState('');
   const [countries, setCountries] = useState<string[]>(['IN']);
-  const [countryInput, setCountryInput] = useState('');
   const [ageMin, setAgeMin] = useState(18);
   const [ageMax, setAgeMax] = useState(65);
   const [gender, setGender] = useState<'all' | '1' | '2'>('all');
@@ -243,8 +253,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // A fresh dialog each time it opens.
   useEffect(() => {
     if (!open) return;
-    setSection(['goal']);
-    setMoreOpen(false);
+    setStep('goal');
     setAccount(adAccountId ?? accounts.find((a) => a.isPrimary)?.adAccountId ?? accounts[0]?.adAccountId ?? '');
     // A start left in the past becomes now, as on the server, so the run and its total are not overstated.
     setStart((current) => {
@@ -398,11 +407,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // Uploads belong to one ad account's library.
   useEffect(() => { setVideo(null); setCards((list) => list.map((c) => ({ ...c, image: null }))); }, [account]);
 
-  const addCountry = (code: string) => {
-    const c = code.trim().toUpperCase();
-    if (/^[A-Z]{2}$/.test(c) && !countries.includes(c) && countries.length < 25) setCountries([...countries, c]);
-    setCountryInput('');
-  };
+  // The usual countries first, then every other one by name.
+  const countryChoices = useMemo(() => {
+    const named = (codes: string[]) => codes.map((c) => ({ value: c, label: countryName(locale, c) }));
+    return [...named(COMMON_COUNTRIES), ...named(ALL_COUNTRIES.filter((c) => !COMMON_COUNTRIES.includes(c))).sort((a, b) => a.label.localeCompare(b.label, locale))];
+  }, [locale]);
 
   // The schedule fields are wall-clock times in the workspace zone.
   const startAt = fromZonedInput(start, timeZone);
@@ -438,11 +447,16 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       setReachBusy(false);
     }
   };
+  // An unnamed ad is named after its type and start day.
+  const autoName = [t(`kinds.${kind}.title`), startAt && formatWith(startAt, { dateStyle: 'medium' })].filter(Boolean).join(' · ');
+  const adName = name.trim() || autoName;
   const shownReach = reach?.key === audienceKey ? reach : null;
 
   const stepValid = adSectionsValid({
-    account, name, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
-    primaryText, kind, linkUrl, leadFormId, format, image, video, cards,
+    account, name: adName, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
+    primaryText, kind, linkUrl, leadFormId, format, image, video,
+    // Only a website ad's cards have links (submit drops the others').
+    cards: kind === 'website' ? cards : cards.map((c) => ({ ...c, link: '' })),
   });
 
   const submit = async (publish: boolean) => {
@@ -454,7 +468,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          action: 'create', ...audience, kind, name: name.trim(), dailyBudgetMinor: budgetMinor,
+          action: 'create', ...audience, kind, name: adName, dailyBudgetMinor: budgetMinor,
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? leadFormId : null,
@@ -482,502 +496,517 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     }
   };
 
-  const advancedCount = include.length + exclude.length + places.length + interests.length + languages.length;
+  const advancedCount = include.length + exclude.length + places.length + interests.length + languages.length + (bidCap.trim() ? 1 : 0);
   // Where the ad shows: Meta's choice, WhatsApp Status (Instagram Stories always goes with it), or chosen places.
   const placeMode = placements.length === 0 ? 'automatic' : placements.length === 1 && placements[0] === 'whatsapp_status' ? 'status' : 'manual';
   const noStatusIn = placements.includes('whatsapp_status') ? countries.filter((c) => NO_STATUS_COUNTRIES.has(c)) : [];
   const previewCta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'instagram_direct' || kind === 'messenger' ? tp('ctaMessage') : t(`ctas.${cta || CTAS[kind][0]}`);
-  const preview = (
-    <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
-      description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
-      imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
+  const bidCapBad = !!bidCap.trim() && (bidCapMinor === null || (budgetMinor !== null && bidCapMinor > budgetMinor));
+
+  const at = SECTIONS.indexOf(step);
+  const ready = adReady(stepValid);
+  /** What section i still needs, as a message key, in the order its fields are on screen. */
+  const missingIn = (i: number): string | null => {
+    if (stepValid[i]) return null;
+    if (i === 0) return 'account';
+    if (i === 1) return countries.length === 0 ? 'country' : budgetMinor === null ? 'budget' : bidCapBad ? 'cap' : 'dates';
+    if (format === 'carousel' && !cards.every((c) => !!c.image)) return 'cards';
+    if (format === 'video' && !(video && image)) return 'video';
+    if (format === 'image' && !image) return 'image';
+    if (!primaryText.trim()) return 'text';
+    if (kind === 'website' && !HTTPS.test(linkUrl.trim())) return 'link';
+    return kind === 'lead_form' && !leadFormId ? 'form' : 'cardLink';
+  };
+  const missing = step === 'review' ? [0, 1, 2].map(missingIn).find(Boolean) : missingIn(at);
+  const go = (next: Step) => {
+    setStep(next);
+    // The new step starts at its top, and the keyboard and screen reader start there too.
+    requestAnimationFrame(() => {
+      bodyRef.current?.scrollTo({ top: 0 });
+      bodyRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const goalNote = { whatsapp: 'whatsappNote', instagram_direct: 'instagramNote', messenger: 'messengerNote', lead_form: null, website: null } as const;
+  const goalStep = (
+    <div className="space-y-5" data-testid="create-ad-section-goal">
+      <div className="space-y-2.5">
+        <h3 className="text-[15px] font-semibold text-foreground">{t('goal')}</h3>
+        <ChoiceList label={t('goal')}>
+          {KINDS.map(({ kind: k, icon }) => (
+            <ChoiceRow key={k} name="ad-goal" value={k} checked={kind === k} onChoose={() => setKind(k)} icon={icon}
+              label={t(`kinds.${k}.title`)} help={kind === k ? t(`kinds.${k}.body`) : undefined}>
+              {goalNote[k] && <p className="-mt-1.5 ps-15 text-xs text-muted-foreground">{t(goalNote[k])}</p>}
+            </ChoiceRow>
+          ))}
+        </ChoiceList>
+      </div>
+      <div className="grid gap-4 empty:hidden sm:grid-cols-2">
+        {accounts.length > 1 && (
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
+            <OptionSelect id="create-ad-account" value={account} onValueChange={(v) => { setAccount(v); setImage(null); }}
+              options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
+          </div>
+        )}
+        {pages.length > 1 && (
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-page">{t('page')}</Label>
+            <OptionSelect id="create-ad-page" value={CONNECTED_PAGE_KINDS.includes(kind) ? (pages.find((p) => p.connected)?.id ?? '') : pageId}
+              disabled={CONNECTED_PAGE_KINDS.includes(kind)} onValueChange={setPageId}
+              options={pages.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
+            {CONNECTED_PAGE_KINDS.includes(kind) && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
+          </div>
+        )}
+        {templates.length > 0 && (
+          <div className="space-y-1" data-testid="create-ad-setups">
+            <Label htmlFor="create-ad-setup">{ts('startFrom')}</Label>
+            {/* An action picker: it applies the chosen setup and goes back to "Choose". */}
+            <OptionSelect id="create-ad-setup" value="" placeholder={ts('choose')}
+              onValueChange={(id) => {
+                const chosen = templates.find((x) => x.id === id);
+                if (chosen) applySetup(chosen.settings);
+              }}
+              options={templates.map((x) => ({ value: x.id, label: x.name }))} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 
-  const ready = adReady(stepValid);
-  const formatLabel = format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image');
-  const summaries: (string | null)[] = [
-    [t(`kinds.${kind}.title`), accounts.length > 1 ? (accounts.find((a) => a.adAccountId === account)?.name ?? account) : null].filter(Boolean).join(' · '),
-    [name.trim() || null, `${countries.join(', ')} · ${ageMin}–${ageMax}`, budgetMinor !== null ? `${budget} ${currency ?? ''}`.trim() : null].filter(Boolean).join(' · '),
-    [formatLabel, primaryText.trim() ? primaryText.trim().slice(0, 60) : null].filter(Boolean).join(' · '),
-    null,
-  ];
-  const item = (i: number, content: ReactNode) => {
-    const key = SECTIONS[i];
-    const done = i < 3 && stepValid[i];
-    return (
-      <AccordionItem value={key} className="border-separator px-4" data-testid={`create-ad-section-${key}`}>
-        <AccordionTrigger className="items-center py-3 hover:no-underline">
-          <span className="flex min-w-0 items-center gap-3">
-            <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-              done ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-              {done ? <Check className="size-3.5" aria-label={t('sectionDone')} /> : i + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-foreground">{t(`steps.${key}`)}</span>
-              {summaries[i] && !section.includes(key) && (
-                <span className="block truncate text-xs font-normal text-muted-foreground">{summaries[i]}</span>
-              )}
-            </span>
-          </span>
-        </AccordionTrigger>
-        <AccordionContent className="space-y-4 pb-4 [&_p:not(:last-child)]:mb-0">
-          {content}
-          {i < 3 && (
-            <div className="flex justify-end">
-              <Button type="button" size="sm" onClick={() => setSection([SECTIONS[i + 1]])} disabled={!stepValid[i]}>{t('next')}</Button>
+  const ageOptions = AGES.map((n) => ({ value: String(n), label: n === 65 ? '65+' : String(n) }));
+  const audienceStep = (
+    <div className="space-y-6" data-testid="create-ad-section-audience">
+      <section className="space-y-4">
+        <h3 className="text-[15px] font-semibold text-foreground">{t('peopleTitle')}</h3>
+        <div className="space-y-1.5">
+          <Label htmlFor="create-ad-country">{t('countries')}</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            {countries.map((c) => (
+              <button key={c} type="button" onClick={() => setCountries(countries.filter((x) => x !== c))}
+                aria-label={t('removeCountry', { country: countryName(locale, c) })}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-primary/10 px-3 text-[13px] font-medium text-primary outline-none hover:bg-primary/20 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
+                {countryName(locale, c)} <X className="size-3.5" aria-hidden />
+              </button>
+            ))}
+            <OptionSelect id="create-ad-country" fit value="" placeholder={t('addCountry')} disabled={countries.length >= 25}
+              onValueChange={(c) => setCountries([...countries, c])}
+              options={countryChoices.filter((o) => !countries.includes(o.value))} />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-age-min">{t('age')}</Label>
+            <div className="flex items-center gap-2">
+              <OptionSelect id="create-ad-age-min" aria-label={t('ageFrom')} value={String(ageMin)} options={ageOptions}
+                onValueChange={(v) => { setAgeMin(Number(v)); if (Number(v) > ageMax) setAgeMax(Number(v)); }} />
+              <span className="shrink-0 text-muted-foreground">{t('ageJoin')}</span>
+              <OptionSelect id="create-ad-age-max" aria-label={t('ageTo')} value={String(ageMax)} options={ageOptions}
+                onValueChange={(v) => { setAgeMax(Number(v)); if (Number(v) < ageMin) setAgeMin(Number(v)); }} />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label>{t('gender')}</Label>
+            <SegmentedControl aria-label={t('gender')} value={gender} onValueChange={setGender}
+              options={[{ value: 'all', label: t('genders.all') }, { value: '1', label: t('genders.men') }, { value: '2', label: t('genders.women') }]} />
+          </div>
+        </div>
+        <div className="space-y-1.5" data-testid="create-ad-placements">
+          <Label htmlFor="create-ad-places-mode">{t('placements.title')}</Label>
+          <OptionSelect id="create-ad-places-mode" value={placeMode}
+            onValueChange={(mode) => {
+              if (mode !== placeMode) setPlacements(mode === 'automatic' ? [] : mode === 'status' ? ['whatsapp_status'] : ['facebook', 'instagram']);
+            }}
+            options={(['automatic', 'status', 'manual'] as const).filter((m) => m !== 'status' || STATUS_KINDS.includes(kind))
+              .map((m) => ({ value: m, label: t(m === 'status' ? 'placements.statusOnly' : `placements.${m}`) }))} />
+          {placeMode === 'automatic' && <p className="text-xs text-muted-foreground">{t('placements.automaticHelp')}</p>}
+          {placeMode === 'status' && (
+            <div className="space-y-1 text-xs text-muted-foreground" data-testid="create-ad-status-only">
+              <p>{t('placements.statusOnlyHelp')}</p>
+              <ul className="list-disc space-y-1 ps-4">
+                <li>{t('placements.statusTips.shape')}</li>
+                <li>{t('placements.statusTips.video')}</li>
+                <li>{t('placements.statusTips.where')}</li>
+              </ul>
             </div>
           )}
-        </AccordionContent>
-      </AccordionItem>
-    );
-  };
+          {placeMode === 'manual' && (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
+                  <button key={p} type="button" aria-pressed={placements.includes(p)}
+                    // One place besides Status stays: with none Meta would decide, and Status alone is the choice above.
+                    disabled={placements.includes(p) && !placements.some((x) => x !== p && x !== 'whatsapp_status')}
+                    onClick={() => setPlacements(placements.includes(p) ? placements.filter((x) => x !== p) : [...placements, p])}
+                    className={chip(placements.includes(p))}>
+                    {t(`placements.${p}`)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t(placements.includes('whatsapp_status') ? 'placements.statusHelp' : 'placements.manualHelp')}</p>
+            </>
+          )}
+          {placements.includes('whatsapp_status') && (ageMin > 18 || ageMax < 65) && (
+            <p className="text-xs text-muted-foreground">{t('placements.statusAges')}</p>
+          )}
+          {noStatusIn.length > 0 && <p role="alert" className="text-xs text-destructive">{t('placements.statusNotIn', { countries: noStatusIn.map((c) => countryName(locale, c)).join(', ') })}</p>}
+        </div>
+      </section>
+
+      <section className="space-y-4 border-t border-separator pt-5">
+        <h3 className="text-[15px] font-semibold text-foreground">{t('budgetTitle')}</h3>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-budget">{t('dailyBudget', { currency: currency ?? '' })}</Label>
+            <Input id="create-ad-budget" inputMode="decimal" className="min-h-9" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="500" />
+            {budget && budgetMinor === null && <p className="text-xs text-destructive">{t('budgetInvalid')}</p>}
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-start">{t('start')}</Label>
+            <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} variant="field" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-end">{t('end')}</Label>
+            <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
+      </section>
+
+      <Disclosure title={t('moreOptions')} hint={advancedCount ? t('moreTargetingCount', { count: advancedCount }) : t('moreAudienceHint')}
+        startOpen={advancedCount > 0} testId="create-ad-more">
+        {accountAudiences.length > 0 && (
+          <div className="space-y-3" data-testid="create-ad-audiences">
+            {([['include', include, setInclude, exclude, setExclude], ['exclude', exclude, setExclude, include, setInclude]] as const).map(([which, list, set, other, setOther]) => (
+              <div key={which} className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">{t(which === 'include' ? 'audiencesInclude' : 'audiencesExclude')}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {accountAudiences.map((a) => (
+                    <button key={a.id} type="button" aria-pressed={list.includes(a.id)}
+                      onClick={() => toggle(list, set, other, setOther, a.id)}
+                      className={chip(list.includes(a.id), which === 'exclude')}>
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">{t('audiencesHelp')}</p>
+          </div>
+        )}
+        <TargetingPicker id="create-ad-places" type="place" label={t('targeting.places')} help={t('targeting.placesHelp')} max={25}
+          chosen={places} onAdd={(c) => setPlaces([...places, c])} onRemove={(c) => setPlaces(places.filter((x) => x !== c))} />
+        <TargetingPicker id="create-ad-interests" type="interest" label={t('targeting.interests')} help={t('targeting.interestsHelp')} max={25}
+          chosen={interests} onAdd={(c) => setInterests([...interests, c])} onRemove={(c) => setInterests(interests.filter((x) => x !== c))} />
+        <TargetingPicker id="create-ad-languages" type="locale" label={t('targeting.languages')} max={10}
+          chosen={languages} onAdd={(c) => setLanguages([...languages, c])} onRemove={(c) => setLanguages(languages.filter((x) => x !== c))} />
+        <div className="space-y-1">
+          <Label htmlFor="create-ad-bid-cap">{t('bidCap', { currency: currency ?? '' })}</Label>
+          <Input id="create-ad-bid-cap" inputMode="decimal" value={bidCap} onChange={(e) => setBidCap(e.target.value)} placeholder={t('bidCapPlaceholder')} />
+          <p className={cn('text-xs', bidCapBad ? 'text-destructive' : 'text-muted-foreground')}>{t(bidCapBad ? 'bidCapInvalid' : 'bidCapHelp')}</p>
+        </div>
+      </Disclosure>
+    </div>
+  );
+
+  const adStep = (
+    <div className="space-y-5" data-testid="create-ad-section-ad">
+      <div className="space-y-3">
+        <div data-testid="create-ad-format">
+          <SegmentedControl aria-label={t('format.title')} value={format} onValueChange={setFormat}
+            options={(['image', 'video', 'carousel'] as const).filter((f) => f !== 'carousel' || CAROUSEL_KINDS.includes(kind))
+              .map((f) => ({ value: f, label: t(`format.${f}`) }))} />
+        </div>
+        {format === 'video' && (
+          <MediaPick title={t('video')} help={t('videoRules')} action={video ? video.name : t('uploadVideo')} icon={Film} busy={videoUploading}
+            label={videoUploading ? t('videoUploading') : undefined}
+            disabled={videoUploading || !account} onPick={() => videoRef.current?.click()} />
+        )}
+        {format !== 'carousel' && (
+          <MediaPick title={t(format === 'video' ? 'thumbnail' : 'image')} help={t('imageRules')} action={t('uploadImage')} icon={ImagePlus} busy={uploading}
+            src={image?.preview} alt={t('imageAlt')} label={image ? t('replaceImage') : t('uploadImage')}
+            disabled={uploading || !account} onPick={() => fileRef.current?.click()}>
+            {format === 'image' && !aiImageOpen && (
+              <button type="button" data-ai="" data-testid="create-ad-ai-image" onClick={() => setAiImageOpen(true)} className={AI_PILL}>
+                <AiSparkles className="size-3.5" /> {t('ai.makeImage')}
+              </button>
+            )}
+          </MediaPick>
+        )}
+        {format === 'image' && aiImageOpen && (
+          <div className="space-y-2 rounded-2xl p-3" data-ai={aiBusy === 'image' ? 'busy' : ''} data-testid="create-ad-ai-image">
+            <Label htmlFor="create-ad-image-prompt">{t('ai.imagePrompt')}</Label>
+            <Textarea id="create-ad-image-prompt" rows={2} maxLength={1000} value={imagePrompt}
+              onChange={(e) => setImagePrompt(e.target.value)} placeholder={t('ai.imagePromptPlaceholder')} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" data-ai={aiBusy === 'image' ? 'busy' : ''} onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
+                {aiBusy === 'image' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {t('ai.generateImage')}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setAiImageOpen(false)}>{t('ai.close')}</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('ai.imageHelp')}</p>
+          </div>
+        )}
+        <input ref={videoRef} type="file" accept="video/mp4,video/quicktime" className="hidden"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadVideo(f); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
+        {format === 'carousel' && (
+          <div className="space-y-3" data-testid="create-ad-cards">
+            <ol className="grid gap-3 sm:grid-cols-2">
+              {cards.map((c, i) => (
+                <li key={c.key} className="space-y-2 rounded-xl border border-border p-3">
+                  <div className="flex min-h-8 items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground">{t('cards.card', { n: i + 1 })}</span>
+                    {cards.length > 2 && (
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={t('cards.remove', { n: i + 1 })}
+                        onClick={() => setCards(cards.filter((x) => x.key !== c.key))}><Trash2 className="size-4" /></Button>
+                    )}
+                  </div>
+                  <button type="button" disabled={cardUploading !== null || !account}
+                    onClick={() => { cardTarget.current = c.key; cardRef.current?.click(); }}
+                    aria-label={c.image ? t('replaceImage') : t('uploadImage')}
+                    className={cn(DROP, 'aspect-square w-full rounded-lg')}>
+                    {cardUploading === c.key ? <Loader2 className="size-5 animate-spin" />
+                      // A local preview of the chosen file (blob: URL).
+                      // eslint-disable-next-line @next/next/no-img-element
+                      : c.image ? <img src={c.image.preview} alt={t('imageAlt')} className="size-full object-cover" />
+                      : <span className="flex flex-col items-center gap-1 text-xs"><ImagePlus className="size-5" />{t('uploadImage')}</span>}
+                  </button>
+                  <Input aria-label={t('cards.headline', { n: i + 1 })} placeholder={t('headline')} value={c.headline} maxLength={255}
+                    onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, headline: e.target.value } : x)))} />
+                  <Input aria-label={t('cards.description', { n: i + 1 })} placeholder={t('descriptionField')} value={c.description} maxLength={255}
+                    onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, description: e.target.value } : x)))} />
+                  {kind === 'website' && (
+                    <Input type="url" aria-label={t('cards.link', { n: i + 1 })} placeholder={t('cards.linkPlaceholder')} value={c.link}
+                      onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, link: e.target.value } : x)))} />
+                  )}
+                </li>
+              ))}
+            </ol>
+            <input ref={cardRef} type="file" accept="image/jpeg,image/png" className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f && cardTarget.current !== null) void uploadCard(cardTarget.current, f); e.target.value = ''; }} />
+            <div className="flex flex-wrap items-center gap-3">
+              {cards.length < 10 && (
+                <Button type="button" size="sm" variant="outline"
+                  onClick={() => setCards([...cards, { key: Math.max(...cards.map((x) => x.key)) + 1, image: null, headline: '', description: '', link: '' }])}>
+                  <Plus className="size-4" /> {t('cards.add')}
+                </Button>
+              )}
+              <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{t('cards.help')}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="create-ad-text">{t('primaryText')}</Label>
+          {!aiCopyOpen && (
+            <button type="button" data-ai="" data-testid="create-ad-ai-copy" onClick={() => setAiCopyOpen(true)} className={AI_PILL}>
+              <AiSparkles className="size-3.5" /> {t('ai.writeCopy')}
+            </button>
+          )}
+        </div>
+        {aiCopyOpen && (
+          <div className="space-y-2 rounded-2xl p-3" data-ai={aiBusy === 'copy' ? 'busy' : ''} data-testid="create-ad-ai-copy">
+            <Label htmlFor="create-ad-brief">{t('ai.brief')}</Label>
+            <Textarea id="create-ad-brief" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('ai.briefPlaceholder')} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" data-ai={aiBusy === 'copy' ? 'busy' : ''} onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
+                {aiBusy === 'copy' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {variants ? t('ai.again') : t('ai.generate')}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setAiCopyOpen(false)}>{t('ai.close')}</Button>
+            </div>
+            {variants && (
+              <ul className="space-y-2">
+                {variants.map((v, i) => (
+                  <li key={i} className="rounded-lg border border-border bg-card p-2.5 text-sm">
+                    <p className="font-medium text-foreground">{v.headline}</p>
+                    <p className="mt-0.5 whitespace-pre-line text-muted-foreground">{v.primaryText}</p>
+                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => applyVariant(v)}>{t('ai.use')}</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-muted-foreground">{t('ai.copyHelp')}</p>
+          </div>
+        )}
+        <Textarea id="create-ad-text" value={primaryText} maxLength={2000} rows={4} onChange={(e) => setPrimaryText(e.target.value)} placeholder={t('primaryTextPlaceholder')} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="create-ad-headline">{t('headline')}</Label>
+        <Input id="create-ad-headline" value={headline} maxLength={255} onChange={(e) => setHeadline(e.target.value)} />
+      </div>
+      {(kind === 'lead_form' || kind === 'website') && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {kind === 'website' ? (
+            <div className="space-y-1">
+              <Label htmlFor="create-ad-link">{t('linkUrl')}</Label>
+              <Input id="create-ad-link" type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" />
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="create-ad-form">{t('leadForm')}</Label>
+              <OptionSelect id="create-ad-form" value={leadFormId} onValueChange={setLeadFormId}
+                placeholder={forms === null ? t('loadingForms') : t('chooseForm')}
+                options={(forms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
+              {forms !== null && forms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
+              <Button type="button" variant="outline" size="sm" onClick={() => setLeadFormOpen(true)} data-testid="create-ad-new-form">
+                <Plus className="size-3.5" /> {t('newForm')}
+              </Button>
+            </div>
+          )}
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-cta">{t('cta')}</Label>
+            <OptionSelect id="create-ad-cta" value={cta || CTAS[kind][0]} onValueChange={setCta}
+              options={CTAS[kind].map((c) => ({ value: c, label: t(`ctas.${c}`) }))} />
+          </div>
+        </div>
+      )}
+      {kind !== 'instagram_direct' && (
+        <Disclosure title={t('moreOptions')} hint={t(kind === 'whatsapp' ? 'moreAdHint' : 'moreAdHintShort')}
+          startOpen={!!description || (kind === 'whatsapp' && !!(whatsappNumber || welcome))}>
+          <div className="space-y-1">
+            <Label htmlFor="create-ad-description">{t('descriptionField')}</Label>
+            <Input id="create-ad-description" value={description} maxLength={255} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+          {kind === 'whatsapp' && (
+            <>
+              <div className="space-y-1">
+                <Label htmlFor="create-ad-wa">{t('whatsappNumber')}</Label>
+                <Input id="create-ad-wa" value={whatsappNumber} onChange={(e) => setWhatsappNumber(e.target.value)} placeholder="+91 98765 43210" />
+                <p className="text-xs text-muted-foreground">{t('whatsappNumberHint')}</p>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="create-ad-welcome">{t('welcome')}</Label>
+                <Input id="create-ad-welcome" value={welcome} maxLength={300} onChange={(e) => setWelcome(e.target.value)} placeholder={t('welcomePlaceholder')} />
+              </div>
+            </>
+          )}
+        </Disclosure>
+      )}
+    </div>
+  );
+
+  const reviewRows: [string, ReactNode][] = [
+    [t('goalPlain'), t(`kinds.${kind}.title`)],
+    [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
+    ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-'] as [string, string]] : []),
+    [t('dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoneyValue(Number(minorToDecimalString(budgetMinor, currency)), currency) : '-'],
+    ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`] as [string, string]] : []),
+    [t('schedule'), <>{startAt ? when(startAt) : ''}{endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}{totalSpend && <span className="block text-xs font-normal text-muted-foreground">{totalSpend}</span>}</>],
+    [t('audience'), `${countries.map((c) => countryName(locale, c)).join(', ')} · ${ageMin}–${ageMax === 65 ? '65+' : ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
+    [t('placements.title'), placeMode === 'automatic' ? t('placements.automatic') : placeMode === 'status' ? t('placements.statusOnly') : placements.map((p) => t(`placements.${p}`)).join(', ')],
+    [t('format.title'), format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image')],
+    ...([['places', places], ['interests', interests], ['languages', languages]] as const)
+      .filter(([, list]) => list.length > 0).map(([key, list]) => [t(`targeting.${key}`), list.map((p) => p.name).join(', ')] as [string, string]),
+    ...(include.length || exclude.length ? [[t('audiencesReview'), [
+      ...include.map((id) => accountAudiences.find((a) => a.id === id)?.name ?? id),
+      ...exclude.map((id) => `− ${accountAudiences.find((a) => a.id === id)?.name ?? id}`),
+    ].join(', ')] as [string, string]] : []),
+  ];
+  const reviewStep = (
+    <div className="space-y-5" data-testid="create-ad-section-review">
+      <div className="space-y-1">
+        <Label htmlFor="create-ad-name">{t('name')}</Label>
+        <Input id="create-ad-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={autoName} />
+        <p className="text-xs text-muted-foreground">{t('nameHelp')}</p>
+      </div>
+      <div className="divide-y divide-separator overflow-hidden rounded-xl border border-separator bg-grouped-surface text-sm">
+        <dl className="divide-y divide-separator">
+          {reviewRows.map(([label, value]) => (
+            <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-4 py-2.5">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 font-medium wrap-break-word text-foreground sm:text-end">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5" data-testid="create-ad-reach">
+          <div className="min-w-0">
+            <p className="text-muted-foreground">{t('reach.title')}</p>
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {!shownReach ? t('reach.help') : shownReach.estimate
+                ? t('reach.range', { low: shownReach.estimate.low.toLocaleString(), high: shownReach.estimate.high.toLocaleString() })
+                : t('reach.none')}
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => void checkReach()} disabled={reachBusy || !stepValid[0] || countries.length === 0}>
+            {reachBusy && <Loader2 className="size-4 animate-spin" />} {t('reach.check')}
+          </Button>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('reviewNote')}</p>
+      <div className="flex flex-wrap items-center gap-2" data-testid="create-ad-save-setup">
+        <Input aria-label={ts('name')} value={templateName} maxLength={100} onChange={(e) => setTemplateName(e.target.value)}
+          placeholder={ts('namePlaceholder')} className="min-w-0 flex-1 basis-40" />
+        <Button type="button" variant="outline" disabled={!templateName.trim() || savingTemplate} onClick={() => void saveSetup()}>
+          {savingTemplate ? <Loader2 className="size-3.5 animate-spin" /> : <Bookmark className="size-3.5" />} {ts('save')}
+        </Button>
+      </div>
+    </div>
+  );
+  const withPreview = step === 'ad' || step === 'review';
 
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
       <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
-        <SheetHeader className="border-b border-border/50 pr-12">
-          <SheetTitle>{t('title')}</SheetTitle>
-          <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
+        <SheetHeader className="gap-3 border-b border-border/50">
+          <div className="space-y-0.5 pe-10">
+            <SheetTitle>{t('title')}</SheetTitle>
+            <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
+          </div>
+          <ol className="flex items-center gap-1 sm:gap-2" aria-label={t('stepsLabel')}>
+            {SECTIONS.map((key, i) => {
+              const current = key === step;
+              const done = i < 3 && i !== at && stepValid[i] && (i < at || ready);
+              return (
+                <li key={key} className="flex min-w-0 items-center gap-1 sm:gap-2">
+                  {i > 0 && <span aria-hidden className="h-px w-3 shrink-0 bg-border sm:w-6" />}
+                  <button type="button" aria-current={current ? 'step' : undefined} onClick={() => go(key)}
+                    // A step opens once every step before it is complete.
+                    disabled={!current && !stepValid.slice(0, i).every(Boolean)}
+                    className={cn('flex min-h-8 min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-1 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:pe-2.5 pointer-coarse:min-h-11',
+                      current ? 'pe-2.5 font-semibold text-foreground' : 'text-muted-foreground enabled:hover:text-foreground')}>
+                    <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                      current ? 'bg-primary text-primary-foreground' : done ? 'bg-primary/15 text-primary' : 'bg-muted')}>
+                      {done ? <Check className="size-3.5" aria-label={t('sectionDone')} /> : i + 1}
+                    </span>
+                    <span className={cn('truncate', !current && 'max-sm:sr-only')}>{t(`steps.${key}`)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </SheetHeader>
-        <div className="grid min-h-0 flex-1 items-start gap-6 overflow-x-hidden overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <Accordion value={section} onValueChange={(value) => setSection(value as string[])}
-          className="rounded-group border border-separator bg-grouped-surface">
-
-        {item(0, (
-          <div className="space-y-4">
-            {templates.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border p-3" data-testid="create-ad-setups">
-                <Bookmark className="size-4 text-primary" aria-hidden />
-                <span className="text-sm text-foreground">{ts('startFrom')}</span>
-                {/* An action picker: it applies the chosen setup and goes back to "Choose". */}
-                <OptionSelect aria-label={ts('startFrom')} value="" placeholder={ts('choose')} className="min-w-0 flex-1"
-                  onValueChange={(id) => {
-                    const chosen = templates.find((x) => x.id === id);
-                    if (chosen) applySetup(chosen.settings);
-                  }}
-                  options={templates.map((x) => ({ value: x.id, label: x.name }))} />
-              </div>
-            )}
-            <ChoiceList label={t('goal')}>
-              {KINDS.map(({ kind: k, icon }) => (
-                <ChoiceRow key={k} name="ad-goal" value={k} checked={kind === k} onChoose={() => setKind(k)} icon={icon}
-                  label={t(`kinds.${k}.title`)} help={t(`kinds.${k}.body`)} />
-              ))}
-            </ChoiceList>
-            {accounts.length > 1 && (
-              <div className="space-y-1">
-                <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
-                <OptionSelect id="create-ad-account" value={account} onValueChange={(v) => { setAccount(v); setImage(null); }}
-                  options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
-              </div>
-            )}
-            {pages.length > 1 && (
-              <div className="space-y-1">
-                <Label htmlFor="create-ad-page">{t('page')}</Label>
-                <OptionSelect id="create-ad-page" value={CONNECTED_PAGE_KINDS.includes(kind) ? (pages.find((p) => p.connected)?.id ?? '') : pageId}
-                  disabled={CONNECTED_PAGE_KINDS.includes(kind)} onValueChange={setPageId}
-                  options={pages.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
-                {CONNECTED_PAGE_KINDS.includes(kind) && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
-              </div>
-            )}
-            {kind === 'instagram_direct' && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t('instagramNote')}</p>}
-            {kind === 'messenger' && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t('messengerNote')}</p>}
-            {kind === 'whatsapp' && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t('whatsappNote')}</p>}
-          </div>
-        ))}
-
-        {item(1, (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="create-ad-name">{t('name')}</Label>
-              <Input id="create-ad-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-budget">{t('dailyBudget', { currency: currency ?? '' })}</Label>
-              <Input id="create-ad-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="500" />
-              {budget && budgetMinor === null && <p className="text-xs text-destructive">{t('budgetInvalid')}</p>}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-bid-cap">{t('bidCap', { currency: currency ?? '' })}</Label>
-              <Input id="create-ad-bid-cap" inputMode="decimal" value={bidCap} onChange={(e) => setBidCap(e.target.value)} placeholder={t('bidCapPlaceholder')} />
-              <p className={cn('text-xs', bidCap.trim() && (bidCapMinor === null || (budgetMinor !== null && bidCapMinor > budgetMinor)) ? 'text-destructive' : 'text-muted-foreground')}>
-                {bidCap.trim() && (bidCapMinor === null || (budgetMinor !== null && bidCapMinor > budgetMinor)) ? t('bidCapInvalid') : t('bidCapHelp')}
-              </p>
-            </div>
-            <div className="space-y-1">
-              <Label>{t('gender')}</Label>
-              <SegmentedControl aria-label={t('gender')} value={gender} onValueChange={setGender}
-                options={[{ value: 'all', label: t('genders.all') }, { value: '1', label: t('genders.men') }, { value: '2', label: t('genders.women') }]} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-start">{t('start')}</Label>
-              <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} variant="field" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-end">{t('end')}</Label>
-              <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
-              <p className="text-xs text-muted-foreground" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-age-min">{t('ageMin')}</Label>
-              <Input id="create-ad-age-min" type="number" min={18} max={65} value={ageMin} onChange={(e) => setAgeMin(Math.min(65, Math.max(18, Number(e.target.value) || 18)))} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="create-ad-age-max">{t('ageMax')}</Label>
-              <Input id="create-ad-age-max" type="number" min={18} max={65} value={ageMax} onChange={(e) => setAgeMax(Math.min(65, Math.max(18, Number(e.target.value) || 65)))} />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="create-ad-country">{t('countries')}</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {countries.map((c) => (
-                  <button key={c} type="button" onClick={() => setCountries(countries.filter((x) => x !== c))}
-                    aria-label={t('removeCountry', { country: c })}
-                    className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20">{c} ×</button>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <Input id="create-ad-country" value={countryInput} maxLength={2} placeholder={t('countryPlaceholder')}
-                  onChange={(e) => setCountryInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCountry(countryInput); } }} className="w-28" />
-                <div className="flex flex-wrap gap-1">
-                  {COMMON_COUNTRIES.filter((c) => !countries.includes(c)).slice(0, 8).map((c) => (
-                    <button key={c} type="button" onClick={() => addCountry(c)} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted">+ {c}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="space-y-1.5 sm:col-span-2" data-testid="create-ad-placements">
-              <p className="text-sm font-medium text-foreground">{t('placements.title')}</p>
-              <ChoiceList label={t('placements.title')}>
-                <ChoiceRow name="ad-places" value="automatic" checked={placeMode === 'automatic'} onChoose={() => setPlacements([])}
-                  label={t('placements.automatic')} help={t('placements.automaticHelp')} />
-                {STATUS_KINDS.includes(kind) && (
-                  <ChoiceRow name="ad-places" value="status" checked={placeMode === 'status'} onChoose={() => setPlacements(['whatsapp_status'])}
-                    label={t('placements.statusOnly')} help={t('placements.statusOnlyHelp')} testId="create-ad-status-only">
-                    <ul className="list-disc space-y-1 ps-4 text-xs text-muted-foreground">
-                      <li>{t('placements.statusTips.shape')}</li>
-                      <li>{t('placements.statusTips.video')}</li>
-                      <li>{t('placements.statusTips.where')}</li>
-                    </ul>
-                  </ChoiceRow>
-                )}
-                <ChoiceRow name="ad-places" value="manual" checked={placeMode === 'manual'} onChoose={() => setPlacements(['facebook', 'instagram'])}
-                  label={t('placements.manual')} help={t('placements.manualRowHelp')}>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
-                      <button key={p} type="button" aria-pressed={placements.includes(p)}
-                        // One place besides Status stays: with none Meta would decide, and Status alone is the choice above.
-                        disabled={placements.includes(p) && !placements.some((x) => x !== p && x !== 'whatsapp_status')}
-                        onClick={() => setPlacements(placements.includes(p) ? placements.filter((x) => x !== p) : [...placements, p])}
-                        className={cn('rounded-full border px-2.5 py-1 text-xs', placements.includes(p) ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
-                        {t(`placements.${p}`)}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">{t(placements.includes('whatsapp_status') ? 'placements.statusHelp' : 'placements.manualHelp')}</p>
-                </ChoiceRow>
-              </ChoiceList>
-              {placements.includes('whatsapp_status') && (ageMin > 18 || ageMax < 65) && (
-                <p className="text-xs text-muted-foreground">{t('placements.statusAges')}</p>
-              )}
-              {noStatusIn.length > 0 && <p role="alert" className="text-xs text-destructive">{t('placements.statusNotIn', { countries: noStatusIn.join(', ') })}</p>}
-            </div>
-            <details className="rounded-xl border border-border sm:col-span-2" open={moreOpen}
-              onToggle={(e) => setMoreOpen(e.currentTarget.open)} data-testid="create-ad-more">
-              <summary className="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-medium text-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-                <span>{t('moreTargeting')}</span>
-                <span className="text-xs font-normal text-muted-foreground">{advancedCount ? t('moreTargetingCount', { count: advancedCount }) : t('moreTargetingHint')}</span>
-              </summary>
-              <div className="grid gap-4 border-t border-border p-4">
-            {accountAudiences.length > 0 && (
-              <div className="space-y-3 sm:col-span-2" data-testid="create-ad-audiences">
-                {([['include', include, setInclude, exclude, setExclude], ['exclude', exclude, setExclude, include, setInclude]] as const).map(([which, list, set, other, setOther]) => (
-                  <div key={which} className="space-y-1.5">
-                    <p className="text-sm font-medium text-foreground">{t(which === 'include' ? 'audiencesInclude' : 'audiencesExclude')}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {accountAudiences.map((a) => (
-                        <button key={a.id} type="button" aria-pressed={list.includes(a.id)}
-                          onClick={() => toggle(list, set, other, setOther, a.id)}
-                          className={cn('rounded-full border px-2.5 py-1 text-xs', list.includes(a.id)
-                            ? (which === 'include' ? 'border-primary bg-primary/10 text-primary' : 'border-destructive/40 bg-destructive/10 text-destructive')
-                            : 'border-border text-muted-foreground hover:bg-muted')}>
-                          {a.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <p className="text-xs text-muted-foreground">{t('audiencesHelp')}</p>
-              </div>
-            )}
-            <div className="sm:col-span-2">
-              <TargetingPicker id="create-ad-places" type="place" label={t('targeting.places')} help={t('targeting.placesHelp')} max={25}
-                chosen={places} onAdd={(c) => setPlaces([...places, c])} onRemove={(c) => setPlaces(places.filter((x) => x !== c))} />
-            </div>
-            <div className="sm:col-span-2">
-              <TargetingPicker id="create-ad-interests" type="interest" label={t('targeting.interests')} help={t('targeting.interestsHelp')} max={25}
-                chosen={interests} onAdd={(c) => setInterests([...interests, c])} onRemove={(c) => setInterests(interests.filter((x) => x !== c))} />
-            </div>
-            <div className="sm:col-span-2">
-              <TargetingPicker id="create-ad-languages" type="locale" label={t('targeting.languages')} max={10}
-                chosen={languages} onAdd={(c) => setLanguages([...languages, c])} onRemove={(c) => setLanguages(languages.filter((x) => x !== c))} />
-            </div>
-              </div>
-            </details>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 sm:col-span-2" data-testid="create-ad-reach">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">{t('reach.title')}</p>
-                <p className="text-xs text-muted-foreground" aria-live="polite">
-                  {!shownReach ? t('reach.help') : shownReach.estimate
-                    ? t('reach.range', { low: shownReach.estimate.low.toLocaleString(), high: shownReach.estimate.high.toLocaleString() })
-                    : t('reach.none')}
-                </p>
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => void checkReach()}
-                disabled={reachBusy || !account || countries.length === 0 || ageMin > ageMax}>
-                {reachBusy && <Loader2 className="size-4 animate-spin" />} {t('reach.check')}
-              </Button>
-            </div>
-          </div>
-        ))}
-
-        {item(2, (
-          <div className={cn('grid gap-4', format !== 'carousel' && 'sm:grid-cols-[1fr_14rem]')}>
-            <div className="flex flex-wrap gap-1.5 sm:col-span-2" role="radiogroup" aria-label={t('format.title')} data-testid="create-ad-format">
-              {([['image', ImagePlus], ['video', Film], ['carousel', Images]] as const)
-                .filter(([f]) => f !== 'carousel' || CAROUSEL_KINDS.includes(kind)).map(([f, Icon]) => (
-                <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}
-                  className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium',
-                    format === f ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
-                  <Icon className="size-3.5" /> {t(`format.${f}`)}
-                </button>
-              ))}
-            </div>
-            <div className="space-y-4">
-              <div className={aiCopyOpen ? 'rounded-2xl p-3' : ''} data-ai={aiCopyOpen ? (aiBusy === 'copy' ? 'busy' : '') : undefined} data-testid="create-ad-ai-copy">
-                {!aiCopyOpen ? (
-                  <button type="button" data-ai="" onClick={() => setAiCopyOpen(true)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                    <AiSparkles className="size-4" /> {t('ai.writeCopy')}
-                  </button>
-                ) : (
-                  <div className="space-y-2">
-                    <Label htmlFor="create-ad-brief">{t('ai.brief')}</Label>
-                    <Textarea id="create-ad-brief" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('ai.briefPlaceholder')} />
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" data-ai={aiBusy === 'copy' ? 'busy' : ''} onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
-                        {aiBusy === 'copy' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {variants ? t('ai.again') : t('ai.generate')}
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setAiCopyOpen(false)}>{t('ai.close')}</Button>
-                    </div>
-                    {variants && (
-                      <ul className="space-y-2">
-                        {variants.map((v, i) => (
-                          <li key={i} className="rounded-lg border border-border bg-card p-2.5 text-sm">
-                            <p className="font-medium text-foreground">{v.headline}</p>
-                            <p className="mt-0.5 whitespace-pre-line text-muted-foreground">{v.primaryText}</p>
-                            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => applyVariant(v)}>{t('ai.use')}</Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <p className="text-xs text-muted-foreground">{t('ai.copyHelp')}</p>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="create-ad-text">{t('primaryText')}</Label>
-                <Textarea id="create-ad-text" value={primaryText} maxLength={2000} rows={4} onChange={(e) => setPrimaryText(e.target.value)} placeholder={t('primaryTextPlaceholder')} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="create-ad-headline">{t('headline')}</Label>
-                <Input id="create-ad-headline" value={headline} maxLength={255} onChange={(e) => setHeadline(e.target.value)} />
-              </div>
-              {kind !== 'instagram_direct' && (
-                <div className="space-y-1">
-                  <Label htmlFor="create-ad-description">{t('descriptionField')}</Label>
-                  <Input id="create-ad-description" value={description} maxLength={255} onChange={(e) => setDescription(e.target.value)} />
-                </div>
-              )}
-              {kind === 'website' && (
-                <div className="space-y-1">
-                  <Label htmlFor="create-ad-link">{t('linkUrl')}</Label>
-                  <Input id="create-ad-link" type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" />
-                </div>
-              )}
-              {kind === 'lead_form' && (
-                <div className="space-y-1">
-                  <Label htmlFor="create-ad-form">{t('leadForm')}</Label>
-                  <OptionSelect id="create-ad-form" value={leadFormId} onValueChange={setLeadFormId}
-                    placeholder={forms === null ? t('loadingForms') : t('chooseForm')}
-                    options={(forms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
-                  {forms !== null && forms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
-                  <Button type="button" variant="outline" size="sm" onClick={() => setLeadFormOpen(true)} data-testid="create-ad-new-form">
-                    <Plus className="size-3.5" /> {t('newForm')}
-                  </Button>
-                </div>
-              )}
-              {(kind === 'lead_form' || kind === 'website') && (
-                <div className="space-y-1">
-                  <Label htmlFor="create-ad-cta">{t('cta')}</Label>
-                  <OptionSelect id="create-ad-cta" value={cta || CTAS[kind][0]} onValueChange={setCta}
-                    options={CTAS[kind].map((c) => ({ value: c, label: t(`ctas.${c}`) }))} />
-                </div>
-              )}
-              {kind === 'whatsapp' && (
-                <>
-                  <div className="space-y-1">
-                    <Label htmlFor="create-ad-wa">{t('whatsappNumber')}</Label>
-                    <Input id="create-ad-wa" value={whatsappNumber} onChange={(e) => setWhatsappNumber(e.target.value)} placeholder="+91 98765 43210" />
-                    <p className="text-xs text-muted-foreground">{t('whatsappNumberHint')}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="create-ad-welcome">{t('welcome')}</Label>
-                    <Input id="create-ad-welcome" value={welcome} maxLength={300} onChange={(e) => setWelcome(e.target.value)} placeholder={t('welcomePlaceholder')} />
-                  </div>
-                </>
-              )}
-            </div>
-            {format !== 'carousel' && <div className="space-y-2">
-              {format === 'video' && (
-                <div className="space-y-1">
-                  <Label>{t('video')}</Label>
-                  <button type="button" onClick={() => videoRef.current?.click()} disabled={videoUploading || !account}
-                    className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/40 px-2 text-xs text-muted-foreground hover:bg-muted">
-                    {videoUploading ? <><Loader2 className="size-4 animate-spin" /> {t('videoUploading')}</>
-                      : video ? <span className="truncate"><Film className="mr-1 inline size-4" />{video.name}</span>
-                      : <><Film className="size-4" /> {t('uploadVideo')}</>}
-                  </button>
-                  <input ref={videoRef} type="file" accept="video/mp4,video/quicktime" className="hidden"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadVideo(f); e.target.value = ''; }} />
-                  <p className="text-xs text-muted-foreground">{t('videoRules')}</p>
-                </div>
-              )}
-              <Label>{format === 'video' ? t('thumbnail') : t('image')}</Label>
-              <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading || !account}
-                className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-border bg-muted/40 text-muted-foreground hover:bg-muted"
-                aria-label={image ? t('replaceImage') : t('uploadImage')}>
-                {uploading ? <Loader2 className="size-6 animate-spin" />
-                  // A local preview of the chosen file (blob: URL).
-                  // eslint-disable-next-line @next/next/no-img-element
-                  : image ? <img src={image.preview} alt={t('imageAlt')} className="size-full object-cover" />
-                  : <span className="flex flex-col items-center gap-1 text-xs"><ImagePlus className="size-6" />{t('uploadImage')}</span>}
-              </button>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden"
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
-              <p className="text-xs text-muted-foreground">{t('imageRules')}</p>
-              {format === 'image' && (
-                <div className="space-y-1.5 pt-1.5" data-testid="create-ad-ai-image">
-                  {!aiImageOpen ? (
-                    <button type="button" data-ai="" onClick={() => setAiImageOpen(true)} className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
-                      <AiSparkles className="size-3.5" /> {t('ai.makeImage')}
-                    </button>
-                  ) : (
-                    <>
-                      <Textarea aria-label={t('ai.imagePrompt')} rows={3} maxLength={1000} value={imagePrompt}
-                        onChange={(e) => setImagePrompt(e.target.value)} placeholder={t('ai.imagePromptPlaceholder')} />
-                      <Button type="button" size="sm" data-ai={aiBusy === 'image' ? 'busy' : ''} className="w-full" onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
-                        {aiBusy === 'image' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {t('ai.generateImage')}
-                      </Button>
-                      <p className="text-xs text-muted-foreground">{t('ai.imageHelp')}</p>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>}
-            {format === 'carousel' && (
-              <div className="space-y-3 sm:col-span-2" data-testid="create-ad-cards">
-                <p className="text-sm font-medium text-foreground">{t('cards.title', { count: cards.length })}</p>
-                <ol className="grid gap-3 sm:grid-cols-2">
-                  {cards.map((c, i) => (
-                    <li key={c.key} className="space-y-2 rounded-xl border border-border p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-muted-foreground">{t('cards.card', { n: i + 1 })}</span>
-                        {cards.length > 2 && (
-                          <Button type="button" size="icon" variant="ghost" aria-label={t('cards.remove', { n: i + 1 })}
-                            onClick={() => setCards(cards.filter((x) => x.key !== c.key))}><Trash2 className="size-4" /></Button>
-                        )}
-                      </div>
-                      <button type="button" disabled={cardUploading !== null || !account}
-                        onClick={() => { cardTarget.current = c.key; cardRef.current?.click(); }}
-                        aria-label={c.image ? t('replaceImage') : t('uploadImage')}
-                        className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-border bg-muted/40 text-muted-foreground hover:bg-muted">
-                        {cardUploading === c.key ? <Loader2 className="size-5 animate-spin" />
-                          // A local preview of the chosen file (blob: URL).
-                          // eslint-disable-next-line @next/next/no-img-element
-                          : c.image ? <img src={c.image.preview} alt={t('imageAlt')} className="size-full object-cover" />
-                          : <span className="flex flex-col items-center gap-1 text-xs"><ImagePlus className="size-5" />{t('uploadImage')}</span>}
-                      </button>
-                      <Input aria-label={t('cards.headline', { n: i + 1 })} placeholder={t('headline')} value={c.headline} maxLength={255}
-                        onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, headline: e.target.value } : x)))} />
-                      <Input aria-label={t('cards.description', { n: i + 1 })} placeholder={t('descriptionField')} value={c.description} maxLength={255}
-                        onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, description: e.target.value } : x)))} />
-                      {kind === 'website' && (
-                        <Input type="url" aria-label={t('cards.link', { n: i + 1 })} placeholder={t('cards.linkPlaceholder')} value={c.link}
-                          onChange={(e) => setCards(cards.map((x) => (x.key === c.key ? { ...x, link: e.target.value } : x)))} />
-                      )}
-                    </li>
-                  ))}
-                </ol>
-                <input ref={cardRef} type="file" accept="image/jpeg,image/png" className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f && cardTarget.current !== null) void uploadCard(cardTarget.current, f); e.target.value = ''; }} />
-                {cards.length < 10 && (
-                  <Button type="button" size="sm" variant="outline"
-                    onClick={() => setCards([...cards, { key: Math.max(...cards.map((x) => x.key)) + 1, image: null, headline: '', description: '', link: '' }])}>
-                    <Plus className="size-4" /> {t('cards.add')}
-                  </Button>
-                )}
-                <p className="text-xs text-muted-foreground">{t('cards.help')}</p>
-              </div>
+        <div ref={bodyRef} tabIndex={-1} role="group" aria-label={t(`steps.${step}`)}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 outline-none [scrollbar-gutter:stable] sm:p-5">
+          <div className={cn('mx-auto', withPreview ? 'grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]' : 'max-w-2xl')}>
+            {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
+            {withPreview && (
+              <aside data-support-area="ads.create-ad.preview" className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">
+                <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
+                  description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
+                  imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
+              </aside>
             )}
           </div>
-        ))}
-
-        {item(3, (
-          <dl className="grid content-start gap-x-6 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm sm:grid-cols-2">
-            {[
-              [t('goal'), t(`kinds.${kind}.title`)],
-              [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
-              [t('name'), name],
-              [t('dailyBudgetPlain'), `${budget} ${currency ?? ''}`],
-              ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`]] : []),
-              ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-']] : []),
-              [t('schedule'), `${startAt ? when(startAt) : ''}${endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}`],
-              [t('audience'), `${countries.join(', ')} · ${ageMin}–${ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
-              [t('format.title'), format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image')],
-              [t('placements.title'), placeMode === 'automatic' ? t('placements.automatic') : placeMode === 'status' ? t('placements.statusOnly') : placements.map((p) => t(`placements.${p}`)).join(', ')],
-              ...(places.length ? [[t('targeting.places'), places.map((p) => p.name).join(', ')]] : []),
-              ...(interests.length ? [[t('targeting.interests'), interests.map((p) => p.name).join(', ')]] : []),
-              ...(languages.length ? [[t('targeting.languages'), languages.map((p) => p.name).join(', ')]] : []),
-              ...(include.length || exclude.length ? [[t('audiencesReview'), [
-                ...include.map((id) => accountAudiences.find((a) => a.id === id)?.name ?? id),
-                ...exclude.map((id) => `− ${accountAudiences.find((a) => a.id === id)?.name ?? id}`),
-              ].join(', ')]] : []),
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="font-medium text-foreground">{value}</dd>
-              </div>
-            ))}
-            <p className="text-xs text-muted-foreground sm:col-span-2">{t('reviewNote')}</p>
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 sm:col-span-2" data-testid="create-ad-save-setup">
-              <Input aria-label={ts('name')} value={templateName} maxLength={100} onChange={(e) => setTemplateName(e.target.value)}
-                placeholder={ts('namePlaceholder')} className="h-8 min-w-0 flex-1 basis-40" />
-              <Button type="button" size="sm" variant="outline" disabled={!templateName.trim() || savingTemplate} onClick={() => void saveSetup()}>
-                {savingTemplate ? <Loader2 className="size-3.5 animate-spin" /> : <Bookmark className="size-3.5" />} {ts('save')}
-              </Button>
-            </div>
-          </dl>
-        ))}
-        </Accordion>
-        <aside data-support-area="ads.create-ad.preview" className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
         </div>
         <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
-          {!ready && <span className="mr-auto text-xs text-muted-foreground">{t('finishSections')}</span>}
-          <Button type="button" variant="outline" onClick={() => void submit(false)} disabled={busy || !ready}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
-          </Button>
-          <Button type="button" onClick={() => void submit(true)} disabled={busy || !ready}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
-          </Button>
+          <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
+          {at > 0 && <Button type="button" variant="ghost" onClick={() => go(SECTIONS[at - 1])} disabled={busy}>{t('back')}</Button>}
+          {step !== 'review' ? (
+            <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at]}>{t('next')}</Button>
+          ) : (
+            <>
+              <Button type="button" variant="outline" onClick={() => void submit(false)} disabled={busy || !ready}>
+                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
+              </Button>
+              <Button type="button" onClick={() => void submit(true)} disabled={busy || !ready}>
+                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
+              </Button>
+            </>
+          )}
         </SheetFooter>
       </SheetContent>
       <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} onCreated={(form) => {
@@ -985,5 +1014,52 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         setLeadFormId(form.id);
       }} />
     </Sheet>
+  );
+}
+
+const AI_PILL = 'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full px-3 py-1 text-start text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11';
+const DROP = 'flex items-center justify-center overflow-hidden border border-dashed border-border bg-muted/40 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50';
+const chip = (on: boolean, leaveOut = false) => cn('rounded-full border px-3 py-1.5 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11',
+  !on ? 'border-border text-muted-foreground hover:bg-muted' : leaveOut ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'border-primary bg-primary/10 text-primary');
+
+/** Optional fields behind one row, open from the start when something in it is already filled in. */
+function Disclosure({ title, hint, startOpen, testId, children }: { title: string; hint: string; startOpen: boolean; testId?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <details className="group rounded-xl border border-border" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid={testId}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-foreground outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0">{title}</span>
+        <span className="ms-auto min-w-0 truncate text-xs font-normal text-muted-foreground">{hint}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="grid gap-4 border-t border-border p-4">{children}</div>
+    </details>
+  );
+}
+
+/** One file to add: a square that opens the file picker and shows what was chosen, with its rules beside it. */
+function MediaPick({ title, help, action, label, icon: Icon, src, alt = '', busy, disabled, onPick, children }: {
+  title: string; help: string;
+  /** The words in the empty square. */
+  action: string;
+  label?: string; icon: typeof Film; src?: string; alt?: string; busy: boolean; disabled: boolean; onPick: () => void; children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <button type="button" onClick={onPick} disabled={disabled} aria-label={label} className={cn(DROP, 'size-28 shrink-0 rounded-xl')}>
+        {busy ? <Loader2 className="size-6 animate-spin" />
+          // A local preview of the chosen file (blob: URL).
+          // eslint-disable-next-line @next/next/no-img-element
+          : src ? <img src={src} alt={alt} className="size-full object-cover" />
+          : <span className="flex w-full flex-col items-center gap-1 px-2 text-center text-xs"><Icon className="size-6" /><span className="line-clamp-2 wrap-anywhere">{action}</span></span>}
+      </button>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div>
+          <p className="text-sm font-medium text-foreground">{title}</p>
+          <p className="text-xs text-muted-foreground">{help}</p>
+        </div>
+        {children}
+      </div>
+    </div>
   );
 }

@@ -20114,12 +20114,12 @@
       "description": "Crea un anuncio nuevo en Meta desde Bodhinox.",
       "descriptionPage": "Crea un anuncio nuevo que se publica desde tu página {page}.",
       "steps": {
-        "goal": "Objetivo",
-        "audience": "Público y presupuesto",
-        "ad": "Anuncio",
+        "goal": "Tipo de anuncio",
+        "audience": "Personas y presupuesto",
+        "ad": "Tu anuncio",
         "review": "Revisión"
       },
-      "goal": "Objetivo",
+      "goal": "¿Qué debe hacer el anuncio?",
       "kinds": {
         "whatsapp": {
           "title": "Chats de WhatsApp",
@@ -20146,7 +20146,6 @@
       "instagramNote": "Tu página de Facebook necesita una cuenta profesional de Instagram vinculada.",
       "whatsappNote": "Tu página de Facebook necesita tu número de WhatsApp Business vinculado (Configuración de la página > Cuentas vinculadas).",
       "name": "Nombre",
-      "namePlaceholder": "Oferta de temporada – WhatsApp",
       "dailyBudget": "Presupuesto diario ({currency})",
       "budgetInvalid": "Introduce un importe mayor que 0.",
       "gender": "Sexo",
@@ -20158,11 +20157,8 @@
       "start": "Empieza",
       "end": "Termina (opcional)",
       "endHint": "Al menos un día después del inicio. Déjalo vacío para que siga hasta que lo pauses.",
-      "ageMin": "Edad mínima",
-      "ageMax": "Edad máxima",
       "countries": "Países",
       "removeCountry": "Quitar {country}",
-      "countryPlaceholder": "Código, p. ej. ES",
       "primaryText": "Texto principal",
       "primaryTextPlaceholder": "¿Qué debe saber la gente? Que sea breve y claro.",
       "headline": "Título (opcional)",
@@ -20257,7 +20253,6 @@
         "statusOnly": "Estados de WhatsApp e historias de Instagram",
         "statusOnlyHelp": "Meta siempre muestra los dos juntos: un anuncio no puede ir solo en Estados.",
         "manual": "Elegir los lugares",
-        "manualRowHelp": "Elige tú mismo Facebook, Instagram y otros.",
         "statusNotIn": "Los anuncios en Estados no se muestran en: {countries}.",
         "statusTips": {
           "shape": "Usa una imagen o un video vertical (9:16, al menos 720 × 1280).",
@@ -20311,8 +20306,6 @@
           "generic": "No funcionó. Inténtalo de nuevo."
         }
       },
-      "moreTargeting": "Más segmentación",
-      "moreTargetingHint": "Públicos, lugares, intereses, idiomas",
       "moreTargetingCount": "{count, plural, one {# opción} other {# opciones}}",
       "messengerNote": "Los chats de Messenger llegan a la bandeja de tu página de Facebook. Bodhinox aún no muestra conversaciones de Messenger.",
       "page": "Página de Facebook",
@@ -20325,7 +20318,6 @@
       "bidCapInvalid": "Ingresa un monto mayor que cero y no mayor que el presupuesto diario.",
       "newForm": "Nuevo formulario",
       "sectionDone": "Listo",
-      "finishSections": "Completa los pasos 1 a 3 para crear el anuncio.",
       "totalSpend": "Unos {total} en total durante {days, plural, one {# día} other {# días}}.",
       "reach": {
         "title": "Tamaño de la audiencia",
@@ -20333,7 +20325,36 @@
         "check": "Ver tamaño",
         "range": "Entre {low} y {high} personas aproximadamente.",
         "none": "Meta no da un tamaño para esta audiencia. El anuncio puede publicarse igual."
-      }
+      },
+      "missing": {
+        "account": "Elige una cuenta publicitaria.",
+        "budget": "Agrega un presupuesto diario para continuar.",
+        "country": "Agrega un país para continuar.",
+        "dates": "Revisa las fechas.",
+        "cap": "Revisa el límite de costo en Más opciones.",
+        "text": "Escribe el texto del anuncio para continuar.",
+        "link": "Agrega una dirección de sitio web que empiece con https://.",
+        "form": "Elige un formulario para continuar.",
+        "image": "Agrega una imagen para continuar.",
+        "video": "Agrega un video y su miniatura para continuar.",
+        "cards": "Agrega una imagen a cada tarjeta para continuar.",
+        "cardLink": "Los enlaces de las tarjetas deben empezar con https://."
+      },
+      "stepsLabel": "Pasos",
+      "back": "Atrás",
+      "goalPlain": "Tipo de anuncio",
+      "age": "Edad",
+      "ageFrom": "Edad mínima",
+      "ageTo": "Edad máxima",
+      "ageJoin": "a",
+      "addCountry": "Agregar un país",
+      "peopleTitle": "Quién lo ve",
+      "budgetTitle": "Presupuesto y fechas",
+      "moreOptions": "Más opciones",
+      "moreAudienceHint": "Ciudades, intereses, idiomas, límite de costo",
+      "moreAdHint": "Descripción, número de teléfono, primer mensaje",
+      "moreAdHintShort": "Descripción",
+      "nameHelp": "Solo tu equipo ve este nombre."
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
