@@ -721,13 +721,17 @@ export interface CancelInput extends ChangeActor {
   now?: Date;
 }
 
-/** Cancel a confirmed appointment or an unconfirmed hold; a confirmed customer is told. */
+/**
+ * Cancel a confirmed appointment or an unconfirmed hold; a confirmed customer is told. One made in another app is
+ * cancelled there by the customer, but staff may also cancel it here: a cancel made there can be lost (the connection
+ * was removed, the switch is off, Zoho Bookings never repeats a post), and its reminders must be stoppable.
+ */
 export async function cancelAppointment(tx: TenantTransaction, input: CancelInput): Promise<AppointmentRow> {
   const { accountId } = input;
   const now = input.now ?? new Date();
   const row = await getAppointment(tx, accountId, input.appointmentId, true);
   if (!row) throw new AppointmentError('not_found');
-  if (isExternalBookingSource(row.source)) throw new AppointmentError('external_read_only');
+  if (input.actor !== 'staff' && isExternalBookingSource(row.source)) throw new AppointmentError('external_read_only');
   if (row.status !== 'confirmed' && row.status !== 'held') throw new AppointmentError('conflict');
   assertVersion(row, input.expectedVersion);
   if (input.actor === 'customer') {

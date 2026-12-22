@@ -18538,7 +18538,7 @@
       "evidenceGuestJoined": "Zoom: a guest joined at {time} ({minutes} min)",
       "evidenceNoJoin": "Zoom: no join recorded",
       "evidenceNote": "Zoom attendance is evidence only. Staff still record the outcome.",
-      "externalReadOnly": "Made in {app}. Reschedule or cancel it there, and it updates here."
+      "externalReadOnly": "Made in {app}. Reschedule or cancel it there, and it updates here. If you cancel it here, cancel it in {app} too."
     },
     "cancelReasons": {
       "customer": "Customer asked",
@@ -18968,8 +18968,8 @@
       "remove": "Remove",
       "removeFor": "Remove {name}",
       "removeConfirm": "Remove {name}?",
-      "removeCalendly": "New bookings stop arriving here. Calendly stops sending on its own after the next booking. Bookings already saved stay, and their reminders are still sent.",
-      "removeZoho": "New bookings stop arriving here. Also delete the scripts in Zoho Bookings. Bookings already saved stay, and their reminders are still sent.",
+      "removeCalendly": "New bookings stop arriving here. Calendly stops sending on its own after the next booking. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",
+      "removeZoho": "New bookings stop arriving here. Also delete the scripts in Zoho Bookings. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",
       "addressTitle": "Finish in Zoho Bookings",
       "addressDesc": "Add one script for each event, as a custom function in Zoho Bookings.",
       "urlShownOnce": "This address is a secret and is shown only once. Copy it now.",

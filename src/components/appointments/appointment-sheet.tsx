@@ -87,7 +87,7 @@ export function messageReasonKey(reason: string | null): string {
   if (MESSAGE_REASONS.has(reason)) return reason;
   return reason.startsWith('past_due') ? 'past_due' : 'other';
 }
-/** What staff can do with a confirmed booking. One made in another app is moved or cancelled there (v2.2-h). */
+/** What staff can do with a confirmed booking. One made in another app is moved there; cancelling here does not reach it (v2.2-h). */
 export function SheetActions({ appointment: a, abilities, started, busy, onReschedule, onCancel, onOutcome }: {
   appointment: Pick<AppointmentDetailDto['appointment'], 'status' | 'source'>; abilities: Abilities; started: boolean; busy: boolean;
   onReschedule: () => void; onCancel: () => void; onOutcome: (outcome: 'completed' | 'no_show') => void;
@@ -98,10 +98,10 @@ export function SheetActions({ appointment: a, abilities, started, busy, onResch
   return (
     <>
       {external && <p className="text-xs text-muted-foreground">{t('sheet.externalReadOnly', { app: t(`source.${a.source}`) })}</p>}
-      {abilities.manage && (!external || started) && (
+      {abilities.manage && (
         <div className="flex flex-wrap gap-2">
           {!external && !started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={onReschedule}>{t('sheet.reschedule')}</Button>}
-          {!external && <Button type="button" size="sm" variant="outline" onClick={onCancel}>{t('sheet.cancel')}</Button>}
+          <Button type="button" size="sm" variant="outline" onClick={onCancel}>{t('sheet.cancel')}</Button>
           {started && (<>
             <Button type="button" size="sm" disabled={busy} onClick={() => onOutcome('completed')}>{t('sheet.markCompleted')}</Button>
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onOutcome('no_show')}>{t('sheet.markNoShow')}</Button>

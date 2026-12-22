@@ -62,11 +62,13 @@ describe('SheetActions', () => {
     render(<SheetActions appointment={{ source, status }} abilities={abilities} started={started} busy={false} onReschedule={noop} onCancel={noop} onOutcome={noop} />);
   const s = en.Appointments.sheet;
 
-  it('offers no reschedule or cancel for a booking made in another app, and says where to do it', () => {
+  it('offers no reschedule for a booking made in another app, and says that a cancel here does not reach it', () => {
     const html = show('calendly', false);
     expect(html).toContain('Made in Calendly.');
-    expect(html).not.toContain('<button');
-    expect(show('staff', false)).toContain(`>${s.cancel}<`);
+    expect(html).toContain('cancel it in Calendly too');
+    expect(html).toContain(`>${s.cancel}<`);
+    expect(html).not.toContain(`>${s.reschedule}<`);
+    expect(show('staff', false)).toContain(`>${s.reschedule}<`);
     expect(show('staff', false)).not.toContain('Made in');
   });
 
@@ -74,7 +76,6 @@ describe('SheetActions', () => {
     const html = show('calendly', true);
     expect(html).toContain(`>${s.markCompleted}<`);
     expect(html).toContain(`>${s.markNoShow}<`);
-    expect(html).not.toContain(`>${s.cancel}<`);
     expect(show('calendly', true, 'cancelled')).toBe('');
   });
 });
