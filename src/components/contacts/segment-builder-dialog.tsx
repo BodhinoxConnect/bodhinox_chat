@@ -4,12 +4,12 @@
 // SegmentBuilderDialog — a wide side sheet to create or edit a saved segment: a name and
 // a list of conditions that must all match, or (Stage 5) any one of
 // them (lib/audience/filter), with a live count of matching and
-// marketable contacts.
+// marketable contacts beside the buttons. Ads and lead forms are chosen by name.
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Plus, Trash2, Users, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
+import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
@@ -43,6 +44,13 @@ const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsap
 export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false): Field[] =>
   FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm'));
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
+/** The heading each field sits under in the field menu. */
+const groupOf = (f: Field): 'tags' | 'source' | 'details' | 'permission' | 'channels' | 'shop' =>
+  f === 'tags' || f === 'list' ? 'tags'
+    : f === 'campaign' || f === 'ad' || f === 'chat_link' || f === 'lead_form' ? 'source'
+      : f === 'opted_out' || f === 'blocked' || f === 'consent' ? 'permission'
+        : f === 'whatsapp' || f.startsWith('instagram') ? 'channels'
+          : f.startsWith('shop_') ? 'shop' : 'details';
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
 const OPTION_SELECT = 'w-auto min-w-0 max-w-full';
@@ -86,8 +94,104 @@ function IdListInput({ ids, onChange, label, placeholder }: { ids: string[]; onC
   // An outside change (field switch, prefill) replaces the text; our own edits parse to the same ids.
   if (parseIds(text).join(',') !== ids.join(',')) setText(ids.join(', '));
   return (
-    <Input aria-label={label} className="w-64" inputMode="numeric" placeholder={placeholder} value={text}
+    <Input aria-label={label} className="min-w-40 flex-1" inputMode="numeric" placeholder={placeholder} value={text}
       onChange={(e) => { setText(e.target.value); onChange(parseIds(e.target.value)); }} />
+  );
+}
+
+type Named = { id: string; name: string | null };
+
+const chatLinksUrl = () => '/api/chat-links?names=1';
+const leadFormsUrl = () => '/api/meta-ads/leads/forms';
+/** Ads with any activity in the last 92 days, the most the route reads. */
+const adsUrl = () => {
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  return `/api/meta-ads/ads?level=ad&from=${day(91)}&to=${day(0)}`;
+};
+
+/** Names to choose from, read once when first needed. null while loading, [] when there are none to offer. */
+function useNames(needed: boolean, url: () => string, key: 'links' | 'forms' | 'rows'): Named[] | null {
+  const [names, setNames] = useState<Named[] | null>(null);
+  useEffect(() => {
+    if (!needed || names) return;
+    authFetch(url(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {}))
+      .then((body: Partial<Record<typeof key, Named[]>>) => setNames(body[key] ?? [])).catch(() => setNames([]));
+  }, [needed, names, url, key]);
+  return names;
+}
+
+const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11';
+const CHIP_ON = 'border-primary/30 bg-primary/10 font-medium text-primary';
+
+/** Pick any number of a short list by tapping. */
+function ToggleChips({ label, options, chosen, onChange, empty, max }: {
+  label: string; options: { id: string; name: string }[]; chosen: string[]; onChange: (ids: string[]) => void; empty?: string; max?: number;
+}) {
+  if (options.length === 0) return empty ? <span className="text-xs text-muted-foreground">{empty}</span> : null;
+  return (
+    <div role="group" aria-label={label} className="-m-1 flex max-h-60 grow basis-full flex-wrap gap-1.5 overflow-y-auto p-1 in-data-removable:-me-9">
+      {options.map(({ id, name }) => {
+        const on = chosen.includes(id);
+        return (
+          <button key={id} type="button" aria-pressed={on} disabled={!on && max !== undefined && chosen.length >= max}
+            onClick={() => onChange(on ? chosen.filter((other) => other !== id) : [...chosen, id])}
+            className={cn(CHIP, 'disabled:opacity-50', on ? CHIP_ON : 'border-border text-muted-foreground hover:bg-muted')}>
+            {on && <Check className="size-3.5 shrink-0" aria-hidden />}
+            <span className="truncate">{name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const TYPE_ID = 'type';
+
+/** Meta ids chosen by name. An id we have no name for shows as its number; with no names at all, ids are typed. */
+function NamedIds({ ids, names, onChange, label, placeholder, any }: {
+  ids: string[]; names: Named[] | null; onChange: (ids: string[]) => void; label: string; placeholder: string; any: string;
+}) {
+  const t = useTranslations('Contacts.segments');
+  const [typing, setTyping] = useState(false);
+  if (typing || names?.length === 0) {
+    return (
+      <>
+        <IdListInput ids={ids} label={label} placeholder={placeholder} onChange={onChange} />
+        {typing && <Button type="button" variant="ghost" size="sm" onClick={() => setTyping(false)}>{t('chooseFromList')}</Button>}
+        {ids.length === 0 && <span className="text-xs text-muted-foreground">{any}</span>}
+      </>
+    );
+  }
+  const known = names ?? [];
+  // Two ads can share a name: the end of the id tells them apart.
+  const nameOf = (id: string) => {
+    const name = known.find((n) => n.id === id)?.name;
+    return !name ? id : known.some((n) => n.name === name && n.id !== id) ? `${name} (…${id.slice(-4)})` : name;
+  };
+  return (
+    <>
+      {ids.map((id) => (
+        <span key={id} className={cn(CHIP, CHIP_ON, 'pe-1')}>
+          <span className="truncate">{nameOf(id)}</span>
+          <button type="button" aria-label={t('removeItem', { name: nameOf(id) })} onClick={() => onChange(ids.filter((other) => other !== id))}
+            className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:size-9">
+            <X className="size-3.5" aria-hidden />
+          </button>
+        </span>
+      ))}
+      <OptionSelect
+        aria-label={label}
+        className={OPTION_SELECT}
+        value=""
+        placeholder={ids.length ? t('addAnother') : any}
+        disabled={names === null || ids.length >= 50}
+        onValueChange={(v) => (v === TYPE_ID ? setTyping(true) : onChange([...ids, v]))}
+        options={[
+          ...known.filter((n) => !ids.includes(n.id)).map((n) => ({ value: n.id, label: nameOf(n.id) })),
+          { value: TYPE_ID, label: t('typeId') },
+        ]}
+      />
+    </>
   );
 }
 
@@ -116,20 +220,24 @@ export function SegmentBuilderDialog({
   customFields,
   onSaved,
   initialConditions,
+  initialName,
   rfmOn = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Edit this segment, or create a new one when null. */
   segment: SegmentSummary | null;
-  tags: Tag[];
-  lists: ListSummary[];
+  /** Leave out what the page has not loaded (tags, lists, campaigns, custom fields): that condition is not offered. */
+  tags?: Tag[];
+  lists?: ListSummary[];
   /** Earlier campaigns for retargeting conditions. */
-  campaigns: { id: string; name: string }[];
-  customFields: CustomField[];
+  campaigns?: { id: string; name: string }[];
+  customFields?: CustomField[];
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
   initialConditions?: AudienceCondition[];
+  /** The name a new segment starts with. */
+  initialName?: string;
   /** Offer the automatic best-customer groups (v1.4-i): the server says whether they are on and calculated. */
   rfmOn?: boolean;
 }) {
@@ -140,10 +248,11 @@ export function SegmentBuilderDialog({
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
   const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
   const rfmOffered = offersRfm(rfmOn, segment);
-  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).map((f) => {
+  const missing = [!tags && 'tags', !lists && 'list', !campaigns && 'campaign', !customFields && 'custom_field'].join();
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).filter((f) => !missing.split(',').includes(f)).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
-    return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf, consentV2, chatLinksOn, rfmOffered]);
+    return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`), group: t(`fieldGroups.${groupOf(f)}`) };
+  }), [t, tf, consentV2, chatLinksOn, rfmOffered, missing]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -160,25 +269,22 @@ export function SegmentBuilderDialog({
     ]).then(([p, c]) => setShopItems({ products: p.products ?? [], categories: c.categories ?? [] })).catch(() => setShopItems({ products: [], categories: [] }));
   }, [needsShopItems, shopItems]);
 
-  // Tracked chat links, read once when a "came from" condition is first added (names only, every member).
-  const [chatLinks, setChatLinks] = useState<{ id: string; name: string }[] | null>(null);
-  const needsChatLinks = open && conditions.some((c) => c.field === 'chat_link');
-  useEffect(() => {
-    if (!needsChatLinks || chatLinks) return;
-    authFetch('/api/chat-links?names=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
-      .then((body) => setChatLinks(body.links ?? [])).catch(() => setChatLinks([]));
-  }, [needsChatLinks, chatLinks]);
+  // Tracked chat links, ads and lead forms by name (every member may read them).
+  const uses = (field: Field) => open && conditions.some((c) => c.field === field);
+  const chatLinks = useNames(uses('chat_link'), chatLinksUrl, 'links');
+  const ads = useNames(uses('ad'), adsUrl, 'rows');
+  const leadForms = useNames(uses('lead_form'), leadFormsUrl, 'forms');
 
   // By value, so a parent passing a fresh array each render does not reset the editor.
   const initialKey = JSON.stringify(initialConditions ?? null);
   useEffect(() => {
     if (!open) return;
     const prefill = JSON.parse(initialKey) as AudienceCondition[] | null;
-    setName(segment?.name ?? '');
+    setName(segment?.name ?? initialName?.slice(0, 100) ?? '');
     setConditions(segment?.filter.conditions ?? (prefill?.length ? prefill.slice(0, 20) : [blank('tags')]));
     setMatch(segment?.filter.match ?? 'all');
     setCount(null);
-  }, [open, segment, initialKey]);
+  }, [open, segment, initialKey, initialName]);
 
   const ready = conditions.length > 0 && conditions.every(complete);
   // 'all' is sent as no `match` key, exactly the filter every earlier segment saved.
@@ -233,25 +339,31 @@ export function SegmentBuilderDialog({
           <SheetDescription>{t('builderDesc')}</SheetDescription>
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-5">
           <div className="space-y-1.5">
-            <Label htmlFor="segment-name" className="text-muted-foreground">{t('nameLabel')}</Label>
+            <Label htmlFor="segment-name">{t('nameLabel')}</Label>
             <Input id="segment-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} />
           </div>
 
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="text-muted-foreground">{t('conditionsLabel')}</Label>
-              <SegmentedControl<AudienceMatch>
-                aria-label={tf('matchLabel')}
-                size="sm"
-                value={match}
-                onValueChange={setMatch}
-                options={[{ value: 'all', label: tf('matchAll') }, { value: 'any', label: tf('matchAny') }]}
-              />
+            <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm leading-none font-medium">{t('conditionsLabel')}</h3>
+              {/* All or any only matters from the second condition on. */}
+              {conditions.length > 1 && (
+                <SegmentedControl<AudienceMatch>
+                  aria-label={tf('matchLabel')}
+                  size="sm"
+                  value={match}
+                  onValueChange={setMatch}
+                  options={[{ value: 'all', label: tf('matchAll') }, { value: 'any', label: tf('matchAny') }]}
+                />
+              )}
             </div>
+            <div className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card">
             {conditions.map((c, index) => (
-              <div key={index} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2" data-testid="segment-condition">
+              <div key={index} className="flex items-start gap-2 p-3" data-testid="segment-condition" data-removable={conditions.length > 1 || undefined}>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                {index > 0 && <span className="basis-full text-[13px] text-muted-foreground">{match === 'any' ? t('or') : t('and')}</span>}
                 <OptionSelect
                   aria-label={t('fieldLabel')}
                   className={OPTION_SELECT}
@@ -265,19 +377,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as 'has_any' | 'has_none' })}
                       options={[{ value: 'has_any', label: t('ops.has_any') }, { value: 'has_none', label: t('ops.has_none') }]} />
-                    <div className="flex flex-wrap gap-1">
-                      {tags.map((tag) => {
-                        const on = c.tagIds.includes(tag.id);
-                        return (
-                          <button key={tag.id} type="button" aria-pressed={on}
-                            onClick={() => update(index, { ...c, tagIds: on ? c.tagIds.filter((id) => id !== tag.id) : [...c.tagIds, tag.id] })}
-                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
-                            {tag.name}
-                          </button>
-                        );
-                      })}
-                      {tags.length === 0 && <span className="text-xs text-muted-foreground">{t('noTags')}</span>}
-                    </div>
+                    <ToggleChips label={t('fields.tags')} options={tags ?? []} chosen={c.tagIds} empty={t('noTags')}
+                      onChange={(tagIds) => update(index, { ...c, tagIds })} />
                   </>
                 )}
 
@@ -286,19 +387,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as 'in_any' | 'in_none' })}
                       options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
-                    <div className="flex flex-wrap gap-1">
-                      {lists.map((list) => {
-                        const on = c.listIds.includes(list.id);
-                        return (
-                          <button key={list.id} type="button" aria-pressed={on}
-                            onClick={() => update(index, { ...c, listIds: on ? c.listIds.filter((id) => id !== list.id) : [...c.listIds, list.id] })}
-                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
-                            {list.name}
-                          </button>
-                        );
-                      })}
-                      {lists.length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
-                    </div>
+                    <ToggleChips label={t('fields.list')} options={lists ?? []} chosen={c.listIds} empty={t('noLists')}
+                      onChange={(listIds) => update(index, { ...c, listIds })} />
                   </>
                 )}
 
@@ -307,18 +397,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
-                    <div className="flex flex-wrap gap-1">
-                      {RFM_GROUPS.map((group) => {
-                        const on = c.groups.includes(group);
-                        return (
-                          <button key={group} type="button" aria-pressed={on}
-                            onClick={() => update(index, { ...c, groups: on ? c.groups.filter((g) => g !== group) : [...c.groups, group] })}
-                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
-                            {t(`rfm.groups.${group}`)}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ToggleChips label={t('fields.shop_rfm')} options={RFM_GROUPS.map((group) => ({ id: group, name: t(`rfm.groups.${group}`) }))} chosen={c.groups}
+                      onChange={(groups) => update(index, { ...c, groups: groups as typeof c.groups })} />
                   </>
                 )}
 
@@ -328,9 +408,9 @@ export function SegmentBuilderDialog({
                       onValueChange={(v) => update(index, { ...c, broadcastId: v })}
                       options={[
                         { value: '', label: t('chooseCampaign') },
-                        ...campaigns.map((b) => ({ value: b.id, label: b.name })),
+                        ...(campaigns ?? []).map((b) => ({ value: b.id, label: b.name })),
                         // A saved condition may name a campaign older than the recent list.
-                        ...(c.broadcastId && !campaigns.some((b) => b.id === c.broadcastId) ? [{ value: c.broadcastId, label: t('olderCampaign') }] : []),
+                        ...(c.broadcastId && !campaigns?.some((b) => b.id === c.broadcastId) ? [{ value: c.broadcastId, label: t('olderCampaign') }] : []),
                       ]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
@@ -343,9 +423,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'clicked_any', label: t('ops.clicked_any') }, { value: 'clicked_none', label: t('ops.clicked_none') }]} />
-                    <IdListInput ids={c.adIds} label={t('adIdsLabel')} placeholder={t('adIdsPlaceholder')}
+                    <NamedIds ids={c.adIds} names={ads} any={t('anyAd')} label={t('adIdsLabel')} placeholder={t('adIdsPlaceholder')}
                       onChange={(adIds) => update(index, { ...c, adIds })} />
-                    {c.adIds.length === 0 && <span className="text-xs text-muted-foreground">{t('anyAd')}</span>}
                   </>
                 )}
 
@@ -354,18 +433,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'came_any', label: t('ops.came_any') }, { value: 'came_none', label: t('ops.came_none') }]} />
-                    <div className="flex flex-wrap gap-1">
-                      {(chatLinks ?? []).map((link) => {
-                        const on = c.linkIds.includes(link.id);
-                        return (
-                          <button key={link.id} type="button" aria-pressed={on} disabled={!on && c.linkIds.length >= 50}
-                            onClick={() => update(index, { ...c, linkIds: on ? c.linkIds.filter((id) => id !== link.id) : [...c.linkIds, link.id] })}
-                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
-                            {link.name}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ToggleChips label={t('fields.chat_link')} options={(chatLinks ?? []).map((l) => ({ id: l.id, name: l.name ?? l.id }))} chosen={c.linkIds} max={50}
+                      onChange={(linkIds) => update(index, { ...c, linkIds })} />
                     <span className="text-xs text-muted-foreground">{c.linkIds.length ? t('chatLinksChosen', { count: c.linkIds.length }) : t('anyChatLink')}</span>
                   </>
                 )}
@@ -375,9 +444,8 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'submitted_any', label: t('ops.submitted_any') }, { value: 'submitted_none', label: t('ops.submitted_none') }]} />
-                    <IdListInput ids={c.formIds} label={t('formIdsLabel')} placeholder={t('formIdsPlaceholder')}
+                    <NamedIds ids={c.formIds} names={leadForms} any={t('anyForm')} label={t('formIdsLabel')} placeholder={t('formIdsPlaceholder')}
                       onChange={(formIds) => update(index, { ...c, formIds })} />
-                    {c.formIds.length === 0 && <span className="text-xs text-muted-foreground">{t('anyForm')}</span>}
                   </>
                 )}
 
@@ -385,12 +453,12 @@ export function SegmentBuilderDialog({
                   <>
                     <OptionSelect aria-label={t('customFieldLabel')} className={OPTION_SELECT} value={c.fieldId}
                       onValueChange={(v) => update(index, { ...c, fieldId: v })}
-                      options={[{ value: '', label: t('chooseField') }, ...customFields.map((f) => ({ value: f.id, label: f.field_name }))]} />
+                      options={[{ value: '', label: t('chooseField') }, ...(customFields ?? []).map((f) => ({ value: f.id, label: f.field_name }))]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={(['is', 'is_not', 'contains', 'is_empty', 'is_not_empty'] as const).map((op) => ({ value: op, label: t(`ops.${op}`) }))} />
                     {['is', 'is_not', 'contains'].includes(c.op) && (
-                      <Input aria-label={t('valueLabel')} className="w-40" value={c.value ?? ''} onChange={(e) => update(index, { ...c, value: e.target.value })} />
+                      <Input aria-label={t('valueLabel')} className="min-w-40 flex-1" value={c.value ?? ''} onChange={(e) => update(index, { ...c, value: e.target.value })} />
                     )}
                   </>
                 )}
@@ -401,7 +469,7 @@ export function SegmentBuilderDialog({
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={(['contains', 'is_empty', 'is_not_empty'] as const).map((op) => ({ value: op, label: t(`ops.${op}`) }))} />
                     {c.op === 'contains' && (
-                      <Input aria-label={t('valueLabel')} className="w-40" value={c.value ?? ''} onChange={(e) => update(index, { ...c, value: e.target.value })} />
+                      <Input aria-label={t('valueLabel')} className="min-w-40 flex-1" value={c.value ?? ''} onChange={(e) => update(index, { ...c, value: e.target.value })} />
                     )}
                   </>
                 )}
@@ -526,27 +594,36 @@ export function SegmentBuilderDialog({
                     options={[{ value: 'true', label: t('yes') }, { value: 'false', label: t('no') }]} />
                 )}
 
-                <Button type="button" variant="ghost" size="sm" className="ms-auto" aria-label={t('removeCondition')}
-                  disabled={conditions.length === 1}
-                  onClick={() => setConditions((prev) => prev.filter((_, i) => i !== index))}>
-                  <Trash2 className="size-4" />
-                </Button>
+                </div>
+                {conditions.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label={t('removeCondition')}
+                    onClick={() => setConditions((prev) => prev.filter((_, i) => i !== index))}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
               </div>
             ))}
-            <Button type="button" variant="outline" size="sm" disabled={conditions.length >= 20}
-              onClick={() => setConditions((prev) => [...prev, blank('name')])}>
-              <Plus className="size-4" />
-              {t('addCondition')}
-            </Button>
-            <p className="text-xs text-muted-foreground">{match === 'any' ? tf('anyMustMatch') : t('allMustMatch')}</p>
+            {conditions.length < 20 && (
+              <button type="button" onClick={() => setConditions((prev) => [...prev, blank('name')])}
+                className="flex min-h-11 w-full items-center gap-2 px-3 text-start text-sm font-medium text-primary outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                <Plus className="size-4" aria-hidden />
+                {t('addCondition')}
+              </button>
+            )}
+            </div>
           </div>
-
-          <p className="text-sm text-foreground" data-testid="segment-count" aria-live="polite">
-            {count ? t('matchCount', { total: count.total, sendable: count.sendable }) : ready ? t('counting') : t('incomplete')}
-          </p>
         </div>
 
-        <SheetFooter className="flex-row justify-end border-t border-border/50">
+        <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
+          <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:me-auto">
+            <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground tabular-nums" data-testid="segment-count" aria-live="polite">
+                {count ? t('matchCount', { total: count.total, sendable: count.sendable }) : ready ? t('counting') : t('incomplete')}
+              </p>
+              {ready && !name.trim() && <p className="text-xs text-muted-foreground">{t('nameHint')}</p>}
+            </div>
+          </div>
           <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground hover:bg-muted">
             {t('cancel')}
           </Button>

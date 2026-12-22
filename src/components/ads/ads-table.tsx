@@ -98,6 +98,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
   const [level, setLevel] = useState<AdsLevel>('campaign');
+  const retargetAd = (row: AdRow) =>
+    setRetarget({ conditions: [{ field: 'ad', op: 'clicked_any', adIds: [row.id] }], name: t('retargetName', { name: row.name ?? row.id }) });
   const router = useRouter();
   const [allRows, setRows] = useState<AdRow[] | null>(null);
   const [search, setSearch] = useState('');
@@ -108,7 +110,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const [showReach, setShowReach] = useState(false);
   const [failed, setFailed] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [retarget, setRetarget] = useState<AudienceCondition[] | null>(null);
+  const [retarget, setRetarget] = useState<{ conditions: AudienceCondition[]; name: string } | null>(null);
   const [opened, setOpened] = useState<AdRow | null>(null);
   const [hidden, setHidden] = useState<OptionalColumn[]>(() => (typeof window === 'undefined' ? DEFAULT_HIDDEN : readHidden()));
   const show = (column: OptionalColumn) => !hidden.includes(column);
@@ -271,7 +273,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     {retargetRow && (
                       <RowMoreMenu actions={[
                         { label: t('openDetails', { name: row.name ?? row.id }), icon: <BarChart3 className="size-4" />, onSelect: open },
-                        { label: tAds('retarget'), icon: <Target className="size-4" />, onSelect: () => setRetarget([{ field: 'ad', op: 'clicked_any', adIds: [row.id] }]) },
+                        { label: tAds('retarget'), icon: <Target className="size-4" />, onSelect: () => retargetAd(row) },
                         ...(startsChats(row) ? [{ label: t('autoReply'), icon: <MessageCircleReply className="size-4" />, disabled: replying, onSelect: () => void autoReply(row) }] : []),
                       ]} />
                     )}
@@ -356,7 +358,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => setRetarget([{ field: 'ad', op: 'clicked_any', adIds: [row.id] }])}
+                          onClick={() => retargetAd(row)}
                         >
                           <Target className="size-3.5" /> {tAds('retarget')}
                         </Button>
@@ -384,11 +386,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
           if (!open) setRetarget(null);
         }}
         segment={null}
-        tags={[]}
-        lists={[]}
-        campaigns={[]}
-        customFields={[]}
-        initialConditions={retarget ?? undefined}
+        initialConditions={retarget?.conditions}
+        initialName={retarget?.name}
         onSaved={() => toast.success(t('retargetSaved'))}
       />
     </div>

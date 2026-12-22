@@ -2055,7 +2055,6 @@
       "noTags": "Aún no hay etiquetas",
       "addCondition": "Añadir condición",
       "removeCondition": "Quitar condición",
-      "allMustMatch": "Los contactos deben cumplir todas las condiciones.",
       "matchCount": "{total} contactos coinciden · {sendable} pueden recibir marketing",
       "counting": "Contando…",
       "incomplete": "Completa todas las condiciones para ver el recuento.",
@@ -2196,7 +2195,22 @@
           "lost": "Compraron una vez, hace mucho. Prueba una oferta de regreso y luego no insistas.",
           "big_spenders": "Son los que más gastan. Ofréceles acceso anticipado o una gama prémium en lugar de un descuento."
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "Etiquetas y listas",
+        "source": "Campañas y anuncios",
+        "details": "Datos del contacto",
+        "permission": "Permiso para escribir",
+        "channels": "WhatsApp e Instagram",
+        "shop": "Tienda"
+      },
+      "and": "y",
+      "or": "o",
+      "addAnother": "Añadir otro",
+      "typeId": "Escribir un ID",
+      "chooseFromList": "Elegir de la lista",
+      "removeItem": "Quitar {name}",
+      "nameHint": "Ponle un nombre para guardarlo."
     },
     "identity": {
       "title": "Identidades de canal",
@@ -19856,7 +19870,8 @@
       "costPerClick": "Coste por clic",
       "autoReply": "Respuesta por WhatsApp",
       "autoReplyName": "Respuesta al anuncio: {ad}",
-      "autoReplyFailed": "No se pudo crear la respuesta por WhatsApp. Inténtalo de nuevo."
+      "autoReplyFailed": "No se pudo crear la respuesta por WhatsApp. Inténtalo de nuevo.",
+      "retargetName": "Hizo clic en {name}"
     },
     "leads": {
       "empty": "Aún no hay clientes potenciales.",

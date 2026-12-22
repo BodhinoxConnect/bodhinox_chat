@@ -1894,7 +1894,6 @@
       "noTags": "Aucun tag pour le moment",
       "addCondition": "Ajouter une condition",
       "removeCondition": "Retirer la condition",
-      "allMustMatch": "Les contacts doivent remplir toutes les conditions.",
       "matchCount": "{total} contacts correspondent · {sendable} peuvent recevoir du marketing",
       "counting": "Comptage…",
       "incomplete": "Complétez toutes les conditions pour voir le nombre.",
@@ -2031,7 +2030,22 @@
           "lost": "Ils ont acheté une fois, il y a longtemps. Essayez une offre de retour, puis n’insistez pas.",
           "big_spenders": "Ce sont ceux qui dépensent le plus. Proposez un accès anticipé ou une gamme premium plutôt qu’une remise."
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "Étiquettes et listes",
+        "source": "Campagnes et publicités",
+        "details": "Coordonnées du contact",
+        "permission": "Autorisation d’écrire",
+        "channels": "WhatsApp et Instagram",
+        "shop": "Boutique"
+      },
+      "and": "et",
+      "or": "ou",
+      "addAnother": "En ajouter un autre",
+      "typeId": "Saisir un ID",
+      "chooseFromList": "Choisir dans la liste",
+      "removeItem": "Retirer {name}",
+      "nameHint": "Donnez-lui un nom pour l’enregistrer."
     },
     "identity": {
       "title": "Identités de canal",

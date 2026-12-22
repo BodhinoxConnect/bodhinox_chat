@@ -2055,7 +2055,6 @@
       "noTags": "아직 태그가 없습니다",
       "addCondition": "조건 추가",
       "removeCondition": "조건 삭제",
-      "allMustMatch": "연락처는 모든 조건을 충족해야 합니다.",
       "matchCount": "{total}명 일치 · {sendable}명 마케팅 수신 가능",
       "counting": "계산 중…",
       "incomplete": "수를 보려면 모든 조건을 완성하세요.",
@@ -2196,7 +2195,22 @@
           "lost": "오래전에 한 번 구매했습니다. 재방문 혜택을 한 번만 보내고 더는 연락하지 마세요.",
           "big_spenders": "가장 많이 지출합니다. 할인보다 우선 구매 기회나 프리미엄 상품을 제안하세요."
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "태그 및 목록",
+        "source": "캠페인 및 광고",
+        "details": "연락처 정보",
+        "permission": "메시지 수신 동의",
+        "channels": "WhatsApp 및 Instagram",
+        "shop": "상점"
+      },
+      "and": "그리고",
+      "or": "또는",
+      "addAnother": "더 추가",
+      "typeId": "ID 입력",
+      "chooseFromList": "목록에서 선택",
+      "removeItem": "{name} 제거",
+      "nameHint": "저장하려면 이름을 입력하세요."
     },
     "identity": {
       "title": "채널 ID",
@@ -19856,7 +19870,8 @@
       "costPerClick": "클릭당 비용",
       "autoReply": "WhatsApp 답장",
       "autoReplyName": "광고 답장: {ad}",
-      "autoReplyFailed": "WhatsApp 답장을 만들지 못했습니다. 다시 시도하세요."
+      "autoReplyFailed": "WhatsApp 답장을 만들지 못했습니다. 다시 시도하세요.",
+      "retargetName": "{name} 클릭"
     },
     "leads": {
       "empty": "아직 잠재 고객이 없습니다.",

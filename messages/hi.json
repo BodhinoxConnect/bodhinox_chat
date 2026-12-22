@@ -1909,7 +1909,6 @@
       "noTags": "अभी कोई टैग नहीं",
       "addCondition": "शर्त जोड़ें",
       "removeCondition": "शर्त हटाएँ",
-      "allMustMatch": "संपर्कों को हर शर्त से मेल खाना होगा।",
       "matchCount": "{total} संपर्क मेल खाते हैं · {sendable} को मार्केटिंग भेजी जा सकती है",
       "counting": "गिनती हो रही है…",
       "incomplete": "गिनती देखने के लिए हर शर्त पूरी करें।",
@@ -2046,7 +2045,22 @@
           "lost": "इन्होंने बहुत पहले एक बार खरीदा था। वापसी का एक ऑफ़र भेजें, फिर परेशान न करें।",
           "big_spenders": "ये सबसे ज़्यादा खर्च करते हैं। छूट के बजाय इन्हें पहले खरीदने का मौका या प्रीमियम रेंज दें।"
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "टैग और सूचियाँ",
+        "source": "कैंपेन और विज्ञापन",
+        "details": "संपर्क की जानकारी",
+        "permission": "मैसेज भेजने की अनुमति",
+        "channels": "WhatsApp और Instagram",
+        "shop": "दुकान"
+      },
+      "and": "और",
+      "or": "या",
+      "addAnother": "एक और जोड़ें",
+      "typeId": "ID लिखें",
+      "chooseFromList": "सूची से चुनें",
+      "removeItem": "{name} हटाएँ",
+      "nameHint": "सहेजने के लिए नाम लिखें।"
     },
     "identity": {
       "title": "चैनल पहचान",
@@ -15903,7 +15917,8 @@
       "costPerClick": "प्रति क्लिक लागत",
       "autoReply": "WhatsApp जवाब",
       "autoReplyName": "विज्ञापन का जवाब: {ad}",
-      "autoReplyFailed": "WhatsApp जवाब नहीं बन सका। फिर से कोशिश करें।"
+      "autoReplyFailed": "WhatsApp जवाब नहीं बन सका। फिर से कोशिश करें।",
+      "retargetName": "{name} पर क्लिक किया"
     },
     "leads": {
       "empty": "अभी कोई लीड नहीं।",

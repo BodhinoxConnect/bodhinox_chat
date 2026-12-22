@@ -2055,7 +2055,6 @@
       "noTags": "No tags yet",
       "addCondition": "Add condition",
       "removeCondition": "Remove condition",
-      "allMustMatch": "Contacts must match every condition.",
       "matchCount": "{total} contacts match · {sendable} can receive marketing",
       "counting": "Counting…",
       "incomplete": "Complete every condition to see the count.",
@@ -2196,7 +2195,22 @@
           "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
           "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "Tags and lists",
+        "source": "Campaigns and ads",
+        "details": "Contact details",
+        "permission": "Permission to message",
+        "channels": "WhatsApp and Instagram",
+        "shop": "Shop"
+      },
+      "and": "and",
+      "or": "or",
+      "addAnother": "Add another",
+      "typeId": "Enter an ID",
+      "chooseFromList": "Choose from the list",
+      "removeItem": "Remove {name}",
+      "nameHint": "Add a name to save it."
     },
     "identity": {
       "title": "Channel identities",
@@ -19856,7 +19870,8 @@
       "costPerClick": "Cost per click",
       "autoReply": "WhatsApp reply",
       "autoReplyName": "Reply to ad: {ad}",
-      "autoReplyFailed": "Could not create the WhatsApp reply. Try again."
+      "autoReplyFailed": "Could not create the WhatsApp reply. Try again.",
+      "retargetName": "Clicked {name}"
     },
     "leads": {
       "empty": "No leads yet.",

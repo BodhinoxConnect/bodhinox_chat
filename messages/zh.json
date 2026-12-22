@@ -1894,7 +1894,6 @@
       "noTags": "暂无标签",
       "addCondition": "添加条件",
       "removeCondition": "移除条件",
-      "allMustMatch": "联系人必须满足所有条件。",
       "matchCount": "{total} 位联系人匹配 · {sendable} 位可接收营销消息",
       "counting": "正在统计…",
       "incomplete": "填写所有条件即可查看数量。",
@@ -2031,7 +2030,22 @@
           "lost": "他们很久以前买过一次。尝试一次召回优惠，之后不再打扰。",
           "big_spenders": "他们消费最多。提供优先购买权或高端系列，而不是折扣。"
         }
-      }
+      },
+      "fieldGroups": {
+        "tags": "标签和列表",
+        "source": "营销活动和广告",
+        "details": "联系人资料",
+        "permission": "消息许可",
+        "channels": "WhatsApp 和 Instagram",
+        "shop": "店铺"
+      },
+      "and": "且",
+      "or": "或",
+      "addAnother": "再添加一个",
+      "typeId": "输入 ID",
+      "chooseFromList": "从列表中选择",
+      "removeItem": "移除{name}",
+      "nameHint": "填写名称后即可保存。"
     },
     "identity": {
       "title": "渠道身份",
