@@ -1,6 +1,6 @@
 # Phone apps: the agreed design (copied from the wave 29+ master plan, 2026-12-22)
 
-> **Replaced on 2026-12-22.** The owner replaced the Trusted Web Activity (Android) and Capacitor (iPhone) choices below with one Flutter app for both, in its own private repository, starting with a trial. The text below is kept as the record of the earlier design.
+> **Replaced on 2026-12-22.** The owner replaced the Trusted Web Activity (Android) and Capacitor (iPhone) choices below with one Flutter app for both, in its own public repository, starting with a trial. The text below is kept as the record of the earlier design.
 
 The master plan itself is not in GitHub yet, so System D gets this copy.
 
