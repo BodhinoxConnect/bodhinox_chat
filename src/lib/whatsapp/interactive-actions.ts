@@ -3,8 +3,13 @@ import type { DataClient } from '@/lib/data/types';
 import { providerMediaUrl } from '@/lib/storage/server';
 import type { InteractiveMessagePayload } from './interactive';
 
-/** Recheck saved references at send time; a workflow may have been removed or disabled. */
-export async function assertInteractiveTargets(db: DataClient, accountId: string, payload: InteractiveMessagePayload): Promise<void> {
+/**
+ * Recheck saved references at send time; a workflow may have been removed or disabled.
+ * refuseWebchat: a button can not start a website chat flow. Set it where somebody sees the refusal (saving a quick reply,
+ * an agent's or API send). Automations, flows and AI replies leave it out: one dead button must not stop their message.
+ */
+export async function assertInteractiveTargets(db: DataClient, accountId: string, payload: InteractiveMessagePayload,
+  { refuseWebchat = false }: { refuseWebchat?: boolean } = {}): Promise<void> {
   if (payload.kind === 'buttons') {
     const checked = new Set<string>();
     for (const button of payload.buttons) {
@@ -14,9 +19,9 @@ export async function assertInteractiveTargets(db: DataClient, accountId: string
       if (checked.has(key)) continue;
       const automation = action.type === 'automation';
       const { data, error } = await db.from(automation ? 'automations' : 'flows')
-        .select(automation ? 'id,is_active' : 'id,status')
+        .select(automation ? 'id,is_active' : 'id,status,channel_scope')
         .eq('account_id', accountId).eq('id', action.targetId).maybeSingle();
-      if (error || !data || (automation ? !data.is_active : data.status !== 'active'))
+      if (error || !data || (automation ? !data.is_active : data.status !== 'active' || (refuseWebchat && data.channel_scope === 'webchat')))
         throw new Error(`The selected ${action.type} is unavailable or inactive in this workspace.`);
       checked.add(key);
     }

@@ -36,6 +36,10 @@ describe('LeadFollowupRuleBody', () => {
     expect(LeadFollowupRuleBody.safeParse(body).success).toBe(true);
     expect(LeadFollowupRuleBody.safeParse({ ...body, enabled: false, consentConfirmed: false }).success).toBe(true);
   });
+  it('takes a daily limit from 1 to 5000, or none', () => {
+    for (const dailyLimit of [1, 5000, undefined]) expect(LeadFollowupRuleBody.safeParse({ ...body, dailyLimit }).success, String(dailyLimit)).toBe(true);
+    for (const dailyLimit of [0, 5001, 1.5, '200', null]) expect(LeadFollowupRuleBody.safeParse({ ...body, dailyLimit }).success, String(dailyLimit)).toBe(false);
+  });
   it('refuses a bad form id, field, index or template name, and a live rule without the confirmation', () => {
     for (const bad of [{ formId: 'x1' }, { variableMap: { 1: 'phone_number' } }, { variableMap: { 21: 'full_name' } }, { templateName: 'Bad Name' }])
       expect(LeadFollowupRuleBody.safeParse({ ...body, ...bad }).success, JSON.stringify(bad)).toBe(false);
