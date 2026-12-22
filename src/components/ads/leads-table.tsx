@@ -6,11 +6,12 @@
 // broadcast (agents and above, as POST /api/segments requires). Leads are
 // never opted in to WhatsApp automatically.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
-import { Download, Inbox, Loader2, Megaphone, Trash2 } from 'lucide-react';
+import { Download, Inbox, Loader2, Megaphone, Trash2, UserRound } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -341,6 +342,12 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
                   ['contact', t('leads.contact'), open.contactName || t('leads.noContact')],
                   ['received', t('leads.receivedAt'), receivedWhen(open.receivedAt)],
                 ]} />
+                {/* Notes, chats and a template message all start from the contact. */}
+                {open.contactId && (
+                  <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/contacts?contact=${open.contactId}`} />}>
+                    <UserRound className="size-4" /> {t('leads.openContact')}
+                  </Button>
+                )}
               </div>
             </>
           )}

@@ -8,15 +8,18 @@
 // results, cost per result, revenue); Columns adds the rest, and the CSV always
 // holds every one. Reads stored insights only (GET /api/meta-ads/ads); "Sync now"
 // (admins, under "...") queues a refresh. "Retarget" on an ad row opens the segment builder
-// prefilled with "clicked this ad".
+// prefilled with "clicked this ad"; "Auto reply" makes a WhatsApp automation (off)
+// that starts when someone writes in from that ad, and opens it to be finished.
 
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Columns3, Download, ImageOff, RefreshCw, Target } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { BarChart3, Columns3, Download, ImageOff, MessageCircleReply, RefreshCw, Search, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { downloadCsv } from '@/components/analytics/insights/csv';
 import { LoadingRows, MetricHeader, RowMoreMenu, StatusChip } from '@/components/ads/ads-ui';
@@ -26,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { authFetch } from '@/lib/auth/client';
+import { channelPath } from '@/lib/channels/routes';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import type { AdInsightSummary } from '@/lib/meta-ads/insights';
 import { AdDetailDrawer } from './ad-detail-drawer';
@@ -69,11 +73,11 @@ export interface AdsTableProps {
 }
 
 /** Columns a member may hide (name and status always show). Kept per browser. */
-const OPTIONAL_COLUMNS = ['spend', 'reach', 'impressions', 'ctr', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'] as const;
+const OPTIONAL_COLUMNS = ['spend', 'reach', 'impressions', 'ctr', 'costPerClick', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'] as const;
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const HIDDEN_KEY = 'bodhinox.ads.table.hidden';
 /** Hidden until a member picks columns of their own. */
-const DEFAULT_HIDDEN: OptionalColumn[] = ['reach', 'impressions', 'ctr', 'conversationsInBodhinox', 'purchases', 'roas'];
+const DEFAULT_HIDDEN: OptionalColumn[] = ['reach', 'impressions', 'ctr', 'costPerClick', 'conversationsInBodhinox', 'purchases', 'roas'];
 
 function readHidden(): OptionalColumn[] {
   try {
@@ -91,7 +95,12 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
   const [level, setLevel] = useState<AdsLevel>('campaign');
-  const [rows, setRows] = useState<AdRow[] | null>(null);
+  const router = useRouter();
+  const [allRows, setRows] = useState<AdRow[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [replying, setReplying] = useState(false);
+  const wanted = search.trim().toLowerCase();
+  const rows = allRows && wanted ? allRows.filter((r) => (r.name ?? '').toLowerCase().includes(wanted) || r.id === wanted) : allRows;
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [showReach, setShowReach] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -139,6 +148,26 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
     }
   };
 
+  const autoReply = async (row: AdRow) => {
+    setReplying(true);
+    try {
+      const res = await authFetch('/api/automations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: t('autoReplyName', { ad: row.name ?? row.id }).slice(0, 100), channel: 'whatsapp',
+          trigger_type: 'ad_click', trigger_config: { ad_ids: [row.id] }, is_active: false,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { automation?: { id: string } };
+      if (!res.ok || !body.automation?.id) throw new Error();
+      router.push(channelPath('whatsapp', 'automations', body.automation.id));
+    } catch {
+      toast.error(t('autoReplyFailed'));
+      setReplying(false);
+    }
+  };
+
   const exportCsv = () => {
     if (!rows?.length) return;
     const cols: { key: OptionalColumn | 'name' | 'id' | 'status' | 'currency'; label: string; value: (r: AdRow) => unknown }[] = [
@@ -150,6 +179,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
       { key: 'reach', label: t('reach'), value: (r) => r.reach ?? '' },
       { key: 'impressions', label: t('impressions'), value: (r) => r.impressions ?? '' },
       { key: 'ctr', label: t('ctr'), value: (r) => { const v = ctr(r.clicks, r.impressions); return v === null ? '' : v.toFixed(2); } },
+      { key: 'costPerClick', label: t('costPerClick'), value: (r) => { const v = ratio(r.spend, r.clicks); return v === null ? '' : v.toFixed(2); } },
       { key: 'results', label: t('results'), value: (r) => resultOf(r).value ?? '' },
       { key: 'costPerResult', label: t('costPerResult'), value: (r) => { const v = ratio(r.spend, resultOf(r).value); return v === null ? '' : v.toFixed(2); } },
       { key: 'conversationsInBodhinox', label: t('conversationsInBodhinox'), value: (r) => r.conversationsInBodhinox },
@@ -178,7 +208,11 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
             { value: 'ad', label: t('levelAd') },
           ]}
         />
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 max-sm:w-full">
+          <div className="relative min-w-0 flex-1 sm:w-52">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input type="search" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} aria-label={t('search')} placeholder={t('search')} className="ps-9" />
+          </div>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="max-sm:hidden" data-testid="ads-columns" />}>
               <Columns3 className="size-3.5" /> {t('columns')}
@@ -203,7 +237,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
           <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{tAds('retry')}</Button>
         </div>
       )}
-      {rows && rows.length === 0 && <EmptyState icon={BarChart3} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />}
+      {rows && rows.length === 0 && wanted !== '' && <p role="status" className="px-4 text-sm text-muted-foreground">{t('searchEmpty')}</p>}
+      {rows && rows.length === 0 && wanted === '' && <EmptyState icon={BarChart3} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />}
       {rows && rows.length > 0 && (
         <div className="sm:hidden" data-testid="ads-cards">
         <GroupedList>
@@ -234,6 +269,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                       <RowMoreMenu actions={[
                         { label: t('openDetails', { name: row.name ?? row.id }), icon: <BarChart3 className="size-4" />, onSelect: open },
                         { label: tAds('retarget'), icon: <Target className="size-4" />, onSelect: () => setRetarget([{ field: 'ad', op: 'clicked_any', adIds: [row.id] }]) },
+                        { label: t('autoReply'), icon: <MessageCircleReply className="size-4" />, disabled: replying, onSelect: () => void autoReply(row) },
                       ]} />
                     )}
                   </span>
@@ -255,6 +291,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                 {showReach && show('reach') && <th className={`${th} text-end!`}><MetricHeader label={t('reach')} help={t('help.reach')} /></th>}
                 {show('impressions') && <th className={`${th} text-end!`}><MetricHeader label={t('impressions')} help={t('help.impressions')} /></th>}
                 {show('ctr') && <th className={`${th} text-end!`}><MetricHeader label={t('ctr')} help={t('help.ctr')} /></th>}
+                {show('costPerClick') && <th className={`${th} text-end!`}><MetricHeader label={t('costPerClick')} help={t('help.costPerClick')} /></th>}
                 {show('results') && <th className={`${th} text-end!`}><MetricHeader label={t('results')} help={t('help.results')} /></th>}
                 {show('costPerResult') && <th className={`${th} text-end!`}><MetricHeader label={t('costPerResult')} help={t('help.costPerResult')} /></th>}
                 {show('conversationsInBodhinox') && <th className={`${th} text-end!`}>{t('conversationsInBodhinox')}</th>}
@@ -292,6 +329,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     {showReach && show('reach') && <td className={num}>{formatCount(row.reach)}</td>}
                     {show('impressions') && <td className={num}>{formatCount(row.impressions)}</td>}
                     {show('ctr') && <td className={num}>{formatPercent(ctr(row.clicks, row.impressions))}</td>}
+                    {show('costPerClick') && <td className={num}>{formatMoneyValue(ratio(row.spend, row.clicks), row.currency)}</td>}
                     {show('results') && <td className={num}>
                       {formatCount(result.value)}
                       <div className="text-xs font-normal text-muted-foreground">{t(`resultKinds.${result.kind}`)}</div>
@@ -305,7 +343,10 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     </td>}
                     {show('roas') && <td className={num}>{row.revenue !== null && row.spend ? t('roasValue', { value: (row.revenue / row.spend).toFixed(2) }) : '-'}</td>}
                     {level === 'ad' && canSegment && (
-                      <td className="px-4 py-3 text-end">
+                      <td className="px-4 py-3 text-end whitespace-nowrap">
+                        <Button type="button" variant="ghost" size="sm" disabled={replying} onClick={() => void autoReply(row)}>
+                          <MessageCircleReply className="size-3.5" /> {t('autoReply')}
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"

@@ -779,8 +779,12 @@ const ADSET_DELIVERY: Record<AdKind, { destination_type: string; optimization_go
   messenger: { destination_type: 'MESSENGER', optimization_goal: 'CONVERSATIONS' },
 };
 
-/** The ad set's form fields (exported for tests). */
-export function adSetForm(input: AdSetInput): Record<string, string> {
+/** Who and where an ad reaches: the part of an ad set Meta can size before it exists. */
+export type AdTargetingInput = Pick<AdSetInput, 'countries' | 'ageMin' | 'ageMax' | 'genders' | 'audienceIds' | 'excludedAudienceIds'
+  | 'placements' | 'places' | 'interests' | 'locales'>;
+
+/** Meta's targeting object for an ad set and for its audience size estimate. */
+export function adTargeting(input: AdTargetingInput): Record<string, unknown> {
   const places = input.places ?? [];
   // A country that also has one of its cities or regions chosen would overlap them (Meta refuses that).
   const placeCountries = new Set(places.map((p) => p.countryCode).filter(Boolean));
@@ -807,6 +811,11 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
   // WhatsApp often does not know a person's age, and Meta asks for it to be said for Status ads: counted in
   // while the ad is for every age, left out once the admin narrowed the ages.
   if (input.placements?.includes('whatsapp_status')) targeting.user_age_unknown = input.ageMin <= 18 && input.ageMax >= 65;
+  return targeting;
+}
+
+/** The ad set's form fields (exported for tests). */
+export function adSetForm(input: AdSetInput): Record<string, string> {
   const promoted: Record<string, string> | null = input.kind === 'website' ? null
     : { page_id: assertId(input.pageId), ...(input.kind === 'whatsapp' && input.whatsappNumber ? { whatsapp_phone_number: input.whatsappNumber } : {}) };
   return {
@@ -816,7 +825,7 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
     billing_event: 'IMPRESSIONS',
     ...(input.bidCapMinor ? { bid_strategy: 'COST_CAP', bid_amount: String(input.bidCapMinor) } : { bid_strategy: 'LOWEST_COST_WITHOUT_CAP' }),
     daily_budget: String(input.dailyBudgetMinor),
-    targeting: JSON.stringify(targeting),
+    targeting: JSON.stringify(adTargeting(input)),
     ...(promoted ? { promoted_object: JSON.stringify(promoted) } : {}),
     start_time: input.startTime,
     ...(input.endTime ? { end_time: input.endTime } : {}),
@@ -826,6 +835,23 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
 
 export async function createAdSet(adAccountId: string, token: string, input: AdSetInput): Promise<{ id: string }> {
   return created(await request('POST', `act_${assertId(adAccountId)}/adsets`, token, { form: adSetForm(input) }));
+}
+
+/** About how many people Meta could show an ad to. */
+export interface ReachEstimate { low: number; high: number }
+
+/** Meta's estimate as a range; null when Meta gives none (it answers -1 for some custom audiences). */
+export function reachEstimateOf(data: unknown): ReachEstimate | null {
+  const row = (Array.isArray(data) ? data[0] : data) as { users_lower_bound?: unknown; users_upper_bound?: unknown } | null | undefined;
+  const low = row?.users_lower_bound, high = row?.users_upper_bound;
+  return typeof low === 'number' && typeof high === 'number' && low >= 0 && high >= low ? { low, high } : null;
+}
+
+/** Audience size for a targeting (a read; nothing is created). */
+export async function getReachEstimate(adAccountId: string, token: string, input: AdTargetingInput): Promise<ReachEstimate | null> {
+  const result = await request<{ data?: unknown }>('GET', `act_${assertId(adAccountId)}/reachestimate`, token,
+    { params: { targeting_spec: JSON.stringify(adTargeting(input)) } });
+  return reachEstimateOf(result.data);
 }
 
 export interface CreativeInput {

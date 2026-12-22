@@ -19848,8 +19848,15 @@
         "impressions": "Cuántas veces se mostró el anuncio, contando repeticiones.",
         "results": "Para qué se compró el anuncio: chats, leads, clics o compras.",
         "costPerResult": "Gasto dividido por resultados. Menos es mejor.",
-        "roas": "Retorno de la inversión publicitaria: ingresos de clics en anuncios divididos por el gasto. 2.0x significa 2 ganados por cada 1 gastado."
-      }
+        "roas": "Retorno de la inversión publicitaria: ingresos de clics en anuncios divididos por el gasto. 2.0x significa 2 ganados por cada 1 gastado.",
+        "costPerClick": "Gasto dividido por clics. Menos es mejor."
+      },
+      "search": "Buscar por nombre",
+      "searchEmpty": "Nada coincide con esta búsqueda.",
+      "costPerClick": "Coste por clic",
+      "autoReply": "Respuesta automática",
+      "autoReplyName": "Respuesta al anuncio: {ad}",
+      "autoReplyFailed": "No se pudo crear la respuesta automática. Inténtalo de nuevo."
     },
     "leads": {
       "empty": "Aún no hay clientes potenciales.",
@@ -19875,7 +19882,8 @@
       "notOptedIn": "Los clientes potenciales no aceptan WhatsApp automáticamente. Las difusiones usan plantillas y respetan las bajas.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento creado para estos leads",
-      "segmentFailed": "No se pudo crear un segmento para estos leads."
+      "segmentFailed": "No se pudo crear un segmento para estos leads.",
+      "openContact": "Abrir contacto"
     },
     "conversions": {
       "empty": "Aún no hay eventos de conversión.",
@@ -20255,7 +20263,8 @@
           "shape": "Usa una imagen o un video vertical (9:16, al menos 720 × 1280).",
           "video": "Usa videos de menos de 3 minutos y pon el texto dentro del video: los subtítulos no se ven.",
           "where": "Meta activa los anuncios en Estados cuenta por cuenta, así que quizá la tuya aún no los tenga. No se muestran en la UE ni en el Reino Unido."
-        }
+        },
+        "statusAges": "WhatsApp muchas veces no sabe la edad de la persona, así que un rango de edad más estrecho puede hacer que tu anuncio llegue a mucha menos gente en Estados."
       },
       "targeting": {
         "places": "Ciudades y regiones",
@@ -20316,7 +20325,15 @@
       "bidCapInvalid": "Ingresa un monto mayor que cero y no mayor que el presupuesto diario.",
       "newForm": "Nuevo formulario",
       "sectionDone": "Listo",
-      "finishSections": "Completa los pasos 1 a 3 para crear el anuncio."
+      "finishSections": "Completa los pasos 1 a 3 para crear el anuncio.",
+      "totalSpend": "Unos {total} en total durante {days, plural, one {# día} other {# días}}.",
+      "reach": {
+        "title": "Tamaño de la audiencia",
+        "help": "Pregunta a Meta cuántas personas tiene esta audiencia.",
+        "check": "Ver tamaño",
+        "range": "Entre {low} y {high} personas aproximadamente.",
+        "none": "Meta no da un tamaño para esta audiencia. El anuncio puede publicarse igual."
+      }
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -20614,7 +20631,7 @@
         },
         "page": {
           "title": "Elegir una página de Facebook",
-          "hint": "Los anuncios nuevos se publican desde esta página.",
+          "hint": "Los anuncios nuevos se publican desde esta página. Para los anuncios que abren WhatsApp, vincula también tu número de WhatsApp a esta página en su configuración de Facebook.",
           "action": "Elegir"
         },
         "manage": {

@@ -1,8 +1,8 @@
 // Ads gaps, phases 2-3: placements (incl. WhatsApp Status), targeting search
 // choices, video and carousel creatives, review feedback, and rule maths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAdVideo, parseAdCreateInput, parseAdVariantInput } from './create';
-import { adSetForm, creativeSpec, placementTargeting, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
+import { isAdVideo, parseAdCreateInput, parseAdReachInput, parseAdVariantInput } from './create';
+import { adSetForm, adTargeting, creativeSpec, getReachEstimate, placementTargeting, reachEstimateOf, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
 import { parseAdRuleInput, ruleMatches, ruleValue } from './rules';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
@@ -62,6 +62,41 @@ describe('targeting', () => {
 
   it('refuses a malformed place key before any call', () => {
     expect(() => adSet({ places: [{ type: 'city', key: '1 OR 1', name: 'x', countryCode: null }] })).toThrow();
+  });
+});
+
+describe('audience size', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const who = { adAccountId: '555', countries: ['IN'], ageMin: 25, ageMax: 40, genders: [2], placements: ['whatsapp_status'] };
+
+  it('reads the audience half of a create request and refuses a malformed one', () => {
+    expect(parseAdReachInput(who)).toEqual({ ...who, audienceIds: [], excludedAudienceIds: [], interests: [], places: [], locales: [] });
+    for (const bad of [{ adAccountId: 'act_1' }, { countries: [] }, { ageMin: 50 }, { genders: [3] }, { placements: ['tv'] }, { audienceIds: ['x'] }]) {
+      expect(parseAdReachInput({ ...who, ...bad })).toBeNull();
+    }
+    expect(parseAdReachInput(null)).toBeNull();
+  });
+
+  it('takes Meta\'s range, and gives none for -1 or an unknown answer', () => {
+    expect(reachEstimateOf({ users_lower_bound: 1000, users_upper_bound: 2000 })).toEqual({ low: 1000, high: 2000 });
+    expect(reachEstimateOf([{ users_lower_bound: 0, users_upper_bound: 1000 }])).toEqual({ low: 0, high: 1000 });
+    expect(reachEstimateOf({ users_lower_bound: -1, users_upper_bound: -1 })).toBeNull();
+    expect(reachEstimateOf([])).toBeNull();
+    expect(reachEstimateOf(undefined)).toBeNull();
+  });
+
+  it('is a GET that sizes the same targeting the ad set is made with', async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET' });
+      return new Response(JSON.stringify({ data: { users_lower_bound: 10, users_upper_bound: 20 } }), { status: 200 });
+    }));
+    const input = parseAdReachInput(who)!;
+    expect(await getReachEstimate('555', 'token', input)).toEqual({ low: 10, high: 20 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe('GET');
+    expect(new URL(calls[0].url).pathname).toMatch(/\/act_555\/reachestimate$/);
+    expect(JSON.parse(new URL(calls[0].url).searchParams.get('targeting_spec')!)).toEqual(JSON.parse(JSON.stringify(adTargeting(input))));
   });
 });
 

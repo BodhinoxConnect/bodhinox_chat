@@ -19848,8 +19848,15 @@
         "impressions": "How many times the ad was shown, counting repeats.",
         "results": "What the ad was bought for: chats, leads, link clicks or purchases.",
         "costPerResult": "Spend divided by results. Lower is better.",
-        "roas": "Return on ad spend: revenue from ad clicks divided by spend. 2.0x means 2 earned for every 1 spent."
-      }
+        "roas": "Return on ad spend: revenue from ad clicks divided by spend. 2.0x means 2 earned for every 1 spent.",
+        "costPerClick": "Spend divided by clicks. Lower is better."
+      },
+      "search": "Search by name",
+      "searchEmpty": "Nothing matches this search.",
+      "costPerClick": "Cost per click",
+      "autoReply": "Auto reply",
+      "autoReplyName": "Reply to ad: {ad}",
+      "autoReplyFailed": "Could not create the auto reply. Try again."
     },
     "leads": {
       "empty": "No leads yet.",
@@ -19875,7 +19882,8 @@
       "notOptedIn": "Leads are not opted in to WhatsApp automatically. Campaigns to them use templates and respect opt-outs.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
-      "segmentFailed": "Could not create a segment for these leads."
+      "segmentFailed": "Could not create a segment for these leads.",
+      "openContact": "Open contact"
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -20255,7 +20263,8 @@
           "shape": "Use a tall picture or video (9:16, at least 720 × 1280).",
           "video": "Keep videos under 3 minutes and put any words in the video: captions do not show.",
           "where": "Meta is adding Status ads account by account, so yours may not have them yet. They do not run in the EU or UK."
-        }
+        },
+        "statusAges": "WhatsApp often does not know a person’s age, so a narrower age range can make your ad reach far fewer people on Status."
       },
       "targeting": {
         "places": "Cities and regions",
@@ -20316,7 +20325,15 @@
       "bidCapInvalid": "Enter an amount above zero and no higher than the daily budget.",
       "newForm": "Add form",
       "sectionDone": "Done",
-      "finishSections": "Complete steps 1–3 to create the ad."
+      "finishSections": "Complete steps 1–3 to create the ad.",
+      "totalSpend": "About {total} in total over {days, plural, one {# day} other {# days}}.",
+      "reach": {
+        "title": "Audience size",
+        "help": "Ask Meta how many people this audience has.",
+        "check": "Check size",
+        "range": "About {low} to {high} people.",
+        "none": "Meta has no size for this audience. The ad can still run."
+      }
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -20614,7 +20631,7 @@
         },
         "page": {
           "title": "Choose a Facebook Page",
-          "hint": "New ads run from this Page.",
+          "hint": "New ads run from this Page. For ads that open WhatsApp, also link your WhatsApp number to this Page in its Facebook settings.",
           "action": "Choose"
         },
         "manage": {

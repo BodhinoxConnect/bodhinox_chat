@@ -32,11 +32,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
-import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
+import { isCurrencyCode, minorToDecimalString, parseMoney } from '@/lib/commerce/money';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import { AdPreview } from './ad-preview';
+import { formatMoneyValue } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
 
@@ -402,6 +403,37 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const startAt = fromZonedInput(start, timeZone);
   const endAt = end ? fromZonedInput(end, timeZone) : null;
   const when = (at: Date) => formatWith(at, { dateStyle: 'medium', timeStyle: 'short' });
+  // With an end date the whole spend is known before anything is published.
+  const runDays = startAt && endAt && endAt > startAt ? Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000) : null;
+  const totalSpend = runDays && budgetMinor !== null && currency
+    ? t('totalSpend', { total: formatMoneyValue(Number(minorToDecimalString(budgetMinor * runDays, currency)), currency), days: runDays }) : null;
+
+  // Who sees the ad: sent when it is created, and to ask Meta how many people that is.
+  const audience = {
+    adAccountId: account, countries, ageMin, ageMax, genders: gender === 'all' ? [] : [Number(gender)],
+    audienceIds: include, excludedAudienceIds: exclude, placements,
+    interests: interests.map((i) => ({ id: i.id, name: i.name })),
+    places: places.map((p) => ({ type: p.type, key: p.id, name: p.name, countryCode: p.countryCode })),
+    locales: languages.map((l) => Number(l.id)),
+  };
+  const audienceKey = JSON.stringify(audience);
+  // Kept with the audience it was asked for, so a changed audience never shows an old size.
+  const [reach, setReach] = useState<{ key: string; estimate: { low: number; high: number } | null } | null>(null);
+  const [reachBusy, setReachBusy] = useState(false);
+  const checkReach = async () => {
+    setReachBusy(true);
+    try {
+      const res = await authFetch('/api/meta-ads/reach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: audienceKey });
+      const body = (await res.json().catch(() => ({}))) as { estimate?: { low: number; high: number } | null; error?: string };
+      if (!res.ok || body.estimate === undefined) throw new Error(body.error ?? 'generic');
+      setReach({ key: audienceKey, estimate: body.estimate });
+    } catch (error) {
+      toast.error(errorText(error instanceof Error ? error.message : null));
+    } finally {
+      setReachBusy(false);
+    }
+  };
+  const shownReach = reach?.key === audienceKey ? reach : null;
 
   const stepValid = adSectionsValid({
     account, name, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
@@ -417,9 +449,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          action: 'create', adAccountId: account, kind, name: name.trim(), dailyBudgetMinor: budgetMinor,
+          action: 'create', ...audience, kind, name: name.trim(), dailyBudgetMinor: budgetMinor,
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
-          countries, ageMin, ageMax, genders: gender === 'all' ? [] : [Number(gender)],
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? leadFormId : null,
           ctaType: kind === 'lead_form' || kind === 'website' ? (cta || CTAS[kind][0]) : undefined,
@@ -427,16 +458,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           welcomeMessage: kind === 'whatsapp' && welcome.trim() ? welcome.trim() : null, publish,
           bidCapMinor: bidCap.trim() ? bidCapMinor : null,
           pageId: pageId && !CONNECTED_PAGE_KINDS.includes(kind) && !pages.find((p) => p.id === pageId)?.connected ? pageId : null,
-          audienceIds: include, excludedAudienceIds: exclude,
           format, videoId: format === 'video' ? video?.id : undefined,
           cards: format === 'carousel' ? cards.map((c) => ({
             imageHash: c.image!.hash, headline: c.headline.trim() || null, description: c.description.trim() || null,
             link: kind === 'website' && c.link.trim() ? c.link.trim() : null,
           })) : undefined,
-          placements,
-          interests: interests.map((i) => ({ id: i.id, name: i.name })),
-          places: places.map((p) => ({ type: p.type, key: p.id, name: p.name, countryCode: p.countryCode })),
-          locales: languages.map((l) => Number(l.id)),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -585,7 +611,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <div className="space-y-1">
               <Label htmlFor="create-ad-end">{t('end')}</Label>
               <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
-              <p className="text-xs text-muted-foreground">{t('endHint')}</p>
+              <p className="text-xs text-muted-foreground" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="create-ad-age-min">{t('ageMin')}</Label>
@@ -645,6 +671,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                   <p className="mt-2 text-xs text-muted-foreground">{t(placements.includes('whatsapp_status') ? 'placements.statusHelp' : 'placements.manualHelp')}</p>
                 </ChoiceRow>
               </ChoiceList>
+              {placements.includes('whatsapp_status') && (ageMin > 18 || ageMax < 65) && (
+                <p className="text-xs text-muted-foreground">{t('placements.statusAges')}</p>
+              )}
               {noStatusIn.length > 0 && <p role="alert" className="text-xs text-destructive">{t('placements.statusNotIn', { countries: noStatusIn.join(', ') })}</p>}
             </div>
             <details className="rounded-xl border border-border sm:col-span-2" open={moreOpen}
@@ -689,6 +718,20 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             </div>
               </div>
             </details>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 sm:col-span-2" data-testid="create-ad-reach">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{t('reach.title')}</p>
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  {!shownReach ? t('reach.help') : shownReach.estimate
+                    ? t('reach.range', { low: shownReach.estimate.low.toLocaleString(), high: shownReach.estimate.high.toLocaleString() })
+                    : t('reach.none')}
+                </p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => void checkReach()}
+                disabled={reachBusy || !account || countries.length === 0 || ageMin > ageMax}>
+                {reachBusy && <Loader2 className="size-4 animate-spin" />} {t('reach.check')}
+              </Button>
+            </div>
           </div>
         ))}
 

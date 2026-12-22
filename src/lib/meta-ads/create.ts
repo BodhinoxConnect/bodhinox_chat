@@ -25,10 +25,10 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
-  AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getVideoStatus,
+  AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
   createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
   searchTargeting, type CarouselCard, type Placement, type TargetInterest, type TargetingOption, type TargetingSearchType,
-  type TargetPlace, type LeadFormInput, type LeadQuestionType,
+  type TargetPlace, type LeadFormInput, type LeadQuestionType, type ReachEstimate,
 } from './graph';
 
 export const AD_CREATE_JOB = 'meta.ad_create';
@@ -162,6 +162,39 @@ const uuidList = (value: unknown): string[] | null => {
   return [...new Set(value.map((v: string) => v.toLowerCase()))];
 };
 
+/** Countries, ages and genders; null when malformed. */
+function peopleOf(b: Record<string, unknown>): Pick<AdCreateInput, 'countries' | 'ageMin' | 'ageMax' | 'genders'> | null {
+  const countries = Array.isArray(b.countries) ? [...new Set(b.countries.map((c) => (typeof c === 'string' ? c.trim().toUpperCase() : '')))] : [];
+  if (!countries.length || countries.length > 25 || !countries.every((c) => COUNTRY.test(c))) return null;
+  const ageMin = b.ageMin === undefined ? 18 : b.ageMin;
+  const ageMax = b.ageMax === undefined ? 65 : b.ageMax;
+  if (typeof ageMin !== 'number' || typeof ageMax !== 'number' || !Number.isInteger(ageMin) || !Number.isInteger(ageMax)
+    || ageMin < 18 || ageMax > 65 || ageMin > ageMax) return null;
+  const genders = Array.isArray(b.genders) ? [...new Set(b.genders)] : [];
+  if (!genders.every((g) => g === 1 || g === 2)) return null;
+  return { countries, ageMin, ageMax, genders: genders as number[] };
+}
+
+/** The Bodhinox audiences to include and leave out; null when malformed or when one is in both. */
+function audienceLists(b: Record<string, unknown>): Pick<AdCreateInput, 'audienceIds' | 'excludedAudienceIds'> | null {
+  const audienceIds = uuidList(b.audienceIds);
+  const excludedAudienceIds = uuidList(b.excludedAudienceIds);
+  if (!audienceIds || !excludedAudienceIds || audienceIds.some((a) => excludedAudienceIds.includes(a))) return null;
+  return { audienceIds, excludedAudienceIds };
+}
+
+export type AdReachInput = Pick<AdCreateInput, 'adAccountId' | 'countries' | 'ageMin' | 'ageMax' | 'genders' | 'audienceIds'
+  | 'excludedAudienceIds' | 'interests' | 'places' | 'locales' | 'placements'>;
+
+/** A validated audience size request (the audience half of a create request), or null (400). */
+export function parseAdReachInput(body: unknown): AdReachInput | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.adAccountId !== 'string' || !META_ID.test(b.adAccountId)) return null;
+  const people = peopleOf(b), audiences = audienceLists(b), targeting = targetingLists(b);
+  return people && audiences && targeting ? { adAccountId: b.adAccountId, ...people, ...audiences, ...targeting } : null;
+}
+
 /** A validated create request, or null (400). Times are ISO strings; a start in the past starts now. */
 export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdCreateInput | null {
   if (!body || typeof body !== 'object') return null;
@@ -188,14 +221,8 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
     if (!Number.isFinite(end) || end < start + DAY_MS || end > now + 2 * 365 * DAY_MS) return null;
   }
 
-  const countries = Array.isArray(b.countries) ? [...new Set(b.countries.map((c) => (typeof c === 'string' ? c.trim().toUpperCase() : '')))] : [];
-  if (!countries.length || countries.length > 25 || !countries.every((c) => COUNTRY.test(c))) return null;
-  const ageMin = b.ageMin === undefined ? 18 : b.ageMin;
-  const ageMax = b.ageMax === undefined ? 65 : b.ageMax;
-  if (typeof ageMin !== 'number' || typeof ageMax !== 'number' || !Number.isInteger(ageMin) || !Number.isInteger(ageMax)
-    || ageMin < 18 || ageMax > 65 || ageMin > ageMax) return null;
-  const genders = Array.isArray(b.genders) ? [...new Set(b.genders)] : [];
-  if (!genders.every((g) => g === 1 || g === 2)) return null;
+  const people = peopleOf(b);
+  if (!people) return null;
 
   const cta = typeof b.ctaType === 'string' && b.ctaType ? b.ctaType : CTA_TYPES[kind][0];
   if (!CTA_TYPES[kind].includes(cta)) return null;
@@ -248,16 +275,15 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
     if (typeof b.pageId !== 'string' || !META_ID.test(b.pageId)) return null;
     pageId = b.pageId;
   }
-  const audienceIds = uuidList(b.audienceIds);
-  const excludedAudienceIds = uuidList(b.excludedAudienceIds);
-  if (!audienceIds || !excludedAudienceIds || audienceIds.some((a) => excludedAudienceIds.includes(a))) return null;
+  const audiences = audienceLists(b);
+  if (!audiences) return null;
 
   return {
     adAccountId, kind, name, dailyBudgetMinor: budget,
     startTime: new Date(start).toISOString(), endTime: end === null ? null : new Date(end).toISOString(),
-    countries, ageMin, ageMax, genders: genders as number[], primaryText, headline, description, linkUrl, leadFormId,
+    ...people, primaryText, headline, description, linkUrl, leadFormId,
     ctaType: cta, imageHash: b.imageHash, imageUrl, whatsappNumber, welcomeMessage: welcome, publish: b.publish === true,
-    audienceIds, excludedAudienceIds, format, videoId, cards, ...targeting, bidCapMinor, pageId,
+    ...audiences, format, videoId, cards, ...targeting, bidCapMinor, pageId,
   };
 }
 
@@ -744,6 +770,33 @@ export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSear
     return await searchTargeting(type, q, conn.userToken);
   } catch (error) {
     console.error('[meta-ads] targeting search failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
+    if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
+    if (isMetaThrottle(error)) throw new MetaAdsError('rate_limited');
+    throw new MetaAdsError('meta_error');
+  }
+}
+
+/**
+ * Meta's size estimate for the audience in the Create ad dialog (admin): a read
+ * with the stored login for a linked ad account. Null when Meta gives no figure.
+ */
+export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput): Promise<ReachEstimate | null> {
+  requireCreator(actor);
+  const { conn, audiences } = await worker(actor.accountId, async (tx) => {
+    const c = await loadActiveConnectionTx(tx, actor.accountId);
+    if (!c?.userToken) throw new MetaAdsError('not_connected');
+    const [linked] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_accounts
+      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${input.adAccountId}`;
+    if (!linked) throw new MetaAdsError('invalid_choice');
+    return {
+      conn: { userToken: c.userToken },
+      audiences: await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds),
+    };
+  }, actor.userId);
+  try {
+    return await getReachEstimate(input.adAccountId, conn.userToken, { ...input, audienceIds: audiences.include, excludedAudienceIds: audiences.exclude });
+  } catch (error) {
+    console.error('[meta-ads] reach estimate failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
     if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
     if (isMetaThrottle(error)) throw new MetaAdsError('rate_limited');
     throw new MetaAdsError('meta_error');
