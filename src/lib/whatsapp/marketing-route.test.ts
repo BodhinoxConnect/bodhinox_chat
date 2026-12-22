@@ -26,7 +26,7 @@ vi.mock('@/lib/db/tenant', () => ({
 
 import { MetaApiError } from './meta-api';
 import {
-  isMarketingRouteRefusal, isMarketingTemplateRefusal, marketingApiEnabled, sendTemplateRouted, shouldUseMarketingRoute, type MarketingNumberState, type MarketingRouteCache,
+  chooseTemplateRoute, isMarketingRouteRefusal, isMarketingTemplateRefusal, marketingApiEnabled, sendTemplateRouted, shouldUseMarketingRoute, type MarketingNumberState, type MarketingRouteCache,
 } from './marketing-route';
 
 const NOW = new Date('2027-02-21T12:00:00Z');
@@ -215,5 +215,59 @@ describe('sendTemplateRouted', () => {
     await expect(send()).rejects.toMatchObject({ code: 130429 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(h.refusals).toEqual([]);
+  });
+});
+
+describe('chooseTemplateRoute (fix-f)', () => {
+  const recent = (hours: number) => new Date(Date.now() - hours * 3600_000);
+  const choose = async (over: Partial<Parameters<typeof chooseTemplateRoute>[0]> = {}) => (await chooseTemplateRoute({
+    accountId: 'a', phoneNumberId: 'p', category: 'MARKETING', recipient: '919800000201', cache: { state: number() }, ...over,
+  })).marketing;
+
+  beforeEach(() => {
+    h.reads = 0;
+    h.readFails = false;
+    h.row = { enabled: true, sharing: false, status: 'ONBOARDED', refused_at: null };
+    vi.stubEnv('WHATSAPP_MARKETING_API_ENABLED', 'true');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => { h.readFails = false; vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it('picks the route for a marketing template to a phone, also a day after a refusal', async () => {
+    expect(await choose()).toBe(true);
+    expect(await choose({ cache: { state: number({ refusedAt: recent(25) }) } })).toBe(true);
+  });
+
+  it.each([
+    ['utility', { category: 'UTILITY' }],
+    ['authentication', { category: 'AUTHENTICATION' }],
+    ['null category', { category: null }],
+    ['no category', { category: undefined }],
+    ['a business-scoped user id', { recipient: 'IN.1234567890' }],
+    ['a refusal an hour ago', { cache: { state: number({ refusedAt: recent(1) }) } }],
+    ['an account not onboarded', { cache: { state: number({ status: 'ELIGIBLE' }) } }],
+    ['no number row', { cache: { state: null } }],
+  ])('keeps the normal route with %s', async (_name, over) => {
+    expect(await choose(over)).toBe(false);
+  });
+
+  it.each([undefined, 'TRUE', '1'])('with the switch %s it never reads the database', async (value) => {
+    vi.stubEnv('WHATSAPP_MARKETING_API_ENABLED', value);
+    expect(await choose({ cache: undefined })).toBe(false);
+    expect(h.reads).toBe(0);
+  });
+
+  it('reads the number once per cache', async () => {
+    const cache: MarketingRouteCache = {};
+    expect(await choose({ cache })).toBe(true);
+    expect(await choose({ cache })).toBe(true);
+    expect(h.reads).toBe(1);
+  });
+
+  it('a failed read means the normal route', async () => {
+    h.readFails = true;
+    const cache: MarketingRouteCache = {};
+    expect(await choose({ cache })).toBe(false);
+    expect(cache.state).toBeNull();
   });
 });

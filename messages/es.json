@@ -11646,7 +11646,7 @@
     },
     "marketingRoute": {
       "title": "Entrega de marketing optimizada",
-      "description": "Envía las plantillas de marketing de campañas, automatizaciones y flujos por el servicio Marketing Messages de Meta, que elige cómo entregarlas.",
+      "description": "Envía las plantillas de marketing por el servicio Marketing Messages de Meta, que elige cómo entregarlas.",
       "activitySharing": "Compartir la actividad de los mensajes con Meta",
       "activitySharingHelp": "Si está activado, los eventos de entrega, lectura y clic de estos mensajes se comparten con Meta para mejorar la entrega. Si está desactivado, no se comparten, aunque tu cuenta de WhatsApp los comparta de forma predeterminada.",
       "status": {

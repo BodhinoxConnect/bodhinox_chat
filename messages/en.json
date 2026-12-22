@@ -11646,7 +11646,7 @@
     },
     "marketingRoute": {
       "title": "Optimised marketing delivery",
-      "description": "Send marketing templates from campaigns, automations and flows through Meta's Marketing Messages service, which chooses how to deliver them.",
+      "description": "Send marketing templates through Meta's Marketing Messages service, which chooses how to deliver them.",
       "activitySharing": "Share message activity with Meta",
       "activitySharingHelp": "When this is on, delivered, read and click events of these messages are shared with Meta to improve delivery. When it is off, they are not shared, even if your WhatsApp account shares them by default.",
       "status": {

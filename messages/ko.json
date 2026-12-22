@@ -11646,7 +11646,7 @@
     },
     "marketingRoute": {
       "title": "최적화된 마케팅 전송",
-      "description": "캠페인, 자동화, 플로우의 마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
+      "description": "마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
       "activitySharing": "메시지 활동을 Meta와 공유",
       "activitySharingHelp": "켜면 이 메시지의 전달, 읽음, 클릭 이벤트가 전송 개선을 위해 Meta와 공유됩니다. 끄면 WhatsApp 계정이 기본으로 공유하더라도 공유되지 않습니다.",
       "status": {
