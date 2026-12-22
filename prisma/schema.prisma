@@ -6442,6 +6442,8 @@ model web_popup_codes {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   popup_id String @db.Uuid
+  /// The number the wa.me link opened. No foreign key; stays when the pop-up moves to another number.
+  whatsapp_config_id String @db.Uuid
   code String
   /// What the visitor typed: never verified, never messaged, cleared on the claim.
   typed_phone String?

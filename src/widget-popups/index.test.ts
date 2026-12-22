@@ -33,7 +33,7 @@ class Node {
 Object.defineProperty(Node.prototype, 'innerHTML', { set() { throw new Error('innerHTML'); } });
 
 let body: Node, listeners: Record<string, Listener[]>, session: Map<string, string>, local: Map<string, string>, chat: Record<string, () => void>;
-let ready: string, height: number, blocked: boolean, media: string[], fixed: boolean, sheets: boolean, popups: object[], answer: { status: number; body: unknown }, win: Record<string, unknown>;
+let where: { pathname: string; hash: string }, chatIsOpen: boolean, ready: string, height: number, blocked: boolean, media: string[], fixed: boolean, sheets: boolean, popups: object[], answer: { status: number; body: unknown }, win: Record<string, unknown>;
 let requests: { url: string; init?: RequestInit }[], tab: { opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn> } | null;
 
 const popup = (over: object = {}) => ({ id: ID, kind: 'timed', headline: 'Offer <b>', body: 'Text', button: 'Get it', badge: '', fine_print: 'Terms', phone: false,
@@ -67,6 +67,8 @@ beforeEach(() => {
   local = new Map();
   chat = {};
   blocked = false;
+  chatIsOpen = false;
+  where = { pathname: '/shop', hash: '' };
   ready = 'complete';
   height = 2000;
   media = ['(hover: hover) and (pointer: fine)'];
@@ -81,13 +83,13 @@ beforeEach(() => {
   win = {
     addEventListener: listen, removeEventListener: unlisten, scrollY: 0, innerHeight: 500, location: { href: 'https://shop.example.com/' },
     matchMedia: (query: string) => ({ matches: media.includes(query) }), getComputedStyle: () => ({ position: fixed ? 'fixed' : 'static' }),
-    open: vi.fn(() => tab), BodhinoxChat: { on: (event: string, fn: () => void) => { chat[event] = fn; } },
+    open: vi.fn(() => tab), BodhinoxChat: { on: (event: string, fn: () => void) => { chat[event] = fn; }, isOpen: () => chatIsOpen },
     CSSStyleSheet: class { text = ''; constructor() { if (!sheets) throw new Error('unsupported'); } replaceSync(text: string) { this.text = text; } },
   };
   vi.stubGlobal('window', win);
   vi.stubGlobal('document', { currentScript: { getAttribute: () => KEY, src: `${APP}/widget/popups-v1.js` }, createElement: (tag: string) => new Node(tag), body,
-    activeElement: null, get readyState() { return ready; }, documentElement: { get scrollHeight() { return height; } }, addEventListener: listen, removeEventListener: unlisten });
-  vi.stubGlobal('location', { pathname: '/shop', hash: '' });
+    get readyState() { return ready; }, documentElement: { get scrollHeight() { return height; } }, addEventListener: listen, removeEventListener: unlisten });
+  vi.stubGlobal('location', where);
   const storage = (map: Map<string, string>) => {
     const guard = () => { if (blocked) throw new Error('blocked'); };
     return { getItem: (key: string) => { guard(); return map.get(key) ?? null; }, setItem: (key: string, value: string) => { guard(); map.set(key, value); } };
@@ -178,6 +180,64 @@ describe('when it shows', () => {
     expect(card()).toBeUndefined();
   });
 
+  describe('a single-page site that changes its path without a load', () => {
+    const except = { mode: 'except', patterns: ['/checkout*'] };
+
+    it('not on an excluded page, whichever comes first: the timer or the next look at the path', async () => {
+      popups = [popup({ pages: except })];
+      await load();
+      await wait(4900);
+      where.pathname = '/checkout/pay';
+      await wait(60_000);
+      expect(card()).toBeUndefined();
+      // Back on an allowed page it starts waiting again.
+      where.pathname = '/shop';
+      await wait(5000);
+      expect(card()).toBeUndefined();
+      await wait(1000);
+      expect(card()).toBeDefined();
+    });
+
+    it('leaves the page with the visitor when it is already there', async () => {
+      popups = [popup({ pages: except })];
+      await load();
+      await wait(5000);
+      expect(card()).toBeDefined();
+      where.pathname = '/checkout';
+      await wait(1000);
+      expect(card()).toBeUndefined();
+      expect(listeners.keydown).toEqual([]);
+      where.pathname = '/shop';
+      await wait(60_000);
+      expect(card()).toBeUndefined();
+    });
+
+    it('on a page of its own that is reached later; the listeners go when the visitor moves on', async () => {
+      popups = [popup({ seconds: null, scroll: 50, pages: { mode: 'only', patterns: ['/pricing'] } })];
+      await load();
+      where.pathname = '/pricing';
+      await wait(1000);
+      expect(listeners.scroll).toHaveLength(1);
+      where.pathname = '/shop';
+      await wait(1000);
+      expect(listeners.scroll).toEqual([]);
+      where.pathname = '/pricing';
+      await wait(1000);
+      win.scrollY = 600;
+      fire('scroll');
+      expect(card()).toBeDefined();
+    });
+
+    it('a pop-up for every page keeps its timer when the path changes', async () => {
+      popups = [popup(), popup({ id: ID.replace('3', '4'), pages: except, seconds: 60 })];
+      await load();
+      await wait(3000);
+      where.pathname = '/about';
+      await wait(2000);
+      expect(card()).toBeDefined();
+    });
+  });
+
   it('stays away for its days after it was closed', async () => {
     await load();
     await wait(5000);
@@ -213,6 +273,13 @@ describe('when it shows', () => {
     expect(card()).toBeUndefined();
   });
 
+  it('not over a chat that opened by itself before this script arrived', async () => {
+    chatIsOpen = true;
+    await load();
+    await wait(60_000);
+    expect(card()).toBeUndefined();
+  });
+
   it('nothing for an answer it cannot read', async () => {
     popups = [{ id: 'x' }];
     await load();
@@ -229,6 +296,19 @@ describe('the card', () => {
     expect(host.attrs.shadow).toBe('closed');
     expect(host.children[0].adoptedStyleSheets).toHaveLength(1);
     expect(body.all().some((node) => node.tag === 'style')).toBe(false);
+  });
+
+  it('is never taller than the room above its place, so its close button stays on the screen', async () => {
+    popups = [popup({ kind: 'welcome', seconds: null })];
+    await load();
+    await wait(5000);
+    const { text } = body.children[0].children[0].adoptedStyleSheets[0] as { text: string };
+    const rule = (selector: string) => text.split('\n.').map((line) => line.replace(/\n/g, '')).find((line) => line.startsWith(`${selector}{`))!;
+    const bottom = Number(/bottom:(\d+)px/.exec(rule('c.w'))![1]);
+    for (const unit of ['vh', 'dvh']) {
+      expect(Number(new RegExp(`max-height:calc\\(100${unit} - (\\d+)px\\)`).exec(rule('c.w'))?.[1]), unit).toBeGreaterThanOrEqual(bottom);
+      expect(rule('c'), unit).toContain(`max-height:calc(100${unit} - 24px)`);
+    }
   });
 
   it('falls back to a style element, and removes itself when it is still not fixed', async () => {
@@ -275,6 +355,15 @@ describe('Get it on WhatsApp', () => {
     expect(tab!.location.href).toBe(WA);
     expect(card()).toBeUndefined();
     expect(local.size).toBe(1);
+  });
+
+  it('says which page the visitor is on now', async () => {
+    await load();
+    await wait(5000);
+    where.pathname = '/pricing';
+    part('g').listeners.click();
+    await flush();
+    expect(JSON.parse(String(requests[1].init!.body))).toEqual({ path: '/pricing' });
   });
 
   it('sends no phone when none was typed', async () => {

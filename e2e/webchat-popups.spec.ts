@@ -14,7 +14,7 @@ const EVIL = 'evil.e2e-popups.test';
 type Site = { key: string; popupId: string };
 
 /** A widget of its own with one pop-up. */
-async function site(kind: 'timed' | 'exit_intent' | 'coupon'): Promise<Site> {
+async function site(kind: 'welcome' | 'timed' | 'exit_intent' | 'coupon', body = 'Today only'): Promise<Site> {
   const { webchat, accountB } = fixtures();
   const key = `wk_${randomBytes(18).toString('base64url')}`;
   const popupId = await withDb(async (db) => {
@@ -24,7 +24,7 @@ async function site(kind: 'timed' | 'exit_intent' | 'coupon'): Promise<Site> {
       SELECT a.id,a.owner_user_id,$2,'e2e-only','connected',false,'919800000000' FROM accounts a WHERE a.id=$1 RETURNING id`, [accountB, `e2e-${randomUUID()}`])).rows[0].id;
     return (await db.query<{ id: string }>(`INSERT INTO web_popups(account_id,web_widget_id,name,kind,enabled,whatsapp_config_id,content,rules,message_text,reply_text)
       VALUES($1,$2,'E2E',$3,true,$4,$5,$6,'Hi, my coupon please','SAVE10') RETURNING id`, [accountB, widget, kind, number,
-      { headline: 'Get 10% off', body: 'Today only', button_label: '', badge: '10% OFF', fine_print: 'Once per person', collect_phone: true },
+      { headline: 'Get 10% off', body, button_label: '', badge: '10% OFF', fine_print: 'Once per person', collect_phone: true },
       { pages: { mode: 'all', patterns: [] }, devices: 'all', after_seconds: 1, scroll_percent: null, repeat_days: 7 }])).rows[0].id;
   });
   return { key, popupId };
@@ -95,6 +95,20 @@ test.describe('website pop-ups (v2.2-f)', () => {
       await page.goto(`http://${webchat.host}/`);
       await expect(card(page)).toBeVisible({ timeout: 30_000 });
       expect(await card(page).evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
+    } finally { await remove(own); }
+  });
+
+  test('a long welcome card on a phone held sideways keeps its close button on the screen', async ({ page }) => {
+    const { webchat } = fixtures();
+    const own = await site('welcome', 'A long text about the offer. '.repeat(10));
+    try {
+      await page.setViewportSize({ width: 667, height: 320 });
+      await serve(page, webchat.host, own.key);
+      await page.goto(`http://${webchat.host}/`);
+      const close = card(page).getByRole('button').last();
+      await expect(close).toBeInViewport({ ratio: 1, timeout: 30_000 });
+      await close.click();
+      await expect(card(page)).toHaveCount(0);
     } finally { await remove(own); }
   });
 

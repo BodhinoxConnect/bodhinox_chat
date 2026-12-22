@@ -4,14 +4,16 @@
 import type { PublicPopup } from '../lib/webchat/popups';
 import type { PopupsConfig } from './config';
 
+// .c.w stands 96px above the bottom, so it may be 108px less than the screen: higher and its close button would be off the screen.
+// dvh leaves out a phone's browser bars; a browser without it keeps the vh line before it.
 const STYLE = `
 :host{all:initial}
 .o{position:fixed;inset:0;z-index:2147483001;background:rgba(17,24,39,.5);animation:f .2s ease}
-.c{position:fixed;z-index:2147483002;box-sizing:border-box;width:360px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;padding:24px;
+.c{position:fixed;z-index:2147483002;box-sizing:border-box;width:360px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:24px;
 border-radius:16px;background:#fff;color:#111827;box-shadow:0 12px 40px rgba(0,0,0,.25);font:15px/22px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
 overflow-wrap:anywhere;white-space:pre-line;animation:f .2s ease}
 .c.m{inset:0;margin:auto;height:fit-content;text-align:center}
-.c.w{right:20px;bottom:96px}
+.c.w{right:20px;bottom:96px;max-height:calc(100vh - 108px);max-height:calc(100dvh - 108px)}
 h2{margin:0;padding:0 28px;font-size:20px;line-height:26px;font-weight:700}
 .w h2{padding-left:0}
 p{margin:8px 0 0}

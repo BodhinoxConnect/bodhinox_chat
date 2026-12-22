@@ -18,7 +18,9 @@ type Intent = 'open' | 'close' | 'toggle';
 type Handler = (count?: number) => void;
 interface Api { open(): void; close(): void; toggle(): void; identify(visitor: Partial<WidgetIdentity>): void;
   /** 'ready', 'open', 'close' or 'unread' (with the count); answers a function that stops listening. */
-  on(event: string, handler: Handler): () => void; __v: 1 }
+  on(event: string, handler: Handler): () => void;
+  /** v2.2-f: for the pop-up script, which may arrive after the chat opened. */
+  isOpen(): boolean; __v: 1 }
 
 const OPEN_HASH = '#bodhinox-chat=open';
 const MAX_HANDLERS = 10;
@@ -193,7 +195,7 @@ const write = (name: string, value: string): boolean => {
         if (!Array.isArray(list) || typeof handler !== 'function' || list.length >= MAX_HANDLERS) return () => {};
         list.push(handler);
         return () => { const at = list.indexOf(handler); if (at >= 0) list.splice(at, 1); };
-      }, __v: 1 };
+      }, isOpen: () => isOpen, __v: 1 };
 
     // The page's own buttons. Where there is no widget (rules, switched off, refused) the click is left alone,
     // so a link with the attribute still works as a link.

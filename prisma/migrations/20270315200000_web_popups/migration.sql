@@ -3,6 +3,8 @@
 --   when a code is made. Members read, admins write, the worker reads; a pop-up is only ever deleted softly by the app.
 -- web_popup_codes: one row per "Get it on WhatsApp" click. The code is claimed by the real sender of the WhatsApp message
 --   that carries it. typed_phone is what a visitor typed, never verified and never messaged; it is cleared on the claim.
+--   whatsapp_config_id is the number its wa.me link opened (no foreign key either): the message must arrive there, also after
+--   the pop-up moved to another number.
 --   claim_message_id is the message that claimed it (no foreign key: only compared). Only admins read the rows, only the
 --   worker writes them. The key to contacts is added in 20270315200100, its own migration.
 -- Additive: two new tables.
@@ -52,6 +54,7 @@ CREATE TABLE web_popup_codes (
   account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid
     REFERENCES accounts(id) ON DELETE CASCADE,
   popup_id uuid NOT NULL,
+  whatsapp_config_id uuid NOT NULL,
   code text NOT NULL CHECK (code ~ '^[A-HJ-NP-Z2-9]{8}$'),
   typed_phone text CHECK (typed_phone ~ '^\+[1-9][0-9]{7,14}$'),
   page_path text CHECK (char_length(page_path) <= 300),

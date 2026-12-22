@@ -2381,6 +2381,7 @@ No order edit while a payment is still being booked (fix-m, wave 35.1, `feat/fix
 ### Website pop-ups that collect WhatsApp numbers (v2.2-f), off by default
 
 - **Migrations (additive, five):** `20270315200000_web_popups` adds the new empty tables `web_popups` and `web_popup_codes` with forced row security. `20270315200100` adds the codes' foreign key to `contacts` NOT VALID and `20270315200200` validates it. `20270315200300_consent_source_popup` allows the consent history source `popup` (a superset check, NOT VALID, and the same trigger function with that one value added) and `20270315200400` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No new job type, dependency or Meta permission; the daily data-retention sweep has one more step.
+- **Deploy order:** the migrations must be in before web **and** worker: contact erasure (worker) clears typed numbers in `web_popup_codes` even while the variable is unset.
 - **One new switch:** `WEBCHAT_POPUPS_ENABLED` (off; exactly `true`). It needs `WEBCHAT_ENABLED`. The committed loader `public/widget/v1.js` changes for every site, but does nothing new until the config says so.
 - **Turn on:** Bodhinox-Worker first, wait until it is live, then Bodhinox-Web. The other way round a visitor could send a code that no worker claims.
 - **Plan:** pop-ups come with the `web_chat` plan feature. A plan of their own is the owner's decision and is not built.

@@ -43,6 +43,7 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
     - mentions of the contact's id or number (as a whole token) in this workspace's finished job payloads, and its pending outbound webhook deliveries that name the contact's id;
     - campaign parameters and errors, flow variables, automation logs and pending-step context;
     - ad-lead answers (kept as an `erased` tombstone so Meta cannot re-import them), unanswered AI questions, tasks about the contact, their chats or their deals (a task of an appointment stays with it, without its note and contact link; its title stays, so reword one that names the customer), WhatsApp form sessions and answers, notifications and realtime event copies;
+    - the contact's number where somebody typed it in a website pop-up and never sent the code (v2.2-f; a code that was sent holds no number, and the row itself goes 30 days after the code expires);
     - the workspace's finished message log exports: downloads are refused at once and the hourly report sweep deletes the files (best effort: if that step fails, the worker logs `message log exports not expired` and the files end at their own 7 days). A copy someone already downloaded is outside the product;
     - finally the contact itself, with its conversations, messages, notes, tags, list memberships and channel identities.
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.

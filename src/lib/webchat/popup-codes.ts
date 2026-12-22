@@ -98,8 +98,8 @@ export function mintPopupCode(input: {
     const phone = live.popup.content.collect_phone ? cleanTypedPhone(input.typedPhone) : null;
     for (let i = 0; i < CODE_TRIES; i++) {
       const code = newPopupCode();
-      const count = await tx.$executeRaw`INSERT INTO web_popup_codes(account_id, popup_id, code, typed_phone, page_path, expires_at)
-        VALUES(${accountId}::uuid, ${popupId}::uuid, ${code}, ${phone}, ${cleanPath(input.path)}, now() + make_interval(hours => ${POPUP_CODE_TTL_HOURS}::int))
+      const count = await tx.$executeRaw`INSERT INTO web_popup_codes(account_id, popup_id, whatsapp_config_id, code, typed_phone, page_path, expires_at)
+        VALUES(${accountId}::uuid, ${popupId}::uuid, ${live.popup.whatsapp_config_id}::uuid, ${code}, ${phone}, ${cleanPath(input.path)}, now() + make_interval(hours => ${POPUP_CODE_TTL_HOURS}::int))
         ON CONFLICT (account_id, code) DO NOTHING`;
       if (count) return waMeLink(live.digits, popupCodeMessage(live.popup.message_text, code));
     }

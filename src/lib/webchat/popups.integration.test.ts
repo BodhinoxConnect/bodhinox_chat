@@ -14,6 +14,7 @@ import { POST as makeCode } from '@/app/api/public/webchat/[key]/popups/[popupId
 import { GET as listPublic } from '@/app/api/public/webchat/[key]/popups/route';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -82,8 +83,8 @@ async function writesAgain(t: TenantFixture, who: Person): Promise<Person> {
 
 async function code(t: TenantFixture, popupId: string, over: { expires?: string; phone?: string } = {}) {
   const value = newPopupCode();
-  await q("INSERT INTO web_popup_codes(account_id,popup_id,code,typed_phone,expires_at) VALUES($1,$2,$3,$4,now()+$5::interval)",
-    [t.accountId, popupId, value, over.phone ?? null, over.expires ?? '24 hours']);
+  await q("INSERT INTO web_popup_codes(account_id,popup_id,code,typed_phone,expires_at,whatsapp_config_id) VALUES($1,$2,$3,$4,now()+$5::interval,$6)",
+    [t.accountId, popupId, value, over.phone ?? null, over.expires ?? '24 hours', t.whatsappConfigId]);
   return value;
 }
 const claim = (t: TenantFixture, who: Person, value: string, number = t.whatsappConfigId) =>
@@ -271,6 +272,27 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       expect((await row(unused)).claimed_at).toBeNull();
     });
 
+    it('a code made before the pop-up moved to another number still works on the number its link opened, and only there', async () => {
+      const { w, popup } = await own(a);
+      const { id: secondNumber } = await one<{ id: string }>(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default,display_phone_number)
+        SELECT account_id,user_id,$2,access_token,'connected',false,'919800000001' FROM whatsapp_config WHERE id=$1 RETURNING id::text AS id`, [a.whatsappConfigId, `pn-${randomUUID()}`]);
+      const click = async () => decodeURIComponent((await (await post(w.key, popup.id)).json()).url);
+      const before = await click();
+      await as(a.users.owner.context, (tx) => updatePopup(tx, actor(a), w.id, popup.id, { whatsapp_config_id: secondNumber }));
+      const after = await click();
+      expect([before, after]).toEqual([expect.stringContaining('wa.me/919800000000?'), expect.stringContaining('wa.me/919800000001?')]);
+      const [oldCode, newCode] = [before.slice(-8), after.slice(-8)];
+      const who = await person(a);
+      expect((await claim(a, who, oldCode, secondNumber)).outcome).toBe('code_unknown');
+      expect(await claim(a, who, oldCode)).toEqual({ handled: true, outcome: 'claimed' });
+      expect(meta.text).toHaveBeenCalledTimes(1);
+      const other = await person(a, { number: secondNumber });
+      expect((await claim(a, other, newCode)).outcome).toBe('code_unknown');
+      expect((await claim(a, other, newCode, secondNumber)).outcome).toBe('claimed');
+      // The other tests expect one number a pop-up can open.
+      await q('UPDATE whatsapp_config SET display_phone_number=NULL WHERE id=$1', [secondNumber]);
+    });
+
     it('after ten wrong codes no code of that person is looked up', async () => {
       const { popup } = await own(a);
       const who = await person(a);
@@ -391,7 +413,8 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       }
       const admin = a.users.owner.context;
       expect(await as(admin, (tx) => listPopupLeads(tx, a.accountId, popup.id))).toMatchObject([{ status: 'waiting', typed_phone: '+919800033333', contact_id: null }]);
-      await expect(as(admin, (tx) => tx.$executeRaw`INSERT INTO web_popup_codes(account_id,popup_id,code,expires_at) VALUES(${a.accountId}::uuid,${popup.id}::uuid,'ABCD2345',now())`)).rejects.toThrow();
+      await expect(as(admin, (tx) => tx.$executeRaw`INSERT INTO web_popup_codes(account_id,popup_id,whatsapp_config_id,code,expires_at)
+        VALUES(${a.accountId}::uuid,${popup.id}::uuid,${a.whatsappConfigId}::uuid,'ABCD2345',now())`)).rejects.toThrow('permission denied');
       await expect(as(admin, (tx) => tx.$executeRaw`UPDATE web_popup_codes SET claimed_at=now() WHERE popup_id=${popup.id}::uuid`)).rejects.toThrow();
     });
 
@@ -433,6 +456,17 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       expect((await claim(a, await person(a), value)).handled).toBe(false);
       await q('DELETE FROM web_widgets WHERE id=$1', [w.id]);
       expect(await row(value)).toBeUndefined();
+    });
+
+    it('erasing a contact clears their number from the codes nobody sent, not another number or another workspace\'s', async () => {
+      const [mine, theirs] = [await own(a), await own(b)];
+      const who = await person(a);
+      const { phone } = await one<{ phone: string }>('SELECT phone FROM contacts WHERE id=$1', [who.contactId]);
+      const typed = await code(a, mine.popup.id, { phone }), old = await code(a, mine.popup.id, { phone, expires: '-2 days' });
+      const longer = await code(a, mine.popup.id, { phone: `${phone}1` }), foreign = await code(b, theirs.popup.id, { phone });
+      expect(await runContactErasure(a.accountId, { contactId: who.contactId, requestedBy: a.users.owner.userId })).toMatchObject({ popupPhones: 2, contacts: 1 });
+      expect([(await row(typed)).typed_phone, (await row(old)).typed_phone]).toEqual([null, null]);
+      expect([(await row(longer)).typed_phone, (await row(foreign)).typed_phone]).toEqual([`${phone}1`, phone]);
     });
 
     it('retention removes unclaimed codes 30 days after they expired, never a claimed one or another workspace\'s', async () => {

@@ -25,7 +25,7 @@ vi.mock('./dom', () => ({
   },
 }));
 
-interface Chat { open(): void; close(): void; toggle(): void; on(event: string, fn: (count?: number) => void): () => void }
+interface Chat { open(): void; close(): void; toggle(): void; on(event: string, fn: (count?: number) => void): () => void; isOpen(): boolean }
 type Listener = (event?: unknown) => void;
 let page: Record<string, Listener[]>, win: Record<string, unknown>, where: { pathname: string; search: string; hash: string; origin: string };
 let store: Map<string, string>, blocked: boolean, attrs: Record<string, string>, added: Record<string, unknown>[], extra: object;
@@ -82,6 +82,17 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('[v2.2-f] website pop-ups', () => {
+  it('tells their script, which may arrive late, whether the chat is open, also when it opened by itself', async () => {
+    extra = { popups: true };
+    await load({ auto: { seconds: 1 } });
+    expect(chat().isOpen()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.state.open).toBe(true);
+    expect(chat().isOpen()).toBe(true);
+    chat().close();
+    expect(chat().isOpen()).toBe(false);
+  });
+
   it('adds their script once, with the widget key and the nonce, when the config says so', async () => {
     extra = { popups: true };
     await load();

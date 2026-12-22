@@ -2,8 +2,8 @@
  * v2.2-f website pop-ups: the inbound "... CODE <8 characters>" message (called from processInboundActions).
  *
  * The sender of the WhatsApp message is the lead, never the number somebody typed on the site. The first sender of an
- * unexpired code owns it; an unknown or expired code, someone else's, one of another workspace or of another number is
- * ordinary text and counts against the sender's miss limit (the counter "ORDER <CODE>" uses). The claim marks the code
+ * unexpired code owns it; an unknown or expired code, someone else's, one of another workspace or sent to another number
+ * than its link opened is ordinary text and counts against the sender's miss limit (the counter "ORDER <CODE>" uses). The claim marks the code
  * used, records the WhatsApp opt-in (history source 'popup') unless the contact opted out or in before, and the owner's
  * reply goes out once per contact and pop-up: one outbound intent inside the inbound job's stage checkpoint, in the open
  * window. Only the message that claimed a code may run its reply again (a replayed job); the same code in a later message,
@@ -53,7 +53,7 @@ function claimCode(input: PopupClaimInput, now: Date): Promise<Claim> {
     // The row lock makes "first sender wins" exact: a second claimant waits, then sees the owner.
     const [hit] = await tx.$queryRaw<CodeRow[]>`
       SELECT c.id::text AS id, c.popup_id::text AS popup_id, c.contact_id::text AS contact_id, c.claim_message_id::text AS claim_message_id, c.claimed_at, c.duplicate, c.expires_at,
-        p.reply_text, (p.deleted_at IS NOT NULL OR g.deleted_at IS NOT NULL) AS deleted, p.whatsapp_config_id::text AS whatsapp_config_id
+        p.reply_text, (p.deleted_at IS NOT NULL OR g.deleted_at IS NOT NULL) AS deleted, c.whatsapp_config_id::text AS whatsapp_config_id
       FROM web_popup_codes c JOIN web_popups p ON p.account_id=c.account_id AND p.id=c.popup_id
         JOIN web_widgets g ON g.account_id=p.account_id AND g.id=p.web_widget_id
       WHERE c.account_id=${accountId}::uuid AND c.code=${input.code} FOR UPDATE OF c`;
