@@ -24,9 +24,11 @@ describe.skipIf(!fixtureDatabaseUrls())('automatic contact owner (real database)
   const chat = async (contactId?: string) => {
     const contact = contactId ?? (await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Owner',$3) RETURNING id::text AS id",
       [account(), users().owner.userId, `9195${String(Date.now() % 1_000_000).padStart(6, '0')}${String(++serial).padStart(3, '0')}`]))[0].id;
-    // One chat per contact and channel: a second one is on Instagram.
-    const [{ id }] = await q<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,last_message_at,channel) VALUES($1,$2,$3,now(),$4) RETURNING id::text AS id`,
-      [account(), users().owner.userId, contact, contactId ? 'instagram' : 'whatsapp']);
+    // One chat per contact and number: a second one is on Instagram.
+    const instagram = contactId ? (await q<{ id: string }>(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+      VALUES($1,$2,'owner_auto','enc',$3) RETURNING id::text AS id`, [account(), `17841${Date.now()}${serial}`, users().owner.userId]))[0].id : null;
+    const [{ id }] = await q<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,last_message_at,channel,instagram_account_id) VALUES($1,$2,$3,now(),$4,$5) RETURNING id::text AS id`,
+      [account(), users().owner.userId, contact, instagram ? 'instagram' : 'whatsapp', instagram]);
     return { contactId: contact, conversationId: id };
   };
   const ownerOf = async (contactId: string) => (await q<{ id: string | null }>('SELECT owner_id::text AS id FROM contacts WHERE id=$1', [contactId]))[0].id;
@@ -137,7 +139,8 @@ describe.skipIf(!fixtureDatabaseUrls())('automatic contact owner (real database)
     const holder = await fixtureOwnerPool().connect();
     try {
       await holder.query('BEGIN');
-      await holder.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [c.contactId]);
+      // As an edit of the contact holds it. (FOR UPDATE, a deletion, would hold up the assignee's notification too.)
+      await holder.query('SELECT 1 FROM contacts WHERE id=$1 FOR NO KEY UPDATE', [c.contactId]);
       await assign(admin, c.conversationId, agent.userId);
     } finally {
       await holder.query('ROLLBACK');

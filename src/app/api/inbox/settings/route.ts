@@ -17,17 +17,20 @@
 //   ROUTING_WORKLOAD_ENABLED is off; both answers carry workload_routing_available, that switch.
 //   v3.0-c: away_reply_mode (customer | note: who gets the away text) is optional the same way, and ignored while
 //   WORKING_HOURS_V2_ENABLED is off; both answers carry working_hours_v2_available, that switch.
+//   v3.0-d: auto_contact_owner (the assignee becomes the owner of a contact without one) is optional the same way, and
+//   ignored while CONTACT_OWNER_AUTO_ENABLED is off; both answers carry contact_owner_auto_available, that switch.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 //   200 { settings, read_receipts_available, message_delete_available, workload_routing_available, working_hours_v2_available }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
 //   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
-//   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method | invalid_away_mode.
+//   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method | invalid_away_mode | invalid_contact_owner_auto.
 
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { revalidateShop } from '@/lib/commerce/shop-cache';
+import { contactOwnerAutoEnabled } from '@/lib/contacts/owner-auto';
 import { getT } from '@/lib/i18n/translate';
 import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { workingHoursV2Enabled } from '@/lib/inbox/hours';
@@ -44,7 +47,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 const t = getT('Validation.inboxSettings');
 const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
-  working_hours_v2_available: workingHoursV2Enabled() });
+  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled() });
 
 export async function GET() {
   try {
@@ -65,6 +68,7 @@ export async function PUT(request: Request) {
     if (!messageDeleteEnabled()) delete settings.keep_customer_deleted_messages;
     if (!workloadRoutingEnabled()) delete settings.auto_assign_method;
     if (!workingHoursV2Enabled()) delete settings.away_reply_mode;
+    if (!contactOwnerAutoEnabled()) delete settings.auto_contact_owner;
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);

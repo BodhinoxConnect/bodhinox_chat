@@ -59,7 +59,10 @@
     "availability": {
       "available": "Available",
       "away": "Away",
-      "awayHint": "New chats aren't assigned to you"
+      "awayHint": "New chats aren't assigned to you",
+      "busy": "Busy",
+      "busyHint": "New chats aren't assigned to you",
+      "offShift": "Your shift is over. You show as offline and get no automatic chats."
     },
     "campaigns": "Campaigns",
     "sales": "Sales",
@@ -5878,7 +5881,13 @@
         "savedToast": "Login phone saved for {name}",
         "removedToast": "Login phone removed for {name}",
         "loadFailed": "Couldn’t load the login phone. Close this and try again."
-      }
+      },
+      "setAvailable": "Set as available",
+      "setBusy": "Set as busy",
+      "setAway": "Set as away",
+      "statusSaved": "Status of {name} changed",
+      "statusFailed": "Could not change the status",
+      "busyCount": "{count} busy"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -7286,7 +7295,27 @@
       "channelWebchat": "Website chat",
       "widget": "Website widget",
       "anyWidget": "Any widget",
-      "deletedWidget": "deleted widget"
+      "deletedWidget": "deleted widget",
+      "fields": "Contact details",
+      "fieldLabel": "Contact field",
+      "opLabel": "Comparison",
+      "field_name": "Name",
+      "field_email": "Email",
+      "field_company": "Company",
+      "field_city": "City",
+      "field_phone": "Phone",
+      "op_equals": "is",
+      "op_not_equals": "is not",
+      "op_contains": "contains",
+      "op_starts_with": "starts with",
+      "op_is_set": "is filled in",
+      "op_is_not_set": "is empty",
+      "fieldValue": "Value",
+      "addField": "Add condition",
+      "removeField": "Remove condition",
+      "deletedField": "Deleted field",
+      "fieldsSummary": "{count, plural, one {# contact condition} other {# contact conditions}}",
+      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat and can't be saved until they are back."
     },
     "teams": {
       "title": "Teams",
@@ -10102,7 +10131,8 @@
       "invalid_read_receipts": "Read receipts must be on or off.",
       "invalid_assignment_method": "Choose how the next agent is picked.",
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
-      "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note."
+      "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
+      "invalid_contact_owner_auto": "The automatic contact owner must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10116,7 +10146,8 @@
       "limit": "A workspace can have at most 50 routing rules.",
       "not_found": "That rule no longer exists.",
       "unknown_team": "That team no longer exists.",
-      "unknown_widget": "That website widget no longer exists."
+      "unknown_widget": "That website widget no longer exists.",
+      "unknown_field": "One of the custom fields no longer exists."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -10257,6 +10288,10 @@
       "invalid_shifts": "Check the shift times: up to 4 a day, each with a different start, and an end that differs from the start.",
       "unknown_member": "That person is not a member of this workspace.",
       "not_found": "That item no longer exists. Reload the page."
+    },
+    "presence": {
+      "invalid_status": "Choose available, busy or away.",
+      "unknown_member": "That person is not a member of this workspace."
     }
   },
   "Api": {
@@ -10814,7 +10849,9 @@
       "methodTitle": "Who gets the next chat",
       "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
       "method_round_robin": "In turn",
-      "method_fewest_open": "The agent with the fewest open chats"
+      "method_fewest_open": "The agent with the fewest open chats",
+      "ownerAuto": "Make the assignee the contact's owner",
+      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced."
     },
     "visibility": {
       "title": "What agents can see",

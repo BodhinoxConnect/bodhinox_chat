@@ -59,7 +59,10 @@
     "availability": {
       "available": "Disponível",
       "away": "Ausente",
-      "awayHint": "Novos chats não são atribuídos a você"
+      "awayHint": "Novos chats não são atribuídos a você",
+      "busy": "Ocupado",
+      "busyHint": "Novos chats não são atribuídos a você",
+      "offShift": "Seu turno terminou. Você aparece como offline e não recebe chats automáticos."
     },
     "campaigns": "Campanhas",
     "sales": "Vendas",
@@ -5878,7 +5881,13 @@
         "savedToast": "Telefone de login salvo para {name}",
         "removedToast": "Telefone de login removido para {name}",
         "loadFailed": "Não foi possível carregar o telefone de login. Feche e tente novamente."
-      }
+      },
+      "setAvailable": "Definir como disponível",
+      "setBusy": "Definir como ocupado",
+      "setAway": "Definir como ausente",
+      "statusSaved": "Status de {name} alterado",
+      "statusFailed": "Não foi possível alterar o status",
+      "busyCount": "{count} ocupado(s)"
     },
     "invite": {
       "inviteCreated": "Convite criado",
@@ -7286,7 +7295,27 @@
       "channelWebchat": "Chat do site",
       "widget": "Widget do site",
       "anyWidget": "Qualquer widget",
-      "deletedWidget": "widget excluído"
+      "deletedWidget": "widget excluído",
+      "fields": "Dados do contato",
+      "fieldLabel": "Campo do contato",
+      "opLabel": "Comparação",
+      "field_name": "Nome",
+      "field_email": "E-mail",
+      "field_company": "Empresa",
+      "field_city": "Cidade",
+      "field_phone": "Telefone",
+      "op_equals": "é",
+      "op_not_equals": "não é",
+      "op_contains": "contém",
+      "op_starts_with": "começa com",
+      "op_is_set": "está preenchido",
+      "op_is_not_set": "está vazio",
+      "fieldValue": "Valor",
+      "addField": "Adicionar condição",
+      "removeField": "Remover condição",
+      "deletedField": "Campo excluído",
+      "fieldsSummary": "{count, plural, one {# condição de contato} other {# condições de contato}}",
+      "fieldsOff": "As condições sobre dados do contato estão desativadas no momento. Esta regra não corresponde a nenhum chat e não pode ser salva até que voltem."
     },
     "teams": {
       "title": "Equipes",
@@ -10102,7 +10131,8 @@
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
       "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
       "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas.",
-      "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada."
+      "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada.",
+      "invalid_contact_owner_auto": "O dono automático do contato deve estar ativado ou desativado."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10116,7 +10146,8 @@
       "limit": "Um espaço de trabalho pode ter no máximo 50 regras de distribuição.",
       "not_found": "Essa regra não existe mais.",
       "unknown_team": "Essa equipe não existe mais.",
-      "unknown_widget": "Esse widget do site não existe mais."
+      "unknown_widget": "Esse widget do site não existe mais.",
+      "unknown_field": "Um dos campos personalizados não existe mais."
     },
     "notes": {
       "invalidRequest": "Envie a nota como um objeto JSON.",
@@ -10257,6 +10288,10 @@
       "invalid_shifts": "Verifique os turnos: até 4 por dia, cada um com um início diferente e um fim diferente do início.",
       "unknown_member": "Essa pessoa não é membro deste espaço de trabalho.",
       "not_found": "Esse item não existe mais. Recarregue a página."
+    },
+    "presence": {
+      "invalid_status": "Escolha disponível, ocupado ou ausente.",
+      "unknown_member": "Essa pessoa não é membro deste espaço de trabalho."
     }
   },
   "Api": {
@@ -10814,7 +10849,9 @@
       "methodTitle": "Quem recebe a próxima conversa",
       "methodHelp": "Usado quando as conversas são distribuídas igualmente e nas regras que dividem conversas entre vários agentes ou uma equipe.",
       "method_round_robin": "Em rodízio",
-      "method_fewest_open": "O agente com menos conversas abertas"
+      "method_fewest_open": "O agente com menos conversas abertas",
+      "ownerAuto": "Tornar o responsável dono do contato",
+      "ownerAutoHint": "Somente quando o contato ainda não tem dono. Um dono que você definiu nunca é substituído."
     },
     "visibility": {
       "title": "O que os agentes podem ver",

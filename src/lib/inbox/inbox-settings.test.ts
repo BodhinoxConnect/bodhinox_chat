@@ -116,6 +116,16 @@ describe('parseInboxSettingsInput', () => {
     });
   });
 
+  describe('contact owner (v3.0-d)', () => {
+    it('accepts true and false, and is left out when the body omits it', () => {
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty('auto_contact_owner');
+      for (const on of [true, false]) expect(parseInboxSettingsInput({ ...base, auto_contact_owner: on })).toMatchObject({ auto_contact_owner: on });
+    });
+    it.each(['true', 1, null])('rejects %j with invalid_contact_owner_auto', (value) => {
+      expect(code({ ...base, auto_contact_owner: value })).toBe('invalid_contact_owner_auto');
+    });
+  });
+
   describe('assignment method (ie-c)', () => {
     it('accepts both methods, and is left out when the body omits it', () => {
       expect(parseInboxSettingsInput(base)).not.toHaveProperty('auto_assign_method');
@@ -135,6 +145,9 @@ describe('readInboxSettings handoff reminder default', () => {
   });
   it('read receipts are off for a workspace without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).send_read_receipts).toBe(false);
+  });
+  it('nobody becomes a contact owner automatically without a settings row', async () => {
+    expect((await readInboxSettings(fakeTx([]), ACCOUNT)).auto_contact_owner).toBe(false);
   });
   it('the assignment method is in turn without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).auto_assign_method).toBe('round_robin');

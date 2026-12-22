@@ -59,7 +59,10 @@
     "availability": {
       "available": "Disponible",
       "away": "Ausente",
-      "awayHint": "No se te asignan chats nuevos"
+      "awayHint": "No se te asignan chats nuevos",
+      "busy": "Ocupado",
+      "busyHint": "No se te asignan chats nuevos",
+      "offShift": "Tu turno ha terminado. Apareces como desconectado y no recibes chats automáticos."
     },
     "campaigns": "Campañas",
     "sales": "Ventas",
@@ -5878,7 +5881,13 @@
         "savedToast": "Teléfono de acceso guardado para {name}",
         "removedToast": "Teléfono de acceso quitado para {name}",
         "loadFailed": "No se pudo cargar el teléfono de acceso. Cierra esto e inténtalo de nuevo."
-      }
+      },
+      "setAvailable": "Marcar como disponible",
+      "setBusy": "Marcar como ocupado",
+      "setAway": "Marcar como ausente",
+      "statusSaved": "Estado de {name} cambiado",
+      "statusFailed": "No se pudo cambiar el estado",
+      "busyCount": "{count} ocupado(s)"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -7286,7 +7295,27 @@
       "channelWebchat": "Chat del sitio web",
       "widget": "Widget del sitio web",
       "anyWidget": "Cualquier widget",
-      "deletedWidget": "widget eliminado"
+      "deletedWidget": "widget eliminado",
+      "fields": "Datos del contacto",
+      "fieldLabel": "Campo del contacto",
+      "opLabel": "Comparación",
+      "field_name": "Nombre",
+      "field_email": "Correo electrónico",
+      "field_company": "Empresa",
+      "field_city": "Ciudad",
+      "field_phone": "Teléfono",
+      "op_equals": "es",
+      "op_not_equals": "no es",
+      "op_contains": "contiene",
+      "op_starts_with": "empieza por",
+      "op_is_set": "está rellenado",
+      "op_is_not_set": "está vacío",
+      "fieldValue": "Valor",
+      "addField": "Añadir condición",
+      "removeField": "Quitar condición",
+      "deletedField": "Campo eliminado",
+      "fieldsSummary": "{count, plural, one {# condición de contacto} other {# condiciones de contacto}}",
+      "fieldsOff": "Las condiciones sobre datos del contacto están desactivadas ahora. Esta regla no coincide con ningún chat y no se puede guardar hasta que vuelvan."
     },
     "teams": {
       "title": "Equipos",
@@ -10102,7 +10131,8 @@
       "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
       "invalid_assignment_method": "Elige cómo se selecciona al próximo agente.",
       "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan.",
-      "invalid_away_mode": "Elige si la respuesta de ausencia va al cliente o a una nota privada."
+      "invalid_away_mode": "Elige si la respuesta de ausencia va al cliente o a una nota privada.",
+      "invalid_contact_owner_auto": "El propietario automático del contacto debe estar activado o desactivado."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10116,7 +10146,8 @@
       "limit": "Un espacio de trabajo puede tener como máximo 50 reglas de asignación.",
       "not_found": "Esa regla ya no existe.",
       "unknown_team": "Ese equipo ya no existe.",
-      "unknown_widget": "Ese widget del sitio web ya no existe."
+      "unknown_widget": "Ese widget del sitio web ya no existe.",
+      "unknown_field": "Uno de los campos personalizados ya no existe."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",
@@ -10257,6 +10288,10 @@
       "invalid_shifts": "Revisa los turnos: hasta 4 al día, cada uno con un inicio distinto y un fin diferente del inicio.",
       "unknown_member": "Esa persona no es miembro de este espacio de trabajo.",
       "not_found": "Ese elemento ya no existe. Recarga la página."
+    },
+    "presence": {
+      "invalid_status": "Elige disponible, ocupado o ausente.",
+      "unknown_member": "Esa persona no es miembro de este espacio de trabajo."
     }
   },
   "Api": {
@@ -10814,7 +10849,9 @@
       "methodTitle": "Quién recibe el próximo chat",
       "methodHelp": "Se usa cuando los chats se reparten de forma equitativa y en las reglas que reparten chats entre varios agentes o un equipo.",
       "method_round_robin": "Por turnos",
-      "method_fewest_open": "El agente con menos chats abiertos"
+      "method_fewest_open": "El agente con menos chats abiertos",
+      "ownerAuto": "Hacer del asignado el propietario del contacto",
+      "ownerAutoHint": "Solo cuando el contacto aún no tiene propietario. Nunca se reemplaza un propietario que hayas elegido."
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",

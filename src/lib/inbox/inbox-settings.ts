@@ -22,8 +22,9 @@ import {
  * minutes before one reminder about an AI handoff nobody took (0 = off), (v1.3-q)
  * whether WhatsApp customers see blue ticks when their chat is read, (left-c) whether a
  * WhatsApp message the customer deleted is kept with a label, (ie-c) whether
- * automatic assignment takes turns or picks the member with the fewest open chats, and (v3.0-c)
- * whether the away text goes to the customer or into a private note. Every member reads
+ * automatic assignment takes turns or picks the member with the fewest open chats, (v3.0-c)
+ * whether the away text goes to the customer or into a private note, and (v3.0-d) whether the
+ * assignee becomes the owner of a contact without one. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -35,7 +36,7 @@ export const MAX_SLA_MINUTES = 10080;
 export type InboxSettingsErrorCode =
   | 'invalid_timezone' | 'invalid_working_hours' | 'invalid_away_message' | 'invalid_auto_resolve' | 'invalid_sla'
   | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder'
-  | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method' | 'invalid_away_mode';
+  | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method' | 'invalid_away_mode' | 'invalid_contact_owner_auto';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -86,6 +87,7 @@ function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
     keep_customer_deleted_messages: row.keep_customer_deleted_messages === true,
     auto_assign_method: (AUTO_ASSIGN_METHODS as readonly string[]).includes(row.auto_assign_method) ? row.auto_assign_method as AutoAssignMethod : 'round_robin',
     away_reply_mode: (AWAY_REPLY_MODES as readonly string[]).includes(row.away_reply_mode) ? row.away_reply_mode as AwayReplyMode : 'customer',
+    auto_contact_owner: row.auto_contact_owner === true,
   };
 }
 
@@ -94,7 +96,7 @@ export async function readInboxSettings(tx: TenantTransaction, accountId: string
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT timezone,working_hours,away_message_enabled,away_message,
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
     agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-    keep_customer_deleted_messages,auto_assign_method,away_reply_mode
+    keep_customer_deleted_messages,auto_assign_method,away_reply_mode,auto_contact_owner
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -150,6 +152,8 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   if (method !== undefined && !(AUTO_ASSIGN_METHODS as readonly unknown[]).includes(method)) throw new InboxSettingsError('invalid_assignment_method');
   const awayMode = input.away_reply_mode;
   if (awayMode !== undefined && !(AWAY_REPLY_MODES as readonly unknown[]).includes(awayMode)) throw new InboxSettingsError('invalid_away_mode');
+  const contactOwner = input.auto_contact_owner;
+  if (contactOwner !== undefined && typeof contactOwner !== 'boolean') throw new InboxSettingsError('invalid_contact_owner_auto');
   return {
     timezone: input.timezone,
     working_hours: workingHours,
@@ -166,6 +170,7 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
     ...(keepDeleted === undefined ? {} : { keep_customer_deleted_messages: keepDeleted }),
     ...(method === undefined ? {} : { auto_assign_method: method as AutoAssignMethod }),
     ...(awayMode === undefined ? {} : { away_reply_mode: awayMode as AwayReplyMode }),
+    ...(contactOwner === undefined ? {} : { auto_contact_owner: contactOwner }),
   };
 }
 
@@ -197,19 +202,20 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const keepDeleted = settings.keep_customer_deleted_messages ?? null;
   const method = settings.auto_assign_method ?? null;
   const awayMode = settings.away_reply_mode ?? null;
+  const contactOwner = settings.auto_contact_owner ?? null;
   return withTenant(tenant, async (tx) => {
     const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
         agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-        keep_customer_deleted_messages,auto_assign_method,away_reply_mode)
+        keep_customer_deleted_messages,auto_assign_method,away_reply_mode,auto_contact_owner)
       VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
         ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
         ${pause}::integer,COALESCE(${assign}::text,'rules'),COALESCE(${visibility}::text,'all'),
         COALESCE(${reminder}::integer,15),COALESCE(${readReceipts}::boolean,false),
         COALESCE(${keepDeleted}::boolean,false),COALESCE(${method}::text,'round_robin'),
-        COALESCE(${awayMode}::text,'customer'))
+        COALESCE(${awayMode}::text,'customer'),COALESCE(${contactOwner}::boolean,false))
       ON CONFLICT(account_id) DO UPDATE SET timezone=EXCLUDED.timezone,working_hours=EXCLUDED.working_hours,
         away_message_enabled=EXCLUDED.away_message_enabled,away_message=EXCLUDED.away_message,
         auto_resolve_after_hours=EXCLUDED.auto_resolve_after_hours,sla_first_response_minutes=EXCLUDED.sla_first_response_minutes,
@@ -223,7 +229,8 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
         send_read_receipts=COALESCE(${readReceipts}::boolean, workspace_inbox_settings.send_read_receipts),
         keep_customer_deleted_messages=COALESCE(${keepDeleted}::boolean, workspace_inbox_settings.keep_customer_deleted_messages),
         auto_assign_method=COALESCE(${method}::text, workspace_inbox_settings.auto_assign_method),
-        away_reply_mode=COALESCE(${awayMode}::text, workspace_inbox_settings.away_reply_mode)`;
+        away_reply_mode=COALESCE(${awayMode}::text, workspace_inbox_settings.away_reply_mode),
+        auto_contact_owner=COALESCE(${contactOwner}::boolean, workspace_inbox_settings.auto_contact_owner)`;
     return readInboxSettings(tx, tenant.accountId);
   });
 }

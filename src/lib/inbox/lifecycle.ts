@@ -7,6 +7,7 @@ import { usableTranscript } from '@/lib/ai/voice-note';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { consentKeyword, quickReplyOptOut } from '@/lib/contacts/consent';
 import { parseResubscribeButtonId, readWhatsAppConsentSettings, whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings';
+import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
@@ -209,6 +210,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       channel,
       instagramAccountId: row.instagram_account_id,
       webWidgetId: row.web_widget_id,
+      // v3.0-d: rules on contact fields read them from here.
+      contactId: input.contactId,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
       // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
       withinWorkingHours: workingHoursV2Enabled()
@@ -242,6 +245,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       }
     }
     if (!route) return { ...result, state: 'requesting' };
+    if (assigned.length) await ownerFromAssignment(tx, { accountId }, [conversationId], route.assignee);
     if (route.reassignAfterMinutes && assigned.length)
       await queueReassign(tx, {
         accountId, conversationId, ruleId: route.ruleId, assignee: route.assignee, cycle: row.reopened_count, attempt: 0,
