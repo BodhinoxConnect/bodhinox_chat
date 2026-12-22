@@ -113,11 +113,11 @@ describe('message sound', () => {
     expect(store.size).toBe(0);
   });
 
-  it('unlocks sound on the first use of the page and cleans up', () => {
+  it('unlocks sound at every use of the page, not only the first, and cleans up', () => {
     setMessageSound({ enabled: true, volume: 40 });
     mount();
     expect(page.addEventListener.mock.calls.map((c) => [c[0], c[2]])).toEqual(
-      ['pointerdown', 'pointerup', 'keydown'].map((type) => [type, { once: true }]));
+      ['pointerdown', 'pointerup', 'keydown'].map((type) => [type, undefined]));
     h.cleanups.forEach((fn) => fn());
     expect(page.removeEventListener.mock.calls.map((c) => c[0])).toEqual(['pointerdown', 'pointerup', 'keydown']);
     expect(h.removeChannel).toHaveBeenCalledTimes(1);

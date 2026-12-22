@@ -92,8 +92,9 @@ export function useBrowserNotifications(): void {
     if (!desktop && !soundOn) return;
 
     // Browsers allow sound only after the person has used the page. A tap counts on release, a mouse click on press.
+    // Kept for as long as the sound is on: a phone suspends the audio again after a lock or a call.
     const gestures = ["pointerdown", "pointerup", "keydown"] as const;
-    if (soundOn) for (const type of gestures) window.addEventListener(type, unlockMessageSound, { once: true });
+    if (soundOn) for (const type of gestures) window.addEventListener(type, unlockMessageSound);
 
     const db = createClient();
     let cancelled = false;

@@ -9,7 +9,7 @@ import { useBrowserNotifications } from "@/hooks/use-browser-notifications";
 import { authFetch } from "@/lib/auth/client";
 import { reloadForRegion, syncLocale } from "@/lib/i18n/locale-client";
 import { baseLocale } from "@/lib/i18n/locales";
-import { MESSAGE_SOUND_EVENT, setMessageSound, type MessageSoundView } from "@/lib/notifications/message-sound-store";
+import { connectMessageSoundTabs, MESSAGE_SOUND_EVENT, setMessageSound, type MessageSoundView } from "@/lib/notifications/message-sound-store";
 import { QUIET_HOURS_EVENT, setQuietHours } from "@/lib/notifications/quiet-hours-store";
 
 /**
@@ -30,12 +30,14 @@ export function BrowserNotificationsListener() {
   useEffect(() => {
     if (!accountId) return;
     let live = true;
+    // A choice saved while the first load is on its way is newer than its answer.
+    let soundSaved = false;
     void authFetch("/api/notifications/preferences", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok || !live) return;
         const body = (await response.json()) as { quiet_hours?: Parameters<typeof setQuietHours>[0]; message_sound?: MessageSoundView };
         setQuietHours(body.quiet_hours ?? null);
-        setMessageSound(body.message_sound ?? null);
+        if (!soundSaved) setMessageSound(body.message_sound ?? null);
       })
       .catch(() => undefined);
     void syncLocale().then((state) => {
@@ -48,11 +50,16 @@ export function BrowserNotificationsListener() {
       if (state.effective !== locale) router.refresh();
     });
     const onChange = (event: Event) => setQuietHours((event as CustomEvent).detail ?? null);
-    const onSound = (event: Event) => setMessageSound((event as CustomEvent).detail ?? null);
+    const onSound = (event: Event) => {
+      soundSaved = true;
+      setMessageSound((event as CustomEvent).detail ?? null);
+    };
+    const leaveTabs = connectMessageSoundTabs(accountId);
     window.addEventListener(QUIET_HOURS_EVENT, onChange);
     window.addEventListener(MESSAGE_SOUND_EVENT, onSound);
     return () => {
       live = false;
+      leaveTabs();
       window.removeEventListener(QUIET_HOURS_EVENT, onChange);
       window.removeEventListener(MESSAGE_SOUND_EVENT, onSound);
     };

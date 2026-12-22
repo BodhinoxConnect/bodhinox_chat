@@ -38,18 +38,48 @@ export function messageSoundOn(): boolean {
   return current?.enabled === true;
 }
 
+let otherTabs: { accountId: string; channel: BroadcastChannel } | null = null;
+
+/**
+ * Listens for a choice saved in another tab of the same workspace and repeats it here as MESSAGE_SOUND_EVENT.
+ * Also opens the way publishMessageSound tells them. Returns the cleanup.
+ */
+export function connectMessageSoundTabs(accountId: string): () => void {
+  if (typeof window === 'undefined' || !window.BroadcastChannel) return () => undefined;
+  const channel = new window.BroadcastChannel(MESSAGE_SOUND_EVENT);
+  const mine = { accountId, channel };
+  otherTabs = mine;
+  channel.onmessage = ({ data }: MessageEvent<MessageSoundView & { accountId: string }>) => {
+    if (data?.accountId !== accountId) return;
+    window.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: { enabled: data.enabled, volume: data.volume } }));
+  };
+  return () => {
+    channel.close();
+    if (otherTabs === mine) otherTabs = null;
+  };
+}
+
+/** Tells this tab and the member's other tabs about a saved choice. */
+export function publishMessageSound(view: MessageSoundView): void {
+  window.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: view }));
+  otherTabs?.channel.postMessage({ accountId: otherTabs.accountId, enabled: view.enabled, volume: view.volume });
+}
+
 let context: AudioContext | null = null;
 
-/** Lets this tab play sound. Must be called from a click, tap or key press. */
-export function unlockMessageSound(): void {
-  if (typeof window === 'undefined') return;
+/**
+ * Lets this tab play sound. Must be called from a click, tap or key press; cheap to call on every one, since a
+ * phone can suspend the context again. Settles once the browser has answered, and never rejects.
+ */
+export async function unlockMessageSound(): Promise<void> {
+  if (typeof window === 'undefined' || context?.state === 'running') return;
   try {
     if (!context) {
       const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Context) return;
       context = new Context();
     }
-    void context.resume().catch(() => undefined);
+    await context.resume();
   } catch {
     // No audio device or a blocked context: this tab stays silent.
   }

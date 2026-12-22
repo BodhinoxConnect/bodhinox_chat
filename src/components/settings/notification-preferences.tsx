@@ -67,7 +67,7 @@ interface Answer {
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
-const toLoaded = (data: Answer): Loaded => ({
+export const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
   email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
   failure_summary: data.failure_summary === true, message_sound: data.message_sound,
@@ -95,6 +95,17 @@ const browserZone = () => {
 /** The quiet-hours field error for a draft, or null (pure). */
 export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
   return quiet.enabled && (!quiet.start || !quiet.end || quiet.start === quiet.end) ? 'sameTimes' : null;
+}
+
+/** The two v3.0-g cards. The answer has no message_sound while MESSAGE_SOUND_ENABLED is off: then nothing is drawn or asked. */
+export function MessageSoundSection({ sound }: { sound: MessageSoundView | undefined }) {
+  if (!sound) return null;
+  return (
+    <>
+      <MessageSoundCard initial={sound} />
+      <MemberAlertDefaultsCard />
+    </>
+  );
 }
 
 /** Names and messages in push alerts: the member's own switch, and for admins the workspace rule over it. */
@@ -338,8 +349,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
           <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
 
-          {loaded.message_sound && <MessageSoundCard initial={loaded.message_sound} />}
-          {loaded.message_sound && <MemberAlertDefaultsCard />}
+          <MessageSoundSection sound={loaded.message_sound} />
 
           {loaded.instant_alerts && <InstantAlertsCard />}
           {loaded.failure_summary && <FailureSummaryCard />}

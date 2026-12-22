@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const start = vi.fn();
 let state = 'running';
+const resume = vi.fn(async () => undefined as void);
 class FakeContext {
   currentTime = 1;
   destination = {};
   get state() { return state; }
-  resume = async () => undefined;
+  resume = resume;
   createGain = () => ({ gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() });
   createOscillator = () => ({ type: '', frequency: { value: 0 }, connect: vi.fn(), start, stop: vi.fn() });
 }
@@ -17,6 +18,7 @@ beforeEach(() => {
   vi.resetModules();
   state = 'running';
   start.mockReset();
+  resume.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -49,6 +51,83 @@ describe('playMessageSound', () => {
     expect(start).toHaveBeenCalledTimes(2);
     start.mockImplementation(() => { throw new Error('audio'); });
     expect(store.playMessageSound(70)).toBe(false);
+  });
+});
+
+describe('unlockMessageSound', () => {
+  it('settles once the browser lets the tab play, so Test is heard on the first press', async () => {
+    vi.stubGlobal('window', { AudioContext: FakeContext });
+    state = 'suspended';
+    resume.mockImplementationOnce(async () => { await Promise.resolve(); state = 'running'; });
+    const store = await load();
+    const unlocked = store.unlockMessageSound();
+    expect(store.playMessageSound(70)).toBe(false);
+    await unlocked;
+    expect(store.playMessageSound(70)).toBe(true);
+  });
+
+  it('never rejects, tries again at the next gesture, and resumes a context the phone suspended', async () => {
+    vi.stubGlobal('window', { AudioContext: FakeContext });
+    state = 'suspended';
+    resume.mockRejectedValueOnce(new Error('blocked'));
+    const store = await load();
+    await expect(store.unlockMessageSound()).resolves.toBeUndefined();
+    resume.mockImplementation(async () => { state = 'running'; });
+    await store.unlockMessageSound();
+    expect(store.canPlayMessageSound(70)).toBe(true);
+    await store.unlockMessageSound();
+    expect(resume).toHaveBeenCalledTimes(2);
+    state = 'interrupted';
+    expect(store.playMessageSound(70)).toBe(false);
+    await store.unlockMessageSound();
+    expect(resume).toHaveBeenCalledTimes(3);
+    expect(store.playMessageSound(70)).toBe(true);
+  });
+});
+
+describe('other tabs', () => {
+  class FakeChannel {
+    static open = new Set<FakeChannel>();
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor() { FakeChannel.open.add(this); }
+    postMessage(data: unknown) { for (const other of FakeChannel.open) if (other !== this) other.onmessage?.({ data }); }
+    close() { FakeChannel.open.delete(this); }
+  }
+  /** One tab: its own window and its own copy of the module. */
+  const tab = async (accountId: string) => {
+    vi.resetModules();
+    const target = Object.assign(new EventTarget(), { BroadcastChannel: FakeChannel });
+    vi.stubGlobal('window', target);
+    const store = await load();
+    const heard = vi.fn();
+    target.addEventListener(store.MESSAGE_SOUND_EVENT, (event) => heard((event as CustomEvent).detail));
+    return { store, heard, leave: store.connectMessageSoundTabs(accountId), use: () => vi.stubGlobal('window', target) };
+  };
+
+  it('hear a saved choice in the same workspace only, until they are closed', async () => {
+    const other = await tab('a');
+    const mine = await tab('a');
+    const off = { enabled: false, volume: 40 };
+    mine.store.publishMessageSound(off);
+    // The fake delivers at once, into the window in use: this tab's own event and the other tab's one.
+    expect(mine.heard.mock.calls).toEqual([[off], [off]]);
+    other.leave();
+    mine.store.publishMessageSound(off);
+    expect(mine.heard).toHaveBeenCalledTimes(3);
+    const elsewhere = await tab('b');
+    mine.use();
+    mine.store.publishMessageSound(off);
+    expect(mine.heard).toHaveBeenCalledTimes(4);
+    elsewhere.leave();
+    mine.leave();
+    expect(FakeChannel.open.size).toBe(0);
+  });
+
+  it('are left out in a browser without BroadcastChannel', async () => {
+    vi.stubGlobal('window', new EventTarget());
+    const store = await load();
+    const leave = store.connectMessageSoundTabs('a');
+    expect(() => { store.publishMessageSound({ enabled: true, volume: 10 }); leave(); }).not.toThrow();
   });
 });
 
