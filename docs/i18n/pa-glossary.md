@@ -298,3 +298,165 @@ An AI agent is "AI ਏਜੰਟ" where a team agent could be meant; on the Khaga
 | Payments (page name) | ਪੇਮੈਂਟਾਂ |
 | Mark as (read, unread, spam) | … ਵਜੋਂ ਮਾਰਕ ਕਰੋ |
 | Latitude / Longitude | ਵਿਥਕਾਰ / ਲੰਬਕਾਰ |
+
+## Terms for the whole app
+
+The screens above and these share one vocabulary: the earlier tables still apply.
+
+### Campaigns, templates, social
+
+| English | Punjabi |
+| --- | --- |
+| Carousel / Card | ਕੈਰੋਜ਼ਲ / ਕਾਰਡ |
+| Sample / Example | ਨਮੂਨਾ / ਉਦਾਹਰਨ |
+| Paused | ਰੁਕਿਆ |
+| Skipped | ਛੱਡਿਆ |
+| Read (a message was) | ਪੜ੍ਹਿਆ |
+| Sent / Sending | ਭੇਜਿਆ / ਭੇਜਿਆ ਜਾ ਰਿਹਾ |
+| Preview | ਝਲਕ |
+| Sync | ਸਿੰਕ ਕਰੋ |
+| Messaging limit | ਮੈਸੇਜਿੰਗ ਸੀਮਾ |
+| Quality rating | ਕੁਆਲਿਟੀ ਰੇਟਿੰਗ |
+| Post / Story / Reel | ਪੋਸਟ / ਸਟੋਰੀ / ਰੀਲ |
+| Follower / Follow | ਫਾਲੋਅਰ / ਫਾਲੋ ਕਰੋ |
+| Direct message (DM) | ਡਾਇਰੈਕਟ ਮੈਸੇਜ (DM) |
+| Public reply / Private reply | ਜਨਤਕ ਜਵਾਬ / ਨਿੱਜੀ ਜਵਾਬ |
+| Media / Image / Video / Document / Audio | ਮੀਡੀਆ / ਤਸਵੀਰ / ਵੀਡੀਓ / ਡਾਕੂਮੈਂਟ / ਆਡੀਓ |
+
+### Flows, automations, forms
+
+| English | Punjabi |
+| --- | --- |
+| Start / End | ਸ਼ੁਰੂ / ਸਮਾਪਤ |
+| Branch / Path | ਬ੍ਰਾਂਚ / ਰਸਤਾ |
+| Wait / Delay | ਉਡੀਕ / ਦੇਰੀ |
+| Match / Exact match | ਮੇਲ / ਹੂਬਹੂ ਮੇਲ |
+| Value (of a field) | ਵੈਲਯੂ |
+| Event | ਇਵੈਂਟ |
+| Question / Answer | ਸਵਾਲ / ਜਵਾਬ |
+| Option / Choice | ਵਿਕਲਪ / ਚੋਣ |
+| Submission | ਜਮ੍ਹਾਂ ਫਾਰਮ |
+| Submit | ਜਮ੍ਹਾਂ ਕਰੋ |
+| Required | ਲਾਜ਼ਮੀ |
+| Enabled / Disabled | ਚਾਲੂ / ਬੰਦ |
+| Turn on / Turn off | ਚਾਲੂ ਕਰੋ / ਬੰਦ ਕਰੋ |
+| Active / Inactive | ਚਾਲੂ / ਬੰਦ |
+
+### Shop, orders, payments
+
+| English | Punjabi |
+| --- | --- |
+| Cart / Abandoned cart | ਕਾਰਟ / ਛੱਡਿਆ ਕਾਰਟ |
+| Checkout | ਚੈੱਕਆਊਟ |
+| Item | ਆਈਟਮ |
+| Stock / Low stock / Out of stock | ਸਟਾਕ / ਘੱਟ ਸਟਾਕ / ਸਟਾਕ ਖਤਮ |
+| Quantity | ਮਾਤਰਾ |
+| Price | ਕੀਮਤ |
+| Amount | ਰਕਮ |
+| Subtotal / Total | ਉਪ-ਜੋੜ / ਕੁੱਲ |
+| Currency | ਕਰੰਸੀ |
+| Buyer / Shopper | ਖਰੀਦਦਾਰ |
+| Shipping | ਸ਼ਿਪਿੰਗ |
+| Delivery | ਡਿਲੀਵਰੀ |
+| Address | ਪਤਾ |
+| Cash on delivery | ਕੈਸ਼ ਆਨ ਡਿਲੀਵਰੀ (COD) |
+| Cash | ਨਕਦ |
+| Pay (verb) / Paid | ਭੁਗਤਾਨ ਕਰੋ / ਭੁਗਤਾਨ ਹੋਇਆ |
+| Unpaid | ਭੁਗਤਾਨ ਬਾਕੀ |
+| Payment link | ਪੇਮੈਂਟ ਲਿੰਕ |
+| Refunded | ਰਿਫੰਡ ਹੋਇਆ |
+| Payout / Settlement | ਪੇਆਊਟ / ਸੈਟਲਮੈਂਟ |
+| Cancelled | ਰੱਦ ਹੋਇਆ (agree with the noun: ਰੱਦ ਹੋਈ) |
+| Confirm / Confirmed | ਪੁਸ਼ਟੀ ਕਰੋ / ਪੁਸ਼ਟੀ ਹੋਈ |
+| Delivered / Shipped / Packed | ਡਿਲੀਵਰ ਹੋਇਆ / ਭੇਜਿਆ ਗਿਆ / ਪੈਕ ਕੀਤਾ |
+
+### GST and tax
+
+| English | Punjabi |
+| --- | --- |
+| Tax rate | ਟੈਕਸ ਦਰ |
+| Taxable value | ਟੈਕਸਯੋਗ ਰਕਮ |
+| Tax included / excluded | ਟੈਕਸ ਸਮੇਤ / ਟੈਕਸ ਤੋਂ ਬਿਨਾਂ |
+| Place of supply | ਸਪਲਾਈ ਦੀ ਥਾਂ |
+| Invoice number | ਇਨਵੌਇਸ ਨੰਬਰ |
+| Legal name / Trade name | ਕਾਨੂੰਨੀ ਨਾਮ / ਵਪਾਰਕ ਨਾਮ |
+| State (of India) | ਰਾਜ |
+
+GST, CGST, SGST, IGST, HSN, SAC, TDS and PAN stay in Latin script.
+
+### Bookings
+
+| English | Punjabi |
+| --- | --- |
+| Book (verb) | ਬੁੱਕ ਕਰੋ |
+| Reschedule | ਸਮਾਂ ਬਦਲੋ |
+| Duration | ਅਵਧੀ |
+| Date / Time | ਤਾਰੀਖ / ਸਮਾਂ |
+| Time zone | ਟਾਈਮ ਜ਼ੋਨ |
+| Holiday / Day off | ਛੁੱਟੀ |
+| Calendar | ਕੈਲੰਡਰ |
+
+### AI, calls
+
+| English | Punjabi |
+| --- | --- |
+| Provider | ਪ੍ਰੋਵਾਈਡਰ |
+| Model | ਮਾਡਲ |
+| Token (AI, access) | ਟੋਕਨ |
+| Instructions | ਹਦਾਇਤਾਂ |
+| Suggestion | ਸੁਝਾਅ |
+| Generate | ਤਿਆਰ ਕਰੋ |
+| Handoff / Hand off | ਸੌਂਪਣਾ / ਸੌਂਪੋ |
+| Source (of knowledge, a lead) | ਸਰੋਤ |
+| Transcript | ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ |
+| Incoming / Outgoing | ਆਉਣ ਵਾਲਾ / ਜਾਣ ਵਾਲਾ |
+| Call back | ਵਾਪਸ ਕਾਲ ਕਰੋ |
+| Ringing | ਘੰਟੀ ਵੱਜ ਰਹੀ ਹੈ |
+| Microphone | ਮਾਈਕ੍ਰੋਫ਼ੋਨ |
+
+Agree verbs with the noun: ਕਾਲ is feminine.
+
+### Integrations, reports, billing
+
+| English | Punjabi |
+| --- | --- |
+| Sync (noun) | ਸਿੰਕ |
+| Access | ਪਹੁੰਚ |
+| Reconnect | ਦੁਬਾਰਾ ਕਨੈਕਟ ਕਰੋ |
+| Audit log | ਆਡਿਟ ਲੌਗ |
+| Record (noun) | ਰਿਕਾਰਡ |
+| Details | ਵੇਰਵੇ |
+| Date range | ਤਾਰੀਖਾਂ ਦੀ ਰੇਂਜ |
+| Period | ਸਮਾਂ |
+| Rate (percentage) | ਦਰ |
+| Count | ਗਿਣਤੀ |
+| Response time | ਜਵਾਬ ਦਾ ਸਮਾਂ |
+| Cost | ਲਾਗਤ |
+| Subscription | ਸਬਸਕ੍ਰਿਪਸ਼ਨ |
+| Billing | ਬਿਲਿੰਗ |
+| Bill | ਬਿੱਲ |
+| Usage | ਵਰਤੋਂ |
+| Limit | ਸੀਮਾ |
+| Balance (money, credit) | ਬੈਲੰਸ |
+| Credits | ਕ੍ਰੈਡਿਟ |
+| Charge / Fee | ਚਾਰਜ / ਫੀਸ |
+| Free | ਮੁਫ਼ਤ (the plan name Free stays in Latin) |
+| Month / Monthly / Yearly | ਮਹੀਨਾ / ਮਹੀਨਾਵਾਰ / ਸਾਲਾਨਾ |
+| Renew | ਰੀਨਿਊ ਕਰੋ |
+| Upgrade | ਅੱਪਗ੍ਰੇਡ ਕਰੋ |
+| Error | ਗਲਤੀ |
+| Loading | ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ |
+| Show / Hide | ਦਿਖਾਓ / ਲੁਕਾਓ |
+| Settings → X (menu path) | ਸੈਟਿੰਗਾਂ → X |
+
+## Choices made in the catch-up review
+
+| English | Punjabi |
+| --- | --- |
+| Task | ਕੰਮ |
+| Data | ਡਾਟਾ |
+| Refresh | ਰਿਫ੍ਰੈਸ਼ ਕਰੋ |
+| Restore | ਬਹਾਲ ਕਰੋ |
+| Greeting | ਸੁਆਗਤ |
+| Privacy policy | ਗੋਪਨੀਯਤਾ ਨੀਤੀ |
+| Charge the order | ਆਰਡਰ ਦੀ ਰਕਮ ਲਓ |

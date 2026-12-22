@@ -6,7 +6,7 @@ import { fixtures, login, settled } from './fixtures';
 // Telugu, Malayalam and Bengali (APP_EXTRA_LOCALES comes from scripts/e2e-server.cjs). As in hindi.spec.ts the locale
 // answer is stubbed, so nothing is stored for the shared test user. With QA_SHOTS=<folder> the screens are saved there.
 
-const AVAILABLE = ['en', 'es', 'ko', 'pt', 'te', 'ml', 'bn'];
+const AVAILABLE = ['en', 'es', 'ko', 'pt', 'te', 'ml', 'bn', 'de'];
 const KEY_PATH = /^[A-Z][A-Za-z]+\.[a-zA-Z]/;
 type Texts = { Sidebar: { inbox: string }; Inbox: { conversationList: { searchPlaceholder: string } }; Contacts: { page: { addContactBtn: string } } };
 const texts = (code: string): Texts => JSON.parse(readFileSync(path.join(__dirname, '..', 'messages', `${code}.json`), 'utf8'));
@@ -39,8 +39,11 @@ test('choosing Telugu in Your profile turns the app to Telugu', async ({ page })
   await page.goto('/settings?tab=profile');
   await settled(page);
   await page.locator('#profile-language').click();
-  await page.getByRole('option', { name: 'Bengali (বাংলা)' }).click();
+  await page.getByRole('option', { name: 'German (Deutsch)' }).click();
   await expect(page.getByText('Some screens are still in English in this language.')).toBeVisible();
+  await page.locator('#profile-language').click();
+  await page.getByRole('option', { name: 'Bengali (বাংলা)' }).click();
+  await expect(page.getByText('Some screens are still in English in this language.')).toHaveCount(0);
   await page.locator('#profile-language').click();
   await page.getByRole('option', { name: 'Telugu (తెలుగు)' }).click();
   await expect(page.getByText('Some screens are still in English in this language.')).toHaveCount(0);

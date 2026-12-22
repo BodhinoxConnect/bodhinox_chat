@@ -4,15 +4,15 @@
 | --- | --- | --- |
 | Core | en, es, ko, pt | Always offered. Every English key must exist in all four (`src/i18n/messages.test.ts`). |
 | Extra, complete | hi | Offered only where `APP_EXTRA_LOCALES` lists it. Every English key must exist in `hi.json` too, except the keys of `HI_KEEP_ENGLISH`, which must not (they show in English). No extra keys, same placeholders. |
-| Extra, complete, filled by `i18n:fill` | te, ta, kn, ml | Offered only where `APP_EXTRA_LOCALES` lists it. Covers what Hindi covers, and may not hold a key of `HI_KEEP_ENGLISH` either. A new English key needs no text here: it shows in English until the catch-up. The tests ask for 90%. |
-| Extra, daily screens, filled by `i18n:fill` | mr, bn, gu, pa | The same for the daily screens (`PART1_HI`); the tests ask for 95% of them. The language menus say that some screens are still in English. |
+| Extra, complete, filled by `i18n:fill` | te, ta, kn, ml, mr, bn, gu, pa | Offered only where `APP_EXTRA_LOCALES` lists it. Covers what Hindi covers, and may not hold a key of `HI_KEEP_ENGLISH` either. A new English key needs no text here: it shows in English until the catch-up. The tests ask for 90%, and for 95% of the daily screens. |
+| Extra, daily screens, filled by `i18n:fill` | none now (`DAILY_INDIC` is empty; a new Indian language may start here) | The same for the daily screens (`PART1_HI`); the tests ask for 95% of them. The language menus say that some screens are still in English. |
 | Extra, partial | de, fr, zh, ar (daily screens so far) | Offered only where `APP_EXTRA_LOCALES` lists it. A missing string shows in English. No extra keys, same placeholders. |
 
 The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges English under an extra language for the server, the browser (which receives the server's messages) and the worker. `NEXT_PUBLIC_APP_LOCALE` (the deployment language) and the website chat widget take only the four core languages.
 
 ## Working on a translation
 
-- `npm run i18n:coverage -- hi` prints how much is translated per namespace. `--check` fails when a key does not exist in English or a string is missing: any string for Hindi, Telugu, Tamil, Kannada and Malayalam, a string of the daily screens (`PART1_HI` in `src/lib/i18n/coverage.ts`) for the other extra languages. The nine Indian languages may not translate a key of `HI_KEEP_ENGLISH`.
+- `npm run i18n:coverage -- hi` prints how much is translated per namespace. `--check` fails when a key does not exist in English or a string is missing: any string for the nine Indian languages, a string of the daily screens (`PART1_HI` in `src/lib/i18n/coverage.ts`) for the other extra languages. The nine Indian languages may not translate a key of `HI_KEEP_ENGLISH`.
 - `HI_KEEP_ENGLISH` lists text that customers receive or that is saved into something they receive (starter flows, notices, printed order documents, default button labels). Leave those keys out of `hi.json`, `ar.json` and the eight files of `i18n:fill`: they fall back to English. When you add a string that a screen stores or sends, add its key there instead of a Hindi text.
 - **A new English key needs five texts:** en, es, ko, pt and hi. `src/i18n/messages.test.ts` fails without them (v1.1-o). On the daily screens add German, French, Chinese and Arabic too; the tests enforce 95% of those screens per language. The eight files of `i18n:fill` need nothing (next section).
 - Follow the glossary: [Hindi](hi-glossary.md), [German](de-glossary.md), [French](fr-glossary.md), [Chinese](zh-glossary.md), [Arabic](ar-glossary.md), [Telugu](te-glossary.md), [Tamil](ta-glossary.md), [Kannada](kn-glossary.md), [Malayalam](ml-glossary.md), [Marathi](mr-glossary.md), [Bengali](bn-glossary.md), [Gujarati](gu-glossary.md), [Punjabi](pa-glossary.md). All wait for a native review.
@@ -21,7 +21,7 @@ The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges E
 
 `scripts/i18n-fill.ts` cuts what is missing into numbered chunks, agents translate them, and the script checks every text before it reaches `messages/<code>.json`. It works in the git-ignored folder `.i18n-work/<code>/` and never prints a text. Nobody edits these eight files by hand.
 
-1. `npm run i18n:fill -- export te` writes `001.in.json`, `002.in.json`... (120 items or 6,000 characters each). The daily languages export the daily screens; `--scope all` takes the whole catalogue.
+1. `npm run i18n:fill -- export te` writes `001.in.json`, `002.in.json`... (120 items or 6,000 characters each). All eight export the whole catalogue; `--scope daily` takes the daily screens only, as does a code of `DAILY_INDIC` by itself.
 2. For each chunk an agent reads the glossary and writes `001.out.json` as `{ "1": "...", "2": "..." }`. `"="` keeps the English text, for a name or a code only: at most 3% of a chunk and never a sentence. `npm run i18n:fill -- check te 001` prints `ok` or the failed items with a reason; `status te` lists what is done.
 3. `npm run i18n:fill -- import te` writes the good texts and puts the rest into `R01`... for another try. After two tries a text stays in English; more than 1% of those fails the language.
 4. `report te` lists short labels with more than one translation; `export te --keys Sidebar,Inbox` makes a correction chunk in which only the items to change are answered.
