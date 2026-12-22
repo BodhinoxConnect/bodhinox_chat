@@ -20021,7 +20021,10 @@
         "large": "Larger view",
         "back": "Back",
         "chosen": "{count, plural, one {# chosen} other {# chosen}}",
-        "notFiltered": "Not filtered by {groups}."
+        "notFiltered": "Not filtered by {groups}.",
+        "picture": "Save as picture",
+        "pictureFailed": "The picture could not be made. Try again.",
+        "oneNumber": "One WhatsApp number"
       },
       "kindMenu": {
         "open": "Chart type of {title}: {kind}",
@@ -20478,6 +20481,16 @@
         "clear": "Show everything again",
         "inside": "Break down by",
         "chats": "See the chats"
+      },
+      "bookmarks": {
+        "menu": "Bookmarks",
+        "add": "Bookmark this view",
+        "newName": "Bookmark",
+        "name": "Bookmark name",
+        "update": "Update “{name}” to this view",
+        "rename": "Rename “{name}”",
+        "delete": "Delete “{name}”",
+        "none": "A bookmark keeps the filters, period and break-downs you see now, so you can come back to them in one click."
       }
     },
     "point": {

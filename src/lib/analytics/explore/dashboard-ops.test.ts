@@ -1,10 +1,47 @@
 import { describe, expect, it } from 'vitest';
 import { misfit } from '@/lib/analytics/viz';
-import { MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, type Dashboard } from './dashboard';
+import { MAX_BOOKMARKS, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, type BoardView, type Dashboard } from './dashboard';
 import { tidy } from './layout';
-import { fitCard, newCard, readDashboards, readFilters, setKind, shapeOf, TEMPLATES } from './dashboard-ops';
+import { fitCard, newCard, readDashboards, readFilters, setKind, shapeOf, TEMPLATES, viewKey } from './dashboard-ops';
 
-const board = (patch: Record<string, unknown> = {}) => ({ id: 'd1', name: 'Mine', cards: [newCard('c1')], updatedAt: '2026-01-01T00:00:00.000Z', ...patch });
+const board = (patch: Record<string, unknown> = {}) => ({ id: 'd1', name: 'Mine', cards: [newCard('c1')], where: [], color: null, locked: false, bookmarks: [], updatedAt: '2026-01-01T00:00:00.000Z', ...patch });
+
+const view: BoardView = {
+  range: { preset: '7d' }, channel: 'whatsapp', number: '', compare: true, where: [{ group: 'channel', values: [{ key: 'whatsapp', name: 'WhatsApp' }] }],
+  steps: { c1: [{ filter: { group: 'day', values: [{ key: '2026-01-05', name: 'Mon' }] }, to: 'channel' }] },
+};
+
+describe('bookmarks', () => {
+  const read = (bookmarks: unknown) => readDashboards([board({ bookmarks })])[0].bookmarks;
+
+  it('reads back as saved, and none for a dashboard saved before them', () => {
+    expect(read([{ id: 'b1', name: 'WhatsApp week', view }])).toEqual([{ id: 'b1', name: 'WhatsApp week', view }]);
+    expect(read(undefined)).toEqual([]);
+  });
+
+  it('drops one without a name or a usable period, and at most keeps the limit', () => {
+    const range = (value: unknown) => ({ id: 'b1', name: 'x', view: { ...view, range: value } });
+    expect(read([{ id: 'b1', name: ' ', view }, range({ preset: 'ever' }), range({ preset: 'custom' }), range({ preset: 'custom', from: '2026-02-01', to: '2026-01-01' })])).toEqual([]);
+    expect(read([range({ preset: 'custom', from: '2026-01-01', to: '2026-01-31' })])).toHaveLength(1);
+    expect(read(Array.from({ length: MAX_BOOKMARKS + 5 }, (_, i) => ({ id: `b${i}`, name: 'x', view })))).toHaveLength(MAX_BOOKMARKS);
+  });
+
+  it('drops filters the server would refuse, and break-downs with a step that cannot be read', () => {
+    const bad = { ...view, where: [{ group: 'member', values: [{ key: "x' OR 1", name: 'x' }] }], steps: { c1: [view.steps.c1[0], { filter: null, to: 'channel' }] } };
+    expect(read([{ id: 'b1', name: 'x', view: bad }])[0].view).toMatchObject({ where: [], steps: {} });
+  });
+});
+
+describe('viewKey', () => {
+  const cards = [newCard('c1')];
+  it('tells views apart by what they show', () => {
+    const key = viewKey(cards, view);
+    expect(viewKey(cards, { ...view })).toBe(key);
+    // Steps of a chart that is gone show nothing.
+    expect(viewKey(cards, { ...view, steps: { ...view.steps, gone: view.steps.c1 } })).toBe(key);
+    for (const patch of [{ compare: false }, { channel: '' as const }, { where: [] }, { steps: {} }, { range: { preset: '30d' as const } }]) expect(viewKey(cards, { ...view, ...patch })).not.toBe(key);
+  });
+});
 
 describe('readDashboards', () => {
   it('keeps a valid dashboard as it was', () => {

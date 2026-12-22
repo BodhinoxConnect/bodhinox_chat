@@ -4,11 +4,13 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, ChevronLeft, Copy, Download, Ellipsis, Maximize2, Pencil, Trash2, UnfoldVertical, FoldVertical, StretchHorizontal, UnfoldHorizontal } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { ArrowLeft, ArrowRight, ChevronLeft, Copy, Download, Ellipsis, ImageDown, Maximize2, Pencil, Trash2, UnfoldVertical, FoldVertical, StretchHorizontal, UnfoldHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { downloadCsv } from '@/components/analytics/insights/csv';
+import { useAnalyticsFilters } from '@/components/analytics/insights/context';
 import { Loadable } from '@/components/analytics/insights/parts';
 import type { ChartPoint } from '@/components/analytics/insights/point-sheet';
 import { Viz } from '@/components/analytics/viz/viz';
@@ -30,8 +32,9 @@ import { cn } from '@/lib/utils';
 import { FocusView } from './focus-view';
 import { KindMenu } from './kind-menu';
 import { useMarkMenu } from './mark-menu';
+import { savePicture } from './picture';
 import { bucketOf, toCsvRows, toViz } from './to-viz';
-import { queryOf, questionKey, type ExploreState } from './use-explore';
+import { queryOf, questionKey, withChannel, type ExploreState } from './use-explore';
 import { useExploreWords, useVizFormat } from './words';
 
 export type PickedPoint = ChartPoint & { expected?: number };
@@ -125,16 +128,19 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   const channel = useTranslations('Analytics.channel');
   const words = useExploreWords();
   const format = useVizFormat(answer?.currency ?? null);
+  const dates = useFormatter();
+  const whole = useAnalyticsFilters();
   const marks = useMarkMenu();
+  const paper = useRef<HTMLElement>(null);
   const [large, setLarge] = useState(false);
   const card = drilled(saved, steps);
   const title = saved.title || words.cardTitle(card);
   const applied = appliedTo(card, page);
   const asking = questionKey(queryOf(card, page));
   // After an edit the old answer stays until the new one is here, drawn as the question it was given to.
-  const [kept, setKept] = useState<{ card: DashboardCard; answer: ExploreAnswer; asking: string; where: ExploreFilter[] } | null>(null);
+  const [kept, setKept] = useState<{ card: DashboardCard; answer: ExploreAnswer; asking: string; where: ExploreFilter[]; channel: string; number: string } | null>(null);
   // Used in this very pass too, or the new rows would be read as the old question once.
-  const asked = answer && kept?.answer !== answer ? { card, answer, asking, where: applied.where } : kept;
+  const asked = answer && kept?.answer !== answer ? { card, answer, asking, where: applied.where, channel: whole.channel, number: whole.number } : kept;
   if (asked !== kept) setKept(asked);
   // A calculation waits for the answer that has both of its figures.
   const both = !!asked && !!card.calc && [card.calc.a, card.calc.b].every((m) => asked.card.measures.includes(m));
@@ -168,6 +174,25 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
     downloadCsv([title, state.range?.range.startDay, state.range?.range.endDay].filter(Boolean).join(' '), [words.group(drawn.group), ...columns.slice(1)], rows);
   } : undefined;
 
+  // Not while other figures are on their way: the line in the picture names the filters of the ones it shows.
+  const savePng = view && asked && !quiet && asked.asking === asking ? async () => {
+    if (!paper.current) return;
+    const range = state.range?.range;
+    const day = (d: string) => new Date(`${d}T00:00:00Z`);
+    // What the menus above the page were when these figures were asked for. Only chats and campaigns follow them.
+    const { channel: on } = withChannel(queryOf(asked.card, page), asked.channel);
+    const follow = card.measures.filter((m) => SOURCES[MEASURES[m].source].filtered);
+    const number = asked.number && follow.length > 0 && on !== 'instagram' && (whole.numbers.find((n) => n.id === asked.number)?.label || t('oneNumber'));
+    const caption = [
+      range && dates.dateTimeRange(day(range.startDay), day(range.endDay), { dateStyle: 'medium', timeZone: 'UTC' }),
+      !card.channel && on && channel(on),
+      number && (follow.length < card.measures.length ? `${follow.map((m) => words.measure(m)).join(', ')}: ${number}` : number),
+      // The chart's own filters are under its name already.
+      ...page.filter((f) => f !== applied.picked && !applied.skipped.includes(f.group) && !card.where.some((own) => own.group === f.group)).map(said),
+    ].filter(Boolean).join(' · ');
+    if (!await savePicture(paper.current, caption, [title, range?.startDay, range?.endDay].filter(Boolean).join(' '))) toast.error(t('pictureFailed'));
+  } : undefined;
+
   /** A click on a mark: the menu, or the one thing there is to do. */
   const onMark = (key: string) => {
     const row = view?.data.rows.find((r) => r.key === key);
@@ -194,7 +219,7 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   );
   const { box, inner, plot, over } = useFit(saved.h);
   return (
-    <section aria-label={title} className={cn(GROUP_SURFACE, 'flex h-full flex-col gap-3 p-4')} {...marks.listen}>
+    <section ref={paper} aria-label={title} className={cn(GROUP_SURFACE, 'flex h-full flex-col gap-3 p-4')} {...marks.listen}>
       <header className="flex items-start gap-1">
         <div data-way="move" className={cn('min-w-0 flex-1 py-1', !locked && GRAB)}>
           <h2 title={title} className="line-clamp-2 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{title}</h2>
@@ -205,7 +230,7 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
         <div className="-me-1.5 flex shrink-0">
           {/* Inside a mark the types are those of another question; one chosen there would not fit the saved card. */}
           {!locked && !steps.length && <KindMenu kind={kind} shape={shape} title={title} onPick={(next) => onChange(setKind(saved, next))} />}
-          <CardMenu card={saved} title={title} locked={locked} onChange={onChange} onCsv={saveCsv} onLarge={view && !quiet ? () => setLarge(true) : undefined} {...menu} />
+          <CardMenu card={saved} title={title} locked={locked} onChange={onChange} onCsv={saveCsv} onPicture={savePng} onLarge={view && !quiet ? () => setLarge(true) : undefined} {...menu} />
         </div>
       </header>
       {steps.length > 0 && (
@@ -215,7 +240,7 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
         </div>
       )}
       <div data-refreshing={(state.refreshing && !!answer) || undefined} aria-busy={state.refreshing || waiting || undefined}
-        ref={box} className={cn('-mx-1 min-h-0 min-w-0 flex-1 px-1', over && 'min-[1000px]:slim-scroll min-[1000px]:overflow-y-auto')}>
+        ref={box} data-scrolls="" className={cn('-mx-1 min-h-0 min-w-0 flex-1 px-1', over && 'min-[1000px]:slim-scroll min-[1000px]:overflow-y-auto')}>
         <div ref={inner} style={{ '--plot': `${plot}px` } as CSSProperties}>
         <Loadable loading={waiting} error={failed || !answer || answer.status === 'error'} onRetry={state.retry} height="h-(--plot)">
           {!view ? <Closed card={card} status={answer?.status} />
@@ -297,10 +322,11 @@ function Closed({ card, status }: { card: DashboardCard; status: ExploreAnswer['
 
 const SIZES = Object.keys(CARD_WIDTHS) as CardSize[];
 
-function CardMenu({ card, title, locked = false, first, last, onChange, onEdit, onDuplicate, onRemove, onMove, onFill, onCsv, onLarge }: Pick<CardViewProps, 'card' | 'first' | 'last' | 'onChange' | 'onEdit' | 'onDuplicate' | 'onRemove' | 'onMove' | 'onFill'> & {
+function CardMenu({ card, title, locked = false, first, last, onChange, onEdit, onDuplicate, onRemove, onMove, onFill, onCsv, onPicture, onLarge }: Pick<CardViewProps, 'card' | 'first' | 'last' | 'onChange' | 'onEdit' | 'onDuplicate' | 'onRemove' | 'onMove' | 'onFill'> & {
   title: string;
   /** Missing when there are no figures to save. */
   onCsv?: () => void;
+  onPicture?: () => void;
   onLarge?: () => void;
   locked?: boolean;
 }) {
@@ -332,6 +358,7 @@ function CardMenu({ card, title, locked = false, first, last, onChange, onEdit, 
         <DropdownMenuItem disabled={last} onClick={() => onMove(1)}><ArrowRight className="rtl:-scale-x-100" />{t('later')}</DropdownMenuItem>
         <DropdownMenuSeparator />
         </>}
+        {!words && <DropdownMenuItem disabled={!onPicture} onClick={onPicture}><ImageDown />{t('picture')}</DropdownMenuItem>}
         {!words && <DropdownMenuItem disabled={!onCsv} onClick={onCsv}><Download />{t('csv')}</DropdownMenuItem>}
         {!locked && <DropdownMenuItem variant="destructive" onClick={onRemove}><Trash2 />{t('remove')}</DropdownMenuItem>}
       </DropdownMenuContent>

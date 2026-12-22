@@ -20021,7 +20021,10 @@
         "large": "Vista ampliada",
         "back": "Atrás",
         "chosen": "{count, plural, one {# elegido} other {# elegidos}}",
-        "notFiltered": "Sin filtrar por {groups}."
+        "notFiltered": "Sin filtrar por {groups}.",
+        "picture": "Guardar como imagen",
+        "pictureFailed": "No se pudo crear la imagen. Inténtalo de nuevo.",
+        "oneNumber": "Un número de WhatsApp"
       },
       "kindMenu": {
         "open": "Tipo de gráfico de {title}: {kind}",
@@ -20478,6 +20481,16 @@
         "clear": "Mostrar todo otra vez",
         "inside": "Desglosar por",
         "chats": "Ver los chats"
+      },
+      "bookmarks": {
+        "menu": "Marcadores",
+        "add": "Guardar esta vista",
+        "newName": "Marcador",
+        "name": "Nombre del marcador",
+        "update": "Actualizar «{name}» con esta vista",
+        "rename": "Cambiar el nombre de «{name}»",
+        "delete": "Eliminar «{name}»",
+        "none": "Un marcador guarda los filtros, el período y los desgloses que ves ahora, para volver a ellos con un clic."
       }
     },
     "point": {

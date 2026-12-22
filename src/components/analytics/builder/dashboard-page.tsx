@@ -21,8 +21,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
-import { CARD_HEIGHTS, MAX_DASHBOARD_CARDS, MAX_DASHBOARDS, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { CARD_HEIGHTS, MAX_DASHBOARD_CARDS, MAX_DASHBOARDS, type BoardView, type Bookmark, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { newCard, setKind, TEMPLATES } from '@/lib/analytics/explore/dashboard-ops';
 import { filtersFor, GROUPS } from '@/lib/analytics/explore/catalogue';
 import { drilled, stepsOf, type DrillStep } from '@/lib/analytics/explore/drill';
@@ -30,12 +29,14 @@ import { fillSides, gapFor, place, swap } from '@/lib/analytics/explore/layout';
 import { cn } from '@/lib/utils';
 import { readDashboardFile, saveDashboardFile } from './board-file';
 import { BOARD_MENU, BoardMenu } from './board-menu';
+import { Bookmarks } from './bookmarks';
 import { CardEditor } from './card-editor';
 import { CardGrid } from './card-grid';
 import { CardView, type PickedPoint } from './card-view';
 import { useDashboards } from './dashboard-store';
 import { FilterPicker } from './filter-picker';
 import { KindIcon } from './kind-menu';
+import { NameField } from './name-field';
 import { NoteEditor } from './note-editor';
 import { Present, usePrint } from './present';
 import { queryOf, useExplore, type ExploreState } from './use-explore';
@@ -126,7 +127,8 @@ function SavedHere() {
 function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew: () => void }) {
   const t = useTranslations('Analytics.builder.page');
   const words = useExploreWords();
-  const { compare } = useAnalyticsFilters();
+  const filters = useAnalyticsFilters();
+  const { compare } = filters;
   const [editor, setEditor] = useState<{ card: DashboardCard; isNew: boolean } | null>(null);
   const [point, setPoint] = useState<PickedPoint | null>(null);
   const [added, setAdded] = useState<string | null>(null);
@@ -137,6 +139,8 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
   const { printing, print } = usePrint();
   /** The marks opened in each chart. Only looking, so nothing of it is saved. */
   const [steps, setSteps] = useState<Record<string, DrillStep[]>>({});
+  /** The bookmark opened last. Kept here, as presenting draws the page anew. */
+  const [bookmark, setBookmark] = useState<string | null>(null);
   const queries = useMemo(() => cards.filter((c) => c.note === null).map((c) => queryOf(drilled(c, stepsOf(c, steps[c.id])), where)), [cards, steps, where]);
   // The header's switch only hides the comparison, so it is asked for whenever a card shows one.
   const explore = useExplore(queries, { compare: cards.some((c) => c.compare) });
@@ -179,6 +183,30 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
       },
     });
   };
+  const now: BoardView = {
+    range: filters.range, channel: filters.channel, number: filters.number, compare, where,
+    steps: Object.fromEntries(cards.flatMap((c) => { const open = stepsOf(c, steps[c.id]); return open.length ? [[c.id, [...open]]] : []; })),
+  };
+  const openView = (view: BoardView) => {
+    filters.setRange(view.range);
+    filters.setChannel(view.channel);
+    filters.setNumber(view.number);
+    filters.setCompare(view.compare);
+    setSteps(view.steps);
+    store.look(board.id, view.where);
+  };
+  // Read when it is used: the undo of a toast outlives this render.
+  const setBookmarks = (change: (all: Bookmark[]) => Bookmark[]) => {
+    const found = latest.current.dashboards.find((d) => d.id === board.id);
+    if (found) latest.current.change(board.id, { bookmarks: change(found.bookmarks) });
+  };
+  const removeBookmark = (bookmark: Bookmark) => {
+    const at = board.bookmarks.findIndex((b) => b.id === bookmark.id);
+    setBookmarks((all) => all.filter((b) => b.id !== bookmark.id));
+    toast(t('removed', { title: bookmark.name }), {
+      action: { label: t('undo'), onClick: () => setBookmarks((all) => (all.some((b) => b.id === bookmark.id) ? all : [...all.slice(0, at), bookmark, ...all.slice(at)])) },
+    });
+  };
   const endPresenting = () => {
     setPresenting(false);
     // The button that opened the window went away with the toolbar.
@@ -190,8 +218,15 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
       {printing && <h2 className="text-title-3">{board.name}</h2>}
       {(printing || presenting) && <PeriodCaption />}
       {charts.length > 0 && (
-        <FilterPicker label={t('filters')} value={where} groups={known} onChange={(next) => store.change(board.id, { where: next })}
-          measureFor={(group) => (charts.find((c) => filtersFor(c.measures, c.group).includes(group)) ?? charts[0]).measures[0]} />
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1 basis-36">
+            <FilterPicker label={t('filters')} value={where} groups={known} onChange={(next) => store.change(board.id, { where: next })}
+              measureFor={(group) => (charts.find((c) => filtersFor(c.measures, c.group).includes(group)) ?? charts[0]).measures[0]} />
+          </div>
+          <Bookmarks bookmarks={board.bookmarks} cards={cards} now={now} last={bookmark} onLast={setBookmark} only={presenting} onOpen={openView} onRemove={removeBookmark}
+            onAdd={(name) => { const id = freshId(); setBookmarks((all) => [...all, { id, name, view: now }]); return id; }}
+            onChange={(id, patch) => setBookmarks((all) => all.map((b) => (b.id === id ? { ...b, ...patch } : b)))} />
+        </div>
       )}
       <CardGrid cards={cards} locked={locked || presenting} onChange={put}>
         {(card, i) => (
@@ -283,7 +318,7 @@ function NameMenu({ store, board, onNew }: { store: Store; board: Dashboard; onN
   };
   return (
     <div ref={box} className="-ms-1 flex min-w-0 basis-full min-[620px]:me-auto min-[620px]:basis-auto">
-      {naming && <NameField ref={field} name={board.name} onDone={finish} />}
+      {naming && <NameField ref={field} label={t('name')} name={board.name} onDone={finish} />}
       <DropdownMenu>
         <DropdownMenuTrigger ref={trigger} aria-label={t('menu', { name: board.name })}
           className={cn('flex max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-0.5 text-title-3 outline-none transition-colors duration-150 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted pointer-coarse:min-h-11', naming && 'hidden')}>
@@ -302,28 +337,6 @@ function NameMenu({ store, board, onNew }: { store: Store; board: Dashboard; onN
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
-  );
-}
-
-function NameField({ ref, name, onDone }: { ref: React.Ref<HTMLInputElement>; name: string; /** Null keeps the old name; `back` returns the focus to the menu. */ onDone: (name: string | null, back: boolean) => void }) {
-  const t = useTranslations('Analytics.builder.page');
-  const [value, setValue] = useState(name);
-  // Leaving the field after Enter or Escape is not a second answer.
-  const done = useRef(false);
-  const finish = (next: string | null, back: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(next, back);
-  };
-  return (
-    <Input ref={ref} aria-label={t('name')} value={value} maxLength={60} className="w-64 max-w-full"
-      onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} onBlur={() => finish(value, false)}
-      onKeyDown={(e) => {
-        // Enter also picks a word while Hindi, Korean and others are typed.
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === 'Enter') finish(value, true);
-        else if (e.key === 'Escape') finish(null, true);
-      }} />
   );
 }
 

@@ -3,7 +3,9 @@
 import type { Channel } from '@/lib/analytics/insights';
 import type { VizKind } from '@/lib/analytics/viz';
 import type { Calc, LineKind } from './calc';
+import type { SavedRange } from '@/lib/analytics/saved-report-shape';
 import type { GroupId, MeasureId } from './catalogue';
+import type { DrillStep } from './drill';
 import type { Place } from './layout';
 
 /** Ready widths on the 24 columns of layout.ts: a quarter, a third, a half, the whole row. Any other width comes from dragging. */
@@ -59,6 +61,26 @@ export interface DashboardCard extends Place {
   note: string | null;
 }
 
+/** What a member looks at: everything above and inside the charts that is not part of the charts themselves. */
+export interface BoardView {
+  range: { preset: SavedRange; from?: string; to?: string };
+  /** '' = all channels. */
+  channel: Channel | '';
+  /** The id of a WhatsApp number; '' = all of them. */
+  number: string;
+  compare: boolean;
+  where: CardFilter[];
+  /** The marks opened in each chart, by card id. */
+  steps: Record<string, DrillStep[]>;
+}
+
+/** A view with a name, to come back to. */
+export interface Bookmark {
+  id: string;
+  name: string;
+  view: BoardView;
+}
+
 export interface Dashboard {
   id: string;
   name: string;
@@ -69,9 +91,11 @@ export interface Dashboard {
   color: number | null;
   /** Charts cannot be moved, changed or removed by accident. */
   locked: boolean;
+  bookmarks: Bookmark[];
   updatedAt: string;
 }
 
 export const MAX_NOTE = 2000;
 export const MAX_DASHBOARDS = 20;
+export const MAX_BOOKMARKS = 20;
 export const MAX_DASHBOARD_CARDS = 24;

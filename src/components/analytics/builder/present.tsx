@@ -182,7 +182,7 @@ function holdQueries(): () => void {
  * The app's own buttons, the handles and "show all". They keep their place, so nothing moves. Rows, filters, names and keys of a
  * chart can be plain buttons too; those are content and stay.
  */
-const TOOLS = ['button[data-variant]', 'button[data-way]', 'button[aria-expanded]:not([data-slot])'].map((tool) => `[data-paper="page"] ${tool}`).join(', ');
+export const TOOLS = ['button[data-variant]', 'button[data-way]', 'button[aria-expanded]:not([data-slot])'];
 
 const paperCss = (width: number, paperWidth: number, paperHeight: number) => `
 @page { size: ${paperWidth}px ${paperHeight}px; margin: 0; }
@@ -197,5 +197,5 @@ const paperCss = (width: number, paperWidth: number, paperHeight: number) => `
   [data-paper="page"] { position: relative !important; box-sizing: border-box !important; width: ${width}px !important; max-width: none !important; margin: ${EDGE}px auto !important; }
   [data-paper="page"] li { break-inside: avoid; }
   [data-paper="page"], [data-paper="page"] * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; scrollbar-width: none !important; }
-  ${TOOLS} { visibility: hidden !important; }
+  ${TOOLS.map((tool) => `[data-paper="page"] ${tool}`).join(', ')} { visibility: hidden !important; }
 }`;

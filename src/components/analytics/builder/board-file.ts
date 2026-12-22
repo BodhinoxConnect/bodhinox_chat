@@ -15,6 +15,10 @@ export function toFileText(board: Dashboard): string {
     ...board,
     where: withoutMembers(board.where),
     cards: board.cards.map((card) => ({ ...card, where: withoutMembers(card.where) })),
+    // A WhatsApp number is only known in this workspace. What was opened inside a member goes as a whole.
+    bookmarks: board.bookmarks.map((b) => ({
+      ...b, view: { ...b.view, number: '', where: withoutMembers(b.view.where), steps: Object.fromEntries(Object.entries(b.view.steps).filter(([, steps]) => steps.every((s) => s.filter.group !== 'member'))) },
+    })),
   };
   return JSON.stringify({ kind: KIND, v: 1, dashboard }, null, 2);
 }
@@ -29,11 +33,10 @@ export function fromFileText(text: string): Dashboard | null {
   }
 }
 
-/** The dashboard's name in any script, without what a file name cannot hold. */
-export function fileNameOf(name: string): string {
-  const stem = name.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
-  return `${stem || 'dashboard'}.dashboard.json`;
-}
+/** A name in any script, without what a file name cannot hold. */
+export const stemOf = (name: string): string => name.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
+
+export const fileNameOf = (name: string): string => `${stemOf(name) || 'dashboard'}.dashboard.json`;
 
 export function saveDashboardFile(board: Dashboard): void {
   saveBlob(new Blob([toFileText(board)], { type: 'application/json' }), fileNameOf(board.name));

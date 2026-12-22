@@ -1,11 +1,14 @@
 /** Rules for a member's own dashboards: safe defaults, strict reading of saved ones, and the ready made ones. Pure. */
 
 import { bestKind, misfit, VIZ_KINDS, type VizKind, type VizShape } from '@/lib/analytics/viz';
+import { customRangeIssue, SAVED_RANGES } from '@/lib/analytics/saved-report-shape';
 import { CALC_OPS, calcAdds, calcUnit, LINE_KINDS, type Calc } from './calc';
 import { addsUp, CARD_ID, clash, groupsFor, isGroup, isMeasure, isTimeGroup, MAX_FILTER_KEYS, MAX_FILTERS, MAX_MEASURES, MEASURES, splitsFor, type GroupId, type MeasureId } from './catalogue';
 import {
-  CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, CELL_STYLES, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, MAX_NOTE, type CardFilter, type CardSize, type Dashboard, type DashboardCard,
+  CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, CELL_STYLES, MAX_BOOKMARKS, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, MAX_NOTE, type BoardView, type Bookmark, type CardFilter, type CardSize, type Dashboard,
+  type DashboardCard,
 } from './dashboard';
+import { stepsOf, type DrillStep } from './drill';
 import { KEY_FORMS } from './keys';
 import { gapFor, inside, tidy, type Place } from './layout';
 
@@ -125,6 +128,48 @@ function unique<T extends { id: string }>(items: (T | null)[], max: number): T[]
   return items.filter((item): item is T => !!item && !seen.has(item.id) && !!seen.add(item.id)).slice(0, max);
 }
 
+/** The marks opened in each chart. Whether they still fit a chart is asked when they are used (stepsOf). */
+function readSteps(v: unknown): BoardView['steps'] {
+  if (!isObject(v)) return {};
+  return Object.fromEntries(Object.entries(v).slice(0, MAX_DASHBOARD_CARDS).flatMap(([id, list]) => {
+    if (!isId(id) || !Array.isArray(list)) return [];
+    const steps = list.slice(0, MAX_FILTERS).map((step): DrillStep | null => {
+      const [filter] = isObject(step) ? readFilters([step.filter]) : [];
+      return filter && isGroup(step.to) ? { filter, to: step.to } : null;
+    });
+    // A step is inside the one before it, so none can be missing.
+    return steps.length && steps.every((step) => step !== null) ? [[id, steps]] : [];
+  }));
+}
+
+function readBookmark(v: unknown): Bookmark | null {
+  if (!isObject(v) || !isId(v.id) || typeof v.name !== 'string' || !isObject(v.view)) return null;
+  const name = clamp(v.name, MAX_NAME);
+  const { range, channel, number, compare, where, steps } = v.view;
+  if (!name || !isObject(range) || !oneOf(SAVED_RANGES, range.preset)) return null;
+  const { preset, from, to } = range;
+  const days = typeof from === 'string' && typeof to === 'string' && !customRangeIssue(from, to) ? { from, to } : null;
+  if (preset === 'custom' && !days) return null;
+  return {
+    id: v.id, name,
+    view: {
+      range: preset === 'custom' ? { preset, ...days } : { preset },
+      channel: channel === 'whatsapp' || channel === 'instagram' ? channel : '',
+      number: isId(number) ? number : '',
+      compare: compare !== false,
+      where: readFilters(where),
+      steps: readSteps(steps),
+    },
+  };
+}
+
+/** The same for two views that show the same. Steps that no longer fit their chart are not shown, so they do not count. */
+export function viewKey(cards: readonly DashboardCard[], { range, channel, number, compare, where, steps }: BoardView): string {
+  const filter = (f: CardFilter) => [f.group, f.from ?? '', f.values.map((x) => x.key)];
+  return JSON.stringify([range.preset, range.preset === 'custom' && [range.from, range.to], channel, number, compare, where.map(filter),
+    cards.map((card) => stepsOf(card, steps[card.id]).map((s) => [filter(s.filter), s.to]))]);
+}
+
 function readDashboard(v: unknown): Dashboard | null {
   if (!isObject(v)) return null;
   const { id, name, cards, updatedAt } = v;
@@ -138,6 +183,7 @@ function readDashboard(v: unknown): Dashboard | null {
     where: readFilters(v.where),
     color: readColor(v.color),
     locked: v.locked === true,
+    bookmarks: Array.isArray(v.bookmarks) ? unique(v.bookmarks.map(readBookmark), MAX_BOOKMARKS) : [],
     updatedAt: typeof updatedAt === 'string' && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : new Date(0).toISOString(),
   };
 }

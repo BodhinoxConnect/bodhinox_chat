@@ -382,7 +382,7 @@ Analytics → **My dashboards** lets you build your own charts.
 1. Start from a ready-made dashboard (overview, sales, team, campaigns or ads) or a blank one.
 2. Add a chart: choose what to measure (up to three figures) and how to group it, for example by day, channel, product or member.
 3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, columns with lines, bars, stacked bars, pie, donut, treemap, funnel, waterfall, ribbon, radar, scatter, calendar or table. A type that cannot show your figures says why.
-4. Drag a chart by its title to move it, and pull an edge or a corner to make it any size. Double-click an edge to fill the empty space beside it. From a chart's menu you can also open a larger view, copy, resize, move, download it as CSV or remove it.
+4. Drag a chart by its title to move it, and pull an edge or a corner to make it any size. Double-click an edge to fill the empty space beside it. From a chart's menu you can also open a larger view, copy, resize, move, download it as CSV, save it as a picture (PNG) or remove it. The picture shows the whole chart, also the rows you would scroll to, with a line for its period and filters.
 
 **Look closer**
 
@@ -391,12 +391,18 @@ Analytics → **My dashboards** lets you build your own charts.
 - **Calculate** joins two figures in one chart: add, subtract, divide or show one as a percentage of the other, for example revenue minus ad spend.
 - Under **Look** you can add lines for the average, median, highest, lowest and trend, show stacks as 100%, colour the cells of a table, set a goal and choose colours.
 
+**Bookmarks** (the button beside the filters)
+
+- **Bookmark this view** keeps the period, channel, WhatsApp number, **Compare**, the page's filters and the break-downs you have open, under a name. Choose it later to come back in one click, also while presenting.
+- "30 days" always means the latest 30 days. Dates you picked yourself stay those dates.
+- The menu can also update, rename or delete the bookmark you opened last. A dashboard holds up to 20.
+
 **The whole dashboard** (the ... menu beside **Add chart**)
 
 - **Add text** puts a heading or note between charts.
 - **Present** shows the dashboard on the full screen. **Print or save as PDF** prints it with its name and period.
 - **Color of the charts** changes every chart that has no colour of its own. **Lock layout** stops charts being moved or changed by accident.
-- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Filters by team member are left out of it; the names in other filters (products, states, labels, campaigns) are in it.
+- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Bookmarks go along, without the WhatsApp number. Filters by team member are left out of it; the names in other filters (products, states, labels, campaigns) are in it.
 
 - The period, the WhatsApp number and **Compare** above the page apply to your charts. Each chart can also be limited to one channel.
 - On some chat charts you can click a point to see the chats behind it. You only see chats you are allowed to open, so the list can be shorter than the number on the chart.

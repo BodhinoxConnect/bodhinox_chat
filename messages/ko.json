@@ -20021,7 +20021,10 @@
         "large": "크게 보기",
         "back": "뒤로",
         "chosen": "{count, plural, other {#개 선택}}",
-        "notFiltered": "{groups} 필터가 적용되지 않습니다."
+        "notFiltered": "{groups} 필터가 적용되지 않습니다.",
+        "picture": "그림으로 저장",
+        "pictureFailed": "그림을 만들지 못했습니다. 다시 시도하세요.",
+        "oneNumber": "WhatsApp 번호 하나"
       },
       "kindMenu": {
         "open": "{title} 차트 종류: {kind}",
@@ -20478,6 +20481,16 @@
         "clear": "전체 다시 보기",
         "inside": "세부 기준으로 나누기",
         "chats": "채팅 보기"
+      },
+      "bookmarks": {
+        "menu": "북마크",
+        "add": "이 보기를 북마크에 추가",
+        "newName": "북마크",
+        "name": "북마크 이름",
+        "update": "“{name}”을(를) 이 보기로 업데이트",
+        "rename": "“{name}” 이름 변경",
+        "delete": "“{name}” 삭제",
+        "none": "북마크는 지금 보이는 필터, 기간, 세부 분석을 저장해 한 번의 클릭으로 다시 볼 수 있게 합니다."
       }
     },
     "point": {

@@ -11,7 +11,7 @@ const ANU = '5f0c1a7e-0000-4000-8000-000000000001';
 const member: CardFilter = { group: 'member', values: [{ key: ANU, name: 'Anu Rao' }] };
 const channel: CardFilter = { group: 'channel', values: [{ key: 'whatsapp', name: 'WhatsApp' }] };
 const board: Dashboard = {
-  id: 'd1', name: 'Sales', where: [member, channel], color: 3, locked: true, updatedAt: '2026-01-01T00:00:00.000Z',
+  id: 'd1', name: 'Sales', where: [member, channel], color: 3, locked: true, bookmarks: [], updatedAt: '2026-01-01T00:00:00.000Z',
   cards: [newCard('c1', { where: [channel, member] }), newCard('c2', { x: 8, where: [member] })],
 };
 const fileOf = (text: string) => new File([text], 'x.json');
@@ -28,6 +28,15 @@ describe('a dashboard as a file', () => {
     expect(text).not.toContain(ANU);
     expect(text).not.toContain('Anu');
     expect(board.where).toEqual([member, channel]);
+  });
+
+  it('leaves members and the WhatsApp number out of its bookmarks too', () => {
+    const inside = (filter: CardFilter) => [{ filter, to: 'channel' as const }];
+    const view = { range: { preset: '7d' as const }, channel: '' as const, number: 'n1', compare: true, where: [member, channel], steps: { c1: inside(member), c2: inside({ group: 'day', values: [{ key: '2026-01-05', name: 'Mon' }] }) } };
+    const text = toFileText({ ...board, bookmarks: [{ id: 'b1', name: 'Week', view }] });
+    expect(text).not.toContain(ANU);
+    expect(fromFileText(text)?.bookmarks[0].view).toMatchObject({ number: '', where: [channel], steps: { c2: view.steps.c2 } });
+    expect(Object.keys(fromFileText(text)!.bookmarks[0].view.steps)).toEqual(['c2']);
   });
 
   it('saves under the name of the dashboard', async () => {

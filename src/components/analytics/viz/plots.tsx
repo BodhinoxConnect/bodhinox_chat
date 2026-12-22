@@ -469,7 +469,7 @@ export function VizTable({ label, data: given, format, cells: look = 'plain', sp
     ...data.columns.map((c, j) => <td key={c.key} role="cell" data-label={c.name} className={td(j + 1)}>{marked && mark(j, values[j] ?? null)}{format(values[j] ?? null, c.unit)}</td>),
   ];
   return (
-    <div ref={ref} className={cn('min-w-0', scrolls && 'slim-scroll overflow-x-auto [&::-webkit-scrollbar]:h-1')}>
+    <div ref={ref} data-wide-table={scrolls || undefined} className={cn('min-w-0', scrolls && 'slim-scroll overflow-x-auto [&::-webkit-scrollbar]:h-1')}>
       {stacked && (
         <div className="flex items-center gap-2 pb-2 text-[13px] text-muted-foreground">
           <span aria-hidden>{t('sortBy')}</span>

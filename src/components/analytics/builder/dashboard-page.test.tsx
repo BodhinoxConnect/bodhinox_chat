@@ -35,7 +35,7 @@ vi.mock('@/components/ui/dropdown-menu', () => {
   };
 });
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
-vi.mock('@/components/analytics/insights/context', () => ({ useAnalyticsFilters: () => ({ compare: h.compare }) }));
+vi.mock('@/components/analytics/insights/context', () => ({ useAnalyticsFilters: () => ({ compare: h.compare, range: { preset: '30d' }, channel: '', number: '', numbers: [] }) }));
 vi.mock('@/components/analytics/insights/point-sheet', () => ({ PointSheet: () => null }));
 vi.mock('@/components/analytics/viz/viz', () => ({ Viz: (props: { kind: string; onPick?: (key: string) => void }) => { h.viz.push(props); return <i data-viz={props.kind} />; } }));
 vi.mock('./card-editor', () => ({ CardEditor: () => null }));
@@ -55,6 +55,7 @@ vi.mock('./to-viz', () => ({
   }),
 }));
 vi.mock('./use-explore', () => ({
+  withChannel: (query: unknown) => query,
   queryOf: (card: DashboardCard) => ({ id: card.id }),
   questionKey: (query: { id: string }) => query.id,
   useExplore: (queries: { id: string }[], options?: { compare?: boolean }) => {
@@ -65,7 +66,7 @@ vi.mock('./use-explore', () => ({
 vi.mock('./dashboard-store', () => ({
   useDashboards: () => ({
     ready: true, dashboards: h.dashboards, current: h.dashboards[0] ?? null, undo: h.undo, saveFailed: h.saveFailed,
-    select: () => {}, create: () => null, rename: () => {}, duplicate: () => {}, remove: () => {}, setCards: () => {}, change: () => {}, open: () => null,
+    select: () => {}, create: () => null, rename: () => {}, duplicate: () => {}, remove: () => {}, setCards: () => {}, change: () => {}, look: () => {}, open: () => null,
   }),
 }));
 
@@ -89,7 +90,7 @@ const view = (props: Partial<CardViewProps> = {}) => render(
   <CardView card={channels} answer={answer()} state={{ range: null, loading: false, refreshing: false, error: false, retry: () => {} }} onFill={() => {}}
     onChange={() => {}} onEdit={() => {}} onDuplicate={() => {}} onRemove={() => {}} onMove={() => {}} onPick={() => {}} {...props} />,
 );
-const board = (cards: DashboardCard[]): Dashboard => ({ id: 'd', name: 'Shop week', cards, where: [], color: null, locked: false, updatedAt: '2026-12-01T00:00:00.000Z' });
+const board = (cards: DashboardCard[]): Dashboard => ({ id: 'd', name: 'Shop week', cards, where: [], color: null, locked: false, bookmarks: [], updatedAt: '2026-12-01T00:00:00.000Z' });
 
 beforeEach(() => Object.assign(h, { role: 'admin', compare: true, dashboards: [], answers: {}, error: false, undo: null, saveFailed: false, asked: [], picks: [], viz: [], marks: [] }));
 

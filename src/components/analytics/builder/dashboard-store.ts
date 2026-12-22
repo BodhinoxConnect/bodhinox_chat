@@ -8,7 +8,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { fitCard, readDashboards } from '@/lib/analytics/explore/dashboard-ops';
-import { MAX_DASHBOARDS, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { MAX_DASHBOARDS, type CardFilter, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 
 interface Saved { current: string | null; dashboards: Dashboard[] }
 interface State extends Saved { key: string; before: Saved | null; saveFailed: boolean }
@@ -58,15 +58,20 @@ const freshId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Mat
 const stamp = () => new Date().toISOString();
 
 /** Adds a dashboard and opens it, unlocked. Null when the name is empty or there is no room. */
-function add(key: string, name: string, { cards, where = [], color = null }: Pick<Dashboard, 'cards'> & Partial<Pick<Dashboard, 'where' | 'color'>>): Dashboard | null {
+function add(key: string, name: string, { cards, where = [], color = null, bookmarks = [] }: Pick<Dashboard, 'cards'> & Partial<Pick<Dashboard, 'where' | 'color' | 'bookmarks'>>): Dashboard | null {
   const { current, dashboards } = open(key);
   if (dashboards.length >= MAX_DASHBOARDS) return null;
   const ids = new Map(cards.map((card) => [card.id, freshId()]));
+  // A filter that came from a click on a chart belongs to the copy of that chart.
+  const moved = (filters: CardFilter[]) => filters.map((filter) => (filter.from ? { ...filter, from: ids.get(filter.from) } : filter));
   const [made] = readDashboards([{
     id: freshId(), name, color, updatedAt: stamp(),
     cards: cards.map((card) => fitCard({ ...card, id: ids.get(card.id)! })),
-    // A filter that came from a click on a chart belongs to the copy of that chart.
-    where: where.map((filter) => (filter.from ? { ...filter, from: ids.get(filter.from) } : filter)),
+    where: moved(where),
+    bookmarks: bookmarks.map((b) => ({
+      ...b, id: freshId(),
+      view: { ...b.view, where: moved(b.view.where), steps: Object.fromEntries(Object.entries(b.view.steps).flatMap(([id, steps]) => (ids.has(id) ? [[ids.get(id)!, steps]] : []))) },
+    })),
   }]);
   if (!made) return null;
   change(key, { current: made.id, dashboards: [...dashboards, made] }, { current, dashboards });
@@ -93,7 +98,9 @@ export function useDashboards(): {
   duplicate(id: string, name: string): void;
   remove(id: string): void;
   setCards(id: string, cards: DashboardCard[]): void;
-  change(id: string, patch: Partial<Pick<Dashboard, 'where' | 'color' | 'locked'>>): void;
+  change(id: string, patch: Partial<Pick<Dashboard, 'where' | 'color' | 'locked' | 'bookmarks'>>): void;
+  /** Shows other filters. Looking is not a change to undo, so an earlier change stays the one that is undone. */
+  look(id: string, where: CardFilter[]): void;
   /** Adds a dashboard read from a file. Null when there is no room. */
   open(dashboard: Dashboard, name: string): Dashboard | null;
   undo: (() => void) | null;
@@ -156,6 +163,16 @@ export function useDashboards(): {
     },
     change(id, patch) {
       if (key) update(key, id, patch);
+    },
+    look(id, where) {
+      if (!key) return;
+      const now = open(key);
+      const filtersIn = (saved: Saved) => saved.dashboards.find((d) => d.id === id)?.where;
+      const shown = (saved: Saved): Saved => ({ ...saved, dashboards: saved.dashboards.map((d) => (d.id === id ? { ...d, where } : d)) });
+      const next = shown(now);
+      // When the earlier change was to these very filters, undoing it still brings the ones before it back.
+      const same = !!now.before && JSON.stringify(filtersIn(now.before)) === JSON.stringify(filtersIn(now));
+      publish({ ...now, ...next, before: now.before && (same ? shown(now.before) : now.before), saveFailed: !save(key, next) });
     },
     open: (dashboard, name) => (key ? add(key, name, dashboard) : null),
     undo: key && before ? () => change(key, before, null) : null,
