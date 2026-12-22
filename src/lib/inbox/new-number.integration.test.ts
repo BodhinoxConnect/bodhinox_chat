@@ -56,7 +56,8 @@ describe.skipIf(!fixtureDatabaseUrls())('a contact for a typed new number (real 
   });
 
   it('finds a contact saved with a trunk zero and says which number it has', async () => {
-    const tail = digits().slice(-8);
+    // Not starting with 0: a second zero would not be read as the trunk zero.
+    const tail = `6${digits().slice(-7)}`;
     const id = await save(pair.a, `3700${tail}`);
     expect(await add(pair.a, 'agent', `+370${tail}`)).toEqual({ contactId: id, created: false, phone: `3700${tail}` });
   });

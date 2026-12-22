@@ -1,8 +1,15 @@
+type ResumeAnswer = { resuming?: number; remaining?: number; waits_for_quiet_hours?: boolean };
+
+/** The text when it is quiet hours for everyone in the pass, so nothing is being sent yet; null otherwise. */
+export function quietHoursToast({ resuming = 0, waits_for_quiet_hours }: ResumeAnswer): [key: 'toastResumeQuietHours', values: { count: number }] | null {
+  return resuming && waits_for_quiet_hours ? ['toastResumeQuietHours', { count: resuming }] : null;
+}
+
 /** What the campaign page says after Resume or "Retry failed" was accepted: a Broadcasts.detail key and its values. */
-export function resumeToast(answer: { resuming?: number; remaining?: number; waits_for_quiet_hours?: boolean }): [key: string, values?: Record<string, number>] {
+export function resumeToast(answer: ResumeAnswer): [key: string, values?: Record<string, number>] {
   const { resuming = 0, remaining = 0 } = answer;
   if (!resuming) return ['toastResumeNothing'];
-  // ie-a: it is quiet hours for everyone in this pass, so nothing is being sent yet.
-  if (answer.waits_for_quiet_hours) return ['toastResumeQuietHours', { count: resuming }];
+  const held = quietHoursToast(answer);
+  if (held) return held;
   return remaining > 0 ? ['toastResumeStartedCapped', { count: resuming, remaining }] : ['toastResumeStarted', { count: resuming }];
 }

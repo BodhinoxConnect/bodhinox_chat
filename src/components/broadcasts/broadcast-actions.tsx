@@ -26,6 +26,7 @@ import {
   cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow,
 } from '@/lib/broadcasts/campaign-client';
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
+import { quietHoursToast } from './resume-toast';
 
 export type BroadcastAction =
   | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'resume' | 'cancelRemaining' | 'retryFailed'
@@ -80,6 +81,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const router = useRouter();
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
+  const td = useTranslations('Broadcasts.detail');
   const canSend = useCan('send-messages');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'sendNow' | 'delete' | 'cancelRemaining'; b: ActionRow } | null>(null);
@@ -106,11 +108,18 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     }
   }
 
+  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started. */
+  async function resume(b: ActionRow, scope: 'pending' | 'failed'): Promise<string | undefined> {
+    const held = quietHoursToast(await resumeCampaign(b.id, scope));
+    return held ? td(...held) : undefined;
+  }
+
+  /** `work` may resolve to a text that replaces `done`. */
   async function guarded(b: ActionRow, work: () => Promise<unknown>, done: string) {
     setBusy(b.id);
     try {
-      await work();
-      toast.success(done);
+      const said = await work();
+      toast.success(typeof said === 'string' ? said : done);
       await onChanged();
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
@@ -171,10 +180,10 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         void guarded(b, () => pauseCampaign(b.id), t('toastPaused'));
         return;
       case 'resume':
-        void guarded(b, () => resumeCampaign(b.id, 'pending'), t('toastResumed'));
+        void guarded(b, () => resume(b, 'pending'), t('toastResumed'));
         return;
       case 'retryFailed':
-        void guarded(b, () => resumeCampaign(b.id, 'failed'), t('toastRetry'));
+        void guarded(b, () => resume(b, 'failed'), t('toastRetry'));
         return;
     }
   }

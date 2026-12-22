@@ -53,7 +53,7 @@ export function pauseCampaign(id: string): Promise<unknown> {
 }
 
 /** Resume a paused or stalled campaign (pending), or retry its failed recipients. */
-export function resumeCampaign(id: string, scope: 'pending' | 'failed'): Promise<{ resuming?: number; remaining?: number }> {
+export function resumeCampaign(id: string, scope: 'pending' | 'failed'): Promise<{ resuming?: number; remaining?: number; waits_for_quiet_hours?: boolean }> {
   return call(`/api/whatsapp/broadcast/${encodeURIComponent(id)}/resume`, { method: 'POST', body: JSON.stringify({ scope }) },
     'Could not resume the campaign');
 }
