@@ -52,6 +52,7 @@ import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
 import { RelatedSettings, SettingsSearch } from '@/components/settings/settings-search';
+import { useSendGuard } from '@/hooks/use-send-guard';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
@@ -135,6 +136,7 @@ function SettingsPageInner() {
     return set as ReadonlySet<SettingsSection>;
   }, [channels?.enabled, webchatState, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
+  const sendGuardOn = useSendGuard() !== null;
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
@@ -167,12 +169,14 @@ function SettingsPageInner() {
     if (entry.requires === 'edit-settings' && !canEditSettings) return false;
     if (entry.requires === 'manage-members' && !canManageMembers) return false;
     if (!entry.section || entry.section === AI_SECTION || entry.section === REVIEW_SECTION) return true;
+    // ie-a: no search result for a card that is not shown (its switch is off).
+    if (entry.id === 'send-guard' && !sendGuardOn) return false;
     return !hidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, canEditSettings, canManageMembers],
+    [hidden, canEditSettings, canManageMembers, sendGuardOn],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {

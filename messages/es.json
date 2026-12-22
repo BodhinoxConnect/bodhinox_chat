@@ -1070,7 +1070,10 @@
       "startedFromAd": "Iniciada desde el anuncio: {headline}",
       "startedFromAdNoHeadline": "Iniciada desde un anuncio",
       "startedFromPost": "Iniciada desde una publicación de Facebook o Instagram",
-      "viewAd": "Ver anuncio"
+      "viewAd": "Ver anuncio",
+      "freeWindowOpen": "Gratis durante {hours} h {minutes} min",
+      "freeWindowReplyBy": "Responde en {hours} h {minutes} min para abrir 72 horas gratis",
+      "freeWindowHint": "Estimación. Si respondes en 24 horas a alguien que llegó desde un anuncio, Meta no cobra los mensajes a esa persona durante 72 horas. Los chats iniciados en un ordenador no cuentan."
     },
     "chatSource": {
       "cameFrom": "Vino de: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Etiquetas",
       "failed": "Fallidos",
       "title": "Carpetas",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "Desde anuncios"
     },
     "history": {
       "title": "Historial del chat",
@@ -1498,7 +1502,13 @@
       "cancel": "Cancelar",
       "start": "Iniciar conversación",
       "whatsappUser": "Usuario de WhatsApp",
-      "noChatYet": "Todavía no hay un chat con este número."
+      "noChatYet": "Todavía no hay un chat con este número.",
+      "newNumberTitle": "Escribir a {number}",
+      "newNumberSub": "Número nuevo. El chat empieza con una plantilla aprobada.",
+      "hintNewNumber": "Envía una plantilla aprobada a {to} y guarda el número como contacto.",
+      "newNumberNeedsPlus": "Para escribir a un número nuevo, escríbelo con + y el código de país, por ejemplo +91 98765 43210.",
+      "maybeSent": "Es posible que la plantilla se haya enviado, pero no pudimos confirmarlo. Revisa la bandeja de entrada antes de enviar otra.",
+      "savedAs": "Este número ya está guardado como {number}. Vuelve a iniciar para escribir a ese contacto."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2791,6 +2801,8 @@
       "heldPlanHint": "No se envía nada más. Mejora tu plan y luego reanuda esta campaña para enviar el resto.",
       "resumeHint": "{count} destinatarios fallaron. Reintentar les vuelve a enviar desde el servidor.",
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
+      "quietWaitTitle": "Esperando a que terminen las horas de silencio",
+      "quietWaitHint": "Cada persona recibe el mensaje cuando terminan las horas de silencio en su zona horaria.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
       "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
@@ -2798,6 +2810,7 @@
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
       "toastResumeNothing": "No hay nada que enviar por ahora.",
+      "toastResumeQuietHours": "Ahora son horas de silencio para los {count} destinatarios, así que todavía no se envía nada. Sus mensajes salen cuando terminen las horas de silencio.",
       "uncertainTitle": "{count, plural, one {# envío necesita revisión} other {# envíos necesitan revisión}}",
       "uncertainHint": "Meta no confirmó si estos mensajes se enviaron (un tiempo de espera agotado o un error de Meta), por eso Reintentar fallidos los omite. Revísalo en WhatsApp Manager o con el cliente y luego marca cada uno.",
       "uncertainShowing": "Se muestran los {shown} más antiguos de {total}.",
@@ -8229,6 +8242,7 @@
       "reasons": {
         "answered": "Respondido",
         "answered_low_confidence": "Respondido con poco respaldo de conocimiento",
+        "exact_answer": "Envió una respuesta exacta guardada",
         "handoff_keyword": "Palabra clave de transferencia en el mensaje",
         "max_turns": "Límite de respuestas antes de transferir alcanzado",
         "sensitive_topic": "Tema de salud o sensible",
@@ -10020,6 +10034,7 @@
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
       "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
+      "invalid_assignment_method": "Elige cómo se selecciona al próximo agente.",
       "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
     },
     "routingRules": {
@@ -10587,7 +10602,11 @@
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
-      "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero."
+      "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
+      "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
+      "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
+      "followupFormNotFound": "No se encontró este formulario",
+      "followupInvalid": "Revisa la respuesta automática: cada variable de la plantilla necesita un valor y el número debe ser tuyo"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram no está activado",
@@ -10626,6 +10645,12 @@
       "unsupported_media": "El chat web admite fotos (PNG, JPEG, WEBP, GIF de hasta 5 MB) y PDF (hasta 16 MB) de este espacio de trabajo.",
       "channel_not_supported": "Este tipo de mensaje no se puede enviar en un chat web.",
       "invalid_request": "Revisa el mensaje: el texto debe tener de 1 a 4.000 caracteres y el pie de foto como máximo 1.024."
+    },
+    "newNumber": {
+      "phone_masked": "Tu rol no permite escribir a un número que no está guardado.",
+      "invalid_phone": "Escribe el número completo con + y el código de país.",
+      "contact_blocked": "Este número está bloqueado.",
+      "not_available": "Esto no está disponible."
     }
   },
   "PageSearch": {
@@ -10706,7 +10731,11 @@
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar la configuración de asignación.",
       "openNow": "{count, plural, =1 {# abierta ahora} other {# abiertas ahora}}",
-      "noLimit": "Sin límite"
+      "noLimit": "Sin límite",
+      "methodTitle": "Quién recibe el próximo chat",
+      "methodHelp": "Se usa cuando los chats se reparten de forma equitativa y en las reglas que reparten chats entre varios agentes o un equipo.",
+      "method_round_robin": "Por turnos",
+      "method_fewest_open": "El agente con menos chats abiertos"
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",
@@ -11914,6 +11943,7 @@
         "customer_redacted": "El cliente pidió a la tienda borrar sus datos, así que el mensaje no se envió.",
         "cart_emptied": "El cliente vació el carrito, así que no se envió ningún recordatorio.",
         "newer_cart": "El cliente empezó un carrito más nuevo, así que no se envió este recordatorio.",
+        "marketing_limit": "Esta persona ya recibió la cantidad semanal de mensajes de marketing que permites, así que no se envió nada.",
         "cart_limit": "Este cliente ya tuvo varios carritos hoy, así que no se envió ningún recordatorio para este.",
         "disabled": "Esta función está desactivada, así que no se envió el mensaje."
       }
@@ -17409,7 +17439,48 @@
       "notOptedIn": "Los clientes potenciales no aceptan WhatsApp automáticamente. Las difusiones usan plantillas y respetan las bajas.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento creado para estos leads",
-      "segmentFailed": "No se pudo crear un segmento para estos leads."
+      "segmentFailed": "No se pudo crear un segmento para estos leads.",
+      "byAd": {
+        "title": "Clientes potenciales por anuncio",
+        "empty": "Aún no hay clientes potenciales de anuncios.",
+        "count": "{count, plural, one {# cliente potencial} other {# clientes potenciales}}",
+        "last": "Último cliente potencial: {when}",
+        "viewLeads": "Ver clientes potenciales",
+        "viewLeadsNamed": "Ver clientes potenciales de {ad}",
+        "export": "Exportar CSV",
+        "exportNamed": "Exportar los clientes potenciales de {ad} como CSV"
+      },
+      "followup": {
+        "queued": "Respuesta automática en espera",
+        "sent": "Respuesta automática enviada",
+        "skipped": "Respuesta automática no enviada",
+        "failed": "La respuesta automática falló",
+        "unclear": "Respuesta automática sin confirmar",
+        "reason": {
+          "lead_too_old": "el cliente potencial tenía más de 24 horas",
+          "disabled": "las respuestas automáticas están desactivadas",
+          "lead_erased": "el cliente potencial se eliminó",
+          "workspace_suspended": "el espacio de trabajo está suspendido o en cierre; no se envió nada",
+          "plan_locked": "tu plan no incluye anuncios de Meta",
+          "connection_changed": "los anuncios de Meta se volvieron a conectar después",
+          "no_rule": "la respuesta automática se quitó",
+          "rule_disabled": "la respuesta automática se desactivó",
+          "no_consent": "no se confirmó el texto del formulario",
+          "no_phone": "no hay un número de teléfono válido",
+          "contact_missing": "el contacto se eliminó",
+          "contact_blocked": "el contacto está bloqueado",
+          "contact_opted_out": "el contacto se dio de baja",
+          "recent_followup": "ya recibió una en las últimas 24 horas",
+          "missing_value": "un valor de la plantilla estaba vacío",
+          "bot_paused": "los mensajes automáticos están en pausa en este chat",
+          "number_unavailable": "el número de WhatsApp no está conectado",
+          "template_not_found": "no se encontró la plantilla",
+          "template_refused": "esta plantilla no se puede enviar automáticamente",
+          "provider_rejected": "WhatsApp rechazó el mensaje",
+          "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes",
+          "error": "hubo un error de nuestro lado; no se envió nada"
+        }
+      }
     },
     "conversions": {
       "empty": "Aún no hay eventos de conversión.",
@@ -18251,7 +18322,42 @@
       "empty": "Aún no hay formularios instantáneos.",
       "unnamed": "Formulario sin nombre",
       "viewLeads": "Ver clientes potenciales",
-      "viewLeadsNamed": "Ver clientes potenciales de {form}"
+      "viewLeadsNamed": "Ver clientes potenciales de {form}",
+      "followup": {
+        "on": "Respuesta automática activada",
+        "off": "Respuesta automática desactivada",
+        "button": "Respuesta automática",
+        "buttonNamed": "Respuesta automática de {form}",
+        "title": "Respuesta automática: {form}",
+        "description": "Cuando alguien rellena este formulario, se le envía una plantilla de WhatsApp aprobada. Cada cliente potencial la recibe una sola vez, al precio habitual de la plantilla.",
+        "loadFailed": "No se pudieron cargar las respuestas automáticas.",
+        "saveFailed": "No se pudo guardar la respuesta automática.",
+        "saved": "Respuesta automática guardada",
+        "noTemplates": "Aún no hay plantillas aprobadas. Primero crea y envía una plantilla.",
+        "template": "Plantilla",
+        "chooseTemplate": "Elige una plantilla",
+        "number": "Enviar desde",
+        "defaultNumber": "Número predeterminado",
+        "variables": "Variables de la plantilla",
+        "chooseField": "Elige qué mostrar",
+        "emptyValueHint": "Si a un cliente potencial le falta uno de estos valores, no se le envía nada.",
+        "consent": "Este formulario informa a las personas de que recibirán mensajes de WhatsApp nuestros, y he revisado su texto",
+        "enable": "Enviar esta respuesta automática",
+        "enableHint": "Solo la reciben los clientes potenciales que lleguen después de activarla. Los contactos bloqueados o dados de baja nunca la reciben.",
+        "remove": "Quitar",
+        "removeTitle": "¿Quitar esta respuesta automática?",
+        "removeBody": "Los nuevos clientes potenciales de este formulario dejarán de recibir un mensaje. Puedes volver a configurarla más tarde.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "fields": {
+          "full_name": "Nombre completo",
+          "first_name": "Nombre",
+          "email": "Correo electrónico",
+          "form_name": "Nombre del formulario",
+          "ad_name": "Nombre del anuncio",
+          "campaign_name": "Nombre de la campaña"
+        }
+      }
     }
   },
   "Appointments": {
@@ -22779,6 +22885,7 @@
       "windowUntil": "Enviar hasta",
       "windowSame": "Elige horas de inicio y fin distintas.",
       "windowZone": "Las horas están en {zone}.",
+      "quietHoursNote": "Las plantillas de marketing no se envían entre las {from} y las {until}. Lo que quede pendiente espera y continúa solo.",
       "confirmWindow": "Se envía solo entre {from} y {until} ({zone}).",
       "templateSearch": "Buscar plantillas",
       "templateNoMatches": "Ninguna plantilla coincide con tu búsqueda.",
@@ -23449,6 +23556,7 @@
         "file": "Documento",
         "text": "Texto",
         "qa": "Pregunta y respuesta",
+        "exact": "Respuesta exacta",
         "learning": "Respuestas aprendidas"
       },
       "status": {
@@ -23520,6 +23628,13 @@
         "questionPlaceholder": "¿Hacen entregas los domingos?",
         "answer": "Respuesta",
         "answerPlaceholder": "La respuesta que debe dar la IA.",
+        "exactLabel": "Enviar esta respuesta palabra por palabra",
+        "exactHint": "Cuando el mensaje de un cliente coincide con la pregunta o con una de las formas de abajo, la IA envía exactamente este texto. Los demás mensajes reciben una respuesta normal de la IA, que puede usarlo.",
+        "exactInstagramHint": "Esta respuesta es demasiado larga para enviarse palabra por palabra en Instagram. Allí, la IA escribe la respuesta.",
+        "altLabel": "Otras formas en que preguntan los clientes",
+        "altPlaceholder": "¿Hay entregas los domingos?",
+        "altAdd": "Añadir otra forma",
+        "altRemove": "Quitar forma",
         "textTitle": "Título",
         "textContent": "Texto",
         "submit": "Añadir fuente",
@@ -23542,6 +23657,9 @@
         "truncated": "Se muestra la primera parte del texto.",
         "pages": "{count, plural, one {# página} other {# páginas}}",
         "noPreview": "Esta fuente no tiene vista previa de texto. Se busca en ella cuando está sincronizada.",
+        "exactNote": "Se envía palabra por palabra cuando un mensaje coincide.",
+        "exactUnused": "No se usa en las respuestas a clientes, así que nunca se envía palabra por palabra.",
+        "altTitle": "Otras formas",
         "close": "Cerrar"
       },
       "moreActions": "Más acciones",
@@ -24169,6 +24287,25 @@
       "zh": "Chino (中文)"
     },
     "languagePartialHint": "En este idioma, algunas pantallas siguen en inglés.",
+    "sendGuard": {
+      "title": "Horas de silencio y límite de marketing",
+      "quietHours": "Retener los mensajes de marketing automáticos por la noche",
+      "zoneNote": "Usa la zona horaria del contacto cuando su país tiene una sola; si no, la del espacio de trabajo ({zone}).",
+      "from": "Desde",
+      "until": "Hasta",
+      "weeklyLimit": "Mensajes de marketing por persona en 7 días",
+      "noLimit": "Sin límite",
+      "scope": "Se aplica a las plantillas de marketing que envían las campañas, las secuencias, los flujos, las reglas y los mensajes por eventos de la tienda. Los recordatorios de carrito, navegación, precio y stock, las solicitudes de reseñas y otros mensajes integrados de la tienda aún no están incluidos.",
+      "neverHeld": "Nunca se retienen ni se cuentan: las respuestas en un chat abierto (incluido un flujo o una regla que responde en los 15 minutos siguientes al mensaje del cliente), las plantillas de utilidad y autenticación, y los mensajes que tu equipo envía a mano.",
+      "alreadyWaiting": "Un mensaje que ya está en espera conserva su hora prevista aunque cambies estos ajustes.",
+      "save": "Guardar",
+      "saved": "Ajustes guardados",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "invalidQuietHours": "Elige horas de inicio y fin distintas.",
+      "missingTime": "Indica una hora en «{field}».",
+      "invalidLimit": "Escribe un número entero del 1 al {max}, o déjalo vacío para no poner límite.",
+      "adminOnly": "Solo los administradores y propietarios pueden cambiar esto."
+    },
     "consentKeywords": {
       "title": "Palabras para darse de baja y de alta",
       "optOut": "Baja (STOP)",
@@ -24715,7 +24852,8 @@
       "store-settings": "Ajustes de la tienda",
       "booking-settings": "Ajustes de reservas",
       "needs-review": "Por revisar",
-      "consent-keywords": "Palabras de baja"
+      "consent-keywords": "Palabras de baja",
+      "send-guard": "Horas de silencio y límite de marketing"
     }
   },
   "Workspaces": {

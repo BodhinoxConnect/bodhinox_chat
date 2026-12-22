@@ -1070,7 +1070,10 @@
       "startedFromAd": "Started from ad: {headline}",
       "startedFromAdNoHeadline": "Started from an ad",
       "startedFromPost": "Started from a Facebook or Instagram post",
-      "viewAd": "View ad"
+      "viewAd": "View ad",
+      "freeWindowOpen": "Free for {hours}h {minutes}m",
+      "freeWindowReplyBy": "Reply within {hours}h {minutes}m to open 72 free hours",
+      "freeWindowHint": "Estimate. When you answer somebody who came from an ad within 24 hours, Meta makes messages to them free for 72 hours. Chats started on a computer do not count."
     },
     "chatSource": {
       "cameFrom": "Came from: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Labels",
       "failed": "Failed",
       "title": "Folders",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "From ads"
     },
     "history": {
       "title": "Chat history",
@@ -1498,7 +1502,13 @@
       "cancel": "Cancel",
       "start": "Start conversation",
       "whatsappUser": "WhatsApp user",
-      "noChatYet": "No chat yet with this number."
+      "noChatYet": "No chat yet with this number.",
+      "newNumberTitle": "Message {number}",
+      "newNumberSub": "New number. The chat starts with an approved template.",
+      "hintNewNumber": "Sends an approved template to {to} and saves the number as a contact.",
+      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210.",
+      "maybeSent": "The template may have been sent, but we could not confirm it. Check the inbox before you send another one.",
+      "savedAs": "This number is already saved as {number}. Start again to message that contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2791,6 +2801,8 @@
       "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "quietWaitTitle": "Waiting for quiet hours to end",
+      "quietWaitHint": "Each person gets the message when quiet hours end in their time zone.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -2798,6 +2810,7 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "toastResumeNothing": "Nothing to send right now.",
+      "toastResumeQuietHours": "It is quiet hours for all {count} recipients, so nothing is sent yet. Their messages go out when quiet hours end.",
       "uncertainTitle": "{count, plural, one {# send needs checking} other {# sends need checking}}",
       "uncertainHint": "Meta did not confirm whether these messages went out (a timeout or a Meta error), so Retry failed skips them. Check in WhatsApp Manager or with the customer, then mark each one.",
       "uncertainShowing": "Showing the oldest {shown} of {total}.",
@@ -8229,6 +8242,7 @@
       "reasons": {
         "answered": "Answered",
         "answered_low_confidence": "Answered with weak knowledge support",
+        "exact_answer": "Sent a saved exact answer",
         "handoff_keyword": "Handoff keyword in the message",
         "max_turns": "Reply limit before handoff reached",
         "sensitive_topic": "Health or sensitive topic",
@@ -10020,6 +10034,7 @@
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_assignment_method": "Choose how the next agent is picked.",
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
@@ -10587,7 +10602,11 @@
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
       "nameTaken": "An audience with this name already exists in this ad account.",
-      "limitReached": "This workspace has reached its audience limit. Remove one first."
+      "limitReached": "This workspace has reached its audience limit. Remove one first.",
+      "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
+      "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
+      "followupFormNotFound": "This lead form was not found",
+      "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram is not enabled",
@@ -10626,6 +10645,12 @@
       "unsupported_media": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB) from this workspace.",
       "channel_not_supported": "This kind of message cannot be sent in a website chat.",
       "invalid_request": "Check the message: text must be 1 to 4,000 characters and a caption at most 1,024."
+    },
+    "newNumber": {
+      "phone_masked": "Your role cannot message a number that is not saved.",
+      "invalid_phone": "Type the full number with + and the country code.",
+      "contact_blocked": "This number is blocked.",
+      "not_available": "This is not available."
     }
   },
   "PageSearch": {
@@ -10706,7 +10731,11 @@
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the assignment settings.",
       "openNow": "{count, plural, =1 {# open now} other {# open now}}",
-      "noLimit": "No limit"
+      "noLimit": "No limit",
+      "methodTitle": "Who gets the next chat",
+      "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
+      "method_round_robin": "In turn",
+      "method_fewest_open": "The agent with the fewest open chats"
     },
     "visibility": {
       "title": "What agents can see",
@@ -11914,6 +11943,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
@@ -17409,7 +17439,48 @@
       "notOptedIn": "Leads are not opted in to WhatsApp automatically. Broadcasts to them use templates and respect opt-outs.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
-      "segmentFailed": "Could not create a segment for these leads."
+      "segmentFailed": "Could not create a segment for these leads.",
+      "byAd": {
+        "title": "Leads per ad",
+        "empty": "No leads from ads yet.",
+        "count": "{count, plural, one {# lead} other {# leads}}",
+        "last": "Last lead {when}",
+        "viewLeads": "View leads",
+        "viewLeadsNamed": "View leads from {ad}",
+        "export": "Export CSV",
+        "exportNamed": "Export leads from {ad} as CSV"
+      },
+      "followup": {
+        "queued": "Auto-reply waiting",
+        "sent": "Auto-reply sent",
+        "skipped": "Auto-reply not sent",
+        "failed": "Auto-reply failed",
+        "unclear": "Auto-reply unclear",
+        "reason": {
+          "lead_too_old": "the lead was more than 24 hours old",
+          "disabled": "auto-replies are switched off",
+          "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
+          "plan_locked": "your plan does not include Meta ads",
+          "connection_changed": "Meta ads were reconnected since",
+          "no_rule": "the auto-reply was removed",
+          "rule_disabled": "the auto-reply was switched off",
+          "no_consent": "the form wording was not confirmed",
+          "no_phone": "no usable phone number",
+          "contact_missing": "the contact was deleted",
+          "contact_blocked": "the contact is blocked",
+          "contact_opted_out": "the contact opted out",
+          "recent_followup": "they already got one in the last 24 hours",
+          "missing_value": "a template value was empty",
+          "bot_paused": "automatic messages are paused in this chat",
+          "number_unavailable": "the WhatsApp number is not connected",
+          "template_not_found": "the template was not found",
+          "template_refused": "this template cannot be sent automatically",
+          "provider_rejected": "WhatsApp refused the message",
+          "outcome_unknown": "it may have arrived; check Needs review in Settings",
+          "error": "something went wrong on our side; nothing was sent"
+        }
+      }
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -18251,7 +18322,42 @@
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
       "viewLeads": "View leads",
-      "viewLeadsNamed": "View leads from {form}"
+      "viewLeadsNamed": "View leads from {form}",
+      "followup": {
+        "on": "Auto-reply on",
+        "off": "Auto-reply off",
+        "button": "Auto-reply",
+        "buttonNamed": "Auto-reply for {form}",
+        "title": "Auto-reply: {form}",
+        "description": "When somebody fills in this form, send them one approved WhatsApp template. Each lead gets it once, at the usual template price.",
+        "loadFailed": "Could not load the auto-replies.",
+        "saveFailed": "Could not save the auto-reply.",
+        "saved": "Auto-reply saved",
+        "noTemplates": "No approved templates yet. Create and submit a template first.",
+        "template": "Template",
+        "chooseTemplate": "Choose a template",
+        "number": "Send from",
+        "defaultNumber": "Default number",
+        "variables": "Template variables",
+        "chooseField": "Choose what to show",
+        "emptyValueHint": "If a lead has no value for one of these, nothing is sent to that lead.",
+        "consent": "This form tells people they will get WhatsApp messages from us, and I have checked its wording",
+        "enable": "Send this auto-reply",
+        "enableHint": "Only leads that come in after you switch it on get it. Blocked and opted-out contacts never do.",
+        "remove": "Remove",
+        "removeTitle": "Remove this auto-reply?",
+        "removeBody": "New leads from this form no longer get a message. You can set it up again later.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "fields": {
+          "full_name": "Full name",
+          "first_name": "First name",
+          "email": "Email",
+          "form_name": "Form name",
+          "ad_name": "Ad name",
+          "campaign_name": "Campaign name"
+        }
+      }
     }
   },
   "Appointments": {
@@ -22779,6 +22885,7 @@
       "windowUntil": "Send until",
       "windowSame": "Choose different start and end times.",
       "windowZone": "Times are in {zone}.",
+      "quietHoursNote": "Marketing templates are not sent between {from} and {until}. Anything left waits and continues by itself.",
       "confirmWindow": "Sends only between {from} and {until} ({zone}).",
       "templateSearch": "Search templates",
       "templateNoMatches": "No templates match your search.",
@@ -23449,6 +23556,7 @@
         "file": "Document",
         "text": "Text",
         "qa": "Q&A",
+        "exact": "Exact answer",
         "learning": "Learned answers"
       },
       "status": {
@@ -23520,6 +23628,13 @@
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
         "answerPlaceholder": "The answer the AI should give.",
+        "exactLabel": "Send this answer word for word",
+        "exactHint": "When a customer's message matches the question or one of the wordings below, the AI sends exactly this text. Other messages get a normal AI answer that can use it.",
+        "exactInstagramHint": "This answer is too long to go word for word on Instagram. There, the AI writes the reply.",
+        "altLabel": "Other ways customers ask",
+        "altPlaceholder": "Is delivery available on Sunday?",
+        "altAdd": "Add another wording",
+        "altRemove": "Remove wording",
         "textTitle": "Title",
         "textContent": "Text",
         "submit": "Add source",
@@ -23542,6 +23657,9 @@
         "truncated": "Showing the first part of the text.",
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
+        "exactNote": "Sent word for word when a message matches.",
+        "exactUnused": "Not used in customer replies, so it is never sent word for word.",
+        "altTitle": "Other wordings",
         "close": "Close"
       },
       "moreActions": "More actions",
@@ -24169,6 +24287,25 @@
       "zh": "Chinese (中文)"
     },
     "languagePartialHint": "Some screens are still in English in this language.",
+    "sendGuard": {
+      "title": "Quiet hours and marketing limit",
+      "quietHours": "Hold automated marketing messages at night",
+      "zoneNote": "Uses the contact's own time zone when their country has one, otherwise the workspace's ({zone}).",
+      "from": "From",
+      "until": "Until",
+      "weeklyLimit": "Marketing messages per person in 7 days",
+      "noLimit": "No limit",
+      "scope": "Applies to marketing templates sent by campaigns, sequences, flows, rules and store event messages. Cart, browsing, price and stock reminders, review requests and other built-in store messages are not covered yet.",
+      "neverHeld": "Never held or counted: replies in an open chat (including a flow or rule that answers within 15 minutes of the customer's message), utility and authentication templates, and messages your team sends by hand.",
+      "alreadyWaiting": "A message that is already waiting keeps its planned time when you change these settings.",
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "invalidQuietHours": "Choose different start and end times.",
+      "missingTime": "Enter a time for “{field}”.",
+      "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
+      "adminOnly": "Only admins and owners can change this."
+    },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
       "optOut": "Opt out (STOP)",
@@ -24715,7 +24852,8 @@
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "send-guard": "Quiet hours and marketing limit"
     }
   },
   "Workspaces": {

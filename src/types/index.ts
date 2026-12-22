@@ -269,6 +269,10 @@ export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 export const AUTO_ASSIGN_MODES = ['off', 'basic', 'rules'] as const;
 export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 
+/** ie-c, workspace_inbox_settings.auto_assign_method: who gets the next chat when several members share them. */
+export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
+export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
+
 /** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
 export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
@@ -294,6 +298,8 @@ export interface InboxBehaviourSettings {
   send_read_receipts: boolean;
   /** left-c: a WhatsApp message the customer deleted keeps its content, with a label (acts only while WHATSAPP_MESSAGE_DELETE_ENABLED is on). */
   keep_customer_deleted_messages: boolean;
+  /** ie-c: in turn, or the member with the fewest open chats (acts only while ROUTING_WORKLOAD_ENABLED is on). */
+  auto_assign_method: AutoAssignMethod;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -303,12 +309,14 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   handoff_reminder_minutes: 15,
   send_read_receipts: false,
   keep_customer_deleted_messages: false,
+  auto_assign_method: 'round_robin',
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
   'keep_customer_deleted_messages',
+  'auto_assign_method',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
@@ -398,6 +406,9 @@ export interface Conversation {
   last_customer_message_at?: string | null;
   /** Latest successful non-template business reply, maintained by PostgreSQL. */
   last_reply_at?: string | null;
+  /** ie-d: the newest ad referral and the first answer to it; only in the inbox From ads view, while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  ad_referral_at?: string | null;
+  ad_first_reply_at?: string | null;
   unread_count: number;
   created_at: string;
   updated_at: string;

@@ -50,6 +50,7 @@ import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
+import { heldRecipientIds, queueCampaignWakeUp } from '@/lib/send-guard/campaign';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -333,7 +334,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           db,
           accountId,
           broadcastId,
-          scope
+          scope,
+          // The wake-up of a held "Retry failed": only the people that pass held.
+          scope === 'failed' ? heldRecipientIds(job.payload) : undefined
         );
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
         if (!(await claimBroadcastStart(accountId, broadcastId))) return;
@@ -400,7 +403,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           return;
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
-        if (result.timedOut || remaining > 0)
+        // When everyone it reached is held for quiet hours, another pass now would only find the same people.
+        if ((result.timedOut || remaining > 0) && (!result.guardHeldUntil || result.progressed))
           await enqueueJob(
             'broadcast.dispatch',
             { ...job.payload, scope: 'pending', throttles: 0 },
@@ -411,6 +415,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             }
           );
+        // ie-a: people held for quiet hours get one pass when the first of them may be sent to.
+        if (result.guardHeldUntil)
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id,
+            until: result.guardHeldUntil, held: result.guardHeld ?? [] });
       } catch (error) {
         if (
           error instanceof BroadcastError &&
@@ -624,7 +632,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     }
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
-      await handleCommerceEventJob(accountId, job.payload);
+      await handleCommerceEventJob(accountId, job.payload, job.id);
     else if (job.type === 'tasks.reminders_due')
       // v1.3-h: each due reminder is stamped and notified in one transaction.
       await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);

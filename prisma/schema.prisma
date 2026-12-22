@@ -1733,6 +1733,8 @@ model workspace_inbox_settings {
   send_read_receipts Boolean @default(false)
   /// left-c (20270311300000_inbox_keep_deleted_messages): keep a customer-deleted WhatsApp message with a label instead of erasing it.
   keep_customer_deleted_messages Boolean @default(false)
+  /// ie-c (20270313100000_auto_assign_method): 'round_robin' | 'fewest_open', who automatic assignment picks among several members.
+  auto_assign_method String @default("round_robin")
 }
 
 model routing_rules {
@@ -2063,6 +2065,10 @@ model ai_knowledge_sources {
   @@unique([account_id, id])
   /// 20261114006100: a question-and-answer text source (title = the question).
   qa Boolean @default(false)
+  /// ie-h (20270313300000): the answer is sent word for word when a message matches (AI_EXACT_ANSWERS_ENABLED); only with qa, CHECK-enforced.
+  exact_answer Boolean @default(false)
+  /// ie-h (20270313300000): up to five other wordings of the question (AI_EXACT_ANSWERS_ENABLED).
+  alt_questions String[] @default([])
 }
 
 model ai_agent_profiles {
@@ -2364,6 +2370,40 @@ model meta_leads {
   @@index([account_id, form_id], map: "meta_leads_form")
   @@index([account_id, ad_id], map: "meta_leads_ad")
   @@index([account_id, contact_id], map: "meta_leads_contact")
+}
+
+model meta_lead_followup_rules {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  form_id String
+  enabled Boolean @default(false)
+  template_name String
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  variable_map Json @db.JsonB @default("{}")
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  enabled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  // 20270313200000: a CHECK refuses enabled without consent_confirmed_at and enabled_at.
+  @@unique([account_id, form_id])
+  @@unique([account_id, id])
+}
+
+model meta_lead_followups {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  lead_id String @db.Uuid
+  form_id String?
+  status String @default("queued")
+  reason String?
+  template_name String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, lead_id])
+  @@unique([account_id, id])
+  @@index([account_id, status, settled_at(sort: Desc)], map: "meta_lead_followups_status_idx")
 }
 
 model meta_ad_insights {
@@ -3930,6 +3970,29 @@ model consent_settings {
   /// v1.1-i: marketing | marketing_and_utility | all_automated, and the label of the current privacy wording.
   opt_out_blocks String @default("marketing")
   policy_version String?
+}
+
+/// ie-a: quiet hours and the weekly marketing limit for automated sends; no row = the defaults.
+model send_guard_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  quiet_hours_enabled Boolean @default(true)
+  quiet_start Int @default(1260) @db.SmallInt
+  quiet_end Int @default(540) @db.SmallInt
+  weekly_marketing_limit Int? @db.SmallInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// ie-a: one row per automated marketing send counted for a person, kept 30 days. Worker only.
+model send_guard_ledger {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  guard_key String
+  source String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, guard_key], map: "send_guard_ledger_key")
+  @@index([account_id, contact_id, created_at], map: "send_guard_ledger_contact_idx")
 }
 
 /// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (v1.3-d).

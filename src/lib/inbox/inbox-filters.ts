@@ -18,6 +18,8 @@ export type InboxFilter =
   | 'failed'
   /** spam-a: WhatsApp chats marked as spam, by a person or a rule; in no other view. Empty while the switch is off. */
   | 'spam'
+  /** ie-d: WhatsApp chats that came from an ad or post. Empty while AD_LEAD_FOLLOWUP_ENABLED is off. */
+  | 'from-ads'
   | `label-${string}`;
 const FILTERS: InboxFilter[] = [
   'all',
@@ -37,6 +39,7 @@ const FILTERS: InboxFilter[] = [
   'reminders',
   'failed',
   'spam',
+  'from-ads',
 ];
 /** Open, as the UI shows it: 'open', plus legacy rows stored as 'pending'. */
 export function isOpenStatus(status: string | null | undefined): boolean {
@@ -80,7 +83,7 @@ export interface FolderContext {
 type QueueConversation = Pick<
   Conversation,
   'status' | 'unread_count' | 'assigned_agent_id' | 'last_customer_message_at'
-> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null };
+> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null; ad_referral_at?: string | null };
 export function matchesInboxFilter(
   c: QueueConversation,
   filter: InboxFilter,
@@ -91,6 +94,7 @@ export function matchesInboxFilter(
 ): boolean {
   if (filter === 'spam') return !!folders?.spamOn && !!c.spam_at;
   if (folders?.spamOn && c.spam_at) return false;
+  if (filter === 'from-ads') return !!c.ad_referral_at;
   if (filter === 'mine')
     return c.status !== 'closed' && !!folders?.userId && c.assigned_agent_id === folders.userId;
   if (filter === 'favourites') return !!c.id && !!folders?.favouriteIds?.has(c.id);
