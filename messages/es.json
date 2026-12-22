@@ -2940,6 +2940,7 @@
         "checkNumbers": {
           "title": "Comprobar números",
           "hint": "Añade el código de país a los números escritos sin + y quita los números repetidos e imposibles.",
+          "uploadAgain": "Este borrador guarda los números, pero no el archivo. Vuelve a subir el archivo para comprobarlo con un código de país.",
           "countryCode": "Código de país para números sin +",
           "ready": "Listos para enviar: {count}",
           "completed": "Escritos sin +, leídos como +{code}: {count}",

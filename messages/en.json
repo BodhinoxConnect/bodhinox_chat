@@ -2940,6 +2940,7 @@
         "checkNumbers": {
           "title": "Check numbers",
           "hint": "Adds the country code to numbers written without +, and removes repeated and impossible numbers.",
+          "uploadAgain": "This draft keeps the numbers but not the file. Upload the file again to check it with a country code.",
           "countryCode": "Country code for numbers without +",
           "ready": "Ready to send: {count}",
           "completed": "Written without +, read as +{code}: {count}",

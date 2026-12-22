@@ -274,11 +274,11 @@ describe("checkCampaignNumber", () => {
 });
 
 describe("impossibleNumber", () => {
-  it.each(["91987654321", "9198765432101", "910123456789", "11235551212", "14151551212", "1415555121", "447777777777"])("%s is impossible", (digits) => {
+  it.each(["91987654321", "9198765432101", "910123456789", "11235551212", "14151551212", "1415555121", "447777777777", "919999999999"])("%s is impossible", (digits) => {
     expect(impossibleNumber(digits)).toBe(true);
   });
   // 911123456789 is a Delhi landline, which can hold a WhatsApp account.
-  it.each(["919876543210", "911123456789", "14155551212", "447700900123", "971501234567", "37063949836"])("%s is possible", (digits) => {
+  it.each(["919876543210", "911123456789", "14155551212", "447700900123", "971501234567", "37063949836", "919888888888", "919899999999", "6588888888"])("%s is possible", (digits) => {
     expect(impossibleNumber(digits)).toBe(false);
   });
 });

@@ -2940,6 +2940,7 @@
         "checkNumbers": {
           "title": "Verificar números",
           "hint": "Adiciona o código do país aos números escritos sem + e remove números repetidos e impossíveis.",
+          "uploadAgain": "Este rascunho guarda os números, mas não o arquivo. Envie o arquivo novamente para verificá-lo com um código do país.",
           "countryCode": "Código do país para números sem +",
           "ready": "Prontos para enviar: {count}",
           "completed": "Escritos sem +, lidos como +{code}: {count}",

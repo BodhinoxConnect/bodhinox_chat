@@ -357,7 +357,8 @@ function NewBroadcastWizard() {
         headerMediaUrl,
         scheduledAt,
         trackedUrl: trackedUrl.trim() || undefined,
-        ...(listTools && trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
+        // Not gated on listTools: a failed read of it must not drop a draft's tags. The server refuses them while switched off.
+        ...(trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
@@ -411,7 +412,7 @@ function NewBroadcastWizard() {
         variables,
         headerMediaUrl,
         trackedUrl,
-        ...(listTools && Object.values(utm).some(Boolean) ? { utm } : {}),
+        ...(Object.values(utm).some(Boolean) ? { utm } : {}),
         sendExtras: sendExtras as Record<string, unknown>,
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
@@ -593,6 +594,10 @@ function NewBroadcastWizard() {
               csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              // Shared tags are typed with version A; here only when version A has no tracked link.
+              utmEnabled={listTools !== null && !tracksClicks(template)}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
               onNext={() => go('send')}
