@@ -59,16 +59,18 @@ Behind `CRM_BACKFILL_ENABLED` (web and worker, off by default); the same for all
 - It takes contacts with a phone number that are not linked and were not tried in the last 90 days (the log's life), imported ones included, at most 2,000 per run. Start another run for the rest.
 - Each one is handled like a new contact: looked up by phone and email, linked when found, added once when not. A second run adds nobody twice. It works with **Send new contacts** off too.
 - **Stop** ends the run; up to 100 contacts that are already queued still go out. The next run continues with the rest.
-- The log shows how each contact ended. A failed one is tried again there, not by a new run.
+- The log shows how each contact ended. One HubSpot refused is tried again there, not by a new run. One that never reached HubSpot (sign-in broken, workspace paused, job lost for 30 minutes) goes with the next run.
 - Each contact takes about 2 to 3 HubSpot API calls. To confirm: whether the account's daily API allowance covers a full run.
 
 **Send later changes** (a switch per connection, off until an admin turns it on): when the name, phone, email, company or city of a **linked** contact changes in Bodhinox, what changed is written over the same fields in HubSpot.
 
 - Only the core details and the fields chosen under **Choose fields** are written, and only the ones that changed since they were last sent. To tell, Bodhinox keeps a short salted hash per field with the link, never the value.
+- The name is written only on records Bodhinox added: names here also come from WhatsApp and Instagram profiles. A name that is just the phone number is not sent, and neither is one whose last name was removed (HubSpot would show the new first name with the old last name).
 - A value cleared in Bodhinox clears nothing in HubSpot. Nothing is read back from HubSpot into the contact.
 - A changed custom field alone sends nothing: it goes out with the next change of a core detail. Imports, bulk actions and merges send no changes.
 - A record that was already in HubSpot and was linked before this option existed: its first change only sets the starting point, and later ones are sent.
-- An unclear outcome waits under **Needs review**, and later changes of that contact wait with it.
+- An unclear outcome waits under **Needs review**, and later changes of that contact wait with it. After either answer there, the contact's current values go out.
+- When HubSpot refuses one value (an email that belongs to another contact), the whole change is refused and stays in the log as failed. Correct the value, then use **Try again**.
 - No new HubSpot scope: `crm.objects.contacts.write` covers it.
 
 ## Signing in again

@@ -88,13 +88,35 @@ describe('pushContactUpdate (left-b)', () => {
     await run();
     expect(h.queue).toHaveBeenCalledTimes(1);
   });
-  it('without a name it never writes the phone number over the first name', async () => {
-    h.rows.contacts = [contact({ name: ' ' })];
+  it.each([' ', '098765 43210', '+91 98765 43210'])('without a real name (%j) it never writes the phone number over the name', async (name) => {
+    h.rows.crm_record_links = [link({ origin: 'created' })];
+    h.rows.contacts = [contact({ name })];
+    await run();
+    expect(h.update.mock.calls[0][3]).toEqual({ email: 'new@shop.example' });
+    // What the CRM holds as the name stays remembered.
+    expect(JSON.parse(saved()[0].values[0] as string)).toEqual(pushed(NOW));
+  });
+  it('a record the CRM already had keeps its name', async () => {
+    h.rows.contacts = [contact({ name: 'asha shop 24x7' })];
     await run();
     expect(h.update.mock.calls[0][3]).toEqual({ email: 'new@shop.example' });
   });
+  it('a name that lost its last name is not mixed with the old one', async () => {
+    h.rows.crm_record_links = [link({ origin: 'created' })];
+    h.rows.contacts = [contact({ name: 'Anita' })];
+    await run();
+    expect(h.update.mock.calls[0][3]).toEqual({ email: 'new@shop.example' });
+    expect(JSON.parse(saved()[0].values[0] as string)).toEqual(pushed(NOW));
+  });
+  it('before the call the fields it sends are marked open, so an unclear update leaves nothing it could wrongly match', async () => {
+    h.update.mockImplementation(async () => {
+      expect(h.writes.map((w) => w.values[0])).toEqual([JSON.stringify({ email: '' })]);
+    });
+    await run();
+    expect(h.update).toHaveBeenCalledTimes(1);
+  });
   it('both halves of a name go together, and a CRM that insists on a last name gets a single name there', async () => {
-    h.rows.crm_record_links = [link({ pushed_hashes: pushed({ ...NOW, lastname: 'Devi' }) })];
+    h.rows.crm_record_links = [link({ origin: 'created', pushed_hashes: pushed({ ...NOW, lastname: 'Devi' }) })];
     await run();
     expect(h.update.mock.calls[0][3]).toEqual({ firstname: 'Asha', lastname: 'Rao' });
     const core = { First_Name: '+919876543210', Mobile: '+919876543210', Email: 'new@shop.example', City: 'Pune' };
@@ -104,10 +126,6 @@ describe('pushContactUpdate (left-b)', () => {
     expect(h.update.mock.calls[1][3]).toEqual({ Last_Name: 'Asha' });
     // What is remembered is our own first name.
     expect(JSON.parse(saved()[1].values[0] as string)).toEqual(pushed({ ...core, First_Name: 'Asha' }));
-    // A record the CRM already had keeps its last name.
-    h.rows.crm_record_links = [link({ external_object: 'leads', pushed_hashes: pushed(core) })];
-    await run({ provider: 'zoho' });
-    expect(h.update.mock.calls[2][3]).toEqual({ First_Name: 'Asha' });
   });
   it('is tried again while the CRM is busy, and says so after the last attempt', async () => {
     h.update.mockRejectedValue(new CrmError('rate_limited', 'rate_limited'));

@@ -40,6 +40,6 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
   }
   else if (kind === 'call_log') await logCallToCrm({ accountId, connectionId, callId: subjectId, provider: row.provider, status: row.status, turn });
   else if (kind === 'contact_update') await pushContactUpdate({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, turn });
-  else if (kind === CRM_BACKFILL_KIND) await runBackfillPage({ accountId, connectionId, runId: subjectId, status: row.status });
+  else if (kind === CRM_BACKFILL_KIND) await runBackfillPage({ accountId, connectionId, runId: subjectId, step: payload.step, status: row.status });
   else if (kind === 'chat_link') await writeChatLink({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, turn });
 }

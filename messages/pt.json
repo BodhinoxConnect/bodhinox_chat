@@ -26741,7 +26741,7 @@
       "pushChanges": "Enviar alterações posteriores",
       "pushChangesText": "Quando um contato vinculado muda aqui, a alteração é enviada ao {provider}.",
       "pushChangesConfirmTitle": "Enviar alterações posteriores ao {provider}?",
-      "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. Apagar um valor aqui não muda nada lá.",
+      "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. O nome só é gravado em registros que o Bodhinox adicionou. Apagar um valor aqui não muda nada lá.",
       "pushChangesReconnect": "O {provider} foi conectado sem acesso para alterar registros. Permita primeiro em Escolher campos."
     },
     "errors": {

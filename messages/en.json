@@ -26741,7 +26741,7 @@
       "pushChanges": "Send later changes",
       "pushChangesText": "When a linked contact changes here, the change is sent to {provider}.",
       "pushChangesConfirmTitle": "Send later changes to {provider}?",
-      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. Clearing a value here changes nothing there.",
+      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. The name is written only on records Bodhinox added. Clearing a value here changes nothing there.",
       "pushChangesReconnect": "{provider} was connected without the access to change a record. Allow it first under Choose fields."
     },
     "errors": {

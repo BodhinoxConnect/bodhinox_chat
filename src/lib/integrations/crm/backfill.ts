@@ -2,9 +2,10 @@
 //
 // A run is a crm_backfill_runs row. An admin starts it; a crm.sync 'backfill_page' job in the connection's own lane then queues up to 100
 // ordinary contact_push jobs and the next page after them. push-contact does the sending, so everybody is looked up first, linked when
-// found and created once when not: contacts that are linked or were tried before are never picked, and a second run adds nobody twice.
+// found and created once when not: contacts that are linked or were tried before are not picked, and a second run adds nobody twice.
 // One page is one transaction: the jobs, their log rows, the cursor and the next page are saved together or not at all.
 // The run holds ids and counts only, and nothing is logged about a person.
+import { Prisma } from '@prisma/client';
 import { suspensionReason } from '@/lib/billing/suspension';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { auditTx } from '@/lib/payments/ledger';
@@ -32,23 +33,33 @@ const runDto = (row: RunRow): CrmBackfillRunDto => ({
   finished_at: row.finished_at?.toISOString() ?? null,
 });
 
-/** How many contacts a run would send and which fields. The page query in runBackfillPage picks by the same rules. */
+/**
+ * The contacts a run picks: a phone number, no link and not tried before. A try that never reached the CRM does not count (the sign-in was
+ * broken, the workspace paused, or the job was lost), so the rest of a run that stopped for that goes with the next one. push-contact reads
+ * the link and the send intent first, so a contact picked again is still never added twice.
+ */
+const eligible = (accountId: string, connectionId: string) => Prisma.sql`c.account_id=${accountId}::uuid AND c.phone_normalized <> ''
+  AND NOT EXISTS (SELECT 1 FROM crm_record_links l WHERE l.account_id=c.account_id AND l.connection_id=${connectionId}::uuid AND l.contact_id=c.id)
+  AND NOT EXISTS (SELECT 1 FROM crm_sync_log g WHERE g.account_id=c.account_id AND g.connection_id=${connectionId}::uuid
+    AND g.dedupe_key='contact_push:' || c.id::text AND g.code IS DISTINCT FROM 'reconnect_needed' AND g.code IS DISTINCT FROM 'workspace_paused'
+    AND NOT (g.status='working' AND g.updated_at < now() - make_interval(mins => ${STALE_MINUTES}::int)))`;
+
+/** How many contacts a run would send and which fields. */
 export async function previewCrmBackfill(actor: CrmActor, provider: CrmProvider): Promise<CrmBackfillPreview> {
   const { accountId } = actor;
   return withTenant(tenantOf(actor), async (tx) => {
     const connection = await crmConnectionRow(tx, accountId, provider);
     if (!connection) throw new CrmRequestError('not_connected');
-    const [{ eligible }] = await tx.$queryRaw<{ eligible: number }[]>`SELECT count(*)::int AS eligible FROM contacts c
-      WHERE c.account_id=${accountId}::uuid AND c.phone_normalized <> ''
-        AND NOT EXISTS (SELECT 1 FROM crm_record_links l WHERE l.connection_id=${connection.id}::uuid AND l.contact_id=c.id)
-        AND NOT EXISTS (SELECT 1 FROM crm_sync_log g WHERE g.connection_id=${connection.id}::uuid AND g.dedupe_key='contact_push:' || c.id::text)`;
+    const [{ count }] = await tx.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM contacts c WHERE ${eligible(accountId, connection.id)}`;
     const map = connection.field_map;
     const names = map.length ? await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id::text AS id, field_name AS name FROM custom_fields
       WHERE account_id=${accountId}::uuid AND id = ANY(${map.map((entry) => entry.custom_field_id)}::uuid[])` : [];
-    const [run] = await tx.$queryRaw<RunRow[]>`SELECT id::text AS id, status, queued, cap, stop_code, created_at, finished_at FROM crm_backfill_runs
+    // A run that lost its job shows as stalled, so that the admin can start again; startCrmBackfill then closes it.
+    const [run] = await tx.$queryRaw<(RunRow & { stale: boolean })[]>`SELECT id::text AS id, status, queued, cap, stop_code, created_at, finished_at,
+        status='running' AND updated_at < now() - make_interval(mins => ${STALE_MINUTES}::int) AS stale FROM crm_backfill_runs
       WHERE account_id=${accountId}::uuid AND connection_id=${connection.id}::uuid ORDER BY created_at DESC, id DESC LIMIT 1`;
     return {
-      eligible, will_send: Math.min(eligible, CRM_BACKFILL_RUN_CAP), cap: CRM_BACKFILL_RUN_CAP,
+      eligible: count, will_send: Math.min(count, CRM_BACKFILL_RUN_CAP), cap: CRM_BACKFILL_RUN_CAP,
       fields: {
         core: CRM_CORE_SOURCES,
         custom: map.flatMap((entry) => {
@@ -56,7 +67,7 @@ export async function previewCrmBackfill(actor: CrmActor, provider: CrmProvider)
           return field ? [{ name: field.name, target: entry.target }] : [];
         }),
       },
-      run: run ? runDto(run) : null,
+      run: run ? runDto(run.stale ? { ...run, status: 'stopped', stop_code: 'stalled' } : run) : null,
     };
   });
 }
@@ -97,17 +108,17 @@ export async function stopCrmBackfill(actor: CrmActor, provider: CrmProvider): P
 }
 
 const queuePageTx = (tx: TenantTransaction, accountId: string, connectionId: string, runId: string, walked: number, runAt?: Date) =>
-  queueCrmSyncTx(tx, { accountId, connectionId, kind: CRM_BACKFILL_KIND, subjectId: runId, dedupeKey: `crm:${connectionId}:backfill:${runId}:${walked}`, runAt });
+  queueCrmSyncTx(tx, { accountId, connectionId, kind: CRM_BACKFILL_KIND, subjectId: runId, dedupeKey: `crm:${connectionId}:backfill:${runId}:${walked}`, runAt, step: walked });
 
-/** The worker's part: queues the next page of a running run. A run that was stopped or finished meanwhile does nothing. */
-export async function runBackfillPage(input: { accountId: string; connectionId: string; runId: string; status: CrmConnectionStatus }): Promise<void> {
+/** The worker's part: queues the next page of a running run. Does nothing when the run ended meanwhile or this page (`step`) was done already. */
+export async function runBackfillPage(input: { accountId: string; connectionId: string; runId: string; step: unknown; status: CrmConnectionStatus }): Promise<void> {
   const { accountId, connectionId, runId } = input;
   assertLiveEffects('job');
   await crmWorkerTx(accountId, async (tx) => {
     const [run] = await tx.$queryRaw<{ status: string; cap: number; walked: number; queued: number; cursor: string | null }[]>`
       SELECT status, cap, walked, queued, cursor_contact_id::text AS cursor FROM crm_backfill_runs
       WHERE account_id=${accountId}::uuid AND connection_id=${connectionId}::uuid AND id=${runId}::uuid FOR UPDATE`;
-    if (run?.status !== 'running') return;
+    if (run?.status !== 'running' || run.walked !== input.step) return;
     const stop = input.status !== 'active' ? 'reconnect_needed' : (await suspensionReason(tx, accountId)) ? 'workspace_paused' : null;
     if (stop) {
       await tx.$executeRaw`UPDATE crm_backfill_runs SET status='stopped', stop_code=${stop}, finished_at=now()
@@ -119,21 +130,19 @@ export async function runBackfillPage(input: { accountId: string; connectionId: 
     const [done] = await tx.$queryRaw<{ picked: number; inserted: number; last: string | null }[]>`
       WITH picked AS (
         SELECT c.id, row_number() OVER (ORDER BY c.id) AS n FROM contacts c
-        WHERE c.account_id=${accountId}::uuid AND (${run.cursor}::uuid IS NULL OR c.id > ${run.cursor}::uuid) AND c.phone_normalized <> ''
-          AND NOT EXISTS (SELECT 1 FROM crm_record_links l WHERE l.connection_id=${connectionId}::uuid AND l.contact_id=c.id)
-          AND NOT EXISTS (SELECT 1 FROM crm_sync_log g WHERE g.connection_id=${connectionId}::uuid AND g.dedupe_key='contact_push:' || c.id::text)
+        WHERE ${eligible(accountId, connectionId)} AND (${run.cursor}::uuid IS NULL OR c.id > ${run.cursor}::uuid)
         ORDER BY c.id LIMIT ${page}
       ), queued AS (
         INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, run_at, max_attempts)
         SELECT ${CRM_SYNC_JOB}, ${accountId}::uuid,
           jsonb_build_object('connectionId', ${connectionId}::text, 'kind', 'contact_push', 'subjectId', p.id::text, 'manual', true, 'backfill', true),
-          'crm:' || ${connectionId}::text || ':contact_push:' || p.id::text || ':bf', 'crm:' || ${connectionId}::text,
+          'crm:' || ${connectionId}::text || ':contact_push:' || p.id::text || ':bf:' || ${runId}::text, 'crm:' || ${connectionId}::text,
           now() + p.n * make_interval(secs => ${CRM_BACKFILL_SPACING_MS}::float8 / 1000), 5
         FROM picked p ON CONFLICT (dedupe_key) DO NOTHING RETURNING (payload->>'subjectId')::uuid AS id
       ), logged AS (
         INSERT INTO crm_sync_log(account_id, connection_id, kind, dedupe_key, subject_id, contact_id, status)
         SELECT ${accountId}::uuid, ${connectionId}::uuid, 'contact_push', 'contact_push:' || q.id::text, q.id, q.id, 'working' FROM queued q
-        ON CONFLICT (connection_id, dedupe_key) DO NOTHING
+        ON CONFLICT (connection_id, dedupe_key) DO UPDATE SET status='working', code=NULL, settled_at=NULL
       )
       SELECT (SELECT count(*) FROM picked)::int AS picked, (SELECT count(*) FROM queued)::int AS inserted,
         (SELECT p.id::text FROM picked p ORDER BY p.id DESC LIMIT 1) AS last`;

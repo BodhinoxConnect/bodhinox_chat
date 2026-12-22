@@ -70,6 +70,11 @@ describe('Send existing contacts', () => {
     for (const text of ['No contacts to send', 'already linked or was tried before', '100 contacts were queued']) expect(done).toContain(text);
     expect(h.buttons).toEqual([]);
   });
+  it('a run that lost its job can be started again', () => {
+    const html = view({ run: run({ status: 'stopped', stop_code: 'stalled' }) });
+    for (const text of ['stopped unexpectedly', 'Send 2,000 contacts']) expect(html).toContain(text);
+    expect(html).not.toContain('Queued 100');
+  });
   it.each(['en', 'es', 'ko', 'pt', 'hi'])('has a text for every reason a run stops (%s)', (locale) => {
     expect(Object.keys(messages(locale).Crm.backfill.stopCodes).sort()).toEqual([...CRM_BACKFILL_STOP_CODES].sort());
   });

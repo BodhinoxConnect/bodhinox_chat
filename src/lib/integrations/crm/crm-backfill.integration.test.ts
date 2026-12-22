@@ -197,6 +197,47 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM backfill and later changes (real da
       expect(await latest(id)).toMatchObject({ status: 'done', queued: 0, walked: 0 });
     });
 
+    it('a page that runs again after it was saved does not walk on', async () => {
+      const id = await connection(pair.a);
+      await existing(pair.a, 150);
+      await start(pair.a);
+      const [page] = await jobs(pair.a, 'backfill_page');
+      await run(pair.a, page);
+      await run(pair.a, page);
+      expect(await latest(id)).toMatchObject({ status: 'running', queued: 100, walked: 100 });
+      expect(await jobs(pair.a, 'backfill_page')).toHaveLength(2);
+      expect(await jobs(pair.a, 'contact_push')).toHaveLength(CRM_BACKFILL_PAGE);
+    });
+
+    it('contacts whose try never reached the CRM go with the next run, and nobody is added twice', async () => {
+      const id = await connection(pair.a);
+      const [signIn, lost, refused] = await existing(pair.a, 3);
+      await start(pair.a);
+      const [page] = await jobs(pair.a, 'backfill_page');
+      await run(pair.a, page);
+      ran.add(page.id);
+      const push = async (contactId: string) => (await jobs(pair.a, 'contact_push')).find((j) => j.payload.subjectId === contactId)!;
+      await q("UPDATE crm_connections SET status='token_invalid' WHERE id=$1", [id]);
+      await run(pair.a, await push(signIn.id));
+      await q("UPDATE crm_connections SET status='active' WHERE id=$1", [id]);
+      expect(await log(signIn.id, 'contact_push')).toMatchObject({ status: 'failed', code: 'reconnect_needed' });
+      await q("UPDATE crm_sync_log SET status='failed', code='rejected' WHERE subject_id=$1", [refused.id]);
+      expect((await preview(pair.a)).eligible).toBe(1);
+      await q('ALTER TABLE crm_sync_log DISABLE TRIGGER set_updated_at');
+      try { await q("UPDATE crm_sync_log SET updated_at=now() - interval '31 minutes' WHERE subject_id=$1", [lost.id]); }
+      finally { await q('ALTER TABLE crm_sync_log ENABLE TRIGGER set_updated_at'); }
+      expect((await preview(pair.a)).eligible).toBe(2);
+      const old = await push(lost.id);
+      for (const job of await jobs(pair.a, 'contact_push')) ran.add(job.id);
+      await start(pair.a);
+      await drain(pair.a);
+      // The first run's job was only late.
+      await run(pair.a, old);
+      expect(hub.creates).toBe(2);
+      expect((await links(id)).map((l) => l.contact_id).sort()).toEqual([signIn.id, lost.id].sort());
+      expect(await latest(id)).toMatchObject({ status: 'done', queued: 2 });
+    });
+
     it('stops at the limit, and the next run sends the rest', async () => {
       const id = await connection(pair.a);
       await existing(pair.a, 5);
@@ -220,6 +261,7 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM backfill and later changes (real da
       await q('ALTER TABLE crm_backfill_runs DISABLE TRIGGER set_updated_at');
       try { await q("UPDATE crm_backfill_runs SET updated_at=now() - interval '31 minutes' WHERE id=$1", [old.id]); }
       finally { await q('ALTER TABLE crm_backfill_runs ENABLE TRIGGER set_updated_at'); }
+      expect((await preview(pair.a)).run).toMatchObject({ id: old.id, status: 'stopped', stop_code: 'stalled' });
       expect((await start(pair.a)).status).toBe(202);
       expect(await q('SELECT status, stop_code FROM crm_backfill_runs WHERE id=$1', [old.id])).toEqual([{ status: 'stopped', stop_code: 'stalled' }]);
       expect((await latest(id)).id).not.toBe(old.id);
@@ -390,11 +432,25 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM backfill and later changes (real da
       expect(item.contact?.id).toBe(contact.id);
       await resolveNeedsReview(owner(), item.id, 'was_sent');
       expect(await log(contact.id, 'contact_update')).toMatchObject({ status: 'done', code: 'marked_sent' });
-      // What it held is not known, so the current value goes out under the next number.
-      await direct(id, contact.id);
+      // What it held is not known, so the current value goes out under the next number, without another change of the contact.
+      const reviewed = (await jobs(pair.a)).find((j) => j.dedupe_key.endsWith(`:reviewed:${item.id}`))!;
+      await run(pair.a, reviewed);
       await run(pair.a, (await jobs(pair.a)).find((j) => j.dedupe_key.endsWith(':s1'))!);
       expect(hub.updates.map((u) => u.properties.email)).toEqual(['b@shop.example', 'c@shop.example']);
       expect((await state(contact.id)).push_seq).toBe(2);
+    });
+
+    it('an unclear update that did arrive, while the contact changed back: the older value goes out again', async () => {
+      const { contact } = await linked('a@shop.example');
+      hub.onUpdate = () => reply(500, {});
+      await setEmail(contact.id, 'b@shop.example');
+      await expect(run(pair.a, (await jobs(pair.a))[0])).rejects.toBeInstanceOf(UncertainDispatchError);
+      hub.onUpdate = null;
+      await setEmail(contact.id, 'a@shop.example');
+      const item = (await listNeedsReview(owner(), {})).items.find((i) => i.kind === 'crm')!;
+      await resolveNeedsReview(owner(), item.id, 'was_sent');
+      for (const end of [`:reviewed:${item.id}`, ':s1']) await run(pair.a, (await jobs(pair.a)).find((j) => j.dedupe_key.endsWith(end))!);
+      expect(hub.updates.map((u) => u.properties.email)).toEqual(['b@shop.example', 'a@shop.example']);
     });
 
     it('"Try again" in the log sends an unclear update once more; a definite refusal is logged with its reason', async () => {

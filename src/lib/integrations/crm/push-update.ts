@@ -9,7 +9,7 @@
 import { suspensionReason } from '@/lib/billing/suspension';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { crmWorkerTx, withCrmSession } from './connection';
-import { buildCrmValues, diffCrmValues, hashCrmValues, splitName, type CrmContact } from './field-map';
+import { buildCrmValues, diffCrmValues, hashCrmValues, type CrmContact } from './field-map';
 import { closeCrmLog, writeCrmLog, type LogRef } from './log';
 import type { CrmConnectionStatus, CrmFieldMapEntry, CrmProvider } from './providers';
 import { crmLogCode } from './push-contact';
@@ -56,8 +56,13 @@ export async function pushContactUpdate(input: {
   const { coreFields: core, lastNameRequired } = crmAdapter(input.provider);
   const custom = new Map(found.custom.filter((c): c is { id: string; value: string } => c.value !== null).map((c) => [c.id, c.value]));
   const values = buildCrmValues(core, { ...contact, phone: contact.digits ? `+${contact.digits}` : '' }, found.map, custom);
-  // Without a name the first name would be the phone number: right for a new record, wrong over a name the CRM has.
-  if (!splitName(contact.name).first) delete values[core.first_name];
+  // The name goes out only when it is safe to write over the one the CRM shows:
+  // - not on a record the CRM already had: names here also come from WhatsApp and Instagram profiles, without a person deciding;
+  // - not without a letter in it: a contact without a name, or named by its number, would put the phone number there;
+  // - not when the last name went away: an empty half is never sent, so the CRM would show the new first name with the old last name.
+  const nameFields = [core.first_name, core.last_name];
+  const lostLastName = !values[core.last_name] && core.last_name in (link.pushed_hashes ?? {});
+  if (link.origin === 'found' || !/\p{L}/u.test(contact.name ?? '') || lostLastName) for (const target of nameFields) delete values[target];
   const hashes = hashCrmValues(link.id, values);
 
   /**
@@ -66,7 +71,7 @@ export async function pushContactUpdate(input: {
    */
   const settle = async (sent: Hashes | undefined) => {
     const known = sent || link.pushed_hashes ? { ...link.pushed_hashes, ...sent } : null;
-    const kept = known && Object.fromEntries(Object.entries(known).filter(([target]) => target in values));
+    const kept = known && Object.fromEntries(Object.entries(known).filter(([target]) => target in values || nameFields.includes(target)));
     await crmWorkerTx(accountId, async (tx) => {
       const moved = await tx.$executeRaw`UPDATE crm_record_links SET pushed_hashes=${kept ? JSON.stringify(kept) : null}::jsonb, push_seq=push_seq + 1
         WHERE account_id=${accountId}::uuid AND id=${link.id}::uuid AND push_seq=${link.push_seq}`;
@@ -89,12 +94,19 @@ export async function pushContactUpdate(input: {
   if (!Object.keys(changed).length) return writeCrmLog(ref, 'done', 'nothing_new', link.external_id);
   // The two halves of a name go together: the CRM may hold a single name as the last name.
   if (core.first_name in changed || core.last_name in changed)
-    for (const target of [core.first_name, core.last_name]) if (values[target]) changed[target] = values[target];
+    for (const target of nameFields) if (values[target]) changed[target] = values[target];
   const sentHashes = Object.fromEntries(Object.keys(changed).map((target) => [target, hashes[target]]));
   // A record we made for somebody with one name (or none) has it as the last name, where these CRMs insist on one.
-  if (lastNameRequired && link.origin === 'created' && changed[core.first_name] && !values[core.last_name] && !link.pushed_hashes?.[core.last_name]) {
+  if (lastNameRequired && link.origin === 'created' && changed[core.first_name] && !values[core.last_name]) {
     changed[core.last_name] = changed[core.first_name];
     delete changed[core.first_name];
+  }
+  // Until the answer is known, nobody knows what these fields hold in the CRM: an empty hash matches nothing, so when an admin settles an
+  // unclear update the value goes out again, also when the contact has changed back to the one sent before.
+  if (link.pushed_hashes) {
+    const open = Object.fromEntries(Object.keys(sentHashes).map((target) => [target, '']));
+    await crmWorkerTx(accountId, (tx) => tx.$executeRaw`UPDATE crm_record_links SET pushed_hashes=pushed_hashes || ${JSON.stringify(open)}::jsonb
+      WHERE account_id=${accountId}::uuid AND id=${link.id}::uuid AND push_seq=${link.push_seq} AND pushed_hashes IS NOT NULL`);
   }
   await writeCrmLog(ref, 'working');
 

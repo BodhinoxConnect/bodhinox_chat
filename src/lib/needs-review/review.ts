@@ -14,7 +14,7 @@
 //   - was_sent: the intent becomes 'accepted', so nothing sends it again, and the module's own
 //     record is resolved through the module's function (order and appointment messages, store
 //     event messages, campaign recipients, a contact sent to a CRM). A step of an abandoned cart series, reminder 2 or 3 of a store checkout and
-//     a browse reminder are settled by their job, queued once more. So are a win-back and the one cart reminder, only while
+//     a browse reminder are settled by their job, queued once more, and so is a later change sent to a CRM (left-b). So are a win-back and the one cart reminder, only while
 //     SHOP_AUTOMATION_RESULTS_ENABLED is on.
 //   - send_again: the uncertain intent is retired (its key gets a '#reviewed:<id>' suffix and it
 //     becomes 'failed'), which frees the key, and the job that claimed it is queued once more
@@ -39,6 +39,8 @@ import { queueConfirmedFollowupTx } from '@/lib/commerce/event-followups';
 import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
+import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
 export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
@@ -245,7 +247,7 @@ export async function countNeedsReview(ctx: TenantContext): Promise<number> {
 }
 
 /** Resolves the module's own record of a send that went out, through that module's function. */
-async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey): Promise<void> {
+async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey, intentId: string): Promise<void> {
   const { accountId, userId } = ctx;
   try {
     if (key.kind === 'order' && key.ref1 && key.subKind) {
@@ -264,6 +266,10 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
         WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
           AND kind = ${key.subKind} AND status <> 'done'`;
+      // left-b: changes made while the update was unclear were held back. This job settles it and queues what still differs.
+      if (key.subKind === 'contact_update' && crmBackfillEnabled())
+        await queueCrmSyncTx(tx, { accountId, connectionId: key.ref1, kind: 'contact_update', subjectId: key.ref2,
+          dedupeKey: `crm:${key.ref1}:contact_update:${key.ref2}:reviewed:${intentId}` });
     } else if (key.kind === 'campaign' && key.ref1 && key.ref2) {
       await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'sent' });
     }
@@ -299,7 +305,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'accepted', result = COALESCE(result, '{}'::jsonb),
         last_error = 'Marked sent after review', updated_at = now() WHERE id = ${row.id}::uuid`;
       // Reminders 2 and 3 of a store checkout have a row of their own; the event itself is not what is unclear.
-      if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key);
+      if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key, row.id);
       await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
       await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
       // The results report (v1.4-k) reads the ledgers of these two as well, so there their rows must be settled too.
