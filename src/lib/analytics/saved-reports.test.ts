@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { sql: string; values: unknown[] };
 const h = vi.hoisted(() => ({
@@ -52,11 +52,12 @@ function database(overrides: (sql: string, values: unknown[]) => unknown = () =>
     if (sql.includes('FROM analytics_saved_reports r')) return [row];
     if (sql.includes('SELECT name FROM analytics_saved_reports')) return [{ name: 'Weekly' }];
     if (sql.includes('FROM report_schedules s')) return [];
-    if (sql.includes('AS rows')) return [{ rows: [{ key: 'whatsapp', newC: 4, closed: 1, resolved: 2, frtMedian: 60, frtP90: 90, frtCount: 3, resMedian: null, msgs: 9, failed: 1, handled: 2 }] }];
+    if (sql.includes('AS rows')) return [{ rows: [{ key: 'whatsapp', newC: 4, closed: 1, resolved: 2, frtMedian: 60, frtP90: 90, frtCount: 3, frtOpenMedian: 20, frtOpenP90: 30, frtOpenCount: 2, resMedian: null, msgs: 9, failed: 1, handled: 2 }] }];
     return [];
   };
 }
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
   h.calls = [];
   h.contexts = [];
@@ -132,6 +133,38 @@ describe('preview and export', () => {
     expect(text).toContain('"channel","new_conversations","median_first_response_seconds"');
     expect(text).toContain('"WhatsApp","4","60"');
     expect(find('INSERT INTO audit_logs')[0].values).toEqual(expect.arrayContaining(['analytics.saved_report_exported', R]));
+  });
+});
+
+describe('Excel files and business hours (v3.0-e)', () => {
+  it('refuses Excel like an unknown file type while it is off', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    expect(await code(createSavedReport(admin, { ...body, format: 'xlsx' }))).toBe('invalid');
+    expect(await code(updateSavedReport(admin, R, { ...body, format: 'xlsx' }))).toBe('invalid');
+    expect(h.calls).toHaveLength(0);
+    expect(await code(exportSavedReport(admin, R, 'xlsx'))).toBe('invalid');
+    expect(find('INSERT INTO audit_logs')).toHaveLength(0);
+  });
+
+  it('saves, schedules and exports Excel while it is on', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    const excel = { ...row, format: 'xlsx' };
+    database((sql) => (sql.includes('FROM analytics_saved_reports r') ? [excel] : sql.includes('FROM account_memberships') ? [{ user_id: U }] : undefined));
+    expect(await createSavedReport(admin, { ...body, format: 'xlsx' })).toMatchObject({ format: 'xlsx' });
+    expect(find('INSERT INTO analytics_saved_reports')[0].values).toContain('xlsx');
+    await setSavedReportSchedule(admin, R, { cadence: 'weekly', hourLocal: 9, minuteLocal: 30, recipients: [U] });
+    expect(find('INSERT INTO report_schedules')[0].values).toContain('xlsx');
+    const file = await exportSavedReport(admin, R);
+    expect(file.format).toBe('xlsx');
+    expect(file.filename).toMatch(/\.xlsx$/);
+    expect([...file.bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
+  });
+
+  it('adds the business-hours median beside the first response only while it is on', async () => {
+    vi.stubEnv('REPORT_BUSINESS_HOURS_ENABLED', 'true');
+    const text = new TextDecoder().decode((await exportSavedReport(admin, R, 'csv')).bytes);
+    expect(text).toContain('"median_first_response_seconds","median_first_response_business_seconds"');
+    expect(text).toContain('"WhatsApp","4","60","20"');
   });
 });
 

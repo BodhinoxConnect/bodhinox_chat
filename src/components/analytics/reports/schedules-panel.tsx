@@ -66,6 +66,7 @@ export function SchedulesPanel() {
   const format = useFormatter();
   const confirm = useConfirm();
   const [loadFailed, setLoadFailed] = useState(false);
+  const [formats, setFormats] = useState<readonly ReportFormat[]>(REPORT_FORMATS);
   const [schedules, setSchedules] = useState<ReportScheduleView[] | null>(null);
   const [admins, setAdmins] = useState<Member[]>([]);
   const [kind, setKind] = useState<ReportKind>("campaign_summary");
@@ -80,7 +81,9 @@ export function SchedulesPanel() {
     try {
       const res = await authFetch("/api/analytics/reports/schedules", { cache: "no-store" });
       if (!res.ok) throw new Error();
-      setSchedules(((await res.json()) as { schedules: ReportScheduleView[] }).schedules);
+      const body = (await res.json()) as { schedules: ReportScheduleView[]; formats?: ReportFormat[] };
+      setSchedules(body.schedules);
+      setFormats(body.formats ?? REPORT_FORMATS);
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -183,7 +186,7 @@ export function SchedulesPanel() {
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{tr("format")}</p>
             <SegmentedControl aria-label={tr("format")} value={fileFormat} onValueChange={setFileFormat}
-              options={REPORT_FORMATS.map((f) => ({ value: f, label: tr(`formats.${f}`) }))} />
+              options={formats.map((f) => ({ value: f, label: tr(`formats.${f}`) }))} />
           </div>
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{t("cadence")}</p>

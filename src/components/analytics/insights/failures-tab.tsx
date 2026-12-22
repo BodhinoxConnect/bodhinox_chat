@@ -94,7 +94,7 @@ export function FailuresView({ report: f, loading, error, onRetry, onDownload, c
     <div className="space-y-4" data-support-area="analytics.failures">
       <StatRow stats={stats} loading={loading} />
       <Grid>
-        <InsightCard span={6} title={t('groupsTitle')} sub={t('groupsSub')}
+        <InsightCard picture span={6} title={t('groupsTitle')} sub={t('groupsSub')}
           tools={
             <div className="flex flex-wrap items-center gap-2">
               <Link href={FAILED_CHATS_HREF} className={buttonVariants({ size: 'sm', variant: 'outline' })}>{t('openFailed')}</Link>

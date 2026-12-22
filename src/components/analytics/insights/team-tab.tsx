@@ -22,6 +22,7 @@ import { BarList, CHART_COLORS, XYChart } from './charts';
 import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta } from './format';
+import { ReplyMeasureControl } from './reply-measure';
 import { Empty, Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
 
 interface TeamResponse {
@@ -32,11 +33,12 @@ interface TeamResponse {
 }
 
 const sum = (rows: TeamMemberRow[], key: 'handled' | 'resolved' | 'msgs') => rows.reduce((a, r) => a + r[key], 0);
-/** Members' median first responses weighted by how many each measured. */
-function weightedFirstResponse(rows: TeamMemberRow[]): number | null {
-  const measured = rows.filter((r) => r.frtMedian != null && r.frtCount > 0);
-  const w = measured.reduce((a, r) => a + r.frtCount, 0);
-  return w ? measured.reduce((a, r) => a + r.frtMedian! * r.frtCount, 0) / w : null;
+/** Members' median first responses (in clock time or business hours) weighted by how many each measured. */
+function weightedFirstResponse(rows: TeamMemberRow[], open: boolean): number | null {
+  const measured = rows.map((r) => (open ? { median: r.frtOpenMedian, count: r.frtOpenCount } : { median: r.frtMedian, count: r.frtCount }))
+    .filter((r) => r.median != null && r.count > 0);
+  const w = measured.reduce((a, r) => a + r.count, 0);
+  return w ? measured.reduce((a, r) => a + r.median! * r.count, 0) / w : null;
 }
 
 const presenceClass: Record<Presence, string> = {
@@ -56,7 +58,8 @@ export function TeamTab() {
   const format = useFormatter();
   const duration = useDuration();
   const delta = useDelta();
-  const { query, setShown } = useAnalyticsFilters();
+  const tm = useTranslations('Analytics.insights.replyMeasure');
+  const { query, setShown, measure, measuring } = useAnalyticsFilters();
   const team = useReport<TeamResponse>('team', query);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<TeamMemberRow | null>(null);
@@ -73,12 +76,12 @@ export function TeamTab() {
   const previous = data?.previous ?? [];
   const q = search.trim().toLowerCase();
   const rows = members.filter((m) => !q || name(m).toLowerCase().includes(q) || role(m.role).toLowerCase().includes(q));
-  const firstResponse = weightedFirstResponse(members);
+  const firstResponse = weightedFirstResponse(members, measure === 'open');
 
   const stats = [
     { label: t('stats.handled'), value: data ? n(sum(members, 'handled')) : '–', delta: data && delta(sum(members, 'handled'), sum(previous, 'handled')) },
     { label: t('stats.resolved'), value: data ? n(sum(members, 'resolved')) : '–', delta: data && delta(sum(members, 'resolved'), sum(previous, 'resolved')) },
-    { label: t('stats.firstResponse'), value: data ? duration(firstResponse) : '–', delta: data && delta(firstResponse, weightedFirstResponse(previous), true) },
+    { label: measure === 'open' ? tm('named', { name: t('stats.firstResponse') }) : t('stats.firstResponse'), value: data ? duration(firstResponse) : '–', delta: data && delta(firstResponse, weightedFirstResponse(previous, measure === 'open'), true) },
     { label: t('stats.messages'), value: data ? n(sum(members, 'msgs')) : '–', delta: data && delta(sum(members, 'msgs'), sum(previous, 'msgs')) },
     { label: t('stats.online'), value: data ? t('onlineOf', { online: members.filter((m) => m.presence === 'online').length, total: members.length }) : '–' },
   ];
@@ -101,20 +104,22 @@ export function TeamTab() {
     { key: 'msgs', label: t('cols.messages'), numeric: true, sort: (r) => r.msgs, cell: (r) => n(r.msgs) },
     { key: 'resolved', label: t('cols.resolved'), numeric: true, sort: (r) => r.resolved, cell: (r) => n(r.resolved) },
     { key: 'frt', label: t('cols.firstResponse'), numeric: true, sort: (r) => r.frtMedian ?? Number.MAX_SAFE_INTEGER, cell: (r) => duration(r.frtMedian) },
+    ...(measuring ? [{ key: 'frtOpen', label: tm('column'), numeric: true, sort: (r: TeamMemberRow) => r.frtOpenMedian ?? Number.MAX_SAFE_INTEGER, cell: (r: TeamMemberRow) => duration(r.frtOpenMedian) }] : []),
     {
       key: 'presence', label: t('cols.status'), numeric: true, sort: (r) => ({ online: 0, away: 1, offline: 2 })[r.presence],
       cell: (r) => <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', presenceClass[r.presence])}>{t(`presence.${r.presence}`)}</span>,
     },
   ];
   const exportTeam = () => downloadCsv(`${t('fileName')} ${data?.range.startDay ?? ''} ${data?.range.endDay ?? ''}`,
-    [t('cols.member'), t('cols.role'), t('cols.handled'), t('cols.messages'), t('cols.resolved'), t('cols.firstResponseSeconds'), t('cols.status')],
-    members.map((m) => [name(m), role(m.role), m.handled, m.msgs, m.resolved, m.frtMedian ?? '', t(`presence.${m.presence}`)]));
+    [t('cols.member'), t('cols.role'), t('cols.handled'), t('cols.messages'), t('cols.resolved'), t('cols.firstResponseSeconds'), ...(measuring ? [tm('seconds')] : []), t('cols.status')],
+    members.map((m) => [name(m), role(m.role), m.handled, m.msgs, m.resolved, m.frtMedian ?? '', ...(measuring ? [m.frtOpenMedian ?? ''] : []), t(`presence.${m.presence}`)]));
 
   return (
     <div className="space-y-4" data-support-area="analytics.team">
+      <ReplyMeasureControl />
       <StatRow stats={stats} loading={team.loading} />
       <Grid>
-        <InsightCard title={t('resolvedTitle')} sub={t('resolvedSub')}>
+        <InsightCard picture title={t('resolvedTitle')} sub={t('resolvedSub')}>
           <Loadable loading={team.loading} error={team.error} onRetry={team.retry} height="h-32">
             {members.length ? (
               <BarList label={t('resolvedTitle')} rows={[...members].sort((a, b) => b.resolved - a.resolved).map((m) => ({

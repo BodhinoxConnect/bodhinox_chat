@@ -147,3 +147,19 @@ describe('readInboxSettings handoff reminder default', () => {
     expect((await readInboxSettings(fakeTx([row]), ACCOUNT)).handoff_reminder_minutes).toBe(15);
   });
 });
+
+describe('away_reply_mode (v3.0-c)', () => {
+  it('is optional, passes a known mode through and refuses another', () => {
+    expect(parseInboxSettingsInput(base)).not.toHaveProperty('away_reply_mode');
+    expect(parseInboxSettingsInput({ ...base, away_reply_mode: 'note' })).toMatchObject({ away_reply_mode: 'note' });
+    for (const bad of ['both', null, true]) expect(code({ ...base, away_reply_mode: bad })).toBe('invalid_away_mode');
+  });
+  it('reads as customer without a row, a value or a known value', async () => {
+    const read = (rows: unknown[]) => readInboxSettings({ $queryRaw: async () => rows } as unknown as TenantTransaction, 'a');
+    const row = { ...base, instagram_away_message_enabled: false };
+    expect((await read([])).away_reply_mode).toBe('customer');
+    expect((await read([row])).away_reply_mode).toBe('customer');
+    expect((await read([{ ...row, away_reply_mode: 'x' }])).away_reply_mode).toBe('customer');
+    expect((await read([{ ...row, away_reply_mode: 'note' }])).away_reply_mode).toBe('note');
+  });
+});

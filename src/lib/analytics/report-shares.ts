@@ -17,7 +17,7 @@
 import { Prisma } from '@prisma/client';
 import { hasMinRole, roleRank, type AccountRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { isRunKind, isShareableKind, KIND_MIN_ROLE, SHARE_ROLES, type ReportFormat, type RunKind, type ShareRole } from './report-kinds';
+import { isRunKind, isShareableKind, KIND_MIN_ROLE, SHARE_ROLES, storedFormat, type ReportFormat, type RunKind, type ShareRole } from './report-kinds';
 import { runKindAvailable } from './report-switches';
 import { reportFilename, validParams } from './reports';
 
@@ -162,7 +162,7 @@ export async function openShare(session: ShareActor, shareId: string): Promise<{
     const params = row ? validParams(row.params) : null;
     // Throwing here rolls back the open count crm_open_report_share just added.
     if (!row || !isRunKind(row.kind) || !params || !kindOpens(row.kind, session.role)) throw new ShareError('not_found', 404);
-    const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
+    const format = storedFormat(row.format);
     await audit(tx, session, 'analytics.report_share_opened', row.run_id, { share_id: shareId, kind: row.kind, format });
     return { objectKey: row.object_key, filename: reportFilename(row.kind, params, format), format };
   });
@@ -188,6 +188,6 @@ export async function peekShare(session: ShareActor, shareId: string): Promise<S
       SELECT kind, format, expires_at FROM crm_peek_report_share(${shareId}::uuid)`;
     const row = rows[0];
     if (!row || !isRunKind(row.kind) || !kindOpens(row.kind, session.role)) throw new ShareError('not_found', 404);
-    return { kind: row.kind, format: row.format === 'pdf' ? 'pdf' : 'csv', expiresAt: new Date(row.expires_at).toISOString() };
+    return { kind: row.kind, format: storedFormat(row.format), expiresAt: new Date(row.expires_at).toISOString() };
   });
 }

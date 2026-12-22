@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Analytics → Reports: request a CSV or PDF report (campaign day-wise,
+ * Analytics → Reports: request a CSV, PDF or Excel report (campaign day-wise,
  * campaign summary, campaigns per member, agent performance, products,
  * services, daily collections) for a date range, then download it when the
  * worker has built it, share it inside the workspace by role, or schedule it. Admins and owners only
@@ -75,6 +75,8 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
   const [email, setEmail] = useState(false);
   const [fileFormat, setFileFormat] = useState<ReportFormat>("csv");
   const [sharing, setSharing] = useState<string | null>(null);
+  /** The file types on offer, from the server (Excel only while it is on). */
+  const [formats, setFormats] = useState<readonly ReportFormat[]>(REPORT_FORMATS);
   const [reports, setReports] = useState<ReportRunView[]>([]);
   const [loading, setLoading] = useState(canManage);
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +87,9 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
     try {
       const res = await authFetch("/api/analytics/reports", { cache: "no-store" });
       if (!res.ok) throw new Error();
-      setReports(((await res.json()) as { reports: ReportRunView[] }).reports);
+      const body = (await res.json()) as { reports: ReportRunView[]; formats?: ReportFormat[] };
+      setReports(body.reports);
+      setFormats(body.formats ?? REPORT_FORMATS);
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -171,7 +175,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
             <div className="space-y-1.5">
               <span className="text-sm leading-none font-medium">{t("format")}</span>
               <SegmentedControl aria-label={t("format")} value={fileFormat} onValueChange={setFileFormat}
-                options={REPORT_FORMATS.map((f) => ({ value: f, label: t(`formats.${f}`) }))} />
+                options={formats.map((f) => ({ value: f, label: t(`formats.${f}`) }))} />
             </div>
             {preset === "custom" && (
               <>
@@ -187,6 +191,9 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
             )}
             {fileFormat === "pdf" && (
               <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-5">{t("pdfNote")}</p>
+            )}
+            {fileFormat === "xlsx" && (
+              <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-5">{t("xlsxNote")}</p>
             )}
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground sm:col-span-2 lg:col-span-5">
               <Checkbox checked={email} onCheckedChange={(checked) => setEmail(checked === true)} />
@@ -250,7 +257,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                         </span>
                         {r.status === "ready" && r.rowCount !== null && (
                           <span className="block text-xs text-muted-foreground">
-                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.kind === "message_log" ? t("truncatedLog") : r.format === "pdf" ? t("truncatedPdf") : t("truncated")}` : ""}
+                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.kind === "message_log" ? t("truncatedLog") : r.format === "pdf" ? t("truncatedPdf") : r.format === "xlsx" ? t("truncatedXlsx") : t("truncated")}` : ""}
                           </span>
                         )}
                         {r.status === "ready" && (

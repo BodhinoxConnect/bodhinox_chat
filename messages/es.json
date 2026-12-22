@@ -7225,7 +7225,11 @@
         "label": "Enviar el mensaje de ausencia en Instagram",
         "help": "Usa el mismo mensaje de ausencia. Solo se envía dentro de las 24 horas posteriores al mensaje del cliente.",
         "needsMessage": "Escribe primero un mensaje de ausencia."
-      }
+      },
+      "awayMode": "Cuando está cerrado",
+      "awayModeCustomer": "Enviar la respuesta de ausencia al cliente",
+      "awayModeNote": "Escribirla como nota privada en el chat (el cliente no recibe nada)",
+      "awayModeHint": "Para chats de WhatsApp e Instagram, una vez por periodo cerrado."
     },
     "routingRules": {
       "title": "Reglas de asignación",
@@ -8001,6 +8005,33 @@
       "copyFailed": "No se pudo copiar el ID del modelo.",
       "noMatches": "Ningún modelo coincide.",
       "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "Festivos",
+      "holidaysHelp": "Días completos en los que el espacio de trabajo está cerrado, en su zona horaria. También cierran todos los números y equipos.",
+      "noHolidays": "Aún no hay festivos.",
+      "everyYear": "Cada año",
+      "holidayName": "Nombre del festivo",
+      "holidayDate": "Fecha del festivo",
+      "removeHoliday": "Quitar {name}",
+      "add": "Añadir",
+      "scopeTitle": "Horario de un número o un equipo",
+      "scopeHelp": "Un chat sigue el horario de su número de WhatsApp si lo tiene; si no, el del equipo de su agente asignado; si no, el del espacio de trabajo. Los festivos los cierran todos.",
+      "scopePick": "Elige un número o un equipo",
+      "numbers": "Números de WhatsApp",
+      "teams": "Equipos",
+      "hasOwnHours": "{name} · horario propio",
+      "usesWorkspace": "Ahora usa el horario del espacio de trabajo. Define días aquí para darle uno propio.",
+      "useWorkspace": "Usar el horario del espacio de trabajo",
+      "shiftsTitle": "Turnos",
+      "shiftsHelp": "Si la hora de fin es anterior a la de inicio, el turno termina al día siguiente. Un miembro sin turnos siempre está de turno.",
+      "memberPick": "Elige un miembro",
+      "hasShifts": "{name} · con turnos",
+      "alwaysOnShift": "Sin turnos: siempre de turno.",
+      "clearShifts": "Quitar todos los turnos",
+      "save": "Guardar",
+      "saved": "Horario guardado",
+      "saveFailed": "No se pudo guardar el horario"
     }
   },
   "SignupPage": {
@@ -10070,7 +10101,8 @@
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
       "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
       "invalid_assignment_method": "Elige cómo se selecciona al próximo agente.",
-      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
+      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan.",
+      "invalid_away_mode": "Elige si la respuesta de ausencia va al cliente o a una nota privada."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10170,7 +10202,8 @@
       "savedReportNotFound": "No se encontró el informe.",
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
-      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado."
+      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -10215,6 +10248,16 @@
     },
     "spam": {
       "invalid_settings": "Revisa las reglas de spam: hasta 100 palabras o frases bloqueadas, cada una de 2 a 40 caracteres."
+    },
+    "inboxHours": {
+      "invalid_holiday": "Ponle al festivo un nombre de hasta 80 caracteres y una fecha válida.",
+      "duplicate_holiday": "Esa fecha ya es festivo.",
+      "holiday_limit": "Un espacio de trabajo puede tener como máximo 100 festivos.",
+      "invalid_scope": "Elige un número de WhatsApp o un equipo.",
+      "invalid_week": "Define al menos un día abierto, con cada hora de cierre posterior a la de apertura.",
+      "invalid_shifts": "Revisa los turnos: hasta 4 al día, cada uno con un inicio distinto y un fin diferente del inicio.",
+      "unknown_member": "Esa persona no es miembro de este espacio de trabajo.",
+      "not_found": "Ese elemento ya no existe. Recarga la página."
     }
   },
   "Api": {
@@ -16571,7 +16614,8 @@
       "format": "Formato",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "El PDF muestra como máximo 2000 filas. Los caracteres que la fuente del PDF no puede mostrar (por ejemplo, coreano) aparecen como \"?\"; usa CSV para el informe completo.",
       "scheduledRun": "Programado",
@@ -16647,7 +16691,9 @@
         "privacy": "Cada descarga queda registrada. Los informes compartidos solo contienen recuentos y nombres, nunca el contenido de los mensajes.",
         "details": "{kind} ({format}). Se puede abrir hasta {expires}."
       },
-      "truncatedLog": "cortado por el límite de tamaño o de tiempo"
+      "truncatedLog": "cortado por el límite de tamaño o de tiempo",
+      "truncatedXlsx": "solo las primeras 50 000 filas",
+      "xlsxNote": "Los archivos de Excel contienen como máximo 50 000 filas. Usa CSV para informes más largos."
     },
     "templates": {
       "action": "Analíticas",
@@ -17154,7 +17200,26 @@
         "unnamed": "Miembro sin nombre",
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
-        "saveSchedule": "Guardar programación"
+        "saveSchedule": "Guardar programación",
+        "exportXlsx": "Exportar Excel"
+      },
+      "replyMeasure": {
+        "label": "Primera respuesta medida en",
+        "clock": "Tiempo de reloj",
+        "open": "Horario laboral",
+        "since": "Horario laboral medido desde el {date}. Se actualiza cada 15 minutos.",
+        "dash": "Un guion significa que no se midió nada en este periodo.",
+        "startHint": "Los tiempos de primera respuesta también se pueden medir solo en horario laboral, a partir de hoy. Los días anteriores no se miden.",
+        "start": "Empezar a medir",
+        "useDefault": "Usar como predeterminado",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
+        "named": "{name} (horario laboral)",
+        "column": "Mediana de primera respuesta (horario laboral)",
+        "seconds": "Mediana de primera respuesta, horario laboral (segundos)"
+      },
+      "picture": {
+        "download": "Descargar imagen",
+        "failed": "No se pudo crear la imagen. Inténtalo de nuevo."
       }
     },
     "openRecords": "Abrir {name}",
@@ -27697,5 +27762,8 @@
   },
   "MoneyInput": {
     "retype": "Vuelve a escribir el importe, por ejemplo {example}."
+  },
+  "InboxAwayNote": {
+    "body": "Nota automática: el cliente escribió fuera del horario. Respuesta de ausencia (no enviada al cliente): {text}"
   }
 }

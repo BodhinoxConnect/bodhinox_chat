@@ -11,7 +11,7 @@ import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS, type AutoAssignMode } fr
 import en from '../../../../messages/en.json';
 import { AssignmentMethodGroup, saveBehaviour } from './assignment-mode-card';
 
-const settings = { ...DEFAULT_INBOX_SETTINGS, ...DEFAULT_INBOX_BEHAVIOUR, instagram_away_message_enabled: false };
+const settings = { ...DEFAULT_INBOX_SETTINGS, ...DEFAULT_INBOX_BEHAVIOUR, instagram_away_message_enabled: false, away_reply_mode: 'customer' as const };
 const render = (available: boolean, mode: AutoAssignMode, disabled = false) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{ inboxSettings: en.inboxSettings }} timeZone="UTC">
     <AssignmentMethodGroup settings={{ ...settings, auto_assign_mode: mode }} available={available} disabled={disabled} onChange={() => {}} />

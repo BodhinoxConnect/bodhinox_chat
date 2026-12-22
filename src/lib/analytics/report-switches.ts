@@ -1,4 +1,4 @@
-// Which stored report kinds may be built, downloaded and shared right now, by their feature switches.
+// Which stored report kinds may be built, downloaded and shared right now, and whether Excel files may be made, by their feature switches.
 import { messageLogEnabled } from '@/lib/reports/message-log-config';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { kindAvailable, MESSAGE_LOG_KIND } from './report-kinds';
@@ -6,3 +6,7 @@ import { kindAvailable, MESSAGE_LOG_KIND } from './report-kinds';
 /** False for call_summary while calling is off and for message_log while the message log is off. */
 export const runKindAvailable = (kind: string): boolean =>
   kindAvailable(kind, callingEnabled()) && (kind !== MESSAGE_LOG_KIND || messageLogEnabled());
+
+/** v3.0-e: Excel report files and "Download picture" on chart cards. Exactly 'true' turns them on (worker first, then web). */
+export const reportXlsxEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  env.REPORT_XLSX_ENABLED === 'true';

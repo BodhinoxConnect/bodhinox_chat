@@ -20,6 +20,7 @@ import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel'
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
+import { HoursExceptionsCard } from '@/components/settings/inbox/hours-exceptions-card';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
 import { HandoffReminderCard } from '@/components/settings/inbox/handoff-reminder-card';
@@ -232,6 +233,8 @@ function SettingsPageInner() {
         <InboxPanelHead />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
+        {/* v3.0-c: renders nothing (its own #holidays wrapper included) while WORKING_HOURS_V2_ENABLED is off. */}
+        <HoursExceptionsCard canEdit={canEditSettings} />
         <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
         <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}

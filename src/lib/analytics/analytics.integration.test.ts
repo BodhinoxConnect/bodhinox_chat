@@ -153,7 +153,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     expect(stats).toEqual({
       started: { total: 4, inbound: 1, business: 1, campaignReply: 0, ad: 2 },
       byLifecycle: { bot: 0, requesting: 1, assigned: 2, resolved: 2 },
-      firstResponse: { count: 4, unanswered: 1, medianSeconds: 210, p90Seconds: 510 },
+      firstResponse: { count: 4, unanswered: 1, medianSeconds: 210, p90Seconds: 510, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
       resolution: { resolved: 2, count: 2, medianSeconds: 5400, p90Seconds: 6840 },
     });
   });
@@ -161,7 +161,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
   it('filters conversations by number and by team', async () => {
     const byNumber = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, range, { whatsappConfigId: number1 }));
     expect(byNumber.started.total).toBe(1);
-    expect(byNumber.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 300, p90Seconds: 300 });
+    expect(byNumber.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 300, p90Seconds: 300, openCount: 0, openMedianSeconds: null, openP90Seconds: null });
     const byTeam = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, range, { teamId: team }));
     expect(byTeam.started.total).toBe(1);
     expect(byTeam.firstResponse.count).toBe(2);
@@ -172,7 +172,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     const board = await runAnalytics(ctxA, (tx) => agentLeaderboard(tx, A, range));
     expect(board.map((r) => r.userId)).toEqual([agentX, owner, agentY]);
     expect(board[0]).toEqual({ userId: agentX, name: 'Xia', role: 'agent', conversationsHandled: 2, repliesSent: 2,
-      firstResponseCount: 2, medianFirstResponseSeconds: 450, resolved: 1 });
+      firstResponseCount: 2, medianFirstResponseSeconds: 450, medianFirstResponseOpenSeconds: null, resolved: 1 });
     expect(board[2]).toMatchObject({ name: 'Yan', repliesSent: 0, medianFirstResponseSeconds: null, resolved: 0 });
   });
 
@@ -253,7 +253,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     await q("UPDATE conversations SET reopened_count=2, resolved_at='2026-10-16T12:00:00Z' WHERE id=$1", [legacy]);
 
     const stats = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, days));
-    expect(stats.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 60, p90Seconds: 60 });
+    expect(stats.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 60, p90Seconds: 60, openCount: 0, openMedianSeconds: null, openP90Seconds: null });
     // 45 minutes from the reopen, not a day from creation.
     expect(stats.resolution).toEqual({ resolved: 2, count: 1, medianSeconds: 2700, p90Seconds: 2700 });
 
