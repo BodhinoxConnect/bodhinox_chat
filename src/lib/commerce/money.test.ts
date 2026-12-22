@@ -98,7 +98,9 @@ const DOT_ROWS: Row[] = [
   ['1,2345', 'INR', 'refuse'], [',5', 'INR', 'refuse'], ['.5', 'INR', 'refuse'], ['1,,234', 'INR', 'refuse'], ['1,234,56', 'INR', 'refuse'],
   ['1.999', 'USD', 'refuse'], ['1.5', 'JPY', 'refuse'], ['-5', 'INR', 'refuse'], ['₹ -5', 'INR', 'refuse'], ['abc', 'INR', 'refuse'],
   ['1e5', 'INR', 'refuse'], ['', 'INR', 'refuse'], ['   ', 'INR', 'refuse'], ['1.234,50', 'INR', 'refuse'], ['1.2.3', 'INR', 'refuse'],
-  ['12 abc', 'INR', 'refuse'], ['99999999999999999', 'INR', 'refuse'],
+  ['12 abc', 'INR', 'refuse'], ['99999999999999999', 'INR', 'refuse'], ['500₹', 'INR', 50000], ['500 INR', 'inr', 50000],
+  ['500 USD', 'INR', 'refuse'], ['20 $', 'INR', 'refuse'], ['500 INR INR', 'INR', 'refuse'], ['INR', 'INR', 'refuse'],
+  ['1,0,000', 'INR', 'refuse'], ['100,00,000', 'INR', 'refuse'], ['1234,567.00', 'INR', 'refuse'], ['1,234 567', 'INR', 'refuse'],
 ];
 const COMMA_ROWS: Row[] = [
   ['500,00', 'EUR', 50000], ['500', 'EUR', 50000], ['0,5', 'EUR', 50], ['12,', 'EUR', 1200], ['1234,5', 'EUR', 123450], ['1.234,50', 'EUR', 123450],
@@ -110,7 +112,8 @@ const COMMA_ROWS: Row[] = [
   ['1.23.456', 'EUR', 'refuse'], ['1 234.567,00', 'EUR', 'refuse'], ['1.234 567,00', 'EUR', 'refuse'], ['1234.567', 'EUR', 'refuse'],
   ['0.500', 'EUR', 'refuse'], ['1.234', 'KWD', 'refuse'], ['500,00', 'JPY', 'refuse'], ['1,2345', 'KWD', 'refuse'], [',5', 'EUR', 'refuse'],
   ['-5,00', 'EUR', 'refuse'], ['5,00,000', 'EUR', 'refuse'], ['1  234', 'EUR', 'refuse'], ['abc', 'EUR', 'refuse'], ['', 'EUR', 'refuse'],
-  ['1e5', 'EUR', 'refuse'], ['99999999999999999', 'EUR', 'refuse'],
+  ['1e5', 'EUR', 'refuse'], ['99999999999999999', 'EUR', 'refuse'], ['1.234,50 ₹', 'INR', 123450], ['1,500 KWD', 'KWD', 1500],
+  ['1,5 KWD', 'EUR', 'refuse'], ['500 USD', 'EUR', 'refuse'], ['500 $', 'EUR', 'refuse'],
 ];
 /** Each region's own way of writing 1234567.89, as the app shows it. */
 const REGION_ROWS: [string, string, string, number][] = [
@@ -140,7 +143,15 @@ describe('parseTypedMoney', () => {
   });
 
   it('reads every amount it accepts without a region exactly as parseMoney did', () => {
-    for (const [text, currency, expected] of DOT_ROWS) if (expected !== 'refuse' && !/[€R]$/.test(text)) expect(parseMoney(text, currency), text).toBe(expected);
+    for (const [text, currency, expected] of DOT_ROWS) if (expected !== 'refuse' && /[\d.\s]$/.test(text)) expect(parseMoney(text, currency), text).toBe(expected);
+  });
+
+  it('refuses very long text at once', () => {
+    for (const text of ['9'.repeat(100_000), `1${' '.repeat(100_000)}1x`, `1${' '.repeat(100_000)}INR`, `1${',000'.repeat(25_000)}x`]) for (const region of [null, 'de-DE']) {
+      const start = performance.now();
+      expect(() => parseTypedMoney(text, 'INR', region)).toThrow(MoneyError);
+      expect(performance.now() - start).toBeLessThan(50);
+    }
   });
 
   it('knows which mark each region uses, as Intl does (a new region must be classified)', () => {

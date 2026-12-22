@@ -5,17 +5,24 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-/** Files that may match a rule below, and why none of them turns typed text into minor units. */
-const ALLOW: Record<string, string> = {
-  'src/components/commerce/payments/create-payment-link-dialog.tsx': 'parseMoney reads the machine-built initialAmount prop only',
-  'src/components/commerce/orders/order-actions.ts': 'minorToDecimalString builds the API amount from stored minor units',
-  'src/components/commerce/payments/payments-list.tsx': 'minorToDecimalString builds the API amount from stored minor units',
-  'src/components/ads/rules-panel.tsx': 'major units sent to a Meta rule; Number() refuses any comma',
-  'src/components/settings/rate-card-editor.tsx': 'a rate with fractions of a minor unit; Number() refuses any comma',
-  'src/components/settings/billing/usage-alerts-card.tsx': 'a major-unit alert level; Number() refuses any comma',
-  'src/components/commerce/catalogue-admin/inventory-panel.tsx': 'a stock quantity, not money',
-  'src/components/commerce/settings/price-rules-panel.tsx': 'loyalty points, not money (store credit uses parseMoneyInput)',
-  'src/components/shop-public/product-card.tsx': 'the percent saved, from stored minor units',
+/** Files that may match a rule below, with their exact hits, and why none turns typed text into minor units. */
+const ALLOW: Record<string, { reason: string; expect: string[] }> = {
+  'src/components/commerce/payments/create-payment-link-dialog.tsx': { reason: 'parseMoney reads the machine-built initialAmount prop only', expect: ["imports parseMoney"] },
+  'src/components/commerce/orders/order-actions.ts': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
+  'src/components/commerce/payments/payments-list.tsx': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
+  'src/components/ads/rules-panel.tsx': { reason: 'major units sent to a Meta rule; Number() refuses any comma', expect: ["const min = minSpend.trim() ? Number(minSpend) : 0;"] },
+  'src/components/settings/rate-card-editor.tsx': { reason: 'a rate with fractions of a minor unit; Number() refuses any comma', expect: [
+    "const value = price === null ? null : Number(price);",
+    "if (!/^[A-Z]{2}$/.test(countryCode) || !/^[A-Z]{3}$/.test(currency) || draft.price.trim() === '' || !(Number(draft.price",
+    "edit({ category, countryCode, currency, priceMinor: Number(draft.price) }, draft.price.trim());",
+  ] },
+  'src/components/settings/billing/usage-alerts-card.tsx': { reason: 'a major-unit alert level; Number() refuses any comma', expect: [
+    "spend_alert_amount: draft.amount.trim() === '' ? null : Number(draft.amount),",
+    "{currency ? t('spendSoFar', { amount: formatMajor(Math.round(view.spend.month_to_date * 100) / 100, currency, { locale }",
+  ] },
+  'src/components/commerce/catalogue-admin/inventory-panel.tsx': { reason: 'a stock quantity, not money', expect: ["const quantity = Number(amount);"] },
+  'src/components/commerce/settings/price-rules-panel.tsx': { reason: 'loyalty points, not money (store credit uses parseMoneyInput)', expect: [String.raw`const magnitude = ledger === "credit" ? minor(amount.trim().replace(/^[-+]/, ""), currency) : /^[-+]?\d{1,9}$/.test(amou`] },
+  'src/components/shop-public/product-card.tsx': { reason: 'the percent saved, from stored minor units', expect: ["const percent = onSale ? Math.round((1 - cheapest.priceMinor / cheapest.compareAtMinor!) * 100) : 0;"] },
 };
 
 const NAME = String.raw`[\w.$\[\]'"?!]*`;
@@ -30,8 +37,8 @@ function problems(source: string): string[] {
     for (const name of ['parseMoney', 'parseTypedMoney', 'typedMoneyText', 'parseAmountField', 'minorToDecimalString'])
       if (new RegExp(`\\b${name}\\b`).test(names)) found.push(`imports ${name}`);
   }
-  source.split('\n').forEach((line, i) => {
-    if (NUMBER_CALL.test(line) || (ROUNDED.test(line) && MONEY_WORD.test(line))) found.push(`line ${i + 1}: ${line.trim().slice(0, 120)}`);
+  source.split('\n').forEach((line) => {
+    if (NUMBER_CALL.test(line) || (ROUNDED.test(line) && MONEY_WORD.test(line))) found.push(line.trim().slice(0, 120));
   });
   return found;
 }
@@ -51,10 +58,11 @@ it('catches the ways a screen could read money by hand', () => {
 
 it('no screen parses or prefills money outside money-input.ts', () => {
   expect(files.length).toBeGreaterThan(500);
-  const bad = files.filter((path) => !(path in ALLOW)).flatMap((path) => problems(readFileSync(path, 'utf8')).map((p) => `${path}: ${p}`));
+  const bad = files.filter((path) => !Object.hasOwn(ALLOW, path)).flatMap((path) => problems(readFileSync(path, 'utf8')).map((p) => `${path}: ${p}`));
   expect(bad).toEqual([]);
 });
 
-it('has no stale exception', () => {
-  expect(Object.keys(ALLOW).filter((path) => !files.includes(path) || problems(readFileSync(path, 'utf8')).length === 0)).toEqual([]);
+it.each(Object.entries(ALLOW))('the exception for %s covers exactly its known lines', (path, { expect: known }) => {
+  expect(files).toContain(path);
+  expect(problems(readFileSync(path, 'utf8'))).toEqual(known);
 });
