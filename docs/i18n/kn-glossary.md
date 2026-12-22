@@ -214,7 +214,8 @@ An AI agent is "AI ಏಜೆಂಟ್" where a team agent could be meant; on the
 | Display name | ಕಾಣುವ ಹೆಸರು |
 | Encryption key | ಎನ್‌ಕ್ರಿಪ್ಶನ್ ಕೀ |
 | Exchange (of goods) | ಎಕ್ಸ್‌ಚೇಂಜ್ |
-| Exception | ವಿನಾಯಿತಿ |
+| Exception (payment or shipment to check) | ಸಮಸ್ಯೆ |
+| Exception (to working hours) | ವಿನಾಯಿತಿ |
 | Expired | ಅವಧಿ ಮುಗಿದಿದೆ |
 | Field / Screen (of a form) | ಫೀಲ್ಡ್ / ಸ್ಕ್ರೀನ್ |
 | Grace period | ಹೆಚ್ಚುವರಿ ಕಾಲಾವಕಾಶ |

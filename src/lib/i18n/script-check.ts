@@ -35,7 +35,7 @@ const TAG = /<\/?[A-Za-z][^>]*>?/g;
 
 export type CheckReason =
   | 'empty' | 'edge-spaces' | 'line-breaks' | 'placeholders' | 'branches' | 'not-parsable' | 'must-stay-raw'
-  | 'links' | 'tags' | 'latin-terms' | 'no-native-letter' | 'other-script' | 'native-digits' | 'too-short' | 'too-long';
+  | 'links' | 'tags' | 'latin-terms' | 'no-native-letter' | 'other-script' | 'native-digits' | 'escapes' | 'too-short' | 'too-long';
 
 const found = (text: string, pattern: RegExp) => text.match(pattern) ?? [];
 const unique = (list: Iterable<string>) => [...new Set(list)].sort().join('\n');
@@ -101,6 +101,8 @@ export function checkTranslation(code: IndicLocale, en: string, text: string): C
   const foreign = found(text, new RegExp(`(?:(?![${block}\\p{Script=Latin}\\p{Script=Common}\\p{Script=Inherited}])[\\p{L}\\p{M}])+`, 'gu'));
   fail(foreign.some((run) => !en.includes(run)), 'other-script');
   fail(found(text, /[^\P{Nd}0-9]/gu).some((digit) => !en.includes(digit)), 'native-digits');
+  // Quotes escaped twice in the answer file leave a backslash that the reader sees.
+  fail(text.includes('\\') && !en.includes('\\'), 'escapes');
 
   fail(size(en) > 20 && size(text) < size(en) * 0.3, 'too-short');
   fail(size(text) > maxLength(en), 'too-long');

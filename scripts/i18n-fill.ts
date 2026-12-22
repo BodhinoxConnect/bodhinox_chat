@@ -6,7 +6,7 @@
 //   npm run i18n:fill -- status <code>                                           chunks done, failed and not started
 //   npm run i18n:fill -- import <code>                                           passing items into the catalogue, the rest into R01...
 //   npm run i18n:fill -- report <code>                                           short labels with more than one translation
-//   npm run i18n:fill -- prune                                                   drop texts English no longer has or changed the placeholders of
+//   npm run i18n:fill -- prune                                                   drop texts that no longer fit the English, after an edit to en.json
 // NNN.in.json is { code, chunk, items: [{ i, key, en }] }. The answer NNN.out.json is { "1": "...", "2": "..." }, keyed by `i`;
 // "=" keeps the English (a brand name, a code): import writes the English text, so the string counts as done. docs/i18n/README.md explains the whole run.
 import { execFileSync } from 'node:child_process';
@@ -293,18 +293,21 @@ function report(root: string, code: IndicLocale): string[] {
   ];
 }
 
-const STRUCTURE = new Set(['placeholders', 'branches', 'not-parsable', 'must-stay-raw', 'tags', 'links']);
-
+/** Drops what src/i18n/messages.test.ts would refuse after an English edit; those texts show in English until the catch-up. */
 function prune(root: string): string[] {
   const tree = readTree(root, 'en');
   const en = leaves(tree) as Texts;
+  const hi = readTexts(root, 'hi');
   const keepEnglish = new Set(keysUnder(tree, HI_KEEP_ENGLISH));
+  // The same rule as the test: an English copy stays for a name or a code, or where Hindi keeps the same one.
+  const fits = (code: IndicLocale, key: string, source: string, text: string) =>
+    text === source ? !isSentence(source) || hi.get(key) === source : !checkTranslation(code, source, text).length;
   return CODES.filter((code) => existsSync(catalogueFile(root, code))).map((code) => {
     const own = readTexts(root, code);
     const before = own.size;
     for (const [key, text] of own) {
       const source = en.get(key);
-      if (source === undefined || keepEnglish.has(key) || checkTranslation(code, source, text).some((reason) => STRUCTURE.has(reason))) own.delete(key);
+      if (source === undefined || keepEnglish.has(key) || !fits(code, key, source, text)) own.delete(key);
     }
     if (own.size < before) writeCatalogue(root, code, own);
     return `${code}: removed ${before - own.size} of ${before}`;

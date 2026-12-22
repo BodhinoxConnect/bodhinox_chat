@@ -20,6 +20,8 @@ describe('checkTranslation accepts', () => {
     ['ta', 'Telugu (తెలుగు)', 'தெலுங்கு (తెలుగు)'],
     ['te', 'WhatsApp API', 'WhatsApp API'],
     ['te', 'Revenue', 'ఆ'],
+    ['te', 'Delete "{name}"?', '"{name}" తొలగించాలా?'],
+    ['te', 'Folder C:\\Users', 'C:\\Users ఫోల్డర్'],
   ])('%s %s', (code, en, text) => expect(checkTranslation(code, en, text)).toEqual([]));
 });
 
@@ -44,6 +46,7 @@ describe('checkTranslation refuses', () => {
     ['other-script', 'Save', 'సేవ్ சேமி', 'Tamil in Telugu'],
     ['other-script', 'Save', 'సేవ్ 保存', 'Chinese in Telugu'],
     ['native-digits', '24 hours', '౨౪ గంటలు', 'native digits'],
+    ['escapes', 'Delete "{name}"?', '\\"{name}\\" తొలగించాలా?', 'quotes escaped twice'],
     ['too-short', 'This contact has no messages yet', 'లేదు', 'a cut text'],
     ['too-long', 'Save', 'దయచేసి ఈ మార్పులను ఇప్పుడే సేవ్ చేయండి', 'an over-long label'],
   ])('%s: %s -> %s (%s)', (reason, en, text) => expect(checkTranslation('te', en, text)).toContain(reason));

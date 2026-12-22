@@ -159,6 +159,13 @@ it('prune drops texts English no longer has, keeps back, or changed the placehol
   expect(read('messages/te.json')).toEqual({ Inbox: { title: GOOD[1], hello: GOOD[2] } });
 });
 
+it('prune drops a text that fails a check after a wording-only edit, and keeps the rest and the English kept on purpose', () => {
+  write('messages/en.json', { ...EN, Billing: { ...EN.Billing, save: 'Send on WhatsApp' }, Inbox: { ...EN.Inbox, hours: 'Open\n24 hours', help: 'Read the help page now' } });
+  write('messages/te.json', { Inbox: { title: GOOD[1], help: GOOD[3], hours: GOOD[4] }, Billing: { save: GOOD[6] }, Fonts: { lora: 'Lora' } });
+  expect(run('prune')).toEqual({ lines: ['te: removed 2 of 5'], exit: 0 });
+  expect(read('messages/te.json')).toEqual({ Inbox: { title: GOOD[1], help: GOOD[3] }, Fonts: { lora: 'Lora' } });
+});
+
 it('takes only the eight codes and known commands, and writes nothing otherwise', () => {
   for (const command of ['export hi', 'export ../x', 'import en', 'check te ../../x', 'export te --scope most', 'nonsense te', 'export', 'prune te']) {
     expect(run(command).exit, command).toBe(2);

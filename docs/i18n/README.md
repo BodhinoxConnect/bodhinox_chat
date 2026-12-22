@@ -29,7 +29,7 @@ The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges E
 **Rules for later work:**
 
 - A new English key needs nothing in these eight files.
-- A pull request that deletes or renames an English key, changes its placeholders or adds a key to `HI_KEEP_ENGLISH` runs `npm run i18n:fill -- prune`.
+- A pull request that edits, deletes or renames an existing English text, or adds a key to `HI_KEEP_ENGLISH`, runs `npm run i18n:fill -- prune` and commits the result. It removes the texts that no longer pass the checks against the new English (`src/i18n/messages.test.ts` fails on them); they show in English until the catch-up.
 - **Catch-up, once per wave after its last merge:** for each of the eight codes `export <code> --since <ref>` with the commit in `docs/i18n/catch-up.json`, translate, `import`, and one pull request "i18n catch-up, wave N" that also moves the ref to the commit whose English it covers.
 - When a daily language is filled in full, move its code from `DAILY_INDIC` to `FULL_INDIC` in `src/lib/i18n/locales.ts`.
 

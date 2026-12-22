@@ -2432,7 +2432,7 @@
           "tags": "ਟੈਗ",
           "optedOut": "ਔਪਟ-ਆਊਟ ਸਮਾਂ",
           "blocked": "ਬਲੌਕ ਸਮਾਂ",
-          "smsConsent": "SMS ਸਹਿਮਤੀ (ਹਾਂ / ਨਹੀਂ)"
+          "smsConsent": "SMS ਸਹਿਮਤੀ (yes / no)"
         },
         "problems": {
           "no_phone": "ਇੱਕ ਕਾਲਮ ਫ਼ੋਨ ਨਾਲ ਮਿਲਾਓ।",

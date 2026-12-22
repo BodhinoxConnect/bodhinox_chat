@@ -2432,7 +2432,7 @@
           "tags": "ടാഗുകൾ",
           "optedOut": "ഓപ്റ്റ്-ഔട്ട് ചെയ്ത സമയം",
           "blocked": "ബ്ലോക്ക് ചെയ്ത സമയം",
-          "smsConsent": "SMS സമ്മതം (അതെ / ഇല്ല)"
+          "smsConsent": "SMS സമ്മതം (yes / no)"
         },
         "problems": {
           "no_phone": "ഒരു കോളം ഫോണുമായി ചേർക്കുക.",
@@ -19862,8 +19862,8 @@
     "setupWhatsapp": "മെസേജുകൾ ലഭിക്കാൻ ഒരു WhatsApp നമ്പർ കണക്റ്റ് ചെയ്യുക.",
     "setupInstagram": "മെസേജുകൾ ലഭിക്കാൻ നിങ്ങളുടെ Instagram അക്കൗണ്ട് കണക്റ്റ് ചെയ്യുക.",
     "instagramRoutingHint": "Instagram ആപ്പിൽ \"Allow access to messages\" ഓൺ ചെയ്ത്, Bodhinox-നെ മെസേജുകൾക്കുള്ള ഡിഫോൾട്ട് ആപ്പ് ആക്കുക.",
-    "attentionWhatsapp": "ഒരു WhatsApp നമ്പറിന് ശ്രദ്ധ വേണം. മെസേജുകൾ അയയ്ക്കാനോ ലഭിക്കാനോ സാധ്യതയില്ല.",
-    "attentionInstagram": "നിങ്ങളുടെ Instagram അക്കൗണ്ട് വീണ്ടും കണക്റ്റ് ചെയ്യണം. മെസേജുകൾ അയയ്ക്കാനോ ലഭിക്കാനോ സാധ്യതയില്ല.",
+    "attentionWhatsapp": "ഒരു WhatsApp നമ്പറിന് ശ്രദ്ധ വേണം. മെസേജുകൾ അയയ്ക്കാനോ ലഭിക്കാനോ കഴിഞ്ഞേക്കില്ല.",
+    "attentionInstagram": "നിങ്ങളുടെ Instagram അക്കൗണ്ട് വീണ്ടും കണക്റ്റ് ചെയ്യണം. മെസേജുകൾ അയയ്ക്കാനോ ലഭിക്കാനോ കഴിഞ്ഞേക്കില്ല.",
     "connect": "കണക്റ്റ് ചെയ്യുക",
     "fix": "ശരിയാക്കുക",
     "attentionShortWhatsapp": "WhatsApp-ന് ശ്രദ്ധ വേണം",

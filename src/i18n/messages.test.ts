@@ -146,7 +146,13 @@ describe('the eight Indian languages of i18n:fill', () => {
           : isSentence(english) && hindi.get(key) !== english ? ['english-sentence'] : [];
         if (reasons.length) bad.push(`${key}: ${reasons.join(' ')}`);
       }
-      expect(bad).toEqual([]);
+      expect(bad, 'after an edit to en.json, run: npm run i18n:fill -- prune').toEqual([]);
+    });
+
+    // smsConsentTimes (src/lib/contacts/import.ts) reads only the English words, so a translated "no" would lose an opt-out.
+    it('names the words the contact import accepts for SMS consent', () => {
+      const key = 'Contacts.redesign.importMap.targets.smsConsent';
+      expect(loadLeaves(locale).get(key) ?? source.get(key)).toContain('yes / no');
     });
   });
 });
