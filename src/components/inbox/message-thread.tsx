@@ -117,6 +117,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
+import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
@@ -423,6 +424,10 @@ export function MessageThread({
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
+  // v2.2-d: customer tickets, and the message a new ticket is opened from.
+  const ticketsOn = workspaceChannels?.tickets === true;
+  const tTickets = useTranslations('CustomerTickets');
+  const [ticketFor, setTicketFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -2321,6 +2326,7 @@ export function MessageThread({
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
                         onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
+                        onCreateTicket={ticketsOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
                       >
                         {isInstagram ? (
@@ -2451,6 +2457,9 @@ export function MessageThread({
       />
       {taskFor && (
         <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
+      )}
+      {ticketFor && (
+        <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       <ConfirmDialog

@@ -27697,5 +27697,58 @@
   },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
+  },
+  "CustomerTickets": {
+    "title": "Tickets",
+    "add": "Novo ticket",
+    "edit": "Ticket nº {number}",
+    "createFromMessage": "Criar ticket",
+    "created": "Ticket criado",
+    "empty": "Nenhum ticket.",
+    "openCount": "{count, plural, one {# ticket aberto} other {# tickets abertos}}",
+    "statuses": {
+      "open": "Aberto",
+      "pending": "Pendente",
+      "solved": "Resolvido",
+      "closed": "Fechado"
+    },
+    "priorities": {
+      "low": "Baixa",
+      "normal": "Normal",
+      "high": "Alta",
+      "urgent": "Urgente"
+    },
+    "form": {
+      "subject": "Assunto",
+      "description": "Descrição",
+      "priority": "Prioridade",
+      "status": "Status",
+      "due": "Prazo",
+      "assignee": "Responsável",
+      "unassigned": "Sem responsável",
+      "team": "Equipe",
+      "noTeam": "Sem equipe",
+      "save": "Salvar"
+    },
+    "history": {
+      "title": "Histórico",
+      "created": "Ticket criado",
+      "status": "Status alterado de {from} para {to}",
+      "priority": "Prioridade alterada de {from} para {to}",
+      "assignee": "Responsável alterado de {from} para {to}",
+      "team": "Equipe alterada de {from} para {to}",
+      "due": "Prazo alterado de {from} para {to}",
+      "subject": "Assunto editado",
+      "description": "Descrição editada",
+      "none": "nenhum"
+    },
+    "closedNote": "Um ticket fechado não pode ser alterado nem reaberto.",
+    "errors": {
+      "gone": "Este ticket não está mais disponível.",
+      "readOnly": "Você pode ver os tickets, mas não alterá-los.",
+      "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
+      "closed": "Este ticket está fechado e não pode ser alterado.",
+      "failed": "Não foi possível salvar o ticket. Verifique os dados e tente de novo."
+    }
   }
 }

@@ -104,6 +104,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.details": { crumbs: ["Conversation", "Contact sidebar", "Details"], files: ["src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.notes": { crumbs: ["Conversation", "Contact sidebar", "Notes"], files: ["src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.tasks": { crumbs: ["Conversation", "Contact sidebar", "Tasks"], files: ["src/components/tasks/lead-tasks.tsx", "src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.tickets": { crumbs: ["Conversation", "Contact sidebar", "Tickets"], files: ["src/components/customer-tickets/contact-tickets.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/contact-sidebar.tsx"] },
