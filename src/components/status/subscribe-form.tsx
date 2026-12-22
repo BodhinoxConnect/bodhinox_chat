@@ -5,11 +5,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { baseLocale } from '@/lib/i18n/locales';
 
 /** Asks for incident emails (v1.4-n). The answer is the same whether the address is new or known. */
 export function StatusSubscribeForm() {
   const t = useTranslations('StatusPage.subscribe');
-  const locale = useLocale();
+  const locale = baseLocale(useLocale());
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'invalid' | 'tooMany' | 'error'>('idle');

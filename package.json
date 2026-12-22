@@ -46,6 +46,7 @@
     "test:e2e": "playwright test",
     "test:e2e:local": "node scripts/test-db-local.cjs e2e",
     "i18n:coverage": "tsx scripts/i18n-coverage.ts",
+    "i18n:fill": "tsx scripts/i18n-fill.ts",
     "release:requirements": "tsx scripts/release/requirement-map.ts",
     "perf:seed": "tsx scripts/perf/seed.ts",
     "seed:demo": "tsx scripts/dev/seed-demo.ts",

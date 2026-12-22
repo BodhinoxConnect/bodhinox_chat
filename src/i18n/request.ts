@@ -2,7 +2,7 @@ import { getRequestConfig } from 'next-intl/server';
 import { cookies } from 'next/headers';
 
 import { mergeMessages, type Catalogue } from '@/lib/i18n/fallback';
-import { deploymentLocale, isAppLocale, isCoreLocale, LOCALE_COOKIE, type AppLocale } from '@/lib/i18n/locales';
+import { deploymentLocale, intlLocale, isAppLocale, isCoreLocale, LOCALE_COOKIE, type AppLocale } from '@/lib/i18n/locales';
 
 // Merged once per process: the English catalogue has about 20,000 strings.
 const merged = new Map<AppLocale, Catalogue>();
@@ -35,8 +35,9 @@ export default getRequestConfig(async () => {
     messages = (await import(`../../messages/en.json`)).default;
   }
 
+  // useLocale() and getLocale() return this tag: baseLocale() gives the language code back.
   return {
-    locale,
+    locale: intlLocale(locale),
     messages
   };
 });

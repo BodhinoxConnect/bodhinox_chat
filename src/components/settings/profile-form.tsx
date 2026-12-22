@@ -22,7 +22,7 @@ import { MyChatLinks } from './my-chat-links';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { saveLocale, saveRegion, syncLocale } from '@/lib/i18n/locale-client';
-import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, baseLocale, DAILY_ONLY_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
@@ -54,6 +54,7 @@ export function ProfileForm() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   // The member's own interface language (null follows the workspace default).
+  const tSettings = useTranslations('SettingsRedesign');
   const tLang = useTranslations('SettingsRedesign.languages');
   const tProfile = useTranslations('SettingsRedesign.profile');
   const router = useRouter();
@@ -155,7 +156,7 @@ export function ProfileForm() {
         const state = await saveLocale(language);
         setSavedLanguage(state.language);
         if (!profileDirty && region === savedRegion) toast.success(t('profileSaved'));
-        if (state.effective !== shownLocale) router.refresh();
+        if (state.effective !== baseLocale(shownLocale)) router.refresh();
       } catch {
         toast.error(tProfile('languageFailed'));
         return false;
@@ -413,19 +414,22 @@ export function ProfileForm() {
         {/* Interface language: the member's own, else the workspace default. */}
         <SettingsGroup footer={tProfile('languageHint')}>
           <SettingsRow label={tProfile('language')} htmlFor="profile-language">
-            <Select
-              value={language ?? INHERIT}
-              disabled={saving}
-              onValueChange={(v) => setLanguage((!v || v === INHERIT ? null : v) as AppLocale | null)}
-            >
-              <SelectTrigger id="profile-language" className="min-h-11 w-full sm:min-h-9">
-                <SelectValue>{(v: string) => (v === INHERIT ? inheritLabel : tLang(v as AppLocale))}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
-                {available.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <div className="space-y-1.5">
+              <Select
+                value={language ?? INHERIT}
+                disabled={saving}
+                onValueChange={(v) => setLanguage((!v || v === INHERIT ? null : v) as AppLocale | null)}
+              >
+                <SelectTrigger id="profile-language" className="min-h-11 w-full sm:min-h-9">
+                  <SelectValue>{(v: string) => (v === INHERIT ? inheritLabel : tLang(v as AppLocale))}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
+                  {available.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {language && DAILY_ONLY_LOCALES.includes(language) && <p className="text-xs text-muted-foreground">{tSettings('languagePartialHint')}</p>}
+            </div>
           </SettingsRow>
           {regions.length > 0 && (
             <SettingsRow label={tProfile('regionFormat')} htmlFor="profile-region">
