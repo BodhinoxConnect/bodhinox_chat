@@ -271,6 +271,26 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["closing_date", "note", "reminded_at", "status", "updated_at"] }]);
   });
 
+  it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads and erases", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname::text AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY['SELECT','INSERT','DELETE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_updates,
+        (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY['SELECT','INSERT','DELETE']) x WHERE has_table_privilege('bodhinox_worker', c.oid, x)) AS worker,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_updates
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['tickets','ticket_events','ticket_counters']::regclass[]) ORDER BY 1`);
+    const all = { rls: true, forced: true, scoped: true, worker_updates: false };
+    expect(rows).toEqual([
+      { name: "ticket_counters", ...all, policies: ["tenant_read", "tenant_write"], app: ["INSERT", "SELECT"], app_updates: ["next_number"], worker: null },
+      { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
+      { name: "tickets", ...all, policies: ["tenant_read", "tenant_write", "worker_erase"], app: ["INSERT", "SELECT"],
+        app_updates: ["assigned_to", "closed_at", "description", "due_at", "priority", "solved_at", "status", "subject", "team_id", "updated_at"], worker: ["DELETE", "SELECT"] },
+    ]);
+  });
+
   it("[TEN-01] covers the alert settings (v1.3-a, v1.3-e): forced RLS, a tenant policy, the worker marks the spend month only", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,

@@ -6697,3 +6697,60 @@ model indiamart_leads {
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
 }
+
+// v2.2-d customer tickets (prisma/migrations/20270315100000_customer_tickets and the key files after it). Domain code uses
+// raw SQL inside withTenant (src/lib/customer-tickets/core.ts); these models document the shape.
+model tickets {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// Per workspace, from ticket_counters.
+  number Int
+  subject String
+  description String?
+  /// open | pending | solved | closed (closed is final)
+  status String @default("open")
+  /// low | normal | high | urgent
+  priority String @default("normal")
+  due_at DateTime? @db.Timestamptz(6)
+  assigned_to String? @db.Uuid
+  team_id String? @db.Uuid
+  /// What the ticket is about (composite keys in SQL); never changed by the app, cleared when that record is deleted.
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  created_by String? @db.Uuid
+  solved_at DateTime? @db.Timestamptz(6)
+  closed_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, number])
+  @@index([account_id, status, due_at], map: "tickets_status_idx")
+  // Partial indexes (WHERE in SQL).
+  @@index([account_id, contact_id], map: "tickets_contact_idx")
+  @@index([account_id, conversation_id], map: "tickets_conversation_idx")
+  @@index([account_id, message_id], map: "tickets_message_idx")
+  @@index([account_id, assigned_to], map: "tickets_assignee_idx")
+  @@index([account_id, team_id], map: "tickets_team_idx")
+}
+
+/// Append-only history of a ticket; goes with it.
+model ticket_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  actor_id String? @db.Uuid
+  /// created | status | priority | assignee | team | due | subject | description
+  kind String
+  /// Enum words, ids or ISO times only; never the text of a subject or description.
+  from_value String?
+  to_value String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, ticket_id, created_at], map: "ticket_events_ticket_idx")
+}
+
+/// The next ticket number of each workspace.
+model ticket_counters {
+  account_id String @id @db.Uuid
+  next_number Int @default(1)
+}

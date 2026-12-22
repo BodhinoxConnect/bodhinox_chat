@@ -677,3 +677,10 @@ it('keeps tasks off the generic API: their chat visibility and reminders are che
   expect(() => getResource('tasks', true)).toThrow();
   expect(() => resourceBySlug('tasks')).toThrow();
 });
+
+it('keeps customer tickets off the generic API: their chat visibility and history are kept only by /api/tickets (v2.2-d)', () => {
+  for (const table of ['tickets', 'ticket_events', 'ticket_counters']) {
+    expect(() => getResource(table, true)).toThrow();
+    expect(() => resourceBySlug(table)).toThrow();
+  }
+});
