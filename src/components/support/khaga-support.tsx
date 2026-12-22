@@ -19,7 +19,8 @@
 // A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
 // On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
 // Support row to the bottom-right corner, and the panel opens just above him. He arrives in a random
-// mood (happy, angry, funny, lovely or shining) and each click on him spins him into another one;
+// mood (happy, angry, funny, lovely or shining) and each click on him turns him into another one with a big
+// 3D move. In between he keeps busy by himself and reacts to the panel (khaga-actions.ts);
 // right-clicking him closes Support, and he flies back home to the row.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
@@ -64,6 +65,7 @@ import { ElementChip, Lightbox, useSupportFile } from "./support-cards";
 import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
 import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
 import { nextMood, useKhagaReactions } from "./khaga-reactions";
+import { useKhagaActions } from "./khaga-actions";
 import { CARD, ConversationRow, FOCUS } from "./conversation-row";
 import { bucketOf, groupConversations, pickRecent, resolvedNew } from "./support-buckets";
 import { ArticleView, CloseButton, ExpandLink, POLL_MS, SupportPageLink, ThreadView, pageView, usePoll, type Note } from "./support-thread";
@@ -230,6 +232,15 @@ export function KhagaSupport() {
   const orbRef = useRef<HTMLButtonElement>(null);
   // In his corner he follows the pointer: looks, leans, tilts, spins up and hops (khaga-reactions.ts).
   useKhagaReactions(orbRef, robot === "in" && anchor !== null);
+  // By himself he hops, flips, rolls, dances, reads along and dozes off (khaga-actions.ts).
+  const act = useKhagaActions(orbRef, panelRef, robot === "in" && anchor !== null, mood);
+  // A chat or an article opens: he looks up at it. News from the team: he cheers.
+  useEffect(() => { if (view.kind === "thread" || view.kind === "article") act("nod"); }, [view.kind, act]);
+  const unreadBefore = useRef(unread);
+  useEffect(() => {
+    if (unread > unreadBefore.current) act("cheer");
+    unreadBefore.current = unread;
+  }, [unread, act]);
   const fx = anchor?.fx;
   const fy = anchor?.fy;
   useLayoutEffect(() => {
@@ -248,14 +259,11 @@ export function KhagaSupport() {
   }, [robot, fx, fy]);
   // Desktop only: on a phone the panel fills the screen.
   const showRobot = robot !== null && anchor !== null;
-  // A click on him: a spin and a pop into another random mood (rotate and scale properties, so his
-  // float carries on underneath).
+  // A click on him: another random mood, with one of that mood's big moves.
   const shuffleMood = () => {
-    setMood((m) => nextMood(m));
-    if (!prefersReducedMotion())
-      orbRef.current?.querySelector("svg")?.animate(
-        [{ rotate: "0deg", scale: "1" }, { rotate: "200deg", scale: "1.22" }, { rotate: "360deg", scale: "1" }],
-        { duration: 560, easing: "cubic-bezier(0.3, 1.3, 0.5, 1)" });
+    const next = nextMood(mood);
+    setMood(next);
+    act("click", next);
   };
   // A notification asked for one conversation: after the open effect above put the panel on Home.
   useEffect(() => {
@@ -364,7 +372,7 @@ export function KhagaSupport() {
               savedCount={savedNotes.length} route={route} sendState={noteSend} testCase={testCase}
               onSendNotes={async (extra, testCaseId) => {
                 const r = await sendAllNotes(extra, testCaseId);
-                if (r) setView({ kind: "thread", id: r.id, initial: r.thread });
+                if (r) { setView({ kind: "thread", id: r.id, initial: r.thread }); act("cheer"); }
                 return !!r;
               }}
             />
@@ -378,7 +386,7 @@ export function KhagaSupport() {
             <ThreadView
               key={view.id ?? "new"} id={view.id} initial={view.initial} notes={savedNotes} onClose={close}
               onBack={() => { setView({ kind: "messages" }); refreshList(); }}
-              onCreated={(id, initial) => setView({ kind: "thread", id, initial })}
+              onCreated={(id, initial) => { setView({ kind: "thread", id, initial }); act("cheer"); }}
               onSentNotes={(ids) => removeNotes(ids, false)}
               onArticle={(id) => setView((v) => ({ kind: "article", id, back: v }))}
               onSeen={() => supportApi.unread().then((r) => setUnread(r.unread), () => undefined)}

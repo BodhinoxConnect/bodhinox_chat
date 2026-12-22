@@ -436,6 +436,39 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
   .khaga-panel-pop, .khaga-panel-intro > * { animation: none; }
 }
 
+/* His own moves (khaga-actions.ts): the lights that fly out of him, and the z's while he dozes. */
+.khaga-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  opacity: 0; /* Seen only while it flies: a move that is cut short must not leave it on his face. */
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6d6, #ffb52e 55%, #f28a24);
+  box-shadow: 0 0 6px rgb(255 181 46 / 0.8);
+  pointer-events: none;
+}
+.khaga-orb-fly[data-dozing]::before, .khaga-orb-fly[data-dozing]::after {
+  content: "z";
+  position: absolute;
+  right: 2px;
+  top: -2px;
+  font: 700 15px/1 var(--font-sans, sans-serif);
+  color: #f28a24;
+  opacity: 0;
+  pointer-events: none;
+  animation: khaga-doze 3s ease-out infinite;
+}
+.khaga-orb-fly[data-dozing]::after { font-size: 12px; animation-delay: 1.5s; }
+@keyframes khaga-doze {
+  0% { opacity: 0; transform: translate(-6px, 8px) scale(0.7); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(8px, -16px) rotate(12deg) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) { .khaga-orb-fly[data-dozing]::before, .khaga-orb-fly[data-dozing]::after { animation: none; } }
+
 /* Khaga's moods (khaga-sun-3d.tsx): each keeps his float and adds its own touch, on separate translate /
    rotate / scale properties so they add to the float instead of replacing it. */
 .khaga-sun.khaga-mood-angry {
