@@ -9,7 +9,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
-import { webchatEnabled } from '@/lib/webchat/config';
+import { webchatEnabled, webchatPopupsEnabled } from '@/lib/webchat/config';
 import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
@@ -96,6 +96,8 @@ export async function proxy(request: NextRequest) {
   // ignores case because next.config.ts header rules do: /WIDGET/FRAME/<key> has no X-Frame-Options
   // from there, and frameGuard denies every path that is not exactly /widget/frame/<key>.
   if (pathname === '/widget/v1.js' && !webchatEnabled())
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (pathname === '/widget/popups-v1.js' && !webchatPopupsEnabled())
     return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   if (pathname.toLowerCase().startsWith('/widget/frame/')) {
     const guard = await frameGuard(request, pathname);

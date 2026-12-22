@@ -22,6 +22,8 @@ second cancels) set under Commerce > Settings, the plugin updated to 1.1.0 on ea
 must be on the widget's Allowed domains. Only the code's https origin and the widget's public key are stored (option
 `bodhinox_connect_widget`); any other pasted text is refused. Before offering it, run the website chat item of the checklist
 on the test site and rebuild the zip (`npm run build:wordpress-plugin`).
+**Show pop-ups on this site** (plugin 1.3.0, v2.2-f, ticked by default) prints `data-bodhinox-popups="off"` on that tag when it
+is unticked, so the widget's website pop-ups stay off this shop.
 
 Optional: list the plugin on WordPress.org. That needs a WordPress.org account of the company and their review.
 

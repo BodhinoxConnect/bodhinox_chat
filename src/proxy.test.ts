@@ -413,6 +413,14 @@ describe('website chat widget and frame (v1.2-w4)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('answers 404 for the loader while the switch is off and passes it through while on', async () => {
+    // v2.2-f: the pop-up script needs both switches.
+    for (const [chat, popups, exists] of [['true', '', false], ['', 'true', false], ['true', 'true', true]] as const) {
+      vi.stubEnv('WEBCHAT_ENABLED', chat);
+      vi.stubEnv('WEBCHAT_POPUPS_ENABLED', popups);
+      const response = await proxy(new NextRequest('https://crm.test/widget/popups-v1.js'));
+      expect(response.status === 404, `${chat}/${popups}`).toBe(!exists);
+      if (exists) expect(response.headers.get('location')).toBeNull();
+    }
     vi.stubEnv('WEBCHAT_ENABLED', '');
     const off = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
     expect(off.status).toBe(404);

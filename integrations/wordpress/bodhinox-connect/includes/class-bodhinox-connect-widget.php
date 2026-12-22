@@ -2,7 +2,8 @@
 /**
  * The website chat widget (since 1.2.0): the install code pasted from Bodhinox Connect, printed in the shop's footer.
  *
- * Option: bodhinox_connect_widget { origin, key, on }. Only the parts of the code are kept (the app's https origin and
+ * Option: bodhinox_connect_widget { origin, key, on, popups }; popups (since 1.3.0) is on when it was never saved.
+ * Only the parts of the code are kept (the app's https origin and
  * the widget's public key, which is not a secret), never the pasted text itself, and the footer prints exactly the
  * same tag the app shows: nothing else is ever output.
  *
@@ -30,7 +31,7 @@ class Bodhinox_Connect_Widget {
 	/**
 	 * The saved widget, or null.
 	 *
-	 * @return array{origin:string,key:string,on:bool}|null
+	 * @return array{origin:string,key:string,on:bool,popups:bool}|null
 	 */
 	private static function saved() {
 		$saved = get_option( self::OPTION );
@@ -41,6 +42,7 @@ class Bodhinox_Connect_Widget {
 			'origin' => (string) $saved['origin'],
 			'key'    => (string) $saved['key'],
 			'on'     => ! empty( $saved['on'] ),
+			'popups' => ! isset( $saved['popups'] ) || ! empty( $saved['popups'] ),
 		);
 	}
 
@@ -65,8 +67,9 @@ class Bodhinox_Connect_Widget {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked above.
 		// Not sanitize_text_field: it strips the tag. Only the matched parts are stored.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$code = isset( $_POST['bodhinox_widget_code'] ) ? trim( (string) wp_unslash( $_POST['bodhinox_widget_code'] ) ) : '';
-		$on   = ! empty( $_POST['bodhinox_widget_on'] );
+		$code   = isset( $_POST['bodhinox_widget_code'] ) ? trim( (string) wp_unslash( $_POST['bodhinox_widget_code'] ) ) : '';
+		$on     = ! empty( $_POST['bodhinox_widget_on'] );
+		$popups = ! empty( $_POST['bodhinox_widget_popups'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( '' === $code ) {
 			delete_option( self::OPTION );
@@ -81,6 +84,7 @@ class Bodhinox_Connect_Widget {
 				'origin' => esc_url_raw( $m[1] ),
 				'key'    => $m[2],
 				'on'     => $on,
+				'popups' => $popups,
 			),
 			false
 		);
@@ -90,7 +94,7 @@ class Bodhinox_Connect_Widget {
 	/**
 	 * The install code rebuilt from the saved parts (shown in the form).
 	 *
-	 * @param array{origin:string,key:string,on:bool} $saved The saved widget.
+	 * @param array{origin:string,key:string,on:bool,popups:bool} $saved The saved widget.
 	 * @return string
 	 */
 	private static function snippet( array $saved ) {
@@ -105,13 +109,15 @@ class Bodhinox_Connect_Widget {
 		if ( null === $saved || ! $saved['on'] || is_admin() ) {
 			return;
 		}
-		wp_print_script_tag(
-			array(
-				'src'                  => esc_url( $saved['origin'] . '/widget/v1.js' ),
-				'async'                => true,
-				'data-bodhinox-widget' => $saved['key'],
-			)
+		$attributes = array(
+			'src'                  => esc_url( $saved['origin'] . '/widget/v1.js' ),
+			'async'                => true,
+			'data-bodhinox-widget' => $saved['key'],
 		);
+		if ( ! $saved['popups'] ) {
+			$attributes['data-bodhinox-popups'] = 'off';
+		}
+		wp_print_script_tag( $attributes );
 	}
 
 	/**
@@ -133,7 +139,8 @@ class Bodhinox_Connect_Widget {
 				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Chat widget', 'bodhinox-connect' ); ?></th>
-					<td><label><input type="checkbox" name="bodhinox_widget_on" value="1" <?php checked( null !== $saved && $saved['on'] ); ?> /> <?php esc_html_e( 'Show the chat widget', 'bodhinox-connect' ); ?></label></td>
+					<td><label><input type="checkbox" name="bodhinox_widget_on" value="1" <?php checked( null !== $saved && $saved['on'] ); ?> /> <?php esc_html_e( 'Show the chat widget', 'bodhinox-connect' ); ?></label><br />
+						<label><input type="checkbox" name="bodhinox_widget_popups" value="1" <?php checked( null === $saved || $saved['popups'] ); ?> /> <?php esc_html_e( 'Show pop-ups on this site', 'bodhinox-connect' ); ?></label></td>
 				</tr>
 			</table>
 			<?php submit_button( __( 'Save chat widget', 'bodhinox-connect' ), 'primary', 'submit_widget' ); ?>
