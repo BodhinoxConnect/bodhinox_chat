@@ -166,7 +166,7 @@ function AppointmentsContent() {
                 <BookingPagesPanel config={config.config} canEdit={abilities.settings} />
               </Section>
               <Section id="messages" title={t('screen.settingsMessages')}>
-                <SettingsPanel canEdit={abilities.settings} />
+                <SettingsPanel canEdit={abilities.settings} config={config.config} />
                 <ReminderTemplateCard canEdit={abilities.settings} />
               </Section>
               <Section id="deals" title={t('screen.settingsDeals')}>

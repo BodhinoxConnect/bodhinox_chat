@@ -48,8 +48,9 @@ import { actionButtonIndexes, REMINDER_ACTIONS, REMINDER_ACTIONS_TEMPLATE, remin
 import { appointmentTemplateRefusal, manageButtonIndex, type AppointmentCheckedTemplate } from './template-check';
 import { zoneLabel } from './time';
 import { deriveManageToken, manageUrl } from './tokens';
-import type {
-  AppointmentMessageKind, AppointmentMessageStatus, AppointmentRow, AppointmentSettingsRow, AppointmentTemplateSlot,
+import {
+  isExternalBookingSource, type AppointmentMessageKind, type AppointmentMessageStatus, type AppointmentRow, type AppointmentSettingsRow,
+  type AppointmentTemplateSlot,
 } from './types';
 
 /** The customer window counts as open only below 23h, a 1h margin against it closing mid-send (D6). */
@@ -139,6 +140,8 @@ type Plan =
     template: TemplateRow | null;
     /** Quick-reply indexes of the actions template (Confirm, Reschedule, Cancel), or null. */
     actionIndexes: number[] | null;
+    /** Reminder buttons may be used: asked for, and not a booking another app owns (v2.2-h). */
+    actions: boolean;
     ctx: PlainContext;
   };
 
@@ -332,7 +335,8 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
 
     let template: TemplateRow | null = null;
     let actionIndexes: number[] | null = null;
-    if (!(spec.freeForm && windowOpen) && spec.actions) {
+    const useActions = spec.actions === true && !isExternalBookingSource(row.source);
+    if (!(spec.freeForm && windowOpen) && useActions) {
       // The approved actions template when there is one; any problem with it falls back to the settings slot.
       const actions = await loadTemplate(tx, accountId, REMINDER_ACTIONS_TEMPLATE, settings[`${spec.templateSlot}_template_language`]);
       const indexes = actions ? actionButtonIndexes(actions) : null;
@@ -351,7 +355,7 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
     }
     return {
       kind: 'send', row, contactId: contact.id, contactPhone: contact.phone, conversationId: conversation?.id ?? null,
-      configId: config.id, windowOpen, template, actionIndexes, ctx,
+      configId: config.id, windowOpen, template, actionIndexes, actions: useActions, ctx,
     };
   }, getWorkerPrisma());
 }
@@ -438,7 +442,7 @@ export async function sendCustomerMessage(spec: CustomerMessageSpec): Promise<Ou
   // Interactive messages are held back while an agent has paused the bot; the reminder then goes as plain text,
   // decided before the intent so the pause can never turn into an ambiguous send. Same when the workspace's opt-out
   // stops every automated message (v1.1-i): the plain text is a service message and still goes.
-  const buttons = !p.template && spec.actions === true && !(await botRepliesPaused(accountId, conversationId))
+  const buttons = !p.template && p.actions && !(await botRepliesPaused(accountId, conversationId))
     && !(await automatedConsentRefusal(accountId, { conversationId }, 'automated'));
 
   try {

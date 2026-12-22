@@ -32,7 +32,7 @@ import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 import { deriveManageToken, manageTokenHash } from './tokens';
 import {
   APPOINTMENT_PAYMENT_LINK_JOB, AppointmentError, type AppointmentActor, type AppointmentEventKind, type AppointmentRow,
-  type AppointmentSource, type BookingIntake, type CancelReason,
+  isExternalBookingSource, type AppointmentSource, type BookingIntake, type CancelReason,
 } from './types';
 
 const MINUTE = 60_000;
@@ -100,7 +100,7 @@ async function lockWithConfig(
   return { config: fresh, staffIds: still };
 }
 
-async function insertEvent(
+export async function insertEvent(
   tx: TenantTransaction,
   e: { appointmentId: string; version: number; kind: AppointmentEventKind; actor: AppointmentActor; actorUserId?: string | null;
     oldStartAt?: Date | null; newStartAt?: Date | null; detail?: string | null },
@@ -665,6 +665,7 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   if (Number.isNaN(input.startAt.getTime()) || (input.staffId && !UUID.test(input.staffId))) throw new AppointmentError('invalid');
   const before = await getAppointment(tx, accountId, input.appointmentId);
   if (!before) throw new AppointmentError('not_found');
+  if (isExternalBookingSource(before.source)) throw new AppointmentError('external_read_only');
   if (before.status !== 'confirmed') throw new AppointmentError('conflict');
   assertVersion(before, input.expectedVersion);
   await requireFeature(tx, accountId, 'appointments');
@@ -726,6 +727,7 @@ export async function cancelAppointment(tx: TenantTransaction, input: CancelInpu
   const now = input.now ?? new Date();
   const row = await getAppointment(tx, accountId, input.appointmentId, true);
   if (!row) throw new AppointmentError('not_found');
+  if (isExternalBookingSource(row.source)) throw new AppointmentError('external_read_only');
   if (row.status !== 'confirmed' && row.status !== 'held') throw new AppointmentError('conflict');
   assertVersion(row, input.expectedVersion);
   if (input.actor === 'customer') {
@@ -785,16 +787,18 @@ export async function markOutcome(tx: TenantTransaction, input: OutcomeInput): P
 
   const [service] = await tx.$queryRaw<{ feedback_delay_minutes: number | null; rebook_after_days: number | null }[]>`
     SELECT feedback_delay_minutes, rebook_after_days FROM appointment_services WHERE account_id=${accountId}::uuid AND id=${row.service_id}::uuid`;
+  // A booking made in another app gets no feedback or rebook message from here (v2.2-h).
+  const followUp = !isExternalBookingSource(row.source);
   if (input.outcome === 'completed') {
     const settings = await loadSettings(tx, accountId);
-    if (settings.feedback_template_name && service?.feedback_delay_minutes != null && row.contact_id)
+    if (followUp && settings.feedback_template_name && service?.feedback_delay_minutes != null && row.contact_id)
       await enqueueFollowup(tx, accountId, row.id, version, 'feedback',
         new Date(Math.max(now.getTime(), row.end_at.getTime() + service.feedback_delay_minutes * MINUTE)));
     if (service?.rebook_after_days != null) {
       const due = new Date(row.end_at.getTime() + service.rebook_after_days * 86_400_000);
       await insertTask(tx, { kind: 'rebook', title: row.service_name, contactId: row.contact_id, appointmentId: row.id, dueAt: due,
         assignedTo: null, createdBy: input.actorUserId ?? null });
-      if (settings.rebook_template_name && row.contact_id) await enqueueFollowup(tx, accountId, row.id, version, 'rebook', due);
+      if (followUp && settings.rebook_template_name && row.contact_id) await enqueueFollowup(tx, accountId, row.id, version, 'rebook', due);
     }
   } else {
     const [staff] = row.staff_id ? await tx.$queryRaw<{ user_id: string | null }[]>`
