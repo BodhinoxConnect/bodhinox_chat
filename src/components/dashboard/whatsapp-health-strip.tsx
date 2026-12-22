@@ -161,7 +161,7 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
         detail={state === 'disconnected' ? t('connectHint') : (health?.displayPhoneNumber ?? null)}
         meta={state !== 'disconnected' && (
           <dl className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
               <dt className="text-muted-foreground">{t('qualityLabel')}</dt>
               <dd data-quality={quality} className="text-foreground flex items-center gap-1.5 font-semibold">
                 {state === 'loading' ? <Skeleton className="h-4 w-14" /> : (
@@ -172,7 +172,7 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
                 )}
               </dd>
             </div>
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
               <dt className="text-muted-foreground">{t('limitLabel')}</dt>
               <dd className="text-foreground font-semibold tabular-nums">{state === 'loading' ? <Skeleton className="h-4 w-20" /> : limit}</dd>
             </div>
