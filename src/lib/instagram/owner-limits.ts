@@ -23,6 +23,16 @@ export function effectiveDmHourlyLimit(ownerLimit: number | null | undefined, on
   return on && Number.isInteger(ownerLimit) && ownerLimit! >= lowest && ownerLimit! <= highest ? ownerLimit! : PRIVATE_REPLY_HOURLY_GUARD;
 }
 
+/** fix-d: automatic hides per hour and account. The database check (20270308400000) holds the same range. */
+export const AUTO_HIDE_HOURLY_DEFAULT = 200;
+export const AUTO_HIDE_HOURLY_RANGE = [1, 1000] as const;
+
+/** Automatic hides per hour that apply: the stored number when it is in range, else the default. Never unlimited. */
+export function effectiveAutoHideHourlyLimit(value: number | null | undefined): number {
+  const [lowest, highest] = AUTO_HIDE_HOURLY_RANGE;
+  return Number.isInteger(value) && value! >= lowest && value! <= highest ? value! : AUTO_HIDE_HOURLY_DEFAULT;
+}
+
 /**
  * Whether this comment is one of the 1 in N that get a public reply. Always the same answer for the same comment.
  * FNV-1a, then mixed so the low bits depend on all of them: pickPublicReply's hash, or FNV-1a alone, shares its lowest

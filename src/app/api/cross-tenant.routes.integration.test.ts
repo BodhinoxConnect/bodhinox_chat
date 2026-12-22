@@ -161,7 +161,7 @@ export const CASES: Case[] = [
     body: () => ({ dm_hourly_limit: 5 }) },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
     env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
-    body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true }) },
+    body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true, auto_hide_hourly_limit: 1000 }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },

@@ -22234,6 +22234,7 @@
         "meta_rejected": "Instagram lo rechazó. Es posible que el comentario o la publicación se haya eliminado.",
         "invalid": "Instagram no puede aceptar esta solicitud.",
         "staging_refused": "El sitio de pruebas no puede modificar comentarios en Instagram.",
+        "hourly_limit": "Se alcanzó el límite por hora para ocultar automáticamente. Ocúltalo tú si hace falta.",
         "generic": "Algo salió mal. Inténtalo de nuevo."
       },
       "autoHidden": {
@@ -22271,6 +22272,10 @@
       "autoHideLinksHelp": "Direcciones web como example.com. Las menciones y los hashtags no cuentan.",
       "autoHideAiSpam": "Ocultar comentarios que la IA considera spam",
       "autoHideAiSpamHelp": "Funciona mientras las respuestas de IA a comentarios están activadas.",
+      "autoHideHourlyLimit": "Comentarios ocultados automáticamente por hora",
+      "autoHideHourlyLimitHelp": "Por encima de este número, un comentario que cumple una regla sigue visible y no inicia ninguna automatización. Se marca en Moderar para que lo ocultes tú.",
+      "autoHideHourlyLimitInvalid": "Escribe un número entero de {min} a {max}.",
+      "autoHiddenLastHour": "{count, plural, one {# ocultado en la última hora} other {# ocultados en la última hora}}",
       "autoHideWords": "Palabras bloqueadas",
       "autoHideWordsHelp": "Una palabra o frase por línea, hasta {max}. No importan las mayúsculas y solo coinciden palabras completas.",
       "autoHideWordsInvalid": "Usa de {min} a {max} caracteres por línea y un máximo de {count} líneas.",

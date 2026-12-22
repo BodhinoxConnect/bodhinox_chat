@@ -86,6 +86,15 @@ describe('a comment', () => {
     ])]).toEqual([['1', { reason: 'link', errorCode: 'rate_limited' }], ['3', { reason: 'ai_spam', errorCode: 'rate_limited' }]]);
   });
 
+  it('says when the hourly limit kept a comment visible (fix-d)', () => {
+    expect(errorKey('hourly_limit')).toBe('hourly_limit');
+    const failed = failedAutoHides([{ id: 'a1', commentId: '17', action: 'hide', status: 'failed', errorCode: 'hourly_limit', createdAt: '', source: 'auto', reason: 'link' }]);
+    expect(failed.get('17')).toEqual({ reason: 'link', errorCode: 'hourly_limit' });
+    const html = row({ autoFailed: failed.get('17') });
+    expect(html).toContain('Not hidden automatically (link). The hourly limit for automatic hiding was reached. Hide it yourself if needed.');
+    expect(buttons(html)).toContain('Hide');
+  });
+
   it('never offers Hide or Unhide on the account\'s own comment or reply', () => {
     for (const hidden of [false, true]) {
       const html = row({ comment: { ...comment, own: true, hidden }, onReply: undefined });

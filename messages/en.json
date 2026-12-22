@@ -22234,6 +22234,7 @@
         "meta_rejected": "Instagram refused this. The comment or post may have been removed.",
         "invalid": "Instagram can’t accept this request.",
         "staging_refused": "The test site may not change comments on Instagram.",
+        "hourly_limit": "The hourly limit for automatic hiding was reached. Hide it yourself if needed.",
         "generic": "Something went wrong. Try again."
       },
       "autoHidden": {
@@ -22271,6 +22272,10 @@
       "autoHideLinksHelp": "Web addresses such as example.com. Mentions and hashtags don’t count.",
       "autoHideAiSpam": "Hide comments the AI calls spam",
       "autoHideAiSpamHelp": "Works while AI comment replies are on.",
+      "autoHideHourlyLimit": "Automatic hides per hour",
+      "autoHideHourlyLimitHelp": "Over this number a matching comment stays visible and starts no automation. It is marked under Moderate so you can hide it yourself.",
+      "autoHideHourlyLimitInvalid": "Enter a whole number from {min} to {max}.",
+      "autoHiddenLastHour": "{count, plural, one {# hidden in the last hour} other {# hidden in the last hour}}",
       "autoHideWords": "Blocked words",
       "autoHideWordsHelp": "One word or phrase per line, up to {max}. Capital letters don’t matter, and only whole words match.",
       "autoHideWordsInvalid": "Use {min} to {max} characters per line, and at most {count} lines.",
