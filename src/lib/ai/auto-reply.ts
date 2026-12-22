@@ -23,6 +23,7 @@ import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply
 import type { ConfidenceReason } from './confidence'
 import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { voiceRepliesEnabled } from './voice-flag'
+import { aiOrderTakingEnabled } from './rich-replies-flag'
 import { newestVoiceForAi } from './voice-transcripts'
 import { getSessionWindow } from '@/lib/inbox/session'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
@@ -494,6 +495,44 @@ export async function dispatchInboundToAiReply(
       await handOff('sensitive_topic')
       await record('handed_off', 'sensitive_topic')
       return
+    }
+
+    // left-d: a tap on the AI's own "Yes, confirm" button places the order it names (goods-order.ts): no model call and no
+    // AI credit. A failed read throws (recorded below), so the model never answers a confirm tap by accident.
+    if (whatsapp && inboundMessageId && aiOrderTakingEnabled()) {
+      const { data: tapped, error: tapError } = await db.from('messages').select('interactive_reply_id')
+        .eq('account_id', accountId).eq('conversation_id', conversationId).eq('message_id', inboundMessageId)
+        .eq('sender_type', 'customer').limit(1).maybeSingle()
+      if (tapError) throw new Error('AI order tap lookup failed')
+      const goodsOrder = await import('./goods-order')
+      const tap = goodsOrder.parseGoodsOrderTapId((tapped as { interactive_reply_id?: string | null } | null)?.interactive_reply_id ?? null)
+      const orderTaking = tap
+        ? (await loadRichContext({ accountId, role: 'owner' }, agent, channel, getWorkerPrisma(), contactId))?.orderTaking : undefined
+      // With the workspace setting off, the tap is plain text for the model, like the AI's other buttons.
+      if (tap && orderTaking?.goods) {
+        const plan = await goodsOrder.planGoodsOrderTap({ accountId, role: 'owner' },
+          { tap, orderTaking, reply: { conversationId, contactId, inboundMessageId } }, getWorkerPrisma())
+        if (plan.kind === 'handoff') { await handOff(undefined, { unknown: true }); await record('handed_off', 'payment_unclear'); return }
+        const { data: slot, error: slotError } = await db.rpc('claim_ai_reply_slot',
+          { conversation_id: conversationId, max_replies: config.autoReplyMaxPerConversation })
+        if (slotError || slot !== true) {
+          if (slotError) console.error('[ai auto-reply] claim_ai_reply_slot failed', { code: (slotError as { code?: string }).code ?? null })
+          await closeAiOrderOfPlan(accountId, plan)
+          await unavailable()
+          await record('skipped', slotError ? 'claim_failed' : 'slot_lost')
+          return
+        }
+        if (!await eligible()) { await closeAiOrderOfPlan(accountId, plan); await record('skipped', await staleReason()); return }
+        const sent = await sendWhatsAppReply({
+          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text: plan.text, plan,
+          beforeSend: async () => {
+            if (!await eligible()) { staleBeforeSend = true; throw new Error('AI conversation eligibility changed before sending') }
+          },
+          onSent: (text) => { sentReply = { text, reason: 'answered' } },
+        })
+        await record('replied', 'answered', { replyText: sent })
+        return
+      }
     }
 
     // Account-wide throttle on the shared BYO key. The per-conversation

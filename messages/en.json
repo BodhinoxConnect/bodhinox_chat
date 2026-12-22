@@ -18878,7 +18878,24 @@
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
       "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
-      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:"
+      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:",
+      "aiConfirmIntro": "Please check your order:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(free gift)",
+      "aiConfirmShipping": "Shipping: {amount}",
+      "aiConfirmShippingFree": "Shipping: free",
+      "aiConfirmTotal": "Total to pay, with shipping and taxes: {amount}",
+      "aiConfirmAddress": "Deliver to: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Tap the button to place this order. You then get a link to pay.",
+      "aiConfirmYes": "Yes, confirm",
+      "aiConfirmChange": "Change something",
+      "aiOrderPlaced": "Your order {reference} is reserved. Pay securely here to complete it:",
+      "aiOrderAlready": "Your order {reference} is already waiting for payment. Pay securely here:",
+      "aiOrderDone": "Your order {reference} is already placed. Thank you.",
+      "aiOrderExpired": "This order summary is no longer valid. Tell us what you would like and we will make a new one.",
+      "aiOrderOther": "You already have an order waiting for payment in this chat. Please finish that one first, or tell us what to change.",
+      "aiOrderFinishHere": "Something about your order has changed. Please check it and finish here:",
+      "aiOrderNotSent": "We could not send the link for your order. Reply here and we will help you."
     },
     "orderStatus": {
       "new": "Received",
@@ -23462,6 +23479,10 @@
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
+        },
+        "goodsOrders": {
+          "name": "AI orders for goods that ship",
+          "desc": "Lets the AI agent place an order for products that need delivery, after the customer confirms the full total with shipping by tapping a button. Needs a saved or shared delivery address and a shipping rate for it; otherwise the customer gets the cart link."
         },
         "insights": {
           "name": "Business insights",

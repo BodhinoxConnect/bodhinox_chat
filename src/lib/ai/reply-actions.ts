@@ -171,7 +171,9 @@ export function richReplyRule(context: {
   }
   if (orderTaking) {
     lines.push('Use payment_link only when the customer has clearly said they want to buy these items now, with the quantities they asked for; '
-      + 'otherwise use cart_link. Never write an amount or a link yourself, and never say that the order is paid or confirmed.')
+      + 'otherwise use cart_link. Never write an amount or a link yourself, and never say that the order is paid or confirmed. '
+      + 'For items that need delivery the system may first show the customer the full total with shipping and ask them to confirm with a button; '
+      + 'never state a total or shipping cost yourself.')
   }
   return lines.join('\n')
 }

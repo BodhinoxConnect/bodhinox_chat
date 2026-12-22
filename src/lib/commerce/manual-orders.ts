@@ -195,10 +195,13 @@ export async function insertPricedOrderTx(tx: TenantTransaction, o: {
 // ---------------------------------------------------------------------------
 // v1.5-g: the order an AI reply takes
 
-/** True when checkout would ask a cart of only downloads for nothing: no required custom field (the delivery date and slot skip such a cart). */
-function extrasNotRequired(config: Awaited<ReturnType<typeof loadBuyerSettingsTx>>, now: Date): boolean {
+/**
+ * True when checkout would ask the cart for no extra: no required custom field and, for a cart that ships (`physical`,
+ * left-d), no required delivery date or slot either (a cart of only downloads skips those two).
+ */
+export function extrasNotRequired(config: Awaited<ReturnType<typeof loadBuyerSettingsTx>>, now: Date, physical = false): boolean {
   try {
-    checkExtras(config, null, now, { complete: true, physical: false });
+    checkExtras(config, null, now, { complete: true, physical });
     return true;
   } catch (error) {
     if (error instanceof StoreError) return false;
@@ -228,7 +231,8 @@ const RESERVATION_EXPIRY_JOB = 'commerce.reservation_expiry';
  * One live AI link per chat. Every refusal throws AiOrderRefusal (or StoreError when the shop is closed or the contact is at
  * checkout's hold caps) so nothing stays. Only a cart checkout would take with no address, no shipping charge and no
  * buyer details (only downloads, and no required custom field): anything else is needs_checkout, so the customer
- * completes the normal checkout from the cart link and pays shipping there. A replay (same customer message) returns the order already made with created false.
+ * completes the normal checkout from the cart link and pays shipping there, or, for goods that ship and with the workspace
+ * setting on (left-d), confirms the full total with a button first (reply-commerce.ts, ai/goods-order.ts). A replay (same customer message) returns the order already made with created false.
  */
 export async function createAiOrderTx(tx: TenantTransaction, a: {
   accountId: string; conversationId: string; inboundMessageId: string; lines: CartLine[]; maxMinor: number; now: Date;
