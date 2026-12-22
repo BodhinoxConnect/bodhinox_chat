@@ -19,12 +19,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
 import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
-import { RowMoreMenu } from './ads-ui';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
+import { AdsList, AdsRow } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
 import type { LeadDto } from '@/lib/meta-ads/leads';
 import { DatePicker } from '@/components/ui/date-picker';
 
@@ -55,7 +57,7 @@ function query(filters: Filters, cursor?: string | null): string {
   return qs ? `?${qs}` : '';
 }
 
-/** A phone row's subtitle: when, which form and ad, then the answers (or why there are none). */
+/** A lead in one line: when, which form and ad, then the answers (or why there are none). */
 export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (iso: string) => string): string {
   const answers = lead.status !== 'fetched'
     ? [t(`leads.status.${lead.status}`)]
@@ -63,6 +65,40 @@ export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (is
   return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers]
     .filter(Boolean)
     .join(' · ');
+}
+
+const NAME_FIELDS = ['full_name', 'first_name', 'last_name'];
+
+/** The contact's name, else the name they typed in the form; and the other answers for the line under it. */
+function describeLead(lead: LeadDto, noName: string): { name: string; rest: string } {
+  const answer = (key: string) => lead.answers.find((a) => a.name === key)?.values.join(', ') ?? '';
+  const typed = answer('full_name') || [answer('first_name'), answer('last_name')].filter(Boolean).join(' ');
+  const name = lead.contactName || typed || noName;
+  const rest = lead.answers
+    .filter((a) => !(name === typed && NAME_FIELDS.includes(a.name)))
+    .map((a) => a.values.join(', '))
+    .filter(Boolean)
+    .join(' · ');
+  return { name, rest };
+}
+
+/** A form's field key as words: full_name -> Full name. */
+function answerLabel(key: string): string {
+  const words = key.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function Facts({ items }: { items: [key: string, label: string, value: string][] }) {
+  return (
+    <dl className={cn(GROUP_SURFACE, 'divide-y divide-separator')}>
+      {items.map(([key, label, value]) => (
+        <div key={key} className="px-4 py-2.5">
+          <dt className="text-xs wrap-break-word text-muted-foreground">{label}</dt>
+          <dd className="text-[15px] wrap-anywhere text-foreground">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
@@ -80,6 +116,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     authFetch('/api/meta-ads/leads/forms')
@@ -199,6 +236,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
     filters.to && { key: 'to', label: `${t('leads.to')} ${filters.to}`, clear: () => set('to')('') },
   ].filter((c): c is FilterChip => !!c);
   const clearFilters = () => setFilters(EMPTY);
+  const open = leads.find((l) => l.id === openId) ?? null;
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
@@ -221,7 +259,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
             </FilterField>
           </div>
         </FiltersPanel>
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ms-auto flex flex-wrap gap-2">
           {canSegment && (
             <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={broadcastToLeads}>
               {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
@@ -239,8 +277,6 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
 
       <FilterChips chips={chips} onClearAll={clearFilters} />
 
-      <p className="text-xs text-muted-foreground">{t('leads.notOptedIn')}</p>
-
       {failed ? (
         <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
       ) : !loading && leads.length === 0 ? (
@@ -248,75 +284,34 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
           <EmptyState icon={Inbox} title={t('leads.empty')} />
         </div>
       ) : (
-        <>
-        {leads.length > 0 && (
-          <div className="sm:hidden" data-testid="leads-list">
-            <GroupedList>
-              {leads.map((lead) => (
-                <GroupedListRow
+        leads.length > 0 && (
+          <AdsList data-testid="leads-list">
+            {leads.map((lead) => {
+              const { name, rest } = describeLead(lead, t('leads.noContact'));
+              return (
+                <AdsRow
                   key={lead.id}
-                  title={lead.contactName || t('leads.noContact')}
-                  subtitle={leadSummary(lead, (key) => t(key), receivedWhen)}
-                  trailing={canManage ? (
-                    busy === lead.id ? <Loader2 className="size-4 animate-spin" aria-hidden /> : (
-                      <RowMoreMenu actions={[{
-                        label: t('leads.deleteLead'), icon: <Trash2 className="size-4" />, destructive: true,
-                        disabled: busy !== null, onSelect: () => void remove(lead),
-                      }]} />
-                    )
-                  ) : undefined}
+                  data-testid="lead-row"
+                  name={name}
+                  detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
+                  value={
+                    <>
+                      <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
+                      <span className="block">{receivedWhen(lead.receivedAt)}</span>
+                    </>
+                  }
+                  onOpen={() => setOpenId(lead.id)}
+                  action={busy === lead.id ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden /> : undefined}
+                  actions={canManage ? [{
+                    label: t('leads.deleteLead'), icon: <Trash2 className="size-4" />, destructive: true,
+                    disabled: busy !== null, onSelect: () => void remove(lead),
+                  }] : undefined}
+                  actionsLabel={t('actionsFor', { name })}
                 />
-              ))}
-            </GroupedList>
-          </div>
-        )}
-        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
-          <table className="w-full text-sm">
-            <thead className="bg-muted text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3.5 py-2.5 font-semibold">{t('leads.receivedAt')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('leads.form')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('leads.ad')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('leads.contact')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('leads.answers')}</th>
-                {canManage && <th className="px-3 py-2"><span className="sr-only">{t('leads.deleteLead')}</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {leads.map((lead) => (
-                <tr key={lead.id} className="border-t border-border/70 align-top transition-colors duration-150 hover:bg-muted/60" data-testid="lead-row">
-                  <td className="whitespace-nowrap px-3.5 py-3 text-muted-foreground">{receivedWhen(lead.receivedAt)}</td>
-                  <td className="px-3.5 py-3">{lead.formName || lead.formId || '-'}</td>
-                  <td className="px-3.5 py-3">{lead.adName || lead.adId || '-'}</td>
-                  <td className="px-3.5 py-3">{lead.contactName || <span className="text-muted-foreground">{t('leads.noContact')}</span>}</td>
-                  <td className="px-3.5 py-3">
-                    {lead.status !== 'fetched' ? (
-                      <span className="text-xs text-muted-foreground">{t(`leads.status.${lead.status}`)}</span>
-                    ) : (
-                      <dl className="space-y-0.5 text-xs">
-                        {lead.answers.map((a) => (
-                          <div key={a.name} className="flex gap-1">
-                            <dt className="text-muted-foreground">{a.name}:</dt>
-                            <dd className="break-all">{a.values.join(', ')}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                  </td>
-                  {canManage && (
-                    <td className="px-3.5 py-3 text-right">
-                      <Button type="button" variant="ghost" size="sm" aria-label={t('leads.deleteLead')} disabled={busy !== null}
-                        onClick={() => remove(lead)}>
-                        {busy === lead.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-                      </Button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        </>
+              );
+            })}
+          </AdsList>
+        )
       )}
 
       {/* First load: placeholders shaped like the list; loading more: a small spinner by the button. */}
@@ -324,6 +319,33 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
       {cursor && !loading && (
         <Button type="button" variant="outline" size="sm" onClick={() => load(filters, cursor)}>{t('leads.loadMore')}</Button>
       )}
+
+      <p className="text-xs text-muted-foreground">{t('leads.notOptedIn')}</p>
+
+      <Sheet open={open !== null} onOpenChange={(next) => { if (!next) setOpenId(null); }}>
+        <SheetContent size="md" className="w-full overflow-y-auto" data-support-area="ads.leads">
+          {open && (
+            <>
+              <SheetHeader className="pe-12">
+                <SheetTitle className="wrap-break-word text-lg font-semibold">{describeLead(open, t('leads.noContact')).name}</SheetTitle>
+              </SheetHeader>
+              <div className="space-y-5 px-4 pb-6">
+                {open.status !== 'fetched' ? (
+                  <p className="text-sm text-muted-foreground">{t(`leads.status.${open.status}`)}</p>
+                ) : open.answers.length > 0 && (
+                  <Facts items={open.answers.map((a) => [a.name, answerLabel(a.name), a.values.join(', ') || '-'])} />
+                )}
+                <Facts items={[
+                  ['form', t('leads.form'), open.formName || open.formId || '-'],
+                  ['ad', t('leads.ad'), open.adName || open.adId || '-'],
+                  ['contact', t('leads.contact'), open.contactName || t('leads.noContact')],
+                  ['received', t('leads.receivedAt'), receivedWhen(open.receivedAt)],
+                ]} />
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

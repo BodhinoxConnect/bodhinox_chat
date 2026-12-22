@@ -10,8 +10,8 @@
 // budget cap stops anyone from setting (or resuming at) a higher budget.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FolderKanban, Loader2, MoreHorizontal, Pause, Play, RefreshCw, ShieldAlert } from 'lucide-react';
-import { LoadingRows, StatusChip } from '@/components/ads/ads-ui';
+import { ChevronDown, ChevronRight, FolderKanban, Loader2, Pause, Play, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AdsList, AdsRow, LoadingRows, RowMoreMenu, StatusChip } from '@/components/ads/ads-ui';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -20,7 +20,6 @@ import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
@@ -252,42 +251,56 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     const paused = o.status === 'PAUSED';
     const changeable = o.status === 'ACTIVE' || o.status === 'PAUSED';
     return (
-      <tr key={o.id} className="border-t border-border/70 transition-colors duration-150 hover:bg-muted/60" data-ad-object={o.level}>
-        <td className="px-3.5 py-3">
-          <div className="flex items-center gap-1" style={{ paddingLeft: depth * 20 }}>
+      <tr key={o.id} className="transition-colors duration-150 not-first:border-t not-first:border-separator hover:bg-muted/60" data-ad-object={o.level}>
+        <td className="w-full py-3 ps-4 pe-3">
+          <div className="flex items-center gap-1.5" style={{ paddingInlineStart: depth * 20 }}>
             {expandable ? (
               <button type="button" onClick={() => toggle(o.id)} aria-expanded={open.has(o.id)}
                 aria-label={open.has(o.id) ? t('collapse') : t('expand')}
-                className="text-muted-foreground hover:text-foreground rounded p-0.5">
-                {open.has(o.id) ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                className="-ms-1.5 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:size-11">
+                {open.has(o.id) ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:-scale-x-100" />}
               </button>
-            ) : <span className="w-5" />}
+            ) : <span className="w-5.5 shrink-0 pointer-coarse:w-9.5" />}
             {o.level === 'ad' && o.thumbnailUrl && (
               // Meta's signed creative URL (refreshed by each sync).
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={o.thumbnailUrl} alt="" className="mr-1.5 size-9 shrink-0 rounded-md border border-border object-cover" loading="lazy" referrerPolicy="no-referrer" />
+              <img src={o.thumbnailUrl} alt="" className="me-1.5 size-9 shrink-0 rounded-md border border-border object-cover" loading="lazy" referrerPolicy="no-referrer" />
             )}
-            <div className="min-w-0">
-              <div className="truncate font-semibold text-foreground">{o.name ?? o.id}</div>
+            <div className="min-w-0 wrap-anywhere">
+              <div title={o.id} className="text-[15px] font-semibold text-foreground">{o.name ?? o.id}</div>
               <div className="text-xs text-muted-foreground">
-                {t(`levels.${o.level}`)} · {o.id}
+                {t(`levels.${o.level}`)}
                 {o.level === 'adset' && o.destinationType && <> · {t.has(`destinations.${o.destinationType}`) ? t(`destinations.${o.destinationType}`) : o.destinationType}</>}
               </div>
+              {/* On a phone the figures sit under the name instead of in columns. */}
+              <div className="text-xs text-muted-foreground tabular-nums md:hidden">
+                {[
+                  o.spend !== null && `${t('spend30')} ${formatSpend(o.spend, currency)}`,
+                  o.conversationsStarted !== null && `${t('chats30')} ${o.conversationsStarted.toLocaleString()}`,
+                  budgetCell(o) !== '-' && `${t('budget')} ${budgetCell(o)}`,
+                  o.endTime && `${t('ends')} ${formatWith(o.endTime, { dateStyle: 'medium' })}`,
+                ].filter(Boolean).map((line) => <span key={String(line)} className="block">{line}</span>)}
+              </div>
+              <div className="mt-1 sm:hidden">
+                <StatusChip status={o.effectiveStatus ?? o.status} reason={o.reviewFeedback} />
+              </div>
+              {o.reviewFeedback && (
+                <p className="mt-1 max-w-80 text-xs text-destructive" data-testid="ad-review-feedback">{t('reviewReason', { reason: o.reviewFeedback })}</p>
+              )}
             </div>
           </div>
         </td>
-        <td className="px-3.5 py-3">
+        <td className="px-3 py-3 max-sm:hidden">
           <StatusChip status={o.effectiveStatus ?? o.status} reason={o.reviewFeedback} />
-          {o.reviewFeedback && (
-            <p className="mt-1 max-w-64 text-xs text-destructive" data-testid="ad-review-feedback">{t('reviewReason', { reason: o.reviewFeedback })}</p>
-          )}
         </td>
-        <td className="px-3.5 py-3 tabular-nums">{budgetCell(o)}</td>
-        <td className="px-3.5 py-3 text-muted-foreground">{o.endTime ? formatWith(o.endTime, { dateStyle: 'medium' }) : '-'}</td>
-        <td className="px-3.5 py-3 text-right tabular-nums">{o.spend === null ? '-' : formatSpend(o.spend, currency)}</td>
-        <td className="px-3.5 py-3 text-right tabular-nums">{o.conversationsStarted === null ? '-' : o.conversationsStarted.toLocaleString()}</td>
+        <td className="px-3 py-3 whitespace-nowrap tabular-nums max-md:hidden">
+          {budgetCell(o)}
+          {o.endTime && <div className="text-xs text-muted-foreground">{t('ends')} {formatWith(o.endTime, { dateStyle: 'medium' })}</div>}
+        </td>
+        <td className="px-3 py-3 text-end whitespace-nowrap tabular-nums max-md:hidden">{o.spend === null ? '-' : formatSpend(o.spend, currency)}</td>
+        <td className="px-3 py-3 text-end tabular-nums max-md:hidden">{o.conversationsStarted === null ? '-' : o.conversationsStarted.toLocaleString()}</td>
         {canChange && (
-          <td className="px-3.5 py-3 text-right">
+          <td className="py-3 ps-1 pe-3 text-end">
             <div className="flex items-center justify-end gap-1">
               {changeable && (
                 <Button type="button" variant="outline" size="sm" disabled={!!pending || busy}
@@ -296,24 +309,12 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
                   {paused ? t('resume') : t('pause')}
                 </Button>
               )}
-              <DropdownMenu>
-                <DropdownMenuTrigger aria-label={t('more')} title={t('more')}
-                  className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 items-center justify-center rounded-md">
-                  <MoreHorizontal className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {o.dailyBudget !== null && (
-                    <DropdownMenuItem onClick={() => startEdit({ kind: 'daily_budget', object: o })}>{t('changeDaily')}</DropdownMenuItem>
-                  )}
-                  {o.lifetimeBudget !== null && (
-                    <DropdownMenuItem onClick={() => startEdit({ kind: 'lifetime_budget', object: o })}>{t('changeLifetime')}</DropdownMenuItem>
-                  )}
-                  {o.level === 'adset' && (
-                    <DropdownMenuItem onClick={() => startEdit({ kind: 'end_time', object: o })}>{t('changeEnd')}</DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={() => startEdit({ kind: 'name', object: o })}>{t('rename')}</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <RowMoreMenu label={tAds('actionsFor', { name: o.name ?? o.id })} actions={[
+                ...(o.dailyBudget !== null ? [{ label: t('changeDaily'), onSelect: () => startEdit({ kind: 'daily_budget', object: o }) }] : []),
+                ...(o.lifetimeBudget !== null ? [{ label: t('changeLifetime'), onSelect: () => startEdit({ kind: 'lifetime_budget', object: o }) }] : []),
+                ...(o.level === 'adset' ? [{ label: t('changeEnd'), onSelect: () => startEdit({ kind: 'end_time', object: o }) }] : []),
+                { label: t('rename'), onSelect: () => startEdit({ kind: 'name', object: o }) },
+              ]} />
             </div>
           </td>
         )}
@@ -346,13 +347,12 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span>{view.syncedAt ? t('syncedAt', { time: when(view.syncedAt) }) : t('neverSynced')}</span>
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
           {view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, currency) }) : t('noCap')}
-        </span>
+        </p>
         {canManage && (
-          <div className="ml-auto flex gap-2">
+          <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => startEdit({ kind: 'cap' })} disabled={busy}>
               <ShieldAlert className="size-3.5" /> {t('setCap')}
             </Button>
@@ -364,7 +364,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
       </div>
 
       {unknown.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" data-testid="ad-changes-unknown">
+        <div className="space-y-2 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-changes-unknown">
           <p className="text-sm font-medium text-foreground">{t('unknownTitle')}</p>
           <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>
           {unknown.map((c) => (
@@ -386,16 +386,15 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
       {tree.length === 0 ? (
         <EmptyState icon={FolderKanban} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="bg-muted text-left text-xs text-muted-foreground">
+        <div className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
+          <table className="w-full text-sm">
+            <thead className="border-b border-separator text-xs whitespace-nowrap text-muted-foreground max-md:sr-only">
               <tr>
-                <th className="px-3.5 py-2.5 font-semibold">{t('name')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('delivery')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('budget')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('ends')}</th>
-                <th className="px-3.5 py-2.5 text-right font-semibold">{t('spend30')}</th>
-                <th className="px-3.5 py-2.5 text-right font-semibold">{t('chats30')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('name')}</th>
+                <th className="px-3 py-2.5 text-start font-medium max-sm:hidden">{t('delivery')}</th>
+                <th className="px-3 py-2.5 text-start font-medium max-md:hidden">{t('budget')}</th>
+                <th className="px-3 py-2.5 text-end font-medium max-md:hidden">{t('spend30')}</th>
+                <th className="px-3 py-2.5 text-end font-medium max-md:hidden">{t('chats30')}</th>
                 {canChange && <th className="px-3 py-2"><span className="sr-only">{t('actions')}</span></th>}
               </tr>
             </thead>
@@ -416,20 +415,25 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
         </div>
       )}
 
+      <p className="px-4 text-xs text-muted-foreground">{view.syncedAt ? t('syncedAt', { time: when(view.syncedAt) }) : t('neverSynced')}</p>
+
       {recent.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-muted-foreground">{t('recentTitle')}</p>
-          <ul className="space-y-1 text-xs text-muted-foreground" data-testid="ad-changes-recent">
-            {recent.map((c) => (
-              <li key={c.id} className="flex flex-wrap gap-x-2">
-                <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'
-                  : c.status === 'failed' ? 'text-destructive' : 'text-foreground')}>{t(`changeStatus.${c.status}`)}</span>
-                <span>{t('changeLine', { name: c.objectName ?? c.objectId, field: fieldLabel(c.field), from: shown(c, c.fromValue), to: shown(c, c.toValue) })}</span>
-                <span>· {when(c.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <AdsList title={t('recentTitle')} data-testid="ad-changes-recent">
+          {recent.map((c) => (
+            <AdsRow
+              key={c.id}
+              name={c.objectName ?? c.objectId}
+              detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
+              value={(
+                <>
+                  <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'
+                    : c.status === 'failed' ? 'text-destructive' : 'text-foreground')}>{t(`changeStatus.${c.status}`)}</span>
+                  {' · '}{when(c.createdAt)}
+                </>
+              )}
+            />
+          ))}
+        </AdsList>
       )}
 
       <Sheet open={edit !== null} onOpenChange={(next) => { if (!next && !busy) setEdit(null); }}>

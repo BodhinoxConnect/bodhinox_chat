@@ -20236,7 +20236,7 @@
         "help": "Two to ten cards. People swipe through them; square images work best."
       },
       "placements": {
-        "title": "Placements",
+        "title": "Where your ad shows",
         "automatic": "Automatic",
         "facebook": "Facebook",
         "instagram": "Instagram",
@@ -20245,7 +20245,17 @@
         "whatsapp_status": "WhatsApp Status",
         "automaticHelp": "Meta shows the ad wherever it performs best (recommended).",
         "manualHelp": "The ad runs only where you chose. Messenger and Audience Network also run on Facebook.",
-        "statusHelp": "WhatsApp Status also needs Instagram Stories, so Bodhinox adds it. Status ads do not run in the EU or UK."
+        "statusHelp": "WhatsApp Status also needs Instagram Stories, so Bodhinox adds it. Status ads do not run in the EU or UK.",
+        "statusOnly": "WhatsApp Status and Instagram Stories",
+        "statusOnlyHelp": "Meta always runs the two together, so an ad cannot be in Status alone.",
+        "manual": "Choose the places",
+        "manualRowHelp": "Pick Facebook, Instagram and others yourself.",
+        "statusNotIn": "Status ads do not show in: {countries}.",
+        "statusTips": {
+          "shape": "Use a tall picture or video (9:16, at least 720 × 1280).",
+          "video": "Keep videos under 3 minutes and put any words in the video: captions do not show.",
+          "where": "Meta is adding Status ads account by account, so yours may not have them yet. They do not run in the EU or UK."
+        }
       },
       "targeting": {
         "places": "Cities and regions",
@@ -20293,7 +20303,7 @@
         }
       },
       "moreTargeting": "More targeting",
-      "moreTargetingHint": "Audiences, places, interests, languages, placements",
+      "moreTargetingHint": "Audiences, places, interests, languages",
       "moreTargetingCount": "{count, plural, one {# choice} other {# choices}}",
       "messengerNote": "Messenger chats arrive in your Facebook Page inbox. Bodhinox does not show Messenger conversations yet.",
       "page": "Facebook Page",
@@ -20460,7 +20470,10 @@
         "pixel": "Website visitors · {days} days"
       },
       "newRuleTitle": "Add audience",
-      "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox."
+      "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox.",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
+      "removeAction": "Remove"
     },
     "variant": {
       "title": "Add A/B variant",
@@ -20539,7 +20552,10 @@
       "minSpend": "After spending at least",
       "currencyHelp": "Amounts are in each ad account’s own currency.",
       "cancel": "Cancel",
-      "create": "Add rule"
+      "create": "Add rule",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Bodhinox stops checking it. Ads it already paused stay paused.",
+      "deleteAction": "Delete"
     },
     "preview": {
       "title": "Preview",
@@ -20713,7 +20729,17 @@
         "missing_scope": "Reconnect Meta and allow managing the Page's ads.",
         "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
         "generic": "Meta did not create the form. Try again."
-      }
+      },
+      "privacySection": "Privacy",
+      "privacyText": "Link text (optional)",
+      "privacyTextPlaceholder": "Privacy policy",
+      "thankYouSection": "Thank-you screen",
+      "thankYouHelp": "What people see after they send the form.",
+      "thankYouTitle": "Heading (optional)",
+      "thankYouTitlePlaceholder": "Thanks, we will be in touch",
+      "websiteUrl": "Website button link (optional)",
+      "websiteHelp": "Adds a \"Visit website\" button that opens this page.",
+      "websiteInvalid": "Use a link that starts with https://"
     },
     "forms": {
       "new": "Add form",
@@ -20723,7 +20749,8 @@
       "viewLeads": "View leads",
       "viewLeadsNamed": "View leads from {form}"
     },
-    "tabsLabel": "Ads views"
+    "tabsLabel": "Ads views",
+    "actionsFor": "Actions for {name}"
   },
   "Appointments": {
     "title": "Appointments",

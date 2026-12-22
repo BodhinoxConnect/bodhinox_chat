@@ -2,8 +2,9 @@
 
 // "New form" in Create ad (lead form ads): builds a Meta instant form on the
 // connected Page (POST /api/meta-ads/leadforms) with the standard questions,
-// up to five questions of the business's own, a privacy policy link and a
-// thank-you screen. The new form is then chosen for the ad.
+// up to five questions of the business's own, a privacy policy link (and its
+// words) and a thank-you screen: heading, message and an optional website
+// button. The new form is then chosen for the ad.
 
 import { useState } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
@@ -19,6 +20,8 @@ import { cn } from '@/lib/utils';
 /** Mirrors LEAD_QUESTION_TYPES in src/lib/meta-ads/graph.ts (server-only). */
 const QUESTIONS = ['FULL_NAME', 'PHONE', 'EMAIL', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
 
+const HTTPS = /^https:\/\/\S+$/;
+
 export function LeadFormDialog({ open, onOpenChange, onCreated }: {
   open: boolean; onOpenChange: (open: boolean) => void; onCreated: (form: { id: string; name: string }) => void;
 }) {
@@ -27,11 +30,15 @@ export function LeadFormDialog({ open, onOpenChange, onCreated }: {
   const [questions, setQuestions] = useState<string[]>(['FULL_NAME', 'PHONE']);
   const [custom, setCustom] = useState<string[]>([]);
   const [privacyUrl, setPrivacyUrl] = useState('');
+  const [privacyText, setPrivacyText] = useState('');
+  const [thankYouTitle, setThankYouTitle] = useState('');
   const [thankYou, setThankYou] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const valid = !!name.trim() && (questions.includes('PHONE') || questions.includes('EMAIL')) && /^https:\/\/\S+$/.test(privacyUrl.trim())
-    && custom.every((c) => c.trim());
+  const websiteOk = !websiteUrl.trim() || HTTPS.test(websiteUrl.trim());
+  const valid = !!name.trim() && (questions.includes('PHONE') || questions.includes('EMAIL')) && HTTPS.test(privacyUrl.trim())
+    && websiteOk && custom.every((c) => c.trim());
 
   const save = async () => {
     setBusy(true);
@@ -40,7 +47,10 @@ export function LeadFormDialog({ open, onOpenChange, onCreated }: {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(), questions, customQuestions: custom.map((c) => c.trim()), privacyUrl: privacyUrl.trim(),
+          ...(privacyText.trim() ? { privacyText: privacyText.trim() } : {}),
+          ...(thankYouTitle.trim() ? { thankYouTitle: thankYouTitle.trim() } : {}),
           ...(thankYou.trim() ? { thankYouBody: thankYou.trim() } : {}),
+          ...(websiteUrl.trim() ? { websiteUrl: websiteUrl.trim() } : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { form?: { id: string; name: string }; error?: string };
@@ -48,7 +58,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated }: {
       toast.success(t('created'));
       onCreated(body.form);
       onOpenChange(false);
-      setName(''); setCustom([]); setThankYou('');
+      setName(''); setCustom([]); setThankYouTitle(''); setThankYou(''); setWebsiteUrl('');
     } catch (error) {
       const code = error instanceof Error ? error.message : 'generic';
       toast.error(t.has(`errors.${code}`) ? t(`errors.${code}`) : t('errors.generic'));
@@ -98,15 +108,38 @@ export function LeadFormDialog({ open, onOpenChange, onCreated }: {
               <Button type="button" variant="outline" size="sm" onClick={() => setCustom([...custom, ''])}><Plus className="size-3.5" /> {t('addQuestion')}</Button>
             )}
           </div>
+          <section aria-label={t('privacySection')} className="space-y-3 border-t border-separator pt-4">
+          <h3 className="text-[15px] font-semibold text-foreground">{t('privacySection')}</h3>
           <div className="space-y-1">
             <Label htmlFor="lead-form-privacy">{t('privacyUrl')}</Label>
             <Input id="lead-form-privacy" type="url" value={privacyUrl} onChange={(e) => setPrivacyUrl(e.target.value)} placeholder="https://" />
             <p className="text-xs text-muted-foreground">{t('privacyHelp')}</p>
           </div>
           <div className="space-y-1">
+            <Label htmlFor="lead-form-privacy-text">{t('privacyText')}</Label>
+            <Input id="lead-form-privacy-text" value={privacyText} maxLength={70} onChange={(e) => setPrivacyText(e.target.value)} placeholder={t('privacyTextPlaceholder')} />
+          </div>
+          </section>
+          <section aria-label={t('thankYouSection')} className="space-y-3 border-t border-separator pt-4">
+          <div>
+            <h3 className="text-[15px] font-semibold text-foreground">{t('thankYouSection')}</h3>
+            <p className="text-xs text-muted-foreground">{t('thankYouHelp')}</p>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lead-form-thanks-title">{t('thankYouTitle')}</Label>
+            <Input id="lead-form-thanks-title" value={thankYouTitle} maxLength={60} onChange={(e) => setThankYouTitle(e.target.value)} placeholder={t('thankYouTitlePlaceholder')} />
+          </div>
+          <div className="space-y-1">
             <Label htmlFor="lead-form-thanks">{t('thankYou')}</Label>
             <Input id="lead-form-thanks" value={thankYou} maxLength={160} onChange={(e) => setThankYou(e.target.value)} placeholder={t('thankYouPlaceholder')} />
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="lead-form-website">{t('websiteUrl')}</Label>
+            <Input id="lead-form-website" type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://"
+              aria-invalid={!websiteOk || undefined} aria-describedby="lead-form-website-help" />
+            <p id="lead-form-website-help" className={cn('text-xs', websiteOk ? 'text-muted-foreground' : 'text-destructive')}>{websiteOk ? t('websiteHelp') : t('websiteInvalid')}</p>
+          </div>
+          </section>
         </div>
         </div>
         <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">

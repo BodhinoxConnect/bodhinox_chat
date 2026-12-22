@@ -5,12 +5,13 @@
 // the page is the setup checklist: each step with its status and, for admins,
 // a button to where it is done, plus the count of conversations started from
 // ads (needs no Meta approval). Once ads report it shows the checklist above
-// the tabs (admins, until every step is done), the shared controls (ad
-// account, date range) and four tabs plus More: Ads (each ad's numbers and the
+// the tabs (admins, until every step is done), the ad account and date range
+// on the tabs that read them, and four tabs plus More: Ads (each ad's numbers and the
 // ads created here), Leads (with the conversions sent to Meta), Audiences and
 // Results; under More: Campaigns (the campaign tree), Rules and Forms (instant
 // forms, each opening its leads). The last tab, date range and ad account are
-// kept in this browser. Admins create ads from "Create ad" once
+// kept in this browser. The page has one blue button, for the tab it is on
+// (Add ad, Add audience, Add rule, Add form). Admins create ads from "Add ad" once
 // ad management is on and the grant has the permissions. No Facebook code
 // loads on this page.
 
@@ -109,6 +110,8 @@ export default function AdsPage() {
   const [tab, setTab] = useState<Tab>(prefs.tab ?? 'results');
   const [create, setCreate] = useState<CreateState | null>(null);
   const [creating, setCreating] = useState(false);
+  // The add window of the open tab: Audiences, Rules or Forms.
+  const [adding, setAdding] = useState(false);
   const [draftsKey, setDraftsKey] = useState(0);
   // Forms > View leads opens Leads filtered to that form (a fresh table per form).
   const [leadsForm, setLeadsForm] = useState<string | undefined>(undefined);
@@ -188,12 +191,28 @@ export default function AdsPage() {
       : null;
   const tabLabel = (key: Tab) => ({ value: key, label: t(`tabs.${key}`) });
 
+  // The blue button of the page is the one thing to add on the open tab.
+  const canManage = isAdmin && active;
+  const canBuild = canManage && !!create?.manageEnabled;
+  const add = !reporting ? null
+    : tab === 'audiences' && canBuild && accounts.length > 0 ? { label: t('audiences.new'), testId: 'new-audience' }
+    : tab === 'rules' && canManage ? { label: t('rules.new'), testId: 'new-rule' }
+    : tab === 'forms' && canBuild ? { label: t('forms.new'), testId: 'ads-new-form' }
+    : null;
+  const openManager = managerAccount
+    ? () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); }
+    : null;
+
   return (
     <div data-support-area="ads" className="flex flex-col gap-6">
       <PageHeader
         className="mb-0!"
         title={tSection('ads')}
-        primaryAction={canCreate ? (
+        primaryAction={add ? (
+          <Button type="button" onClick={() => setAdding(true)} data-testid={add.testId}>
+            <Plus className="size-4" /> {add.label}
+          </Button>
+        ) : canCreate ? (
           <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
             <Plus className="size-4" /> {t('createAd')}
           </Button>
@@ -205,11 +224,10 @@ export default function AdsPage() {
             {t('createInAdsManager')} <ExternalLink className="size-3.5" />
           </Button>
         ) : undefined}
-        moreActions={active && managerAccount && canCreate ? [{
-          label: t('openAdsManager'),
-          icon: ExternalLink,
-          onSelect: () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); },
-        }] : undefined}
+        moreActions={active && openManager && (canCreate || add) ? [
+          ...(add && canCreate ? [{ label: t('createAd'), icon: Plus, onSelect: () => setCreating(true) }] : []),
+          { label: t('openAdsManager'), icon: ExternalLink, onSelect: openManager },
+        ] : undefined}
       />
       {checklist}
 
@@ -224,21 +242,23 @@ export default function AdsPage() {
             </div>
           )}
           <div className="flex flex-col gap-6">
-            {/* What to look at on the left, for which account and dates on the right. */}
+            {/* What to look at on the left; for which account and dates on the right, only where the tab reads them. */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-            <PillTabs<Tab>
-              aria-label={t('tabsLabel')}
-              value={tab}
-              onValueChange={setTab}
-              options={MAIN_TABS.map(tabLabel)}
-              more={MORE_TABS.map(tabLabel)}
-            />
-            <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} />
+              <PillTabs<Tab>
+                aria-label={t('tabsLabel')}
+                value={tab}
+                onValueChange={(next) => { setAdding(false); setTab(next); }}
+                options={MAIN_TABS.map(tabLabel)}
+                more={MORE_TABS.map(tabLabel)}
+              />
+              {(tab === 'ads' || tab === 'results' || tab === 'campaigns') && (
+                <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} dates={tab !== 'campaigns'} />
+              )}
             </div>
             {tab === 'ads' && (
-              <div className="space-y-4">
-                <AdsTable canManage={isAdmin && active} canSegment={isAgent} range={range} adAccountId={adAccountId} />
-                <AdDrafts canManage={isAdmin && active} refreshKey={draftsKey} />
+              <div className="space-y-8">
+                <AdsTable canManage={canManage} canSegment={isAgent} range={range} adAccountId={adAccountId} />
+                <AdDrafts canManage={canManage} refreshKey={draftsKey} />
               </div>
             )}
             {tab === 'leads' && (
@@ -253,13 +273,15 @@ export default function AdsPage() {
                 </section>
               </div>
             )}
-            {tab === 'audiences' && <AudiencesPanel canManage={isAdmin && active && !!create?.manageEnabled} accounts={accounts} />}
+            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} adding={adding} onAddingChange={setAdding} />}
             {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} />}
-            {tab === 'campaigns' && <CampaignsPanel canManage={isAdmin && active} adAccountId={adAccountId} />}
-            {tab === 'rules' && <RulesPanel canManage={isAdmin && active} canPause={!!create?.manageEnabled} />}
+            {tab === 'campaigns' && <CampaignsPanel canManage={canManage} adAccountId={adAccountId} />}
+            {tab === 'rules' && <RulesPanel canManage={canManage} canPause={!!create?.manageEnabled} adding={adding} onAddingChange={setAdding} />}
             {tab === 'forms' && (
               <LeadFormsPanel
-                canCreate={isAdmin && active && !!create?.manageEnabled}
+                canCreate={canBuild}
+                adding={adding}
+                onAddingChange={setAdding}
                 onViewLeads={(formId) => { setLeadsForm(formId); setTab('leads'); }}
               />
             )}

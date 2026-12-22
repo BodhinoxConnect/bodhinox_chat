@@ -20236,7 +20236,7 @@
         "help": "De dois a dez cartões. As pessoas deslizam entre eles; imagens quadradas funcionam melhor."
       },
       "placements": {
-        "title": "Posicionamentos",
+        "title": "Onde seu anúncio aparece",
         "automatic": "Automáticos",
         "facebook": "Facebook",
         "instagram": "Instagram",
@@ -20245,7 +20245,17 @@
         "whatsapp_status": "Status do WhatsApp",
         "automaticHelp": "A Meta mostra o anúncio onde ele tem melhor desempenho (recomendado).",
         "manualHelp": "O anúncio aparece só onde você escolheu. Messenger e Audience Network também usam o Facebook.",
-        "statusHelp": "O Status do WhatsApp também precisa dos Stories do Instagram, então o Bodhinox os adiciona. Não roda na UE nem no Reino Unido."
+        "statusHelp": "O Status do WhatsApp também precisa dos Stories do Instagram, então o Bodhinox os adiciona. Não roda na UE nem no Reino Unido.",
+        "statusOnly": "Status do WhatsApp e Stories do Instagram",
+        "statusOnlyHelp": "A Meta sempre exibe os dois juntos: um anúncio não pode ficar só no Status.",
+        "manual": "Escolher os lugares",
+        "manualRowHelp": "Escolha você mesmo Facebook, Instagram e outros.",
+        "statusNotIn": "Anúncios no Status não aparecem em: {countries}.",
+        "statusTips": {
+          "shape": "Use uma imagem ou vídeo vertical (9:16, pelo menos 720 × 1280).",
+          "video": "Use vídeos de menos de 3 minutos e coloque o texto dentro do vídeo: legendas não aparecem.",
+          "where": "A Meta libera anúncios no Status conta por conta, então a sua talvez ainda não tenha. Eles não rodam na UE nem no Reino Unido."
+        }
       },
       "targeting": {
         "places": "Cidades e regiões",
@@ -20293,7 +20303,7 @@
         }
       },
       "moreTargeting": "Mais segmentação",
-      "moreTargetingHint": "Públicos, locais, interesses, idiomas, posicionamentos",
+      "moreTargetingHint": "Públicos, locais, interesses, idiomas",
       "moreTargetingCount": "{count, plural, one {# escolha} other {# escolhas}}",
       "messengerNote": "As conversas do Messenger chegam à caixa de entrada da sua Página do Facebook. O Bodhinox ainda não mostra conversas do Messenger.",
       "page": "Página do Facebook",
@@ -20460,7 +20470,10 @@
         "pixel": "Visitantes do site · {days} dias"
       },
       "newRuleTitle": "Novo público",
-      "newRuleDescription": "A Meta mantém este público atualizado. Nada é enviado do Bodhinox."
+      "newRuleDescription": "A Meta mantém este público atualizado. Nada é enviado do Bodhinox.",
+      "removeTitle": "Remover {name}?",
+      "removeBody": "O Bodhinox deixa de atualizá-lo. O público continua na sua conta de anúncios da Meta.",
+      "removeAction": "Remover"
     },
     "variant": {
       "title": "Nova variante A/B",
@@ -20539,7 +20552,10 @@
       "minSpend": "Depois de gastar pelo menos",
       "currencyHelp": "Os valores estão na moeda de cada conta de anúncios.",
       "cancel": "Cancelar",
-      "create": "Criar regra"
+      "create": "Criar regra",
+      "deleteTitle": "Excluir {name}?",
+      "deleteBody": "O Bodhinox deixa de verificá-la. Os anúncios que ela já pausou continuam pausados.",
+      "deleteAction": "Excluir"
     },
     "preview": {
       "title": "Prévia",
@@ -20713,7 +20729,17 @@
         "missing_scope": "Reconecte a Meta e permita gerenciar os anúncios da Página.",
         "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
         "generic": "A Meta não criou o formulário. Tente de novo."
-      }
+      },
+      "privacySection": "Privacidade",
+      "privacyText": "Texto do link (opcional)",
+      "privacyTextPlaceholder": "Política de privacidade",
+      "thankYouSection": "Tela de agradecimento",
+      "thankYouHelp": "O que as pessoas veem depois de enviar o formulário.",
+      "thankYouTitle": "Título (opcional)",
+      "thankYouTitlePlaceholder": "Obrigado, entraremos em contato",
+      "websiteUrl": "Link do botão para o site (opcional)",
+      "websiteHelp": "Adiciona um botão \"Visit website\" que abre esta página.",
+      "websiteInvalid": "Use um link que comece com https://"
     },
     "forms": {
       "new": "Adicionar formulário",
@@ -20723,7 +20749,8 @@
       "viewLeads": "Ver leads",
       "viewLeadsNamed": "Ver leads de {form}"
     },
-    "tabsLabel": "Visualizações de anúncios"
+    "tabsLabel": "Visualizações de anúncios",
+    "actionsFor": "Ações de {name}"
   },
   "Appointments": {
     "title": "Agendamentos",

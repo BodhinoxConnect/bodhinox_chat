@@ -4,12 +4,14 @@
 // account, with spend, reach (for Meta's fixed ranges), impressions, CTR, the
 // result each objective is bought for (chats, leads, link clicks, purchases)
 // and its cost, chats Bodhinox saw start, and attributed purchases. Ads show
-// their creative. Reads stored insights only (GET /api/meta-ads/ads); "Sync now"
-// (admins) queues a refresh. "Retarget" on an ad row opens the segment builder
+// their creative. It opens with the four figures a shop reads first (spend,
+// results, cost per result, revenue); Columns adds the rest, and the CSV always
+// holds every one. Reads stored insights only (GET /api/meta-ads/ads); "Sync now"
+// (admins, under "...") queues a refresh. "Retarget" on an ad row opens the segment builder
 // prefilled with "clicked this ad".
 
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Columns3, Download, ImageOff, Loader2, RefreshCw, Target } from 'lucide-react';
+import { BarChart3, Columns3, Download, ImageOff, RefreshCw, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -70,13 +72,17 @@ export interface AdsTableProps {
 const OPTIONAL_COLUMNS = ['spend', 'reach', 'impressions', 'ctr', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'] as const;
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const HIDDEN_KEY = 'bodhinox.ads.table.hidden';
+/** Hidden until a member picks columns of their own. */
+const DEFAULT_HIDDEN: OptionalColumn[] = ['reach', 'impressions', 'ctr', 'conversationsInBodhinox', 'purchases', 'roas'];
 
 function readHidden(): OptionalColumn[] {
   try {
-    const value = JSON.parse(window.localStorage.getItem(HIDDEN_KEY) ?? '[]');
-    return Array.isArray(value) ? value.filter((c): c is OptionalColumn => (OPTIONAL_COLUMNS as readonly string[]).includes(c)) : [];
+    const saved = window.localStorage.getItem(HIDDEN_KEY);
+    if (saved === null) return DEFAULT_HIDDEN;
+    const value = JSON.parse(saved);
+    return Array.isArray(value) ? value.filter((c): c is OptionalColumn => (OPTIONAL_COLUMNS as readonly string[]).includes(c)) : DEFAULT_HIDDEN;
   } catch {
-    return [];
+    return DEFAULT_HIDDEN;
   }
 }
 
@@ -92,7 +98,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const [syncing, setSyncing] = useState(false);
   const [retarget, setRetarget] = useState<AudienceCondition[] | null>(null);
   const [opened, setOpened] = useState<AdRow | null>(null);
-  const [hidden, setHidden] = useState<OptionalColumn[]>(() => (typeof window === 'undefined' ? [] : readHidden()));
+  const [hidden, setHidden] = useState<OptionalColumn[]>(() => (typeof window === 'undefined' ? DEFAULT_HIDDEN : readHidden()));
   const show = (column: OptionalColumn) => !hidden.includes(column);
   const toggleColumn = (column: OptionalColumn) => {
     const next = hidden.includes(column) ? hidden.filter((c) => c !== column) : [...hidden, column];
@@ -151,17 +157,17 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
       { key: 'revenue', label: t('revenue'), value: (r) => r.revenue ?? '' },
       { key: 'roas', label: t('roas'), value: (r) => (r.revenue !== null && r.spend ? (r.revenue / r.spend).toFixed(2) : '') },
     ];
-    const visible = cols.filter((c) => !(OPTIONAL_COLUMNS as readonly string[]).includes(c.key) || (show(c.key as OptionalColumn) && (c.key !== 'reach' || showReach)));
-    downloadCsv(`ads ${level} ${range.from} ${range.to}`, visible.map((c) => c.label), rows.map((r) => visible.map((c) => c.value(r))));
+    const kept = cols.filter((c) => c.key !== 'reach' || showReach);
+    downloadCsv(`ads ${level} ${range.from} ${range.to}`, kept.map((c) => c.label), rows.map((r) => kept.map((c) => c.value(r))));
   };
 
   const nameHeader = level === 'ad' ? t('ad') : level === 'adset' ? t('adset') : t('campaign');
-  const th = 'px-3.5 py-2.5 font-semibold';
-  const num = 'px-3.5 py-3 text-right tabular-nums';
+  const th = 'px-4 py-2.5 font-medium';
+  const num = 'px-4 py-3 text-end tabular-nums';
 
   return (
     <div data-support-area="ads.campaigns.ads-table" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl<AdsLevel>
           aria-label={t('level')}
           value={level}
@@ -172,9 +178,9 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
             { value: 'ad', label: t('levelAd') },
           ]}
         />
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1">
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" data-testid="ads-columns" />}>
+            <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="max-sm:hidden" data-testid="ads-columns" />}>
               <Columns3 className="size-3.5" /> {t('columns')}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
@@ -183,15 +189,10 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button type="button" variant="outline" size="sm" disabled={!rows?.length} onClick={() => exportCsv()} data-testid="ads-export">
-            <Download className="size-3.5" /> {t('export')}
-          </Button>
-          <span>{syncedAt ? t('syncedAt', { time: formatWith(syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}</span>
-          {canManage && (
-            <Button type="button" variant="outline" size="sm" onClick={() => void sync()} disabled={syncing}>
-              {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {t('sync')}
-            </Button>
-          )}
+          <RowMoreMenu actions={[
+            { label: t('export'), icon: <Download className="size-4" />, disabled: !rows?.length, onSelect: exportCsv },
+            ...(canManage ? [{ label: t('sync'), icon: <RefreshCw className="size-4" />, disabled: syncing, onSelect: () => void sync() }] : []),
+          ]} />
         </div>
       </div>
 
@@ -244,22 +245,22 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
         </div>
       )}
       {rows && rows.length > 0 && (
-        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
-          <table className="w-full min-w-[980px] text-sm">
-            <thead className="bg-muted text-left text-xs text-muted-foreground">
+        <div className="hidden overflow-x-auto rounded-group border border-separator bg-grouped-surface sm:block">
+          <table className="w-full text-sm">
+            <thead className="border-b border-separator text-start text-xs text-muted-foreground [&_th]:text-start">
               <tr>
                 <th className={th}>{nameHeader}</th>
                 <th className={th}>{t('status')}</th>
-                {show('spend') && <th className={`${th} text-right`}>{t('spend')}</th>}
-                {showReach && show('reach') && <th className={`${th} text-right`}><MetricHeader label={t('reach')} help={t('help.reach')} /></th>}
-                {show('impressions') && <th className={`${th} text-right`}><MetricHeader label={t('impressions')} help={t('help.impressions')} /></th>}
-                {show('ctr') && <th className={`${th} text-right`}><MetricHeader label={t('ctr')} help={t('help.ctr')} /></th>}
-                {show('results') && <th className={`${th} text-right`}><MetricHeader label={t('results')} help={t('help.results')} /></th>}
-                {show('costPerResult') && <th className={`${th} text-right`}><MetricHeader label={t('costPerResult')} help={t('help.costPerResult')} /></th>}
-                {show('conversationsInBodhinox') && <th className={`${th} text-right`}>{t('conversationsInBodhinox')}</th>}
-                {show('purchases') && <th className={`${th} text-right`}>{t('purchases')}</th>}
-                {show('revenue') && <th className={`${th} text-right`}>{t('revenue')}</th>}
-                {show('roas') && <th className={`${th} text-right`}><MetricHeader label={t('roas')} help={t('help.roas')} /></th>}
+                {show('spend') && <th className={`${th} text-end!`}>{t('spend')}</th>}
+                {showReach && show('reach') && <th className={`${th} text-end!`}><MetricHeader label={t('reach')} help={t('help.reach')} /></th>}
+                {show('impressions') && <th className={`${th} text-end!`}><MetricHeader label={t('impressions')} help={t('help.impressions')} /></th>}
+                {show('ctr') && <th className={`${th} text-end!`}><MetricHeader label={t('ctr')} help={t('help.ctr')} /></th>}
+                {show('results') && <th className={`${th} text-end!`}><MetricHeader label={t('results')} help={t('help.results')} /></th>}
+                {show('costPerResult') && <th className={`${th} text-end!`}><MetricHeader label={t('costPerResult')} help={t('help.costPerResult')} /></th>}
+                {show('conversationsInBodhinox') && <th className={`${th} text-end!`}>{t('conversationsInBodhinox')}</th>}
+                {show('purchases') && <th className={`${th} text-end!`}>{t('purchases')}</th>}
+                {show('revenue') && <th className={`${th} text-end!`}>{t('revenue')}</th>}
+                {show('roas') && <th className={`${th} text-end!`}><MetricHeader label={t('roas')} help={t('help.roas')} /></th>}
                 {level === 'ad' && canSegment && <th className="px-3 py-2"><span className="sr-only">{tAds('retarget')}</span></th>}
               </tr>
             </thead>
@@ -267,44 +268,44 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
               {rows.map((row) => {
                 const result = resultOf(row);
                 return (
-                  <tr key={row.id} className="border-t border-border/70 transition-colors duration-150 hover:bg-muted/60">
-                    <td className="px-3.5 py-3">
+                  <tr key={row.id} className="relative transition-colors duration-150 not-first:border-t not-first:border-separator hover:bg-muted/60">
+                    <td className="min-w-44 px-4 py-3">
                       <div className="flex items-center gap-3">
                         {level === 'ad' && <AdThumb url={row.thumbnailUrl} className="size-10" />}
                         <div className="min-w-0">
-                          {/* Opens the detail drawer: KPIs and the last 14 days. */}
+                          {/* The whole row opens the detail drawer: KPIs, the last 14 days and Meta's id. */}
                           <button
                             type="button"
                             onClick={() => setOpened(row)}
                             aria-label={t('openDetails', { name: row.name ?? row.id })}
-                            className="rounded-sm text-left font-semibold text-foreground outline-none transition-colors duration-150 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                            className="cursor-pointer rounded-sm text-start text-[15px] font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
                           >
                             {row.name ?? row.id}
                           </button>
-                          <div className="text-xs text-muted-foreground">{row.id}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-3.5 py-3"><StatusChip status={row.status} /></td>
+                    <td className="px-4 py-3"><StatusChip status={row.status} /></td>
                     {show('spend') && <td className={num}>{row.spend == null ? formatCount(null) : formatSpend(row.spend, row.currency)}</td>}
                     {showReach && show('reach') && <td className={num}>{formatCount(row.reach)}</td>}
                     {show('impressions') && <td className={num}>{formatCount(row.impressions)}</td>}
                     {show('ctr') && <td className={num}>{formatPercent(ctr(row.clicks, row.impressions))}</td>}
                     {show('results') && <td className={num}>
                       {formatCount(result.value)}
-                      <div className="text-[11px] font-normal text-muted-foreground">{t(`resultKinds.${result.kind}`)}</div>
+                      <div className="text-xs font-normal text-muted-foreground">{t(`resultKinds.${result.kind}`)}</div>
                     </td>}
                     {show('costPerResult') && <td className={num}>{formatMoneyValue(ratio(row.spend, result.value), row.currency)}</td>}
                     {show('conversationsInBodhinox') && <td className={num}>{row.conversationsInBodhinox.toLocaleString()}</td>}
                     {show('purchases') && <td className={num}>{row.purchases.toLocaleString()}</td>}
                     {show('revenue') && <td className={num}>
                       {row.revenue === null ? '-' : formatMoneyValue(row.revenue, row.currency)}
-                      {row.sales > 0 && <div className="text-[11px] font-normal text-muted-foreground">{t('sales', { count: row.sales })}</div>}
+                      {row.sales > 0 && <div className="text-xs font-normal text-muted-foreground">{t('sales', { count: row.sales })}</div>}
                     </td>}
                     {show('roas') && <td className={num}>{row.revenue !== null && row.spend ? t('roasValue', { value: (row.revenue / row.spend).toFixed(2) }) : '-'}</td>}
                     {level === 'ad' && canSegment && (
-                      <td className="px-3.5 py-3 text-right">
+                      <td className="px-4 py-3 text-end">
                         <Button
+                          className="relative z-1"
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -320,6 +321,12 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
             </tbody>
           </table>
         </div>
+      )}
+
+      {rows && (
+        <p className="px-4 text-xs text-muted-foreground">
+          {syncedAt ? t('syncedAt', { time: formatWith(syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}
+        </p>
       )}
 
       <AdDetailDrawer row={opened} level={level} adAccountId={opened?.adAccountId ?? adAccountId} range={range} onClose={() => setOpened(null)} />

@@ -17,6 +17,7 @@ import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdDraftDto } from '@/lib/meta-ads/create';
 import { formatMoneyValue } from './ads-shared';
+import { AdsList, AdsRow, type RowAction } from './ads-ui';
 import { AdVariantDialog } from './ad-variant-dialog';
 import { isCurrencyCode } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
@@ -26,6 +27,7 @@ const MAX_POLLS = 60;
 
 export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refreshKey: number }) {
   const t = useTranslations('Ads.drafts');
+  const tAds = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const [drafts, setDrafts] = useState<AdDraftDto[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,74 +81,79 @@ export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refres
   if (!drafts || drafts.length === 0) return null;
   const budget = (d: AdDraftDto) => (d.currency && isCurrencyCode(d.currency) ? formatMoney(d.dailyBudget, d.currency, { locale: 'en' }) : formatMoneyValue(d.dailyBudget / 100, null));
 
+  const menu = (d: AdDraftDto): RowAction[] => {
+    if (d.status !== 'created') return [];
+    const actions: RowAction[] = [];
+    if (canManage) {
+      if (d.adsetId && d.adId) {
+        actions.push({ label: t('edit'), icon: <Pencil className="size-3.5" />, onSelect: () => setVariantOf({ draft: d, replace: true }) });
+      }
+      actions.push({ label: t('duplicate'), icon: <Copy className="size-3.5" />, disabled: busy === d.id, onSelect: () => void act(d, 'duplicate') });
+      if (d.adsetId) {
+        actions.push({ label: t('variant'), icon: <FlaskConical className="size-3.5" />, onSelect: () => setVariantOf({ draft: d, replace: false }) });
+      }
+    }
+    if (d.adId) {
+      actions.push({
+        label: t('openInAdsManager'), icon: <ExternalLink className="size-3.5" />, onSelect: () => {},
+        href: `https://adsmanager.facebook.com/adsmanager/manage/ads?act=${encodeURIComponent(d.adAccountId)}&selected_ad_ids=${encodeURIComponent(d.adId)}`,
+      });
+    }
+    return actions;
+  };
+  // A created or removed ad has nothing wrong with it: its status is plain text, not a chip.
+  const quiet = (d: AdDraftDto) =>
+    d.status === 'created' ? (d.publish ? t('createdLive') : t('createdPaused'))
+      : d.status === 'discarded' ? t('status.discarded')
+      : null;
+
   return (
-    <section data-support-area="ads.campaigns.drafts" aria-labelledby="ad-drafts-title" className="rounded-xl border border-border bg-card p-4" data-testid="ad-drafts">
-      <h2 id="ad-drafts-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
-      <ul className="mt-3 divide-y divide-border/70">
+    <div data-support-area="ads.campaigns.drafts" className="space-y-2">
+      <AdsList title={t('title')} data-testid="ad-drafts">
         {drafts.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center gap-3 py-2.5">
-            {d.imageUrl
+          <AdsRow
+            key={d.id}
+            leading={d.imageUrl
               // Meta's image URL from the upload.
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={d.imageUrl} alt="" className="size-10 shrink-0 rounded-md border border-border object-cover" referrerPolicy="no-referrer" />
               : <span className="size-10 shrink-0 rounded-md bg-muted" aria-hidden />}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">
-                {d.name}
-                {d.variantOf && <span className="ml-1.5 rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-700 dark:text-violet-300">{t('variantBadge')}</span>}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t(`kinds.${d.kind}`)} · {t('perDay', { amount: budget(d) })} · {formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
-            </div>
-            <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
-              d.status === 'created' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : d.status === 'failed' ? 'bg-destructive/10 text-destructive'
-                : d.status === 'unknown' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                : 'bg-muted text-muted-foreground')}>
-              {d.status === 'queued' && <Loader2 className="mr-1 inline size-3 animate-spin" />}
-              {d.status === 'queued' ? t('making', { step: t(`steps.${d.step}`) })
-                : d.status === 'created' ? (d.publish ? t('createdLive') : t('createdPaused'))
-                : d.status === 'failed' ? t('failed', { code: d.lastErrorCode ?? '-' })
-                : t(`status.${d.status}`)}
-            </span>
-            {d.status === 'created' && d.adId && (
-              <a href={`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${encodeURIComponent(d.adAccountId)}&selected_ad_ids=${encodeURIComponent(d.adId)}`}
-                target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                {t('openInAdsManager')} <ExternalLink className="size-3" />
-              </a>
-            )}
-            {canManage && d.status === 'created' && (
+            name={d.name}
+            badge={(d.variantOf || !quiet(d)) && (
               <>
-                <Button type="button" size="sm" variant="outline" disabled={busy === d.id} onClick={() => void act(d, 'duplicate')}>
-                  <Copy className="size-3.5" /> {t('duplicate')}
-                </Button>
-                {d.adsetId && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setVariantOf({ draft: d, replace: false })}>
-                    <FlaskConical className="size-3.5" /> {t('variant')}
-                  </Button>
-                )}
-                {d.adsetId && d.adId && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setVariantOf({ draft: d, replace: true })} data-testid="edit-ad">
-                    <Pencil className="size-3.5" /> {t('edit')}
-                  </Button>
+                {d.variantOf && <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">{t('variantBadge')}</span>}
+                {!quiet(d) && (
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
+                    d.status === 'failed' ? 'bg-destructive/10 text-destructive'
+                      : d.status === 'unknown' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      : 'bg-muted text-muted-foreground')}>
+                    {d.status === 'queued' && <Loader2 className="me-1 inline size-3 animate-spin" />}
+                    {d.status === 'queued' ? t('making', { step: t(`steps.${d.step}`) })
+                      : d.status === 'failed' ? t('failed', { code: d.lastErrorCode ?? '-' })
+                      : t(`status.${d.status}`)}
+                  </span>
                 )}
               </>
             )}
-            {canManage && d.status === 'unknown' && (
-              <Button type="button" size="sm" variant="outline" disabled={busy === d.id} onClick={() => void act(d, 'recheck')}>{t('recheck')}</Button>
-            )}
-            {canManage && (d.status === 'unknown' || d.status === 'failed') && (
-              <Button type="button" size="sm" variant="ghost" disabled={busy === d.id} onClick={() => void act(d, 'discard')}>{t('discard')}</Button>
-            )}
-          </li>
+            detail={[t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
+            action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
+              <>
+                {d.status === 'unknown' && (
+                  <Button type="button" size="sm" variant="outline" disabled={busy === d.id} onClick={() => void act(d, 'recheck')}>{t('recheck')}</Button>
+                )}
+                <Button type="button" size="sm" variant="ghost" disabled={busy === d.id} onClick={() => void act(d, 'discard')}>{t('discard')}</Button>
+              </>
+            ) : undefined}
+            actions={menu(d)}
+            actionsLabel={tAds('actionsFor', { name: d.name })}
+          />
         ))}
-      </ul>
-      {drafts.some((d) => d.status === 'unknown') && <p className="mt-2 text-xs text-muted-foreground">{t('unknownHelp')}</p>}
+      </AdsList>
+      {drafts.some((d) => d.status === 'unknown') && <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>}
       {variantOf && (
         <AdVariantDialog source={variantOf.draft} replace={variantOf.replace} onClose={() => setVariantOf(null)}
           onCreated={(draft) => { setDrafts((list) => [draft, ...(list ?? [])]); setVariantOf(null); }} />
       )}
-    </section>
+    </div>
   );
 }

@@ -12,6 +12,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AdsList, AdsRow } from '@/components/ads/ads-ui';
 import { authFetch } from '@/lib/auth/client';
 import { createRequestSequencer } from '@/components/ads/leads-table';
 import type { CapiListFilter, CapiResolution, ConversionEventDto } from '@/lib/meta-ads/capi';
@@ -147,7 +148,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
   return (
     <div className="space-y-4">
       {review.length > 0 ? (
-        <section className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="capi-review-title">
+        <section className="rounded-group border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="capi-review-title">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             <div className="min-w-0">
@@ -178,7 +179,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
         </section>
       ) : null}
 
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex items-center justify-end gap-2 text-sm">
         <span className="text-muted-foreground" aria-hidden>{t('filterLabel')}</span>
         <OptionSelect
           aria-label={t('filterLabel')}
@@ -197,35 +198,23 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
       {events === null ? null : events.length === 0 ? (
         <EmptyState icon={Send} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-sm">
-            <thead className="bg-muted text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3.5 py-2.5 font-semibold">{t('event')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('source')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('contact')}</th>
-                <th className="px-3.5 py-2.5 text-right font-semibold">{t('value')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('statusLabel')}</th>
-                <th className="px-3.5 py-2.5 font-semibold">{t('createdAt')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/70">
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <td className="px-3.5 py-3">{eventLabel(e.eventName)}</td>
-                  <td className="px-3.5 py-3">{t(`sources.${e.source}`)}</td>
-                  <td className="max-w-48 truncate px-3.5 py-3">{e.contactName ?? t('unknownContact')}</td>
-                  <td className="px-3.5 py-3 text-right tabular-nums">{amount(e)}</td>
-                  <td className="px-3.5 py-3">
-                    <Badge variant={STATUS_VARIANT[e.status]}>{t(`status.${e.status}`)}</Badge>
-                    {detail(e) ? <span className="ml-2 text-xs text-muted-foreground">{detail(e)}</span> : null}
-                  </td>
-                  <td className="whitespace-nowrap px-3.5 py-3 text-muted-foreground">{when(e.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdsList>
+          {events.map((e) => (
+            <AdsRow
+              key={e.id}
+              name={eventLabel(e.eventName)}
+              badge={e.status !== 'sent' ? <Badge variant={STATUS_VARIANT[e.status]}>{t(`status.${e.status}`)}</Badge> : undefined}
+              detail={`${t(`sources.${e.source}`)} · ${e.contactName ?? t('unknownContact')}`}
+              note={detail(e) ? <span className="text-muted-foreground">{detail(e)}</span> : undefined}
+              value={
+                <>
+                  {amount(e) ? <span className="block text-foreground">{amount(e)}</span> : null}
+                  <span className="block">{when(e.createdAt)}</span>
+                </>
+              }
+            />
+          ))}
+        </AdsList>
       )}
       {cursor ? (
         <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void loadMore()}>

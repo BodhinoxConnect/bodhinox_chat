@@ -2,7 +2,7 @@
 // choices, video and carousel creatives, review feedback, and rule maths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAdVideo, parseAdCreateInput, parseAdVariantInput } from './create';
-import { adSetForm, creativeSpec, placementTargeting, reviewFeedbackOf, searchTargeting, type AdSetInput, type CreativeInput } from './graph';
+import { adSetForm, creativeSpec, placementTargeting, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
 import { parseAdRuleInput, ruleMatches, ruleValue } from './rules';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
@@ -33,6 +33,16 @@ describe('placements', () => {
     const both = placementTargeting(['instagram', 'whatsapp_status']);
     expect(both.instagram_positions).toBeUndefined();
     expect(both.whatsapp_positions).toEqual(['status']);
+  });
+
+  it('a WhatsApp Status ad says who posts it (the chosen number, else the Page) and counts in people of unknown age', () => {
+    const base = { kind: 'whatsapp', pageId: '2', placements: ['whatsapp_status'], whatsappNumber: '+15550001111' } as const;
+    expect(statusIdentity(base)).toEqual({ whatsapp_phone_number: '+15550001111' });
+    expect(statusIdentity({ ...base, whatsappNumber: null })).toEqual({ wamo_whatsapp_identity_id: '2' });
+    expect(statusIdentity({ ...base, kind: 'website' })).toEqual({ wamo_whatsapp_identity_id: '2' });
+    expect(statusIdentity({ ...base, placements: ['instagram'] })).toBeNull();
+    expect(adSet({ placements: ['whatsapp_status'] }).user_age_unknown).toBe(true);
+    expect(adSet({}).user_age_unknown).toBeUndefined();
   });
 });
 

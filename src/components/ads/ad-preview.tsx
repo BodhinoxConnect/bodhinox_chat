@@ -23,13 +23,15 @@ export interface AdPreviewProps {
   ctaLabel: string;
   /** Show the WhatsApp Status shape (click-to-WhatsApp and website ads). */
   allowStatus: boolean;
+  /** The ad runs in WhatsApp Status and Instagram Stories only: no feed shape. */
+  onlyStatus?: boolean;
 }
 
-export function AdPreview({ pageName, primaryText, headline, description, imageUrl, ctaLabel, allowStatus }: AdPreviewProps) {
+export function AdPreview({ pageName, primaryText, headline, description, imageUrl, ctaLabel, allowStatus, onlyStatus = false }: AdPreviewProps) {
   const t = useTranslations('Ads.preview');
   const [shape, setShape] = useState<PreviewShape>('feed');
-  const shapes: PreviewShape[] = allowStatus ? ['feed', 'story', 'status'] : ['feed', 'story'];
-  const current = shapes.includes(shape) ? shape : 'feed';
+  const shapes: PreviewShape[] = onlyStatus ? ['status', 'story'] : allowStatus ? ['feed', 'story', 'status'] : ['feed', 'story'];
+  const current = shapes.includes(shape) ? shape : shapes[0];
   const name = pageName ?? t('yourPage');
   const media = imageUrl
     // A local preview of the chosen file (blob: URL) or the uploaded image.

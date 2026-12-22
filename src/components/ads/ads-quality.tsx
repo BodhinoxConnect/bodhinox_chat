@@ -39,8 +39,8 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
   const pct = (part: number, whole: number) => formatPercent(whole > 0 ? (part / whole) * 100 : null);
 
   return (
-    <section aria-labelledby="ads-quality-title" className="rounded-xl border border-border bg-card p-4" data-testid="ads-quality">
-      <h2 id="ads-quality-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
+    <section aria-labelledby="ads-quality-title" className="rounded-group border border-separator bg-grouped-surface p-5" data-testid="ads-quality">
+      <h2 id="ads-quality-title" className="text-[15px] font-semibold text-foreground">{t('title')}</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">{t('blurb')}</p>
       <div className="mt-3">
         {!rows && !failed && <LoadingRows rows={3} />}
@@ -51,32 +51,50 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
           </div>
         )}
         {rows && shown.length === 0 && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
+        {/* A phone reads each ad as two lines; the table needs a wider page. */}
         {shown.length > 0 && (
-          <div className="overflow-x-auto">
+          <ul className="divide-separator divide-y sm:hidden">
+            {shown.map((r) => (
+              <li key={r.adId} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium wrap-break-word text-foreground">{r.name ?? r.adId}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {[[t('chats'), r.chats], [t('replied'), r.replied], [t('deals'), r.deals], [t('won'), r.won]].map(([label, n]) => `${label} ${n.toLocaleString()}`).join(' · ')}
+                  </p>
+                  {r.chats > 0 && <p className="text-xs text-muted-foreground tabular-nums">{t('costPerChat')} {formatMoneyValue(ratio(r.spend || null, r.chats), r.currency)}</p>}
+                  {r.won > 0 && <p className="text-xs text-muted-foreground tabular-nums">{t('costPerWon')} {formatMoneyValue(ratio(r.spend || null, r.won), r.currency)}</p>}
+                </div>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">{r.spend ? formatMoneyValue(r.spend, r.currency) : '-'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {shown.length > 0 && (
+          <div className="overflow-x-auto max-sm:hidden">
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className="text-start text-xs text-muted-foreground">
                 <tr>
-                  <th className="py-1.5 pr-3 font-medium">{t('ad')}</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">{t('spend')}</th>
-                  <th className="py-1.5 pr-3 text-right font-medium"><MetricHeader label={t('chats')} help={t('help.chats')} /></th>
-                  <th className="py-1.5 pr-3 text-right font-medium"><MetricHeader label={t('replied')} help={t('help.replied')} /></th>
-                  <th className="py-1.5 pr-3 text-right font-medium"><MetricHeader label={t('deals')} help={t('help.deals')} /></th>
-                  <th className="py-1.5 pr-3 text-right font-medium">{t('won')}</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">{t('costPerChat')}</th>
-                  <th className="py-1.5 text-right font-medium">{t('costPerWon')}</th>
+                  <th className="py-1.5 pe-3 text-start font-medium">{t('ad')}</th>
+                  <th className="py-1.5 pe-3 text-end font-medium">{t('spend')}</th>
+                  <th className="py-1.5 pe-3 text-end font-medium"><MetricHeader label={t('chats')} help={t('help.chats')} /></th>
+                  <th className="py-1.5 pe-3 text-end font-medium"><MetricHeader label={t('replied')} help={t('help.replied')} /></th>
+                  <th className="py-1.5 pe-3 text-end font-medium"><MetricHeader label={t('deals')} help={t('help.deals')} /></th>
+                  <th className="py-1.5 pe-3 text-end font-medium">{t('won')}</th>
+                  <th className="py-1.5 pe-3 text-end font-medium">{t('costPerChat')}</th>
+                  <th className="py-1.5 text-end font-medium">{t('costPerWon')}</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.adId} className="border-t border-border/70">
-                    <td className="max-w-[16rem] py-2 pr-3"><span className="block truncate font-medium text-foreground">{r.name ?? r.adId}</span></td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{r.spend ? formatMoneyValue(r.spend, r.currency) : '-'}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{r.chats.toLocaleString()}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{r.replied.toLocaleString()} <span className="text-xs text-muted-foreground">{pct(r.replied, r.chats)}</span></td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{r.deals.toLocaleString()}</td>
-                    <td className="py-2 pr-3 text-right font-semibold tabular-nums">{r.won.toLocaleString()}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.chats), r.currency)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.won), r.currency)}</td>
+                  <tr key={r.adId} className="border-t border-separator">
+                    <td className="max-w-[16rem] py-2 pe-3"><span className="block truncate font-medium text-foreground">{r.name ?? r.adId}</span></td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{r.spend ? formatMoneyValue(r.spend, r.currency) : '-'}</td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{r.chats.toLocaleString()}</td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{r.replied.toLocaleString()} <span className="text-xs text-muted-foreground">{pct(r.replied, r.chats)}</span></td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{r.deals.toLocaleString()}</td>
+                    <td className="py-2 pe-3 text-end font-semibold tabular-nums">{r.won.toLocaleString()}</td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.chats), r.currency)}</td>
+                    <td className="py-2 text-end tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.won), r.currency)}</td>
                   </tr>
                 ))}
               </tbody>

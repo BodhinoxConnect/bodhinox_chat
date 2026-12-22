@@ -16280,7 +16280,7 @@
         "help": "दो से दस कार्ड। लोग इन्हें स्वाइप करते हैं; चौकोर इमेज सबसे अच्छी रहती हैं।"
       },
       "placements": {
-        "title": "प्लेसमेंट",
+        "title": "आपका विज्ञापन कहाँ दिखे",
         "automatic": "ऑटोमैटिक",
         "facebook": "Facebook",
         "instagram": "Instagram",
@@ -16289,7 +16289,17 @@
         "whatsapp_status": "WhatsApp स्टेटस",
         "automaticHelp": "Meta विज्ञापन वहीं दिखाता है जहाँ वह सबसे अच्छा चले (सुझाया गया)।",
         "manualHelp": "विज्ञापन सिर्फ़ आपकी चुनी जगहों पर चलता है। Messenger और Audience Network चुनने पर Facebook पर भी चलता है।",
-        "statusHelp": "WhatsApp स्टेटस के लिए Instagram Stories भी चाहिए, इसलिए Bodhinox उसे जोड़ देता है। स्टेटस विज्ञापन EU या UK में नहीं चलते।"
+        "statusHelp": "WhatsApp स्टेटस के लिए Instagram Stories भी चाहिए, इसलिए Bodhinox उसे जोड़ देता है। स्टेटस विज्ञापन EU या UK में नहीं चलते।",
+        "statusOnly": "WhatsApp स्टेटस और Instagram Stories",
+        "statusOnlyHelp": "Meta इन दोनों को हमेशा साथ चलाता है, इसलिए विज्ञापन सिर्फ़ स्टेटस में नहीं चल सकता।",
+        "manual": "जगहें खुद चुनें",
+        "manualRowHelp": "Facebook, Instagram और बाकी जगहें खुद चुनें।",
+        "statusNotIn": "स्टेटस विज्ञापन यहाँ नहीं दिखते: {countries}।",
+        "statusTips": {
+          "shape": "लंबी इमेज या वीडियो इस्तेमाल करें (9:16, कम से कम 720 × 1280)।",
+          "video": "वीडियो 3 मिनट से छोटा रखें और शब्द वीडियो के अंदर ही डालें: कैप्शन नहीं दिखते।",
+          "where": "Meta स्टेटस विज्ञापन एक-एक अकाउंट करके शुरू कर रहा है, इसलिए हो सकता है आपके अकाउंट में अभी न हों। ये EU या UK में नहीं चलते।"
+        }
       },
       "targeting": {
         "places": "शहर और इलाके",
@@ -16337,7 +16347,7 @@
         }
       },
       "moreTargeting": "और टारगेटिंग",
-      "moreTargetingHint": "ऑडियंस, जगहें, रुचियाँ, भाषाएँ, प्लेसमेंट",
+      "moreTargetingHint": "ऑडियंस, जगहें, रुचियाँ, भाषाएँ",
       "moreTargetingCount": "{count, plural, one {# चुनाव} other {# चुनाव}}",
       "messengerNote": "Messenger की चैट आपके Facebook पेज के इनबॉक्स में आती हैं। Bodhinox अभी Messenger की बातचीत नहीं दिखाता।",
       "page": "Facebook पेज",
@@ -16503,7 +16513,10 @@
         "pixel": "वेबसाइट के विज़िटर · {days} दिन"
       },
       "newRuleTitle": "नई ऑडियंस",
-      "newRuleDescription": "Meta इस ऑडियंस को खुद अप-टू-डेट रखता है। Bodhinox से कुछ अपलोड नहीं होता।"
+      "newRuleDescription": "Meta इस ऑडियंस को खुद अप-टू-डेट रखता है। Bodhinox से कुछ अपलोड नहीं होता।",
+      "removeTitle": "{name} हटाएँ?",
+      "removeBody": "Bodhinox इसे अपडेट करना बंद कर देगा। ऑडियंस आपके Meta विज्ञापन खाते में बनी रहेगी।",
+      "removeAction": "हटाएँ"
     },
     "variant": {
       "title": "नया A/B वेरिएंट",
@@ -16582,7 +16595,10 @@
       "minSpend": "कम से कम इतना खर्च होने के बाद",
       "currencyHelp": "रकमें हर विज्ञापन अकाउंट की अपनी करेंसी में हैं।",
       "cancel": "रद्द करें",
-      "create": "नियम बनाएँ"
+      "create": "नियम बनाएँ",
+      "deleteTitle": "{name} मिटाएँ?",
+      "deleteBody": "Bodhinox इसकी जाँच बंद कर देगा। जो विज्ञापन इसने पहले ही रोके हैं, वे रुके रहेंगे।",
+      "deleteAction": "मिटाएँ"
     },
     "preview": {
       "title": "प्रीव्यू",
@@ -16756,7 +16772,17 @@
         "missing_scope": "Meta दोबारा कनेक्ट करें और पेज के विज्ञापन मैनेज करने की अनुमति दें।",
         "token_invalid": "Meta लॉगिन की समय-सीमा खत्म हो गई है। सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें।",
         "generic": "Meta ने फ़ॉर्म नहीं बनाया। दोबारा कोशिश करें।"
-      }
+      },
+      "privacySection": "प्राइवेसी",
+      "privacyText": "लिंक का टेक्स्ट (वैकल्पिक)",
+      "privacyTextPlaceholder": "प्राइवेसी पॉलिसी",
+      "thankYouSection": "धन्यवाद स्क्रीन",
+      "thankYouHelp": "फ़ॉर्म भेजने के बाद लोगों को यह दिखता है।",
+      "thankYouTitle": "शीर्षक (वैकल्पिक)",
+      "thankYouTitlePlaceholder": "धन्यवाद, हम आपसे संपर्क करेंगे",
+      "websiteUrl": "वेबसाइट बटन का लिंक (वैकल्पिक)",
+      "websiteHelp": "\"Visit website\" बटन जोड़ता है, जो यह पेज खोलता है।",
+      "websiteInvalid": "https:// से शुरू होने वाला लिंक इस्तेमाल करें"
     },
     "forms": {
       "new": "नया फ़ॉर्म",
@@ -16765,7 +16791,8 @@
       "unnamed": "बिना नाम का फ़ॉर्म",
       "viewLeads": "लीड देखें",
       "viewLeadsNamed": "{form} की लीड देखें"
-    }
+    },
+    "actionsFor": "{name} के लिए कार्रवाइयाँ"
   },
   "Appointments": {
     "title": "अपॉइंटमेंट",

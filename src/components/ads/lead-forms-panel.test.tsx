@@ -34,7 +34,7 @@ describe('LeadFormsList', () => {
 
 describe('LeadFormsPanel', () => {
   it('starts loading the forms, with no rows or New form yet', () => {
-    const member = wrap(<LeadFormsPanel canCreate={false} onViewLeads={() => {}} />);
+    const member = wrap(<LeadFormsPanel canCreate={false} adding={false} onAddingChange={() => {}} onViewLeads={() => {}} />);
     expect(member).toContain('data-testid="ads-forms"');
     expect(member).not.toContain('ads-new-form');
   });

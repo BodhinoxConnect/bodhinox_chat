@@ -6,6 +6,7 @@
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { AdsBreakdowns } from '@/components/ads/ads-breakdowns';
 import { AdsQuality } from '@/components/ads/ads-quality';
@@ -111,7 +112,8 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
       {/* One panel; each cell draws its own top and start line, tucked under the panel's edge. */}
-      <dl className="border-separator bg-grouped-surface grid grid-cols-2 overflow-hidden rounded-group border max-[359px]:grid-cols-1 lg:grid-cols-4">
+      <div className="border-separator bg-grouped-surface overflow-hidden rounded-group border">
+      <dl className="grid grid-cols-2 max-[359px]:grid-cols-1 lg:grid-cols-4">
         {tiles.filter((tile) => moreTiles || HEADLINE_TILES.includes(tile.key)).map((tile) => (
           <div key={tile.key} className="border-separator -ms-px -mt-px min-w-0 border-s border-t px-4 py-4 sm:px-5">
             <dt className="truncate text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
@@ -125,10 +127,11 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
           </div>
         ))}
       </dl>
-      <div className="-mt-3 flex justify-center">
-        <Button type="button" variant="ghost" size="sm" className="rounded-full" aria-expanded={moreTiles} onClick={() => setMoreTiles(!moreTiles)}>
-          {moreTiles ? t('fewerMetrics') : t('moreMetrics')}
-        </Button>
+      <button type="button" aria-expanded={moreTiles} onClick={() => setMoreTiles(!moreTiles)}
+        className="border-separator flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 border-t text-[13px] font-medium text-primary outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+        {moreTiles ? t('fewerMetrics') : t('moreMetrics')}
+        <ChevronDown aria-hidden className={cn('size-3.5 transition-transform duration-200', moreTiles && 'rotate-180')} />
+      </button>
       </div>
 
       <section aria-labelledby="ads-trend-title" className="rounded-group border border-separator bg-grouped-surface p-5">
@@ -176,12 +179,12 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
               </div>
               <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
-                <thead className="text-left text-xs text-muted-foreground">
+                <thead className="text-start text-xs text-muted-foreground">
                   <tr>
-                    <th className="pb-2 font-medium">{t('platform')}</th>
-                    <th className="pb-2 text-right font-medium">{t('spend')}</th>
-                    <th className="pb-2 text-right font-medium">{t('impressions')}</th>
-                    <th className="pb-2 text-right font-medium">{t('results')}</th>
+                    <th className="pb-2 text-start font-medium">{t('platform')}</th>
+                    <th className="pb-2 text-end font-medium">{t('spend')}</th>
+                    <th className="pb-2 text-end font-medium">{t('impressions')}</th>
+                    <th className="pb-2 text-end font-medium">{t('results')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -193,9 +196,9 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
                           {tPlatform(p.platform)}
                         </span>
                       </td>
-                      <td className="py-2 text-right tabular-nums">{money(p.spend)}</td>
-                      <td className="py-2 text-right tabular-nums">{formatNumber(p.impressions)}</td>
-                      <td className="py-2 text-right tabular-nums">{formatNumber(p.conversationsStarted + p.leads)}</td>
+                      <td className="py-2 text-end tabular-nums">{money(p.spend)}</td>
+                      <td className="py-2 text-end tabular-nums">{formatNumber(p.impressions)}</td>
+                      <td className="py-2 text-end tabular-nums">{formatNumber(p.conversationsStarted + p.leads)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -217,9 +220,11 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
                   <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{c.name ?? c.id}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
-                      </p>
+                      {results > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
+                        </p>
+                      )}
                     </div>
                     <span className="shrink-0 text-sm font-semibold tabular-nums">{formatMoneyValue(c.spend, c.currency)}</span>
                   </li>

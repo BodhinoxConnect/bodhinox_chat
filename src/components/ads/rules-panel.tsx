@@ -6,12 +6,14 @@
 // admins create, switch and delete them. Pausing needs ad management.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2, Zap } from 'lucide-react';
-import { LoadingRows } from '@/components/ads/ads-ui';
+import { Loader2, Trash2, Zap } from 'lucide-react';
+import { AdsList, AdsRow, LoadingRows } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,7 +21,6 @@ import { Switch } from '@/components/ui/switch';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
-import { cn } from '@/lib/utils';
 import type { AdRuleActionDto, AdRuleDto } from '@/lib/meta-ads/rules';
 
 const LEVELS = ['campaign', 'adset', 'ad'] as const;
@@ -33,11 +34,14 @@ async function post(body: Record<string, unknown>) {
   return payload as { rule?: AdRuleDto };
 }
 
-export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPause: boolean }) {
+export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
+  canManage: boolean; canPause: boolean; adding: boolean; onAddingChange: (open: boolean) => void;
+}) {
   const t = useTranslations('Ads.rules');
+  const tAds = useTranslations('Ads');
+  const confirm = useConfirm();
   const { formatWith } = useWorkspaceTime();
   const [data, setData] = useState<{ rules: AdRuleDto[]; actions: AdRuleActionDto[] } | null>(null);
-  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -67,6 +71,7 @@ export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPau
     }
   };
   const remove = async (rule: AdRuleDto) => {
+    if (!(await confirm({ title: t('deleteTitle', { name: rule.name }), body: t('deleteBody'), confirmLabel: t('deleteAction'), destructive: true }))) return;
     setBusy(rule.id);
     try {
       await post({ action: 'delete', id: rule.id });
@@ -78,72 +83,63 @@ export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPau
     }
   };
 
+  const lastRun = data?.rules.reduce<string | null>((latest, r) =>
+    r.lastRunAt && (!latest || new Date(r.lastRunAt) > new Date(latest)) ? r.lastRunAt : latest, null);
+  const when = (at: string) => formatWith(at, { dateStyle: 'medium', timeStyle: 'short' });
+
   return (
-    <section data-support-area="ads.rules" aria-labelledby="ad-rules-title" className="space-y-3" data-testid="ads-rules">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="ad-rules-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
-          <p className="text-xs text-muted-foreground">{t('description')}</p>
-        </div>
-        {canManage && (
-          <Button type="button" size="sm" onClick={() => setCreating(true)} data-testid="new-rule"><Plus className="size-4" /> {t('new')}</Button>
-        )}
-      </div>
+    <section data-support-area="ads.rules" aria-label={t('title')} className="space-y-3" data-testid="ads-rules">
+      <p className="text-sm text-muted-foreground">{t('description')}</p>
       {data === null ? (
         <LoadingRows rows={3} />
       ) : data.rules.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center">
-          <Zap className="mx-auto size-6 text-muted-foreground" aria-hidden />
-          <p className="mt-2 text-sm font-medium text-foreground">{t('emptyTitle')}</p>
-          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{t('emptyBody')}</p>
+        <div className="rounded-group border border-separator bg-grouped-surface">
+          <EmptyState icon={Zap} title={t('emptyTitle')} body={t('emptyBody')}
+            action={canManage ? <Button type="button" size="sm" variant="outline" onClick={() => onAddingChange(true)}>{t('new')}</Button> : undefined} />
         </div>
       ) : (
-        <ul className="divide-y divide-border/70 rounded-xl border border-border bg-card">
+        <AdsList>
           {data.rules.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 basis-64">
-                <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
-                <p className="text-xs text-muted-foreground">{sentence(r)}</p>
-                {r.lastRunAt && <p className="text-xs text-muted-foreground">{t('lastChecked', { at: formatWith(r.lastRunAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
-              </div>
-              {canManage ? (
-                <>
-                  <Switch checked={r.enabled} disabled={busy === r.id || (r.action === 'pause' && !canPause && !r.enabled)}
-                    aria-label={t('enabled', { name: r.name })} onCheckedChange={(next) => void toggle(r, next)} />
-                  <Button type="button" size="icon" variant="ghost" disabled={busy === r.id} aria-label={t('delete', { name: r.name })}
-                    onClick={() => void remove(r)}><Trash2 className="size-4" /></Button>
-                </>
+            <AdsRow
+              key={r.id}
+              name={r.name}
+              detail={sentence(r)}
+              action={canManage ? (
+                <Switch checked={r.enabled} disabled={busy === r.id || (r.action === 'pause' && !canPause && !r.enabled)}
+                  aria-label={t('enabled', { name: r.name })} onCheckedChange={(next) => void toggle(r, next)} />
               ) : (
                 <span className="text-xs text-muted-foreground">{r.enabled ? t('on') : t('off')}</span>
               )}
-            </li>
+              actions={canManage ? [{
+                label: t('deleteAction'), icon: <Trash2 className="size-4" aria-hidden />, destructive: true, disabled: busy === r.id, onSelect: () => void remove(r),
+              }] : undefined}
+              actionsLabel={tAds('actionsFor', { name: r.name })}
+            />
           ))}
-        </ul>
+        </AdsList>
       )}
+      {lastRun && <p className="text-xs text-muted-foreground">{t('lastChecked', { at: when(lastRun) })}</p>}
       {data && data.actions.length > 0 && (
-        <div className="rounded-xl border border-border bg-card p-4">
-          <h3 className="text-sm font-semibold text-foreground">{t('recent')}</h3>
-          <ul className="mt-2 space-y-1.5">
-            {data.actions.map((a) => {
-              const rule = data.rules.find((r) => r.id === a.ruleId);
-              return (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="min-w-0 truncate text-foreground">{a.objectName ?? a.objectId}{rule ? ` · ${rule.name}` : ''}</span>
-                  <span className={cn('rounded-full px-2 py-0.5 font-medium',
-                    a.outcome === 'queued' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                      : a.outcome === 'skipped' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
-                    {t(`outcomes.${a.outcome}`)} · {formatWith(a.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <AdsList title={t('recent')}>
+          {data.actions.map((a) => (
+            <AdsRow
+              key={a.id}
+              name={a.objectName ?? a.objectId}
+              detail={data.rules.find((r) => r.id === a.ruleId)?.name}
+              value={(
+                <>
+                  <span className={a.outcome === 'queued' ? 'text-amber-700 dark:text-amber-300' : undefined}>{t(`outcomes.${a.outcome}`)}</span>
+                  {' · '}{when(a.createdAt)}
+                </>
+              )}
+            />
+          ))}
+        </AdsList>
       )}
       <p className="text-xs text-muted-foreground">{t('help')}</p>
-      {creating && (
-        <NewRuleDialog canPause={canPause} onClose={() => setCreating(false)}
-          onCreated={(rule) => { setData((d) => d && { ...d, rules: [rule, ...d.rules] }); setCreating(false); }} />
+      {adding && canManage && (
+        <NewRuleDialog canPause={canPause} onClose={() => onAddingChange(false)}
+          onCreated={(rule) => { setData((d) => d && { ...d, rules: [rule, ...d.rules] }); onAddingChange(false); }} />
       )}
     </section>
   );

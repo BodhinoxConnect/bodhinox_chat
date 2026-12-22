@@ -65,6 +65,9 @@ const CTAS: Record<'lead_form' | 'website', string[]> = {
 const PLACEMENT_OPTIONS = ['facebook', 'instagram', 'messenger', 'audience_network', 'whatsapp_status'] as const;
 type PlacementOption = (typeof PLACEMENT_OPTIONS)[number];
 const STATUS_KINDS: Kind[] = ['whatsapp', 'website'];
+/** Where Meta does not show WhatsApp Status ads: the EU, the UK, Iran, Cuba, Russia and North Korea. */
+const NO_STATUS_COUNTRIES = new Set(('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE ' +
+  'GB IR CU RU KP').split(' '));
 const CAROUSEL_KINDS: Kind[] = ['whatsapp', 'lead_form', 'website'];
 type Format = 'image' | 'video' | 'carousel';
 interface UploadedImage { hash: string; url: string | null; preview: string }
@@ -447,11 +450,14 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     }
   };
 
-  const advancedCount = include.length + exclude.length + places.length + interests.length + languages.length + placements.length;
+  const advancedCount = include.length + exclude.length + places.length + interests.length + languages.length;
+  // Where the ad shows: Meta's choice, WhatsApp Status (Instagram Stories always goes with it), or chosen places.
+  const placeMode = placements.length === 0 ? 'automatic' : placements.length === 1 && placements[0] === 'whatsapp_status' ? 'status' : 'manual';
+  const noStatusIn = placements.includes('whatsapp_status') ? countries.filter((c) => NO_STATUS_COUNTRIES.has(c)) : [];
   const previewCta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'instagram_direct' || kind === 'messenger' ? tp('ctaMessage') : t(`ctas.${cta || CTAS[kind][0]}`);
   const preview = (
     <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
-      description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)}
+      description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
       imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
   );
 
@@ -501,7 +507,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           <SheetTitle>{t('title')}</SheetTitle>
           <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
         </SheetHeader>
-        <div className="grid min-h-0 flex-1 items-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid min-h-0 flex-1 items-start gap-6 overflow-x-hidden overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <Accordion value={section} onValueChange={(value) => setSection(value as string[])}
           className="rounded-group border border-separator bg-grouped-surface">
 
@@ -607,6 +613,39 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                 </div>
               </div>
             </div>
+            <div className="space-y-1.5 sm:col-span-2" data-testid="create-ad-placements">
+              <p className="text-sm font-medium text-foreground">{t('placements.title')}</p>
+              <ChoiceList label={t('placements.title')}>
+                <ChoiceRow name="ad-places" value="automatic" checked={placeMode === 'automatic'} onChoose={() => setPlacements([])}
+                  label={t('placements.automatic')} help={t('placements.automaticHelp')} />
+                {STATUS_KINDS.includes(kind) && (
+                  <ChoiceRow name="ad-places" value="status" checked={placeMode === 'status'} onChoose={() => setPlacements(['whatsapp_status'])}
+                    label={t('placements.statusOnly')} help={t('placements.statusOnlyHelp')} testId="create-ad-status-only">
+                    <ul className="list-disc space-y-1 ps-4 text-xs text-muted-foreground">
+                      <li>{t('placements.statusTips.shape')}</li>
+                      <li>{t('placements.statusTips.video')}</li>
+                      <li>{t('placements.statusTips.where')}</li>
+                    </ul>
+                  </ChoiceRow>
+                )}
+                <ChoiceRow name="ad-places" value="manual" checked={placeMode === 'manual'} onChoose={() => setPlacements(['facebook', 'instagram'])}
+                  label={t('placements.manual')} help={t('placements.manualRowHelp')}>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
+                      <button key={p} type="button" aria-pressed={placements.includes(p)}
+                        // The last one stays: with none chosen Meta would decide (Automatic).
+                        disabled={placements.length === 1 && placements.includes(p)}
+                        onClick={() => setPlacements(placements.includes(p) ? placements.filter((x) => x !== p) : [...placements, p])}
+                        className={cn('rounded-full border px-2.5 py-1 text-xs', placements.includes(p) ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
+                        {t(`placements.${p}`)}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">{t(placements.includes('whatsapp_status') ? 'placements.statusHelp' : 'placements.manualHelp')}</p>
+                </ChoiceRow>
+              </ChoiceList>
+              {noStatusIn.length > 0 && <p role="alert" className="text-xs text-destructive">{t('placements.statusNotIn', { countries: noStatusIn.join(', ') })}</p>}
+            </div>
             <details className="rounded-xl border border-border sm:col-span-2" open={moreOpen}
               onToggle={(e) => setMoreOpen(e.currentTarget.open)} data-testid="create-ad-more">
               <summary className="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-medium text-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
@@ -647,25 +686,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               <TargetingPicker id="create-ad-languages" type="locale" label={t('targeting.languages')} max={10}
                 chosen={languages} onAdd={(c) => setLanguages([...languages, c])} onRemove={(c) => setLanguages(languages.filter((x) => x !== c))} />
             </div>
-            <fieldset className="space-y-1.5 sm:col-span-2" data-testid="create-ad-placements">
-              <legend className="text-sm font-medium text-foreground">{t('placements.title')}</legend>
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" aria-pressed={placements.length === 0} onClick={() => setPlacements([])}
-                  className={cn('rounded-full border px-2.5 py-1 text-xs', placements.length === 0 ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
-                  {t('placements.automatic')}
-                </button>
-                {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
-                  <button key={p} type="button" aria-pressed={placements.includes(p)}
-                    onClick={() => setPlacements(placements.includes(p) ? placements.filter((x) => x !== p) : [...placements, p])}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs', placements.includes(p) ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
-                    {t(`placements.${p}`)}
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {placements.length === 0 ? t('placements.automaticHelp') : placements.includes('whatsapp_status') ? t('placements.statusHelp') : t('placements.manualHelp')}
-              </p>
-            </fieldset>
               </div>
             </details>
           </div>
@@ -874,7 +894,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               [t('schedule'), `${startAt ? when(startAt) : ''}${endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}`],
               [t('audience'), `${countries.join(', ')} · ${ageMin}–${ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
               [t('format.title'), format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image')],
-              [t('placements.title'), placements.length ? placements.map((p) => t(`placements.${p}`)).join(', ') : t('placements.automatic')],
+              [t('placements.title'), placeMode === 'automatic' ? t('placements.automatic') : placeMode === 'status' ? t('placements.statusOnly') : placements.map((p) => t(`placements.${p}`)).join(', ')],
               ...(places.length ? [[t('targeting.places'), places.map((p) => p.name).join(', ')]] : []),
               ...(interests.length ? [[t('targeting.interests'), interests.map((p) => p.name).join(', ')]] : []),
               ...(languages.length ? [[t('targeting.languages'), languages.map((p) => p.name).join(', ')]] : []),

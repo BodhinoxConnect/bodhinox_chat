@@ -499,6 +499,7 @@ async function send(draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: st
         headline: draft.headline, description: draft.description, imageHash: draft.image_hash, linkUrl: draft.link_url,
         leadFormId: draft.lead_form_id, ctaType: draft.cta_type, welcomeMessage: draft.welcome_message,
         format: draft.format, videoId: draft.video_id, cards: draft.cards,
+        placements: draft.placements, whatsappNumber: draft.whatsapp_number,
       });
     case 'ad':
       return createAd(draft.ad_account_id, token, { name: stepName(draft, step), adsetId: draft.adset_id!, creativeId: draft.creative_id!, status });

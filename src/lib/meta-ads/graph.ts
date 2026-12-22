@@ -804,6 +804,8 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
   if (input.interests?.length) targeting.flexible_spec = [{ interests: input.interests.map((i) => ({ id: assertId(i.id), name: i.name })) }];
   if (input.locales?.length) targeting.locales = input.locales.filter((l) => Number.isInteger(l) && l > 0);
   Object.assign(targeting, placementTargeting(input.placements ?? []));
+  // WhatsApp often does not know a person's age. Meta counts them in for Status ads and asks for it to be said.
+  if (input.placements?.includes('whatsapp_status')) targeting.user_age_unknown = true;
   const promoted: Record<string, string> | null = input.kind === 'website' ? null
     : { page_id: assertId(input.pageId), ...(input.kind === 'whatsapp' && input.whatsappNumber ? { whatsapp_phone_number: input.whatsappNumber } : {}) };
   return {
@@ -842,6 +844,9 @@ export interface CreativeInput {
   format?: AdFormat;
   videoId?: string | null;
   cards?: readonly CarouselCard[] | null;
+  /** The ad's placements and its WhatsApp number: a WhatsApp Status ad also names who posts it. */
+  placements?: readonly Placement[];
+  whatsappNumber?: string | null;
 }
 
 export const AD_FORMATS = ['image', 'video', 'carousel'] as const;
@@ -927,10 +932,22 @@ export function creativeSpec(input: CreativeInput): Record<string, unknown> {
   return story;
 }
 
+/**
+ * Whose name and picture a WhatsApp Status ad shows: the chosen WhatsApp number, else the Page. Meta: without
+ * it some ads are not delivered to Status. Null for ads that do not run in Status.
+ */
+export function statusIdentity(input: Pick<CreativeInput, 'kind' | 'pageId' | 'placements' | 'whatsappNumber'>): Record<string, string> | null {
+  if (!input.placements?.includes('whatsapp_status')) return null;
+  return input.kind === 'whatsapp' && input.whatsappNumber
+    ? { whatsapp_phone_number: input.whatsappNumber } : { wamo_whatsapp_identity_id: assertId(input.pageId) };
+}
+
 export async function createCreative(adAccountId: string, token: string, input: CreativeInput): Promise<{ id: string }> {
+  const identity = statusIdentity(input);
   return created(await request('POST', `act_${assertId(adAccountId)}/adcreatives`, token, { form: {
     name: input.name,
     object_story_spec: JSON.stringify(creativeSpec(input)),
+    ...(identity ? { wamo_whatsapp_identity_spec: JSON.stringify(identity) } : {}),
   } }));
 }
 
