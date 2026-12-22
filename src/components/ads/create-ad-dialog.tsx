@@ -38,9 +38,9 @@ import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
-import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import type { AdStart } from './ad-writer';
 import { AdPreview } from './ad-preview';
+import { showStep, StepPanes } from './step-panes';
 import { formatMoneyValue } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
@@ -674,8 +674,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setStep(next);
     // The new step starts at its top, and the keyboard and screen reader start there too.
     requestAnimationFrame(() => {
-      bodyRef.current?.scrollTo({ top: 0 });
-      bodyRef.current?.focus({ preventScroll: true });
+      showStep(bodyRef.current);
     });
   };
 
@@ -689,20 +688,17 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const shape = chosenShape ?? (placeMode === 'status' ? 'tall' : 'square');
   const goalNote = { whatsapp: 'whatsappNote', status: 'placements.statusOnlyHelp', instagram_direct: 'instagramNote', messenger: 'messengerNote', lead_form: null, website: null } as const;
   const goalStep = (
-    <div className="space-y-4" data-testid="create-ad-section-goal">
-      <div className="space-y-2.5">
-        <h3 className="text-[15px] font-semibold text-foreground">{t('goal')}</h3>
-        {/* Lower rows in a short window, so the step fits without scrolling (not on touch). */}
-        <ChoiceList label={t('goal')} className="[@media(max-height:720px)_and_(pointer:fine)]:[&_label]:min-h-9 [@media(max-height:720px)_and_(pointer:fine)]:[&_label]:py-1.5">
-          {GOALS.map(({ goal: k, icon }) => (
-            <ChoiceRow key={k} name="ad-goal" value={k} checked={goal === k} onChoose={() => chooseGoal(k)} icon={icon}
-              label={t(`kinds.${k}.title`)} help={goal === k ? t(`kinds.${k}.body`) : undefined}>
-              {goalNote[k] && <p className="-mt-1.5 ps-15 text-xs text-muted-foreground">{t(goalNote[k])}</p>}
-            </ChoiceRow>
-          ))}
-        </ChoiceList>
+    <div className="flex grow flex-col gap-4 [@media(max-height:680px)]:gap-3" data-testid="create-ad-section-goal">
+      <h3 className="-mb-1.5 text-[15px] font-semibold text-foreground">{t('goal')}</h3>
+      {/* The cards take the height a tall window has to spare, up to a point, and sit closer in a short one. */}
+      <div role="radiogroup" aria-label={t('goal')} className="grid gap-2 @sm:max-h-[30rem] @sm:flex-1 @sm:grid-cols-2">
+        {GOALS.map(({ goal: k, icon }) => (
+          <GoalCard key={k} value={k} icon={icon} checked={goal === k} onChoose={() => chooseGoal(k)}
+            title={t(`kinds.${k}.title`)} body={t(`kinds.${k}.body`)} />
+        ))}
       </div>
-      <div className="grid gap-4 empty:hidden sm:grid-cols-2">
+      {goalNote[goal] && <p className="-mt-1 text-xs text-muted-foreground">{t(goalNote[goal])}</p>}
+      <div className="grid gap-4 empty:hidden @sm:grid-cols-2">
         {accounts.length > 1 && (
           <div className="space-y-1">
             <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
@@ -775,7 +771,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               options={countryChoices.filter((o) => !countries.includes(o.value))} />
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @lg:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="create-ad-age-min">{t('age')}</Label>
             <div className="flex items-center gap-2">
@@ -832,7 +828,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
       <section className="space-y-4 border-t border-separator pt-5">
         <h3 className="text-[15px] font-semibold text-foreground">{t('budgetTitle')}</h3>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 @md:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="create-ad-budget">{t('dailyBudget', { currency: currency ?? '' })}</Label>
             <Input id="create-ad-budget" inputMode="decimal" className="min-h-9" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="500" />
@@ -846,8 +842,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <Label htmlFor="create-ad-end">{t('end')}</Label>
             <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
           </div>
+          <p className="text-xs text-muted-foreground @md:pt-8" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
         </div>
-        <p className="text-xs text-muted-foreground" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
       </section>
 
       <Disclosure title={t('moreOptions')} hint={advancedCount ? t('moreTargetingCount', { count: advancedCount }) : t('moreAudienceHint')}
@@ -1036,7 +1032,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         <Input id="create-ad-headline" value={headline} maxLength={255} onChange={(e) => setHeadline(e.target.value)} />
       </div>
       {(kind === 'lead_form' || kind === 'website') && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           {kind === 'website' ? (
             <div className="space-y-1">
               <Label htmlFor="create-ad-link">{t('linkUrl')}</Label>
@@ -1131,8 +1127,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       </div>
     </div>
   );
-  const withPreview = step === 'ad' || step === 'review';
-
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
       <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
@@ -1164,19 +1158,15 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             })}
           </ol>
         </SheetHeader>
-        <div ref={bodyRef} tabIndex={-1} role="group" aria-label={t(`steps.${step}`)}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 outline-none [scrollbar-gutter:stable] sm:p-5">
-          <div className={cn('mx-auto', withPreview ? 'grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]' : 'max-w-2xl')}>
-            {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
-            {withPreview && (
-              <aside data-support-area="ads.create-ad.preview" className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">
-                <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
-                  description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
-                  imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
-              </aside>
-            )}
-          </div>
-        </div>
+        <StepPanes bodyRef={bodyRef} label={t(`steps.${step}`)} supportArea="ads.create-ad.preview" testId="create-ad-live-preview"
+          previewOnPhone={step === 'ad' || step === 'review'}
+          preview={(
+            <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
+              description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
+              imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
+          )}>
+          {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
+        </StepPanes>
         <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
           <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
           {at > 0 && <Button type="button" variant="ghost" onClick={() => go(SECTIONS[at - 1])} disabled={busy}>{t('back')}</Button>}
@@ -1209,6 +1199,24 @@ const chip = (on: boolean, leaveOut = false) => cn('rounded-full border px-3 py-
   !on ? 'border-border text-muted-foreground hover:bg-muted' : leaveOut ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'border-primary bg-primary/10 text-primary');
 
 /** Optional fields behind one row, open from the start when something in it is already filled in. */
+/** One ad type: its icon, name and what it does. A native radio underneath, so the arrow keys move between them. */
+function GoalCard({ value, icon: Icon, checked, title, body, onChoose }: { value: string; icon: typeof Film; checked: boolean; title: string; body: string; onChoose: () => void }) {
+  return (
+    <label className={cn('flex cursor-pointer items-center gap-3 rounded-xl border bg-grouped-surface p-3 text-sm [@media(max-height:680px)_and_(pointer:fine)]:py-1.5 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
+      checked ? 'border-primary bg-primary/[0.05] ring-1 ring-primary' : 'border-border/70 hover:bg-muted/40')}>
+      <input type="radio" name="ad-goal" value={value} checked={checked} onChange={onChoose} className="sr-only" />
+      <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150', checked ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary')}>
+        <Icon className="size-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-foreground">{title}</span>
+        {/* One column (a phone): only the chosen type explains itself, so the list stays short. */}
+        <span className={cn('mt-0.5 block text-xs text-foreground/70', !checked && '@max-sm:hidden')}>{body}</span>
+      </span>
+    </label>
+  );
+}
+
 function Disclosure({ title, hint, startOpen, testId, children }: { title: string; hint: string; startOpen: boolean; testId?: string; children: ReactNode }) {
   const [open, setOpen] = useState(startOpen);
   return (

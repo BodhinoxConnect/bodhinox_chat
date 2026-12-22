@@ -20,6 +20,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { LeadFormPreview, type LeadFormQuestion, type LeadFormStep } from './lead-form-preview';
+import { showStep, StepPanes } from './step-panes';
 
 /** Mirrors LEAD_QUESTION_TYPES in src/lib/meta-ads/graph.ts (server-only). */
 const QUESTIONS = ['FULL_NAME', 'PHONE', 'EMAIL', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
@@ -79,8 +80,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
     setStep(next);
     // The new step starts at its top, and the keyboard and screen reader start there too.
     requestAnimationFrame(() => {
-      bodyRef.current?.scrollTo({ top: 0 });
-      bodyRef.current?.focus({ preventScroll: true });
+      showStep(bodyRef.current);
     });
   };
 
@@ -289,16 +289,13 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
             })}
           </ol>
         </SheetHeader>
-        <div ref={bodyRef} tabIndex={-1} role="group" aria-label={t(`steps.${step}`)}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 outline-none [scrollbar-gutter:stable] sm:p-5">
-          <div className="mx-auto grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}
-            <aside className="lg:sticky lg:top-0">
-              <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
-                thankYouTitle={thankYouTitle} thankYou={thankYou} showWebsite={HTTPS.test(websiteUrl.trim())} />
-            </aside>
-          </div>
-        </div>
+        <StepPanes bodyRef={bodyRef} label={t(`steps.${step}`)}
+          preview={(
+            <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
+              thankYouTitle={thankYouTitle} thankYou={thankYou} showWebsite={HTTPS.test(websiteUrl.trim())} />
+          )}>
+          {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}
+        </StepPanes>
         <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
           <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
           {at === 0
