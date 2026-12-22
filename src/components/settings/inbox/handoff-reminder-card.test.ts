@@ -12,7 +12,7 @@ import { HANDOFF_REMINDER_CHOICES, handoffReminderBody } from './handoff-reminde
 describe('HandoffReminderCard save body', () => {
   it('keeps the stored non-behaviour settings, omits the other behaviour keys and sets this one', () => {
     const stored = {
-      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'customer' as const,
+      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'note' as const,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
       handoff_reminder_minutes: 15, send_read_receipts: true, keep_customer_deleted_messages: true, auto_assign_method: 'fewest_open' as const,
     };
@@ -20,6 +20,7 @@ describe('HandoffReminderCard save body', () => {
     for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'send_read_receipts', 'keep_customer_deleted_messages', 'auto_assign_method']) expect(body).not.toHaveProperty(key);
     expect(body).toMatchObject({ timezone: stored.timezone, instagram_away_message_enabled: true, working_hours: {}, handoff_reminder_minutes: 30 });
     expect(handoffReminderBody(stored, 0)).toMatchObject({ handoff_reminder_minutes: 0 });
+    expect(body).not.toHaveProperty('away_reply_mode');
     // The input is not mutated (it is the card's state).
     expect(stored.handoff_reminder_minutes).toBe(15);
   });

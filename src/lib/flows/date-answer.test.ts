@@ -116,6 +116,14 @@ describe("allowed days", () => {
     expect(checkDateAnswer("2026-12-14", answer, TODAY, WEEKDAYS_ONLY)).toEqual({ ok: true });
   });
 
+  it("a holiday is a closed day, also without working hours, and is never suggested (v3.0-c)", () => {
+    const holidays = [{ date: "2026-12-14", yearly: false }, { date: "2020-12-25", yearly: true }];
+    expect(checkDateAnswer("2026-12-13", answer, TODAY, WEEKDAYS_ONLY, holidays)).toEqual({ ok: false, reason: "closed", next: "2026-12-15" });
+    expect(checkDateAnswer("2026-12-25", answer, TODAY, null, holidays)).toEqual({ ok: false, reason: "closed", next: "2026-12-26" });
+    expect(checkDateAnswer("2026-12-25", { ...answer, skipClosed: false }, TODAY, null, holidays)).toEqual({ ok: true });
+    expect(decideDateReply({ text: "25/12/2026" }, answer, TODAY, null, "en", holidays)).toMatchObject({ kind: "refused" });
+  });
+
   it("no working hours set means no day is closed", () => {
     expect(checkDateAnswer("2026-12-13", answer, TODAY, {})).toEqual({ ok: true });
     expect(checkDateAnswer("2026-12-13", answer, TODAY, null)).toEqual({ ok: true });
