@@ -7,10 +7,11 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BookOpen, Loader2, Plus, Search } from 'lucide-react';
+import { Loader2, Plus, Search } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { GROUP_SURFACE } from '../kit/page-kit';
 
 interface AskMatch {
   text: string;
@@ -47,47 +48,43 @@ export function AskBox({ onWriteAnswer, canWrite }: { onWriteAnswer: (question: 
   };
 
   return (
-    <form className="flex flex-col gap-3 rounded-xl bg-muted p-4" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <div className="flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-card text-primary"><BookOpen className="size-4" aria-hidden /></span>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold">{t('askTitle')}</h2>
-          <p className="text-[13px] text-muted-foreground">{t('askBody')}</p>
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <label className="relative flex min-w-0 flex-1 items-center">
-          <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
+    <section aria-labelledby="knowledge-ask" className="space-y-1.5">
+      <h3 id="knowledge-ask" className="px-4 text-footnote font-medium text-muted-foreground">{t('askTitle')}</h3>
+      <form className={cn(GROUP_SURFACE, 'transition-shadow duration-150 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring')}
+        onSubmit={(e) => { e.preventDefault(); void ask(); }}>
+        <label className="flex items-center gap-3 ps-4 pe-2">
+          <Search className="pointer-events-none size-[18px] shrink-0 text-muted-foreground" aria-hidden />
           <input value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder={t('askPlaceholder')} aria-label={t('askLabel')}
-            className="h-9 w-full rounded-full border border-border bg-card pr-3 pl-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
+            className="h-[52px] min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground" />
+          <Button type="submit" variant="outline" data-ai={busy ? 'busy' : ''} className="min-h-11 shrink-0 px-4 sm:min-h-9" disabled={busy}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('ask')}
+          </Button>
         </label>
-        <Button type="submit" variant="outline" data-ai={busy ? 'busy' : ''} className="h-9 shrink-0 px-4" disabled={busy}>
-          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('ask')}
-        </Button>
-      </div>
-      <div aria-live="polite">
-        {result?.kind === 'empty' && <p className="text-xs font-medium text-destructive">{t('askEmpty')}</p>}
-        {result?.kind === 'error' && <p className="text-xs font-medium text-destructive">{t('askFailed')}</p>}
-        {result?.kind === 'none' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-3.5 py-3 text-sm">
-            <p><strong>{t('noMatch', { q: result.q })}</strong> {t('noMatchBody')}</p>
-            {canWrite && <Button type="button" size="sm" variant="outline" onClick={() => onWriteAnswer(result.q)}><Plus aria-hidden />{t('writeAnswer')}</Button>}
-          </div>
-        )}
-        {result?.kind === 'hit' && (
-          <div className="flex flex-col gap-2 rounded-xl bg-card px-3.5 py-3">
-            {result.match.question && <small className="text-xs text-muted-foreground">{result.match.question}</small>}
-            <p className="text-sm whitespace-pre-wrap break-words">{result.match.text}</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline" className="max-w-full rounded-full"><span className="truncate">{result.match.source?.title ?? result.match.document_title ?? t('untitled')}</span></Badge>
-              <Badge variant="secondary" className="rounded-full tabular-nums">{t('matchPct', { n: result.match.match })}</Badge>
-              {result.match.source && !result.match.source.customer_facing && (
-                <Badge variant="outline" className="rounded-full border-amber-500/40 text-amber-800 dark:text-amber-200">{t('teamOnly')}</Badge>
-              )}
+        <div aria-live="polite" className="[&>*]:border-t [&>*]:border-separator [&>*]:px-4 [&>*]:py-3">
+          {result?.kind === 'empty' && <p className="text-subhead font-medium text-destructive">{t('askEmpty')}</p>}
+          {result?.kind === 'error' && <p className="text-subhead font-medium text-destructive">{t('askFailed')}</p>}
+          {result?.kind === 'none' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-body">
+              <p><strong className="font-semibold">{t('noMatch', { q: result.q })}</strong> {t('noMatchBody')}</p>
+              {canWrite && <Button type="button" variant="outline" onClick={() => onWriteAnswer(result.q)}><Plus aria-hidden />{t('writeAnswer')}</Button>}
             </div>
-          </div>
-        )}
-      </div>
-    </form>
+          )}
+          {result?.kind === 'hit' && (
+            <div className="space-y-1.5">
+              {result.match.question && <p className="text-headline break-words">{result.match.question}</p>}
+              <p className="max-w-prose text-body leading-relaxed break-words whitespace-pre-wrap">{result.match.text}</p>
+              <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-footnote text-muted-foreground">
+                <span className="max-w-full truncate">{result.match.source?.title ?? result.match.document_title ?? t('untitled')}</span>
+                <span className="tabular-nums">{t('matchPct', { n: result.match.match })}</span>
+                {result.match.source && !result.match.source.customer_facing && (
+                  <span className="font-medium text-amber-700 dark:text-amber-300">{t('teamOnly')}</span>
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      </form>
+      <p className="px-4 text-footnote text-muted-foreground">{t('askBody')}</p>
+    </section>
   );
 }

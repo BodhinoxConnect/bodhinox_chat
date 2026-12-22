@@ -2,22 +2,25 @@
 
 /**
  * AI Agents → Activity (admins and owners): what the WhatsApp auto-reply
- * agent did with each customer message, newest first (GET /api/ai/activity).
- * Filters by outcome, reason and period; "Load more" follows the server
- * cursor. A row opens the full entry (GET /api/ai/activity/[id]) with the
+ * agent did with each customer message, newest first (GET /api/ai/activity),
+ * grouped by day. Filters by period, outcome and reason; "Load more" follows
+ * the server cursor. A row opens the full entry (GET /api/ai/activity/[id]) with the
  * customer's message, the reply, the knowledge used, flags and numbers.
  */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { History, Loader2 } from 'lucide-react';
+import { History, Loader2, MessageCircleReply, Minus, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { Badge } from '@/components/ui/badge';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import { GROUP_SURFACE, ROW_HAIRLINE, SectionHead } from '@/components/ai/kit/page-kit';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { EmptyState } from '@/components/ui/empty-state';
+import { GroupedList } from '@/components/ui/grouped-list';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
 import {
@@ -57,12 +60,13 @@ type Range = keyof typeof RANGES;
 export interface Filters { outcome: string; reason: string; range: Range }
 const DEFAULT_FILTERS: Filters = { outcome: ANY, reason: ANY, range: '7d' };
 
-const OUTCOME_STYLE: Record<ReplyEventOutcome, string> = {
-  replied: 'border-transparent bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  handed_off: 'border-transparent bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  skipped: 'border-transparent bg-muted text-muted-foreground',
-  error: 'border-transparent bg-destructive/10 text-destructive',
+const OUTCOME_ICON: Record<ReplyEventOutcome, { icon: LucideIcon; tone: TileTone }> = {
+  replied: { icon: MessageCircleReply, tone: 'green' },
+  handed_off: { icon: UserRound, tone: 'orange' },
+  skipped: { icon: Minus, tone: 'gray' },
+  error: { icon: TriangleAlert, tone: 'red' },
 };
+const FILTER_TRIGGER = 'min-h-11 max-w-full min-w-0 rounded-full border-transparent bg-muted text-[15px] sm:min-h-8 dark:bg-muted';
 const KNOWN_REASONS = new Set<string>(ALL_REPLY_EVENT_REASONS);
 
 function queryFor(filters: Filters, cursor: string | null): string {
@@ -127,64 +131,46 @@ export function AiActivity() {
     : REPLY_EVENT_REASONS[filters.outcome as ReplyEventOutcome];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
-          <History className="h-4 w-4 text-primary" /> {t('title')}
-        </CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="ai-activity-outcome">{t('outcome')}</Label>
-            <Select
-              value={filters.outcome}
-              onValueChange={(v) => setFilters((f) => ({ ...f, outcome: v ?? ANY, reason: ANY }))}
-            >
-              <SelectTrigger id="ai-activity-outcome" className="w-full">
-                <SelectValue>{(v: string) => (v === ANY ? t('anyOutcome') : t(`outcomes.${v}`))}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY}>{t('anyOutcome')}</SelectItem>
-                {REPLY_EVENT_OUTCOMES.map((o) => <SelectItem key={o} value={o}>{t(`outcomes.${o}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="ai-activity-reason">{t('reason')}</Label>
-            <Select value={filters.reason} onValueChange={(v) => setFilters((f) => ({ ...f, reason: v ?? ANY }))}>
-              <SelectTrigger id="ai-activity-reason" className="w-full">
-                <SelectValue>{(v: string) => (v === ANY ? t('anyReason') : reasonLabel(v))}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY}>{t('anyReason')}</SelectItem>
-                {reasonOptions.map((r) => <SelectItem key={r} value={r}>{reasonLabel(r)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="ai-activity-range">{t('period')}</Label>
-            <Select value={filters.range} onValueChange={(v) => setFilters((f) => ({ ...f, range: (v as Range) ?? '7d' }))}>
-              <SelectTrigger id="ai-activity-range" className="w-full">
-                <SelectValue>{(v: string) => t(`range${v}`)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(RANGES) as Range[]).map((r) => <SelectItem key={r} value={r}>{t(`range${r}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <ActivityResults
-          state={state}
-          onRetry={() => load(filters, null)}
-          onLoadMore={() => load(filters, state.cursor)}
-          onOpen={setOpenId}
+    <div className="min-w-0 space-y-5">
+      <SectionHead title={t('title')} body={t('description')} />
+      <div className="flex min-w-0 flex-wrap items-center gap-2 px-4">
+        <SegmentedControl
+          aria-label={t('period')}
+          value={filters.range}
+          onValueChange={(range) => setFilters((f) => ({ ...f, range }))}
+          options={(Object.keys(RANGES) as Range[]).map((r) => ({ value: r, label: t(`range${r}`) }))}
         />
-      </CardContent>
+        <Select
+          value={filters.outcome}
+          onValueChange={(v) => setFilters((f) => ({ ...f, outcome: v ?? ANY, reason: ANY }))}
+        >
+          <SelectTrigger id="ai-activity-outcome" aria-label={t('outcome')} className={FILTER_TRIGGER}>
+            <SelectValue>{(v: string) => (v === ANY ? t('anyOutcome') : t(`outcomes.${v}`))}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>{t('anyOutcome')}</SelectItem>
+            {REPLY_EVENT_OUTCOMES.map((o) => <SelectItem key={o} value={o}>{t(`outcomes.${o}`)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={filters.reason} onValueChange={(v) => setFilters((f) => ({ ...f, reason: v ?? ANY }))}>
+          <SelectTrigger id="ai-activity-reason" aria-label={t('reason')} className={FILTER_TRIGGER}>
+            <SelectValue>{(v: string) => (v === ANY ? t('anyReason') : reasonLabel(v))}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>{t('anyReason')}</SelectItem>
+            {reasonOptions.map((r) => <SelectItem key={r} value={r}>{reasonLabel(r)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <ActivityResults
+        state={state}
+        onRetry={() => load(filters, null)}
+        onLoadMore={() => load(filters, state.cursor)}
+        onOpen={setOpenId}
+      />
       <ActivityDetailDialog id={openId} onClose={() => setOpenId(null)} />
-    </Card>
+    </div>
   );
 }
 
@@ -200,50 +186,67 @@ export function ActivityResults({ state, onRetry, onLoadMore, onOpen }: {
   const { reasonLabel, contactLabel } = useActivityLabels();
   const { events, cursor, loading, failed } = state;
 
+  const days = new Map<string, ActivityEvent[]>();
+  for (const event of events) {
+    const day = format.dateTime(new Date(event.created_at), { year: 'numeric', month: 'numeric', day: 'numeric' });
+    const group = days.get(day);
+    if (group) group.push(event);
+    else days.set(day, [event]);
+  }
+
   return (
-    <>
+    <div className="min-w-0 space-y-5">
       {failed ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-destructive/10 px-3 py-2">
-          <p role="alert" className="text-sm text-destructive">{t('loadFailed')}</p>
-          <Button type="button" size="sm" variant="outline" onClick={onRetry}>{t('retry')}</Button>
+        <div className={cn(GROUP_SURFACE, 'flex flex-col items-center gap-3 px-4 py-6 text-center')}>
+          <p role="alert" className="text-body text-destructive">{t('loadFailed')}</p>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={onRetry}>{t('retry')}</Button>
         </div>
       ) : events.length === 0 && !loading ? (
-        <div className="flex flex-col items-center gap-2 py-10 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><History className="h-5 w-5" aria-hidden /></span>
-          <p className="text-sm text-foreground">{t('empty')}</p>
-          <p className="max-w-sm text-[13px] text-muted-foreground">{t('emptyHint')}</p>
+        <div className={GROUP_SURFACE}>
+          <EmptyState icon={History} title={t('empty')} body={t('emptyHint')} />
         </div>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-          {events.map((event) => (
-            <li key={event.id}>
+        [...days].map(([day, group]) => (
+          <GroupedList
+            key={day}
+            header={<h3>{format.dateTime(new Date(group[0].created_at), { weekday: 'long', day: 'numeric', month: 'long' })}</h3>}
+          >
+            {group.map((event) => (
               <button
+                key={event.id}
                 type="button"
                 onClick={() => onOpen(event.id)}
                 aria-label={`${t('openDetails')}: ${contactLabel(event.contact)}`}
-                className="grid grid-cols-1 w-full gap-1 px-4 py-3 text-left text-sm transition-colors duration-150 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none sm:grid-cols-[9rem_10rem_minmax(0,1fr)] sm:gap-3"
+                className={cn(
+                  ROW_HAIRLINE,
+                  'flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-start outline-none transition-colors duration-150 not-first:before:start-14 hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50',
+                )}
               >
-                <span className="text-xs text-muted-foreground sm:text-sm">
-                  {format.dateTime(new Date(event.created_at), { dateStyle: 'medium', timeStyle: 'short' })}
-                </span>
-                <span className="truncate font-medium text-foreground">{contactLabel(event.contact)}</span>
-                <span className="min-w-0 space-y-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className={cn('rounded-full', OUTCOME_STYLE[event.outcome])}>{t(`outcomes.${event.outcome}`)}</Badge>
-                    <span className="text-xs text-muted-foreground">{reasonLabel(event.reason)}</span>
+                <AppIcon {...OUTCOME_ICON[event.outcome]} className="mt-0.5" />
+                <span className="block min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate text-body font-semibold text-foreground">{contactLabel(event.contact)}</span>
+                    <span className="shrink-0 text-subhead text-muted-foreground tabular-nums sm:text-body">
+                      {format.dateTime(new Date(event.created_at), { timeStyle: 'short' })}
+                    </span>
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground">{event.preview || t('noPreview')}</span>
+                  <span className="block truncate text-subhead text-foreground">{event.preview || t('noPreview')}</span>
+                  <span className="block break-words text-footnote text-muted-foreground">
+                    {`${t(`outcomes.${event.outcome}`)}, ${reasonLabel(event.reason)}`}
+                  </span>
                 </span>
               </button>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </GroupedList>
+        ))
       )}
-      {loading && <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />}
+      {loading && <Loader2 className="mx-auto size-5 animate-spin text-primary" aria-hidden="true" />}
       {cursor && !loading && !failed && (
-        <Button type="button" variant="outline" size="sm" onClick={onLoadMore}>{t('loadMore')}</Button>
+        <div className="flex justify-center">
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={onLoadMore}>{t('loadMore')}</Button>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -272,7 +275,7 @@ function ActivityDetailDialog({ id, onClose }: { id: string | null; onClose: () 
 
   return (
     <Dialog open={id !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-popover sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-grouped sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">{t('detailTitle')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">
@@ -282,9 +285,9 @@ function ActivityDetailDialog({ id, onClose }: { id: string | null; onClose: () 
           </DialogDescription>
         </DialogHeader>
         {failed ? (
-          <p role="alert" className="text-sm text-destructive">{t('detailFailed')}</p>
+          <p role="alert" className="text-body text-destructive">{t('detailFailed')}</p>
         ) : !detail ? (
-          <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
+          <Loader2 className="mx-auto size-5 animate-spin text-primary" aria-hidden="true" />
         ) : (
           <ActivityDetailBody detail={detail} onClose={onClose} />
         )}
@@ -302,62 +305,70 @@ export function ActivityDetailBody({ detail, onClose }: { detail: ActivityDetail
   const notRecorded = t('notRecorded');
 
   return (
-    <div className="min-w-0 space-y-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" className={cn('rounded-full', OUTCOME_STYLE[detail.outcome])}>{t(`outcomes.${detail.outcome}`)}</Badge>
-        <span className="text-muted-foreground">{reasonLabel(detail.reason)}</span>
+    <div className="min-w-0 space-y-5 text-body">
+      <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+        <AppIcon {...OUTCOME_ICON[detail.outcome]} />
+        <div className="min-w-0">
+          <p className="text-headline text-foreground">{t(`outcomes.${detail.outcome}`)}</p>
+          <p className="break-words text-body text-muted-foreground">{reasonLabel(detail.reason)}</p>
+        </div>
       </div>
 
-      <section className="space-y-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">{t('message')}</h3>
-        <p className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-foreground">{detail.customer_text || t('noPreview')}</p>
-      </section>
-      <section className="space-y-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">{t('aiReply')}</h3>
-        {detail.reply_text
-          ? <p className="whitespace-pre-wrap break-words rounded-lg bg-primary/10 p-3 text-foreground">{detail.reply_text}</p>
-          : <p className="text-muted-foreground">{t('noReply')}</p>}
-      </section>
-      <section className="space-y-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">{t('sources')}</h3>
-        {detail.sources.length
-          ? <ul className="list-disc space-y-0.5 pl-5 text-foreground">
-              {detail.sources.map((s) => <li key={s.document_id} className="break-words">{s.title || t('untitled')}</li>)}
-            </ul>
-          : <p className="text-muted-foreground">{t('noSources')}</p>}
-      </section>
-      <section className="space-y-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">{t('flags')}</h3>
-        {detail.guard_flags.length
-          ? <div className="flex flex-wrap gap-1.5">{detail.guard_flags.map((f) => <Badge key={f} variant="secondary" className="rounded-full font-mono">{f}</Badge>)}</div>
-          : <p className="text-muted-foreground">{t('noFlags')}</p>}
-      </section>
+      <div className="flex min-w-0 flex-col gap-3">
+        <section className="flex max-w-[85%] flex-col items-start gap-1 self-start">
+          <h3 className="px-3 text-footnote font-medium text-muted-foreground">{t('message')}</h3>
+          <p className="max-w-full whitespace-pre-wrap break-words rounded-[18px] bg-muted px-4 py-2.5 text-foreground">{detail.customer_text || t('noPreview')}</p>
+        </section>
+        <section className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+          <h3 className="px-3 text-footnote font-medium text-muted-foreground">{t('aiReply')}</h3>
+          {detail.reply_text
+            ? <p className="max-w-full whitespace-pre-wrap break-words rounded-[18px] bg-primary/10 px-4 py-2.5 text-foreground">{detail.reply_text}</p>
+            : <p className="px-3 text-muted-foreground">{t('noReply')}</p>}
+        </section>
+      </div>
 
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-        {[
-          [t('confidence'), detail.confidence === null ? notRecorded : format.number(detail.confidence, { style: 'percent' })],
-          [t('provider'), detail.provider ?? notRecorded],
-          [t('model'), detail.model ?? notRecorded],
-          [t('tokens'), t('tokensValue', {
-            total: number(detail.total_tokens), prompt: number(detail.prompt_tokens), completion: number(detail.completion_tokens),
-          })],
-          [t('latency'), detail.latency_ms === null ? notRecorded
-            : t('latencyValue', { seconds: format.number(detail.latency_ms / 1000, { maximumFractionDigits: 1 }) })],
-        ].map(([label, value]) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="break-words text-foreground">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <GroupedList header={<h3>{t('sources')}</h3>}>
+        {detail.sources.length
+          ? detail.sources.map((s) => (
+              <div key={s.document_id} className={cn(ROW_HAIRLINE, 'break-words px-4 py-2.5 text-foreground')}>{s.title || t('untitled')}</div>
+            ))
+          : <p className="px-4 py-2.5 text-muted-foreground">{t('noSources')}</p>}
+      </GroupedList>
+      <GroupedList header={<h3>{t('flags')}</h3>}>
+        {detail.guard_flags.length
+          ? detail.guard_flags.map((f) => (
+              <div key={f} className={cn(ROW_HAIRLINE, 'break-all px-4 py-2.5 font-mono text-[13px] text-foreground')}>{f}</div>
+            ))
+          : <p className="px-4 py-2.5 text-muted-foreground">{t('noFlags')}</p>}
+      </GroupedList>
+
+      <GroupedList>
+        <dl>
+          {[
+            [t('confidence'), detail.confidence === null ? notRecorded : format.number(detail.confidence, { style: 'percent' })],
+            [t('provider'), detail.provider ?? notRecorded],
+            [t('model'), detail.model ?? notRecorded],
+            [t('tokens'), t('tokensValue', {
+              total: number(detail.total_tokens), prompt: number(detail.prompt_tokens), completion: number(detail.completion_tokens),
+            })],
+            [t('latency'), detail.latency_ms === null ? notRecorded
+              : t('latencyValue', { seconds: format.number(detail.latency_ms / 1000, { maximumFractionDigits: 1 }) })],
+          ].map(([label, value]) => (
+            <div key={label} className={cn(ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-4 py-2.5')}>
+              <dt className="text-foreground">{label}</dt>
+              <dd className="ms-auto min-w-0 break-words text-end text-muted-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </GroupedList>
 
       <div className="flex flex-wrap justify-end gap-2">
         {detail.conversation_id && (
-          <Link href={`/inbox?c=${encodeURIComponent(detail.conversation_id)}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href={`/inbox?c=${encodeURIComponent(detail.conversation_id)}`} className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 sm:min-h-8')}>
             {t('openConversation')}
           </Link>
         )}
-        <Button type="button" size="sm" onClick={onClose}>{t('close')}</Button>
+        <Button type="button" className="min-h-11 sm:min-h-8" onClick={onClose}>{t('close')}</Button>
       </div>
     </div>
   );
