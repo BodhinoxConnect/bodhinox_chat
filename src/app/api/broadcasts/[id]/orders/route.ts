@@ -1,6 +1,7 @@
 // GET /api/broadcasts/[id]/orders?limit=&cursor= (v3.1-c): the orders behind a campaign's order count, newest first, by
 // the one rule in lib/broadcasts/attribution. Agents and above, as for GET /api/commerce/orders; viewers get 403.
-//   200 { orders, next_cursor, total (first page only), capped }: only the newest 1,000 are listed, capped says when
+//   200 { orders, next_cursor, total (first page only), capped }: each order has net_minor, its part of the campaign's
+//   revenue (total less refunds); only the newest 1,000 are listed, capped says when
 //   there are more. Phone numbers are masked for a member who may not see them. 400 for a bad limit or cursor; 404.
 // 404 while CAMPAIGN_ORGANISE_ENABLED is off. Read only; src/proxy.ts checks the origin and CSRF header of every /api write.
 import { NextResponse } from 'next/server';
@@ -38,8 +39,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!found.ids.length) return NextResponse.json({ orders: [], next_cursor: null, total: 0, capped: false }, { headers });
     const page = await listOrders(tenant, { ids: found.ids, limit, cursor });
     const mask = await resolvePhoneMask(tenant);
+    const orders = page.orders.map((order) => ({ ...order, net_minor: found.net[order.id] ?? 0 }));
     return NextResponse.json({
-      ...page, orders: mask ? page.orders.map((order) => maskEmbeddedContact(order, true)) : page.orders, capped: found.capped,
+      ...page, orders: mask ? orders.map((order) => maskEmbeddedContact(order, true)) : orders, capped: found.capped,
     }, { headers });
   } catch (error) {
     return orderErrorResponse(error);

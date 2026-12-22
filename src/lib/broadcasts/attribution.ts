@@ -96,12 +96,13 @@ export async function campaignSales(tx: TenantTransaction, accountId: string, br
   return out;
 }
 
-/** The orders campaignSales counts for one campaign, newest first; `capped` when there are more than `max`. */
+/** The orders campaignSales counts for one campaign, newest first, and the revenue of each (`net`, by id); `capped` when there are more than `max`. */
 export async function attributedOrderIds(
   tx: TenantTransaction, accountId: string, broadcastId: string, max = MAX_ATTRIBUTED_ORDER_IDS,
-): Promise<{ ids: string[]; capped: boolean }> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
+): Promise<{ ids: string[]; net: Record<string, number>; capped: boolean }> {
+  const rows = await tx.$queryRaw<{ id: string; net: bigint }[]>`
     ${attributedOrders(accountId, [broadcastId])}
-    SELECT order_id::text AS id FROM attributed ORDER BY created_at DESC, order_id DESC LIMIT ${max + 1}`;
-  return { ids: rows.slice(0, max).map((row) => row.id), capped: rows.length > max };
+    SELECT order_id::text AS id, net::bigint AS net FROM attributed ORDER BY created_at DESC, order_id DESC LIMIT ${max + 1}`;
+  const kept = rows.slice(0, max);
+  return { ids: kept.map((row) => row.id), net: Object.fromEntries(kept.map((row) => [row.id, Number(row.net)])), capped: rows.length > max };
 }

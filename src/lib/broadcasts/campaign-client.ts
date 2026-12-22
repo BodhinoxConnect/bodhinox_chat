@@ -239,9 +239,12 @@ export async function setCampaignLabels(id: string, labels: readonly string[]): 
   }, 'Could not save the labels')).labels;
 }
 
+/** An order with its part of the campaign's revenue: the total less refunds. */
+export type CampaignOrder = OrderListItem & { net_minor: number };
+
 /** One page of the orders behind a campaign's order count, newest first. */
 export function fetchCampaignOrders(id: string, cursor?: string | null): Promise<{
-  orders: OrderListItem[]; next_cursor: string | null; total: number | null; capped: boolean;
+  orders: CampaignOrder[]; next_cursor: string | null; total: number | null; capped: boolean;
 }> {
   return call(`/api/broadcasts/${encodeURIComponent(id)}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
     { method: 'GET', cache: 'no-store' }, 'Could not load the orders');

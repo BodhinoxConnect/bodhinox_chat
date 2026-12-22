@@ -3,7 +3,7 @@
 // Campaign labels and the archive on the Broadcasts screens (v3.1-c). Nothing here shows, and nothing but the one
 // probe is requested, while GET /api/broadcasts/organise answers 404 (CAMPAIGN_ORGANISE_ENABLED off).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -25,6 +25,13 @@ import { labelColor } from './campaign-organise-ui';
 const URL_BASE = '/api/broadcasts/organise';
 let known: boolean | undefined;
 let probe: Promise<boolean> | null = null;
+const listeners = new Set<() => void>();
+
+/** Called when the answer becomes known, so every part of a page switches together, whichever of them asked. */
+export function subscribeOrganise(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 /** Whether the feature is on, asked once per page load. A network or server error reads as off and is asked again. */
 export function organiseEnabled(): Promise<boolean> {
@@ -33,6 +40,7 @@ export function organiseEnabled(): Promise<boolean> {
     .then((response) => {
       if (response.ok) known = true;
       else if (response.status === 404) known = false;
+      if (known !== undefined) listeners.forEach((listener) => listener());
       return known === true;
     })
     .catch(() => false)
@@ -46,13 +54,8 @@ export function organiseKnown(): boolean | undefined {
 }
 
 export function useOrganiseEnabled(): boolean {
-  const [on, setOn] = useState(known === true);
-  useEffect(() => {
-    let live = true;
-    void organiseEnabled().then((value) => { if (live) setOn(value); });
-    return () => { live = false; };
-  }, []);
-  return on;
+  useEffect(() => { void organiseEnabled(); }, []);
+  return useSyncExternalStore(subscribeOrganise, () => known === true, () => false);
 }
 
 async function readLabels(query: string): Promise<CampaignLabels & { ids?: string[] }> {

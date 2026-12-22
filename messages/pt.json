@@ -2846,6 +2846,7 @@
         "ordersTitle": "Pedidos desta campanha",
         "ordersEmpty": "Nenhum pedido para mostrar",
         "ordersCapped": "Mostrando os 1.000 pedidos mais recentes.",
+        "beforeRefunds": "{amount} antes de reembolsos",
         "loadMore": "Carregar mais",
         "loadFailed": "Não foi possível carregar os pedidos.",
         "columns": {
@@ -22855,7 +22856,7 @@
         "job_missing": "Esta campanha não pode mais ser iniciada pelo agendamento. Duplique-a para enviá-la agora.",
         "resume_paused_first": "Primeiro retome esta campanha pausada e depois tente novamente os destinatários que falharam.",
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
-        "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as antes de arquivar."
+        "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar."
       },
       "labels": "Etiquetas",
       "archive": "Arquivar",
@@ -23164,7 +23165,10 @@
       "save": "Salvar",
       "saved": "Etiquetas salvas",
       "saveFailed": "Não foi possível salvar as etiquetas. Tente novamente.",
-      "moreLabels": "+{count}"
+      "moreLabels": "+{count}",
+      "allArchived": "Todas as campanhas estão arquivadas",
+      "allArchivedHint": "Elas continuam no arquivo. Nada foi excluído.",
+      "showArchived": "Ver arquivadas"
     }
   },
   "Sales": {

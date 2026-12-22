@@ -1,7 +1,8 @@
 'use client';
 
 // The orders behind a campaign's order count (v3.1-c): GET /api/broadcasts/[id]/orders, newest first, each row linking
-// to the order. The rule is in src/lib/broadcasts/attribution.ts, so the list always matches the number.
+// to the order. The rule is in src/lib/broadcasts/attribution.ts, so the list always matches the number;
+// an order shows its total less refunds, as the campaign's revenue counts it.
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -14,9 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { InlineError } from '@/components/ui/inline-error';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { fetchCampaignOrders } from '@/lib/broadcasts/campaign-client';
+import { fetchCampaignOrders, type CampaignOrder } from '@/lib/broadcasts/campaign-client';
 import { orderRef, STATE_LABELS, STATUS_TONE } from '@/lib/commerce/order-state';
-import type { OrderListItem } from '@/lib/commerce/orders';
 import { formatMoney } from '@/lib/format/money';
 
 export function CampaignOrdersDialog({ campaign, open, onOpenChange }: {
@@ -43,7 +43,7 @@ function OrderRows({ id }: { id: string }) {
   const tStatus = useTranslations(STATE_LABELS.status);
   const tOrders = useTranslations('Commerce.orders');
   const { formatDate } = useWorkspaceTime();
-  const [orders, setOrders] = useState<OrderListItem[] | null>(null);
+  const [orders, setOrders] = useState<CampaignOrder[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [capped, setCapped] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -92,7 +92,9 @@ function OrderRows({ id }: { id: string }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {orders.map((order) => (
+          {orders.map((order) => {
+            const total = order.total_minor ?? order.subtotal_minor ?? 0;
+            return (
             <TableRow key={order.id}>
               <TableCell>
                 <Link href={`/commerce/orders/${order.id}`} className="rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
@@ -102,9 +104,15 @@ function OrderRows({ id }: { id: string }) {
               <TableCell className="max-w-48 truncate">{order.contact?.name || order.contact?.phone || tOrders('unknownCustomer')}</TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(order.created_at)}</TableCell>
               <TableCell><StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge></TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(order.total_minor ?? order.subtotal_minor, order.currency)}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatMoney(order.net_minor, order.currency)}
+                {order.net_minor < total && (
+                  <span className="block text-xs text-muted-foreground">{t('beforeRefunds', { amount: formatMoney(total, order.currency) })}</span>
+                )}
+              </TableCell>
             </TableRow>
-          ))}
+            );
+          })}
         </TableBody>
       </Table>
       {failed && <p role="alert" className="text-center text-sm text-red-600 dark:text-red-400">{t('loadFailed')}</p>}

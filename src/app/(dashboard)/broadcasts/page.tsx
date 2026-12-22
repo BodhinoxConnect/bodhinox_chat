@@ -6,7 +6,7 @@ import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
 import {
   CampaignEmpty,
   IconTile,
@@ -16,7 +16,7 @@ import {
 } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { CampaignLabelChips, campaignIdsForLabel, organiseEnabled, organiseKnown, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
-import { ARCHIVE_EPOCH } from '@/components/broadcasts/campaign-organise-ui';
+import { filterByTab } from '@/components/broadcasts/campaign-organise-ui';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { MonthlyCostLimit } from '@/components/broadcasts/monthly-cost-limit';
@@ -114,13 +114,11 @@ export default function BroadcastsPage() {
       const run = async (organised: boolean) => {
         const labelled = organised && labelFilter ? await campaignIdsForLabel(labelFilter) : null;
         if (labelled && !labelled.length) return { data: [], count: 0, error: null };
-        let query = db
+        let query = filterByTab(db
           .from('broadcasts')
           .select('*', { count: 'exact' })
           .order('created_at', { ascending: false })
-          .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-        if (tab !== 'all' && tab !== 'archived') query = query.eq('status', tab);
-        if (organised) query = tab === 'archived' ? query.gt('archived_at', ARCHIVE_EPOCH) : query.is('archived_at', null);
+          .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1), tab, organised);
         if (labelled) query = query.in('id', labelled);
         const term = search.trim();
         if (term) query = query.ilike('name', `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
@@ -152,10 +150,7 @@ export default function BroadcastsPage() {
       countsAt.current = Date.now();
       // Per-status counts for the tabs (head-only counts; no rows are read).
       const tallies = await Promise.all((organised ? [...TABS, 'archived' as const] : TABS).map(async (key) => {
-        let tally = db.from('broadcasts').select('id', { count: 'exact', head: true });
-        if (key !== 'all' && key !== 'archived') tally = tally.eq('status', key);
-        if (organised) tally = key === 'archived' ? tally.gt('archived_at', ARCHIVE_EPOCH) : tally.is('archived_at', null);
-        const { count: n } = await tally;
+        const { count: n } = await filterByTab(db.from('broadcasts').select('id', { count: 'exact', head: true }), key, organised);
         return [key, n ?? 0] as const;
       }));
       if (seq === fetchSeq.current) setCounts(Object.fromEntries(tallies));
@@ -329,6 +324,17 @@ export default function BroadcastsPage() {
           action={
             <Button variant="outline" onClick={() => { setTab('all'); setSearch(''); setLabelFilter(''); setPage(0); }}>
               {tc('clearFilters')}
+            </Button>
+          }
+        />
+      ) : broadcasts.length === 0 && actions.organise && (counts.archived ?? 0) > 0 ? (
+        <CampaignEmpty
+          icon={Archive}
+          title={tc('organise.allArchived')}
+          description={tc('organise.allArchivedHint')}
+          action={
+            <Button variant="outline" onClick={() => { setTab('archived'); setPage(0); }}>
+              {tc('organise.showArchived')}
             </Button>
           }
         />

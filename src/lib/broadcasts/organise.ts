@@ -4,7 +4,10 @@
 // Archive is a view of that list only. It changes archived_at and nothing else: not the status, the recipients or a
 // job, so it can never stop or start a send. It is refused for a campaign that is scheduled, sending or paused, and
 // while recipients still wait: people held back by an A/B test, or a send whose outcome is unknown (reconcile.ts), so
-// staff do not lose sight of them. The other half of the rule is the trigger broadcasts_unarchive_live: whatever makes
+// staff do not lose sight of them. That includes a cancelled campaign's message that was on its way: its row stays
+// 'pending' while its send intent is open. An admin settles one a crashed worker left in Settings > Needs review, which
+// closes the intent. An API campaign rests at 'sent' between batches: it may be archived, and its next batch takes it
+// out again. The other half of the rule is the trigger broadcasts_unarchive_live: whatever makes
 // an archived campaign live again also takes it out of the archive. Both sides lock the campaign's row, so archiving
 // at the same moment as scheduling is safe in either order.
 //
@@ -16,6 +19,7 @@ import { Prisma } from '@prisma/client';
 
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { likePrefix } from '@/lib/flows/replay';
 import { isUuid, parseLabelName } from '@/lib/inbox/labels';
 import { MAX_SALES_CAMPAIGNS } from './attribution';
 import { ARCHIVABLE_STATUSES, LABEL_LIMITS } from './organise-flag';
@@ -55,6 +59,19 @@ async function campaignRow(tx: TenantTransaction, accountId: string, id: string)
   return row;
 }
 
+/**
+ * A recipient not settled yet (r) whose send may have reached Meta: its intent is still open. Only the intent tells:
+ * cancelling a scheduled campaign leaves people 'pending' to whom nothing was ever sent. Keys are
+ * `${account}:broadcast:${broadcast}:${recipientRow}:…` (broadcastIntentKey; outbound_intents_key_prefix_idx).
+ */
+function openSend(accountId: string, broadcastId: string): Prisma.Sql {
+  const prefix = `${accountId}:broadcast:${broadcastId}:`;
+  return Prisma.sql`r.status IN ('pending','cancelled') AND r.id::text IN (
+    SELECT split_part(substr(i.idempotency_key, ${prefix.length + 1}::int), ':', 1) FROM outbound_intents i
+    WHERE i.account_id=${accountId}::uuid AND i.idempotency_key LIKE ${likePrefix(prefix)}
+      AND i.status IN ('dispatching','unknown'))`;
+}
+
 /** Put a campaign in the archive. Already archived is a success; see the header for when it is refused. */
 export async function archiveBroadcast(scope: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new OrganiseError('not_found', 404);
@@ -63,7 +80,7 @@ export async function archiveBroadcast(scope: TenantContext, id: string): Promis
       WHERE b.account_id=${scope.accountId}::uuid AND b.id=${id}::uuid AND b.archived_at IS NULL
         AND b.status = ANY(${[...ARCHIVABLE_STATUSES]}::text[])
         AND NOT EXISTS (SELECT 1 FROM broadcast_recipients r
-          WHERE r.account_id=b.account_id AND r.broadcast_id=b.id AND (r.status='held' OR (${uncertainRow})))
+          WHERE r.account_id=b.account_id AND r.broadcast_id=b.id AND (r.status='held' OR (${uncertainRow}) OR (${openSend(scope.accountId, id.toLowerCase())})))
       RETURNING b.id::text AS id`);
     if (done.length) return audit(tx, scope, 'broadcast.archived', id);
     const row = await campaignRow(tx, scope.accountId, id);

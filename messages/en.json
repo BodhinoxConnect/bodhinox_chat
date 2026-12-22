@@ -2846,6 +2846,7 @@
         "ordersTitle": "Orders from this campaign",
         "ordersEmpty": "No orders to show",
         "ordersCapped": "Showing the newest 1,000 orders.",
+        "beforeRefunds": "{amount} before refunds",
         "loadMore": "Load more",
         "loadFailed": "The orders could not be loaded.",
         "columns": {
@@ -22855,7 +22856,7 @@
         "job_missing": "This campaign can no longer be started from its schedule. Duplicate it to send it now.",
         "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients.",
         "campaign_live": "Stop or finish this campaign before archiving it.",
-        "needs_review": "Some messages in this campaign still need a check. Review them before archiving."
+        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving."
       },
       "labels": "Labels",
       "archive": "Archive",
@@ -23164,7 +23165,10 @@
       "save": "Save",
       "saved": "Labels saved",
       "saveFailed": "The labels could not be saved. Try again.",
-      "moreLabels": "+{count}"
+      "moreLabels": "+{count}",
+      "allArchived": "All campaigns are archived",
+      "allArchivedHint": "They are kept in the archive. Nothing was deleted.",
+      "showArchived": "Show archived"
     }
   },
   "Sales": {
