@@ -183,6 +183,8 @@ export async function applyFormSaveTo(
 /**
  * applyFormSaveTo for a web form opened from a personal link: fills empty contact fields only (the link may have been
  * forwarded). `different` holds the ids of the form fields whose answer is not what the contact already has.
+ * When two fields save to the same contact field, the first answer it accepts or compares counts and later ones are
+ * skipped: the contact did not have "another value" before this submission. A retry gives the same result.
  */
 export async function fillFormSaveTo(
   db: DataClient,
@@ -193,8 +195,11 @@ export async function fillFormSaveTo(
 ): Promise<{ written: number; different: string[] }> {
   let written = 0;
   const different: string[] = [];
+  const handled = new Set<string>();
   for (const { id, key, text } of saveTargets(definition, answers)) {
+    if (handled.has(key)) continue;
     const result = await fillEmptyContactField(db, accountId, contactId, key, text);
+    if (result !== 'refused') handled.add(key);
     if (result === 'written') written += 1;
     else if (result === 'different') different.push(id);
   }

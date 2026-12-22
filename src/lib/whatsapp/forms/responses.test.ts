@@ -167,4 +167,26 @@ describe('fillFormSaveTo', () => {
     expect(await fill({ name: 'same', [`custom:${CUSTOM}`]: 'different' })).toEqual({ written: 0, different: ['plan'] });
     expect(await fill({ name: 'refused', [`custom:${CUSTOM}`]: 'refused' })).toEqual({ written: 0, different: [] });
   });
+
+  it('uses the first answer when two fields save to the same contact field', async () => {
+    const saveTo = { kind: 'contact_field', field: 'name' } as const;
+    const twice: FormDefinition = { version: 1, screens: [{ id: 'MAIN', title: 'Details', button_label: 'Send', fields: [
+      { id: 'first', type: 'short_text', label: 'Name', save_to: saveTo },
+      { id: 'second', type: 'short_text', label: 'Name again', save_to: saveTo },
+    ] }] };
+    const run = (fills: Record<string, string>, answers: Record<string, string>) => {
+      writes.calls = [];
+      writes.fills = fills;
+      return fillFormSaveTo({} as DataClient, ACCOUNT, 'contact-1', twice, answers);
+    };
+    const both = { first: 'Ana', second: 'Bea' };
+    expect(await run({}, both)).toEqual({ written: 1, different: [] });
+    expect(await run({ name: 'same' }, both)).toEqual({ written: 0, different: [] });
+    expect(writes.calls).toEqual([['name', 'Ana']]);
+    expect(await run({ name: 'different' }, both)).toEqual({ written: 0, different: ['first'] });
+    await run({}, { second: 'Bea' });
+    expect(writes.calls).toEqual([['name', 'Bea']]);
+    await run({ name: 'refused' }, both);
+    expect(writes.calls).toEqual([['name', 'Ana'], ['name', 'Bea']]);
+  });
 });

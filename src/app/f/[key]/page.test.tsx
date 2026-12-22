@@ -20,8 +20,8 @@ const refuse = (prefix: string) => h.limit.mockImplementation(async (key: string
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('WEB_FORMS_ENABLED', 'true');
-  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', '');
-  h.headers = { 'x-forwarded-for': '203.0.113.9' };
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
+  h.headers = { 'x-real-ip': '203.0.113.9', 'x-forwarded-for': '203.0.113.9, 198.51.100.1' };
   h.limit.mockResolvedValue({ success: true });
   h.resolve.mockResolvedValue({ accountId: 'a', formId: 'f' });
 });
@@ -39,6 +39,13 @@ describe('/f/<key>', () => {
   it('renders a live form, counting the address and then the form', async () => {
     expect(await render()).toContain(`form ${KEY}`);
     expect(h.limit.mock.calls.map(([key, options]) => [key, options.limit])).toEqual([['webforms:view:203.0.113.9', 60], ['webforms:form:read:f', 1200]]);
+  });
+
+  it('counts the form only while the address is a shared edge', async () => {
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', '');
+    refuse('webforms:view:');
+    expect(await render()).toContain(`form ${KEY}`);
+    expect(h.limit.mock.calls.map(([key]) => key)).toEqual(['webforms:form:read:f']);
   });
 
   it('shows the notice over the per-address limit without a lookup', async () => {

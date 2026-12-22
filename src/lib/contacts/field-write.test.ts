@@ -95,10 +95,14 @@ describe('fillEmptyContactField', () => {
     expect(events.queue).not.toHaveBeenCalled();
   });
 
-  it('compares an email without case, other fields with it', async () => {
+  it('compares name, email and company without case or repeated spaces, custom fields with them', async () => {
     h.old = 'Old@x.test';
     expect(await fill('email', 'old@X.test')).toBe('same');
-    expect(await fill('name', 'old@X.test')).toBe('different');
+    expect(await fill(custom, 'old@X.test')).toBe('different');
+    h.old = 'Ana  Lopez';
+    expect(await fill('name', 'ana lopez')).toBe('same');
+    expect(await fill('company', 'ANA Lopez ')).toBe('same');
+    expect(await fill('name', 'Ana')).toBe('different');
   });
 
   it('refuses a field a form may not write, a value that does not fit and an unknown contact id', async () => {

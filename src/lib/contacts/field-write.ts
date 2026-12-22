@@ -21,9 +21,9 @@ export interface ContactFieldWriteOptions {
 /** 'same' and 'different' only with onlyIfEmpty: the contact already has a value, and nothing was written. */
 export type ContactFieldFill = 'written' | 'same' | 'different' | 'refused'
 
-/** How a value the contact already has compares with a new one (an email ignores case). */
+/** How a value the contact already has compares with a new one (letter case and repeated spaces do not count for name, email and company). */
 const compared = (field: string, old: string, value: string): ContactFieldFill => {
-  const norm = (text: string) => (field === 'email' ? text.trim().toLowerCase() : text.trim())
+  const norm = (text: string) => (field.startsWith('custom:') ? text.trim() : text.trim().replace(/\s+/g, ' ').toLowerCase())
   return norm(old) === norm(value) ? 'same' : 'different'
 }
 

@@ -2,6 +2,8 @@
 // (dashboard) groups; noindex and no-referrer (a personal link carries a signed ref in its query).
 // Not found while the switch is off, and for an unknown, draft or closed form. Over the per-address limit (checked
 // before any lookup) or the per-form one it shows a short notice: a page cannot answer 429, the form APIs do.
+// The per-address limit needs RATE_LIMIT_REAL_IP_ENABLED: until then the key is a whole Railway edge, and 60 views a
+// minute shared by every visitor behind it would turn real people away.
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
@@ -44,7 +46,8 @@ export default async function WebFormPage({ params }: { params: Promise<{ key: s
   if (!webFormsEnabled()) notFound();
   const { key } = await params;
   if (!PUBLIC_KEY.test(key)) notFound();
-  if (!(await checkRateLimit(`webforms:view:${await viewerIp()}`, WEB_FORM_LIMITS.view)).success) return TooManyNotice();
+  const perAddress = process.env.RATE_LIMIT_REAL_IP_ENABLED === 'true';
+  if (perAddress && !(await checkRateLimit(`webforms:view:${await viewerIp()}`, WEB_FORM_LIMITS.view)).success) return TooManyNotice();
   const form = await resolveLiveForm(key);
   if (!form) notFound();
   if (!(await formBurstAllowed('read', form.formId))) return TooManyNotice();

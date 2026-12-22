@@ -26946,7 +26946,7 @@
       "createError": "Não foi possível criar o formulário web",
       "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web.",
       "retentionTitle": "Respostas anônimas",
-      "retentionHelp": "Respostas concluídas que não estão vinculadas a um contato são excluídas após este número de dias (de 30 a 730).",
+      "retentionHelp": "Respostas concluídas que não estão vinculadas a um contato são excluídas após este número de dias (de 30 a 730). Se você reduzir o número, as mais antigas também serão excluídas na mesma noite. Isso não pode ser desfeito.",
       "retentionDays": "Dias para manter",
       "retentionSave": "Salvar",
       "retentionSaved": "Salvo",

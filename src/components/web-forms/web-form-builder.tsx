@@ -362,6 +362,24 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
   );
 }
 
+/** One answer, marked when the contact already had another value (`conflict_fields`). Only the answer is cut off, not the mark. */
+export function AnswerValue({ row, fieldId, titles }: {
+  row: Pick<WebFormDraftRow, "answers" | "conflict_fields">; fieldId: string; titles?: Parameters<typeof formatAnswer>[3];
+}) {
+  const t = useTranslations("WebForms.responses");
+  return (
+    <>
+      <div className="truncate">{formatAnswer(row.answers?.[fieldId], t("yes"), t("no"), titles)}</div>
+      {(row.conflict_fields ?? []).includes(fieldId) && (
+        <Badge variant="outline" title={t("differentValueHint")}
+          className="mt-1 flex h-auto w-fit shrink whitespace-normal rounded-full border-transparent bg-amber-500/12 px-2.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          {t("differentValue")}
+        </Badge>
+      )}
+    </>
+  );
+}
+
 function WebFormResponses({ formId, definition }: { formId: string; definition: FormDefinition }) {
   const t = useTranslations("WebForms.responses");
   const tRs = useTranslations("WebForms.reminderStatus");
@@ -432,14 +450,8 @@ function WebFormResponses({ formId, definition }: { formId: string; definition: 
                   <TableCell className="text-xs">{row.status === "finished" ? t("finished") : t("stepN", { n: row.step })}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{reminder(row)}</TableCell>
                   {inputs.map((f) => (
-                    <TableCell key={f.id} className="max-w-[16rem] truncate text-sm">
-                      {formatAnswer(row.answers?.[f.id], t("yes"), t("no"), titles.get(f.id))}
-                      {(row.conflict_fields ?? []).includes(f.id) && (
-                        <Badge variant="outline" title={t("differentValueHint")}
-                          className="mt-1 flex w-fit rounded-full border-transparent bg-amber-500/12 px-2.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                          {t("differentValue")}
-                        </Badge>
-                      )}
+                    <TableCell key={f.id} className="max-w-[16rem] text-sm">
+                      <AnswerValue row={row} fieldId={f.id} titles={titles.get(f.id)} />
                     </TableCell>
                   ))}
                 </TableRow>

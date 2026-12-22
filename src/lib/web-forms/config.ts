@@ -33,11 +33,11 @@ export const PUBLIC_KEY = /^[a-z0-9]{12}$/;
 
 /** Burst limits (database counted, src/lib/rate-limit.ts). */
 export const WEB_FORM_LIMITS = {
-  /** Per client IP: the form API, its saves, and renders of the page /f/<key>. */
+  /** Per client IP: the form API, its saves, and renders of the page /f/<key> (`view`, only with RATE_LIMIT_REAL_IP_ENABLED). */
   page: { limit: 120, windowMs: 60_000 },
   step: { limit: 120, windowMs: 60_000 },
   view: { limit: 60, windowMs: 60_000 },
-  /** Per form, all addresses together (limits.ts). */
+  /** Per form, all addresses together (limits.ts). Opening a form is two reads: the page, then the form API. */
   formRead: { limit: 1200, windowMs: 60_000 },
   formWrite: { limit: 1200, windowMs: 60_000 },
 } as const;

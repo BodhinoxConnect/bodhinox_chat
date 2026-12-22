@@ -26946,7 +26946,7 @@
       "createError": "Could not create the web form",
       "limit": "This workspace has reached the limit of 100 web forms.",
       "retentionTitle": "Anonymous answers",
-      "retentionHelp": "Finished answers that are not linked to a contact are deleted after this many days (30 to 730).",
+      "retentionHelp": "Finished answers that are not linked to a contact are deleted after this many days (30 to 730). Lowering it also deletes older ones that night. This cannot be undone.",
       "retentionDays": "Days to keep",
       "retentionSave": "Save",
       "retentionSaved": "Saved",
