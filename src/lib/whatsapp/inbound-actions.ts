@@ -206,12 +206,12 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         send=>stage("stock_alert_ack",send)) : {handled:false};
       // "... CODE <8 characters>" from a website pop-up's "Get it on WhatsApp" button (v2.2-f): the sender claims the code (first sender
       // wins, replay-safe, outside the stage), their opt-in is recorded and the owner's reply is one send inside a stage checkpoint.
-      // An unknown, expired, foreign or second code is ordinary text for the bots.
+      // An unknown, expired, foreign, second or repeated code is ordinary text for the bots.
       const popupCode=webchatPopupsEnabled()&&!holdCode&&!cartCode&&!alertCode&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
         ? parsePopupCodeMessage(text) : null;
-      const popup=popupCode ? await handlePopupCode({accountId:input.accountId,contactId:input.contactId,
+      const popup=popupCode ? await handlePopupCode({accountId:input.accountId,contactId:input.contactId,messageId:input.messageId,
         conversationId:input.conversationId,whatsappConfigId:input.whatsappConfigId??null,code:popupCode},
-        send=>stage("web_popup_reply",send)) : {handled:false};
+        send=>stage("web_popup_reply",send)) : {handled:false,outcome:null};
       // A tap on the COD confirmation buttons (codc:<order>:yes|no) from the order's own contact: the answer is stored
       // (replay-safe, outside the stage) and the one thank-you reply is a stage checkpoint. Any other id is ordinary.
       const codConfirm=!holdCode&&input.interactiveReplyId&&parseCodConfirmReply(input.interactiveReplyId)
@@ -223,8 +223,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         ? await handleReviewRating({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("review_rating_ack",send)) : {handled:false};
       // A plain 1 to 5 after a template review request, or the words after a rating (next message within 30 minutes). Shop
-      // commands and STOP are never taken. A thank-you after a typed rating is a stage checkpoint.
-      const reviewText=!holdCode&&!cartCode&&!alertCode&&!popupCode&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
+      // commands, a pop-up's own code and STOP are never taken. A thank-you after a typed rating is a stage checkpoint.
+      const reviewText=!holdCode&&!cartCode&&!alertCode&&(!popupCode||popup.outcome==="code_unknown")&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
         ? await handleReviewText({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,text},send=>stage("review_text_ack",send)) : {handled:false};
       const review=reviewTap.handled||reviewText.handled;

@@ -2,8 +2,9 @@
 -- web_popups: the pop-ups of one chat widget. whatsapp_config_id has no foreign key: the number is checked on save and again
 --   when a code is made. Members read, admins write, the worker reads; a pop-up is only ever deleted softly by the app.
 -- web_popup_codes: one row per "Get it on WhatsApp" click. The code is claimed by the real sender of the WhatsApp message
---   that carries it. typed_phone is what a visitor typed, never verified and never messaged; it is cleared on the claim. Only
---   admins read the rows, only the worker writes them. The key to contacts is added in 20270315200100, its own migration.
+--   that carries it. typed_phone is what a visitor typed, never verified and never messaged; it is cleared on the claim.
+--   claim_message_id is the message that claimed it (no foreign key: only compared). Only admins read the rows, only the
+--   worker writes them. The key to contacts is added in 20270315200100, its own migration.
 -- Additive: two new tables.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270315200000_web_popups, then deploy again.
 BEGIN;
@@ -57,6 +58,7 @@ CREATE TABLE web_popup_codes (
   expires_at timestamptz NOT NULL,
   contact_id uuid,
   conversation_id uuid,
+  claim_message_id uuid,
   claimed_at timestamptz,
   duplicate boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),

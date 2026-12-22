@@ -33,7 +33,7 @@ class Node {
 Object.defineProperty(Node.prototype, 'innerHTML', { set() { throw new Error('innerHTML'); } });
 
 let body: Node, listeners: Record<string, Listener[]>, session: Map<string, string>, local: Map<string, string>, chat: Record<string, () => void>;
-let blocked: boolean, media: string[], fixed: boolean, sheets: boolean, popups: object[], answer: { status: number; body: unknown }, win: Record<string, unknown>;
+let ready: string, height: number, blocked: boolean, media: string[], fixed: boolean, sheets: boolean, popups: object[], answer: { status: number; body: unknown }, win: Record<string, unknown>;
 let requests: { url: string; init?: RequestInit }[], tab: { opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn> } | null;
 
 const popup = (over: object = {}) => ({ id: ID, kind: 'timed', headline: 'Offer <b>', body: 'Text', button: 'Get it', badge: '', fine_print: 'Terms', phone: false,
@@ -67,6 +67,8 @@ beforeEach(() => {
   local = new Map();
   chat = {};
   blocked = false;
+  ready = 'complete';
+  height = 2000;
   media = ['(hover: hover) and (pointer: fine)'];
   fixed = true;
   sheets = true;
@@ -84,7 +86,7 @@ beforeEach(() => {
   };
   vi.stubGlobal('window', win);
   vi.stubGlobal('document', { currentScript: { getAttribute: () => KEY, src: `${APP}/widget/popups-v1.js` }, createElement: (tag: string) => new Node(tag), body,
-    activeElement: null, documentElement: { scrollHeight: 2000 }, addEventListener: listen, removeEventListener: unlisten });
+    activeElement: null, get readyState() { return ready; }, documentElement: { get scrollHeight() { return height; } }, addEventListener: listen, removeEventListener: unlisten });
   vi.stubGlobal('location', { pathname: '/shop', hash: '' });
   const storage = (map: Map<string, string>) => {
     const guard = () => { if (blocked) throw new Error('blocked'); };
@@ -122,6 +124,21 @@ describe('when it shows', () => {
     fire('scroll');
     expect(card()).toBeDefined();
     expect(listeners.scroll).toEqual([]);
+  });
+
+  it('at once on a page too short to scroll, but not before it has loaded', async () => {
+    popups = [popup({ seconds: null, scroll: 50 }), popup({ id: ID.replace('3', '4'), seconds: null, scroll: 50 })];
+    height = 500;
+    await load();
+    expect(body.children).toHaveLength(1);
+    expect(listeners.scroll).toEqual([]);
+    leavePage(true);
+    ready = 'loading';
+    await load();
+    expect(card()).toBeUndefined();
+    fire('load');
+    expect(card()).toBeDefined();
+    expect(listeners.load).toEqual([]);
   });
 
   it('leaving the page: armed after 2 s, once per visit', async () => {

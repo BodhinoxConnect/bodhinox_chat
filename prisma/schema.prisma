@@ -6438,6 +6438,8 @@ model web_popup_codes {
   expires_at DateTime @db.Timestamptz(6)
   contact_id String? @db.Uuid
   conversation_id String? @db.Uuid
+  /// The message that claimed the code; the same code in another message gets no reply.
+  claim_message_id String? @db.Uuid
   claimed_at DateTime? @db.Timestamptz(6)
   duplicate Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)

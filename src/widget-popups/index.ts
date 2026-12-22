@@ -96,17 +96,24 @@ const EXIT_ARM_MS = 2000;
 
     const arm = (config: PopupsConfig) => {
       for (const popup of config.popups) {
+        if (done) return;
         if (!popupHere(popup, { path, mobile })) continue;
         // Blocked storage throws here, which leaves every pop-up out.
         if (sessionStorage.getItem(flag(popup)) || withinDays(localStorage.getItem(flag(popup)), today(), popup.repeat_days)) continue;
         const { seconds, scroll, exit } = popupTrigger(popup);
         if (seconds) later(seconds * 1000, () => show(popup, config));
-        if (scroll) listen(win, 'scroll', () => {
-          if ((win.scrollY + win.innerHeight) / doc.documentElement.scrollHeight * 100 >= scroll) show(popup, config);
-        });
         if (exit && matches('(hover: hover) and (pointer: fine)')) later(EXIT_ARM_MS, () => listen(doc, 'mouseout', (event) => {
           if (!event.relatedTarget && event.clientY <= 0) show(popup, config);
         }));
+        if (scroll) {
+          const check = () => {
+            if ((win.scrollY + win.innerHeight) / doc.documentElement.scrollHeight * 100 >= scroll) show(popup, config);
+          };
+          listen(win, 'scroll', check);
+          // A page too short to scroll is there already; its height is only known once it has loaded.
+          if (doc.readyState === 'complete') check();
+          else listen(win, 'load', check);
+        }
       }
     };
 

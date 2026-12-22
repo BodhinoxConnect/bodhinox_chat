@@ -57,6 +57,8 @@ async function own(t: TenantFixture, over: Partial<PopupInput> = {}) {
   return { w, popup: await popupOn(t, w, over) };
 }
 
+const deleteWidget = (w: { id: string }) => q('UPDATE web_widgets SET deleted_at=now() WHERE id=$1', [w.id]);
+
 /** A person whose WhatsApp message just arrived. */
 async function person(t: TenantFixture, over: { number?: string; optedOut?: boolean; wrote?: string } = {}) {
   const phone = `+9198${String(Date.now() % 100_000).padStart(5, '0')}${String(phones++).padStart(3, '0')}`;
@@ -70,6 +72,13 @@ async function person(t: TenantFixture, over: { number?: string; optedOut?: bool
   return { contactId, conversationId, messageId, metaMessageId };
 }
 type Person = Awaited<ReturnType<typeof person>>;
+/** The same person writing again: a new message in the same conversation. */
+async function writesAgain(t: TenantFixture, who: Person): Promise<Person> {
+  const metaMessageId = `wamid.popup.${randomUUID()}`;
+  const { id: messageId } = await one<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id)
+    VALUES($1,$2,'customer','text','hi',$3) RETURNING id::text AS id`, [t.accountId, who.conversationId, metaMessageId]);
+  return { ...who, messageId, metaMessageId };
+}
 
 async function code(t: TenantFixture, popupId: string, over: { expires?: string; phone?: string } = {}) {
   const value = newPopupCode();
@@ -78,7 +87,7 @@ async function code(t: TenantFixture, popupId: string, over: { expires?: string;
   return value;
 }
 const claim = (t: TenantFixture, who: Person, value: string, number = t.whatsappConfigId) =>
-  handlePopupCode({ accountId: t.accountId, contactId: who.contactId, conversationId: who.conversationId, whatsappConfigId: number, code: value });
+  handlePopupCode({ accountId: t.accountId, contactId: who.contactId, conversationId: who.conversationId, messageId: who.messageId, whatsappConfigId: number, code: value });
 /** The whole inbound job for the message that carries the code. */
 const inbound = (t: TenantFixture, who: Person, value: string) => processInboundActions({ kind: 'message', accountId: t.accountId, userId: t.users.owner.userId,
   conversationId: who.conversationId, contactId: who.contactId, messageId: who.messageId, metaMessageId: who.metaMessageId, interactiveReplyId: null, contentType: 'text',
@@ -243,7 +252,7 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       expect(meta.text).toHaveBeenCalledTimes(2);
     });
 
-    it('not on another number of the workspace, nor for a deleted pop-up; a switched-off one still honours its codes', async () => {
+    it('not on another number of the workspace, nor for a deleted pop-up or widget; a switched-off one still honours its codes', async () => {
       const { w, popup } = await own(a);
       const { id: secondNumber } = await one<{ id: string }>(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default)
         SELECT account_id,user_id,$2,access_token,'connected',false FROM whatsapp_config WHERE id=$1 RETURNING id::text AS id`, [a.whatsappConfigId, `pn-${randomUUID()}`]);
@@ -255,6 +264,11 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       expect((await claim(a, who, value)).outcome).toBe('claimed');
       await as(a.users.owner.context, (tx) => deletePopup(tx, actor(a), w.id, popup.id));
       expect(await claim(a, await person(a), later)).toEqual({ handled: false, outcome: 'code_unknown' });
+      const gone = await own(a);
+      const unused = await code(a, gone.popup.id);
+      await deleteWidget(gone.w);
+      expect(await claim(a, await person(a), unused)).toEqual({ handled: false, outcome: 'code_unknown' });
+      expect((await row(unused)).claimed_at).toBeNull();
     });
 
     it('after ten wrong codes no code of that person is looked up', async () => {
@@ -313,6 +327,37 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       meta.text.mockResolvedValue({ messageId: 'wamid.again' });
       await expect(inbound(a, who, value)).rejects.toThrow();
       expect(meta.text).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the same text sent again', () => {
+    const sentAgain = async (popupId: string, who: Person, value: string) => {
+      meta.text.mockClear();
+      const again = await writesAgain(a, who);
+      const before = await one('SELECT last_message_text, last_message_at FROM conversations WHERE id=$1', [who.conversationId]);
+      await inbound(a, again, value);
+      expect(await claim(a, again, value)).toEqual({ handled: false, outcome: 'duplicate' });
+      expect(meta.text).not.toHaveBeenCalled();
+      expect(await q("SELECT 1 FROM inbound_action_steps WHERE message_id=$1 AND (stage='web_popup_reply' OR status='uncertain')", [again.messageId])).toEqual([]);
+      expect(await one('SELECT last_message_text, last_message_at FROM conversations WHERE id=$1', [who.conversationId])).toEqual(before);
+      expect(await intents(popupReplyKey(popupId, who.contactId))).toHaveLength(1);
+      // Not a wrong code: the sender's other codes still work.
+      for (let i = 0; i < 10; i++) expect((await claim(a, again, value)).outcome).toBe('duplicate');
+    };
+
+    it.each([
+      ['answered', 'accepted', undefined],
+      ['refused by WhatsApp', 'failed', new MetaApiError('refused', { code: 131026, httpStatus: 400 })],
+      ['held for review', 'unknown', new Error('socket hang up')],
+    ])('is ordinary text once the first reply was %s: no second send, nothing more to review', async (_name, status, error) => {
+      const { popup } = await own(a);
+      const who = await person(a);
+      const value = await code(a, popup.id);
+      if (error) meta.text.mockRejectedValueOnce(error);
+      if (status === 'unknown') await expect(inbound(a, who, value)).rejects.toThrow();
+      else await inbound(a, who, value);
+      expect(await intents(popupReplyKey(popup.id, who.contactId))).toEqual([{ status }]);
+      await sentAgain(popup.id, who, value);
     });
   });
 

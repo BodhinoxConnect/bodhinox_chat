@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  flow: vi.fn(), automations: vi.fn(), ai: vi.fn(), away: vi.fn(), lifecycle: vi.fn(), webhook: vi.fn(), popup: vi.fn(), cart: vi.fn(), alert: vi.fn(),
+  flow: vi.fn(), automations: vi.fn(), ai: vi.fn(), away: vi.fn(), lifecycle: vi.fn(), webhook: vi.fn(), popup: vi.fn(), cart: vi.fn(), alert: vi.fn(), review: vi.fn(),
   stages: [] as string[], contact: { blocked_at: null as string | null },
 }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
@@ -29,6 +29,7 @@ vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('@/lib/webchat/popup-claim', () => ({ handlePopupCode: h.popup }));
 vi.mock('@/lib/commerce/public-shop', async (original) => ({ ...(await original<object>()), handleShopCartCode: h.cart }));
 vi.mock('@/lib/commerce/stock-alert-jobs', async (original) => ({ ...(await original<object>()), handleStockAlertCode: h.alert }));
+vi.mock('@/lib/commerce/review-jobs', async (original) => ({ ...(await original<object>()), handleReviewText: h.review }));
 
 import { processInboundActions } from './inbound-actions';
 import type { MessageActionsPayload } from './ingest';
@@ -54,6 +55,7 @@ beforeEach(() => {
   h.popup.mockResolvedValue({ handled: false, outcome: 'code_unknown' });
   h.cart.mockResolvedValue({ handled: true });
   h.alert.mockResolvedValue({ handled: true });
+  h.review.mockResolvedValue({ handled: false });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -64,13 +66,14 @@ describe('a claimed code', () => {
 
   it('is claimed for the sender, on the number it came in on, with the send in its own checkpoint', async () => {
     await processInboundActions(message(TEXT));
-    expect(h.popup).toHaveBeenCalledWith({ accountId: id, contactId: id, conversationId: id, whatsappConfigId: NUMBER, code: 'ABCD2345' }, expect.any(Function));
+    expect(h.popup).toHaveBeenCalledWith({ accountId: id, contactId: id, conversationId: id, messageId: id, whatsappConfigId: NUMBER, code: 'ABCD2345' }, expect.any(Function));
     expect(h.stages.filter((stage) => stage === 'web_popup_reply')).toHaveLength(1);
   });
 
   it('keeps flows, keyword automations, the AI and the away message silent; the lifecycle and the webhook still run', async () => {
     await processInboundActions(message(TEXT));
     expect(h.flow).not.toHaveBeenCalled();
+    expect(h.review).not.toHaveBeenCalled();
     expect(triggers()).not.toContain('keyword_match');
     expect(h.ai).not.toHaveBeenCalled();
     expect(h.away).not.toHaveBeenCalled();
@@ -82,9 +85,17 @@ describe('a claimed code', () => {
 it('an unknown or second code is ordinary text: the bots run as before', async () => {
   await processInboundActions(message(TEXT));
   expect(h.popup).toHaveBeenCalledTimes(1);
+  expect(h.review).toHaveBeenCalledTimes(1);
   expect(h.flow).toHaveBeenCalledTimes(1);
   expect(triggers()).toContain('keyword_match');
   expect(h.stages).not.toContain('web_popup_reply');
+});
+
+it("a code already used is never taken for the words of a product review", async () => {
+  h.popup.mockResolvedValue({ handled: false, outcome: 'duplicate' });
+  await processInboundActions(message(TEXT));
+  expect(h.review).not.toHaveBeenCalled();
+  expect(h.flow).toHaveBeenCalledTimes(1);
 });
 
 it.each(['WEBCHAT_ENABLED', 'WEBCHAT_POPUPS_ENABLED'])('never looks for a code while %s is off', async (name) => {

@@ -6,8 +6,8 @@
  * ordinary text and counts against the sender's miss limit (the counter "ORDER <CODE>" uses). The claim marks the code
  * used, records the WhatsApp opt-in (history source 'popup') unless the contact opted out or in before, and the owner's
  * reply goes out once per contact and pop-up: one outbound intent inside the inbound job's stage checkpoint, in the open
- * window. A second code of the same pop-up is used up without a second reply and the usual bots answer. Logs carry
- * outcome codes only.
+ * window. Only the message that claimed a code may run its reply again (a replayed job); the same code in a later message,
+ * like a second code of the same pop-up, gets no second reply and the usual bots answer. Logs carry outcome codes only.
  */
 import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
 import { rejectedByProvider } from '@/lib/commerce/cart-followup-jobs';
@@ -24,6 +24,8 @@ export interface PopupClaimInput {
   accountId: string;
   contactId: string;
   conversationId: string;
+  /** messages.id of the message that carries the code: tells a replayed job from the customer sending the text again. */
+  messageId: string;
   /** whatsapp_config.id the message arrived on (null for legacy single-number payloads). */
   whatsappConfigId: string | null;
   code: string;
@@ -42,7 +44,7 @@ type Claim = { kind: 'miss' } | { kind: 'duplicate' } | { kind: 'claimed'; popup
 
 interface CodeRow {
   id: string; popup_id: string; reply_text: string; deleted: boolean; whatsapp_config_id: string;
-  contact_id: string | null; claimed_at: Date | null; duplicate: boolean; expires_at: Date;
+  contact_id: string | null; claim_message_id: string | null; claimed_at: Date | null; duplicate: boolean; expires_at: Date;
 }
 
 function claimCode(input: PopupClaimInput, now: Date): Promise<Claim> {
@@ -50,20 +52,25 @@ function claimCode(input: PopupClaimInput, now: Date): Promise<Claim> {
   return withTenant({ accountId, role: 'owner' }, async (tx): Promise<Claim> => {
     // The row lock makes "first sender wins" exact: a second claimant waits, then sees the owner.
     const [hit] = await tx.$queryRaw<CodeRow[]>`
-      SELECT c.id::text AS id, c.popup_id::text AS popup_id, c.contact_id::text AS contact_id, c.claimed_at, c.duplicate, c.expires_at,
-        p.reply_text, p.deleted_at IS NOT NULL AS deleted, p.whatsapp_config_id::text AS whatsapp_config_id
+      SELECT c.id::text AS id, c.popup_id::text AS popup_id, c.contact_id::text AS contact_id, c.claim_message_id::text AS claim_message_id, c.claimed_at, c.duplicate, c.expires_at,
+        p.reply_text, (p.deleted_at IS NOT NULL OR g.deleted_at IS NOT NULL) AS deleted, p.whatsapp_config_id::text AS whatsapp_config_id
       FROM web_popup_codes c JOIN web_popups p ON p.account_id=c.account_id AND p.id=c.popup_id
+        JOIN web_widgets g ON g.account_id=p.account_id AND g.id=p.web_widget_id
       WHERE c.account_id=${accountId}::uuid AND c.code=${input.code} FOR UPDATE OF c`;
     if (!hit || hit.deleted || (input.whatsappConfigId && input.whatsappConfigId !== hit.whatsapp_config_id)) return { kind: 'miss' };
     const claimed: Claim = { kind: 'claimed', popupId: hit.popup_id, replyText: hit.reply_text };
-    // Already used: the same sender again is a replayed job (the reply's intent decides), anyone else gets nothing.
-    if (hit.claimed_at) return hit.contact_id !== contactId ? { kind: 'miss' } : hit.duplicate ? { kind: 'duplicate' } : claimed;
+    // Already used: the same message again is a replayed job (the reply's intent decides), another message of the same sender
+    // is a duplicate whatever became of the first reply, and anyone else gets nothing.
+    if (hit.claimed_at) {
+      if (hit.contact_id !== contactId) return { kind: 'miss' };
+      return !hit.duplicate && hit.claim_message_id === input.messageId ? claimed : { kind: 'duplicate' };
+    }
     if (hit.expires_at.getTime() <= now.getTime()) return { kind: 'miss' };
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`web-popup:${accountId}:${contactId}:${hit.popup_id}`}, 0))`;
     const [earlier] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM web_popup_codes WHERE account_id=${accountId}::uuid AND popup_id=${hit.popup_id}::uuid
       AND contact_id=${contactId}::uuid AND claimed_at IS NOT NULL LIMIT 1`;
-    await tx.$executeRaw`UPDATE web_popup_codes SET contact_id=${contactId}::uuid, conversation_id=${input.conversationId}::uuid, claimed_at=now(),
-        typed_phone=NULL, duplicate=${Boolean(earlier)}
+    await tx.$executeRaw`UPDATE web_popup_codes SET contact_id=${contactId}::uuid, conversation_id=${input.conversationId}::uuid,
+        claim_message_id=${input.messageId}::uuid, claimed_at=now(), typed_phone=NULL, duplicate=${Boolean(earlier)}
       WHERE account_id=${accountId}::uuid AND id=${hit.id}::uuid AND claimed_at IS NULL`;
     if (earlier) return { kind: 'duplicate' };
     // An opt-out stays an opt-out, and an earlier opt-in keeps its own date and source.
