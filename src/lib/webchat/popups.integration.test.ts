@@ -16,6 +16,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { handlePopupCode, popupReplyKey } from './popup-claim';
 import { clearPublicPopupsCache, mintPopupCode, newPopupCode, sweepPopupCodes } from './popup-codes';
@@ -295,6 +296,10 @@ describe.skipIf(!databases)('website pop-ups on PostgreSQL', { timeout: 180_000 
       try { expect((await claim(a, await person(a), await code(a, popup.id))).handled).toBe(true); }
       finally { await q("UPDATE account_subscriptions SET status='active' WHERE account_id=$1", [a.accountId]); }
       expect(meta.text).not.toHaveBeenCalled();
+      // WhatsApp itself refuses: one attempt, the claim stands.
+      meta.text.mockRejectedValue(new MetaApiError('refused', { code: 131026, httpStatus: 400 }));
+      expect((await claim(a, await person(a), await code(a, popup.id))).handled).toBe(true);
+      expect(meta.text).toHaveBeenCalledTimes(1);
     });
 
     it('an unclear send is held for review and never sent again', async () => {
