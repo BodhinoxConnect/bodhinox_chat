@@ -235,8 +235,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram shared-post trigg
     await owner.query("UPDATE flow_runs SET delay_until=now() - interval '1 second' WHERE id=$1", [run.id]);
     const job = (await owner.query("SELECT payload FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).rows[0].payload as
       { runId: string; nodeKey: string; seq: number; kind: 'delay' | 'timeout' };
-    await withJobScope({ accountId: accountC, role: 'owner' }, () => handleFlowTimer({ accountId: accountC, ...job })).catch(() => undefined);
+    // The timer does fire (the test above sends with the same call); the closed window is what stops the send.
+    expect(await withJobScope({ accountId: accountC, role: 'owner' }, () => handleFlowTimer({ accountId: accountC, ...job }))).toBe('fired');
     expect(sends(fetchMock)).toHaveLength(0);
+    expect((await owner.query('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run.id])).rows[0]).toEqual({ status: 'cancelled', end_reason: 'window_closed' });
+    expect((await owner.query("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='error'", [run.id])).rows).toEqual([{ reason: 'window_closed' }]);
   });
 
   it('switch off: the shared-post flow never starts and the default reply answers as before', async () => {

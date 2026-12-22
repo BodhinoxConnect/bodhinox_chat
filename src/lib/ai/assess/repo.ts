@@ -53,7 +53,7 @@ export interface AssessmentView {
 interface ConversationRow { contact_id: string }
 interface MessageRow { id: string; sender_type: string; content_text: string | null; created_at: Date }
 
-/** The conversation's contact and its latest text messages (oldest first), or null when not found. */
+/** The conversation's contact and its latest text messages (oldest first; deleted ones left out, even when their text was kept), or null when not found. */
 export async function readConversationForAssessment(
   tx: TenantTransaction, accountId: string, conversationId: string, limit: number,
 ): Promise<{ contactId: string; messages: TranscriptMessage[] } | null> {
@@ -64,6 +64,7 @@ export async function readConversationForAssessment(
   const rows = await tx.$queryRaw<MessageRow[]>`SELECT id::text AS id, sender_type, content_text, created_at FROM messages
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
       AND content_text IS NOT NULL AND btrim(content_text) <> ''
+      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL
     ORDER BY created_at DESC, id DESC LIMIT ${n}`;
   const messages = rows.reverse().map((r) => ({
     id: r.id,

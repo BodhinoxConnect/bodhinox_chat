@@ -12,7 +12,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 
-const h = vi.hoisted(() => ({ s3: vi.fn(), hook: vi.fn() }));
+const h = vi.hoisted(() => ({ s3: vi.fn(), hook: vi.fn(), aiTask: vi.fn() }));
 vi.mock('@aws-sdk/client-s3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@aws-sdk/client-s3')>()),
   S3Client: class { send = h.s3; },
@@ -21,12 +21,18 @@ vi.mock('@/lib/webhooks/deliver', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/webhooks/deliver')>()),
   dispatchWebhookEvent: h.hook,
 }));
+vi.mock('@/lib/ai/task', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/task')>()),
+  runAiTask: h.aiTask,
+}));
 
 import { processWebhook } from './process-webhook';
 import { handleCoexistenceChange } from './coexistence-webhooks';
 import { applyCustomerRevoke, applyPhoneAppRevoke, handleRevokedMediaJob, handleRevokeRetryJob, sweepRevokedMedia } from './message-revoke';
 import { resolveInboundIdentity } from './wa-identity';
 import { buildConversationContext } from '@/lib/ai/context';
+import { readConversationForAssessment } from '@/lib/ai/assess/repo';
+import { handleAutoLabelJob } from '@/lib/ai/auto-label';
 import { readTranscript } from '@/lib/ai/context-providers/conversation';
 import { createAdminClient } from '@/lib/data/admin';
 import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
@@ -463,6 +469,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
       expect(texts).toEqual(['older question']);
       const transcript = await withTenant({ accountId: A, role: 'owner' }, (tx) => readTranscript(tx, A, c.id, 5), getWorkerPrisma());
       expect(transcript?.messages.map((m) => m.text)).toEqual(['older question']);
+      const assessed = await withTenant({ accountId: A, role: 'owner' }, (tx) => readConversationForAssessment(tx, A, c.id, 20), getWorkerPrisma());
+      expect(assessed?.messages.map((m) => m.text)).toEqual(['older question']);
+      // The auto-label job's prompt: everything it hands to the model.
+      await q('INSERT INTO ai_workspace_settings(account_id,labelling_enabled) VALUES($1,true) ON CONFLICT(account_id) DO UPDATE SET labelling_enabled=true', [A]);
+      await q("INSERT INTO conversation_labels(account_id,name) VALUES($1,'Pricing')", [A]);
+      h.aiTask.mockReset().mockResolvedValue({ ok: false, reason: 'test' });
+      await handleAutoLabelJob(A, { conversationId: c.id });
+      expect(h.aiTask).toHaveBeenCalledTimes(1);
+      expect(h.aiTask.mock.calls[0][0].untrusted).toEqual([expect.objectContaining({ text: 'older question' })]);
     });
 
     it('on: a phone-app delete of our own message still erases it', async () => {
