@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { authFetch } from '@/lib/auth/client';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -32,7 +32,7 @@ async function readSettings(): Promise<WorkspaceInboxSettings> {
 /** The PUT body: the stored settings without the other Stage 5 settings (kept as stored), plus this one. */
 export function pauseSettingsBody(stored: WorkspaceInboxSettings, minutes: number | null): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, agent_reply_pause_minutes: minutes };
 }
 
