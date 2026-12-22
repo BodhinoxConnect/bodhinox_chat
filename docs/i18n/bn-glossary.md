@@ -310,7 +310,7 @@ One word for one thing. Where a table above already has the term, that word stan
 | Template message / Sample | টেমপ্লেট মেসেজ / নমুনা |
 | Header / Quick reply button / Call-to-action | হেডার / কুইক রিপ্লাই বোতাম / অ্যাকশন বোতাম |
 | Submit (for review) | জমা দিন |
-| Approve / Reject | অনুমোদন করুন / বাতিল করুন |
+| Approve / Reject | অনুমোদন করুন / প্রত্যাখ্যান করুন |
 | Sent / Read / Replied / Skipped | পাঠানো হয়েছে / পড়া হয়েছে / রিপ্লাই করেছেন / বাদ গেছে |
 | Messaging limit / Messaging tier | মেসেজিং সীমা / মেসেজিং টিয়ার |
 | Quality / Quality rating | কোয়ালিটি / কোয়ালিটি রেটিং |

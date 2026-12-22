@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Core | en, es, ko, pt | Always offered. Every English key must exist in all four (`src/i18n/messages.test.ts`). |
 | Extra, complete | hi | Offered only where `APP_EXTRA_LOCALES` lists it. Every English key must exist in `hi.json` too, except the keys of `HI_KEEP_ENGLISH`, which must not (they show in English). No extra keys, same placeholders. |
-| Extra, complete, filled by `i18n:fill` | te, ta, kn, ml, mr, bn, gu, pa | Offered only where `APP_EXTRA_LOCALES` lists it. Covers what Hindi covers, and may not hold a key of `HI_KEEP_ENGLISH` either. A new English key needs no text here: it shows in English until the catch-up. The tests ask for 90%. |
+| Extra, complete, filled by `i18n:fill` | te, ta, kn, ml, mr, bn, gu, pa | Offered only where `APP_EXTRA_LOCALES` lists it. Covers what Hindi covers, and may not hold a key of `HI_KEEP_ENGLISH` either. A new English key needs no text here: it shows in English until the catch-up. The tests ask for 90%, and for 95% of the daily screens. |
 | Extra, daily screens, filled by `i18n:fill` | none now (`DAILY_INDIC` is empty; a new Indian language may start here) | The same for the daily screens (`PART1_HI`); the tests ask for 95% of them. The language menus say that some screens are still in English. |
 | Extra, partial | de, fr, zh, ar (daily screens so far) | Offered only where `APP_EXTRA_LOCALES` lists it. A missing string shows in English. No extra keys, same placeholders. |
 

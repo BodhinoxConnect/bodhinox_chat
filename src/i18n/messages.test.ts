@@ -20,7 +20,7 @@ import { checkTranslation, isSentence } from '@/lib/i18n/script-check';
 //                            inside it: a pull request that adds an English key
 //                            adds its Hindi text too
 //   partial extra (the rest) may miss keys, which show in English; only a floor
-//                            on the daily screens, or on the whole catalogue
+//                            on the daily screens, and on the whole catalogue
 //                            for FULL_INDIC (the eight of i18n:fill)
 // No language may add a key or change the placeholders.
 
@@ -127,7 +127,7 @@ describe('the eight Indian languages of i18n:fill', () => {
     expect(share(locale, Object.keys(en))).toBeGreaterThanOrEqual(0.9);
   });
 
-  it.each(DAILY_INDIC)('%s.json covers at least 95%% of the daily screens', (locale) => {
+  it.each([...FULL_INDIC, ...DAILY_INDIC])('%s.json covers at least 95%% of the daily screens', (locale) => {
     expect(share(locale, PART1_HI)).toBeGreaterThanOrEqual(0.95);
   });
 
