@@ -14,7 +14,7 @@ import type { BridgeInfo, BridgeInviteInfo, CallInfo, SessionView } from '@/lib/
 import { BridgeBar } from './bridge-bar';
 import { BridgeInviteBanner } from './bridge-invite-banner';
 import { CallBar } from './call-bar';
-import { CallWatchList, CallWatchListView, visibleWatched } from './call-watch-list';
+import { CallWatchList, CallWatchListView, closeWatched, NOTHING_CLOSED, visibleWatched } from './call-watch-list';
 import { TargetList } from './send-to-menu';
 import { BridgeContext, type BridgeApi } from './use-call-bridge';
 
@@ -80,12 +80,19 @@ describe('closing and collapsing the watch list (fix-j)', () => {
     expect(view({ error: { id: 'c1', key: 'micDenied' } }).split('<ul')[0]).toContain('role="alert"');
     expect(view({ error: { id: 'gone', key: 'micDenied' } })).not.toContain('role="alert"');
   });
-  it('closed calls stay away; a new call or a failed Take over shows', () => {
-    const ids = (dismissed: string[], errorId: string | null = null) => visibleWatched(calls, dismissed, errorId).map((c) => c.id);
-    expect(ids([])).toEqual(['c1', 'c2']);
-    expect(ids(['c1'])).toEqual(['c2']);
-    expect(ids(['c1', 'c2'])).toEqual([]);
-    expect(ids(['c1', 'c2'], 'c1')).toEqual(['c1']);
+  it('closed calls stay away; a new call or a Take over that failed since then shows', () => {
+    const failed = () => ({ id: 'c1', key: 'micDenied' as const });
+    const ids = (closed: typeof NOTHING_CLOSED, error: ReturnType<typeof failed> | null = null, list = calls) => visibleWatched(list, closed, error).map((c) => c.id);
+    expect(ids(NOTHING_CLOSED)).toEqual(['c1', 'c2']);
+    const onScreen = failed();
+    const closed = closeWatched(NOTHING_CLOSED, calls, onScreen);
+    expect(ids(closed)).toEqual([]);
+    expect(ids(closed, onScreen)).toEqual([]);
+    expect(ids(closed, failed())).toEqual(['c1']);
+    const more = [...calls, { ...calls[0], id: 'c3' }];
+    expect(ids(closed, null, more)).toEqual(['c3']);
+    // Closing again keeps the earlier ones closed.
+    expect(ids(closeWatched(closed, [more[2]], null), null, more)).toEqual([]);
   });
   it.each([['es', es], ['ko', ko], ['pt', pt], ['hi', hi]] as const)('has its texts in %s', (locale, texts) => {
     const html = view({}, locale, texts.Calls);
@@ -162,21 +169,25 @@ describe('the invited teammate', () => {
   const guest = (extra: Partial<GuestView> = {}) => ({ guest: { bridgeId: 'b', call, joinedAt: 1000, listenOnly: true, owner: false, ending: false, ...extra } });
   it('keeps seeing it while connecting and on the call (fix-j)', () => {
     const info: BridgeInfo = { bridge_id: 'b', call_id: 'c1', role: 'guest', status: 'live', handed_over: false, peer: { id: 'm', name: 'Meera' }, call };
-    const bar = (bridges: BridgeInfo[], joinedAt: number | null = 1000) => render(<BridgeBar bridges={bridges} now={6000} />, guest({ joinedAt }));
+    const bar = (bridges: BridgeInfo[], joinedAt: number | null = 1000, invites: BridgeInviteInfo[] = []) =>
+      render(<BridgeBar bridges={bridges} invites={invites} now={6000} />, guest({ joinedAt }));
     for (const joinedAt of [null, 1000]) expect(bar([{ ...info, recording: true }], joinedAt)).toContain('This call is being recorded');
     for (const bridges of [[], [info], [{ ...info, recording: false }], [{ ...info, bridge_id: 'other', recording: true }]])
       expect(bar(bridges)).not.toContain('bridge-recording-notice');
+    // Until the next poll the bridge is still listed as the invite.
+    expect(bar([], null, [{ ...invite, recording: true }])).toContain('This call is being recorded');
+    expect(bar([], null, [{ ...invite, bridge_id: 'other', recording: true }])).not.toContain('bridge-recording-notice');
   });
   it('has listen only and Leave; End call only as the owner', () => {
-    expect(render(<BridgeBar bridges={[]} now={6000} />)).toBe('');
-    expect(render(<BridgeBar bridges={[]} now={6000} />, {})).toBe('');
-    const html = render(<BridgeBar bridges={[]} now={6000} />, guest());
+    expect(render(<BridgeBar bridges={[]} invites={[]} now={6000} />)).toBe('');
+    expect(render(<BridgeBar bridges={[]} invites={[]} now={6000} />, {})).toBe('');
+    const html = render(<BridgeBar bridges={[]} invites={[]} now={6000} />, guest());
     expect(html).toContain('00:05');
     expect(button(html, 'bridge-listen-only')).toContain('aria-pressed="true"');
     expect(html).toContain('data-testid="bridge-leave"');
     expect(html).not.toContain('bridge-end');
-    expect(render(<BridgeBar bridges={[]} now={6000} />, guest({ owner: true, listenOnly: false }))).toContain('data-testid="bridge-end"');
-    expect(render(<BridgeBar bridges={[]} now={6000} />, guest({ joinedAt: null }))).toContain('Connecting');
+    expect(render(<BridgeBar bridges={[]} invites={[]} now={6000} />, guest({ owner: true, listenOnly: false }))).toContain('data-testid="bridge-end"');
+    expect(render(<BridgeBar bridges={[]} invites={[]} now={6000} />, guest({ joinedAt: null }))).toContain('Connecting');
   });
 });
 

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { GET as activeRoute } from '@/app/api/calls/active/route';
 import { withTenant } from '@/lib/db/tenant';
+import { withDryRun } from '@/lib/runtime/dry-run-guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook';
@@ -477,6 +478,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Answering WhatsApp calls on
       const after = await seen();
       expect(after[me].at).toBeGreaterThan(before[me].at);
       expect({ ...after, [me]: null }).toEqual({ ...before, [me]: null });
+    });
+
+    it('a failed renewal never fails the poll, and a dry run renews nothing', async () => {
+      const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+      await presence(agentA, 40);
+      const before = await seen();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect((await withDryRun(() => lists(asAgent))).rings).toEqual([id]);
+      expect(warn).not.toHaveBeenCalled();
+      expect(await seen()).toEqual(before);
+
+      // Only this test's workspace: the trigger is dropped again below.
+      await owner.query(`CREATE FUNCTION fixj_refuse_presence() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test only'; END $$`);
+      try {
+        await owner.query(`CREATE TRIGGER fixj_refuse_presence BEFORE UPDATE ON member_presence FOR EACH ROW
+          WHEN (OLD.account_id = '${A}'::uuid) EXECUTE FUNCTION fixj_refuse_presence()`);
+        expect((await lists(asAgent)).rings).toEqual([id]);
+        expect(warn.mock.calls).toEqual([['[calls] ring ack', { outcome: 'failed' }]]);
+      } finally {
+        await owner.query('DROP FUNCTION fixj_refuse_presence() CASCADE');
+      }
+      expect(await seen()).toEqual(before);
     });
   });
 

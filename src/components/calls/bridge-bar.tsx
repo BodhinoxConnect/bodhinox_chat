@@ -11,13 +11,14 @@ import { formatDuration, useNow } from './call-bar';
 import { callerName } from './incoming-call-banner';
 import { useBridge } from './use-call-bridge';
 
-export function BridgeBar({ bridges, now: fixedNow }: { bridges: CallsSnapshot['bridges']; now?: number }) {
+export function BridgeBar({ bridges, invites, now: fixedNow }: Pick<CallsSnapshot, 'bridges' | 'invites'> & { now?: number }) {
   const t = useTranslations('Calls');
   const bridge = useBridge();
   const guest = bridge?.view.guest ?? null;
   const now = useNow(guest !== null, fixedNow);
   if (!bridge || !guest) return null;
-  const recording = bridges.some((item) => item.bridge_id === guest.bridgeId && item.recording === true);
+  // Right after Join the last poll still lists this bridge as an invite, so both lists count.
+  const recording = [...bridges, ...invites].some((item) => item.bridge_id === guest.bridgeId && item.recording === true);
   return (
     <div
       data-testid="bridge-bar" data-status={guest.joinedAt === null ? 'connecting' : 'joined'}

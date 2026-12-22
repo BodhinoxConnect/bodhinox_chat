@@ -13,31 +13,34 @@ import { callerName } from './incoming-call-banner';
 
 type WatchError = { id: string; key: BannerErrorKey } | null;
 
-/** The calls to list: not the closed ones, unless a Take over of one of them has just failed. */
-export function visibleWatched(calls: WatchedInfo[], dismissed: string[], errorId: string | null): WatchedInfo[] {
-  return calls.filter((call) => !dismissed.includes(call.id) || call.id === errorId);
+/** What was closed in this tab: the call ids, and the error on screen at that moment. */
+export type WatchClosed = { dismissed: string[]; error: WatchError };
+export const NOTHING_CLOSED: WatchClosed = { dismissed: [], error: null };
+
+/** The calls to list: not the closed ones, unless a Take over of one of them has failed since the box was closed. */
+export function visibleWatched(calls: WatchedInfo[], closed: WatchClosed, error: WatchError): WatchedInfo[] {
+  const failedId = error && error !== closed.error ? error.id : null;
+  return calls.filter((call) => !closed.dismissed.includes(call.id) || call.id === failedId);
 }
 
-export function CallWatchList({ calls, canAnswer, error, onTakeOver }: {
-  calls: WatchedInfo[]; canAnswer: boolean; error: WatchError; onTakeOver: (id: string) => void;
-}) {
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const [closedError, setClosedError] = useState<WatchError>(null);
-  const [expanded, setExpanded] = useState(false);
-  // An error that was on screen when the box was closed does not bring it back; a new one does.
-  const visible = visibleWatched(calls, dismissed, error && error !== closedError ? error.id : null);
+/** Closing the box closes every call it lists. */
+export function closeWatched(closed: WatchClosed, visible: WatchedInfo[], error: WatchError): WatchClosed {
+  return { dismissed: [...new Set([...closed.dismissed, ...visible.map((call) => call.id)])], error };
+}
+
+type WatchListProps = { calls: WatchedInfo[]; canAnswer: boolean; error: WatchError; onTakeOver: (id: string) => void };
+
+export function CallWatchList({ calls, error, ...rest }: WatchListProps) {
+  const [closed, setClosed] = useState(NOTHING_CLOSED);
+  const visible = visibleWatched(calls, closed, error);
   if (!visible.length) return null;
-  return (
-    <CallWatchListView
-      calls={visible} canAnswer={canAnswer} error={error} expanded={expanded} onTakeOver={onTakeOver}
-      onToggle={() => setExpanded((open) => !open)}
-      onClose={() => {
-        setDismissed((ids) => [...new Set([...ids, ...visible.map((call) => call.id)])]);
-        setClosedError(error);
-        setExpanded(false);
-      }}
-    />
-  );
+  return <WatchBox {...rest} calls={visible} error={error} onClose={() => setClosed(closeWatched(closed, visible, error))} />;
+}
+
+/** Holds the open state only while there is something to list, so the next call starts as one line again. */
+function WatchBox(props: WatchListProps & { onClose: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  return <CallWatchListView {...props} expanded={expanded} onToggle={() => setExpanded((open) => !open)} />;
 }
 
 export function CallWatchListView({ calls, canAnswer, error, expanded, onToggle, onClose, onTakeOver }: {
