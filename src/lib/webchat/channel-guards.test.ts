@@ -63,6 +63,22 @@ describe('[SEC-01] website chat entry guards', () => {
     expect(h.reads).not.toContain('flow_runs');
   });
 
+  it('[left-e] flows on website chat: explicit, tag and event starts are still refused', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+    try {
+      const base = { accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION,
+        message: { kind: 'text' as const, text: '', meta_message_id: 'x' } };
+      expect(await startFlowById({ ...base, flowId: FLOW })).toEqual({ outcome: 'unavailable' });
+      expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 }))
+        .toEqual({ outcome: 'none' });
+      expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' })).toBe('unavailable');
+      expect(h.reads).not.toContain('flow_runs');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('flows: the inbound entry flow lookup returns null without reading flows', async () => {
     const db = fakeDb() as unknown as Parameters<typeof findEntryFlow>[0];
     expect(await findEntryFlow(db, ACCOUNT, CONVERSATION, CONTACT, { kind: 'text', text: 'hi', meta_message_id: 'wc_x' } as Parameters<typeof findEntryFlow>[4],

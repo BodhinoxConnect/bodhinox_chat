@@ -164,7 +164,7 @@ export function nodeTimeout(config: Record<string, unknown>, nodeType?: string):
 }
 
 export type ActiveRunClosure =
-  | { kind: "cancel"; reason: "flow_not_active" | "flow_archived" | "current_node_removed" }
+  | { kind: "cancel"; reason: "flow_not_active" | "flow_archived" | "current_node_removed" | "session_ended" }
   | { kind: "fail"; reason: "active_run_missing_current_node" }
   | { kind: "timeout"; check: RunTimeoutCheck };
 
@@ -192,6 +192,8 @@ export function closureForActiveRun(args: {
   now: Date;
   /** The contact is one of the draft flow's test numbers, so its run may continue. */
   testContact?: boolean;
+  /** left-e, website chat: the run ends when it last moved longer ago than this (the visitor left). */
+  sessionMinutes?: number;
 }): ActiveRunClosure | null {
   if (!args.flow) return { kind: "cancel", reason: "flow_not_active" };
   if (args.run.flow_version_id) {
@@ -203,6 +205,8 @@ export function closureForActiveRun(args: {
     // on the live draft, under the rule that applied before Phase 12.
     return { kind: "cancel", reason: "flow_not_active" };
   }
+  if (args.sessionMinutes && args.now.getTime() - Date.parse(args.run.last_advanced_at) > args.sessionMinutes * 60_000)
+    return { kind: "cancel", reason: "session_ended" };
   const check = checkRunTimeout(
     staleSince(args.run),
     args.flow.fallback_policy,

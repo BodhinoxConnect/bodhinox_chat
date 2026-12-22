@@ -1139,4 +1139,31 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       await pool.query("DELETE FROM payment_providers WHERE provider='payu' AND account_id=$1::uuid", [b.accountId]);
     }
   }, 60000);
+
+  it("website chat flows (left-e): A lists, opens, edits and copies none of B's", async () => {
+    type Handler = (r: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+    const list = (await routeModules['/src/app/api/flows/route.ts']()) as Record<string, Handler>;
+    const one = (await routeModules['/src/app/api/flows/[id]/route.ts']()) as Record<string, Handler>;
+    const copy = (await routeModules['/src/app/api/flows/[id]/duplicate/route.ts']()) as Record<string, Handler>;
+    const pool = fixtureOwnerPool();
+    const id = randomUUID();
+    await pool.query(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,channel_scope)
+      VALUES($1,$2,$3,'B web flow','draft','first_inbound_message','{}'::jsonb,'webchat')`, [id, b.accountId, b.users.owner.userId]);
+    const call = async (handler: Handler, method: string, path: string, body?: unknown, params: Record<string, string> = {}) =>
+      callRoute(handler, await signedRequest(a.users.owner, method, path, body), params);
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+    try {
+      const listed = await call(list.GET, 'GET', '/api/flows?channel=webchat');
+      expect(listed.status).toBe(200);
+      expect(await listed.text()).not.toContain(id);
+      expect((await call(one.GET, 'GET', `/api/flows/${id}`, undefined, { id })).status).toBe(404);
+      expect((await call(one.PUT, 'PUT', `/api/flows/${id}`, { name: 'p15 tamper' }, { id })).status).toBe(404);
+      expect((await call(copy.POST, 'POST', `/api/flows/${id}/duplicate`, {}, { id })).status).toBe(404);
+      expect((await pool.query('SELECT name FROM flows WHERE id=$1', [id])).rows).toEqual([{ name: 'B web flow' }]);
+    } finally {
+      vi.unstubAllEnvs();
+      await pool.query('DELETE FROM flows WHERE id=$1', [id]);
+    }
+  }, 60000);
 });

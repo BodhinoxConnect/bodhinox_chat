@@ -4378,7 +4378,8 @@
         "otherDate": "Other date",
         "today": "Today",
         "tomorrow": "Tomorrow",
-        "calendarLabel": "Choose a day"
+        "calendarLabel": "Choose a day",
+        "phoneSubtitleWebchat": "Website chat"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -4522,7 +4523,8 @@
       "triggerContactDateTitle": "Date in a contact field",
       "triggerMessageReceivedTitle": "Any message is received",
       "triggerButtonReplyTitle": "Button or list option is tapped",
-      "triggerScheduleTitle": "On a schedule"
+      "triggerScheduleTitle": "On a schedule",
+      "triggerNewWebchatTitle": "New website chat"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -4665,7 +4667,8 @@
       "triggerUnavailable": "This trigger works on WhatsApp only",
       "textOverLimit": "Instagram messages are limited to 1000 bytes",
       "runsOnHelp": "Instagram flows can use only the steps and triggers Instagram supports. Changing this is saved at once.",
-      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again."
+      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again.",
+      "webchat": "Website chat"
     },
     "liveTest": {
       "label": "Live test (sends real messages)",
@@ -4832,7 +4835,8 @@
       "channelInvalid": "Choose WhatsApp or Instagram.",
       "templateUnavailable": "This template doesn't work on {channel}.",
       "previewSubtitleInstagram": "What a customer sees in Instagram Direct. Nothing is sent.",
-      "moveTo": "Move this draft to"
+      "moveTo": "Move this draft to",
+      "chipWebchat": "Website chat flow"
     },
     "triggers": {
       "frequency": {
@@ -5321,7 +5325,8 @@
         "contact": "Contacts",
         "orders": "Orders and payments",
         "leads": "Forms and leads",
-        "appointments": "Appointments"
+        "appointments": "Appointments",
+        "webchat": "Website chat"
       },
       "chooseFirstStep": "Choose first step",
       "chooseFirstStepHint": "A message, a question, an AI step or an action.",
@@ -5608,7 +5613,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Both channels"
+        "any": "Both channels",
+        "webchat": "Website chat"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Triggers",
@@ -5681,6 +5687,29 @@
       "back": "Back",
       "close": "Close",
       "failed": "Something went wrong. Try again."
+    },
+    "webchat": {
+      "title": "Flows",
+      "footer": "Flows answer visitors in the website chat before the AI does. A flow stops when the visitor has been away for 30 minutes.",
+      "newFlow": "New flow",
+      "empty": "No flows yet. Create one to greet visitors or answer common questions.",
+      "name": "Name",
+      "namePlaceholder": "Welcome visitors",
+      "create": "Create flow",
+      "cancel": "Cancel",
+      "createFailed": "Couldn’t create the flow. Try again.",
+      "loadFailed": "Couldn’t load the flows.",
+      "prechatTrigger": "Pre-chat form sent",
+      "whenLabel": "Start for",
+      "when": {
+        "any": "Every new chat",
+        "prechat_submitted": "Only after the pre-chat form is sent"
+      },
+      "whenHelp": "The flow starts with the visitor’s first message.",
+      "aiHint": "The AI answers only while AI replies are on for this widget and the daily limit is not reached.",
+      "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
+      "issueWhen": "Choose which new chats start this flow.",
+      "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message."
     }
   },
   "Settings": {
@@ -21299,7 +21328,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Website chat"
     },
     "states": {
       "off": "Off",

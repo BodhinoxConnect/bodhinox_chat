@@ -4378,7 +4378,8 @@
         "otherDate": "Outra data",
         "today": "Hoje",
         "tomorrow": "Amanhã",
-        "calendarLabel": "Escolha um dia"
+        "calendarLabel": "Escolha um dia",
+        "phoneSubtitleWebchat": "Chat do site"
       },
       "studioLockedHint": "A tela está bloqueada. Desbloqueie-a para editar esta etapa.",
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
@@ -4522,7 +4523,8 @@
       "triggerContactDateTitle": "Data em um campo do contato",
       "triggerMessageReceivedTitle": "Qualquer mensagem é recebida",
       "triggerButtonReplyTitle": "Um botão ou opção de lista é tocado",
-      "triggerScheduleTitle": "Em um horário"
+      "triggerScheduleTitle": "Em um horário",
+      "triggerNewWebchatTitle": "Novo chat do site"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -4665,7 +4667,8 @@
       "triggerUnavailable": "Este gatilho funciona apenas no WhatsApp",
       "textOverLimit": "As mensagens do Instagram são limitadas a 1000 bytes",
       "runsOnHelp": "Fluxos do Instagram só podem usar as etapas e os gatilhos que o Instagram suporta. A alteração é salva na hora.",
-      "scopeSaveFailed": "Não foi possível alterar onde este fluxo é executado. Corrija os problemas do fluxo e tente novamente."
+      "scopeSaveFailed": "Não foi possível alterar onde este fluxo é executado. Corrija os problemas do fluxo e tente novamente.",
+      "webchat": "Chat do site"
     },
     "liveTest": {
       "label": "Teste ao vivo (envia mensagens reais)",
@@ -4832,7 +4835,8 @@
       "channelInvalid": "Escolha WhatsApp ou Instagram.",
       "templateUnavailable": "Este modelo não funciona no {channel}.",
       "previewSubtitleInstagram": "O que um cliente vê no Direct do Instagram. Nada é enviado.",
-      "moveTo": "Mover este rascunho para"
+      "moveTo": "Mover este rascunho para",
+      "chipWebchat": "Fluxo do chat do site"
     },
     "triggers": {
       "frequency": {
@@ -5321,7 +5325,8 @@
         "contact": "Contatos",
         "orders": "Pedidos e pagamentos",
         "leads": "Formulários e leads",
-        "appointments": "Agendamentos"
+        "appointments": "Agendamentos",
+        "webchat": "Chat do site"
       },
       "chooseFirstStep": "Escolha a primeira etapa",
       "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação.",
@@ -5608,7 +5613,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Ambos os canais"
+        "any": "Ambos os canais",
+        "webchat": "Chat do site"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Gatilhos",
@@ -5681,6 +5687,29 @@
       "back": "Voltar",
       "close": "Fechar",
       "failed": "Algo deu errado. Tente de novo."
+    },
+    "webchat": {
+      "title": "Fluxos",
+      "footer": "Os fluxos respondem aos visitantes no chat do site antes da IA. Um fluxo para quando o visitante fica ausente por 30 minutos.",
+      "newFlow": "Novo fluxo",
+      "empty": "Ainda não há fluxos. Crie um para receber visitantes ou responder perguntas comuns.",
+      "name": "Nome",
+      "namePlaceholder": "Dar boas-vindas",
+      "create": "Criar fluxo",
+      "cancel": "Cancelar",
+      "createFailed": "Não foi possível criar o fluxo. Tente novamente.",
+      "loadFailed": "Não foi possível carregar os fluxos.",
+      "prechatTrigger": "Formulário pré-chat enviado",
+      "whenLabel": "Iniciar para",
+      "when": {
+        "any": "Todo novo chat",
+        "prechat_submitted": "Somente após o envio do formulário pré-chat"
+      },
+      "whenHelp": "O fluxo começa com a primeira mensagem do visitante.",
+      "aiHint": "A IA responde somente enquanto as respostas com IA estiverem ativadas neste widget e o limite diário não for atingido.",
+      "issueIntent": "A correspondência por significado não está disponível no chat do site. Use palavras.",
+      "issueWhen": "Escolha quais novos chats iniciam este fluxo.",
+      "issueCaption": "No chat do site, um PDF aparece só com o nome do arquivo, então esta legenda não é exibida. Envie o texto em uma mensagem separada."
     }
   },
   "Settings": {
@@ -21299,7 +21328,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Chat do site"
     },
     "states": {
       "off": "Desativado",

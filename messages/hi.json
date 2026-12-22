@@ -4371,7 +4371,8 @@
         "otherDate": "दूसरी तारीख",
         "today": "आज",
         "tomorrow": "कल",
-        "calendarLabel": "दिन चुनें"
+        "calendarLabel": "दिन चुनें",
+        "phoneSubtitleWebchat": "वेबसाइट चैट"
       },
       "studioLockedHint": "कैनवस लॉक है। यह चरण संपादित करने के लिए इसे अनलॉक करें।",
       "triggerOrderReceivedTitle": "ग्राहक कैटलॉग से कार्ट भेजे",
@@ -4503,7 +4504,8 @@
       "triggerContactDateTitle": "संपर्क फ़ील्ड में दी तारीख",
       "triggerMessageReceivedTitle": "कोई भी मैसेज मिले",
       "triggerButtonReplyTitle": "बटन या लिस्ट का विकल्प दबाया जाए",
-      "triggerScheduleTitle": "शेड्यूल पर"
+      "triggerScheduleTitle": "शेड्यूल पर",
+      "triggerNewWebchatTitle": "नई वेबसाइट चैट"
     },
     "validation": {
       "noIssues": "कोई समस्या नहीं। चालू करने के लिए तैयार।",
@@ -4643,7 +4645,8 @@
       "triggerUnavailable": "यह ट्रिगर सिर्फ़ WhatsApp पर काम करता है",
       "textOverLimit": "Instagram मैसेज की सीमा 1000 बाइट है",
       "runsOnHelp": "Instagram फ़्लो में सिर्फ़ वही चरण और ट्रिगर इस्तेमाल हो सकते हैं जो Instagram पर चलते हैं। इसे बदलते ही सहेज लिया जाता है।",
-      "scopeSaveFailed": "फ़्लो कहाँ चले, यह बदला नहीं जा सका। फ़्लो की समस्याएँ ठीक करके दोबारा कोशिश करें।"
+      "scopeSaveFailed": "फ़्लो कहाँ चले, यह बदला नहीं जा सका। फ़्लो की समस्याएँ ठीक करके दोबारा कोशिश करें।",
+      "webchat": "वेबसाइट चैट"
     },
     "liveTest": {
       "label": "लाइव टेस्ट (असली मैसेज भेजता है)",
@@ -4810,7 +4813,8 @@
       "channelInvalid": "WhatsApp या Instagram चुनें।",
       "templateUnavailable": "यह टेम्पलेट {channel} पर काम नहीं करता।",
       "previewSubtitleInstagram": "Instagram Direct में ग्राहक को क्या दिखता है। कुछ भेजा नहीं जाता।",
-      "moveTo": "यह ड्राफ़्ट यहाँ ले जाएँ"
+      "moveTo": "यह ड्राफ़्ट यहाँ ले जाएँ",
+      "chipWebchat": "वेबसाइट चैट फ़्लो"
     },
     "triggers": {
       "frequency": {
@@ -5299,7 +5303,8 @@
         "contact": "संपर्क",
         "orders": "ऑर्डर और पेमेंट",
         "leads": "फ़ॉर्म और लीड",
-        "appointments": "अपॉइंटमेंट"
+        "appointments": "अपॉइंटमेंट",
+        "webchat": "वेबसाइट चैट"
       },
       "chooseFirstStep": "पहला चरण चुनें",
       "chooseFirstStepHint": "मैसेज, सवाल, AI चरण या कार्रवाई।",
@@ -5586,7 +5591,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "दोनों चैनल"
+        "any": "दोनों चैनल",
+        "webchat": "वेबसाइट चैट"
       },
       "summaryStatus": "स्थिति",
       "summaryTriggers": "ट्रिगर",
@@ -5659,6 +5665,29 @@
       "back": "वापस",
       "close": "बंद करें",
       "failed": "कुछ गलत हुआ। फिर से कोशिश करें।"
+    },
+    "webchat": {
+      "title": "फ़्लो",
+      "footer": "वेबसाइट चैट में AI से पहले फ़्लो विज़िटर को जवाब देते हैं। विज़िटर 30 मिनट तक दूर रहे तो फ़्लो रुक जाता है।",
+      "newFlow": "नया फ़्लो",
+      "empty": "अभी कोई फ़्लो नहीं है। विज़िटर का स्वागत करने या आम सवालों के जवाब देने के लिए एक बनाएं।",
+      "name": "नाम",
+      "namePlaceholder": "विज़िटर का स्वागत",
+      "create": "फ़्लो बनाएं",
+      "cancel": "रद्द करें",
+      "createFailed": "फ़्लो नहीं बन सका। फिर से कोशिश करें।",
+      "loadFailed": "फ़्लो लोड नहीं हो सके।",
+      "prechatTrigger": "चैट से पहले का फ़ॉर्म भेजा गया",
+      "whenLabel": "किसके लिए शुरू करें",
+      "when": {
+        "any": "हर नई चैट",
+        "prechat_submitted": "सिर्फ़ चैट से पहले का फ़ॉर्म भेजने के बाद"
+      },
+      "whenHelp": "फ़्लो विज़िटर के पहले मैसेज से शुरू होता है।",
+      "aiHint": "AI तभी जवाब देता है जब इस विजेट के AI जवाब चालू हों और दिन की सीमा पूरी न हुई हो।",
+      "issueIntent": "वेबसाइट चैट पर अर्थ से मिलान उपलब्ध नहीं है। शब्दों से मिलान करें।",
+      "issueWhen": "चुनें कि कौन-सी नई चैट यह फ़्लो शुरू करें।",
+      "issueCaption": "वेबसाइट चैट पर PDF सिर्फ़ फ़ाइल के नाम से दिखती है, इसलिए यह कैप्शन नहीं दिखेगा। टेक्स्ट को अलग मैसेज में भेजें।"
     }
   },
   "Settings": {
@@ -19783,7 +19812,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "वेबसाइट चैट"
     },
     "states": {
       "off": "बंद",

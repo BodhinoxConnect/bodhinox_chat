@@ -388,13 +388,13 @@ export function commentEventOf(run: Pick<FlowRunRow, "vars">): string | null {
  * a value that interpolates to nothing is sent as "-".
  */
 /**
- * WhatsApp-only sends (templates, appointment lists) refuse an Instagram run
+ * WhatsApp-only sends (templates, appointment lists) refuse an Instagram or website chat run
  * BEFORE dispatchOnce, so no outbound intent is ever claimed for them. The main
  * loop already routes these node types away on Instagram; this also covers the
  * resume paths (a waiting appointment step answered later) that skip it.
  */
 export async function assertWhatsAppRun(run: FlowRunRow): Promise<void> {
-  if ((await runChannel(run)) === "instagram") throw new NoNumberError("other_channel");
+  if ((await runChannel(run)) !== "whatsapp") throw new NoNumberError("other_channel");
 }
 
 export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {

@@ -53,6 +53,7 @@ import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media"
 import type { BuilderNode } from "../shared";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
+import { WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF } from "@/lib/webchat/capabilities";
 import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
 import { WordingsFieldWithStats } from "./wordings-field";
@@ -236,6 +237,7 @@ function StepFields({
           allNodes={allNodes}
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
+          webchat={channelScope === "webchat"}
           t={t}
         />
       );
@@ -261,7 +263,7 @@ function StepFields({
       return <BookAppointmentForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "ai_reply":
-      return <AiReplyForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} />;
+      return <AiReplyForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} webchat={channelScope === "webchat"} />;
 
     case "conversion_event":
       return <ConversionEventForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
@@ -799,17 +801,23 @@ export const MEDIA_ACCEPT: Record<NonNullable<SendMediaCfg["media_type"]>, strin
 
 export const FLOW_MEDIA_BUCKET = "flow-media";
 
+/** left-e: what the website chat widget shows (lib/webchat/capabilities.ts WEBCHAT_FILE_TYPES). */
+const WEBCHAT_ACCEPT = { image: WEBCHAT_IMAGE_TYPES.join(","), document: WEBCHAT_PDF };
+
 function SendMediaForm({
   cfg,
   allNodes,
   currentKey,
   onUpdateConfig,
+  webchat = false,
   t,
 }: {
   cfg: SendMediaCfg;
   allNodes: BuilderNode[];
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
+  /** A website chat flow: photos and PDFs only, and a PDF shows as its name (no caption). */
+  webchat?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -877,11 +885,11 @@ function SendMediaForm({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="image">{t("imageLabel")}</SelectItem>
-            <SelectItem value="video">{t("videoLabel")}</SelectItem>
+            {!webchat && <SelectItem value="video">{t("videoLabel")}</SelectItem>}
             <SelectItem value="document">
               {t("documentLabel")}
             </SelectItem>
-            <SelectItem value="audio">{t("audioLabel")}</SelectItem>
+            {!webchat && <SelectItem value="audio">{t("audioLabel")}</SelectItem>}
           </SelectContent>
         </Select>
       </div>
@@ -933,7 +941,7 @@ function SendMediaForm({
         <input
           ref={fileInputRef}
           type="file"
-          accept={MEDIA_ACCEPT[mediaType]}
+          accept={webchat ? WEBCHAT_ACCEPT[isDocument ? "document" : "image"] : MEDIA_ACCEPT[mediaType]}
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -944,13 +952,13 @@ function SendMediaForm({
         />
       </div>
 
-      <TextRow
+      {!(webchat && isDocument && !cfg.caption) && <TextRow
         label={t("captionLabel")}
         value={cfg.caption ?? ""}
         onChange={(v) => onUpdateConfig({ caption: v })}
         rows={2}
         variables={{ nodes: allNodes, currentKey }}
-      />
+      />}
 
       {isDocument && (
         <div>

@@ -187,6 +187,7 @@ export type Channel = 'whatsapp' | 'instagram';
 /**
  * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
  * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ * left-e: also the channel a flow runs on (flow scope 'webchat', WEBCHAT_FLOWS_ENABLED).
  */
 export type ConversationChannel = Channel | 'webchat';
 
