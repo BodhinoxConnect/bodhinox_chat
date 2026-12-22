@@ -14,6 +14,12 @@ describe('list cursor (keyset paging)', () => {
   it('ignores a cursor of another sort: the first page of the new sort', () => {
     expect(decodeListCursor(encodeListCursor({ sort: 'name', key: 0, name: 'a', id: ID }), 'featured')).toBeNull();
   });
+  it('carries whether the last product was sold out, where those come last, and starts again when that setting changes', () => {
+    const cursor = { sort: 'name' as const, key: 0, name: 'a', id: ID, out: 1 as const };
+    expect(decodeListCursor(encodeListCursor(cursor), 'name', true)).toEqual(cursor);
+    expect(decodeListCursor(encodeListCursor(cursor), 'name')).toBeNull();
+    expect(decodeListCursor(encodeListCursor({ sort: 'name', key: 0, name: 'a', id: ID }), 'name', true)).toBeNull();
+  });
   it.each([
     [undefined], [null], [''], [42], ['not base64 json'], [Buffer.from('["featured",1,"a"]').toString('base64url')],
     [Buffer.from(JSON.stringify(['featured', 1.5, 'a', ID])).toString('base64url')],

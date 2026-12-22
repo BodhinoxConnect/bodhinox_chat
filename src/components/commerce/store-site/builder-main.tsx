@@ -1,6 +1,7 @@
 "use client";
 
 /** The settings of the product page's main part (what stands beside the photos, and in which order), of the product lists, and of a design of the product page or the lists for some products or categories. */
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -9,8 +10,10 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
+import { Textarea } from "@/components/ui/textarea";
+import { readSearchWords, SEARCH_GROUP_WORDS, SEARCH_WORD_GROUPS } from "@/lib/commerce/shop-insights-rules";
 import {
-  FIXED_PARTS, LIST_COLUMNS, LIST_PARTS, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
+  FIXED_PARTS, LIST_COLUMNS, LIST_PARTS, listOff, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
   type ListPage, type PageDesign, type ProductPage, type ProductPart, type ShopModuleId,
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row, useDragWords } from "./builder-block-list";
@@ -130,7 +133,7 @@ export function ListMainInspector({ onBack }: { onBack?: () => void }) {
   const design = designOf(doc, shown);
   const page = design ? shown : "catalogue";
   const own = listPageOf(doc, page);
-  const off = own?.off ?? [];
+  const off = listOff(own);
   const set = (patch: Partial<ListPage>) => update(withListPage(doc, page, { ...own, ...patch }));
   return (
     <Shell title={t("mainPart.catalogue")} hint={t("list.hint")} onBack={onBack}>
@@ -160,13 +163,44 @@ export function ListMainInspector({ onBack }: { onBack?: () => void }) {
           <p className="text-xs text-muted-foreground">{t("list.placeHint")}</p>
         </div>
         {LIST_PARTS.map((part) => (
-          <SwitchRow key={part} label={t(`list.parts.${part}`)} hint={part === "price" || part === "option" ? t("list.partHint") : undefined} checked={!off.includes(part)}
-            onChange={(on) => set({ off: on ? off.filter((p) => p !== part) : [...off, part] })} />
+          <SwitchRow key={part} label={t(`list.parts.${part}`)} hint={part === "tag" ? t("list.tagHint") : undefined} checked={!off.includes(part)}
+            onChange={(on) => set(part === "tag" ? { tags: on || undefined } : { off: on ? own?.off?.filter((p) => p !== part) : [...(own?.off ?? []), part] })} />
         ))}
-        <DesignField group="fields" name="chips" hint={t("ownDesign.chipsHint")} />
+        <SwitchRow label={t("list.soldOutLast")} checked={!!own?.soldOutLast} onChange={(on) => set({ soldOutLast: on || undefined })} />
+        <SwitchRow label={t("list.showMoreButton")} checked={own?.listMore === "button"} onChange={(on) => set({ listMore: on ? "button" : undefined })} />
         {!design && <SwitchRow label={t("list.all")} checked={!!own?.all} onChange={(on) => set({ all: on || undefined })} />}
       </FieldGroup>
+      {!design && <SearchWordsField />}
     </Shell>
+  );
+}
+
+/** Words that mean the same to the shop's search: a line for each group, with commas between. */
+function SearchWordsField() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, update, canEdit } = useBuilder();
+  const kept = (doc.searchWords ?? []).map((group) => group.join(", ")).join("\n");
+  const [text, setText] = useState(kept);
+  const [seen, setSeen] = useState(kept);
+  const [wrong, setWrong] = useState(false);
+  // An undo, or another draft.
+  if (kept !== seen) { setSeen(kept); setText(kept); setWrong(false); }
+  const save = () => {
+    const words = readSearchWords(text.split("\n").filter((line) => line.trim()).map((line) => line.split(",")));
+    setWrong(!words);
+    if (!words) return;
+    const next = words.map((group) => group.join(", ")).join("\n");
+    setText(next);
+    if (next !== kept) { setSeen(next); update({ searchWords: words.length ? words : undefined }); }
+  };
+  return (
+    <FieldGroup title={t("list.search")}>
+      <Field id="search-words" label={t("list.words")} hint={t("list.wordsHint")}>
+        <Textarea id="search-words" value={text} rows={4} dir="auto" disabled={!canEdit} aria-invalid={wrong || undefined} placeholder={t("list.wordsPlaceholder")}
+          onChange={(e) => { setText(e.target.value); setWrong(false); }} onBlur={save} />
+      </Field>
+      {wrong && <p role="alert" className="text-xs text-destructive">{t("list.wordsWrong", { groups: SEARCH_WORD_GROUPS, words: SEARCH_GROUP_WORDS })}</p>}
+    </FieldGroup>
   );
 }
 

@@ -45,7 +45,7 @@ const EXPECTED: Record<string, string> = {
   '/commerce/store/editor': 'store',
   '/commerce/reviews': 'store',
   '/commerce/settings': 'store',
-  '/commerce/insights': 'store',
+  '/commerce/insights': 'analytics',
   '/analytics': 'analytics',
   '/analytics/campaigns': 'analytics',
   '/analytics/custom': 'analytics',

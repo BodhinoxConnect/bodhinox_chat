@@ -17,12 +17,18 @@ export const reviewsOf = (values: FieldValues, ctx: SectionContext): ShopReviews
 
 /** A review on its card, or alone and large. */
 function Review({ review, values, ctx, large = false }: { review: PublicReview & { product?: ShopReview['product'] }; values: FieldValues; ctx: SectionContext; large?: boolean }) {
-  const { t } = ctx, { rating, body, reviewer, date, product } = review;
+  const { t } = ctx, { rating, body, reviewer, date, product, reply } = review;
   return (
     <figure className={large ? 'mx-auto flex max-w-3xl flex-col items-center gap-3 text-center'
       : 'flex flex-col gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 text-[var(--shop-text)] ring-1 ring-black/5'}>
       <p className={large ? 'text-2xl' : 'text-lg'}><Stars value={rating} label={t('reviews.stars', { rating })} look={ctx.theme.layout.look?.stars} /></p>
       {body && <blockquote className={`whitespace-pre-line [overflow-wrap:anywhere] before:content-['“'] after:content-['”'] ${large ? 'text-xl leading-snug @3xl:text-3xl' : ''}`}>{body}</blockquote>}
+      {reply && (
+        <div className={large ? 'text-sm' : 'border-s-2 border-[var(--shop-primary)] ps-3 text-sm'}>
+          <p className="text-xs font-medium">{t('reviews.reply')}</p>
+          <p className="whitespace-pre-line [overflow-wrap:anywhere]">{reply}</p>
+        </div>
+      )}
       <figcaption className="mt-auto flex max-w-full flex-col text-sm">
         <span>{reviewer ?? t('reviews.customer')}{date && <span className="opacity-70"> · {new Intl.DateTimeFormat(ctx.locale, { dateStyle: 'medium', timeZone: ctx.timeZone ?? 'UTC' }).format(new Date(date))}</span>}</span>
         {product && str(values, 'reviewProduct') !== 'no' && (

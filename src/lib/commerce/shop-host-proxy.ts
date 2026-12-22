@@ -42,7 +42,7 @@ const isAppPath = (pathname: string) => {
   return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
 };
 
-const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|sitemap\.xml)?|(?:c|p|collections|pages|checkout|account|track)\/.+)$/;
+const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|blog|collections|sitemap\.xml)?|(?:c|p|blog|collections|pages|checkout|account|track|preview)\/.+)$/;
 const ACCOUNT_API = /^\/account\/api(?:\/|$)/;
 /** Browser crash reports of the shop's pages: anonymous, without cookies, checked and limited by the route itself. */
 const CRASH_API = '/api/ops/client-error';

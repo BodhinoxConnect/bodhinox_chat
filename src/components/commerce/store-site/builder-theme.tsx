@@ -1,7 +1,7 @@
 "use client";
 
 /** The builder's Theme workspace: colors, fonts, page, products and banner of the whole shop, and the layout pickers. */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Info, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -121,7 +121,10 @@ function ColorSets() {
   );
 }
 
-export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrowse: () => void }) {
+export function ThemePanel({ themeName, onBrowse, group }: { themeName: string; onBrowse: () => void; /** Opened and brought into view: asked for by "Find". */ group?: string }) {
+  const groups = useRef<HTMLDivElement>(null);
+  // After the panel has its height.
+  useEffect(() => { if (group) requestAnimationFrame(() => groups.current?.querySelector("[data-open]")?.scrollIntoView({ block: "start" })); }, [group]);
   const t = useTranslations("Commerce.storeEditor");
   const ts = useTranslations("Commerce.storeSite");
   const { doc, theme, setTheme, canEdit } = useBuilder();
@@ -140,7 +143,8 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{themeName}</span>
           <Button type="button" size="sm" variant="outline" onClick={onBrowse}>{t("changeTheme")}</Button>
         </div>
-        <Accordion defaultValue={["colors"]}>
+        <div ref={groups}>
+        <Accordion key={group} defaultValue={[group ?? "colors"]}>
           <Group id="colors">
             <ColorSets />
             {SHOP_COLOR_KEYS.map((key) => (
@@ -201,6 +205,7 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             ))}
           </Group>
         </Accordion>
+        </div>
       </div>
     </>
   );

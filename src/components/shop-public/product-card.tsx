@@ -170,7 +170,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
       <SwipePhotos total={product.images.length} wide={own.swipeWide} left={badge.place === 'bottom-right'}>
         {product.images.map((src, i) => (
           // eslint-disable-next-line @next/next/no-img-element -- as below
-          <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i && !own.swipeWide ? '@2xl:hidden' : ''}`} />
+          <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.imageAlts?.[0] || product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i && !own.swipeWide ? '@2xl:hidden' : ''}`} />
         ))}
       </SwipePhotos>
       {!own.swipeWide && <span className="hidden @2xl:contents">{second}</span>}
@@ -179,7 +179,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
     ? (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
-        <img src={product.images[0]} srcSet={imageSrcSet(product.images[0])} sizes={sizes} alt={product.name} loading="lazy" className={className} />
+        <img src={product.images[0]} srcSet={imageSrcSet(product.images[0])} sizes={sizes} alt={product.imageAlts?.[0] || product.name} loading="lazy" className={className} />
         {second}
       </>
     ) : <div className="grid size-full place-items-center text-3xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>);

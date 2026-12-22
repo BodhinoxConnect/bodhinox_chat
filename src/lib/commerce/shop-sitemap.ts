@@ -9,6 +9,7 @@
  * through the category and all-products pages.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { postSitemapEntries } from './public-posts';
 import { loadPublicShopWithContent, withPublicShopData } from './public-shop';
 import { categoryPath, productPath } from './shop-paths';
 import { POLICY_SLUGS } from './shop-sections';
@@ -40,6 +41,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
   const collections = await tx.$queryRaw<{ slug: string; updated_at: Date }[]>`
     SELECT slug, updated_at FROM shop_collections WHERE account_id=${accountId}::uuid AND published
     ORDER BY title, id LIMIT ${SITEMAP_GROUP_LIMIT}`;
+  if (collections.length) entries.push({ path: `${base}/collections` });
   for (const c of collections) entries.push({ path: `${base}/collections/${c.slug}`, lastModified: c.updated_at.toISOString() });
 
   const products = await tx.$queryRaw<{ id: string; slug: string | null; updated_at: Date }[]>`
@@ -48,6 +50,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
       AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL)
     ORDER BY p.updated_at DESC, p.id LIMIT ${SITEMAP_PRODUCT_LIMIT}`;
   for (const p of products) entries.push({ path: productPath(handle, p), lastModified: p.updated_at.toISOString() });
+  entries.push(...(await postSitemapEntries(tx, accountId, handle)));
   return entries;
 }
 

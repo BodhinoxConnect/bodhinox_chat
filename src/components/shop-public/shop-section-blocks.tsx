@@ -14,6 +14,7 @@ import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-tem
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { behind, Button, buttonTone, Empty, Film, filmRoom, fitClass, Img, itemAttr, MoreLink, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, videoFit, type Row, type SectionContext, type SectionProps } from './section-kit';
+import { FormCard, type ExtraContext } from './shop-sections-new';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TabsBlock, tabsIn, TONE } from './shop-blocks-more';
 import { PopupLink } from './shop-blocks-popup';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
@@ -83,6 +84,7 @@ export function filled(item: FieldValues, ctx: SectionContext, items: FieldValue
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
     case 'reviews': return !!reviewsOf(item, ctx)?.latest.length;
+    case 'form': return ctx.preview ? !!str(item, 'form') : !!(ctx as ExtraContext).forms?.[str(item, 'form') ?? ''];
     case 'social': return hasSocial(ctx);
     case 'copyright': return !!ctx.shopName;
     case 'details': return Object.values(detailsOf(item, ctx)).some(Boolean);
@@ -213,6 +215,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;
     case 'products': return <ProductsBlock item={item} ctx={ctx} textClass={surfaceText(ctx)} />;
     case 'reviews': return <ReviewsBlock item={item} ctx={ctx} />;
+    case 'form': return <FormCard id={str(item, 'form')} ctx={ctx} />;
     case 'social': return <SocialBlock item={item} ctx={ctx} />;
     case 'pay': return <PayBlock item={item} ctx={ctx} />;
     case 'copyright': return <CopyrightBlock item={item} ctx={ctx} />;

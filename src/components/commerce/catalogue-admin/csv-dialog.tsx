@@ -94,7 +94,7 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
             <Label htmlFor="csv-file">{t("file")}</Label>
             <Input id="csv-file" ref={input} type="file" accept=".csv,text/csv" disabled={busy || active}
               onChange={(e) => void pick(e.target.files?.[0])} />
-            <p className="text-xs text-muted-foreground">{t("rules")}</p>
+            <p className="text-xs text-muted-foreground">{t("rules")} {t("moreColumns")}</p>
           </div>
           {busy && <div className="flex justify-center p-2"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label={t("working")} /></div>}
           {error && <p role="alert" className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}

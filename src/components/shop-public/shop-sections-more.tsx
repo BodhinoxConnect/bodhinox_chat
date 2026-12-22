@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { Clock, Mail, MapPin, MessageCircle, Pause, Phone, Play, Quote as QuoteIcon } from 'lucide-react';
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import { productPath } from '@/lib/commerce/shop-paths';
-import type { FieldValues } from '@/lib/commerce/shop-sections';
+import { shopHref, type FieldValues } from '@/lib/commerce/shop-sections';
 import { contrastRatio, readableOn } from '@/lib/commerce/shop-templates';
 import { BeforeAfter } from './before-after';
 import { evenOf, inkOver, layerOf } from './design';
@@ -23,6 +23,8 @@ import { FinerRows } from './finer-rows';
 import { shapeClass } from './section-options';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
 import { ShopLink } from './shop-link';
+import { FeaturedBuy } from './shop-sections-buy';
+import { Bento } from './shop-sections-new';
 import css from './shop.module.css';
 
 const ROUND = `rounded-[var(--shop-radius)] ${css.round}`;
@@ -101,6 +103,35 @@ export function CollectionList({ s, ctx }: SectionProps) {
   const title = str(s.settings, 'title') ?? ctx.t('collections');
   const usual = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square', even = evenOf(s.settings);
   const layer = layerOf(s.settings, 'below', { even, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings, even);
+  // Uneven tiles fill their place, so their names are written on the pictures.
+  const bento = str(s.settings, 'arrange') === 'bento';
+  if (bento) return (
+    <section className="flex flex-col gap-4">
+      <Title field="title">{title}</Title>
+      <Bento gap="gap-3 @2xl:gap-4">
+        {items.map(({ item, index }, i) => {
+          const collection = ctx.collections?.[str(item, 'collection') ?? ''];
+          const first = collection && ctx.products.find((p) => collection.productIds.includes(p.id) && p.images[0]);
+          const name = str(item, 'heading') ?? collection?.title ?? ctx.t('sample.collection');
+          return {
+            key: i,
+            index,
+            node: (
+              <ShopLink link={collection ? `/collections/${collection.slug}` : null} base={ctx.base} className="group block size-full">
+                <div style={ink ? { color: ink } : undefined} className={`relative isolate size-full overflow-hidden text-white ${ROUND}`}>
+                  <Picture src={str(item, 'image') ? ctx.image(str(item, 'image')) : first?.images[0] ?? null} preview sizes="(min-width: 768px) 50vw, 100vw" className="absolute inset-0 -z-10 size-full transition duration-500 group-hover:scale-[1.03]" />
+                  {layer ? <span aria-hidden className="absolute inset-0 -z-10" style={layer} /> : <span aria-hidden className={`${FADE} -z-10`} />}
+                  <div className="absolute inset-x-0 bottom-0 p-3 @2xl:p-4">
+                    <BlockHeading under={title} className="text-base font-semibold [overflow-wrap:anywhere] group-hover:underline">{name}</BlockHeading>
+                  </div>
+                </div>
+              </ShopLink>
+            ),
+          };
+        })}
+      </Bento>
+    </section>
+  );
   return (
     <section className="flex flex-col gap-4">
       <Title field="title">{title}</Title>
@@ -167,13 +198,18 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
           </p>
         )}
         {own ? <RichText text={own} base={ctx.base} className="opacity-80" /> : <p className="line-clamp-6 whitespace-pre-line opacity-80">{product?.description}</p>}
-        <div className="mt-2 flex w-full flex-wrap items-center gap-x-5 gap-y-2">
+        {product && str(s.settings, 'buyHere') === 'yes' ? (
+          <>
+            <FeaturedBuy key={product.id} handle={ctx.handle} product={product} currency={ctx.currency} code={ctx.theme.layout.look?.code} />
+            <Link href={productPath(ctx.handle, product)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('viewProduct')}</Link>
+          </>
+        ) : <div className="mt-2 flex w-full flex-wrap items-center gap-x-5 gap-y-2">
           {only && <div className="w-full max-w-56"><QuickAdd handle={ctx.handle} variantId={only.id} available={only.available} label={t('addToCart')} addedLabel={t('card.added')} /></div>}
           {href && (only
             ? <Link href={href} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('viewProduct')}</Link>
             : <Link href={href} className="inline-flex h-12 items-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-6 font-semibold text-[var(--shop-on-primary)]">{t('viewProduct')}</Link>)}
           {!href && <Button link={null} base={ctx.base} label={t('viewProduct')} />}
-        </div>
+        </div>}
       </div>
     </section>
   );
@@ -199,21 +235,43 @@ export function Stats({ s, ctx }: SectionProps) {
   );
 }
 
+const MARQUEE_GAP: Record<string, string> = { none: 'px-0', small: 'px-2 @2xl:px-3', large: 'px-10 @2xl:px-16' };
+
 export function Marquee({ s, ctx }: SectionProps) {
-  const items = rows(s, ctx, (i) => str(i, 'text'), 3).map(({ item, index }) => ({ index, text: textOr(str(item, 'text'), ctx, 'text')! }));
+  const items = rows(s, ctx, (i) => str(i, 'text') || ctx.image(str(i, 'image')), 3).map(({ item, index }) => {
+    const src = ctx.image(str(item, 'image'));
+    return { index, src, text: src ? str(item, 'text') : textOr(str(item, 'text'), ctx, 'text'), target: shopHref(str(item, 'link'), ctx.base) };
+  });
   if (!items.length) return null;
-  const length = items.reduce((n, i) => n + i.text.length + 4, 0);
+  const length = items.reduce((n, i) => n + (i.text?.length ?? 0) + (i.src ? 6 : 0) + 4, 0);
   // One run is at least as wide as a large screen, so the line never shows a gap.
   const repeats = Math.min(12, Math.ceil(170 / length));
   const pace = s.settings.speed === 'slow' ? 0.34 : s.settings.speed === 'fast' ? 0.12 : 0.2;
+  const gap = str(s.settings, 'gap') ?? '';
+  const space = MARQUEE_GAP[gap] ?? 'px-5 @2xl:px-8';
+  const outline = str(s.settings, 'lettering') === 'outline' ? css.outline : '';
   const run = (again: boolean) => (
     <ul style={str(s.settings, 'way') === 'right' ? { animationDirection: 'reverse' } : undefined} className={css.run} aria-hidden={again || undefined} data-again={again || undefined}>
-      {Array.from({ length: repeats }, (_, r) => items.map(({ text, index }, i) => (
-        <li key={`${r}-${i}`} {...(again || r > 0 ? {} : itemAttr(index))} aria-hidden={r > 0 || undefined} data-again={r > 0 || undefined}
-          className={`flex shrink-0 items-center whitespace-nowrap text-lg font-semibold @2xl:text-2xl ${css.heading}`}>
-          <span className="px-5 @2xl:px-8">{text}</span><span aria-hidden className="size-1.5 rounded-full bg-current opacity-40" />
-        </li>
-      )))}
+      {Array.from({ length: repeats }, (_, r) => items.map(({ text, src, target, index }, i) => {
+        const copy = again || r > 0;
+        const words = (
+          <span className={`flex items-center gap-3 ${src || target ? 'min-h-11 ' : ''}${space}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
+            {src && <img src={src} alt={text ? '' : ctx.t('sectionMarquee.picture')} className="h-10 w-auto max-w-40 object-contain @2xl:h-12" />}
+            {text && <span className={outline}>{text}</span>}
+          </span>
+        );
+        // A copy is for the eye only: its link can be pressed, but the keyboard and screen readers meet each link once.
+        return (
+          <li key={`${r}-${i}`} {...(copy ? {} : itemAttr(index))} aria-hidden={r > 0 || undefined} data-again={r > 0 || undefined}
+            className={`flex shrink-0 items-center whitespace-nowrap text-lg font-semibold @2xl:text-2xl ${css.heading}`}>
+            {!target ? words : target.external
+              ? <a href={target.href} target="_blank" rel="noopener noreferrer nofollow" tabIndex={copy ? -1 : undefined} className="focus-visible:!-outline-offset-4">{words}</a>
+              : <Link href={target.href} tabIndex={copy ? -1 : undefined} className="focus-visible:!-outline-offset-4">{words}</Link>}
+            {gap !== 'none' && <span aria-hidden className="size-1.5 rounded-full bg-current opacity-40" />}
+          </li>
+        );
+      }))}
     </ul>
   );
   return (
@@ -268,13 +326,20 @@ export function LookbookSection({ s, ctx }: SectionProps) {
     const price = priceOf(product, ctx);
     return [{ ...spot, name: product.name, price: price.now, before: price.before, href: productPath(ctx.handle, product), image: product.images[0] ?? null }];
   });
+  const named = str(s.settings, 'pinNames') === 'yes';
+  const pins = (
+    <Lookbook points={points} dot={dotOf(s.settings)} labels={{ view: ctx.t('viewProduct'), close: ctx.t('close') }}>
+      {/* The picture keeps its own proportions, so the points stay where they were put. */}
+      <Picture src={image} preview={ctx.preview} alt={title ?? ''} className={`block w-full ${image ? 'h-auto' : 'aspect-[16/10]'} ${ROUND}`} />
+    </Lookbook>
+  );
   return (
     <section className="flex flex-col gap-4">
       {title && <div className={`${css.inset} ${css.above}`}><Title>{title}</Title></div>}
-      <Lookbook points={points} dot={dotOf(s.settings)} labels={{ view: ctx.t('viewProduct'), close: ctx.t('close') }}>
-        {/* The picture keeps its own proportions, so the points stay where they were put. */}
-        <Picture src={image} preview={ctx.preview} alt={title ?? ''} className={`block w-full ${image ? 'h-auto' : 'aspect-[16/10]'} ${ROUND}`} />
-      </Lookbook>
+      {named ? (
+        // Each point says its product on hover and focus; those near a side open towards the middle.
+        <div className={css.named} data-left={points.filter((p) => p.x < 30).map((p) => p.index).join(' ')} data-right={points.filter((p) => p.x > 70).map((p) => p.index).join(' ')}>{pins}</div>
+      ) : pins}
     </section>
   );
 }

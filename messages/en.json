@@ -204,7 +204,12 @@
     "allProducts": "All products",
     "alwaysOn": "Always-on replies",
     "companies": "Companies",
-    "analyticsCustom": "My dashboards"
+    "analyticsCustom": "My dashboards",
+    "discounts": "Discounts",
+    "abandonedCarts": "Abandoned carts",
+    "shopCustomers": "Customers",
+    "shopFiles": "Files",
+    "shopBlog": "Blog"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -12764,7 +12769,8 @@
         "archived": "Archived",
         "archive": "Archive",
         "restore": "Restore",
-        "saved": "Category saved"
+        "saved": "Category saved",
+        "detailsHint": "These show on the category page and in search results."
       },
       "meta": {
         "description": "Variants are matched to the mirrored Meta catalogue by SKU = content ID. Importing creates draft products only; nothing existing is changed and nothing is published until you review it.",
@@ -13041,7 +13047,9 @@
           "track_inventory": "Track inventory",
           "weight_grams": "Weight (g)",
           "image_urls": "Image URLs",
-          "row": "Row"
+          "row": "Row",
+          "cost": "Cost",
+          "barcode": "Barcode"
         },
         "codes": {
           "required": "Required.",
@@ -13059,7 +13067,8 @@
           "not_found": "Not found.",
           "failed": "Could not be saved."
         },
-        "import": "Import CSV"
+        "import": "Import CSV",
+        "moreColumns": "Also: cost (your team only) and barcode."
       },
       "platform": {
         "open": "Import from Shopify / WooCommerce",
@@ -13177,7 +13186,10 @@
           "full": "A product can have at most 10 photos.",
           "imageOnly": "Choose an image file.",
           "rejected": "This file is too large or not a supported image.",
-          "failed": "The photo could not be uploaded. Try again."
+          "failed": "The photo could not be uploaded. Try again.",
+          "describe": "Describe photos",
+          "describeHint": "A few words on what each photo shows. They are read aloud to people who cannot see it.",
+          "describeN": "What photo {n} shows"
         },
         "options": {
           "add": "Add options like size or colour",
@@ -13216,7 +13228,9 @@
           "bundle": "Bundle",
           "preorder": "Pre-order",
           "stockHistory": "Stock history",
-          "searchListing": "Search engine listing"
+          "searchListing": "Search engine listing",
+          "video": "Video",
+          "related": "Related products"
         },
         "invalid": {
           "sku": "Letters, digits, dot, dash or underscore (up to 64).",
@@ -13234,7 +13248,10 @@
           "name": "Enter a name (up to 200 characters).",
           "stock": "Whole units, not below what is reserved for open orders.",
           "details": "Fill in both the label and the value, or remove the row.",
-          "followUp": "Use 1 to 365 days, and choose a template with a language."
+          "followUp": "Use 1 to 365 days, and choose a template with a language.",
+          "cost": "Enter an amount.",
+          "barcode": "Use 4 to 32 letters, numbers or dashes.",
+          "video": "Enter an MP4 or WebM file link, or a YouTube or Vimeo page."
         },
         "name": "Name",
         "category": "Category",
@@ -13299,7 +13316,20 @@
         "price": "Price ({currency})",
         "previewTitle": "Chat preview",
         "previewName": "Product name",
-        "previewView": "View"
+        "previewView": "View",
+        "margin": "Margin {amount} ({percent}%)",
+        "cost": "Cost per unit",
+        "costHint": "Only your team sees this.",
+        "barcode": "Barcode",
+        "setAll": "Set for all variants",
+        "apply": "Apply",
+        "videoUrl": "Video link",
+        "videoHint": "An MP4 or WebM file, or a YouTube or Vimeo page. It shows with the photos.",
+        "relatedHint": "Shown first under this product, before the automatic suggestions.",
+        "relatedRemove": "Remove {name}",
+        "relatedAdd": "Add a product",
+        "relatedSearch": "Search by name",
+        "relatedNone": "No other product matches."
       },
       "list": {
         "selected": "{count, plural, one {# selected} other {# selected}}",
@@ -13327,7 +13357,64 @@
         "onHand": "{count} on hand",
         "invalidPrice": "Enter an amount in the store currency.",
         "invalidStock": "Enter whole units.",
-        "retry": "Retry"
+        "retry": "Retry",
+        "bulkEdit": "Edit prices and tags"
+      },
+      "order": {
+        "drag": "Drag {name}",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "help": "To move an item, press space, use the arrow keys, then press space again. Press escape to cancel.",
+        "picked": "Picked up {name}",
+        "over": "{name} is now at position {position} of {total}",
+        "dropped": "{name} was placed at position {position} of {total}",
+        "cancelled": "Moving {name} was cancelled"
+      },
+      "art": {
+        "picture": "Picture",
+        "noPicture": "No picture",
+        "choose": "Choose picture",
+        "remove": "Remove picture",
+        "imageOnly": "Choose an image file."
+      },
+      "bulkEdit": {
+        "title": "{count, plural, =1 {Edit 1 product} other {Edit # products}}",
+        "description": "Every variant of the chosen products changes. Nothing is saved until you apply the preview.",
+        "price": "Price",
+        "priceModes": {
+          "keep": "Leave as it is",
+          "set": "Set to",
+          "raisePercent": "Raise by percent",
+          "lowerPercent": "Lower by percent",
+          "raiseAmount": "Raise by amount",
+          "lowerAmount": "Lower by amount"
+        },
+        "percent": "Percent",
+        "amount": "Amount ({currency})",
+        "rounding": "Rounding",
+        "roundings": {
+          "none": "No rounding",
+          "whole": "To a whole number",
+          "nine": "Up to end in 9"
+        },
+        "compareAt": "Compare-at price",
+        "compareModes": {
+          "keep": "Leave as it is",
+          "set": "Set to",
+          "old": "Use the price before this change",
+          "clear": "Remove"
+        },
+        "addTags": "Add tags",
+        "removeTags": "Remove tags",
+        "tagsHint": "Separate tags with commas.",
+        "preview": "Preview",
+        "summary": "Products changing: {products}. Variant prices changing: {variants}. Unchanged products: {skipped}.",
+        "priceLine": "Price: {from} to {to}",
+        "compareLine": "Compare-at price: {from} to {to}",
+        "more": "{count, plural, =1 {1 more line not shown} other {# more lines not shown}}",
+        "cancel": "Cancel",
+        "apply": "Apply changes",
+        "done": "{count, plural, =1 {1 product updated} other {# products updated}}"
       }
     },
     "inventory": {
@@ -13486,7 +13573,11 @@
         "invalid_domain": "Enter a web address such as shop.yourbrand.com, without a path.",
         "domain_needs_subdomain": "Use an address with a name in front, such as shop.yourbrand.com. The bare domain cannot be connected.",
         "domain_taken": "This web address is already connected to another shop.",
-        "domain_exists": "Your shop already has a web address. Remove it first."
+        "domain_exists": "Your shop already has a web address. Remove it first.",
+        "draft_limit": "You can keep up to 10 saved drafts. Delete one first.",
+        "preview_link_limit": "You can have up to 10 preview links. Turn one off first.",
+        "plan_limit": "You can plan up to 10 designs at a time. Cancel one first.",
+        "plan_overlap": "Another design is planned for this time. Choose another time or cancel that one."
       },
       "title": "Store settings",
       "subtitle": "Currency, tax, checkout, seller details, shipping and coupons for your storefront.",
@@ -13518,7 +13609,8 @@
         },
         "discounts": {
           "title": "Discounts and pricing",
-          "help": "Coupons, automatic discounts, price lists, gifts and loyalty."
+          "help": "Coupons, automatic discounts, price lists, gifts and loyalty.",
+          "all": "See all discounts"
         },
         "buyers": {
           "title": "Buyers and accounts",
@@ -13924,7 +14016,9 @@
       "maxWeight": "Heaviest order shipped (grams)",
       "freeOver": "Free shipping from ({currency})",
       "freeOverHelp": "Order amount after discounts. Empty means never free.",
-      "codAllowed": "Cash on delivery allowed here"
+      "codAllowed": "Cash on delivery allowed here",
+      "deleteRateTitle": "Delete {name}?",
+      "deleteRateBody": "Placed orders keep their shipping charge. New carts no longer get this rate."
     },
     "storefrontLink": {
       "title": "Send storefront link",
@@ -14588,7 +14682,12 @@
         "quote": "Quote",
         "divider": "Divider",
         "blocks": "Blank section",
-        "shop_reviews": "Customer reviews"
+        "shop_reviews": "Customer reviews",
+        "form": "Web form",
+        "blog_posts": "Blog posts",
+        "quick_order": "Quick order",
+        "content_tabs": "Tabs",
+        "branches": "Branches"
       },
       "fields": {
         "text": "Text",
@@ -14793,7 +14892,25 @@
         "nameAt": "Place of the names",
         "press": "What opens the link",
         "onPhones": "In a row on phones",
-        "photos": "Photos"
+        "photos": "Photos",
+        "form": "Form",
+        "tag": "Only with this tag",
+        "label": "Short name",
+        "branchAddress": "Address",
+        "branchPhone": "Phone number",
+        "branchHours": "Opening hours",
+        "tab": "Button",
+        "slideShade": "Darkness on this slide",
+        "arrange": "Tile layout",
+        "buyHere": "Buy on the page",
+        "pinNames": "Product names on the points",
+        "lettering": "Letters",
+        "promoImage": "Extra card picture",
+        "promoHeading": "Extra card heading",
+        "promoText": "Extra card text",
+        "promoLink": "Extra card link",
+        "promoAt": "Extra card place",
+        "postCount": "How many posts"
       },
       "choices": {
         "style": {
@@ -14965,7 +15082,8 @@
           "search": "Search",
           "tabs": "Tabs",
           "reviews": "Customer reviews",
-          "popup": "Popup"
+          "popup": "Popup",
+          "form": "Web form"
         },
         "focus": {
           "center": "Middle",
@@ -15315,6 +15433,31 @@
         "photos": {
           "one": "The first one",
           "all": "All, to swipe"
+        },
+        "arrange": {
+          "even": "Equal tiles",
+          "bento": "Mixed sizes"
+        },
+        "buyHere": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "pinNames": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "lettering": {
+          "filled": "Filled",
+          "outline": "Outlined"
+        },
+        "tab": {
+          "home": "Home",
+          "shop": "Categories",
+          "search": "Search",
+          "cart": "Cart",
+          "account": "Account",
+          "whatsapp": "WhatsApp",
+          "link": "Link"
         }
       },
       "items": {
@@ -15335,7 +15478,10 @@
         "buy_notes": "Note {n}",
         "categories": "Category {n}",
         "color_circles": "Color {n}",
-        "offers": "Code {n}"
+        "offers": "Code {n}",
+        "content_tabs": "Tab {n}",
+        "branches": "Branch {n}",
+        "tab_bar": "Button {n}"
       },
       "collectionPrefix": "Collection",
       "collectionHint": "A collection replaces the category when both are set.",
@@ -15406,7 +15552,12 @@
         "quote": "One sentence, large.",
         "divider": "A line or a space between sections.",
         "blocks": "Your own layout: columns with any blocks you like.",
-        "shop_reviews": "The reviews buyers wrote, filled in for you."
+        "shop_reviews": "The reviews buyers wrote, filled in for you.",
+        "form": "One of your published forms, filled in on the page.",
+        "blog_posts": "Your newest articles, or those with one tag.",
+        "quick_order": "Products in rows with quantities, added to the cart at once.",
+        "content_tabs": "Words and pictures behind tabs, one shown at a time.",
+        "branches": "Your shops with address, phone, hours and directions."
       },
       "modulesHint": "Switch parts of your shop on or off.",
       "moduleOn": "Show in the shop",
@@ -15779,6 +15930,22 @@
           "label": "Place of the title",
           "left": "Left",
           "center": "Middle"
+        },
+        "edgeTop": {
+          "label": "Top edge",
+          "straight": "Straight",
+          "wave": "Wave",
+          "curve": "Curve",
+          "slant": "Slant up to the right",
+          "slant_back": "Slant up to the left"
+        },
+        "edgeBottom": {
+          "label": "Bottom edge",
+          "straight": "Straight",
+          "wave": "Wave",
+          "curve": "Curve",
+          "slant": "Slant up to the right",
+          "slant_back": "Slant up to the left"
         }
       },
       "addAbove": "Add a section above",
@@ -16111,10 +16278,24 @@
           "sort": "Sorting",
           "price": "Price",
           "option": "Options",
-          "count": "Number of products"
+          "count": "Number of products",
+          "stock": "In stock only",
+          "sale": "On sale",
+          "brand": "Brand",
+          "type": "Product type",
+          "tag": "Tag",
+          "rating": "Rating"
         },
         "partHint": "Only on categories and All products.",
-        "all": "Sorting and filters on All products"
+        "all": "Sorting and filters on All products",
+        "soldOutLast": "Sold-out products last",
+        "showMoreButton": "Add a \"Show more\" button",
+        "tagHint": "Buyers then see your product tags. Leave it off if you use tags as notes for yourself.",
+        "search": "Search",
+        "words": "Words that mean the same",
+        "wordsHint": "One group on each line, with commas between the words. A search for one finds the others too.",
+        "wordsPlaceholder": "saree, sari",
+        "wordsWrong": "Use up to {groups} lines, with up to {words} short words on each."
       },
       "ownColors": {
         "title": "Own colors",
@@ -16638,7 +16819,87 @@
         "help": "To move this, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
         "start": "{name} is picked up.",
         "put": "{name} is put down."
-      }
+      },
+      "sectionMove": {
+        "moveTo": "Move to page",
+        "copyTo": "Copy to page",
+        "moved": "Moved to {page}",
+        "copied": "Copied to {page}"
+      },
+      "browse": {
+        "switch": "Browse the store",
+        "note": "Links open their page. Nothing can be bought here.",
+        "done": "Back to editing",
+        "noPage": "That link does not open a page in the builder."
+      },
+      "example": {
+        "product": "Product shown",
+        "usualProduct": "Example product",
+        "list": "Products shown",
+        "usualList": "Example list"
+      },
+      "board": {
+        "title": "All pages",
+        "close": "Close",
+        "open": "Open {name}",
+        "shown": "Shown in the store",
+        "earlier": "Move earlier",
+        "later": "Move later"
+      },
+      "find": {
+        "open": "Find",
+        "placeholder": "Pages, sections, settings, actions",
+        "results": "Results",
+        "nothing": "Nothing found",
+        "previewSize": "Preview size: {size}",
+        "check": "Check before publishing",
+        "add": "Add section: {name}",
+        "groups": {
+          "actions": "Action",
+          "pages": "Page",
+          "sections": "Section",
+          "blocks": "Block",
+          "settings": "Settings"
+        }
+      },
+      "shortcuts": {
+        "title": "Keyboard shortcuts",
+        "groups": {
+          "general": "Anywhere",
+          "selected": "With something selected",
+          "typing": "While typing on the page"
+        },
+        "rows": {
+          "find": "Find",
+          "shortcuts": "Show these shortcuts",
+          "undo": "Undo",
+          "redo": "Redo",
+          "save": "Save draft",
+          "hidePanels": "Hide or show the panels",
+          "copy": "Copy",
+          "paste": "Paste, also from another tab",
+          "duplicate": "Duplicate",
+          "remove": "Remove",
+          "stepOut": "Step out of the selection",
+          "menu": "Open the menu",
+          "keepWords": "Keep the words",
+          "dropWords": "Leave the words as they were",
+          "move": "Pick up and put down on a drag handle, arrows move"
+        }
+      },
+      "designFile": {
+        "export": "Export design",
+        "import": "Import design",
+        "cannotExport": "Fix the setting that cannot be saved, then export.",
+        "bad": "This is not a whole design file.",
+        "replaceTitle": "Replace your draft?",
+        "replaceBody": "The design in the file takes the place of your draft. The live store does not change until you publish, and you can undo this.",
+        "replace": "Replace",
+        "done": "Design imported",
+        "doneWithout": "{count, plural, one {Design imported. # picture from another store was left out.} other {Design imported. # pictures from another store were left out.}}"
+      },
+      "noForm": "No form",
+      "formHint": "Only published forms are listed. Make one under Web forms."
     },
     "reviews": {
       "title": "Reviews",
@@ -16667,7 +16928,18 @@
       "hidden": "Review hidden.",
       "saveError": "Could not change the review.",
       "loadMore": "Load more",
-      "actions": "Review actions"
+      "actions": "Review actions",
+      "search": "Search reviews",
+      "rating": "Stars",
+      "product": "Product",
+      "reply": "Reply",
+      "editReply": "Edit reply",
+      "replyLabel": "Your reply",
+      "replyHint": "Shown to everyone under this review on your shop. Leave it empty to remove it.",
+      "saveReply": "Save reply",
+      "replySaved": "Reply saved",
+      "cancel": "Cancel",
+      "noMatch": "No reviews match."
     },
     "locations": {
       "defaultName": "Main location",
@@ -17366,6 +17638,328 @@
     "banners": {
       "more": "{count} more",
       "fewer": "Show less"
+    },
+    "storeDrafts": {
+      "failed": "That did not work. Please try again.",
+      "loadError": "This could not be loaded.",
+      "loading": "Loading",
+      "name": "Name",
+      "cancel": "Cancel",
+      "save": "Save",
+      "delete": "Delete",
+      "rename": "Rename",
+      "duplicate": "Duplicate",
+      "open": "Open",
+      "copyOf": "{name} copy",
+      "copyFailed": "Could not copy. Copy the link by hand.",
+      "moreFor": "More for {name}",
+      "drafts": "Saved drafts",
+      "draftsHint": "Keep other designs of your shop under a name. Your live shop does not change.",
+      "saveAs": "Save this draft under a name",
+      "noDrafts": "No saved drafts yet",
+      "noDraftsBody": "Save the design you are working on, then try another one. You can open it again at any time.",
+      "openTitle": "Open {name}?",
+      "openBody": "It takes the place of the draft you are working on. Save that one under a name first if you want to keep it.",
+      "opened": "{name} is open. Check it, then publish.",
+      "replaceWith": "Replace with this draft",
+      "replaceTitle": "Replace {name}?",
+      "replaceBody": "The design saved under this name is replaced by the draft you are working on.",
+      "replace": "Replace",
+      "saved": "{name} saved.",
+      "renamed": "Renamed to {name}.",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "This saved draft and its preview links are removed. Your live shop does not change.",
+      "deleted": "{name} deleted.",
+      "saveName": "Save draft",
+      "renameName": "Rename draft",
+      "duplicateName": "Duplicate draft",
+      "versionName": "Name this version",
+      "nameVersion": "Name {version}",
+      "share": "Share a preview",
+      "shareHint": "Let someone see a draft before it goes live. They need no account and cannot order.",
+      "shows": "What it shows",
+      "workingDraft": "The draft I am working on",
+      "showsWorking": "The link follows your draft as you change it.",
+      "showsNamed": "The link shows this saved draft.",
+      "worksFor": "Works for",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "forWhom": "Who it is for (optional)",
+      "forWhomPlaceholder": "For example: Photographer",
+      "makeLink": "Create link",
+      "linkMade": "Link created and copied.",
+      "linkCopied": "Link copied.",
+      "copyLink": "Copy link",
+      "openLink": "Open",
+      "endsOn": "Ends {date}",
+      "unlink": "Turn off",
+      "unlinkTitle": "Turn this link off?",
+      "unlinkBody": "Whoever has the link can no longer see the draft.",
+      "unlinked": "Link turned off.",
+      "noLinks": "No preview links",
+      "noLinksBody": "Links that still work are listed here.",
+      "plans": "Publish later",
+      "plansHint": "Put a design live at a set time, for a festival or a sale, and bring your usual shop back after.",
+      "design": "Design",
+      "ownCopy": "The plan keeps its own copy. Later changes to the draft are not in it.",
+      "nothingToPublish": "Your draft is the same as the live shop. Change something first, or choose a saved draft.",
+      "planName": "Name (optional)",
+      "planNamePlaceholder": "For example: Diwali sale",
+      "goLive": "Goes live",
+      "comeBack": "Bring the shop from before back afterwards",
+      "backAt": "Comes back",
+      "backHint": "If you publish something else in between, that stays.",
+      "pastTime": "Choose a time in the future.",
+      "backTooSoon": "Choose a time at least 10 minutes after it goes live.",
+      "schedule": "Schedule",
+      "planned": "Scheduled for {date}.",
+      "noPlans": "Nothing planned",
+      "noPlansBody": "Designs you schedule are listed here.",
+      "cancelPlan": "Cancel",
+      "cancelTitle": "Cancel {name}?",
+      "cancelBody": "It will not go live. Your shop stays as it is.",
+      "planCancelled": "Cancelled.",
+      "endNow": "End now",
+      "endTitle": "End {name} now?",
+      "endBody": "The shop from before comes back right away.",
+      "planEnded": "Ended. Your shop from before is back.",
+      "removePlan": "Remove",
+      "planRemoved": "Removed from the list.",
+      "goesLive": "Goes live {date}",
+      "fromTo": "{from} to {to}",
+      "liveUntil": "Live until {date}",
+      "keptNewer": "Ended. You published something else meanwhile, so that stayed.",
+      "failedLate": "Not published: its time was already over.",
+      "failedPlan": "Not published: your plan does not include the online store.",
+      "failedDesign": "Not published: something in the design is no longer allowed. Open the draft, check it and schedule it again.",
+      "status": {
+        "waiting": "Scheduled",
+        "live": "Live now",
+        "done": "Finished",
+        "cancelled": "Cancelled",
+        "failed": "Not published"
+      }
+    },
+    "posts": {
+      "title": "Blog",
+      "add": "New article",
+      "search": "Search articles",
+      "statusLabel": "Status",
+      "status": {
+        "all": "All",
+        "published": "Published",
+        "scheduled": "Scheduled",
+        "draft": "Draft"
+      },
+      "changed": "Changed {date}",
+      "empty": "No articles yet",
+      "emptyHint": "Articles appear on your shop’s blog page.",
+      "noMatch": "No articles match",
+      "loadError": "The articles could not be loaded.",
+      "readOnly": "Only admins can change articles.",
+      "editor": {
+        "editTitle": "Edit article",
+        "save": "Save",
+        "saved": "Saved",
+        "view": "View",
+        "title": "Title",
+        "picture": "Picture",
+        "choosePicture": "Choose picture",
+        "changePicture": "Change picture",
+        "removePicture": "Remove picture",
+        "pictureAlt": "Picture description",
+        "text": "Text",
+        "textHint": "**bold**, _italic_, [words](https://example.com). Start lines with \"- \" or \"1. \" for a list.",
+        "preview": "Preview",
+        "excerpt": "Short text",
+        "excerptHint": "Shown on the blog page under the title.",
+        "author": "Author",
+        "tags": "Tags",
+        "tagsHint": "Separate with commas. Up to {max} tags of {length} characters.",
+        "products": "Linked products",
+        "noProducts": "No products linked.",
+        "productsFull": "Up to {max} products can be linked.",
+        "searchProducts": "Search products",
+        "searching": "Searching",
+        "noProductFound": "No products found.",
+        "productsFailed": "Products could not be searched. Try again.",
+        "removeProduct": "Remove {name}",
+        "visibility": "Visibility",
+        "publish": {
+          "draft": "Draft",
+          "now": "Publish now",
+          "live": "Published",
+          "at": "Schedule"
+        },
+        "publishAt": "Publish on",
+        "listing": "Search engine listing",
+        "listingHint": "How this article shows in Google and in shared links. Leave a field empty to use the article’s title and short text.",
+        "addressHint": "Lower-case letters, numbers and hyphens. Leave empty to use the title. Changing it breaks the old link.",
+        "delete": "Delete article",
+        "deleteTitle": "Delete this article?",
+        "deleteBody": "{title} is removed from your shop. This cannot be undone.",
+        "deleted": "Article deleted",
+        "leaveTitle": "Leave without saving?",
+        "leaveBody": "Your changes to this article will be lost.",
+        "leave": "Leave",
+        "errors": {
+          "save": "The article could not be saved.",
+          "delete": "The article could not be deleted.",
+          "conflict": "Someone else saved this article. Go back and open it again.",
+          "title": "Enter a title.",
+          "slug": "That web address is taken or not allowed.",
+          "body": "The text is too long.",
+          "image": "Choose a picture from your library.",
+          "productIds": "A linked product is no longer available. Remove it and save again.",
+          "tags": "Check the tags.",
+          "publishAt": "Choose a date and time.",
+          "limit": "You can have up to 500 articles. Delete one to add another."
+        }
+      }
+    },
+    "discountsPage": {
+      "title": "Discounts",
+      "subtitle": "Codes, automatic discounts, price rules and free gifts.",
+      "new": "New discount",
+      "loading": "Loading discounts",
+      "loadError": "Could not load your discounts.",
+      "needsSetup": "Choose your store currency first.",
+      "openSettings": "Open store settings",
+      "search": "Search discounts",
+      "filterType": "Type",
+      "filterStatus": "Status",
+      "allTypes": "All types",
+      "allStatuses": "All statuses",
+      "types": {
+        "coupon": "Discount code",
+        "auto": "Automatic discount",
+        "rule": "Price rule",
+        "gift": "Free gift"
+      },
+      "statuses": {
+        "active": "Active",
+        "scheduled": "Scheduled",
+        "paused": "Paused",
+        "ended": "Ended",
+        "used_up": "Used up"
+      },
+      "noMatches": "Nothing matches these filters.",
+      "empty": "No discounts yet.",
+      "used": "{count, plural, =0 {Not used yet} one {Used on # order} other {Used on # orders}}",
+      "usedOf": "Used {count} of {max}",
+      "actions": "Actions for {name}",
+      "edit": "Edit",
+      "pause": "Pause",
+      "resume": "Resume",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "No order has used it. This cannot be undone.",
+      "keptNote": "Codes and discounts that orders have used can be paused, not deleted.",
+      "percentOff": "{percent}% off",
+      "amountOff": "{amount} off",
+      "freeShipping": "Free shipping over {amount}",
+      "buyGet": "Buy {buy}, get {get} free",
+      "freeGift": "Gift: {name}",
+      "between": "{from} to {to}",
+      "from": "From {date}",
+      "until": "Until {date}",
+      "noEnd": "No end date"
+    },
+    "abandoned": {
+      "title": "Abandoned carts",
+      "subtitle": "Carts with no order, and those a reminder brought back.",
+      "loading": "Loading carts",
+      "loadError": "Could not load the carts.",
+      "empty": "No abandoned carts.",
+      "emptyBody": "Carts from your shop links appear here when no order follows.",
+      "unknown": "Unknown customer",
+      "recovered": "Recovered",
+      "gone": "These products are no longer in your catalogue.",
+      "started": "Started {date}",
+      "reminder": {
+        "sent": "{count, plural, one {# reminder sent} other {# reminders sent}}",
+        "pending": "Reminder waiting",
+        "skipped": "Reminder not sent",
+        "failed": "Reminder failed",
+        "unknown": "Reminder may not have arrived",
+        "none": "No reminder"
+      },
+      "openChat": "Open chat",
+      "loadMore": "Load more"
+    },
+    "shopCustomers": {
+      "title": "Customers",
+      "subtitle": "Everyone who has ordered from you.",
+      "loading": "Loading customers",
+      "loadError": "Could not load customers.",
+      "search": "Search name or number",
+      "sort": "Sort by",
+      "sorts": {
+        "recent": "Latest order",
+        "spent": "Most spent",
+        "orders": "Most orders"
+      },
+      "noMatches": "No customer matches.",
+      "empty": "No customers yet.",
+      "unknown": "Unknown customer",
+      "spent": "{amount} paid",
+      "orders": "{count, plural, one {# order} other {# orders}}",
+      "average": "{amount} average",
+      "lastOrder": "Last order {date}",
+      "loadMore": "Load more"
+    },
+    "packingSlip": {
+      "action": "Packing slip",
+      "withoutPrices": "Without prices",
+      "withPrices": "With prices",
+      "title": "Packing slip",
+      "order": "Order",
+      "date": "Date",
+      "shipTo": "Deliver to",
+      "item": "Item",
+      "sku": "SKU",
+      "qty": "Qty",
+      "price": "Price",
+      "total": "Total",
+      "note": "Note from the buyer"
+    },
+    "shopFiles": {
+      "title": "Files",
+      "upload": "Upload",
+      "uploadError": "Could not upload {name}.",
+      "search": "Search by file name",
+      "type": "Type",
+      "allTypes": "All types",
+      "kinds": {
+        "image": "Pictures",
+        "video": "Videos",
+        "audio": "Audio",
+        "document": "Documents"
+      },
+      "loading": "Loading",
+      "loadError": "Could not load your files.",
+      "noMatches": "No file matches.",
+      "empty": "No files yet.",
+      "loadMore": "Load more",
+      "usedIn": "Used in your shop",
+      "usesError": "Could not check where it is used.",
+      "notUsed": "Not used in your shop.",
+      "useKinds": {
+        "design": "Published design",
+        "draft": "Draft design",
+        "product": "Product",
+        "category": "Category",
+        "collection": "Collection",
+        "post": "Post"
+      },
+      "copyLink": "Copy link",
+      "copied": "Link copied. Only signed-in team members can open it.",
+      "copyError": "Could not copy the link.",
+      "delete": "Delete",
+      "deleteError": "Could not delete the file.",
+      "deleteTitle": "Delete this file?",
+      "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
+      "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
     }
   },
   "Payments": {
@@ -28022,7 +28616,8 @@
       "average": "{average} out of 5",
       "count": "{count, plural, one {# review} other {# reviews}}",
       "customer": "Customer",
-      "stars": "{rating} out of 5 stars"
+      "stars": "{rating} out of 5 stars",
+      "reply": "Reply from the shop"
     },
     "boughtTogether": "Often bought together",
     "addOne": "Add",
@@ -28082,7 +28677,12 @@
       "title": "Search",
       "resultsFor": "Results for \"{query}\"",
       "prompt": "Type a product name, category or SKU.",
-      "noResults": "No products found. Try a different word."
+      "noResults": "No products found. Try a different word.",
+      "recent": "Recent searches",
+      "clearRecent": "Clear recent searches",
+      "categories": "Categories",
+      "collections": "Collections",
+      "similar": "Showing similar products"
     },
     "consent": {
       "title": "Remember your referral link?",
@@ -28241,7 +28841,9 @@
     "tabs": {
       "label": "Shop navigation",
       "shop": "Shop",
-      "account": "Account"
+      "account": "Account",
+      "whatsapp": "WhatsApp",
+      "link": "More"
     },
     "age": {
       "heading": "Are you {age} or older?",
@@ -28308,7 +28910,17 @@
     },
     "fewLeft": "Only a few left",
     "filters": {
-      "remove": "Remove {name}"
+      "remove": "Remove {name}",
+      "inStock": "In stock only",
+      "onSale": "On sale",
+      "brand": "Brand",
+      "type": "Type",
+      "tag": "Tag",
+      "rating": "Rating",
+      "stars": "{count, plural, one {# star and up} other {# stars and up}}",
+      "clear": "Clear all",
+      "close": "Close filters",
+      "show": "{count, plural, one {Show # product} other {Show # products}}"
     },
     "priceWords": {
       "old": "Old price",
@@ -28320,7 +28932,50 @@
     },
     "browseReminder": {
       "text": "Still interested in {product}? You can find it here:"
-    }
+    },
+    "preview": {
+      "label": "Preview",
+      "bar": "This is a preview of a draft. It can be seen until {until}.",
+      "leave": "Leave preview",
+      "endedTitle": "This preview has ended",
+      "endedText": "Ask the shop for a new link."
+    },
+    "blog": {
+      "title": "Blog",
+      "empty": "No articles yet.",
+      "tagged": "Articles tagged {tag}",
+      "all": "All articles",
+      "by": "By {author}",
+      "products": "Products in this article",
+      "more": "More articles"
+    },
+    "showMore": "Show more",
+    "showingMore": "Loading",
+    "resultShown": "{count, plural, one {Showing # product} other {Showing # products}}",
+    "sectionForm": {
+      "preview": "Your form"
+    },
+    "sectionPosts": {
+      "title": "From our blog"
+    },
+    "quickOrder": {
+      "title": "Quick order",
+      "option": "Option",
+      "quantity": "Quantity",
+      "added": "{count, plural, one {# item added.} other {# items added.}}",
+      "choose": "Enter a quantity for at least one product.",
+      "fewer": "Fewer were added where you asked for more than can be bought."
+    },
+    "sectionTabs": {
+      "label": "Sections",
+      "tab": "Tab {n}"
+    },
+    "sectionMarquee": {
+      "picture": "Picture"
+    },
+    "noCollections": "There are no collections yet.",
+    "playVideo": "Play video",
+    "watchOnVimeo": "Watch on Vimeo"
   },
   "ShopMarketing": {
     "email": {
@@ -29008,29 +29663,6 @@
     },
     "common": {
       "preview": "Preview"
-    },
-    "shop": {
-      "reminder": "Remind the customer if it is still unpaid",
-      "reminderAfter": "Send the reminder after",
-      "after6h": "6 hours",
-      "after1d": "1 day",
-      "after3d": "3 days",
-      "codTitle": "Ask cash-on-delivery buyers to pay online",
-      "codHint": "After a cash-on-delivery order, offer a small discount to pay now. Fewer returns, faster money.",
-      "codToggle": "Send a pay-online offer after each cash-on-delivery order",
-      "codDiscount": "Discount",
-      "codMessage": "Thanks for order {order}! Pay online now and save {discount}%. Tap the link to pay.",
-      "cartTitle": "Abandoned-cart reminder series",
-      "cartHint": "Up to three reminders when someone leaves items in the cart. The last can carry a discount.",
-      "cartStep": {
-        "1h": "1 hour after",
-        "24h": "1 day after",
-        "72h": "3 days after"
-      },
-      "cartPlain": "Reminder with the cart items",
-      "cartWithDiscount": "Reminder with a discount code",
-      "cartWoo": "Also for my WooCommerce store",
-      "cartWooHint": "Needs the WooCommerce connection."
     },
     "sales": {
       "tasks": {

@@ -27,6 +27,8 @@ export interface ReviewLabels {
   /** "12 reviews"; null leaves it out. */
   count: string | null;
   customer: string;
+  /** Above the shop's answer. */
+  reply?: string;
   /** (rating) => "4 out of 5 stars" */
   stars: (rating: number) => string;
 }
@@ -54,6 +56,12 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels, look 
             </div>
             {r.body && <p className="whitespace-pre-line break-words text-sm">{r.body}</p>}
             <p className="text-xs opacity-70">{r.reviewer ?? labels.customer}</p>
+            {r.reply && (
+              <div className="mt-2 border-s-2 border-[var(--shop-primary)] ps-3 text-sm">
+                {labels.reply && <p className="text-xs font-medium">{labels.reply}</p>}
+                <p className="whitespace-pre-line break-words">{r.reply}</p>
+              </div>
+            )}
           </li>
         ))}
       </ul>

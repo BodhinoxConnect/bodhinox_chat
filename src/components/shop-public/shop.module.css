@@ -323,3 +323,56 @@
 @media (min-width: 48rem) {
   body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .floats { --lift: calc(var(--shop-buy-bar, 4rem) + 1rem); }
 }
+
+/* ---- Running line: letters drawn as outlines only ---- */
+.outline { -webkit-text-stroke: 0.04em currentColor; -webkit-text-fill-color: transparent; }
+
+/* ---- Shaped edges (shop-section-edges.ts cuts the shape): room as deep as the cut, so it takes nothing from what is inside.
+   An element, since the frame draws with the section's ::before. ---- */
+.edgeRoom { display: block; height: 32px; }
+
+/* ---- A slide with a video: its pause button goes to the top, away from the slideshow's own controls ---- */
+.filmed > button[data-preview-control] { top: 0.75rem; bottom: auto; }
+
+/* ---- A web form drawn in the shop's colors ---- */
+.form {
+  --card: var(--shop-surface);
+  --background: var(--shop-surface);
+  --popover: var(--shop-surface);
+  --foreground: var(--shop-text);
+  --popover-foreground: var(--shop-text);
+  --muted-foreground: color-mix(in srgb, var(--shop-text) 75%, transparent);
+  --primary: var(--shop-primary);
+  --primary-foreground: var(--shop-on-primary);
+  --border: color-mix(in srgb, var(--shop-text) 18%, transparent);
+  --input: color-mix(in srgb, var(--shop-text) 28%, transparent);
+  --ring: var(--shop-primary);
+  color: var(--shop-text);
+}
+
+/* ---- Names on the points of a lookbook ---- */
+.named button[data-item]::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: 11rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--shop-surface);
+  color: var(--shop-text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  translate: -50% 0;
+}
+.named button[data-item]:is(:hover, :focus-visible):not([aria-expanded='true'])::after { display: block; }
+.named:is([data-left~='0']) button[data-item='0']::after, .named:is([data-left~='1']) button[data-item='1']::after, .named:is([data-left~='2']) button[data-item='2']::after,
+.named:is([data-left~='3']) button[data-item='3']::after, .named:is([data-left~='4']) button[data-item='4']::after { left: 0; translate: none; }
+.named:is([data-right~='0']) button[data-item='0']::after, .named:is([data-right~='1']) button[data-item='1']::after, .named:is([data-right~='2']) button[data-item='2']::after,
+.named:is([data-right~='3']) button[data-item='3']::after, .named:is([data-right~='4']) button[data-item='4']::after { right: 0; left: auto; translate: none; }

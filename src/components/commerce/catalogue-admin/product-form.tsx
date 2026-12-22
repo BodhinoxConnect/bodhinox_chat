@@ -36,7 +36,7 @@ import {
 import { StatusBadge, useCatalogueError, VisibilityControl } from "./catalogue-admin";
 import { ProductWriter } from "./product-writer";
 import { ProductPhotos } from "./product-photos";
-import { OptionsBuilder, VariantDetails, VariantMatrix } from "./product-options";
+import { CostFields, OptionsBuilder, SetAllVariants, VariantDetails, VariantMatrix } from "./product-options";
 import { PRODUCT_SECTIONS, type SectionProps } from "./product-sections";
 import {
   archivedPool, bodyOf, emptyForm, formOf, hasErrors, validate, type ProductFormState, type VariantRow,
@@ -106,7 +106,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const singleErrors = new Set(single ? errors.rows[single.key] ?? [] : []);
   const problems = [
     ...(errors.name ? [t("name")] : []),
-    ...(single && ["price", "compareAt", "stock", "sku"].some((k) => singleErrors.has(k as never)) ? [t("priceAndStock")] : []),
+    ...(single && ["price", "compareAt", "stock", "sku", "cost", "barcode"].some((k) => singleErrors.has(k as never)) ? [t("priceAndStock")] : []),
     ...(hasOptions && Object.keys(errors.rows).length ? [t("sections.options")] : []),
     ...PRODUCT_SECTIONS.filter((s) => (s.show?.(sectionProps) ?? true) && s.invalid?.(sectionProps)).map((s) => t(`sections.${s.key}`)),
   ];
@@ -235,6 +235,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           </div>
           {!currency && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">{tEditor("currencyMissing")}</p>}
           {single && (
+            <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="pf-price">{t("price", { currency: currency ?? "—" })}</Label>
@@ -265,6 +266,8 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
                 {singleErrors.has("sku") && <p className="text-xs text-destructive">{t("invalid.sku")}</p>}
               </div>
             </div>
+            <CostFields row={single} currency={currency} readOnly={readOnly} errors={singleErrors} onChange={setSingle} />
+            </>
           )}
           <div className="space-y-1 sm:max-w-sm">
             <Label htmlFor="pf-cat">{t("category")}</Label>
@@ -285,6 +288,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-foreground">{t("sections.options")}</h2>
           <OptionsBuilder form={form} update={update} pool={pool} readOnly={readOnly} />
+          {hasOptions && !readOnly && <SetAllVariants update={update} currency={currency} />}
           {hasOptions && <VariantMatrix form={form} update={update} currency={currency} readOnly={readOnly} errors={errors.rows} physical={physical} />}
           {single && single.id && single.waiting > 0 && <p className="text-xs text-muted-foreground">{t("waiting", { count: single.waiting })}</p>}
           {single && form.images.length > 1 && (

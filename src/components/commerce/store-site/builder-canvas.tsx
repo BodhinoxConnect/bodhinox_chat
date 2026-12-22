@@ -3,12 +3,17 @@
 /**
  * The builder's canvas: the shop drawn from the draft by its own components, at the width of a computer, tablet or phone
  * (scaled down to fit). Pointing at a part names it; clicking selects it for editing. The selected section has its tools on
- * the canvas, its words can be typed over right there, and a "+" between sections adds one. Nothing in the preview opens, buys or stores anything.
+ * the canvas, its words can be typed over right there, and a "+" between sections adds one. A right click (Shift+F10, the menu key) gives
+ * a section's or block's menu. In browse mode the links open their page of the builder instead. Nothing in the preview opens, buys or stores anything.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Copy, CornerLeftUp, EyeOff, GripVertical, ImageUp, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { CartLines } from "@/components/shop-public/cart-lines";
+import { priceText } from "@/components/shop-public/price-text";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
 import { AccountSignIn } from "@/components/shop-public/account-sign-in";
@@ -19,7 +24,8 @@ import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopMissingView } from "@/components/shop-public/shop-missing";
 import { ShopPageView } from "@/components/shop-public/shop-page";
 import shopCss from "@/components/shop-public/shop.module.css";
-import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
+import { ShopSectionsView } from "@/components/shop-public/shop-sections";
+import type { ExtraContext } from "@/components/shop-public/shop-sections-new";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
 import { shownFooter } from "@/lib/commerce/shop-menu";
 import { offersFor, runningOffers } from "@/lib/commerce/shop-offers";
@@ -29,7 +35,9 @@ import { useBuilder, type Device, type Selection } from "./builder-context";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
 import { canMove, duplicateItem, moveItem, removeItem, stepItem } from "./builder-groups";
-import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf, underHeader } from "./builder-pages";
+import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf, sectionPageOf, sectionsOf, underHeader, type Chosen, type PreviewPage } from "./builder-pages";
+import { browseTarget, type BrowseTarget } from "./builder-browse";
+import { CanvasMenu, type CanvasMenuAt } from "./builder-canvas-menu";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
@@ -68,12 +76,15 @@ const selectorOf = (part: Selection): string | null =>
 /** What the shop's own header covers at the top of the canvas, with room for the name of the selected part. */
 const coveredTop = (root: HTMLElement): number => (root.querySelector<HTMLElement>('[data-part="header"]')?.offsetHeight ?? 0) + 36;
 
-export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
+export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings, browse, example }: {
   device: Device; /** The share of the true size (1 is as large as fits). */ zoom?: number; onAdd: (at: number, above?: boolean) => void; /** A part was picked on the page. */ onPick: () => void;
   /** Given while the settings are hidden: brings them back. */ onSettings?: () => void;
+  /** Given in browse mode. */ browse?: { onLink: (target: BrowseTarget) => void; onExit: () => void };
+  /** What the owner picked to see the product page and the lists with. */ example?: Chosen;
 }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, sections, sectionPage, selection, select, setWorkspace, page, canEdit, placeSection, stepSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
+  const { view, doc, sections, sectionPage, selection, select, setWorkspace, page, canEdit, placeSection, stepSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
+  const [menu, setMenu] = useState<CanvasMenuAt | null>(null);
   const tShop = useTranslations("ShopPublic");
   const outer = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -206,6 +217,50 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   };
   const changePicture = canEdit ? pictureOf() : null;
 
+  /** The menu of a section or block, at a place in the window. */
+  const openMenu = (part: Selection, x: number, y: number): boolean => {
+    if (!canEdit || browse || part?.kind !== "section") return false;
+    picked.current = selectorOf(part);
+    select(part);
+    onPick();
+    setWorkspace("sections");
+    setMenu({ x, y, id: part.id, item: part.item });
+    return true;
+  };
+  // Shift+F10 and the menu key open it for what is selected, from the page or from its line in the outline (a block's line has its own).
+  const byKey = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    byKey.current = () => {
+      const at = boxes.item ?? boxes.selected, root = outer.current?.getBoundingClientRect();
+      return !!at && !!root && openMenu(selection, root.left + Math.max(0, at.left) + 8, root.top + Math.max(0, at.top) + 8);
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], [data-line*=":"]')) return;
+      if (!byKey.current()) return;
+      e.preventDefault();
+      // Some browsers ask for their own menu as well.
+      const stop = (event: Event) => event.preventDefault();
+      window.addEventListener("contextmenu", stop, true);
+      window.setTimeout(() => window.removeEventListener("contextmenu", stop, true), 300);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** Browse mode: a link opens its page of the builder, or goes to its place on this one. */
+  const follow = (el: HTMLElement) => {
+    const href = el.closest("a")?.getAttribute("href");
+    if (!href || !browse) return;
+    const { preview } = view;
+    const target = browseTarget(href, { handle: preview.handle, products: preview.products, categories: preview.categories, tree: preview.tree, collections: preview.collections }, doc);
+    if (!target) { toast(t("browse.noPage"), { id: "browse" }); return; }
+    if (target.page) browse.onLink(target);
+    else scroller.current?.querySelector(`[id="${CSS.escape(target.anchor!)}"]`)?.scrollIntoView({ block: "start" });
+  };
+
   const drag = (what: Dragged) => (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || !scroller.current || !outer.current) return;
     e.preventDefault();
@@ -280,7 +335,12 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
       <div className={cn("absolute top-0 overflow-hidden bg-white shadow-sm", device !== "desktop" && "rounded-2xl border border-border")}
         style={{ width, height: size.height / scale, left: Math.max(0, (size.width - width * scale) / 2), transform: `scale(${scale})`, transformOrigin: "top left" }}>
         <div ref={scroller} className="h-full overflow-y-auto overflow-x-hidden [&_main]:outline-none!" onScroll={measure} onAnimationEnd={measure}
-          onMouseMove={(e) => { const next = partAt(e.target); setHovered((h) => (same(h, next) ? h : next));
+          onContextMenu={(e) => {
+            const el = e.target as HTMLElement;
+            // Words being typed keep the browser's own menu.
+            if (!el.isContentEditable && openMenu(partAt(el), e.clientX, e.clientY)) e.preventDefault();
+          }}
+          onMouseMove={(e) => { if (browse) return; const next = partAt(e.target); setHovered((h) => (same(h, next) ? h : next));
             // A text cursor over words that can be typed over.
             const el = e.target as HTMLElement;
             if (el !== pointedAt.current) { pointedAt.current?.style.removeProperty("cursor"); pointedAt.current = el; if (wordsAt(el, next)) el.style.cursor = "text"; } }}
@@ -291,6 +351,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
             if (el.isContentEditable) { e.preventDefault(); return; }
             // Menus, questions and sliders can be tried; links, buying and forms do nothing here.
             if (!el.closest("summary, [data-preview-control]")) { e.preventDefault(); e.stopPropagation(); }
+            if (browse) { follow(el); return; }
             const part = partAt(el);
             if (!part) return;
             picked.current = selectorOf(part);
@@ -300,11 +361,20 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
             // With a mouse one click starts typing; on a touch screen the first tap only selects, so the keyboard stays away.
             if (matchMedia("(pointer: fine)").matches || same(part, selection)) type(el, part, { x: e.clientX, y: e.clientY });
           }}>
-          <PreviewPage />
+          <PagePreview example={example} />
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {browse && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
+          <div role="status" className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-border bg-popover px-3 py-2 text-popover-foreground shadow-lg">
+            <span className="text-[13px]">{t("browse.note")}</span>
+            <Button type="button" size="sm" onClick={browse.onExit}>{t("browse.done")}</Button>
+          </div>
+        </div>
+      )}
+      <CanvasMenu at={menu} onClose={() => setMenu(null)} />
+      <div className={cn("pointer-events-none absolute inset-0 overflow-hidden", browse && "hidden")}>
         {boxes.hovered && (
           <div className="absolute border border-primary/70" style={boxes.hovered}>
             <NameTag above={boxes.hovered.top >= 24}>{label(hovered)}</NameTag>
@@ -374,11 +444,13 @@ function optionsOf(products: PublicProduct[]): Record<string, string[]> {
   return Object.fromEntries([...found].map(([name, values]) => [name, [...values]]));
 }
 
-/** The shop page shown on the canvas, drawn from the draft. */
-function PreviewPage() {
+/** A shop page drawn from the draft: the one on the canvas, or `on`, a page of the page board. */
+export function PagePreview({ on: other, example }: { on?: PreviewPage; example?: Chosen }) {
   const tShop = useTranslations("ShopPublic") as unknown as ShopT;
   const locale = useLocale();
-  const { view, doc, sections: own, theme, image, page, selection } = useBuilder();
+  const { view, doc, sections: shown, theme, image, page: canvas, selection } = useBuilder();
+  const page = other ?? canvas;
+  const own = useMemo(() => (other ? sectionsOf(doc, sectionPageOf(doc, other)) : shown), [other, doc, shown]);
   // Colors that follow the palette are drawn as it is now; the draft keeps them as they are.
   const sections = useMemo(() => own.map((s) => drawnSection(s, theme.colors)), [own, theme.colors]);
   const { preview } = view;
@@ -386,14 +458,16 @@ function PreviewPage() {
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content), modules: doc.modules,
+    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content),
+    // A popup or a bar would cover a small picture of a page.
+    modules: other ? undefined : doc.modules,
     lead: page === "home" ? underHeader(sections).find((s) => !s.hidden) : null,
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
-  const ctx: SectionContext = {
+  const ctx: ExtraContext = {
     base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
-    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, reviews: preview.reviews, ownCss: page, chatLeft: chatOnLeft(doc.modules),
+    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, reviews: preview.reviews, forms: preview.forms, posts: preview.posts, ownCss: page, chatLeft: chatOnLeft(doc.modules),
   };
   const kind = mainPageOf(doc, page);
   const ownPage = ownPageOf(doc, page);
@@ -403,7 +477,12 @@ function PreviewPage() {
   else if (ownPage?.frame) body = <LandingPage frame={ownPage.frame} shop={shop} t={tShop} preview><ShopSectionsView key={page} sections={sections} ctx={ctx} /></LandingPage>;
   else if (ownPage) body = <div {...leadAttributes(underHeader(sections), ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
   else if (kind) {
-    const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview);
+    const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview, example);
+    // Two of the shop's own products, so the cart is seen as buyers see it.
+    const inCart = preview.products.flatMap((p) => p.variants.slice(0, 1).map((v) => ({
+      variantId: v.id, productId: p.id, name: p.name, options: v.options, qty: 1, unitPriceMinor: v.priceMinor, lineTotalMinor: v.priceMinor, available: null, shipsBy: v.shipsBy, digital: p.digital, image: p.images[0] ?? null,
+    }))).slice(0, 2);
+    const money = (minor: number) => priceText(minor, preview.currency, locale);
     // The results of a search for the first product's category.
     const searched = preview.products[0]?.categoryName ?? preview.products[0]?.name ?? "";
     const products = kind === "search" ? listed.filter((p) => (p.categoryName ?? p.name) === searched) : listed;
@@ -413,7 +492,15 @@ function PreviewPage() {
       : kind === "cart" ? (
         <div className="flex flex-col gap-4">
           <h1 className={`text-2xl font-semibold ${shopCss.heading}`}>{tShop("cart")}</h1>
-          <p className="opacity-70">{tShop("cartEmpty")}</p>
+          {!inCart.length ? <p className="opacity-70">{tShop("cartEmpty")}</p> : (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_380px]">
+              <CartLines handle={preview.handle} lines={inCart} money={money} onQty={() => {}} preview />
+              <div className="flex h-fit flex-col gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5">
+                <p className="flex justify-between gap-3 text-sm"><span>{tShop("subtotal")}</span><span className="font-semibold">{money(inCart.reduce((sum, line) => sum + line.lineTotalMinor, 0))}</span></p>
+                <span className="grid min-h-11 place-items-center rounded-full bg-[var(--shop-primary)] px-4 text-center font-semibold text-[var(--shop-on-primary)]">{tShop("estimate.checkout")}</span>
+              </div>
+            </div>
+          )}
         </div>
       ) : kind === "missing" ? <ShopMissingView base={ctx.base} t={tShop} />
       : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} />
@@ -447,5 +534,5 @@ function PreviewPage() {
     body = <ShopPageView slug={page} base={ctx.base} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
       facts={preview.facts} shopName={preview.name} t={tShop} locale={locale} contactDetails={!!(contact.phone || contact.email || contact.address || contact.hours)} />;
   }
-  return <ShopFrameView shop={shop} t={tShop} preview image={image} openModule={selection?.kind === "module" ? selection.id : null}>{body}</ShopFrameView>;
+  return <ShopFrameView shop={shop} t={tShop} preview image={image} openModule={!other && selection?.kind === "module" ? selection.id : null}>{body}</ShopFrameView>;
 }

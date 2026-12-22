@@ -8,9 +8,10 @@
  * Unless all photos are shown, the server draws only the photo that counts and the row takes its place in the browser: the photo of the
  * first option is there from the start, and a shop that chose nothing has the HTML it always had.
  */
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { ZoomIn } from 'lucide-react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { Play, ZoomIn } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import type { ProductVideo } from '@/lib/commerce/catalogue/product-video';
 import type { DesignOf } from '@/lib/commerce/shop-design';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { useArrows } from './shop-slider';
@@ -39,6 +40,37 @@ const LOW = {
 /** More dots than this do not fit beside each other: then it is the number. */
 const MOST_DOTS = 12;
 
+interface Media {
+  /** The seller's words for a photo, by its address. */
+  alts?: Record<string, string>;
+  video?: ProductVideo;
+}
+const MediaContext = createContext<Media>({});
+
+/** What the product page knows about its photos beyond their addresses; the gallery under it reads it. */
+export function ProductMedia({ alts, video, children }: Media & { children: ReactNode }) {
+  return <MediaContext.Provider value={{ alts, video }}>{children}</MediaContext.Provider>;
+}
+
+const TILE = 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] px-4 text-sm font-medium text-[var(--shop-text)] shadow-sm ring-1 ring-black/5';
+
+/**
+ * The video under the photos: nothing of it is fetched before the buyer taps. A file then plays here (the buyer starts it, so no sound
+ * comes unasked); a YouTube or Vimeo video opens on its own site.
+ */
+function VideoTile({ video, name }: { video: ProductVideo; name: string }) {
+  const t = useTranslations('ShopPublic');
+  const [open, setOpen] = useState(false);
+  if (video.kind !== 'file') return (
+    <a href={video.url} target="_blank" rel="noopener noreferrer" className={TILE}>
+      <Play className="size-4" aria-hidden />{t(video.kind === 'youtube' ? 'playOnYouTube' : 'watchOnVimeo')}
+    </a>
+  );
+  return open
+    ? <video src={video.url} controls playsInline preload="metadata" aria-label={name} className="w-full rounded-[var(--shop-radius)] bg-black" />
+    : <button type="button" onClick={() => setOpen(true)} className={TILE}><Play className="size-4" aria-hidden />{t('playVideo')}</button>;
+}
+
 export function ProductGallery({ images, name, index, onIndex, lead = 0, show, whole = false, look = {}, portrait, sizes, onZoom }: {
   images: string[]; name: string;
   /** The photo that is shown, and how another one is asked for. */
@@ -55,6 +87,8 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
   onZoom?: (index: number) => void;
 }) {
   const t = useTranslations('ShopPublic');
+  const { alts, video } = useContext(MediaContext);
+  const withVideo = (photos: ReactNode) => (video ? <div className="flex flex-col gap-2">{photos}<VideoTile video={video} name={name} /></div> : photos);
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
   const track = useRef<HTMLDivElement>(null);
   /** Where the row is being moved to by the page; until it is there, its scrolling is not the buyer's. */
@@ -101,7 +135,7 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
   const framed = (i: number, look: string, extra: object = {}) => {
     const photo = images[i]
       // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-      ? <img src={images[i]} srcSet={imageSrcSet(images[i])} sizes={show === 'grid' && i !== lead ? '(min-width: 768px) 25vw, 100vw' : sizes} alt={name} {...extra} className={`size-full ${whole ? 'object-contain' : 'object-cover'}`} />
+      ? <img src={images[i]} srcSet={imageSrcSet(images[i])} sizes={show === 'grid' && i !== lead ? '(min-width: 768px) 25vw, 100vw' : sizes} alt={alts?.[images[i]] || name} {...extra} className={`size-full ${whole ? 'object-contain' : 'object-cover'}`} />
       : <div className="grid size-full place-items-center text-6xl opacity-30" aria-hidden>{name.slice(0, 1)}</div>;
     return onZoom && images[i] ? (
       <button key={i} type="button" onClick={() => onZoom(i)} aria-label={t('zoom.open', { n: i + 1, total })}
@@ -113,7 +147,7 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
       </button>
     ) : <div key={i} className={look}>{photo}</div>;
   };
-  if (!row) return framed(index, frame);
+  if (!row) return withVideo(framed(index, frame));
 
   // Round and round, so the button in use is never switched off under the finger.
   const go = (step: number) => onIndex((index + step + total) % total);
@@ -141,7 +175,7 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
     </p>
   );
   const [around, each] = all && peek ? [null, EDGE.all] : all ? [EDGE.phone, EDGE.wide] : peek ? [EDGE.wide, EDGE.phone] : [EDGE.all, null];
-  return (
+  return withVideo(
     <div className={`group/photos relative${corners}${low}`}>
       <div ref={track} data-peek={peek || undefined} role="group" aria-label={name} tabIndex={onZoom || all ? undefined : 0} onKeyDown={onKeyDown} onPointerDown={mine}
         onWheel={(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) mine(); }}
@@ -156,13 +190,13 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
         {images.map((src, i) => framed(i, `${aspect} shrink-0 ${peek ? 'basis-[88%] snap-start @max-3xl:rounded-[var(--shop-radius)] @3xl:basis-full' : 'basis-full snap-center'} snap-always overflow-hidden bg-black/5 -outline-offset-2!${edged && each ? ` ${each}` : ''}${all
           ? ` @3xl:rounded-[var(--shop-radius)]${i === lead ? ` @3xl:order-first${show === 'grid' && total % 2 ? ' @3xl:col-span-2' : ''}` : ''}` : peek ? '' : ' w-full'}`, {
           // The ones beside it are there before they are swiped to.
-          ...(Math.abs(i - index) > 1 && { loading: 'lazy' }), ...(i === index && { decoding: 'sync' }), ...(i > 0 && { alt: `${name}, ${t('imageN', { n: i + 1 })}` }),
+          ...(Math.abs(i - index) > 1 && { loading: 'lazy' }), ...(i === index && { decoding: 'sync' }), ...(i > 0 && !alts?.[src] && { alt: `${name}, ${t('imageN', { n: i + 1 })}` }),
         }))}
       </div>
       {place(onPhone, onWide === onPhone ? '' : ' @3xl:hidden')}
       {onWide && onWide !== onPhone && place(onWide, ' @max-3xl:hidden')}
       <button type="button" aria-label={t('zoom.previous')} onClick={() => go(-1)} className={`${arrow} left-2`}><Back className={sign} aria-hidden /></button>
       <button type="button" aria-label={t('zoom.next')} onClick={() => go(1)} className={`${arrow} right-2`}><On className={sign} aria-hidden /></button>
-    </div>
+    </div>,
   );
 }

@@ -761,6 +761,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'shop.referral_reward')
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
+    else if (job.type === 'shop.theme_plan') {
+      // A planned shop design goes live, or the one before it comes back; the plan's status under its lock makes a repeat do nothing.
+      const { step } = job.payload;
+      if (step !== 'publish' && step !== 'revert') throw new Error('Invalid theme plan step');
+      await (await import('@/lib/commerce/shop-publish-plans')).handleThemePlanJob(accountId, { planId: uuid(job.payload.planId), step });
+    }
     else if (job.type === 'commerce.link_page_grid')
       // v2.4-e2: one GET of the link page's Instagram posts into its 12-tile cache (LINK_PAGE_V2_ENABLED); safe to repeat, sends nothing.
       await (await import('@/lib/commerce/link-page-grid')).refreshLinkPageGrid(accountId);

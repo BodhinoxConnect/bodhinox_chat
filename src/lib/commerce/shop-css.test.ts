@@ -100,11 +100,11 @@ describe('own CSS stays inside its section and readable', () => {
 describe('where own CSS is used', () => {
   const kinds = (items: object[]) => takesOwnCss('home', { type: 'blocks', items: items as never });
   it('is in sections without prices, products, search or sign-up', () => {
-    expect(SHOP_SECTION_TYPES.filter((type) => !OWN_CSS_SECTIONS.has(type)).sort()).toEqual(['best_sellers', 'featured_collection', 'featured_product', 'lookbook', 'product_grid', 'recently_viewed', 'signup']);
+    expect(SHOP_SECTION_TYPES.filter((type) => !OWN_CSS_SECTIONS.has(type)).sort()).toEqual(['best_sellers', 'featured_collection', 'featured_product', 'form', 'lookbook', 'product_grid', 'quick_order', 'recently_viewed', 'signup']);
     for (const type of SHOP_SECTION_TYPES) expect(takesOwnCss('home', { type, items: [] })).toBe(OWN_CSS_SECTIONS.has(type));
   });
   it('is in blank sections without such a block, at any level and also hidden', () => {
-    expect(BLOCK_KINDS.filter((kind) => !OWN_CSS_BLOCKS.has(kind)).sort()).toEqual(['popup', 'product', 'products', 'search']);
+    expect(BLOCK_KINDS.filter((kind) => !OWN_CSS_BLOCKS.has(kind)).sort()).toEqual(['form', 'popup', 'product', 'products', 'search']);
     for (const kind of BLOCK_KINDS) {
       const takes = OWN_CSS_BLOCKS.has(kind as BlockKind);
       expect(kinds([{ kind: 'heading' }, { kind }])).toBe(takes);

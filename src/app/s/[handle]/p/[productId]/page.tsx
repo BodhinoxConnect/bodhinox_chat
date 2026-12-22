@@ -5,6 +5,7 @@ import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { BrowseBeacon } from '@/components/shop-public/browse-beacon';
 import { ProductBuy } from '@/components/shop-public/product-buy';
+import { ProductMedia } from '@/components/shop-public/product-gallery';
 import { ReviewsBlock, TogetherBlock } from '@/components/shop-public/product-extras';
 import { PageSections } from '@/components/shop-public/page-sections';
 import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
@@ -51,12 +52,23 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
   const { product, reviews } = page;
   const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
   // v1.4-b: only a buyer with an account cookie reports the view (the server checks the session).
-  const remind = shouldReportBrowse((await headers()).get('cookie'));
+  const remind = !page.shop.preview && shouldReportBrowse((await headers()).get('cookie'));
+  // What the search engines are told: the product (with its brand, barcode and latest reviews; the shop's answers stay out) and the trail to it.
+  const [productLd, ...otherLd] = productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link);
+  const ld = [{
+    ...productLd,
+    ...(page.seo.brand && { brand: { '@type': 'Brand', name: page.seo.brand } }),
+    ...(page.seo.gtin && { gtin: page.seo.gtin }),
+    ...(on('reviews') && reviews.latest.length && { review: reviews.latest.slice(0, 5).map((r) => ({
+      '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+      author: { '@type': 'Person', name: r.reviewer ?? t('reviews.customer') }, datePublished: r.date, ...(r.body && { reviewBody: r.body }),
+    })) }),
+  }, ...otherLd];
+  const alts = Object.fromEntries(product.images.flatMap((url, i) => (product.imageAlts?.[i] ? [[url, product.imageAlts[i]]] : [])));
   return (
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{
-        __html: jsonLdScript(productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }} />
       <PageSections handle={handle} page="product" design={page.design} above />
       <nav aria-label={t('breadcrumb')} className="text-sm opacity-70">
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
@@ -67,13 +79,15 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
           </>
         )}
       </nav>
+      <ProductMedia alts={alts} video={page.video}>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
         layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
+      </ProductMedia>
       <RecordRecentlyViewed handle={handle} productId={product.id} />
       {remind && <BrowseBeacon handle={handle} productId={product.id} />}
       {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} noCount={!!page.shop.theme.design?.stars?.count} look={page.shop.theme.layout.look?.stars} />}
       {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
-        layout={page.shop.theme.layout} locale={locale} t={t} />}
+        layout={page.shop.theme.layout} locale={locale} t={t} picked={page.picked} />}
       <PageSections handle={handle} page="product" design={page.design} />
     </div>
   );

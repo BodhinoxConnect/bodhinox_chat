@@ -38,6 +38,7 @@ import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
 import { CategoriesPanel } from "./categories-panel";
+import { BulkEditDialog } from "./bulk-edit-dialog";
 import { CollectionsPanel } from "./collections-panel";
 import { InventoryPanel } from "./inventory-panel";
 import { LocationsPanel } from "./locations-panel";
@@ -213,6 +214,7 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
   const [view, setView] = useState<"grid" | "table">("grid");
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [inlineError, setInlineError] = useState<Record<string, string>>({});
   // The product form sheet: undefined = closed, null = Add product, id = edit.
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
@@ -480,6 +482,7 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
           <span className="mr-auto">{tl("selected", { count: selected.length })}</span>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void runBulk("live")}><Eye className="h-4 w-4" /> {tl("bulkLive")}</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void runBulk("hidden")}><EyeOff className="h-4 w-4" /> {tl("bulkHidden")}</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setEditOpen(true)}>{tl("bulkEdit")}</Button>
           <DropdownMenu>
             <DropdownMenuTrigger disabled={bulkBusy} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm hover:bg-muted">
               <Tag className="h-4 w-4" /> {tl("bulkCategory")}
@@ -631,6 +634,8 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
       <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} onDone={refresh} />
       <PlatformImportDialog open={platformOpen} onOpenChange={setPlatformOpen} onDone={refresh} />
       <NewArrivalsDialog open={arrivalsOpen} onOpenChange={setArrivalsOpen} productIds={pickedProducts.map((p) => p.id)} onDone={() => setSelected([])} />
+      <BulkEditDialog open={editOpen} onOpenChange={setEditOpen} ids={selected} currency={page?.currency ?? null}
+        onDone={() => { setSelected([]); refresh(); }} />
       <ProductSheet productId={editing ?? null} open={editing !== undefined} currency={page?.currency ?? null}
         onOpenChange={(o) => { if (!o) setEditing(undefined); }} onSaved={refresh} />
     </section>

@@ -238,6 +238,14 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_storefronts s ON s.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND strpos(s.theme::text || s.document::text || COALESCE(s.draft::text,''), 'media:' || m.id::text) > 0)
+    -- Also: named drafts, designs planned to go live (with the shop they bring back), articles, and category and collection pictures.
+    UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey} AND (
+      EXISTS (SELECT 1 FROM shop_theme_drafts d WHERE d.account_id=m.account_id AND strpos(d.document::text, 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_publish_plans p WHERE p.account_id=m.account_id AND p.status IN ('waiting','live')
+        AND strpos(p.document::text || COALESCE(p.before::text,''), 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_posts p WHERE p.account_id=m.account_id AND strpos(COALESCE(p.image,'') || p.body, 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_categories c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)
+      OR EXISTS (SELECT 1 FROM shop_collections c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)))
     UNION ALL SELECT 'form' WHERE EXISTS (SELECT 1 FROM whatsapp_forms WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`definition::text`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch'
       AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})

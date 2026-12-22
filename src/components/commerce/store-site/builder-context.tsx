@@ -20,6 +20,7 @@ import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection, withoutBlock } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, type ShopSocial, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { pasteStyle } from "./builder-blocks";
+import { writeSectionClip } from "./builder-clipboard";
 import { familyOf, insertBlocks } from "./builder-groups";
 import { useDraftCopies } from "./builder-copies";
 import { copyToFix, linkToPage, refusedLink, syncLinks, unlinked } from "./builder-links";
@@ -28,7 +29,7 @@ import {
   designOf, hasMainSettings, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
 } from "./builder-pages";
 
-export type Workspace = "sections" | "theme" | "modules" | "pages" | "history";
+export type Workspace = "sections" | "theme" | "modules" | "pages" | "history" | "drafts" | "share" | "plans";
 export type Device = "desktop" | "tablet" | "phone";
 export type { PreviewPage, SectionPage };
 export type Selection =
@@ -62,7 +63,7 @@ const NO_STEPS: Steps = { past: [], future: [], key: null, at: 0 };
 /** A menu row still being typed (no label yet) is left out of what is saved. */
 const named = (links: ShopDocument["menu"]): ShopDocument["menu"] =>
   links.filter((l) => l.label.trim()).map((l) => (l.under ? { ...l, under: l.under.filter((u) => u.label.trim()) } : l));
-const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links), ...(d.footer.columns && { columns: d.footer.columns.map((c) => ({ ...c, links: named(c.links) })) }) } });
+export const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links), ...(d.footer.columns && { columns: d.footer.columns.map((c) => ({ ...c, links: named(c.links) })) }) } });
 /** As it would be saved. A value that was half typed stays as it was: it is checked again before it is saved. */
 const tidy = (d: ShopDocument): ShopDocument => { try { return parseShopDocument(ready(d), false); } catch { return d; } };
 /** A menu link without a name would take the finished links under it, or its picture, along. */
@@ -196,6 +197,12 @@ export interface Builder {
   save: () => Promise<ThemeEditorView | null>;
   publish: () => Promise<void>;
   discard: () => Promise<unknown>;
+  /** Saves what is not saved yet. The version of the draft on the server, or null when it could not be saved (the reason was shown). */
+  settle: () => Promise<number | null>;
+  /** Takes the draft of the server after another one was put in its place there. */
+  reopen: (message: string) => Promise<void>;
+  /** A published version got another name. */
+  versionNamed: (number: number, name: string | null) => void;
   restore: (number: number) => Promise<unknown>;
   selection: Selection;
   select: (selection: Selection) => void;
@@ -361,8 +368,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (!section) return;
     setCopied(structuredClone(unlinked(section)));
     setCopiedPart(null);
+    // For another tab of this shop.
+    writeSectionClip(account, unlinked(section));
     toast.success(t("copied"));
-  }, [t]);
+  }, [account, t]);
   const pasteSection = useCallback((at: number, above?: boolean) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at, above); }, [copied, insertSection]);
   const copyPart = useCallback((id: string, item: number) => {
     const section = allSections(latest.current).find((s) => s.id === id);
@@ -624,6 +633,13 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (done) { setSteps(NO_STEPS); select(null); }
     return done;
   };
+  const settle = async () => {
+    await keeper.current.running;
+    return keeper.current.unsaved && !(await save()) ? null : keeper.current.version;
+  };
+  const reopen = async (message: string) => {
+    if (await call(() => request("GET", account), "restore", message)) { setSteps(NO_STEPS); select(null); }
+  };
   const openNewer = async () => {
     setBusy("restore");
     const answer = await request("GET", account);
@@ -667,7 +683,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, linkSection, removeSection, copied, copySection, pasteSection, copiedPart, copyPart, moveToSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
-      save, publish,
+      save, publish, settle, reopen,
+      versionNamed: (number, name) => setView((v) => ({ ...v, versions: v.versions.map((x) => (x.number === number ? { ...x, name } : x)) })),
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),
       restore: (number) => reset({ action: "restore", number }, "restore", t("restored", { number })),
       selection: picked, select, workspace, setWorkspace, device, setDevice, phoneView: device === "phone" && canSwitch, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,

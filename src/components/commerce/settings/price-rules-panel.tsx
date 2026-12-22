@@ -28,6 +28,7 @@ import type { ContactBalances, LoyaltySettingsView } from "@/lib/commerce/store-
 import { listSellableVariants, type SellableVariant } from "../orders/order-api";
 import { storeApi } from "./settings-api";
 import { useReportDirty } from "./section-dirty";
+import type { RuleEditor } from "./discounts";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -102,7 +103,8 @@ function useContactSearch(search: string): ContactOption[] {
   return contacts;
 }
 
-export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEdit: boolean }) {
+/** What the rule forms choose from: customer groups, products, categories and variants. */
+export function usePickers() {
   const [lists, setLists] = useState<Omit<Pickers, "groups">>({ products: [], categories: [], variants: [] });
   const [groups, setGroups] = useState<CustomerGroupView[]>([]);
   const reloadGroups = useCallback(() => call<CustomerGroupView[]>("/api/commerce/customer-groups", "customer_groups")
@@ -121,6 +123,11 @@ export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEd
     })();
     return () => { live = false; };
   }, []);
+  return { pickers, groups, reloadGroups };
+}
+
+export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEdit: boolean }) {
+  const { pickers, groups, reloadGroups } = usePickers();
   return (
     <>
       <CustomerGroups groups={groups} canEdit={canEdit} reload={reloadGroups} />
@@ -374,12 +381,23 @@ const blankRule: RuleDraft = {
   id: null, version: 1, name: "", target: "product", product: "", category: "", group: "", kind: "percent", value: "", combinable: true, active: true, startsAt: "", endsAt: "",
 };
 
-function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEdit: boolean; pickers: Pickers }) {
+function toRuleDraft(r: DiscountRuleView, currency: string, timeZone: string, copy: boolean): RuleDraft {
+  return {
+    id: copy ? null : r.id, version: r.version, name: copy ? `${r.name.slice(0, 77)} 2` : r.name,
+    target: r.product_id ? "product" : r.category_id ? "category" : "all", product: r.product_id ?? "", category: r.category_id ?? "",
+    group: r.group_id ?? "", kind: r.kind, value: r.kind === "percent" ? String(r.value / 100) : text(r.value, currency),
+    combinable: r.combinable, active: copy ? true : r.active, startsAt: isoToZonedInput(r.starts_at, timeZone), endsAt: isoToZonedInput(r.ends_at, timeZone),
+  };
+}
+
+export function DiscountRules({ currency, canEdit, pickers, editor }: {
+  currency: string; canEdit: boolean; pickers: Pickers; editor?: RuleEditor<DiscountRuleView>;
+}) {
   const t = useTranslations("Commerce.priceRules");
   // Start and end are typed in the workspace time zone and stored as UTC instants.
   const { timeZone, zoneShort } = useWorkspaceTime();
   const api = useRules<DiscountRuleView>("discount-rules", "discount_rules", "discount_rule");
-  const [draft, setDraft] = useState<RuleDraft | null>(null);
+  const [draft, setDraft] = useState<RuleDraft | null>(() => (editor ? (editor.item ? toRuleDraft(editor.item, currency, timeZone, editor.copy) : blankRule) : null));
   useReportDirty("discount-rule", draft !== null);
   const set = (patch: Partial<RuleDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const body = (d: RuleDraft): Record<string, unknown> | null => {
@@ -408,19 +426,15 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
       <CardHeader><CardTitle>{t("rulesTitle")}</CardTitle><CardDescription>{t("rulesHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">{t("stackingOrder")}</p>
-        {api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noRules")}</p>}
+        {!editor && api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noRules")}</p>}
         <ul className="divide-y text-sm">
-          {api.rows.map((r) => (
+          {!editor && api.rows.map((r) => (
             <RuleRow key={r.id} title={r.name} detail={describe(r)} active={r.active} canEdit={canEdit}
               onToggle={() => void api.patch(r.id, stored(r, !r.active))} onDelete={() => void api.remove(r.id)}
-              onEdit={() => { api.setError(null); setDraft({
-                id: r.id, version: r.version, name: r.name, target: r.product_id ? "product" : r.category_id ? "category" : "all", product: r.product_id ?? "",
-                category: r.category_id ?? "", group: r.group_id ?? "", kind: r.kind, value: r.kind === "percent" ? String(r.value / 100) : text(r.value, currency),
-                combinable: r.combinable, active: r.active, startsAt: isoToZonedInput(r.starts_at, timeZone), endsAt: isoToZonedInput(r.ends_at, timeZone),
-              }); }} />
+              onEdit={() => { api.setError(null); setDraft(toRuleDraft(r, currency, timeZone, false)); }} />
           ))}
         </ul>
-        {canEdit && !draft && api.rows.length < 50 && (
+        {!editor && canEdit && !draft && api.rows.length < 50 && (
           <Button variant="outline" size="sm" onClick={() => { api.setError(null); setDraft(blankRule); }}><Plus className="size-4" aria-hidden /> {t("addRule")}</Button>
         )}
         {draft && (
@@ -469,8 +483,8 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
               <label className="flex items-center gap-2 text-sm"><Switch checked={draft.combinable} onCheckedChange={(combinable) => set({ combinable })} /> {t("combinable")}</label>
               <p className="text-xs text-muted-foreground">{t("combinableHelp")}</p>
             </div>
-            <DraftActions busy={api.busy} error={api.error} onCancel={() => setDraft(null)}
-              onSave={() => void api.save(draft.id, body(draft)).then((ok) => { if (ok) setDraft(null); })} />
+            <DraftActions busy={api.busy} error={api.error} onCancel={() => (editor ? editor.onClose(false) : setDraft(null))}
+              onSave={() => void api.save(draft.id, body(draft)).then((ok) => { if (!ok) return; if (editor) editor.onClose(true); else setDraft(null); })} />
           </div>
         )}
       </CardContent>
@@ -483,17 +497,30 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
 
 interface GiftDraft { id: string | null; version: number; name: string; condition: "spend" | "product"; spend: string; product: string; gift: string; active: boolean }
 
-function GiftRules({ currency, canEdit, pickers }: { currency: string; canEdit: boolean; pickers: Pickers }) {
+function toGiftDraft(r: GiftRuleView, currency: string, copy: boolean): GiftDraft {
+  return {
+    id: copy ? null : r.id, version: r.version, name: copy ? `${r.name.slice(0, 77)} 2` : r.name,
+    condition: r.min_subtotal_minor !== null ? "spend" : "product", spend: text(r.min_subtotal_minor, currency),
+    product: r.trigger_product_id ?? "", gift: r.gift_variant_id, active: copy ? true : r.active,
+  };
+}
+const blankGift: GiftDraft = { id: null, version: 1, name: "", condition: "spend", spend: "", product: "", gift: "", active: true };
+
+export function GiftRules({ currency, canEdit, pickers, editor }: {
+  currency: string; canEdit: boolean; pickers: Pickers; editor?: RuleEditor<GiftRuleView>;
+}) {
   const t = useTranslations("Commerce.priceRules");
   const api = useRules<GiftRuleView>("gift-rules", "gift_rules", "gift_rule");
-  const [draft, setDraft] = useState<GiftDraft | null>(null);
+  const [draft, setDraft] = useState<GiftDraft | null>(() => (editor ? (editor.item ? toGiftDraft(editor.item, currency, editor.copy) : blankGift) : null));
   useReportDirty("gift-rule", draft !== null);
   const set = (patch: Partial<GiftDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const body = (d: GiftDraft): Record<string, unknown> | null => {
     const spend = d.condition === "spend" ? minor(d.spend, currency) : null;
     if (!d.name.trim() || !d.gift || (d.condition === "spend" ? !spend : !d.product)) return null;
+    const saved = d.id ? api.rows.find((r) => r.id === d.id) ?? editor?.item : editor?.item;
     return {
       name: d.name.trim(), min_subtotal_minor: spend, trigger_product_id: d.condition === "product" ? d.product : null, gift_variant_id: d.gift, active: d.active,
+      starts_at: saved?.starts_at ?? null, ends_at: saved?.ends_at ?? null,
       ...(d.id ? { expected_version: d.version } : {}),
     };
   };
@@ -509,20 +536,17 @@ function GiftRules({ currency, canEdit, pickers }: { currency: string; canEdit: 
     <Card>
       <CardHeader><CardTitle>{t("giftsTitle")}</CardTitle><CardDescription>{t("giftsHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
-        {api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noGifts")}</p>}
+        {!editor && api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noGifts")}</p>}
         <ul className="divide-y text-sm">
-          {api.rows.map((r) => (
+          {!editor && api.rows.map((r) => (
             <RuleRow key={r.id} title={r.name} active={r.active} canEdit={canEdit}
               detail={`${r.min_subtotal_minor !== null ? t("spendAtLeast", { amount: formatMoney(r.min_subtotal_minor, currency, { locale: "en" }) }) : t("buyProduct", { product: r.trigger_product_name ?? "" })} → ${r.gift_name ?? ""}`}
               onToggle={() => void api.patch(r.id, stored(r, !r.active))} onDelete={() => void api.remove(r.id)}
-              onEdit={() => { api.setError(null); setDraft({
-                id: r.id, version: r.version, name: r.name, condition: r.min_subtotal_minor !== null ? "spend" : "product", spend: text(r.min_subtotal_minor, currency),
-                product: r.trigger_product_id ?? "", gift: r.gift_variant_id, active: r.active,
-              }); }} />
+              onEdit={() => { api.setError(null); setDraft(toGiftDraft(r, currency, false)); }} />
           ))}
         </ul>
-        {canEdit && !draft && api.rows.length < 10 && (
-          <Button variant="outline" size="sm" onClick={() => { api.setError(null); setDraft({ id: null, version: 1, name: "", condition: "spend", spend: "", product: "", gift: "", active: true }); }}>
+        {!editor && canEdit && !draft && api.rows.length < 10 && (
+          <Button variant="outline" size="sm" onClick={() => { api.setError(null); setDraft(blankGift); }}>
             <Plus className="size-4" aria-hidden /> {t("addGift")}
           </Button>
         )}
@@ -548,8 +572,8 @@ function GiftRules({ currency, canEdit, pickers }: { currency: string; canEdit: 
             <Field id="gr-gift" label={t("giftVariant")} help={t("giftVariantHelp")}>
               <Picker id="gr-gift" value={draft.gift} onChange={(gift) => set({ gift })} options={giftOptions(draft)} empty={t("chooseVariant")} />
             </Field>
-            <DraftActions busy={api.busy} error={api.error} onCancel={() => setDraft(null)}
-              onSave={() => void api.save(draft.id, body(draft)).then((ok) => { if (ok) setDraft(null); })} />
+            <DraftActions busy={api.busy} error={api.error} onCancel={() => (editor ? editor.onClose(false) : setDraft(null))}
+              onSave={() => void api.save(draft.id, body(draft)).then((ok) => { if (!ok) return; if (editor) editor.onClose(true); else setDraft(null); })} />
           </div>
         )}
       </CardContent>

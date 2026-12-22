@@ -22,7 +22,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PaymentReminderRow } from "@/components/commerce/preview/shop-preview";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
@@ -309,8 +308,6 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
             </div>
           </div>
         )}
-        {/* P4 UI preview: remind the customer when the link is still unpaid. */}
-        <PaymentReminderRow />
         {/* The message as the customer sees it: the text, then the payment link under it. */}
         <div>
           <label htmlFor="pay-message" className={label}>{t("message", { max: MESSAGE_MAX })}</label>

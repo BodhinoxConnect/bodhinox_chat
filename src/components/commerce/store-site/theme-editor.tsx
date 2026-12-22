@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  Blocks, Ellipsis, ExternalLink, Eye, History, Layers, Loader2, LogOut, Maximize2, Minimize2, Monitor, Palette, Pencil, Redo2, Smartphone, Tablet, Trash2, Undo2, ZoomOut, type LucideIcon,
+  Blocks, CalendarClock, Download, Ellipsis, ExternalLink, Eye, Files, History, Keyboard, Layers, LayoutGrid, Loader2, LogOut, Maximize2, Minimize2, Monitor, MousePointerClick, Palette, Pencil, Redo2, Search, Share2, Smartphone, Tablet, Trash2, Undo2, Upload, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import { useMatchMedia } from "@/hooks/use-match-media";
@@ -27,7 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { groupsOver, SECTION_SPECS, SHOP_PAGE_SLUGS } from "@/lib/commerce/shop-sections";
+import { groupsOver, SECTION_SPECS } from "@/lib/commerce/shop-sections";
 import { currentTheme } from "@/lib/commerce/shop-theme-library";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
@@ -39,6 +39,8 @@ import { SaveNotice } from "./builder-notice";
 import { clearUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
 import { HistoryPanel, ModulesPanel, PagesPanel, SectionsPanel, type OpenSections } from "./builder-panels";
 import { SectionPicker } from "./builder-picker";
+import { DraftsPanel, SharePanel } from "./builder-drafts";
+import { PlansPanel } from "./builder-plans";
 import { Splitter, useKeptSize } from "./builder-splitter";
 import { ThemePanel } from "./builder-theme";
 import { StoreWriterDialog } from "./builder-writer";
@@ -46,11 +48,23 @@ import { STEADY_MS } from "./builder-blocks";
 import { focusLine } from "./builder-block-menu";
 import { duplicateItem, pasteAt, removeItem } from "./builder-groups";
 import { ThemeGallery } from "./theme-gallery";
+import { PageBoard } from "./builder-board";
+import type { BrowseTarget } from "./builder-browse";
+import { readSectionClip } from "./builder-clipboard";
+import { useDesignFile } from "./builder-design-items";
+import { ExamplePicker } from "./builder-example";
+import { FindDialog } from "./builder-find";
+import { isMac, keyText } from "./builder-keys";
+import { usePageList } from "./builder-page-list";
+import { newId, type Chosen } from "./builder-pages";
+import { ShortcutsDialog } from "./builder-shortcuts";
 
 const WORKSPACES: { id: Workspace; icon: LucideIcon }[] = [{ id: "sections", icon: Layers }, { id: "theme", icon: Palette }, { id: "modules", icon: Blocks }];
 /** The page menu's way to the list of pages and menus. */
 const MANAGE_PAGES = "__pages";
 const STORE = "/commerce/store";
+/** An open dialog, menu or list takes the keys; the shop's own ones inside the preview do not count. */
+const overlayOpen = () => [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")].some((el) => !el.closest("[data-canvas]"));
 
 export function ThemeEditor() {
   const t = useTranslations("Commerce.storeEditor");
@@ -127,8 +141,20 @@ function Builder() {
   useEffect(() => () => window.clearTimeout(steadyTimer.current), []);
   const list = useRef<HTMLDivElement>(null);
   const full = alone && !phone;
+  /** Links on the page open their page of the builder. */
+  const [walking, setWalking] = useState(false);
+  /** Every page as a small picture, in the canvas's place. */
+  const [board, setBoard] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [keys, setKeys] = useState(false);
+  const [themeGroup, setThemeGroup] = useState<string>();
+  /** What the product page and the lists are shown with, for this visit. */
+  const [example, setExample] = useState<Chosen>({ product: null, list: null });
+  // Something picked in a list is shown on the page, so what stands in its place goes.
+  if (selection && board) setBoard(false);
+  if (selection && walking) setWalking(false);
 
-  const add = useCallback((at: number, above?: boolean) => { setWorkspace("sections"); setAdding({ at, above }); setChecking(false); setPreviewing(false); setAlone(false); }, [setWorkspace]);
+  const add = useCallback((at: number, above?: boolean) => { setWorkspace("sections"); setAdding({ at, above }); setChecking(false); setPreviewing(false); setAlone(false); setBoard(false); setWalking(false); }, [setWorkspace]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -137,12 +163,14 @@ function Builder() {
       const typing = e.target instanceof HTMLElement && !!e.target.closest("input, textarea, select, [contenteditable]");
       if ((e.ctrlKey || e.metaKey) && key === "s") { e.preventDefault(); if (canEdit && dirty && !busy && trouble?.kind !== "conflict" && trouble?.kind !== "other") void save(); return; }
       if ((e.ctrlKey || e.metaKey) && key === "\\") { e.preventDefault(); setAlone((on) => !on); return; }
+      if ((e.ctrlKey || e.metaKey) && key === "k") { e.preventDefault(); if (finding || !overlayOpen()) setFinding(!finding); return; }
       // In a field the browser's own undo works on the words being typed.
       if (typing) return;
       if ((e.ctrlKey || e.metaKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
       if ((e.ctrlKey || e.metaKey) && key === "z") { e.preventDefault(); undo(); return; }
-      // An open dialog or menu takes the keys; the shop's own ones inside the preview do not count.
-      if ([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")].some((el) => !el.closest("[data-canvas]"))) return;
+      if (overlayOpen()) return;
+      if (e.key === "?") { e.preventDefault(); setKeys(true); return; }
+      if (key === "escape" && (walking || board)) { setWalking(false); setBoard(false); return; }
       const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
       const item = selection?.kind === "section" ? selection.item : undefined, col = selection?.kind === "section" ? selection.col : undefined;
       // Escape steps out: from a block to the group around it, then to its section, then to nothing.
@@ -176,8 +204,8 @@ function Builder() {
         if (section && next) put(section.id, next);
         else toast.error(section ? t("blockMenu.noPaste", { max: SECTION_SPECS.blocks.items!.max }) : t("blockMenu.pasteWhere"));
       }
-      else if (plain && key === "v" && copied) { e.preventDefault(); pasteSection(at >= 0 ? at + 1 : sections.length, at >= 0 ? !!sections[at].above : undefined); }
-      else if (key === "delete" && at >= 0) {
+      // A section is pasted by the paste event below, which can read what another tab copied.
+      else if ((key === "delete" || (key === "backspace" && isMac())) && at >= 0) {
         e.preventDefault();
         const section = sections[at];
         if (item === undefined || !section.items[item]) removeSection(section.id);
@@ -186,14 +214,41 @@ function Builder() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, canEdit, copied, copiedPart, copyPart, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, t, trouble, undo]);
+  }, [board, busy, canEdit, copiedPart, copyPart, copySection, dirty, duplicateSection, finding, redo, removeSection, save, sections, select, selection, setSection, t, trouble, undo, walking]);
 
-  const openWorkspace = (id: Workspace) => { setWorkspace(id); setAdding(null); setChecking(false); setBrowsing(false); setPreviewing(false); setAlone(false); select(null); };
+  const { insertSection } = b, account = b.view.accountId;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || !canEdit || walking || board || overlayOpen()) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      const pasted = readSectionClip(account, e.clipboardData?.getData("text/plain") ?? "");
+      if (!pasted && !copied) return;
+      e.preventDefault();
+      const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
+      const to = at >= 0 ? at + 1 : sections.length, above = at >= 0 ? !!sections[at].above : undefined;
+      if (pasted) insertSection({ ...pasted, id: newId() }, to, above);
+      else pasteSection(to, above);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [account, board, canEdit, copied, insertSection, pasteSection, sections, selection, walking]);
+
+  /** Puts away what stands over the page or its lists. */
+  const clear = () => { setAdding(null); setChecking(false); setBrowsing(false); setBoard(false); setWalking(false); setPreviewing(false); setAlone(false); setThemeGroup(undefined); };
+  const openWorkspace = (id: Workspace) => { setWorkspace(id); clear(); select(null); };
+  const walk = (on: boolean) => { if (on) { clear(); select(null); setPreviewing(true); } setWalking(on); };
+  const showBoard = (on: boolean) => { if (on) { clear(); select(null); setPreviewing(true); } setBoard(on); };
   // The one that is open already puts the panels away, and brings them back.
   const pickWorkspace = (id: Workspace) => (!phone && !full && id === workspace && !selection && adding === null && !checking ? setAlone(true) : openWorkspace(id));
   const nav = <Nav open={full ? null : workspace} onPick={pickWorkspace} />;
 
   const { theme, view, publish, setTab, setPage } = b, { preview } = view;
+  const follow = ({ page: to, product, list: of }: BrowseTarget) => {
+    if (product) setExample((now) => ({ ...now, product }));
+    if (of) setExample((now) => ({ ...now, list: of }));
+    if (to) setPage(to);
+  };
+  const openFromBoard = (to: PreviewPage) => { setBoard(false); setPreviewing(phone); setWorkspace("sections"); setPage(to); select(null); };
   const typing = useUnfinished();
   // `typing` changes with every text that cannot be used yet.
   const found = useMemo(() => (checking && typing >= 0 ? checkDraft(doc, theme, preview, waits) : []), [checking, doc, theme, preview, typing]);
@@ -234,14 +289,15 @@ function Builder() {
     : checking ? <CheckPanel found={found} onOpen={openFinding} onPublish={publishNow} onClose={() => setChecking(false)} />
     : adding !== null ? <SectionPicker {...adding} onClose={() => setAdding(null)} />
     : workspace === "sections" ? <SectionsPanel onAdd={add} onWrite={() => setWriting(true)} open={open} onOpen={setOpen} />
-    : workspace === "theme" ? <ThemePanel themeName={themeName} onBrowse={() => { setBrowsing(true); setPreviewing(true); }} />
+    : workspace === "theme" ? <ThemePanel themeName={themeName} group={themeGroup} onBrowse={() => { setBoard(false); setBrowsing(true); setPreviewing(true); }} />
     : workspace === "modules" ? <ModulesPanel />
-    : workspace === "pages" ? <PagesPanel /> : <HistoryPanel />;
+    : workspace === "pages" ? <PagesPanel /> : workspace === "drafts" ? <DraftsPanel /> : workspace === "share" ? <SharePanel /> : workspace === "plans" ? <PlansPanel /> : <HistoryPanel />;
 
   return (
     <>
       <TopBar device={shown} onDevice={setDevice} phone={phone} previewing={previewing} onPreview={setPreviewing} full={full} onFull={setAlone} zoom={zoom} onZoom={setZoom}
-        nav={phone ? null : nav} onOpen={openWorkspace} onPublish={askPublish} />
+        nav={phone ? null : nav} onOpen={openWorkspace} onPublish={askPublish} walking={walking} onWalk={walk} board={board} onBoard={showBoard}
+        onFind={() => setFinding(true)} onShortcuts={() => setKeys(true)} example={example} onExample={setExample} />
       <SaveNotice />
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         {phone && nav}
@@ -256,11 +312,13 @@ function Builder() {
         </div>
         {!phone && !full && <Splitter label={t("resizePanel")} upright size={panelWidth} usual={PANEL[0]} min={PANEL[1]} max={PANEL[2]} onSize={setPanelWidth} />}
         <div className={cn("min-h-0 min-w-0 flex-1 flex-col bg-muted/60 p-3 lg:flex lg:p-2", previewing ? "flex" : "hidden")}>
-          {browsing
+          {board ? <PageBoard onOpen={openFromBoard} onClose={() => setBoard(false)} />
+            : browsing
             ? <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-card p-4 sm:p-6"><Gallery onClose={() => setBrowsing(false)} /></div>
-            : <Canvas device={shown} zoom={phone ? 1 : zoom} onAdd={add} onPick={() => setAdding(null)} onSettings={full ? () => setAlone(false) : undefined} />}
+            : <Canvas device={shown} zoom={phone ? 1 : zoom} onAdd={add} onPick={() => setAdding(null)} onSettings={full ? () => setAlone(false) : undefined} example={example}
+                browse={walking ? { onLink: follow, onExit: () => setWalking(false) } : undefined} />}
           {/* On a phone the settings of what was tapped slide up under the page, which stays in view while they change. */}
-          {phone && previewing && !browsing && selection && (
+          {phone && previewing && !browsing && !board && selection && (
             <div className="-mx-3 -mb-3 mt-3 flex h-[52%] shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-border bg-card shadow-[0_-8px_24px_rgba(0,0,0,0.12)] motion-safe:animate-in motion-safe:slide-in-from-bottom">
               <Inspector onBack={() => select(null)} />
             </div>
@@ -275,6 +333,10 @@ function Builder() {
       </div>
       <Pictures />
       <StoreWriterDialog open={writing} onOpenChange={setWriting} />
+      <ShortcutsDialog open={keys} onOpenChange={setKeys} />
+      <FindDialog open={finding} onOpenChange={setFinding} onGo={clear} onBrowse={() => walk(true)} onBoard={() => showBoard(true)} onShortcuts={() => setKeys(true)}
+        onThemeGroup={(group) => { setWorkspace("theme"); select(null); setThemeGroup(group); }}
+        onCheck={canEdit ? () => { clear(); select(null); setChecking(true); } : undefined} />
     </>
   );
 }
@@ -299,15 +361,18 @@ function Nav({ open, onPick }: { open: Workspace | null; onPick: (id: Workspace)
   );
 }
 
-function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, zoom, onZoom, nav, onOpen, onPublish }: {
+function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, zoom, onZoom, nav, onOpen, onPublish, walking, onWalk, board, onBoard, onFind, onShortcuts, example, onExample }: {
+  walking: boolean; onWalk: (on: boolean) => void; board: boolean; onBoard: (on: boolean) => void; onFind: () => void; onShortcuts: () => void; example: Chosen; onExample: (example: Chosen) => void;
   device: Device; onDevice: (d: Device) => void; phone: boolean; previewing: boolean; onPreview: (on: boolean) => void; nav: React.ReactNode; onOpen: (id: Workspace) => void; onPublish: () => void;
   /** The panels are hidden. */ full: boolean; onFull: (on: boolean) => void; zoom: number; onZoom: (zoom: number) => void;
 }) {
   const t = useTranslations("Commerce.storeEditor");
-  const tp = useTranslations("ShopPublic");
+  const pages = usePageList();
+  const design = useDesignFile();
+  const td = useTranslations("Commerce.storeDrafts");
   const router = useRouter();
   const confirm = useConfirm();
-  const { view, doc, dirty, busy, saving, trouble, leaveUnsaved, canEdit, undo, redo, canUndo, canRedo, save, discard, page, setPage, selection, select } = useBuilder();
+  const { view, dirty, busy, saving, trouble, leaveUnsaved, canEdit, undo, redo, canUndo, canRedo, save, discard, page, setPage, selection, select } = useBuilder();
   const status = saving || busy === "save" ? t("statusSaving")
     : dirty ? (trouble?.kind === "refused" ? `${t("statusUnsaved")}. ${trouble.text}` : trouble?.kind === "retry" ? t("statusRetry") : t("statusUnsaved"))
     : view.hasDraft ? t("statusDraft") : t("statusLive");
@@ -351,14 +416,10 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
             // Its settings would act on a section that is no longer in view.
             if (selection?.kind === "section" || selection?.kind === "main" || selection?.kind === "design") select(null);
           }}
-          options={[
-            { value: "home", label: tp("home") }, { value: "product", label: t("pageNames.product") }, { value: "catalogue", label: t("pageNames.catalogue") }, { value: "cart", label: tp("cart") },
-            ...(["search", "account", "missing"] as const).map((value) => ({ value, label: t(`pageNames.${value}`) })),
-            ...(doc.designs ?? []).map((d) => ({ value: `design:${d.id}`, label: d.name || t(d.page === "product" ? "designs.newProduct" : "designs.newList") })),
-            ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}`, label: p.title || t("newPageName") })),
-            ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),
-            { value: MANAGE_PAGES, label: t("managePages"), group: t("tabs.pages") },
-          ]} />
+          options={[...pages, { value: MANAGE_PAGES, label: t("managePages"), group: t("tabs.pages") }]} />
+        <ExamplePicker chosen={example} onChange={onExample} />
+        <Button type="button" size="icon" variant="ghost" aria-pressed={board} aria-label={t("board.title")} title={t("board.title")} className={cn(board && "bg-primary-soft text-primary")} onClick={() => onBoard(!board)}><LayoutGrid /></Button>
+        <Button type="button" size="icon" variant="ghost" aria-pressed={walking} aria-label={t("browse.switch")} title={t("browse.switch")} className={cn(walking && "bg-primary-soft text-primary")} onClick={() => onWalk(!walking)}><MousePointerClick /></Button>
         {phone && canEdit && <div className="flex items-center sm:hidden">{history}</div>}
         {phone && (
           <Button type="button" variant="outline" className="ml-auto" onClick={() => onPreview(!previewing)}>{previewing ? <Pencil /> : <Eye />}{previewing ? t("edit") : t("preview")}</Button>
@@ -368,6 +429,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
       <div className="flex shrink-0 items-center gap-1.5 lg:flex-1 lg:justify-end">
         {!phone && (
           <>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("find.open")} title={`${t("find.open")} (${keyText("Mod K")})`} onClick={onFind}><Search /></Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button type="button" size="icon" variant="ghost" aria-label={t("zoom")} title={t("zoom")} className={cn(zoom !== 1 && "bg-primary-soft text-primary")} />}><ZoomOut /></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
@@ -376,7 +438,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button type="button" size="icon" variant="ghost" aria-pressed={full} aria-label={t("hidePanels")} title={`${t(full ? "showPanels" : "hidePanels")} (Ctrl \\)`} onClick={() => onFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}</Button>
+            <Button type="button" size="icon" variant="ghost" aria-pressed={full} aria-label={t("hidePanels")} title={`${t(full ? "showPanels" : "hidePanels")} (${keyText("Mod \\")})`} onClick={() => onFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}</Button>
           </>
         )}
         {(!phone || previewing) && (
@@ -390,7 +452,14 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
           <DropdownMenuTrigger render={<Button type="button" size="icon" variant="ghost" aria-label={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem render={<a href={`/s/${view.preview.handle}`} target="_blank" rel="noopener noreferrer" />}><ExternalLink />{t("viewStore")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onOpen("share")}><Share2 />{td("share")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onOpen("drafts")}><Files />{td("drafts")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onOpen("plans")}><CalendarClock />{td("plans")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpen("history")}><History />{t("tabs.history")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={onFind}><Search />{t("find.open")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={onShortcuts}><Keyboard />{t("shortcuts.title")}</DropdownMenuItem>
+            {canEdit && <DropdownMenuItem onClick={design.save}><Download />{t("designFile.export")}</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem onClick={design.open}><Upload />{t("designFile.import")}</DropdownMenuItem>}
             {canEdit && view.hasDraft && !dirty && <DropdownMenuItem variant="destructive" disabled={!!busy} onClick={throwAway}><Trash2 />{t("discard")}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>

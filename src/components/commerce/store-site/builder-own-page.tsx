@@ -10,12 +10,11 @@ import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { slugify } from "@/lib/commerce/catalogue/collection-rules";
 import { homeListing, sectionsListing, type Listing } from "@/lib/commerce/shop-listing";
 import { isCustomPageSlug, SHOP_CONTENT_LIMITS, type ShopCustomPage, type ShopSeo } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { Field, FieldGroup, ImageInput } from "./builder-fields";
-import { copyOwnPage, freeSlug, moveOwnPage, ownPageOf, removeOwnPage, setOwnPage } from "./builder-pages";
+import { copyOwnPage, moveOwnPage, ownPageOf, removeOwnPage, renameOwnPage, setOwnPage } from "./builder-pages";
 import { Shell } from "./builder-panels";
 
 const NO_SEO: ShopSeo = { title: null, description: null, image: null };
@@ -68,11 +67,7 @@ export function OwnPageInspector({ id, onBack }: { id: string; onBack?: () => vo
   const address = typed ?? page.slug;
   const usable = (slug: string) => isCustomPageSlug(slug) && !doc.customPages!.some((p) => p.id !== id && p.slug === slug);
 
-  const rename = (title: string) => {
-    // The address follows the name until the owner writes an address.
-    const follows = page.slug === freeSlug(doc, page.title, id) || page.slug.startsWith(slugify(page.title) || "page");
-    update(follows && title.trim() ? moveOwnPage(doc, page, freeSlug(doc, title, id), { title }) : setOwnPage(doc, id, { title }), `own-title-${id}`);
-  };
+  const rename = (title: string) => update(renameOwnPage(doc, page, title), `own-title-${id}`);
   const readdress = (raw: string) => {
     const slug = raw.toLowerCase().replace(/\s+/g, "-").slice(0, 60);
     setTyped(slug);

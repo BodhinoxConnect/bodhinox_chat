@@ -43,7 +43,7 @@ export function useSectionBlocks(section: ShopSection): Blocks | null {
 }
 
 /** A name of the owner's, being typed. Enter or leaving the field keeps it, Escape does not, and an empty one (undefined) goes back to the usual name. */
-export function NameInput({ label, usual, name, onName, onDone, ref }: { label: string; /** What it is called without a name. */ usual: string; name: string | undefined; onName: (name: string | undefined) => void; onDone: () => void; ref?: Ref<HTMLInputElement> }) {
+export function NameInput({ label, usual, name, onName, onDone, ref, max = 40 }: { max?: number; label: string; /** What it is called without a name. */ usual: string; name: string | undefined; onName: (name: string | undefined) => void; onDone: () => void; ref?: Ref<HTMLInputElement> }) {
   const ended = useRef(false);
   const end = (typed: string | null) => {
     // Enter takes the field away, which also leaves it.
@@ -54,7 +54,7 @@ export function NameInput({ label, usual, name, onName, onDone, ref }: { label: 
     onDone();
   };
   return (
-    <Input ref={ref} autoFocus aria-label={label} placeholder={usual} maxLength={40} defaultValue={name ?? ""} className="h-8 min-w-0 flex-1 pointer-coarse:h-11"
+    <Input ref={ref} autoFocus aria-label={label} placeholder={usual} maxLength={max} defaultValue={name ?? ""} className="h-8 min-w-0 flex-1 pointer-coarse:h-11"
       onFocus={(e) => e.target.select()} onBlur={(e) => end(e.target.value)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
@@ -183,7 +183,7 @@ const KIND_GROUPS = {
   products: ["product", "products", "reviews"],
   buttons: ["button", "popup", "chat"],
   shop: ["search", "details", "hours", "pay", "copyright"],
-  extra: ["group", "line", "countdown", "social"],
+  extra: ["group", "line", "countdown", "social", "form"],
 } as const satisfies Record<string, readonly BlockKind[]>;
 
 /** The buttons of every kind of block. `groups`: a group can stand there too. */

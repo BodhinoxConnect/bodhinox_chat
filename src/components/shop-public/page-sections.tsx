@@ -2,16 +2,27 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { loadShopPageSections, type ShopHome } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
+import { foreignPageHost } from '@/lib/commerce/shop-page-host';
+import type { SectionForm } from '@/lib/commerce/shop-section-data';
 import { chatOnLeft, showsAt, type DesignedPage } from '@/lib/commerce/shop-sections';
-import type { SectionContext } from './section-kit';
+import { webFormUrl } from '@/lib/web-forms/service';
 import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
 import { ShopSectionsView } from './shop-sections';
+import type { ExtraContext } from './shop-sections-new';
+
+/** On the shop's own address a form opens on the app's, where its answers are taken. */
+async function formsHere(forms: Record<string, SectionForm>): Promise<ExtraContext['forms']> {
+  if (!Object.keys(forms).length || (await foreignPageHost()) === null) return forms;
+  return Object.fromEntries(Object.entries(forms).map(([id, form]) => [id, { ...form, url: webFormUrl(form.key) }]));
+}
 
 /** What the sections are drawn from, out of one loaded page. */
-export async function sectionContext(home: ShopHome): Promise<SectionContext> {
+export async function sectionContext(home: ShopHome): Promise<ExtraContext> {
   const { shop } = home;
   return {
+    ...(home.forms && { forms: await formsHere(home.forms) }),
+    ...(home.posts && { posts: home.posts }),
     ...(shop.visitorWords && { visitorWords: shop.visitorWords }),
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
     products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, reviews: home.reviews, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),

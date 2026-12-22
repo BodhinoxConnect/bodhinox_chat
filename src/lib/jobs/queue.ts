@@ -79,6 +79,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'shop.domain_verify',
   // v1.4-n: status page emails (both first inserted by the database functions that cause them).
   'status.confirm_email', 'status.notify',
+  // A planned design going live, or the one before it coming back (inserted directly by lib/commerce/shop-publish-plans).
+  'shop.theme_plan',
   // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).

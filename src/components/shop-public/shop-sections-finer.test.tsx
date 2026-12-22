@@ -10,6 +10,7 @@ import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
 import { ShopSectionsView } from './shop-sections';
 
+vi.mock('next/font/local', () => ({ default: () => ({ className: '', variable: '' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/s/demo', useSearchParams: () => new URLSearchParams() }));
 
 const ID = '11111111-1111-4111-8111-111111111111', PICTURE = 'https://a.example/a.png', FILM = 'https://a.example/a.mp4';

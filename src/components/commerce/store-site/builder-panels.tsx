@@ -26,6 +26,7 @@ import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, Row, ROW_TOOL, SectionNameInput, useDragWords, useSectionBlocks } from "./builder-block-list";
 import { partText } from "./builder-block-menu";
 import { useBuilder, usePageName, useSectionName } from "./builder-context";
+import { VersionName } from "./builder-drafts";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
 import { pagesWith } from "./builder-links";
 import { addDesign, addOwnPage, designOf, hasMainSettings, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
@@ -360,7 +361,7 @@ function StarterPicker({ onPick, onClose }: { onPick: (starter: PageStarter) => 
 
 export function HistoryPanel() {
   const t = useTranslations("Commerce.storeEditor");
-  const { view, canEdit, busy, dirty, restore, setWorkspace } = useBuilder();
+  const { view, canEdit, busy, dirty, restore, setWorkspace, versionNamed } = useBuilder();
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   // Going back replaces the draft, so a saved one that is not live yet is asked about first.
@@ -378,9 +379,10 @@ export function HistoryPanel() {
             {view.versions.map((v, i) => (
               <li key={v.number} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium">{t("versionN", { number: v.number })}{i === 0 && <span className="ml-1.5 font-normal text-muted-foreground">{t("liveNow")}</span>}</p>
-                  <p className="truncate text-xs text-muted-foreground">{formatWith(v.createdAt, { dateStyle: "medium", timeStyle: "short" })}{v.publishedBy ? `, ${v.publishedBy}` : ""}</p>
+                  <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{v.name ?? t("versionN", { number: v.number })}{i === 0 && <span className="ml-1.5 font-normal text-muted-foreground">{t("liveNow")}</span>}</p>
+                  <p className="truncate text-xs text-muted-foreground">{v.name && `${t("versionN", { number: v.number })}, `}{formatWith(v.createdAt, { dateStyle: "medium", timeStyle: "short" })}{v.publishedBy ? `, ${v.publishedBy}` : ""}</p>
                 </div>
+                {canEdit && <VersionName number={v.number} name={v.name} onNamed={(name) => versionNamed(v.number, name)} />}
                 {canEdit && <Button type="button" size="sm" variant="outline" disabled={!!busy || dirty} onClick={() => void goBack(v.number)}>{t("restore")}</Button>}
               </li>
             ))}

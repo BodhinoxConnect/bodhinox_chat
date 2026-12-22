@@ -24,9 +24,11 @@ import {
   COLLECTION_SORTS, MAX_RULES, RULE_FIELDS, RULE_FIELD_NAMES, slugify, type RuleField,
 } from "@/lib/commerce/catalogue/collection-rules";
 import {
-  deleteCollection, fetchCategories, fetchCollection, fetchCollections, fetchShopProducts, previewCollection, saveCollection,
+  deleteCollection, fetchCategories, fetchCollection, fetchCollections, fetchShopProducts, previewCollection, saveCollection, saveOrder,
   type CollectionBody, type CollectionRule, type ShopCategory, type ShopCollection, type ShopCollectionDetail,
 } from "./catalogue-api";
+import { ListingArtFields, listingArtBody, listingArtValues } from "./listing-art-fields";
+import { SortableList } from "./sortable-list";
 import { useCatalogueError } from "./catalogue-admin";
 import { moneyInput, moneyText } from "./catalogue-format";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -65,6 +67,7 @@ export function CollectionsPanel({ canManage }: { canManage: boolean }) {
   const [editing, setEditing] = useState<ShopCollectionDetail | "new" | null>(null);
   const [categories, setCategories] = useState<ShopCategory[]>([]);
   const [currency, setCurrency] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetchCollections();
@@ -83,6 +86,15 @@ export function CollectionsPanel({ canManage }: { canManage: boolean }) {
     if (r.ok) setEditing(r.data); else toast.error(errorText(r));
   };
 
+  // The new order shows at once; the reload after saving confirms it.
+  const reorder = async (ids: string[]) => {
+    setItems((all) => all && ids.map((id) => all.find((c) => c.id === id)!));
+    setOrdering(true);
+    const r = await saveOrder("collections", ids);
+    setOrdering(false);
+    if (!r.ok) { toast.error(errorText(r)); await load(); }
+  };
+
   if (items === null) return <PageLoading rows={3} />;
   return (
     <section className="space-y-4" data-support-area="commerce.catalogue.collections">
@@ -93,20 +105,24 @@ export function CollectionsPanel({ canManage }: { canManage: boolean }) {
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {items.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="text-sm font-medium text-foreground">{c.title}</span>
+        <SortableList listId="collections" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+          items={items} nameOf={(c) => c.title} disabled={!canManage || ordering} onReorder={(ids) => void reorder(ids)}
+          row={(c) => (
+            <>
+              {c.image_url && (
+                // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
+                <img src={c.image_url} alt="" className="size-8 rounded-md object-cover" referrerPolicy="no-referrer" />
+              )}
+              <span className="min-w-0 break-words text-sm font-medium text-foreground">{c.title}</span>
               <Badge variant="outline">{t(`kinds.${c.kind}`)}</Badge>
               <Badge variant={c.published ? "default" : "secondary"}>{c.published ? t("published") : t("draft")}</Badge>
               <span className="text-xs text-muted-foreground">{t("products", { count: c.product_count })}</span>
-              <span className="font-mono text-xs text-muted-foreground">/collections/{c.slug}</span>
-              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => void open(c.id)}>
+              <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">/collections/{c.slug}</span>
+              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => void open(c.id)}>
                 <Pencil className="h-4 w-4" />{canManage ? t("edit") : t("view")}
               </Button>
-            </li>
-          ))}
-        </ul>
+            </>
+          )} />
       )}
       {editing && (
         <CollectionDialog key={editing === "new" ? "new" : editing.id} collection={editing === "new" ? null : editing} canManage={canManage}
@@ -132,6 +148,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
   const [rules, setRules] = useState<DraftRule[]>(() => (collection?.rules ?? []).map((r) => toDraft(r, currency)));
   const [picked, setPicked] = useState<Array<{ id: string; name: string }>>(() => (collection?.products ?? []).map((p) => ({ id: p.id, name: p.name })));
   const [busy, setBusy] = useState(false);
+  const [art, setArt] = useState(() => listingArtValues(collection));
   const confirm = useConfirm();
   const ro = !canManage;
 
@@ -141,7 +158,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
   const valid = title.trim().length > 0 && (slug === "" || /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) && smartOk;
 
   const body = (): CollectionBody => ({
-    title: title.trim(), slug: slug || slugify(title), description: description.trim() || null, kind, match, sort, published,
+    title: title.trim(), slug: slug || slugify(title), description: description.trim() || null, kind, match, sort, published, ...listingArtBody(art),
     ...(kind === "smart" ? { rules: apiRules.filter((r): r is CollectionRule => r !== null) } : { product_ids: picked.map((p) => p.id) }),
   });
 
@@ -189,6 +206,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
             <Label htmlFor="col-desc">{t("descriptionLabel")}</Label>
             <Textarea id="col-desc" rows={3} maxLength={2000} value={description} readOnly={ro} onChange={(e) => setDescription(e.target.value)} />
           </div>
+          <ListingArtFields idPrefix="col" value={art} onChange={setArt} readOnly={ro} />
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label>{t("kind")}</Label>

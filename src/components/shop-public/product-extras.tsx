@@ -24,21 +24,21 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, li
     <div data-module="reviews" className={linked ? '[&>section]:scroll-mt-36' : undefined}>
       <ProductReviewsSection reviews={reviews} look={look} locale={locale} timeZone={timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
-        average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }),
+        average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }), reply: t('reviews.reply'),
       }} />
     </div>
   );
 }
 
 /** Products bought together with this one, or from the same shelf when nobody has yet (`related`). */
-export function TogetherBlock({ products, related, handle, currency, layout, locale, t }: {
-  products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT;
+export function TogetherBlock({ products, related, handle, currency, layout, locale, t, picked = 0 }: {
+  products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT; /** Chosen by hand: all of them are shown. */ picked?: number;
 }) {
   if (!products.length) return null;
   const own = layout.look?.together;
   const title = own?.title && own.title !== 'like' ? `together.${own.title}` : own?.title || related ? 'related' : 'boughtTogether';
   const slides = own?.view === 'slider', columns = own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns;
-  const cards = products.slice(0, Number(own?.count ?? 4)).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={slides ? inSlider(layout) : layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />);
+  const cards = products.slice(0, Math.max(Number(own?.count ?? 4), picked)).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={slides ? inSlider(layout) : layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />);
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
       <h2 className={`text-xl font-semibold ${css.heading}`}>{t(title)}</h2>

@@ -157,7 +157,7 @@ export function ImageInput({ id, value, onChange }: { id: string; value: string 
 }
 
 /** One product: the picked one, and a search through every live product of the shop. */
-export function ProductInput({ id, value, onChange }: { id?: string; value: string | null; onChange: (id: string | null) => void }) {
+export function ProductInput({ id, value, onChange, viewing = false, none, clear }: { id?: string; value: string | null; onChange: (id: string | null) => void; /** Only what is looked at changes, so agents can pick too. */ viewing?: boolean; /** What it says with nothing picked, and what puts the pick away. */ none?: string; clear?: string }) {
   const t = useTranslations("Commerce.storeEditor");
   const { view, canEdit, addProducts } = useBuilder();
   const known = view.preview.products;
@@ -187,9 +187,9 @@ export function ProductInput({ id, value, onChange }: { id?: string; value: stri
   );
   return (
     <div className="space-y-2">
-      <button id={id} type="button" disabled={!canEdit} aria-expanded={open} onClick={() => setOpen(!open)}
+      <button id={id} type="button" disabled={!canEdit && !viewing} aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex min-h-10 w-full items-center gap-2.5 rounded-lg border border-input px-2.5 py-1 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-11">
-        {picked ? name(picked) : <span className="min-w-0 flex-1 truncate text-muted-foreground">{t(value ? "productGone" : "noProduct")}</span>}
+        {picked ? name(picked) : <span className="min-w-0 flex-1 truncate text-muted-foreground">{value ? t("productGone") : none ?? t("noProduct")}</span>}
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
@@ -208,7 +208,7 @@ export function ProductInput({ id, value, onChange }: { id?: string; value: stri
                 </button>
               ))}
           </div>
-          {value && <Button type="button" size="sm" variant="ghost" className="mt-1 w-full" onClick={() => { onChange(null); setOpen(false); }}><Trash2 />{t("removeItem")}</Button>}
+          {value && <Button type="button" size="sm" variant="ghost" className="mt-1 w-full" onClick={() => { onChange(null); setOpen(false); }}><Trash2 />{clear ?? t("removeItem")}</Button>}
         </div>
       )}
     </div>
@@ -422,6 +422,12 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
         <OptionSelect id={id} value={(value as string) ?? ""} onValueChange={(v) => set(v || null)} disabled={!canEdit}
           options={[{ value: "", label: t("noCollection") },
             ...view.preview.collections.map((c) => ({ value: c.id, label: c.published ? c.title : `${c.title} (${t("unpublished")})` }))]} />
+      </Field>
+    );
+    case "form": return (
+      <Field id={id} label={label} hint={t("formHint")}>
+        <OptionSelect id={id} value={(value as string) ?? ""} onValueChange={(v) => set(v || null)} disabled={!canEdit}
+          options={[{ value: "", label: t("noForm") }, ...Object.entries(view.preview.forms ?? {}).map(([value, form]) => ({ value, label: form.name }))]} />
       </Field>
     );
     case "product": return (

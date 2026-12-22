@@ -127,13 +127,27 @@ export function removeDesign(doc: ShopDocument, id: string): ShopDocument {
   return { ...doc, designs: designs?.length ? designs : undefined };
 }
 
-/** What the canvas shows a page with: for a design something it is for, else something no design is for. */
+/** What the owner picked to see the product page and the lists with, for this visit. `list`: "all", "c:<category id>" or "l:<collection id>". */
+export interface Chosen { product: string | null; list: string | null }
+
+/** What the canvas shows a page with: what the owner picked, else for a design something it is for, else something no design is for. */
 export function exampleOf<P extends { id: string; categoryId: string | null }>(doc: ShopDocument, page: string, shop: {
   products: P[]; tree: { id: string; name: string; parentId: string | null }[]; collections: { id: string; title: string; productIds: string[] }[];
-}): { product: P | undefined; /** Of a list; null for all products. */ title: string | null; products: P[]; ofCollection?: boolean } {
+}, chosen?: Chosen): { product: P | undefined; /** Of a list; null for all products. */ title: string | null; products: P[]; ofCollection?: boolean } {
   const design = designOf(doc, page), parentOf = new Map(shop.tree.map((c) => [c.id, c.parentId]));
   const isFor = (id: string) => (product: P) => designFor(doc.designs, "product", { product: product.id, category: product.categoryId, parent: parentOf.get(product.categoryId ?? "") })?.id === id;
   const within = (category: string) => shop.products.filter((p) => p.categoryId === category || parentOf.get(p.categoryId ?? "") === category);
+  const kind = mainPageOf(doc, page);
+  const picked = kind === "product" ? shop.products.find((p) => p.id === chosen?.product) : undefined;
+  if (picked) return { product: picked, title: null, products: design ? [] : shop.products };
+  if (kind === "catalogue" && chosen?.list) {
+    const [of, id] = chosen.list.split(":");
+    if (of === "all") return { product: shop.products[0], title: null, products: shop.products };
+    const category = of === "c" ? shop.tree.find((c) => c.id === id) : undefined, collection = of === "l" ? shop.collections.find((c) => c.id === id) : undefined;
+    // One that is gone by now is not held on to.
+    if (category) return { product: shop.products[0], title: category.name, products: within(category.id) };
+    if (collection) return { product: shop.products[0], title: collection.title, products: collection.productIds.flatMap((one) => shop.products.find((p) => p.id === one) ?? []), ofCollection: true };
+  }
   if (!design) {
     // The usual list is shown as a category, where buyers have the sorting and filters, or as all products once they have them too.
     const category = page === "catalogue" && !doc.listPage?.all
@@ -207,6 +221,20 @@ export function freeSlug(doc: ShopDocument, title: string, except?: string): str
 }
 
 export const setOwnPage = withOwn;
+
+/** A page's new name. Its address follows the name until the owner writes one. */
+export function renameOwnPage(doc: ShopDocument, page: ShopCustomPage, title: string): ShopDocument {
+  const follows = page.slug === freeSlug(doc, page.title, page.id) || page.slug.startsWith(slugify(page.title) || "page");
+  return follows && title.trim() ? moveOwnPage(doc, page, freeSlug(doc, title, page.id), { title }) : withOwn(doc, page.id, { title });
+}
+
+/** The page one place earlier or later among the shop's own pages; the same draft at either end. */
+export function stepOwnPage(doc: ShopDocument, id: string, by: 1 | -1): ShopDocument {
+  const pages = [...(doc.customPages ?? [])], at = pages.findIndex((p) => p.id === id);
+  if (at < 0 || !pages[at + by]) return doc;
+  [pages[at], pages[at + by]] = [pages[at + by], pages[at]];
+  return { ...doc, customPages: pages };
+}
 
 export function addOwnPage(doc: ShopDocument, title: string, starter: PageStarter): { doc: ShopDocument; id: string } {
   const id = newId();

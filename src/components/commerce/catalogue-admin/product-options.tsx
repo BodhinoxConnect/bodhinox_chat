@@ -10,7 +10,7 @@
  */
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import {
   comboCount, mapRows, MAX_OPTION_NAMES, MAX_OPTION_VALUES, MAX_VARIANTS, optionCombos, type ProductOption,
 } from "@/lib/commerce/catalogue/variant-matrix";
+import { formatMoney } from "@/lib/format/money";
+import { moneyInput } from "./catalogue-format";
 import { freshRow, imageKey, type FormImage, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -211,7 +213,7 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
   row: VariantRow; images: FormImage[]; currency: string | null; readOnly: boolean; physical: boolean; errors: Set<RowErrorKey>;
   onChange: (patch: Partial<VariantRow>) => void;
   /** Show only these groups (the single-variant sections); all when omitted. */
-  only?: Array<"compareAt" | "tax" | "weight" | "track" | "image" | "preorder">;
+  only?: Array<"compareAt" | "cost" | "tax" | "weight" | "track" | "image" | "preorder">;
 }) {
   const t = useTranslations("Commerce.catalogue.form");
   const show = (k: NonNullable<typeof only>[number]) => !only || only.includes(k);
@@ -234,6 +236,7 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
         {show("weight") && field("weight", t("weight"), <Input inputMode="numeric" value={row.weight} readOnly={readOnly}
           onChange={(e) => onChange({ weight: e.target.value })} />)}
       </div>
+      {show("cost") && <CostFields row={row} currency={currency} readOnly={readOnly} errors={errors} onChange={onChange} />}
       {show("track") && (
         <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
           <Checkbox checked={row.track} disabled={readOnly} onCheckedChange={(checked) => onChange({ track: checked })} />
@@ -262,6 +265,64 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
       )}
       {show("preorder") && (physical || row.preorder) && <PreorderFields row={row} readOnly={readOnly} errors={errors} onChange={onChange} />}
     </div>
+  );
+}
+
+/** What one unit costs the seller, with the margin it leaves, and the barcode. Staff only: buyers never see the cost. */
+export function CostFields({ row, currency, readOnly, errors, onChange }: {
+  row: VariantRow; currency: string | null; readOnly: boolean; errors: Set<RowErrorKey>; onChange: (patch: Partial<VariantRow>) => void;
+}) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const locale = useLocale();
+  const price = moneyInput(row.price, currency), cost = moneyInput(row.cost, currency);
+  const margin = currency && price && typeof cost === "number"
+    ? t("margin", { amount: formatMoney(price - cost, currency, { locale }), percent: Math.round(((price - cost) / price) * 100) }) : null;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-1">
+        <Label htmlFor={`pf-cost-${row.key}`} className="text-xs">{t("cost")}</Label>
+        <Input id={`pf-cost-${row.key}`} inputMode="decimal" value={row.cost} readOnly={readOnly || !currency} aria-invalid={errors.has("cost")}
+          onChange={(e) => onChange({ cost: e.target.value })} />
+        {errors.has("cost") && <p className="text-xs text-destructive">{t("invalid.cost")}</p>}
+        <p className="text-xs text-muted-foreground">{margin ?? t("costHint")}</p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`pf-barcode-${row.key}`} className="text-xs">{t("barcode")}</Label>
+        <Input id={`pf-barcode-${row.key}`} className="font-mono" maxLength={32} value={row.barcode} readOnly={readOnly} aria-invalid={errors.has("barcode")}
+          onChange={(e) => onChange({ barcode: e.target.value })} />
+        {errors.has("barcode") && <p className="text-xs text-destructive">{t("invalid.barcode")}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Price, stock and weight typed once and put on every variant; a box left empty changes nothing. */
+export function SetAllVariants({ update, currency }: { update: Patch; currency: string | null }) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const [values, setValues] = useState({ price: "", stock: "", weight: "" });
+  const patch = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+  const apply = () => {
+    update((f) => ({ rows: f.rows.map((r) => ({ ...r, ...patch, ...(!r.track && { stock: r.stock }) })) }));
+    setValues({ price: "", stock: "", weight: "" });
+  };
+  const box = (k: keyof typeof values, label: string, decimal = false) => (
+    <div className="space-y-1">
+      <Label htmlFor={`pf-all-${k}`} className="text-xs">{label}</Label>
+      <Input id={`pf-all-${k}`} className="h-9 w-28" inputMode={decimal ? "decimal" : "numeric"} value={values[k]} disabled={k === "price" && !currency}
+        onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
+    </div>
+  );
+  return (
+    <fieldset className="space-y-1">
+      <legend className="text-xs font-medium text-foreground">{t("setAll")}</legend>
+      <div className="flex flex-wrap items-end gap-2">
+        {box("price", t("price", { currency: currency ?? "—" }), true)}
+        {box("stock", t("stock"))}
+        {box("weight", t("weight"))}
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={!Object.keys(patch).length} onClick={apply}>{t("apply")}</Button>
+      </div>
+    </fieldset>
   );
 }
 

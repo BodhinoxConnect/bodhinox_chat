@@ -140,6 +140,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
   const tSource = useTranslations("Commerce.orders.sources");
+  const tp = useTranslations("Commerce.packingSlip");
   const tStatus = useTranslations("Commerce.orders.statuses");
   const format = useFormatter();
   const locale = useLocale();
@@ -308,6 +309,15 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
             <Button variant="outline" className="min-h-11 sm:min-h-8" size="sm" disabled={tooMany} onClick={() => startBulk("labels")}>
               <Printer className="h-4 w-4" /> {tl("bulk.labels")}
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger disabled={tooMany} render={<Button variant="outline" className="min-h-11 sm:min-h-8" size="sm" />}>
+                <FileText className="h-4 w-4" /> {tp("action")}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-44">
+                <DropdownMenuItem onClick={() => openPackingSlips([...selected], false)}>{tp("withoutPrices")}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => openPackingSlips([...selected], true)}>{tp("withPrices")}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="ghost" className="min-h-11 sm:min-h-8" size="sm" onClick={() => setSelected(new Set())}>{tl("clear")}</Button>
           </div>
         </div>
@@ -475,6 +485,11 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   );
 }
 
+/** The printable packing slips in a new tab (the browser prints them). */
+function openPackingSlips(ids: string[], prices: boolean) {
+  window.open(`/api/commerce/packing-slips?ids=${ids.join(",")}${prices ? "&prices=1" : ""}`, "_blank", "noopener");
+}
+
 /** A row's actions: open, the next step, payment link, record payment, send update, refund and cancel (each opens the order). */
 function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
   order: OrderListItem;
@@ -482,6 +497,7 @@ function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
   onOpenOrder: (id: string, intent?: OrderIntent | null) => void;
 }) {
   const ts = useTranslations("Sales.orders");
+  const tp = useTranslations("Commerce.packingSlip");
   const ref = orderRef(order);
   return (
     <DropdownMenu>
@@ -491,6 +507,7 @@ function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuItem onClick={() => onOpenOrder(order.id)}><Eye className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openPackingSlips([order.id], false)}><FileText className="h-4 w-4" /> {tp("action")}</DropdownMenuItem>
         {step && <DropdownMenuItem onClick={() => onOpenOrder(order.id, "step")}><Truck className="h-4 w-4" /> {ts(`next.${step}`)}</DropdownMenuItem>}
         {menu.includes("link") && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "link")}><Link2 className="h-4 w-4" /> {ts("sendPaymentLink")}</DropdownMenuItem>

@@ -88,6 +88,36 @@ export function searchTerms(input: unknown): string[] {
   return text.split(' ').filter(Boolean).slice(0, SEARCH_MAX_TERMS);
 }
 
+/** Words the owner says mean the same ("sofa", "couch"): a search for one finds the others. */
+export type SearchWords = string[][];
+export const SEARCH_WORD_GROUPS = 30;
+export const SEARCH_GROUP_WORDS = 8;
+export const SEARCH_WORD_LENGTH = 40;
+
+/** A stored or submitted list of word groups, cleaned (small letters, no repeats, groups of one dropped), or null when it is not one. */
+export function readSearchWords(value: unknown): SearchWords | null {
+  if (!Array.isArray(value) || value.length > SEARCH_WORD_GROUPS) return null;
+  const groups: SearchWords = [];
+  for (const group of value) {
+    if (!Array.isArray(group) || group.length > SEARCH_GROUP_WORDS) return null;
+    const words: string[] = [];
+    for (const word of group) {
+      if (typeof word !== 'string') return null;
+      const clean = word.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (clean.length > SEARCH_WORD_LENGTH || /[\u0000-\u001f\u007f]/.test(clean)) return null;
+      if (clean && !words.includes(clean)) words.push(clean);
+    }
+    if (words.length > 1) groups.push(words);
+  }
+  return groups;
+}
+
+/** A typed word with every word of the groups it is in. */
+export function termAlternatives(term: string, words: SearchWords = []): string[] {
+  const typed = term.toLowerCase();
+  return [...new Set([typed, ...words.filter((group) => group.includes(typed)).flat()])];
+}
+
 /** An ILIKE pattern for one word: the LIKE wildcards in it are escaped (the query uses ESCAPE '\'). */
 export const likeContains = (term: string): string => `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 export const likePrefix = (term: string): string => `${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

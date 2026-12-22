@@ -52,7 +52,7 @@ export function ModuleFloats({ modules, handle, whatsappPhone, t, preview }: Mod
       {/* The footer's last line stays readable above the tab bar. */}
       {tabs && <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] @3xl:hidden" />}
       <div className={css.floats} data-in-frame={preview || undefined} data-tabs={tabs || undefined}>
-        {tabs && <TabBar handle={handle} preview={preview} />}
+        {tabs && <TabBar handle={handle} preview={preview} items={moduleOf(modules, 'tab_bar').items} whatsappPhone={whatsappPhone} />}
         {top && <BackToTop label={t('backToTop')} side={showChat && side === 'right' ? 'left' : 'right'} preview={preview} />}
         {showChat && (
           <a href={`https://wa.me/${whatsappPhone}${message ? `?text=${encodeURIComponent(message)}` : ''}`} target="_blank" rel="noopener noreferrer" data-module="chat_button"

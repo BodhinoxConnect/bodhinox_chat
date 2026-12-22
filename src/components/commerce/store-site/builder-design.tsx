@@ -312,7 +312,7 @@ export function FieldDesigns() {
           <h4 className="text-[13px] font-semibold">{t("ownDesign.groups.fields")}</h4>
           <p className="text-xs text-muted-foreground">{t("ownDesign.fieldsHint")}</p>
         </div>
-        <DesignFields group="fields" first={["fill", "text", "corners"]} more={[...edgeOf(own?.border, true), "chips"]} />
+        <DesignFields group="fields" first={["fill", "text", "corners"]} more={edgeOf(own?.border, true)} />
       </section>
       <Part title={t("ownDesign.groups.find")}><DesignFields group="find" first={["corners", "letterCase"]} more={[]} /></Part>
       <Part title={t("ownDesign.groups.pill")} hint={t("ownDesign.pillHint")}>

@@ -30,6 +30,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
   const [dropActive, setDropActive] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [altOpen, setAltOpen] = useState(false);
   const [url, setUrl] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -111,6 +112,28 @@ export function ProductPhotos({ images, onChange, readOnly }: {
         ))}
       </ul>
       {images.length === 0 && uploading === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
+      {images.length > 0 && (
+        <div className="space-y-2">
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
+            {t("describe")}
+          </Button>
+          {altOpen && (
+            <>
+              <p className="text-xs text-muted-foreground">{t("describeHint")}</p>
+              {images.map((img, i) => (
+                <div key={"media_id" in img ? img.media_id : `${img.url}-${i}`} className="flex items-center gap-2">
+                  {img.display
+                    // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
+                    ? <img src={img.display} alt="" className="size-9 shrink-0 rounded border border-border object-cover" referrerPolicy="no-referrer" loading="lazy" />
+                    : <span className="size-9 shrink-0 rounded border border-border" />}
+                  <Input value={img.alt ?? ""} maxLength={200} readOnly={readOnly} aria-label={t("describeN", { n: i + 1 })} placeholder={t("describeN", { n: i + 1 })}
+                    className="min-w-0 flex-1" onChange={(e) => { const alt = e.target.value; onChange((imgs) => imgs.map((x, j) => (j === i ? { ...x, alt } : x))); }} />
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {!readOnly && (
         <>
           <div className="flex flex-wrap gap-2">

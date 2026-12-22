@@ -56,13 +56,15 @@ export const usedFields = ({ type, settings, items, style }: ShopSection, { layo
   const below = type === "slideshow" && settings.wordsAt === "below";
   // A picture alone has no words, no buttons and its own height; one whole link has no second one.
   if (type === "banner" && settings.press === "picture" && (settings.image || banner) && !settings.backVideo && POSTER_HAS_NO.has(key)) return false;
+  // Uneven tiles have a shape and places of their own.
+  if (settings.arrange === "bento" && ["view", "perRow", "arrowsAt", "shape", "nameAt", "cardGap", "rowGap"].includes(key)) return false;
   switch (key) {
     case "button2Label": case "button2Link": return settings.press !== "all";
     case "textPlace": return !below;
     case "overlay": case "shadeColor": case "shadeLook":
       switch (type) {
         case "categories": return items.some((item) => item.image) && look !== "chips" && look !== "round";
-        case "collection_list": return settings.nameAt === "on";
+        case "collection_list": return settings.nameAt === "on" || settings.arrange === "bento";
         case "banner": return hero === "full" || !!settings.backVideo;
         default: return !below;
       }

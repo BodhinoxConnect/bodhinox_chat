@@ -103,12 +103,12 @@ function partTroubles(fields: readonly ShopField[], values: FieldValues, doc: Sh
 /** What buyers need to find in a section for it to be there at all; one of each list. A type that is not named always shows something, or says itself that it does not. */
 const NEEDS: Partial<Record<ShopSection["type"], string[][]>> = {
   image_text: [["image", "heading", "text"]], video: [["video"]], text: [["heading", "text"]], announcement: [["text"]], offer: [["heading"], ["endsAt"]], featured_product: [["product"]],
-  before_after: [["before"], ["after"]], lookbook: [["image"]], quote: [["quote"]],
+  before_after: [["before"], ["after"]], lookbook: [["image"]], quote: [["quote"]], form: [["form"]],
 };
 /** The same for at least one of its repeated blocks. */
 const ITEM_NEEDS: typeof NEEDS = {
-  slideshow: [["image", "heading"]], testimonials: [["quote"]], faq: [["question"], ["answer"]], trust_badges: [["text"]], logo_strip: [["image"]], gallery: [["image"]], columns: [["image", "heading", "text"]],
-  collage: [["image"]], collection_list: [["collection"]], stats: [["value"]], marquee: [["text"]], steps: [["heading", "text"]],
+  slideshow: [["image", "heading", "backVideo"]], testimonials: [["quote"]], faq: [["question"], ["answer"]], trust_badges: [["text"]], logo_strip: [["image"]], gallery: [["image"]], columns: [["image", "heading", "text"]],
+  collage: [["image"]], collection_list: [["collection"]], stats: [["value"]], marquee: [["text", "image"]], steps: [["heading", "text"]], content_tabs: [["label"]], branches: [["name"]],
 };
 const has = (values: FieldValues, needs: string[][]): boolean => needs.every((any) => any.some((key) => !!values[key]));
 
@@ -197,7 +197,7 @@ export function weakCss(given: ShopSection, { colors, design, banner, layout }: 
             : look.backed ? page : type === "announcement" ? filled(on.accent) : type === "offer" ? filled(on.primary) : page;
     if ((section.color || section.backs) && ground.ink === ink && low(ink, ground.backs)) return true;
     return (["h1", "h2", "h3", "text", "link", "button"] as const).some((name) => {
-      const button = name === "button", around = name !== "h1" && name !== "h2" && !button && (ON_PICTURES.has(type) || (type === "collection_list" && settings.nameAt === "on")) ? hidden : ground;
+      const button = name === "button", around = name !== "h1" && name !== "h2" && !button && (ON_PICTURES.has(type) || (type === "collection_list" && (settings.nameAt === "on" || settings.arrange === "bento"))) ? hidden : ground;
       return [paints[name], paints[`${name}:hover`] && { ...paints[name], ...paints[`${name}:hover`] }].some((part) => {
         if (!part) return false;
         // The categories are links on tiles of their own.

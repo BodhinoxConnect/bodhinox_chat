@@ -120,8 +120,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
     await expect(runThemeAction(agent, parseThemeAction({ action: 'discard', expectedDraftVersion: view.draftVersion }))).rejects.toThrow();
     await expect(withTenant({ accountId: account, role: 'owner' }, (tx) =>
       tx.$executeRaw`UPDATE shop_storefronts SET draft='{}'::jsonb WHERE account_id=${account}::uuid`, getWorkerPrisma())).rejects.toThrow();
+    // The worker publishes planned designs, but changes no version and no draft.
     await expect(withTenant({ accountId: account, role: 'owner' }, (tx) =>
-      tx.$queryRaw`SELECT count(*) FROM shop_theme_versions`, getWorkerPrisma())).rejects.toThrow();
+      tx.$executeRaw`UPDATE shop_theme_versions SET document='{}'::jsonb`, getWorkerPrisma())).rejects.toThrow();
     // Another workspace sees none of this workspace's versions.
     expect((await getThemeEditor({ accountId: other, userId: owner, role: 'admin' })).versions).toEqual([]);
   });

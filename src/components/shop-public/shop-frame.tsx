@@ -155,7 +155,8 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
 }) {
   const base = `/s/${shop.handle}`;
   const { layout } = shop.theme;
-  const style = { ...themeCssVars(shop.theme), fontFamily: 'var(--shop-font-body)' } as CSSProperties;
+  // The browser's own boxes and lists follow the shop's background, not the visitor's dark mode.
+  const style = { ...themeCssVars(shop.theme), fontFamily: 'var(--shop-font-body)', colorScheme: readableOn(shop.theme.colors.background) === '#ffffff' ? 'dark' : 'light' } as CSSProperties;
   // A link still without its words (in the builder, while it is typed) is not drawn.
   const menu: ShopMenuLink[] = shop.menu.length ? shop.menu.map((m) => ({ ...m, under: m.under?.filter((u) => u.label) })) : [{ label: t('allProducts'), link: '/all' }];
   const folds = menu.some(opensMenu);
@@ -367,5 +368,5 @@ export async function ShopFrame({ shop, children }: { shop: PublicShop; children
   const t = await getTranslations('ShopPublic');
   const consent = { title: t('consent.title'), text: t('consent.text'), accept: t('consent.accept'), decline: t('consent.decline') };
   const now = new Date().getTime();
-  return <ShopFrameView shop={{ ...shop, lead: shop.leads?.find((s) => showsAt(s, now)) }} t={t as unknown as ShopT}><ReferralCapture handle={shop.handle} labels={consent} /><LiveBeacon handle={shop.handle} />{children}</ShopFrameView>;
+  return <ShopFrameView shop={{ ...shop, lead: shop.leads?.find((s) => showsAt(s, now)) }} t={t as unknown as ShopT}><ReferralCapture handle={shop.handle} labels={consent} />{!shop.preview && <LiveBeacon handle={shop.handle} />}{children}</ShopFrameView>;
 }

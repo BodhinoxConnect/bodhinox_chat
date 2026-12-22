@@ -17,6 +17,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
+import { loadFormChoices, loadSectionPosts, type SectionForm, type SectionPost } from './shop-section-data';
 import { loadCategoryTree, loadOfferRules, loadPolicyFacts, loadSectionReviews, loadShopCod, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import type { ShopReviews } from './review-data';
 import type { OfferRule, ShopCod } from './shop-offers';
@@ -45,7 +46,7 @@ export interface ThemeEditorView {
   /** The draft differs from the live shop. */
   hasDraft: boolean;
   publishedAt: string | null;
-  versions: Array<{ number: number; createdAt: string; publishedBy: string | null }>;
+  versions: Array<{ number: number; name: string | null; createdAt: string; publishedBy: string | null }>;
   /** Signed-in URLs for the media library images the draft uses (the preview shows them before they are public). */
   mediaUrls: Record<string, string>;
   preview: {
@@ -68,6 +69,10 @@ export interface ThemeEditorView {
     facts: ShopPolicyFacts;
     /** The reviews that the saved draft's sections show, by reviewsKey(); others are read once the draft is saved. */
     reviews?: Record<string, ShopReviews>;
+    /** The live web forms, to choose and draw. */
+    forms?: Record<string, SectionForm>;
+    /** The articles that the saved draft's sections show, by postsKey(). */
+    posts?: Record<string, SectionPost[]>;
     /** The shop's automatic discounts that are switched on, for the offers on the product page. */
     offerRules?: OfferRule[];
     /** Whether the shop takes cash on delivery, and its fee. A product can still refuse it. */
@@ -77,7 +82,7 @@ export interface ThemeEditorView {
   };
 }
 
-interface Row {
+export interface Row {
   handle: string; template: string; theme: unknown; document: unknown; draft: unknown; draft_version: number;
   published_at: Date | null; whatsapp_phone: string | null; otp: boolean;
 }
@@ -89,7 +94,7 @@ async function loadRow(tx: TenantTransaction, accountId: string, lock = false): 
   return rows[0] ?? null;
 }
 
-const documentOf = (row: Row): ShopDocument => readShopDocument(row.draft, { template: row.template, theme: row.theme, document: row.document });
+export const documentOf = (row: Row): ShopDocument => readShopDocument(row.draft, { template: row.template, theme: row.theme, document: row.document });
 
 /** Every media id a draft names, hidden sections and blocks and switched-off modules included (the editor shows them). */
 function draftMediaIds(doc: ShopDocument): string[] {
@@ -141,8 +146,8 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     const media = ids.length ? await tx.$queryRaw<{ id: string; bucket: string; object_key: string }[]>`
       SELECT id::text AS id, bucket, object_key FROM media_objects
       WHERE account_id=${ctx.accountId}::uuid AND id = ANY(${ids}::uuid[]) AND deleted_at IS NULL` : [];
-    const versions = row ? await tx.$queryRaw<{ number: number; created_at: Date; full_name: string | null }[]>`
-      SELECT v.number, v.created_at, (SELECT p.full_name FROM profiles p WHERE p.user_id=v.published_by AND p.account_id=v.account_id LIMIT 1) AS full_name
+    const versions = row ? await tx.$queryRaw<{ number: number; name: string | null; created_at: Date; full_name: string | null }[]>`
+      SELECT v.number, v.name, v.created_at, (SELECT p.full_name FROM profiles p WHERE p.user_id=v.published_by AND p.account_id=v.account_id LIMIT 1) AS full_name
       FROM shop_theme_versions v
       WHERE v.account_id=${ctx.accountId}::uuid ORDER BY v.number DESC LIMIT ${THEME_VERSIONS_KEPT}` : [];
     const [account] = await tx.$queryRaw<{ name: string; title: string | null; currency: string | null; prices_include_tax: boolean | null }[]>`
@@ -176,16 +181,17 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     const named = [...new Set([...draftProductIds(draft, collections), ...linkedProductIds(draft), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
     if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
     const reviews = await loadSectionReviews(tx, ctx.accountId, allSections(draft));
+    const forms = await loadFormChoices(tx, ctx.accountId), posts = await loadSectionPosts(tx, ctx.accountId, allSections(draft));
     const gone = named.filter((id) => !products.some((p) => p.id === id));
     return {
       ready: !!row, accountId: ctx.accountId, userId: ctx.userId ?? null, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
       publishedAt: row?.published_at?.toISOString() ?? null,
-      versions: versions.map((v) => ({ number: v.number, createdAt: v.created_at.toISOString(), publishedBy: v.full_name })),
+      versions: versions.map((v) => ({ number: v.number, name: v.name, createdAt: v.created_at.toISOString(), publishedBy: v.full_name })),
       mediaUrls: Object.fromEntries(media.map((m) => [m.id, mediaObjectUrl(m.bucket, m.object_key)])),
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
         whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
-        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews, offerRules: await loadOfferRules(tx, ctx.accountId), cod: await loadShopCod(tx, ctx.accountId),
+        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews, forms, posts, offerRules: await loadOfferRules(tx, ctx.accountId), cod: await loadShopCod(tx, ctx.accountId),
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },
     };
@@ -239,7 +245,7 @@ export function parseThemeAction(body: unknown): ThemeAction {
 }
 
 /** Lock the shop row and check the editor is open on this shop and saw its latest draft. */
-async function lockForDraft(tx: TenantTransaction, accountId: string, { account, expectedDraftVersion: expected }: { account?: string; expectedDraftVersion: number }): Promise<Row> {
+export async function lockForDraft(tx: TenantTransaction, accountId: string, { account, expectedDraftVersion: expected }: { account?: string; expectedDraftVersion: number }): Promise<Row> {
   if (account !== undefined && account !== accountId) throw new StoreError('other_shop');
   await requireFeature(tx, accountId, 'storefront');
   const row = await loadRow(tx, accountId, true);
@@ -248,9 +254,28 @@ async function lockForDraft(tx: TenantTransaction, accountId: string, { account,
   return row;
 }
 
-async function audit(tx: TenantTransaction, ctx: TenantContext & { userId: string }, action: string, metadata: Record<string, unknown>) {
+export async function themeAudit(tx: TenantTransaction, ctx: TenantContext & { userId: string }, action: string, metadata: Record<string, unknown>) {
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${action},${ctx.accountId},${JSON.stringify(metadata)}::jsonb)`;
+}
+
+/** An older design with the owner's saved sections of today, when they fit: those are not part of how the shop looked. */
+export function withTodaysSaved(old: ShopDocument, row: Row): ShopDocument {
+  const kept = { ...old, saved: documentOf(row).saved };
+  return storedBytes(contentOf(kept)) <= SHOP_CONTENT_LIMITS.bytes && storedBytes(kept) <= SHOP_CONTENT_LIMITS.draftBytes ? kept : old;
+}
+
+/** Puts a design live and keeps a copy of it in the versions; the shop's row is locked by the caller. The draft is not touched. Its version number. */
+export async function putLive(tx: TenantTransaction, accountId: string, design: { template: string; theme: unknown; content: unknown }, by: string | null): Promise<number> {
+  const content = JSON.stringify(design.content), theme = JSON.stringify(design.theme);
+  const [{ next }] = await tx.$queryRaw<{ next: number }[]>`SELECT COALESCE(MAX(number),0)+1 AS next FROM shop_theme_versions
+    WHERE account_id=${accountId}::uuid`;
+  await tx.$executeRaw`INSERT INTO shop_theme_versions(account_id,number,template,theme,document,published_by)
+    VALUES(${accountId}::uuid,${next},${design.template},${theme}::jsonb,${content}::jsonb,${by}::uuid)`;
+  await tx.$executeRaw`UPDATE shop_storefronts SET template=${design.template}, theme=${theme}::jsonb, document=${content}::jsonb,
+    version=version+1, published_at=now() WHERE account_id=${accountId}::uuid`;
+  await tx.$executeRaw`DELETE FROM shop_theme_versions WHERE account_id=${accountId}::uuid AND number <= ${next - THEME_VERSIONS_KEPT}`;
+  return next;
 }
 
 /** Save the draft (admins). The live shop does not change. */
@@ -275,13 +300,10 @@ export async function runThemeAction(ctx: TenantContext & { userId: string }, in
       const [version] = await tx.$queryRaw<{ template: string; theme: unknown; document: unknown }[]>`
         SELECT template, theme, document FROM shop_theme_versions WHERE account_id=${ctx.accountId}::uuid AND number=${input.number}`;
       if (!version) throw new StoreError('not_found');
-      // The owner's saved sections are not part of how the shop looked: today's stay, when they fit.
-      const old = readShopDocument(null, version);
-      const kept = { ...old, saved: documentOf(row).saved };
-      const doc = storedBytes(contentOf(kept)) <= SHOP_CONTENT_LIMITS.bytes && storedBytes(kept) <= SHOP_CONTENT_LIMITS.draftBytes ? kept : old;
+      const doc = withTodaysSaved(readShopDocument(null, version), row);
       await tx.$executeRaw`UPDATE shop_storefronts SET draft=${JSON.stringify(doc)}::jsonb, draft_version=draft_version+1
         WHERE account_id=${ctx.accountId}::uuid`;
-      await audit(tx, ctx, 'commerce.shop_theme_restored', { number: input.number });
+      await themeAudit(tx, ctx, 'commerce.shop_theme_restored', { number: input.number });
       return;
     }
     if (!row.draft) throw new StoreError('no_draft');
@@ -293,16 +315,9 @@ export async function runThemeAction(ctx: TenantContext & { userId: string }, in
       if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: error.field });
       throw error;
     }
-    const content = JSON.stringify(contentOf(doc));
-    const theme = JSON.stringify(doc.theme);
-    const [{ next }] = await tx.$queryRaw<{ next: number }[]>`SELECT COALESCE(MAX(number),0)+1 AS next FROM shop_theme_versions
-      WHERE account_id=${ctx.accountId}::uuid`;
-    await tx.$executeRaw`INSERT INTO shop_theme_versions(account_id,number,template,theme,document,published_by)
-      VALUES(${ctx.accountId}::uuid,${next},${doc.template},${theme}::jsonb,${content}::jsonb,${ctx.userId}::uuid)`;
-    await tx.$executeRaw`UPDATE shop_storefronts SET template=${doc.template}, theme=${theme}::jsonb, document=${content}::jsonb, draft=NULL,
-      draft_version=draft_version+1, version=version+1, published_at=now() WHERE account_id=${ctx.accountId}::uuid`;
-    await tx.$executeRaw`DELETE FROM shop_theme_versions WHERE account_id=${ctx.accountId}::uuid AND number <= ${next - THEME_VERSIONS_KEPT}`;
-    await audit(tx, ctx, 'commerce.shop_theme_published', { number: next, sections: doc.sections.length });
+    const next = await putLive(tx, ctx.accountId, { template: doc.template, theme: doc.theme, content: contentOf(doc) }, ctx.userId);
+    await tx.$executeRaw`UPDATE shop_storefronts SET draft=NULL, draft_version=draft_version+1 WHERE account_id=${ctx.accountId}::uuid`;
+    await themeAudit(tx, ctx, 'commerce.shop_theme_published', { number: next, sections: doc.sections.length });
   });
   return getThemeEditor(ctx);
 }

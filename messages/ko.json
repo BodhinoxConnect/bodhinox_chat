@@ -204,7 +204,12 @@
     "allProducts": "모든 상품",
     "alwaysOn": "상시 응답",
     "companies": "회사",
-    "analyticsCustom": "내 대시보드"
+    "analyticsCustom": "내 대시보드",
+    "discounts": "할인",
+    "abandonedCarts": "이탈한 장바구니",
+    "shopCustomers": "고객",
+    "shopFiles": "파일",
+    "shopBlog": "블로그"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -12764,7 +12769,8 @@
         "archived": "보관됨",
         "archive": "보관",
         "restore": "복원",
-        "saved": "카테고리를 저장했습니다"
+        "saved": "카테고리를 저장했습니다",
+        "detailsHint": "카테고리 페이지와 검색 결과에 표시됩니다."
       },
       "meta": {
         "description": "옵션은 SKU와 콘텐츠 ID가 같을 때 Meta 카탈로그 사본과 연결됩니다. 가져오기는 초안만 만들며, 기존 항목은 바뀌지 않고 검토 전에는 게시되지 않습니다.",
@@ -13041,7 +13047,9 @@
           "track_inventory": "재고 관리",
           "weight_grams": "무게(g)",
           "image_urls": "이미지 URL",
-          "row": "행"
+          "row": "행",
+          "cost": "원가",
+          "barcode": "바코드"
         },
         "codes": {
           "required": "필수 항목입니다.",
@@ -13059,7 +13067,8 @@
           "not_found": "찾을 수 없습니다.",
           "failed": "저장하지 못했습니다."
         },
-        "import": "CSV 가져오기"
+        "import": "CSV 가져오기",
+        "moreColumns": "추가 열: cost(팀 전용), barcode."
       },
       "platform": {
         "open": "Shopify / WooCommerce에서 가져오기",
@@ -13177,7 +13186,10 @@
           "full": "상품 사진은 최대 10장입니다.",
           "imageOnly": "이미지 파일을 선택하세요.",
           "rejected": "파일이 너무 크거나 지원하지 않는 이미지입니다.",
-          "failed": "사진을 업로드하지 못했습니다. 다시 시도하세요."
+          "failed": "사진을 업로드하지 못했습니다. 다시 시도하세요.",
+          "describe": "사진 설명 입력",
+          "describeHint": "각 사진에 무엇이 있는지 짧게 적어 주세요. 사진을 볼 수 없는 사람에게 읽어 줍니다.",
+          "describeN": "사진 {n}의 내용"
         },
         "options": {
           "add": "사이즈나 색상 같은 옵션 추가",
@@ -13216,7 +13228,9 @@
           "bundle": "묶음 상품",
           "preorder": "예약 주문",
           "stockHistory": "재고 기록",
-          "searchListing": "Search engine listing"
+          "searchListing": "Search engine listing",
+          "video": "동영상",
+          "related": "관련 상품"
         },
         "invalid": {
           "sku": "영문, 숫자, 점, 하이픈, 밑줄(최대 64자).",
@@ -13234,7 +13248,10 @@
           "name": "이름을 입력하세요 (최대 200자).",
           "stock": "정수로 입력하세요. 진행 중인 주문에 예약된 수량보다 적을 수 없습니다.",
           "details": "항목과 값을 모두 입력하거나 행을 삭제하세요.",
-          "followUp": "1~365일을 입력하고 언어가 있는 템플릿을 고르세요."
+          "followUp": "1~365일을 입력하고 언어가 있는 템플릿을 고르세요.",
+          "cost": "금액을 입력하세요.",
+          "barcode": "4~32자의 영문자, 숫자 또는 하이픈을 사용하세요.",
+          "video": "MP4 또는 WebM 파일 링크나 YouTube, Vimeo 페이지를 입력하세요."
         },
         "name": "이름",
         "category": "카테고리",
@@ -13299,7 +13316,20 @@
         "price": "가격 ({currency})",
         "previewTitle": "채팅 미리보기",
         "previewName": "상품 이름",
-        "previewView": "보기"
+        "previewView": "보기",
+        "margin": "마진 {amount} ({percent}%)",
+        "cost": "개당 원가",
+        "costHint": "팀에게만 보입니다.",
+        "barcode": "바코드",
+        "setAll": "모든 옵션에 적용",
+        "apply": "적용",
+        "videoUrl": "동영상 링크",
+        "videoHint": "MP4 또는 WebM 파일, 혹은 YouTube나 Vimeo 페이지. 사진과 함께 표시됩니다.",
+        "relatedHint": "이 상품 아래에 자동 추천보다 먼저 표시됩니다.",
+        "relatedRemove": "{name} 제거",
+        "relatedAdd": "상품 추가",
+        "relatedSearch": "이름으로 검색",
+        "relatedNone": "일치하는 다른 상품이 없습니다."
       },
       "list": {
         "selected": "{count, plural, other {#개 선택됨}}",
@@ -13327,7 +13357,64 @@
         "onHand": "보유 {count}개",
         "invalidPrice": "상점 통화로 금액을 입력하세요.",
         "invalidStock": "정수로 입력하세요.",
-        "retry": "다시 시도"
+        "retry": "다시 시도",
+        "bulkEdit": "가격과 태그 수정"
+      },
+      "order": {
+        "drag": "{name} 끌기",
+        "up": "{name} 위로 이동",
+        "down": "{name} 아래로 이동",
+        "help": "항목을 옮기려면 스페이스를 누르고 화살표 키로 이동한 뒤 다시 스페이스를 누르세요. 취소하려면 Esc를 누르세요.",
+        "picked": "{name} 선택됨",
+        "over": "{name}: {total}개 중 {position}번째",
+        "dropped": "{name}: {total}개 중 {position}번째에 놓음",
+        "cancelled": "{name} 이동을 취소함"
+      },
+      "art": {
+        "picture": "사진",
+        "noPicture": "사진 없음",
+        "choose": "사진 선택",
+        "remove": "사진 제거",
+        "imageOnly": "이미지 파일을 선택하세요."
+      },
+      "bulkEdit": {
+        "title": "{count, plural, other {상품 #개 수정}}",
+        "description": "선택한 상품의 모든 옵션이 바뀝니다. 미리보기를 적용하기 전에는 저장되지 않습니다.",
+        "price": "가격",
+        "priceModes": {
+          "keep": "그대로 두기",
+          "set": "지정",
+          "raisePercent": "비율만큼 인상",
+          "lowerPercent": "비율만큼 인하",
+          "raiseAmount": "금액만큼 인상",
+          "lowerAmount": "금액만큼 인하"
+        },
+        "percent": "비율(%)",
+        "amount": "금액({currency})",
+        "rounding": "반올림",
+        "roundings": {
+          "none": "반올림 안 함",
+          "whole": "정수로",
+          "nine": "9로 끝나게 올림"
+        },
+        "compareAt": "할인 전 가격",
+        "compareModes": {
+          "keep": "그대로 두기",
+          "set": "지정",
+          "old": "변경 전 가격 사용",
+          "clear": "제거"
+        },
+        "addTags": "태그 추가",
+        "removeTags": "태그 제거",
+        "tagsHint": "태그는 쉼표로 구분하세요.",
+        "preview": "미리보기",
+        "summary": "변경되는 상품: {products}. 변경되는 옵션 가격: {variants}. 변경 없는 상품: {skipped}.",
+        "priceLine": "가격: {from} → {to}",
+        "compareLine": "할인 전 가격: {from} → {to}",
+        "more": "{count, plural, other {표시되지 않은 줄 #개}}",
+        "cancel": "취소",
+        "apply": "변경 적용",
+        "done": "{count, plural, other {상품 #개 업데이트됨}}"
       }
     },
     "inventory": {
@@ -13486,7 +13573,11 @@
         "invalid_domain": "shop.yourbrand.com 같은 웹 주소를 경로 없이 입력하세요.",
         "domain_needs_subdomain": "shop.yourbrand.com처럼 앞에 이름이 붙은 주소를 사용하세요. 도메인만으로는 연결할 수 없습니다.",
         "domain_taken": "이 웹 주소는 이미 다른 상점에 연결되어 있습니다.",
-        "domain_exists": "상점에 이미 웹 주소가 있습니다. 먼저 삭제하세요."
+        "domain_exists": "상점에 이미 웹 주소가 있습니다. 먼저 삭제하세요.",
+        "draft_limit": "초안은 최대 10개까지 저장할 수 있습니다. 먼저 하나를 삭제하세요.",
+        "preview_link_limit": "미리보기 링크는 최대 10개까지 만들 수 있습니다. 먼저 하나를 끄세요.",
+        "plan_limit": "한 번에 최대 10개의 디자인을 예약할 수 있습니다. 먼저 하나를 취소하세요.",
+        "plan_overlap": "이 시간에는 다른 디자인이 예약되어 있습니다. 다른 시간을 선택하거나 해당 예약을 취소하세요."
       },
       "title": "스토어 설정",
       "subtitle": "온라인 스토어의 통화, 세금, 결제, 판매자 정보, 배송, 쿠폰입니다.",
@@ -13518,7 +13609,8 @@
         },
         "discounts": {
           "title": "할인 및 가격",
-          "help": "쿠폰, 자동 할인, 가격표, 사은품, 적립입니다."
+          "help": "쿠폰, 자동 할인, 가격표, 사은품, 적립입니다.",
+          "all": "모든 할인 보기"
         },
         "buyers": {
           "title": "구매자 및 계정",
@@ -13924,7 +14016,9 @@
       "maxWeight": "배송 가능한 최대 주문 무게(g)",
       "freeOver": "무료 배송 기준 금액({currency})",
       "freeOverHelp": "할인 후 주문 금액입니다. 비우면 무료 배송이 없습니다.",
-      "codAllowed": "이 지역에서 착불 결제 허용"
+      "codAllowed": "이 지역에서 착불 결제 허용",
+      "deleteRateTitle": "{name}을(를) 삭제할까요?",
+      "deleteRateBody": "이미 접수된 주문의 배송비는 그대로입니다. 새 장바구니에는 이 요금이 적용되지 않습니다."
     },
     "storefrontLink": {
       "title": "스토어 링크 보내기",
@@ -14588,7 +14682,12 @@
         "quote": "인용문",
         "divider": "구분선",
         "blocks": "빈 섹션",
-        "shop_reviews": "고객 리뷰"
+        "shop_reviews": "고객 리뷰",
+        "form": "웹 양식",
+        "blog_posts": "블로그 글",
+        "quick_order": "빠른 주문",
+        "content_tabs": "탭",
+        "branches": "지점"
       },
       "fields": {
         "text": "글",
@@ -14793,7 +14892,25 @@
         "nameAt": "이름 위치",
         "press": "링크가 열리는 곳",
         "onPhones": "휴대폰에서 한 줄에",
-        "photos": "사진"
+        "photos": "사진",
+        "form": "양식",
+        "tag": "이 태그만",
+        "label": "짧은 이름",
+        "branchAddress": "주소",
+        "branchPhone": "전화번호",
+        "branchHours": "영업시간",
+        "tab": "버튼",
+        "slideShade": "이 슬라이드의 어둡기",
+        "arrange": "타일 배치",
+        "buyHere": "페이지에서 구매",
+        "pinNames": "점에 상품명 표시",
+        "lettering": "글자",
+        "promoImage": "추가 카드 사진",
+        "promoHeading": "추가 카드 제목",
+        "promoText": "추가 카드 문구",
+        "promoLink": "추가 카드 링크",
+        "promoAt": "추가 카드 위치",
+        "postCount": "글 개수"
       },
       "choices": {
         "style": {
@@ -14965,7 +15082,8 @@
           "search": "검색",
           "tabs": "탭",
           "reviews": "고객 리뷰",
-          "popup": "팝업"
+          "popup": "팝업",
+          "form": "웹 양식"
         },
         "focus": {
           "center": "가운데",
@@ -15315,6 +15433,31 @@
         "photos": {
           "one": "첫 번째 사진만",
           "all": "모두 넘겨 보기"
+        },
+        "arrange": {
+          "even": "같은 크기",
+          "bento": "다양한 크기"
+        },
+        "buyHere": {
+          "no": "아니요",
+          "yes": "예"
+        },
+        "pinNames": {
+          "no": "아니요",
+          "yes": "예"
+        },
+        "lettering": {
+          "filled": "채움",
+          "outline": "윤곽선"
+        },
+        "tab": {
+          "home": "홈",
+          "shop": "카테고리",
+          "search": "검색",
+          "cart": "장바구니",
+          "account": "계정",
+          "whatsapp": "WhatsApp",
+          "link": "링크"
         }
       },
       "items": {
@@ -15335,7 +15478,10 @@
         "buy_notes": "안내 {n}",
         "categories": "카테고리 {n}",
         "color_circles": "색상 {n}",
-        "offers": "코드 {n}"
+        "offers": "코드 {n}",
+        "content_tabs": "탭 {n}",
+        "branches": "지점 {n}",
+        "tab_bar": "버튼 {n}"
       },
       "collectionPrefix": "컬렉션",
       "collectionHint": "카테고리와 컬렉션을 둘 다 지정하면 컬렉션이 우선합니다.",
@@ -15406,7 +15552,12 @@
         "quote": "한 문장을 크게.",
         "divider": "섹션 사이의 선이나 여백.",
         "blocks": "원하는 블록을 넣는 나만의 레이아웃입니다.",
-        "shop_reviews": "구매자가 쓴 리뷰를 자동으로 보여 줍니다."
+        "shop_reviews": "구매자가 쓴 리뷰를 자동으로 보여 줍니다.",
+        "form": "게시한 양식을 페이지에서 바로 작성합니다.",
+        "blog_posts": "최신 글 또는 특정 태그의 글입니다.",
+        "quick_order": "수량을 적어 여러 상품을 한 번에 담습니다.",
+        "content_tabs": "탭마다 글과 사진을 하나씩 보여줍니다.",
+        "branches": "주소, 전화, 영업시간, 길찾기가 있는 매장 목록입니다."
       },
       "modulesHint": "상점의 기능을 켜거나 끄세요.",
       "moduleOn": "상점에 표시",
@@ -15779,6 +15930,22 @@
           "label": "제목 위치",
           "left": "왼쪽",
           "center": "가운데"
+        },
+        "edgeTop": {
+          "label": "위쪽 가장자리",
+          "straight": "직선",
+          "wave": "물결",
+          "curve": "곡선",
+          "slant": "오른쪽 위로 기울기",
+          "slant_back": "왼쪽 위로 기울기"
+        },
+        "edgeBottom": {
+          "label": "아래쪽 가장자리",
+          "straight": "직선",
+          "wave": "물결",
+          "curve": "곡선",
+          "slant": "오른쪽 위로 기울기",
+          "slant_back": "왼쪽 위로 기울기"
         }
       },
       "addAbove": "위에 섹션 추가",
@@ -16111,10 +16278,24 @@
           "sort": "정렬",
           "price": "가격",
           "option": "옵션",
-          "count": "상품 수"
+          "count": "상품 수",
+          "stock": "재고 있는 상품만",
+          "sale": "세일",
+          "brand": "브랜드",
+          "type": "상품 유형",
+          "tag": "태그",
+          "rating": "평점"
         },
         "partHint": "카테고리와 전체 상품에만 보입니다.",
-        "all": "전체 상품에도 정렬과 필터 표시"
+        "all": "전체 상품에도 정렬과 필터 표시",
+        "soldOutLast": "품절 상품을 마지막에",
+        "showMoreButton": "\"더 보기\" 버튼 추가",
+        "tagHint": "구매자에게 상품 태그가 보입니다. 태그를 내부 메모로 쓴다면 꺼 두세요.",
+        "search": "검색",
+        "words": "같은 뜻의 단어",
+        "wordsHint": "한 줄에 한 그룹씩, 단어 사이에 쉼표를 넣으세요. 하나를 검색하면 나머지도 찾습니다.",
+        "wordsPlaceholder": "티셔츠, 티",
+        "wordsWrong": "최대 {groups}줄, 한 줄에 짧은 단어 {words}개까지 쓸 수 있습니다."
       },
       "ownColors": {
         "title": "직접 추가한 색상",
@@ -16638,7 +16819,87 @@
         "help": "이 항목을 옮기려면 스페이스바나 Enter를 누르세요. 화살표 키로 자리를 고른 다음 스페이스바나 Enter를 눌러 놓거나, Esc를 눌러 원래 자리에 두세요.",
         "start": "{name} 항목을 들었습니다.",
         "put": "{name} 항목을 놓았습니다."
-      }
+      },
+      "sectionMove": {
+        "moveTo": "페이지로 이동",
+        "copyTo": "페이지에 복사",
+        "moved": "{page}(으)로 이동했습니다",
+        "copied": "{page}에 복사했습니다"
+      },
+      "browse": {
+        "switch": "스토어 둘러보기",
+        "note": "링크를 누르면 해당 페이지가 열립니다. 여기서는 구매할 수 없습니다.",
+        "done": "편집으로 돌아가기",
+        "noPage": "이 링크는 편집기의 페이지를 열지 않습니다."
+      },
+      "example": {
+        "product": "표시할 상품",
+        "usualProduct": "예시 상품",
+        "list": "표시할 상품 목록",
+        "usualList": "예시 목록"
+      },
+      "board": {
+        "title": "모든 페이지",
+        "close": "닫기",
+        "open": "{name} 열기",
+        "shown": "스토어에 표시됨",
+        "earlier": "앞으로 이동",
+        "later": "뒤로 이동"
+      },
+      "find": {
+        "open": "찾기",
+        "placeholder": "페이지, 섹션, 설정, 작업",
+        "results": "결과",
+        "nothing": "결과가 없습니다",
+        "previewSize": "미리보기 크기: {size}",
+        "check": "게시 전 점검",
+        "add": "섹션 추가: {name}",
+        "groups": {
+          "actions": "작업",
+          "pages": "페이지",
+          "sections": "섹션",
+          "blocks": "블록",
+          "settings": "설정"
+        }
+      },
+      "shortcuts": {
+        "title": "키보드 단축키",
+        "groups": {
+          "general": "어디서나",
+          "selected": "항목을 선택한 경우",
+          "typing": "페이지에서 입력할 때"
+        },
+        "rows": {
+          "find": "찾기",
+          "shortcuts": "이 단축키 보기",
+          "undo": "실행 취소",
+          "redo": "다시 실행",
+          "save": "초안 저장",
+          "hidePanels": "패널 숨기기 또는 표시",
+          "copy": "복사",
+          "paste": "붙여넣기 (다른 탭에서 복사한 것도 가능)",
+          "duplicate": "복제",
+          "remove": "삭제",
+          "stepOut": "선택에서 한 단계 나가기",
+          "menu": "메뉴 열기",
+          "keepWords": "입력 내용 적용",
+          "dropWords": "입력 취소",
+          "move": "드래그 핸들에서 집고 놓기, 화살표로 이동"
+        }
+      },
+      "designFile": {
+        "export": "디자인 내보내기",
+        "import": "디자인 가져오기",
+        "cannotExport": "저장할 수 없는 설정을 고친 다음 내보내세요.",
+        "bad": "온전한 디자인 파일이 아닙니다.",
+        "replaceTitle": "초안을 바꾸시겠습니까?",
+        "replaceBody": "파일의 디자인이 초안을 대체합니다. 게시하기 전까지 운영 중인 스토어는 바뀌지 않으며 실행 취소할 수 있습니다.",
+        "replace": "바꾸기",
+        "done": "디자인을 가져왔습니다",
+        "doneWithout": "{count, plural, other {디자인을 가져왔습니다. 다른 스토어의 이미지 #개는 제외했습니다.}}"
+      },
+      "noForm": "양식 없음",
+      "formHint": "게시한 양식만 표시됩니다. 웹 양식에서 만드세요."
     },
     "reviews": {
       "title": "리뷰",
@@ -16667,7 +16928,18 @@
       "hidden": "리뷰를 숨겼습니다.",
       "saveError": "리뷰를 변경하지 못했습니다.",
       "loadMore": "더 보기",
-      "actions": "리뷰 작업"
+      "actions": "리뷰 작업",
+      "search": "리뷰 검색",
+      "rating": "별점",
+      "product": "상품",
+      "reply": "답변하기",
+      "editReply": "답변 수정",
+      "replyLabel": "답변",
+      "replyHint": "매장의 이 리뷰 아래에 모두에게 표시됩니다. 삭제하려면 비워 두세요.",
+      "saveReply": "답변 저장",
+      "replySaved": "답변이 저장되었습니다",
+      "cancel": "취소",
+      "noMatch": "일치하는 리뷰가 없습니다."
     },
     "locations": {
       "defaultName": "기본 위치",
@@ -17366,6 +17638,328 @@
     "banners": {
       "more": "{count}개 더",
       "fewer": "접기"
+    },
+    "storeDrafts": {
+      "failed": "작업에 실패했습니다. 다시 시도해 주세요.",
+      "loadError": "불러올 수 없습니다.",
+      "loading": "불러오는 중",
+      "name": "이름",
+      "cancel": "취소",
+      "save": "저장",
+      "delete": "삭제",
+      "rename": "이름 바꾸기",
+      "duplicate": "복제",
+      "open": "열기",
+      "copyOf": "{name} 사본",
+      "copyFailed": "복사하지 못했습니다. 링크를 직접 복사하세요.",
+      "moreFor": "{name} 더보기",
+      "drafts": "저장된 초안",
+      "draftsHint": "스토어의 다른 디자인을 이름을 붙여 보관하세요. 공개 스토어는 바뀌지 않습니다.",
+      "saveAs": "이 초안을 이름을 붙여 저장",
+      "noDrafts": "저장된 초안이 아직 없습니다",
+      "noDraftsBody": "작업 중인 디자인을 저장한 뒤 다른 디자인을 시도해 보세요. 언제든 다시 열 수 있습니다.",
+      "openTitle": "{name}을(를) 여시겠습니까?",
+      "openBody": "작업 중인 초안을 대신합니다. 그 초안을 보관하려면 먼저 이름을 붙여 저장하세요.",
+      "opened": "{name}을(를) 열었습니다. 확인한 뒤 게시하세요.",
+      "replaceWith": "이 초안으로 바꾸기",
+      "replaceTitle": "{name}을(를) 바꾸시겠습니까?",
+      "replaceBody": "이 이름으로 저장된 디자인이 작업 중인 초안으로 바뀝니다.",
+      "replace": "바꾸기",
+      "saved": "{name}을(를) 저장했습니다.",
+      "renamed": "이름을 {name}(으)로 바꿨습니다.",
+      "deleteTitle": "{name}을(를) 삭제하시겠습니까?",
+      "deleteBody": "이 저장된 초안과 미리보기 링크가 삭제됩니다. 공개 스토어는 바뀌지 않습니다.",
+      "deleted": "{name}을(를) 삭제했습니다.",
+      "saveName": "초안 저장",
+      "renameName": "초안 이름 바꾸기",
+      "duplicateName": "초안 복제",
+      "versionName": "이 버전에 이름 지정",
+      "nameVersion": "{version} 이름 지정",
+      "share": "미리보기 공유",
+      "shareHint": "공개하기 전에 다른 사람에게 초안을 보여 주세요. 계정이 필요 없고 주문은 할 수 없습니다.",
+      "shows": "표시할 내용",
+      "workingDraft": "작업 중인 초안",
+      "showsWorking": "초안을 수정하면 링크에도 반영됩니다.",
+      "showsNamed": "링크는 이 저장된 초안을 보여 줍니다.",
+      "worksFor": "유효 기간",
+      "days": "{count, plural, other {#일}}",
+      "forWhom": "받는 사람(선택)",
+      "forWhomPlaceholder": "예: 사진작가",
+      "makeLink": "링크 만들기",
+      "linkMade": "링크를 만들고 복사했습니다.",
+      "linkCopied": "링크를 복사했습니다.",
+      "copyLink": "링크 복사",
+      "openLink": "열기",
+      "endsOn": "{date} 종료",
+      "unlink": "끄기",
+      "unlinkTitle": "이 링크를 끄시겠습니까?",
+      "unlinkBody": "링크를 가진 사람은 더 이상 초안을 볼 수 없습니다.",
+      "unlinked": "링크를 껐습니다.",
+      "noLinks": "미리보기 링크 없음",
+      "noLinksBody": "아직 사용할 수 있는 링크가 여기에 표시됩니다.",
+      "plans": "나중에 게시",
+      "plansHint": "축제나 세일에 맞춰 정한 시간에 디자인을 공개하고, 끝나면 평소 스토어로 되돌리세요.",
+      "design": "디자인",
+      "ownCopy": "예약에는 별도의 사본이 저장됩니다. 이후의 초안 변경은 반영되지 않습니다.",
+      "nothingToPublish": "초안이 공개 스토어와 같습니다. 먼저 내용을 바꾸거나 저장된 초안을 선택하세요.",
+      "planName": "이름(선택)",
+      "planNamePlaceholder": "예: 디왈리 세일",
+      "goLive": "공개 시간",
+      "comeBack": "이후 이전 스토어로 되돌리기",
+      "backAt": "복원 시간",
+      "backHint": "그 사이에 다른 것을 게시하면 그 내용이 유지됩니다.",
+      "pastTime": "미래의 시간을 선택하세요.",
+      "backTooSoon": "공개 시간보다 최소 10분 뒤의 시간을 선택하세요.",
+      "schedule": "예약",
+      "planned": "{date}에 예약했습니다.",
+      "noPlans": "예약 없음",
+      "noPlansBody": "예약한 디자인이 여기에 표시됩니다.",
+      "cancelPlan": "취소",
+      "cancelTitle": "{name}을(를) 취소하시겠습니까?",
+      "cancelBody": "공개되지 않습니다. 스토어는 그대로 유지됩니다.",
+      "planCancelled": "취소했습니다.",
+      "endNow": "지금 종료",
+      "endTitle": "{name}을(를) 지금 종료하시겠습니까?",
+      "endBody": "이전 스토어가 바로 복원됩니다.",
+      "planEnded": "종료했습니다. 이전 스토어가 복원되었습니다.",
+      "removePlan": "삭제",
+      "planRemoved": "목록에서 삭제했습니다.",
+      "goesLive": "{date} 공개 예정",
+      "fromTo": "{from} ~ {to}",
+      "liveUntil": "{date}까지 공개",
+      "keptNewer": "종료했습니다. 그 사이에 다른 것을 게시하여 그 내용이 유지되었습니다.",
+      "failedLate": "게시되지 않음: 예약 시간이 이미 지났습니다.",
+      "failedPlan": "게시되지 않음: 요금제에 온라인 스토어가 포함되어 있지 않습니다.",
+      "failedDesign": "게시되지 않음: 디자인에 더 이상 허용되지 않는 항목이 있습니다. 초안을 열어 확인한 뒤 다시 예약하세요.",
+      "status": {
+        "waiting": "예약됨",
+        "live": "현재 공개 중",
+        "done": "완료",
+        "cancelled": "취소됨",
+        "failed": "게시되지 않음"
+      }
+    },
+    "posts": {
+      "title": "블로그",
+      "add": "새 글",
+      "search": "글 검색",
+      "statusLabel": "상태",
+      "status": {
+        "all": "전체",
+        "published": "게시됨",
+        "scheduled": "예약됨",
+        "draft": "임시 저장"
+      },
+      "changed": "{date} 수정",
+      "empty": "아직 글이 없습니다",
+      "emptyHint": "글은 상점의 블로그 페이지에 표시됩니다.",
+      "noMatch": "일치하는 글이 없습니다",
+      "loadError": "글을 불러오지 못했습니다.",
+      "readOnly": "관리자만 글을 변경할 수 있습니다.",
+      "editor": {
+        "editTitle": "글 수정",
+        "save": "저장",
+        "saved": "저장했습니다",
+        "view": "보기",
+        "title": "제목",
+        "picture": "사진",
+        "choosePicture": "사진 선택",
+        "changePicture": "사진 변경",
+        "removePicture": "사진 삭제",
+        "pictureAlt": "사진 설명",
+        "text": "본문",
+        "textHint": "**굵게**, _기울임_, [글자](https://example.com). 목록은 줄을 \"- \" 또는 \"1. \"로 시작하세요.",
+        "preview": "미리보기",
+        "excerpt": "짧은 글",
+        "excerptHint": "블로그 페이지의 제목 아래에 표시됩니다.",
+        "author": "작성자",
+        "tags": "태그",
+        "tagsHint": "쉼표로 구분합니다. {length}자 이내 태그를 최대 {max}개.",
+        "products": "연결된 상품",
+        "noProducts": "연결된 상품이 없습니다.",
+        "productsFull": "상품은 최대 {max}개까지 연결할 수 있습니다.",
+        "searchProducts": "상품 검색",
+        "searching": "검색 중",
+        "noProductFound": "상품을 찾을 수 없습니다.",
+        "productsFailed": "상품을 검색하지 못했습니다. 다시 시도하세요.",
+        "removeProduct": "{name} 삭제",
+        "visibility": "공개 설정",
+        "publish": {
+          "draft": "임시 저장",
+          "now": "지금 게시",
+          "live": "게시됨",
+          "at": "예약"
+        },
+        "publishAt": "게시 일시",
+        "listing": "검색엔진 표시",
+        "listingHint": "Google 및 공유 링크에 표시되는 모습입니다. 비워 두면 글의 제목과 짧은 글을 사용합니다.",
+        "addressHint": "영문 소문자, 숫자, 하이픈. 비워 두면 제목으로 만듭니다. 변경하면 이전 링크는 작동하지 않습니다.",
+        "delete": "글 삭제",
+        "deleteTitle": "이 글을 삭제할까요?",
+        "deleteBody": "{title} 글이 상점에서 삭제됩니다. 되돌릴 수 없습니다.",
+        "deleted": "글을 삭제했습니다",
+        "leaveTitle": "저장하지 않고 나갈까요?",
+        "leaveBody": "이 글의 변경 사항이 사라집니다.",
+        "leave": "나가기",
+        "errors": {
+          "save": "글을 저장하지 못했습니다.",
+          "delete": "글을 삭제하지 못했습니다.",
+          "conflict": "다른 사람이 이 글을 저장했습니다. 뒤로 가서 다시 여세요.",
+          "title": "제목을 입력하세요.",
+          "slug": "이미 사용 중이거나 사용할 수 없는 웹 주소입니다.",
+          "body": "본문이 너무 깁니다.",
+          "image": "라이브러리에서 사진을 선택하세요.",
+          "productIds": "연결된 상품을 더 이상 사용할 수 없습니다. 삭제한 뒤 다시 저장하세요.",
+          "tags": "태그를 확인하세요.",
+          "publishAt": "날짜와 시간을 선택하세요.",
+          "limit": "글은 최대 500개까지입니다. 새로 추가하려면 하나를 삭제하세요."
+        }
+      }
+    },
+    "discountsPage": {
+      "title": "할인",
+      "subtitle": "코드, 자동 할인, 가격 규칙, 사은품.",
+      "new": "새 할인",
+      "loading": "할인 불러오는 중",
+      "loadError": "할인을 불러오지 못했습니다.",
+      "needsSetup": "먼저 스토어 통화를 선택하세요.",
+      "openSettings": "스토어 설정 열기",
+      "search": "할인 검색",
+      "filterType": "유형",
+      "filterStatus": "상태",
+      "allTypes": "모든 유형",
+      "allStatuses": "모든 상태",
+      "types": {
+        "coupon": "할인 코드",
+        "auto": "자동 할인",
+        "rule": "가격 규칙",
+        "gift": "사은품"
+      },
+      "statuses": {
+        "active": "사용 중",
+        "scheduled": "예약됨",
+        "paused": "일시 중지",
+        "ended": "종료됨",
+        "used_up": "소진됨"
+      },
+      "noMatches": "필터에 맞는 항목이 없습니다.",
+      "empty": "아직 할인이 없습니다.",
+      "used": "{count, plural, =0 {아직 사용 안 됨} other {주문 #건에 사용}}",
+      "usedOf": "{max}회 중 {count}회 사용",
+      "actions": "{name} 작업",
+      "edit": "수정",
+      "pause": "일시 중지",
+      "resume": "다시 시작",
+      "duplicate": "복제",
+      "delete": "삭제",
+      "deleteTitle": "{name}을(를) 삭제할까요?",
+      "deleteBody": "이 항목을 사용한 주문이 없습니다. 되돌릴 수 없습니다.",
+      "keptNote": "코드와 주문에 사용된 할인은 삭제할 수 없고 일시 중지만 할 수 있습니다.",
+      "percentOff": "{percent}% 할인",
+      "amountOff": "{amount} 할인",
+      "freeShipping": "{amount} 이상 무료 배송",
+      "buyGet": "{buy}개 사면 {get}개 무료",
+      "freeGift": "사은품: {name}",
+      "between": "{from} ~ {to}",
+      "from": "{date}부터",
+      "until": "{date}까지",
+      "noEnd": "종료일 없음"
+    },
+    "abandoned": {
+      "title": "이탈한 장바구니",
+      "subtitle": "주문 없는 장바구니와 알림으로 되찾은 장바구니.",
+      "loading": "장바구니 불러오는 중",
+      "loadError": "장바구니를 불러오지 못했습니다.",
+      "empty": "이탈한 장바구니가 없습니다.",
+      "emptyBody": "샵 링크의 장바구니가 주문으로 이어지지 않으면 여기에 표시됩니다.",
+      "unknown": "알 수 없는 고객",
+      "recovered": "회수됨",
+      "gone": "이 상품은 더 이상 카탈로그에 없습니다.",
+      "started": "{date} 시작",
+      "reminder": {
+        "sent": "{count, plural, other {알림 #회 발송}}",
+        "pending": "알림 대기 중",
+        "skipped": "알림 발송 안 함",
+        "failed": "알림 발송 실패",
+        "unknown": "알림이 도착하지 않았을 수 있음",
+        "none": "알림 없음"
+      },
+      "openChat": "채팅 열기",
+      "loadMore": "더 보기"
+    },
+    "shopCustomers": {
+      "title": "고객",
+      "subtitle": "주문한 적이 있는 모든 고객.",
+      "loading": "고객 불러오는 중",
+      "loadError": "고객을 불러오지 못했습니다.",
+      "search": "이름 또는 번호 검색",
+      "sort": "정렬",
+      "sorts": {
+        "recent": "최근 주문",
+        "spent": "구매 금액순",
+        "orders": "주문 많은 순"
+      },
+      "noMatches": "일치하는 고객이 없습니다.",
+      "empty": "아직 고객이 없습니다.",
+      "unknown": "알 수 없는 고객",
+      "spent": "결제 {amount}",
+      "orders": "{count, plural, other {주문 #건}}",
+      "average": "평균 {amount}",
+      "lastOrder": "마지막 주문 {date}",
+      "loadMore": "더 보기"
+    },
+    "packingSlip": {
+      "action": "포장 명세서",
+      "withoutPrices": "가격 제외",
+      "withPrices": "가격 포함",
+      "title": "포장 명세서",
+      "order": "주문",
+      "date": "날짜",
+      "shipTo": "받는 사람",
+      "item": "상품",
+      "sku": "SKU",
+      "qty": "수량",
+      "price": "가격",
+      "total": "합계",
+      "note": "구매자 메모"
+    },
+    "shopFiles": {
+      "title": "파일",
+      "upload": "업로드",
+      "uploadError": "{name}을(를) 업로드하지 못했습니다.",
+      "search": "파일 이름 검색",
+      "type": "유형",
+      "allTypes": "모든 유형",
+      "kinds": {
+        "image": "사진",
+        "video": "동영상",
+        "audio": "오디오",
+        "document": "문서"
+      },
+      "loading": "불러오는 중",
+      "loadError": "파일을 불러오지 못했습니다.",
+      "noMatches": "일치하는 파일이 없습니다.",
+      "empty": "아직 파일이 없습니다.",
+      "loadMore": "더 보기",
+      "usedIn": "샵에서 사용 위치",
+      "usesError": "사용 위치를 확인하지 못했습니다.",
+      "notUsed": "샵에서 사용되지 않습니다.",
+      "useKinds": {
+        "design": "게시된 디자인",
+        "draft": "디자인 초안",
+        "product": "상품",
+        "category": "카테고리",
+        "collection": "컬렉션",
+        "post": "게시글"
+      },
+      "copyLink": "링크 복사",
+      "copied": "링크를 복사했습니다. 로그인한 팀원만 열 수 있습니다.",
+      "copyError": "링크를 복사하지 못했습니다.",
+      "delete": "삭제",
+      "deleteError": "파일을 삭제하지 못했습니다.",
+      "deleteTitle": "이 파일을 삭제할까요?",
+      "deleteBody": "라이브러리에서 제거됩니다. 메시지나 다른 기능에서 사용 중이면 파일은 보관됩니다.",
+      "deleteUsedBody": "샵에서 사용 중인 파일입니다. 라이브러리에서는 제거되지만, 샵에서 교체할 때까지 계속 표시됩니다."
     }
   },
   "Payments": {
@@ -28022,7 +28616,8 @@
       "average": "5점 만점에 {average}점",
       "count": "{count, plural, other {리뷰 #개}}",
       "customer": "고객",
-      "stars": "5점 만점에 {rating}점"
+      "stars": "5점 만점에 {rating}점",
+      "reply": "매장 답변"
     },
     "boughtTogether": "함께 자주 구매하는 상품",
     "addOne": "추가",
@@ -28082,7 +28677,12 @@
       "title": "검색",
       "resultsFor": "\"{query}\" 검색 결과",
       "prompt": "상품 이름, 카테고리 또는 SKU를 입력하세요.",
-      "noResults": "상품을 찾을 수 없습니다. 다른 단어로 검색해 보세요."
+      "noResults": "상품을 찾을 수 없습니다. 다른 단어로 검색해 보세요.",
+      "recent": "최근 검색어",
+      "clearRecent": "최근 검색어 지우기",
+      "categories": "카테고리",
+      "collections": "컬렉션",
+      "similar": "비슷한 상품을 보여드립니다"
     },
     "consent": {
       "title": "추천 링크를 기억할까요?",
@@ -28241,7 +28841,9 @@
     "tabs": {
       "label": "쇼핑몰 메뉴",
       "shop": "쇼핑",
-      "account": "계정"
+      "account": "계정",
+      "whatsapp": "WhatsApp",
+      "link": "더보기"
     },
     "age": {
       "heading": "만 {age}세 이상이신가요?",
@@ -28308,7 +28910,17 @@
     },
     "fewLeft": "수량이 얼마 남지 않았습니다",
     "filters": {
-      "remove": "{name} 해제"
+      "remove": "{name} 해제",
+      "inStock": "재고 있는 상품만",
+      "onSale": "할인 중",
+      "brand": "브랜드",
+      "type": "종류",
+      "tag": "태그",
+      "rating": "평점",
+      "stars": "{count, plural, other {별 #개 이상}}",
+      "clear": "모두 지우기",
+      "close": "필터 닫기",
+      "show": "{count, plural, other {상품 #개 보기}}"
     },
     "priceWords": {
       "old": "이전 가격",
@@ -28320,7 +28932,50 @@
     },
     "browseReminder": {
       "text": "{product}에 아직 관심 있으신가요? 여기에서 보실 수 있습니다:"
-    }
+    },
+    "preview": {
+      "label": "미리보기",
+      "bar": "초안 미리보기입니다. {until}까지 볼 수 있습니다.",
+      "leave": "미리보기 나가기",
+      "endedTitle": "이 미리보기는 종료되었습니다",
+      "endedText": "스토어에 새 링크를 요청하세요."
+    },
+    "blog": {
+      "title": "블로그",
+      "empty": "아직 글이 없습니다.",
+      "tagged": "{tag} 태그 글",
+      "all": "모든 글",
+      "by": "글쓴이 {author}",
+      "products": "이 글의 상품",
+      "more": "다른 글"
+    },
+    "showMore": "더 보기",
+    "showingMore": "불러오는 중",
+    "resultShown": "{count, plural, other {상품 #개 표시 중}}",
+    "sectionForm": {
+      "preview": "내 양식"
+    },
+    "sectionPosts": {
+      "title": "블로그 소식"
+    },
+    "quickOrder": {
+      "title": "빠른 주문",
+      "option": "옵션",
+      "quantity": "수량",
+      "added": "{count, plural, other {상품 #개를 담았습니다.}}",
+      "choose": "상품 하나 이상의 수량을 입력하세요.",
+      "fewer": "구매 가능 수량을 넘은 상품은 적게 담겼습니다."
+    },
+    "sectionTabs": {
+      "label": "섹션",
+      "tab": "탭 {n}"
+    },
+    "sectionMarquee": {
+      "picture": "사진"
+    },
+    "noCollections": "아직 컬렉션이 없습니다.",
+    "playVideo": "동영상 재생",
+    "watchOnVimeo": "Vimeo에서 보기"
   },
   "ShopMarketing": {
     "email": {
@@ -29008,29 +29663,6 @@
     },
     "common": {
       "preview": "Preview"
-    },
-    "shop": {
-      "reminder": "Remind the customer if it is still unpaid",
-      "reminderAfter": "Send the reminder after",
-      "after6h": "6 hours",
-      "after1d": "1 day",
-      "after3d": "3 days",
-      "codTitle": "Ask cash-on-delivery buyers to pay online",
-      "codHint": "After a cash-on-delivery order, offer a small discount to pay now. Fewer returns, faster money.",
-      "codToggle": "Send a pay-online offer after each cash-on-delivery order",
-      "codDiscount": "Discount",
-      "codMessage": "Thanks for order {order}! Pay online now and save {discount}%. Tap the link to pay.",
-      "cartTitle": "Abandoned-cart reminder series",
-      "cartHint": "Up to three reminders when someone leaves items in the cart. The last can carry a discount.",
-      "cartStep": {
-        "1h": "1 hour after",
-        "24h": "1 day after",
-        "72h": "3 days after"
-      },
-      "cartPlain": "Reminder with the cart items",
-      "cartWithDiscount": "Reminder with a discount code",
-      "cartWoo": "Also for my WooCommerce store",
-      "cartWooHint": "Needs the WooCommerce connection."
     },
     "sales": {
       "tasks": {

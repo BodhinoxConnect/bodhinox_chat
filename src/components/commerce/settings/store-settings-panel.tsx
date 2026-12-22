@@ -9,6 +9,7 @@
  * and RLS enforce the same rule).
  */
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -23,7 +24,6 @@ import { CoreSettingsForm, type CorePart } from "./core-settings-form";
 import { DeliveryOptionsCard } from "./delivery-options";
 import { AutoDiscounts, Coupons } from "./discounts";
 import { MarketingPanel } from "./marketing-panel";
-import { CartRecoverySeriesCard, CodToOnlineCard } from "../preview/shop-preview";
 import { NoticeTemplates } from "./notice-templates";
 import { PriceRulesPanel } from "./price-rules-panel";
 import { DirtyScope, useDirtyRegistry } from "./section-dirty";
@@ -231,13 +231,7 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
   }
   switch (section) {
     case "taxes": return core("taxes");
-    case "checkout":
-      return (
-        <>
-          {core("checkout")}
-          <CodToOnlineCard />
-        </>
-      );
+    case "checkout": return core("checkout");
     case "shipping":
       return (
         <>
@@ -248,6 +242,10 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
     case "discounts":
       return (
         <>
+          <Link href="/commerce/store/discounts" className="flex min-h-11 items-center justify-between gap-2 rounded-xl border bg-card px-4 text-sm font-medium hover:bg-muted/60">
+            {ts("discounts.all")}
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden />
+          </Link>
           <Coupons currency={currency} canEdit={canEdit} />
           <AutoDiscounts currency={currency} canEdit={canEdit} />
           <PriceRulesPanel currency={currency} canEdit={canEdit} />
@@ -261,13 +259,7 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
           <NoticeTemplates canEdit={canEdit} />
         </>
       );
-    case "marketing":
-      return (
-        <>
-          <MarketingPanel canEdit={canEdit} currency={currency} />
-          <CartRecoverySeriesCard />
-        </>
-      );
+    case "marketing": return <MarketingPanel canEdit={canEdit} currency={currency} />;
     case "advanced": return core("advanced");
   }
 }

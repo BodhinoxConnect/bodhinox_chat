@@ -30,6 +30,8 @@ import { ShopReviewsSection } from './shop-reviews';
 import { VisitorSections } from './shop-visitors';
 import { SlideShow } from './slide-show';
 import { Blocks, HEIGHT, isMainHeading } from './shop-section-blocks';
+import { Bento, BlogPosts, Branches, ContentTabsSection, FormSection, PromoProducts, QuickOrderSection } from './shop-sections-new';
+import { edgeClip, edgeRoom } from '@/lib/commerce/shop-section-edges';
 import { ShopSlider } from './shop-slider';
 import { TRUST_ICON } from './trust-icons';
 import finer from './finer.module.css';
@@ -149,7 +151,7 @@ const wordsBelow = (s: ShopSection): boolean => s.type === 'slideshow' && str(s.
 const SLIDE_GAP: Record<string, string> = { none: 'gap-0!', small: 'gap-1.5!', large: 'gap-6!' };
 
 function Slideshow({ s, ctx }: SectionProps) {
-  const slides = rows(s, ctx, (i) => ctx.image(str(i, 'image')) || str(i, 'heading'), 1).map((r) => ({ ...r, src: ctx.image(str(r.item, 'image')) }));
+  const slides = rows(s, ctx, (i) => ctx.image(str(i, 'image')) || str(i, 'heading') || str(i, 'backVideo'), 1).map((r) => ({ ...r, src: ctx.image(str(r.item, 'image')) }));
   if (!slides.length) return null;
   // Where one slide fills the row, the row is as wide as the slide: no strip of the ones beside it.
   const row = join(`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 @2xl:mx-0 @2xl:px-0 ${css.strip}`, SLIDE_GAP[str(s.settings, 'gap') ?? '']);
@@ -173,7 +175,12 @@ function Slideshow({ s, ctx }: SectionProps) {
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
           className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]', twoLines, whole && 'relative')}>
-          {src ? <span className={`relative block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}><TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 size-full object-cover" /></span>
+          {str(item, 'backVideo') ? (
+            <span className={`relative isolate block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
+              {src ? <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" /> : <NoCover />}
+              <Film values={item} ctx={ctx} shade={{}} />
+            </span>
+          ) : src ? <span className={`relative block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}><TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 size-full object-cover" /></span>
             : <Picture src={null} preview={ctx.preview} className={`w-full rounded-[var(--shop-radius)] ${tall} ${css.round}`} />}
           <div className={join('flex flex-col gap-3', css.inset, side)}><SlideWords item={item} ctx={ctx} whole={whole} /></div>
         </div>
@@ -181,14 +188,22 @@ function Slideshow({ s, ctx }: SectionProps) {
     </>
   ) : (
     <>
-      {slides.map(({ item, index, src }, i) => (
-        <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}${twoLines ? ` ${twoLines}` : ''}`} style={src ? inkStyle(s, even) : undefined}>
-          {src && <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
-          {src && !bare(item) && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
-          <SlideWords item={item} ctx={ctx} whole={whole} />
-        </div>
-      ))}
+      {slides.map(({ item, index, src }, i) => {
+        const film = !!str(item, 'backVideo');
+        // A slide can have a layer of its own strength.
+        const mine = num(item, 'slideShade', 0);
+        const values = mine ? { ...s.settings, overlay: mine } : s.settings;
+        const own = mine ? layerOf(values, place === 'justify-end' ? 'below' : 'even', { even: evenOf(values, place === 'justify-end' ? 'tile' : 'slide'), fixed: true }) : layer;
+        return (
+          <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
+            className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src || film ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}${twoLines ? ` ${twoLines}` : ''}${film ? ` ${css.filmed}` : ''}`} style={src ? inkStyle(s, even) : undefined}>
+            {src ? <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" /> : film && <NoCover />}
+            {(src || film) && !bare(item) && (own ? <div className="absolute inset-0 -z-10" style={own} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
+            {film && <Film values={item} ctx={ctx} shade={bare(item) ? {} : own ?? { background: place === 'justify-end' ? 'linear-gradient(to top, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.25), transparent)' : 'rgb(0 0 0 / 0.6)' }} />}
+            <SlideWords item={item} ctx={ctx} whole={whole} />
+          </div>
+        );
+      })}
     </>
   );
   if (!moves) return <section aria-roledescription="carousel" className={row}>{all}</section>;
@@ -304,7 +319,9 @@ function Products({ s, ctx }: SectionProps) {
         <Title id={id} field="title">{title}</Title>
         {all.place !== 'under' && link}
       </div>
-      {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p> : <Cards s={s} ctx={ctx} products={products} label={title} />}
+      {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p>
+        : s.type === 'product_grid' && ctx.image(str(s.settings, 'promoImage')) ? <PromoProducts s={s} ctx={ctx} products={products} label={title} image={ctx.image(str(s.settings, 'promoImage'))!} />
+          : <Cards s={s} ctx={ctx} products={products} label={title} />}
       {all.place === 'under' && <div className="mt-2 flex justify-center">{link}</div>}
     </section>
   );
@@ -546,6 +563,22 @@ function Gallery({ s, ctx }: SectionProps) {
   const pictures = rows(s, ctx, (i) => ctx.image(str(i, 'image')), 4);
   if (!pictures.length) return null;
   const title = str(s.settings, 'title');
+  if (str(s.settings, 'arrange') === 'bento') return (
+    <section className="flex flex-col gap-3">
+      {title && <Title>{title}</Title>}
+      <Bento gap={gap}>
+        {pictures.map(({ item, index }, i) => ({
+          key: i,
+          index,
+          node: (
+            <ShopLink link={str(item, 'link')} base={ctx.base} className="block size-full">
+              <Picture src={ctx.image(str(item, 'image'))} alt={str(item, 'alt') ?? ''} preview={ctx.preview} sizes="(min-width: 1024px) 50vw, 100vw" className="size-full rounded-[var(--shop-radius)]" />
+            </ShopLink>
+          ),
+        }))}
+      </Bento>
+    </section>
+  );
   return (
     <section className="flex flex-col gap-3">
       {title && <Title>{title}</Title>}
@@ -610,6 +643,7 @@ const RENDERERS: Record<ShopSectionType, (props: SectionProps) => ReactNode> = {
   offer: Offer, trust_badges: TrustBadges, logo_strip: LogoStrip, gallery: Gallery, signup: SignUp, best_sellers: BestSellers, recently_viewed: Recent,
   columns: Columns, collage: Collage, collection_list: CollectionList, featured_product: FeaturedProduct, stats: Stats, marquee: Marquee,
   before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider, blocks: Blocks, shop_reviews: ShopReviewsSection,
+  form: FormSection, blog_posts: BlogPosts, quick_order: QuickOrderSection, content_tabs: ContentTabsSection, branches: Branches,
 };
 
 /** Sections whose own picture or color runs to the screen's edges at full width; the others get a band behind content of page width. */
@@ -655,10 +689,12 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const sides = style?.roomLeft || style?.roomRight ? { '--room-left': `${style.roomLeft ?? 0}px`, '--room-right': `${style.roomRight ?? 0}px` } as CSSProperties : undefined;
   const search = opens(s), own = cssOf(s, ctx), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
+  // A shaped edge needs a color or picture of the section's own to cut; search suggestions are never cut off.
+  const shaped = !search && (look.painted || look.pictured || bleed) ? edgeClip(style) : undefined;
   return (
     // The header lies over a page's first [data-section] (shop-frame.module.css), which one for some visitors never is. The builder needs the id.
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.visitors && !ctx.preview ? undefined : s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
-      data-inner={style?.inner} data-headings={style?.headings} style={look.style}
+      data-inner={style?.inner} data-headings={style?.headings} style={shaped ? { ...look.style, ...shaped } : look.style}
       className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', style?.titles === 'center' && finer.centered, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
         own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
@@ -668,9 +704,12 @@ function SectionBox({ s, ctx, first }: SectionProps) {
           {picture && (layer ? <div className="absolute inset-0" style={layer} /> : <div className="absolute inset-0 bg-black" style={{ opacity: (style?.overlay ?? 40) / 100 }} />)}
         </div>
       )}
+      {/* Room as deep as a shaped edge; a picture that fills the section is cut itself. */}
+      {shaped && !bleed && edgeRoom(style?.edgeTop) > 0 && <span aria-hidden className={css.edgeRoom} />}
       {height || look.pictured || (style?.inner && !full) || sides
         ? <div style={sides} className={join(css.inner, sides && finer.room, height && `grid grid-cols-1 ${height}`, height && (box && GROWS.has(s.type) ? css.grows : 'items-center'))}>{body}</div>
         : body}
+      {shaped && !bleed && edgeRoom(style?.edgeBottom) > 0 && <span aria-hidden className={css.edgeRoom} />}
     </div>
   );
 }

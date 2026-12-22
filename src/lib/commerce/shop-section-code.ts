@@ -36,7 +36,7 @@ const withoutLinks = (text: string): string => text
 function sharedValue(field: ShopField, value: FieldValue): FieldValue {
   if (typeof value !== 'string') return value;
   switch (field.kind) {
-    case 'image': case 'product': case 'collection': case 'category': return null;
+    case 'image': case 'product': case 'collection': case 'category': case 'form': return null;
     case 'link': return sharedLink(value);
     // A film on YouTube plays the same everywhere; a file on somebody's server would see every visitor of the shop.
     case 'video': return youtubeId(value) ? value : null;
