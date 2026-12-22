@@ -2259,3 +2259,12 @@ AI housekeeping (fix-l, wave 31, `feat/fix-l`): one additive migration, applied 
 - **Check:** in an internal workspace set quiet hours to include now, send a small campaign with a marketing template: the people stay pending, the campaign page says it waits for quiet hours, and `SELECT run_at FROM jobs WHERE type='broadcast.dispatch' AND status='pending' AND dedupe_key LIKE 'broadcast:%:guard:%';` shows the end time. A utility template goes out at once. Then set the limit to 1 and send two marketing campaigns to one person by day: the second shows "Weekly marketing limit reached for this contact".
 - **Watch:** more jobs than usual start when quiet hours end (they still share the per-number send pace). The log line `[send-guard] slot not released` means one refused send stays counted for up to 7 days.
 - **Rollback:** unset the variable on both services. Sends already held go at their planned time without the guard; nothing is sent twice. Leave the migrations in place.
+
+### Campaign list tools (ie-b), off by default
+
+- **Migrations (additive):** `20270314100000_broadcast_utm_tags` adds three nullable text columns to `broadcasts` with NOT VALID length checks; `20270314100100` validates them. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No new table, job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `CAMPAIGN_LIST_TOOLS_ENABLED` (off; exactly `true`). With it off the wizard, campaign creation and tracked links work as before.
+- **Turn on:** set it on Bodhinox-Web, which is the only service that reads it, and on Bodhinox-Worker to keep them equal.
+- **Check:** in an internal workspace, New broadcast > Audience > **Paste numbers**: paste two team numbers, one written without +, tick the consent and save. The list is chosen and the count shows who will get the campaign. Then, with a click-tracked template, fill Source with `whatsapp`, send, tap the button and check that the page address ends with `utm_source=whatsapp`.
+- **Watch:** `lists.pasted` in Settings > Audit log (who, when and how many). Nothing new is logged.
+- **Rollback:** unset the variable. Tracked links then open without tags at once; pasted lists and their contacts stay as ordinary lists and contacts. Leave the migrations in place.

@@ -2822,6 +2822,7 @@
       "scheduleFailed": "No se pudo cambiar la programación",
       "clicks": "{count, number} de {sent, number} destinatarios hicieron clic en el enlace",
       "trackedTo": "El enlace abre {url}",
+      "utmTags": "Etiquetas del enlace: {tags}",
       "apiTitle": "Añade destinatarios por la API",
       "apiHint": "Usa una clave de API con el permiso broadcasts:send. Hasta 1.000 destinatarios por solicitud; params rellena las variables de la plantilla en orden.",
       "sales": {
@@ -2935,7 +2936,29 @@
         "noLists": "Aún no hay listas. Crea una en la página Contactos.",
         "allowDuplicates": "Permitir números duplicados",
         "allowDuplicatesHint": "Envía una vez por fila, cada una con sus propios valores, aunque un número se repita.",
-        "csvColumnsFound": "Columnas que puedes usar como variables: {columns}"
+        "csvColumnsFound": "Columnas que puedes usar como variables: {columns}",
+        "checkNumbers": {
+          "title": "Comprobar números",
+          "hint": "Añade el código de país a los números escritos sin + y quita los números repetidos e imposibles.",
+          "countryCode": "Código de país para números sin +",
+          "ready": "Listos para enviar: {count}",
+          "completed": "Escritos sin +, leídos como +{code}: {count}",
+          "duplicates": "Duplicados quitados: {count}",
+          "invalid": "No válidos, quitados: {count}",
+          "none": "No hay números válidos en este archivo. Revisa el código de país."
+        },
+        "paste": {
+          "title": "Pegar números",
+          "desc": "Pega números de teléfono y guárdalos como lista.",
+          "placeholder": "Un número por línea, o separados por comas. Hasta {count}.",
+          "tooMany": "Más de {count} números. Quita algunos o sube un CSV.",
+          "consentHint": "Obligatorio. Tu confirmación queda en el registro de auditoría.",
+          "save": "Comprobar y guardar como lista",
+          "saved": "Guardado como la lista \"{name}\"",
+          "failed": "No se pudieron guardar estos números",
+          "members": "Personas en esta lista: {count}",
+          "optedOut": "Dados de baja o bloqueados, no recibirán esta campaña: {count}"
+        }
       },
       "personalize": {
         "title": "Personalizar variables",
@@ -2991,7 +3014,15 @@
         "offerEndsPast": "Elige una hora futura.",
         "offerEndsRequired": "Elige cuándo termina la oferta.",
         "couponCode": "Código para \"{text}\"",
-        "couponCodeDesc": "Todos los destinatarios reciben este código. Déjalo vacío para usar el código guardado en la plantilla."
+        "couponCodeDesc": "Todos los destinatarios reciben este código. Déjalo vacío para usar el código guardado en la plantilla.",
+        "utm": {
+          "title": "Etiquetas del enlace (UTM)",
+          "source": "Fuente",
+          "medium": "Medio",
+          "campaign": "Campaña",
+          "hint": "Se añaden al enlace cuando alguien hace clic. Se conserva una etiqueta que ya esté en tu enlace.",
+          "preview": "Abre {url}"
+        }
       },
       "scheduleSend": {
         "title": "Revisar y enviar",

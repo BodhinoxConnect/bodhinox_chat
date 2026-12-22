@@ -773,6 +773,10 @@ export interface Broadcast {
   kind?: 'standard' | 'api';
   /** Destination of a click-tracked link button. */
   tracked_url?: string | null;
+  /** Link tags added to tracked_url when someone clicks (ie-b). */
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
   /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */

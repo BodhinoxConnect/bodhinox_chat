@@ -2822,6 +2822,7 @@
       "scheduleFailed": "Não foi possível alterar o agendamento",
       "clicks": "{count, number} de {sent, number} destinatários clicaram no link",
       "trackedTo": "O link abre {url}",
+      "utmTags": "Tags do link: {tags}",
       "apiTitle": "Adicione destinatários pela API",
       "apiHint": "Use uma chave de API com o escopo broadcasts:send. Até 1.000 destinatários por requisição; params preenche as variáveis do modelo em ordem.",
       "sales": {
@@ -2935,7 +2936,29 @@
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
         "allowDuplicates": "Permitir números duplicados",
         "allowDuplicatesHint": "Envia uma vez por linha, cada uma com seus próprios valores, mesmo que um número se repita.",
-        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}"
+        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}",
+        "checkNumbers": {
+          "title": "Verificar números",
+          "hint": "Adiciona o código do país aos números escritos sem + e remove números repetidos e impossíveis.",
+          "countryCode": "Código do país para números sem +",
+          "ready": "Prontos para enviar: {count}",
+          "completed": "Escritos sem +, lidos como +{code}: {count}",
+          "duplicates": "Duplicados removidos: {count}",
+          "invalid": "Inválidos, removidos: {count}",
+          "none": "Nenhum número válido neste arquivo. Verifique o código do país."
+        },
+        "paste": {
+          "title": "Colar números",
+          "desc": "Cole números de telefone e salve-os como lista.",
+          "placeholder": "Um número por linha ou separados por vírgulas. Até {count}.",
+          "tooMany": "Mais de {count} números. Remova alguns ou envie um CSV.",
+          "consentHint": "Obrigatório. Sua confirmação fica no registro de auditoria.",
+          "save": "Verificar e salvar como lista",
+          "saved": "Salvo como a lista \"{name}\"",
+          "failed": "Não foi possível salvar estes números",
+          "members": "Pessoas nesta lista: {count}",
+          "optedOut": "Descadastrados ou bloqueados, não receberão esta campanha: {count}"
+        }
       },
       "personalize": {
         "title": "Personalizar variáveis",
@@ -2991,7 +3014,15 @@
         "offerEndsPast": "Escolha um horário no futuro.",
         "offerEndsRequired": "Escolha quando a oferta termina.",
         "couponCode": "Código para \"{text}\"",
-        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo."
+        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo.",
+        "utm": {
+          "title": "Tags do link (UTM)",
+          "source": "Origem",
+          "medium": "Meio",
+          "campaign": "Campanha",
+          "hint": "Adicionadas ao link quando alguém clica. Uma tag que já está no seu link é mantida.",
+          "preview": "Abre {url}"
+        }
       },
       "scheduleSend": {
         "title": "Revisar e enviar",

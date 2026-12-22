@@ -28,6 +28,35 @@ export function validTrackedUrl(value: string): boolean {
   }
 }
 
+/** Link tags of a campaign, added to its tracked destination when someone clicks. */
+export interface UtmTags { source?: string | null; medium?: string | null; campaign?: string | null }
+export const UTM_MAX = 100;
+/** Longest link the redirect sends; a longer one goes out without tags. */
+const TAGGED_URL_MAX = 4096;
+
+/**
+ * The destination with its utm_* tags. A tag already in the link is kept, never doubled. Appended as text, so the
+ * customer's own query is not rewritten; values only ever enter percent-encoded after '?', and the result is
+ * dropped (the plain destination is returned) if the scheme, host or path would differ.
+ */
+export function applyUtm(destination: string, utm: UtmTags | null | undefined): string {
+  try {
+    const url = new URL(destination);
+    const pairs = ([['utm_source', utm?.source], ['utm_medium', utm?.medium], ['utm_campaign', utm?.campaign]] as const)
+      .flatMap(([key, value]) => (value && !url.searchParams.has(key) ? [`${key}=${encodeURIComponent(value)}`] : []));
+    if (!pairs.length) return destination;
+    const at = destination.indexOf('#');
+    const base = at < 0 ? destination : destination.slice(0, at);
+    const joint = !base.includes('?') ? '?' : /[?&]$/.test(base) ? '' : '&';
+    const result = `${base}${joint}${pairs.join('&')}${at < 0 ? '' : destination.slice(at)}`;
+    const out = new URL(result);
+    const same = out.protocol === 'https:' && out.host === url.host && out.pathname === url.pathname;
+    return same && result.length <= TAGGED_URL_MAX ? result : destination;
+  } catch {
+    return destination;
+  }
+}
+
 export const CLICK_TOKEN = /^[0-9a-f]{32}$/;
 /** Fills the link button of a test send; /r/test explains that test links are not tracked. */
 export const TEST_CLICK_TOKEN = 'test';

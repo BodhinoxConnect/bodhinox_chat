@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkCampaignNumber,
+  impossibleNumber,
   isRecipientNotAllowedError,
   isValidE164,
   parseImportPhone,
@@ -246,4 +248,37 @@ describe('parseImportPhone', () => {
       expect(parseImportPhone(raw, cc)).toBeNull();
     },
   );
+});
+
+describe("checkCampaignNumber", () => {
+  const india = { digits: "919876543210", completed: true };
+  it("reads national numbers in the default country and never adds the code twice", () => {
+    expect(checkCampaignNumber("9876543210", "91")).toEqual(india);
+    expect(checkCampaignNumber("09876543210", "91")).toEqual(india);
+    expect(checkCampaignNumber("919876543210", "91")).toEqual(india);
+    expect(checkCampaignNumber("9198765432", "91")).toEqual({ digits: "919198765432", completed: true });
+    expect(checkCampaignNumber("'+91 98765 43210", "91")).toEqual({ ...india, completed: false });
+  });
+
+  it("does not count a number that names its own country as completed", () => {
+    expect(checkCampaignNumber("+447700900123", "91")).toEqual({ digits: "447700900123", completed: false });
+    expect(checkCampaignNumber("00919876543210", null)).toEqual({ ...india, completed: false });
+    expect(checkCampaignNumber("00 44 7700 900123", "91")).toEqual({ digits: "447700900123", completed: false });
+  });
+
+  it("never guesses a country without a default code (issue #586)", () => {
+    expect(checkCampaignNumber("9876543210", null)).toBeNull();
+    expect(checkCampaignNumber("4155551212")).toBeNull();
+    expect(checkCampaignNumber("hello", "91")).toBeNull();
+  });
+});
+
+describe("impossibleNumber", () => {
+  it.each(["91987654321", "9198765432101", "910123456789", "11235551212", "14151551212", "1415555121", "447777777777"])("%s is impossible", (digits) => {
+    expect(impossibleNumber(digits)).toBe(true);
+  });
+  // 911123456789 is a Delhi landline, which can hold a WhatsApp account.
+  it.each(["919876543210", "911123456789", "14155551212", "447700900123", "971501234567", "37063949836"])("%s is possible", (digits) => {
+    expect(impossibleNumber(digits)).toBe(false);
+  });
 });

@@ -17,9 +17,9 @@ import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersion
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, LinkTags, VariableMapping } from '@/lib/broadcast-create';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, loadCampaignDraft, saveCampaignDraft, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
@@ -94,6 +94,10 @@ function NewBroadcastWizard() {
   const [variables, setVariables] = useState<Record<string, VariableMapping>>({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [trackedUrl, setTrackedUrl] = useState('');
+  // Check numbers, paste numbers and link tags (ie-b); null while the server has them switched off.
+  const [listTools, setListTools] = useState<CampaignListTools | null>(null);
+  useEffect(() => { void fetchCampaignListTools().then(setListTools); }, []);
+  const [utm, setUtm] = useState<LinkTags>({});
   const [sendExtras, setSendExtras] = useState<CampaignSendExtras>({});
   const [name, setName] = useState('');
   // Until the member types a name, it follows the template (or channel) and today's date.
@@ -212,6 +216,7 @@ function NewBroadcastWizard() {
       setVariables((draft.variables ?? {}) as Record<string, VariableMapping>);
       setHeaderMediaUrl(draft.headerMediaUrl ?? '');
       setTrackedUrl(draft.trackedUrl ?? '');
+      setUtm(draft.utm ?? {});
       setSendExtras((draft.sendExtras ?? {}) as CampaignSendExtras);
       setLater(!!draft.scheduledAt);
       setScheduleAt(draft.scheduledAt ?? '');
@@ -330,6 +335,7 @@ function NewBroadcastWizard() {
       return;
     }
 
+    const tags = Object.fromEntries(Object.entries(utm).map(([key, value]) => [key, value?.trim()]).filter(([, value]) => value)) as LinkTags;
     try {
       const broadcastId = await createAndSendBroadcast({
         name,
@@ -351,6 +357,7 @@ function NewBroadcastWizard() {
         headerMediaUrl,
         scheduledAt,
         trackedUrl: trackedUrl.trim() || undefined,
+        ...(listTools && trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
@@ -404,6 +411,7 @@ function NewBroadcastWizard() {
         variables,
         headerMediaUrl,
         trackedUrl,
+        ...(listTools && Object.values(utm).some(Boolean) ? { utm } : {}),
         sendExtras: sendExtras as Record<string, unknown>,
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
@@ -538,6 +546,7 @@ function NewBroadcastWizard() {
               audience={audience}
               onUpdate={setAudience}
               onCountChange={setAudienceCount}
+              listTools={listTools}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}
               onBack={() => (channel === 'instagram' ? backToStart() : go('template'))}
             />
@@ -552,6 +561,9 @@ function NewBroadcastWizard() {
               csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              utmEnabled={listTools !== null}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
               onNext={() => go(abTest ? 'templateB' : 'send')}

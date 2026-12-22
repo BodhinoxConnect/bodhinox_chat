@@ -2822,6 +2822,7 @@
       "scheduleFailed": "Could not change the schedule",
       "clicks": "{count, number} of {sent, number} recipients clicked the link",
       "trackedTo": "Link opens {url}",
+      "utmTags": "Link tags: {tags}",
       "apiTitle": "Add recipients through the API",
       "apiHint": "Use an API key with the broadcasts:send scope. Up to 1,000 recipients per request; params fill the template variables in order.",
       "sales": {
@@ -2935,7 +2936,29 @@
         "noLists": "No lists yet. Create one on the Contacts page.",
         "allowDuplicates": "Allow duplicate numbers",
         "allowDuplicatesHint": "Send once per row, each with its own values, even when a number appears more than once.",
-        "csvColumnsFound": "Columns you can use as variables: {columns}"
+        "csvColumnsFound": "Columns you can use as variables: {columns}",
+        "checkNumbers": {
+          "title": "Check numbers",
+          "hint": "Adds the country code to numbers written without +, and removes repeated and impossible numbers.",
+          "countryCode": "Country code for numbers without +",
+          "ready": "Ready to send: {count}",
+          "completed": "Written without +, read as +{code}: {count}",
+          "duplicates": "Duplicates removed: {count}",
+          "invalid": "Not valid, removed: {count}",
+          "none": "No valid numbers in this file. Check the country code."
+        },
+        "paste": {
+          "title": "Paste numbers",
+          "desc": "Paste phone numbers and save them as a list.",
+          "placeholder": "One number per line, or separated by commas. Up to {count}.",
+          "tooMany": "More than {count} numbers. Remove some, or upload a CSV.",
+          "consentHint": "Required. Your confirmation is recorded in the audit log.",
+          "save": "Check and save as a list",
+          "saved": "Saved as the list \"{name}\"",
+          "failed": "Could not save these numbers",
+          "members": "People in this list: {count}",
+          "optedOut": "Opted out or blocked, will not get this campaign: {count}"
+        }
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -2991,7 +3014,15 @@
         "offerEndsPast": "Pick a time in the future.",
         "offerEndsRequired": "Choose when the offer ends.",
         "couponCode": "Code for \"{text}\"",
-        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template."
+        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template.",
+        "utm": {
+          "title": "Link tags (UTM)",
+          "source": "Source",
+          "medium": "Medium",
+          "campaign": "Campaign",
+          "hint": "Added to the link when someone clicks. A tag already in your link is kept.",
+          "preview": "Opens {url}"
+        }
       },
       "scheduleSend": {
         "title": "Review & Send",

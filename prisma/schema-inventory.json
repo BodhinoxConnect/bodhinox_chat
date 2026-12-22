@@ -2466,6 +2466,30 @@
         "default": null,
         "reference": null,
         "definition": "send_route text"
+      },
+      {
+        "name": "utm_source",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_source text"
+      },
+      {
+        "name": "utm_medium",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_medium text"
+      },
+      {
+        "name": "utm_campaign",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_campaign text"
       }
     ],
     "broadcast_recipients": [

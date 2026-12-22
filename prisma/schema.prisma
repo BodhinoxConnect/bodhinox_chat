@@ -426,6 +426,10 @@ model broadcasts {
   delivery_locked_at DateTime? @db.Timestamptz(6)
   kind String @default("standard")
   tracked_url String?
+  /// 20270314100000: link tags added to tracked_url at click time (ie-b).
+  utm_source String?
+  utm_medium String?
+  utm_campaign String?
   click_count Int @default(0)
   whatsapp_config_id String? @db.Uuid
   retry_request_id String? @db.Uuid
