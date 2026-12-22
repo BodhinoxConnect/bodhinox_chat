@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  claimSoundSlot,
+  shouldPlaySound,
+  SOUND_STAMP_STORAGE_KEY,
   BODY_MAX_CHARS,
   BROWSER_NOTIFY_STORAGE_KEY,
   DEDUPE_WINDOW_MS,
@@ -342,5 +345,36 @@ describe("browser-only helpers without a window", () => {
   it("report unsupported when window lacks Notification", () => {
     vi.stubGlobal("window", {});
     expect(getNotificationPermission()).toBe("unsupported");
+  });
+});
+
+describe("message sound burst limit (v3.0-g)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("allows one sound every 3 seconds, and any after the clock went back", () => {
+    expect(shouldPlaySound(null, 10_000)).toBe(true);
+    expect(shouldPlaySound(10_000, 10_000)).toBe(false);
+    expect(shouldPlaySound(10_000, 12_999)).toBe(false);
+    expect(shouldPlaySound(10_000, 13_000)).toBe(true);
+    expect(shouldPlaySound(10_000, 9_000)).toBe(true);
+  });
+
+  it("lets one of five calls in a second through, and the next after 3 seconds", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
+    const t = 1_000_000;
+    expect([0, 200, 400, 600, 800].filter((ms) => claimSoundSlot(t + ms))).toEqual([0]);
+    expect(store.get(SOUND_STAMP_STORAGE_KEY)).toBe(String(t));
+    expect(claimSoundSlot(t + 3_000)).toBe(true);
+    // Another tab played: its stamp counts here too.
+    store.set(SOUND_STAMP_STORAGE_KEY, String(t + 9_000));
+    expect(claimSoundSlot(t + 10_000)).toBe(false);
+  });
+
+  it("still limits this tab when localStorage throws", () => {
+    const blocked = () => { throw new Error("blocked"); };
+    vi.stubGlobal("window", { localStorage: { getItem: blocked, setItem: blocked } });
+    const t = 2_000_000;
+    expect([0, 1_000, 2_999, 3_000].filter((ms) => claimSoundSlot(t + ms))).toEqual([0, 3_000]);
   });
 });

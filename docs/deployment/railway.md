@@ -2356,3 +2356,13 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace, send a campaign to two team numbers with a cap of Rs 1 (list price of one Indian marketing message is under Rs 1, of two above it). One message goes out, the campaign shows **Paused at this campaign's cost cap**, Resume is refused; raise the cap, press Resume, and the second one goes out once.
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
+
+### Message sound and default alerts for new members (v3.0-g), off by default
+
+- **Migrations (additive, two):** `20270319300000_message_sound` adds `sound_enabled`, `sound_volume` and `alert_defaults_applied_at` to `member_preferences`; `20270319300100_member_alert_defaults` adds `member_default_alerts` and `member_defaults_since` to `workspace_alert_settings`. All columns are nullable without a default, so each lock is brief. No new table.
+- **One new switch:** `MESSAGE_SOUND_ENABLED` (off; exactly `true`), on Bodhinox-Web only. The worker does not read it. No job type, schedule entry, dependency or build variable.
+- **Push keys:** the sound needs none. Alerts when the app is closed still need the VAPID keys on web and worker.
+- **Turn on:** set it on Bodhinox-Web. Existing members hear nothing until they turn the sound on themselves. A member's first load after that marks them as looked at, so only people who join after an admin saved defaults ever get them.
+- **Check:** in an internal workspace, turn on **Message sound** in Settings > Notifications, press **Test**, open another page of the app and send three quick messages from a phone: one chime. Then save **Default alerts for new members**, invite a test member, and see those choices in their Settings > Notifications.
+- **Watch:** `[message-sound] load failed` in the web log (fixed text only), and `member_alert_defaults.updated` in Settings > Audit log.
+- **Rollback:** unset the variable. The sound stops and no defaults are applied; alerts already applied stay as the member's own choices. Leave the migrations in place.

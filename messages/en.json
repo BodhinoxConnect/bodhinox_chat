@@ -27697,5 +27697,22 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "MessageSound": {
+    "groupTitle": "Message sound",
+    "hint": "Plays while the app is open in a browser tab, at most once every 3 seconds. Quiet hours silence it. Click anywhere in the app once so your browser allows sound.",
+    "toggle": "Play a sound for new customer messages",
+    "volume": "Volume",
+    "test": "Test",
+    "saved": "Sound saved.",
+    "failed": "The sound could not be saved."
+  },
+  "MemberAlertDefaults": {
+    "groupTitle": "Default alerts for new members",
+    "hint": "Applied once when someone joins. It never changes what a member has already chosen, and it does not change existing members.",
+    "enable": "Set defaults for new members",
+    "sound": "Play the message sound",
+    "saved": "Default alerts saved.",
+    "failed": "The default alerts could not be saved."
   }
 }

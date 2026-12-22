@@ -27697,5 +27697,22 @@
   },
   "MoneyInput": {
     "retype": "Vuelve a escribir el importe, por ejemplo {example}."
+  },
+  "MessageSound": {
+    "groupTitle": "Sonido de mensajes",
+    "hint": "Suena mientras la aplicación está abierta en una pestaña del navegador, como máximo una vez cada 3 segundos. Las horas de silencio lo callan. Haz clic una vez en cualquier parte de la aplicación para que el navegador permita el sonido.",
+    "toggle": "Reproducir un sonido con los mensajes nuevos de clientes",
+    "volume": "Volumen",
+    "test": "Probar",
+    "saved": "Sonido guardado.",
+    "failed": "No se pudo guardar el sonido."
+  },
+  "MemberAlertDefaults": {
+    "groupTitle": "Alertas predeterminadas para miembros nuevos",
+    "hint": "Se aplican una sola vez cuando alguien se une. Nunca cambian lo que un miembro ya eligió ni afectan a los miembros actuales.",
+    "enable": "Definir alertas para miembros nuevos",
+    "sound": "Reproducir el sonido de mensajes",
+    "saved": "Alertas predeterminadas guardadas.",
+    "failed": "No se pudieron guardar las alertas predeterminadas."
   }
 }

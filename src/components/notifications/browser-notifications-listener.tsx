@@ -9,13 +9,14 @@ import { useBrowserNotifications } from "@/hooks/use-browser-notifications";
 import { authFetch } from "@/lib/auth/client";
 import { reloadForRegion, syncLocale } from "@/lib/i18n/locale-client";
 import { baseLocale } from "@/lib/i18n/locales";
+import { MESSAGE_SOUND_EVENT, setMessageSound, type MessageSoundView } from "@/lib/notifications/message-sound-store";
 import { QUIET_HOURS_EVENT, setQuietHours } from "@/lib/notifications/quiet-hours-store";
 
 /**
  * Headless. Mount ONCE per signed-in dashboard tab (the dashboard
  * shell, below the auth gate) so desktop notifications for new customer
  * messages fire on every dashboard page, not just the inbox. It also loads
- * the member's quiet hours (which hold those alerts back) and keeps the
+ * the member's quiet hours (which hold those alerts back) and message sound, and keeps the
  * interface language and region format in step with the member's or workspace's choice.
  */
 export function BrowserNotificationsListener() {
@@ -32,8 +33,9 @@ export function BrowserNotificationsListener() {
     void authFetch("/api/notifications/preferences", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok || !live) return;
-        const body = (await response.json()) as { quiet_hours?: Parameters<typeof setQuietHours>[0] };
+        const body = (await response.json()) as { quiet_hours?: Parameters<typeof setQuietHours>[0]; message_sound?: MessageSoundView };
         setQuietHours(body.quiet_hours ?? null);
+        setMessageSound(body.message_sound ?? null);
       })
       .catch(() => undefined);
     void syncLocale().then((state) => {
@@ -46,10 +48,13 @@ export function BrowserNotificationsListener() {
       if (state.effective !== locale) router.refresh();
     });
     const onChange = (event: Event) => setQuietHours((event as CustomEvent).detail ?? null);
+    const onSound = (event: Event) => setMessageSound((event as CustomEvent).detail ?? null);
     window.addEventListener(QUIET_HOURS_EVENT, onChange);
+    window.addEventListener(MESSAGE_SOUND_EVENT, onSound);
     return () => {
       live = false;
       window.removeEventListener(QUIET_HOURS_EVENT, onChange);
+      window.removeEventListener(MESSAGE_SOUND_EVENT, onSound);
     };
   }, [accountId, router, locale]);
 
