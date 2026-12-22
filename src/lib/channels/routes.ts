@@ -96,6 +96,11 @@ export function flowEditorPath(channel: ConversationChannel, id: string): string
   return channel === 'webchat' ? `/flows/webchat/${segment(id)}` : channelPath(channel, 'flows', id);
 }
 
+/** Whether a pathname is a flow's editor: in a channel section, at the legacy /flows/<id>, or /flows/webchat/<id>. */
+export function isFlowEditorPath(pathname: string): boolean {
+  return /^(?:(?:\/(?:whatsapp|instagram))?\/flows|\/flows\/webchat)\/[^/]+$/.test(pathname);
+}
+
 /** left-e: where a flow's list is: its channel's section, or Settings > Channels > Website chat. */
 export function flowListPath(channel: ConversationChannel): string {
   return channel === 'webchat' ? '/settings?tab=webchat' : channelPath(channel, 'flows');

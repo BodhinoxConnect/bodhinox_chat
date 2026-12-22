@@ -9,7 +9,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleAutoReplyBurstJob, AI_AUTO_REPLY_BURST_JOB } from '@/lib/ai/auto-reply';
-import { createFakeTransport, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
+import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { flowSend } from '@/lib/flows/channel-send';
@@ -213,6 +213,36 @@ describe.skipIf(!databases)('website chat flows on PostgreSQL (left-e)', { timeo
       expect((await runs(conversationId))[0]).toMatchObject({ status: 'active', current_node_key: 'menu' });
       await say(token, 'Help', ai);
       expect((await texts(conversationId)).at(-1)).toBe('Help here');
+    } finally {
+      setAiTransportForTests(null);
+    }
+  });
+
+  it('an AI step on an assigned chat leaves by its hand-over output: no model call, AI message or daily limit used', async () => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only-gemini-key');
+    setAiTransportForTests(createFakeTransport());
+    try {
+      await q('DELETE FROM ai_configs WHERE account_id=$1', [a.accountId]);
+      await q(`INSERT INTO ai_configs(account_id,provider,model,system_prompt,is_active,auto_reply_enabled,instagram_auto_reply_enabled,webchat_auto_reply_enabled,created_by)
+        VALUES($1,'gemini','gemini-test','Web prompt',true,false,false,true,$2)`, [a.accountId, a.users.owner.userId]);
+      const ai = await widget(a, { ai_replies: true });
+      await addFlow(a, [START('ask'), ['ask', 'collect_input', { prompt_text: 'Your question?', var_key: 'question', next_node_key: 'ai' }],
+        ['ai', 'ai_reply', { use_knowledge: false, next_node_key: 'done', handoff_next: 'human' }],
+        ['human', 'send_message', { text: 'A person will answer', next_node_key: 'done' }], DONE]);
+      const used = async () => [await q('SELECT * FROM usage_events WHERE account_id=$1 ORDER BY 1', [a.accountId]), (await q('SELECT key FROM auth_rate_limits')).length];
+      const token = await visitor(ai);
+      const { conversationId } = await say(token, 'Hi', ai);
+      await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [conversationId, a.users.owner.userId]);
+      const question = await write(token, 'Do you ship?', ai);
+      const before = await used();
+      resetFakeCalls();
+      await processInboundActions(question);
+      expect(await texts(conversationId)).toEqual(['Your question?', 'A person will answer']);
+      expect(fakeCalls()).toHaveLength(0);
+      expect(await used()).toEqual(before);
+      const [run] = await runs(conversationId);
+      expect(await q("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='ai_handoff'", [run.id])).toEqual([{ reason: 'person_assigned' }]);
     } finally {
       setAiTransportForTests(null);
     }

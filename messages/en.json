@@ -5638,7 +5638,8 @@
     },
     "goLive": {
       "progress": "Issue {index} of {total}. Press Set live again for the next one.",
-      "connectsToWhatsapp": "Goes to “{name}”, a WhatsApp automation. Contacts from Instagram may have no WhatsApp number, so it stops there."
+      "connectsToWhatsapp": "Goes to “{name}”, a WhatsApp automation. Contacts from Instagram may have no WhatsApp number, so it stops there.",
+      "connectsToWebchat": "Goes to “{name}”, a website chat automation. It cannot run for contacts from Instagram, so it stops there."
     },
     "testMode": {
       "menu": "Test mode",

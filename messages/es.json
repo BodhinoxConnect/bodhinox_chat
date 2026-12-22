@@ -5638,7 +5638,8 @@
     },
     "goLive": {
       "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",
-      "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí."
+      "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí.",
+      "connectsToWebchat": "Lleva a «{name}», una automatización del chat del sitio web. No puede ejecutarse para contactos de Instagram, así que se detiene ahí."
     },
     "testMode": {
       "menu": "Modo de prueba",

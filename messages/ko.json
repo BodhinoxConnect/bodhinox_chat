@@ -5638,7 +5638,8 @@
     },
     "goLive": {
       "progress": "문제 {index}/{total}. 다음 문제를 보려면 운영 시작을 다시 누르세요.",
-      "connectsToWhatsapp": "WhatsApp 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 WhatsApp 번호가 없을 수 있어 여기서 멈춥니다."
+      "connectsToWhatsapp": "WhatsApp 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 WhatsApp 번호가 없을 수 있어 여기서 멈춥니다.",
+      "connectsToWebchat": "웹사이트 채팅 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 실행할 수 없어 여기서 멈춥니다."
     },
     "testMode": {
       "menu": "테스트 모드",

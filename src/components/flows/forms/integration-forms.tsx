@@ -22,10 +22,11 @@ import {
 import { authFetch } from "@/lib/auth/client";
 import { TemplateTtlNote } from "@/components/templates/template-ttl-note";
 import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/types";
+import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
 import { FLOW_OFFER_MAX_MINUTES } from "@/lib/whatsapp/template-send-params";
-import { useApprovedTemplates, useAssignableMembers, useFlowList, type FlowTemplate } from "./use-pickers";
+import { useApprovedTemplates, useAssignableMembers, useFlowList, startableFlows, type FlowTemplate } from "./use-pickers";
 
 type T = ReturnType<typeof useTranslations>;
 type Patch = (patch: Record<string, unknown>) => void;
@@ -437,8 +438,9 @@ export function AssignAgentForm({ node, allNodes, onUpdateConfig, t }: FormProps
 }
 
 export function ConnectFlowForm({ node, onUpdateConfig, t }: FormProps) {
-  const flows = useFlowList();
+  const { channelScope } = useFlowEditor();
   const flowId = typeof node.config.flow_id === "string" ? node.config.flow_id : "";
+  const flows = startableFlows(useFlowList(), channelScope, flowId);
   return (
     <div>
       <label htmlFor={`connect-${node.node_key}`} className={label}>{t("connectTarget")}</label>
