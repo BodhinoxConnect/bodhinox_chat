@@ -44,6 +44,7 @@ import { getT } from '@/lib/i18n/translate';
 import { creditOrderTx, lockOrderTx } from '@/lib/payments/settle';
 import { loadBuyerSettingsTx } from './buyer-settings';
 import { startCodConfirmationTx } from './cart-followups';
+import { queueCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueOrderEmailTx, recordCheckoutEmailTx } from './email-jobs';
 import { isEmailAddress } from './email-rules';
 import { attributeReferralTx } from './referrals';
@@ -403,6 +404,8 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     } else if (cod) await orderEvent(tx, accountId, orderId, 'cod_confirmed', 'customer');
     // The store asks COD customers to confirm on WhatsApp: pending now, the buttons go out as a queued job.
     if (cod && !paidAtPlace && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
+    // ie-f: otherwise the offer to pay now goes out at once; a store that asks makes it after the Yes (handleCodConfirmReply).
+    else if (cod && !paidAtPlace) await queueCodPrepaidOfferTx(tx, accountId, orderId);
     await tx.$executeRaw`UPDATE storefront_sessions SET order_id=${orderId}::uuid, version=version+1
       WHERE account_id=${accountId}::uuid AND id=${session.id}::uuid`;
     // The confirmation email, when the shop turned it on and the buyer has an address (one job per order).

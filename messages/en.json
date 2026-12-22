@@ -10193,7 +10193,8 @@
       "order_refunded": "This order was refunded in full, so it cannot be shipped.",
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
       "over_shipped": "That is more than is left to ship for this item.",
-      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "prepaid_offer_open": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order."
     },
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
@@ -12109,6 +12110,7 @@
         "shipmentLive": "Cancel the courier shipment before cancelling this order, or use Returns once it was picked up.",
         "codFee": "Cash on delivery fee",
         "refundedInFull": "This order was refunded in full, so it cannot be shipped. Use Cancel and refund to close it.",
+        "prepaidOfferOpen": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order first.",
         "freeShipping": "{name} (free shipping)",
         "storeCreditPaid": "Paid with store credit",
         "pointsPaid": "Paid with {points} points",
@@ -12151,7 +12153,8 @@
           "buyer_tax_updated": "Buyer GST details changed",
           "order_edited": "Order edited",
           "store_answer_saved": "Answer saved in WooCommerce",
-          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there.",
+          "cod_prepaid_paid": "Paid online with the pay-now discount"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -12510,7 +12513,16 @@
         "waitingForPayment": "Waiting for payment",
         "cancelAmount": "Order total: {amount}. Nothing has been paid.",
         "refundTitle": "Cancel and refund {ref}?",
-        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed."
+        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed.",
+        "prepaid": {
+          "discount": "Pay-now discount",
+          "paidOnline": "Paid online (was cash on delivery)",
+          "open": "Pay-now offer of {amount} sent, ends {time}. The courier cannot be booked until then.",
+          "cancel": "Cancel offer",
+          "cancelConfirm": "Cancel this offer? The buyer can no longer pay online for less.",
+          "cancelled": "Offer cancelled",
+          "cancelFailed": "The offer could not be cancelled. Try again."
+        }
       },
       "store": {
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
@@ -13789,6 +13801,38 @@
           "postLabel": "Instagram post",
           "removed": "Removed link or product",
           "empty": "No clicks in this period yet."
+        },
+        "paymentNudges": {
+          "title": "Payment offers and reminders",
+          "help": "Both go out as WhatsApp messages. They need Razorpay or PayU connected.",
+          "noProvider": "No payment provider is connected, so no payment link can be made and nothing is sent.",
+          "noTemplate": "No template",
+          "offer": {
+            "title": "Pay now instead of cash on delivery",
+            "help": "After a cash on delivery order, offer the buyer a small discount to pay online now. Each order gets one offer.",
+            "percent": "Discount (%)",
+            "validHours": "Offer valid for (hours)",
+            "template": "Template when the chat window is closed (marketing)",
+            "variables": "Template variables: {name} customer name, {order} order number, {save} what they save, {amount} what they pay now, {link} payment link.",
+            "courier": "The courier cannot be booked while an offer is open. Buyers who opted out get no offer."
+          },
+          "reminders": {
+            "title": "Payment reminders",
+            "help": "Remind a customer of a payment link you sent in WhatsApp that is still unpaid.",
+            "gap1": "First reminder after (hours)",
+            "gap2": "Second reminder after (hours, empty = none)",
+            "template": "Template when the chat window is closed (utility)",
+            "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
+            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
+          },
+          "save": "Save",
+          "saved": "Payment settings saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "template": "This template does not exist in this workspace.",
+            "wrongCategory": "Choose a marketing template for the offer and a utility template for the reminders.",
+            "unavailable": "This setting is not available."
+          }
         }
       },
       "states": "States",
@@ -19287,7 +19331,9 @@
     "reviewLabel1": "Very poor",
     "reviewThanks": "Thanks! Add a few words about it, or just skip.",
     "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
-    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours."
+    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
+    "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
+    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}"
   },
   "AiSettings": {
     "features": {

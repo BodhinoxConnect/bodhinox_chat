@@ -10193,7 +10193,8 @@
       "order_refunded": "Este pedido foi reembolsado integralmente, então não pode ser enviado.",
       "pickup_order": "Este pedido é retirado na loja, por isso não tem envio por transportadora.",
       "over_shipped": "É mais do que resta para enviar deste item.",
-      "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
+      "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "prepaid_offer_open": "Ainda há uma oferta para pagar agora aberta neste pedido. Espere ela terminar ou cancele-a no pedido."
     },
     "demo": {
       "noConnect": "Este é o espaço de demonstração, então nenhum número de WhatsApp, conta do Instagram ou conta do Meta Ads pode ser conectado.",
@@ -12109,6 +12110,7 @@
         "shipmentLive": "Cancele o envio na transportadora antes de cancelar este pedido, ou use Devoluções se já foi coletado.",
         "codFee": "Taxa de pagamento na entrega",
         "refundedInFull": "Este pedido foi reembolsado integralmente, então não pode ser enviado. Use Cancelar e reembolsar para fechá-lo.",
+        "prepaidOfferOpen": "Ainda há uma oferta para pagar agora aberta neste pedido. Espere ela terminar ou cancele-a primeiro no pedido.",
         "freeShipping": "{name} (frete grátis)",
         "storeCreditPaid": "Pago com crédito da loja",
         "pointsPaid": "Pago com {points} pontos",
@@ -12151,7 +12153,8 @@
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
           "order_edited": "Pedido editado",
           "store_answer_saved": "Resposta salva no WooCommerce",
-          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá."
+          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá.",
+          "cod_prepaid_paid": "Pago online com o desconto por pagar agora"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12510,7 +12513,16 @@
         "waitingForPayment": "Aguardando pagamento",
         "cancelAmount": "Total do pedido: {amount}. Nada foi pago.",
         "refundTitle": "Cancelar e reembolsar {ref}?",
-        "refundAmount": "{amount} volta para o cliente e depois o pedido é cancelado. O estoque volta quando o reembolso for processado."
+        "refundAmount": "{amount} volta para o cliente e depois o pedido é cancelado. O estoque volta quando o reembolso for processado.",
+        "prepaid": {
+          "discount": "Desconto por pagar agora",
+          "paidOnline": "Pago online (era pagamento na entrega)",
+          "open": "Oferta para pagar {amount} agora enviada, termina {time}. Até lá a transportadora não pode ser reservada.",
+          "cancel": "Cancelar oferta",
+          "cancelConfirm": "Cancelar esta oferta? O comprador não poderá mais pagar menos online.",
+          "cancelled": "Oferta cancelada",
+          "cancelFailed": "Não foi possível cancelar a oferta. Tente novamente."
+        }
       },
       "store": {
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
@@ -13789,6 +13801,38 @@
           "postLabel": "Post do Instagram",
           "removed": "Link ou produto removido",
           "empty": "Ainda não há cliques neste período."
+        },
+        "paymentNudges": {
+          "title": "Ofertas e lembretes de pagamento",
+          "help": "Ambos são enviados como mensagens do WhatsApp. É preciso ter Razorpay ou PayU conectado.",
+          "noProvider": "Nenhum provedor de pagamento está conectado, então não é possível criar um link de pagamento e nada é enviado.",
+          "noTemplate": "Sem modelo",
+          "offer": {
+            "title": "Pagar agora em vez de na entrega",
+            "help": "Depois de um pedido com pagamento na entrega, ofereça ao comprador um pequeno desconto para pagar online agora. Cada pedido recebe uma única oferta.",
+            "percent": "Desconto (%)",
+            "validHours": "Oferta válida por (horas)",
+            "template": "Modelo quando a janela de conversa está fechada (marketing)",
+            "variables": "Variáveis do modelo: {name} nome do cliente, {order} número do pedido, {save} quanto economiza, {amount} quanto paga agora, {link} link de pagamento.",
+            "courier": "A transportadora não pode ser reservada enquanto uma oferta estiver aberta. Compradores que cancelaram o recebimento não recebem ofertas."
+          },
+          "reminders": {
+            "title": "Lembretes de pagamento",
+            "help": "Lembre um cliente de um link de pagamento enviado no WhatsApp que ainda não foi pago.",
+            "gap1": "Primeiro lembrete após (horas)",
+            "gap2": "Segundo lembrete após (horas, vazio = nenhum)",
+            "template": "Modelo quando a janela de conversa está fechada (utilidade)",
+            "variables": "Variáveis do modelo: {name} nome do cliente, {about} motivo do pagamento, {amount} valor, {link} link de pagamento.",
+            "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete."
+          },
+          "save": "Salvar",
+          "saved": "Configurações de pagamento salvas",
+          "errors": {
+            "invalid": "Verifique as configurações: todos os números devem estar dentro do intervalo.",
+            "template": "Este modelo não existe neste espaço de trabalho.",
+            "wrongCategory": "Escolha um modelo de marketing para a oferta e um de utilidade para os lembretes.",
+            "unavailable": "Esta configuração não está disponível."
+          }
         }
       },
       "states": "Estados",
@@ -19287,7 +19331,9 @@
     "reviewLabel1": "Muito ruim",
     "reviewThanks": "Obrigado! Escreva algumas palavras sobre o produto, ou simplesmente pule.",
     "digitalDelivery": "Obrigado pelo seu pedido {ref}. Seu download está pronto: {url}",
-    "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas."
+    "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas.",
+    "codPrepaidOffer": "Seu pedido {ref} é com pagamento na entrega. Pague agora e economize {save}: {amount} em vez de {total}. Pague aqui: {url}\nPara pagar na entrega, você não precisa fazer nada.",
+    "paymentReminder": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar aqui: {url}"
   },
   "AiSettings": {
     "features": {

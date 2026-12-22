@@ -275,6 +275,10 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   const [link] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM payment_links
     WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[]) LIMIT 1`;
   if (link) throw new OrderEditError('payment_link_open');
+  // ie-f: paid online with a pay-now discount. The total still holds the full price, so a balance measured from it would be wrong.
+  const [prepaid] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM cod_prepaid_offers
+    WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND settled_at IS NOT NULL LIMIT 1`;
+  if (prepaid) throw new OrderEditError('not_editable');
 
   const items = (await orderLinesShipped(tx, ctx.accountId, orderId)) as ItemRow[];
   const diff = diffOrderLines(items.map((i) => ({ id: i.id, variantId: i.variant_id, quantity: i.quantity, shipped: i.shipped })), input.lines);
