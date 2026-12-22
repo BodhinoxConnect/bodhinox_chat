@@ -1,6 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { computeSlots, type BusyRow, type SlotInputs } from '@/lib/appointments/availability';
-import { subtractIntervals } from './busy';
+import { busyWindows, joinBusy, subtractIntervals } from './busy';
+import { BUSY_MAX_BLOCKS } from './config';
+
+describe('the range that is read', () => {
+  const DAY = 86_400_000;
+  it('covers every bookable day in calls of at most 60 days', () => {
+    for (const [horizon, calls] of [[1, 1], [50, 1], [60, 2], [365, 7]]) {
+      const windows = busyWindows(10 * DAY, horizon);
+      expect(windows).toHaveLength(calls);
+      expect(windows[0][0].getTime()).toBe(9 * DAY);
+      expect(windows.at(-1)![1].getTime()).toBe((12 + horizon) * DAY);
+      windows.forEach(([from, to], i) => {
+        expect(to.getTime() - from.getTime()).toBeLessThanOrEqual(60 * DAY);
+        if (i) expect(from).toEqual(windows[i - 1][1]);
+      });
+    }
+  });
+
+  it('joins the answers, and says how far they can be relied on', () => {
+    const a = { blocks: [[0, 10], [90, 100]] as [number, number][], coveredTo: null }, b = { blocks: [[100, 120]] as [number, number][], coveredTo: null };
+    expect(joinBusy([a, b], 200)).toEqual({ blocks: [[0, 10], [90, 120]], until: 200 });
+    expect(joinBusy([{ ...a, coveredTo: 100 }, b], 200)).toEqual({ blocks: [[0, 10], [90, 100]], until: 100 });
+    const many = { blocks: Array.from({ length: BUSY_MAX_BLOCKS + 1 }, (_, i): [number, number] => [i * 10, i * 10 + 5]), coveredTo: null };
+    expect(joinBusy([many], 1e9)).toMatchObject({ until: BUSY_MAX_BLOCKS * 10, blocks: { length: BUSY_MAX_BLOCKS } });
+  });
+});
 
 describe('subtractIntervals', () => {
   it('takes our own events out of Google\'s merged blocks', () => {

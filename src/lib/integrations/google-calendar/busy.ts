@@ -10,12 +10,33 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { isDryRun } from '@/lib/runtime/dry-run-guard';
 import { buildFreeBusyBody, calendarCall, CalendarHttpError, parseBusy, type Block } from './api';
 import {
-  BUSY_BOOKING_FRESH_MS, BUSY_ERROR_PAUSE_MS, BUSY_FRESH_MS, BUSY_MAX_AGE_MS, BUSY_WINDOW_MAX_DAYS, googleCalendarConfig,
+  BUSY_BOOKING_FRESH_MS, BUSY_ERROR_PAUSE_MS, BUSY_FRESH_MS, BUSY_MAX_AGE_MS, BUSY_MAX_BLOCKS, BUSY_WINDOW_MAX_DAYS, googleCalendarConfig,
   MAX_REFRESH_PER_CALL, READ_TIMEOUT_MS,
 } from './config';
 import { calendarAccessToken, calendarWorker, forgetCalendarAccessToken } from './connection';
 
 const DAY = 86_400_000;
+
+/** The longest range one refresh reads, in windows of BUSY_WINDOW_MAX_DAYS: yesterday up to the last day that can be booked. */
+export function busyWindows(now: number, horizonDays: number): [Date, Date][] {
+  const end = now + (horizonDays + 2) * DAY, size = BUSY_WINDOW_MAX_DAYS * DAY;
+  const out: [Date, Date][] = [];
+  for (let from = now - DAY; from < end; from += size) out.push([new Date(from), new Date(Math.min(from + size, end))]);
+  return out;
+}
+
+/** The answers of consecutive windows as one list of separate blocks; `until` is how far it can be relied on. */
+export function joinBusy(answers: readonly { blocks: Block[]; coveredTo: number | null }[], end: number): { blocks: Block[]; until: number } {
+  const cut = answers.findIndex((a) => a.coveredTo !== null);
+  const all = (cut < 0 ? answers : answers.slice(0, cut + 1)).flatMap((a) => a.blocks).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const blocks: Block[] = [];
+  for (const [start, stop] of all) {
+    const last = blocks.at(-1);
+    // An entry across the edge of two windows comes back in both.
+    if (last && start <= last[1]) last[1] = Math.max(last[1], stop); else blocks.push([start, stop]);
+  }
+  return { blocks: blocks.slice(0, BUSY_MAX_BLOCKS), until: blocks[BUSY_MAX_BLOCKS]?.[0] ?? (cut < 0 ? end : answers[cut].coveredTo as number) };
+}
 
 /** `blocks` minus `own`, sorted. Both are lists of [start, end) in milliseconds. */
 export function subtractIntervals(blocks: readonly Block[], own: readonly Block[]): Block[] {
@@ -75,13 +96,14 @@ async function readCalendar(accountId: string, connectionId: string, horizonDays
   try {
     const access = await calendarAccessToken(accountId, connectionId, quick);
     if (access.ok) {
-      const from = new Date(Date.now() - DAY);
-      const to = new Date(Math.min(Date.now() + (horizonDays + 2) * DAY, from.getTime() + BUSY_WINDOW_MAX_DAYS * DAY));
-      const answer = parseBusy(await calendarCall(access.token, { method: 'POST', path: '/freeBusy', body: buildFreeBusyBody(from, to) },
-        READ_TIMEOUT_MS, fetcher));
-      if (!answer.failed) {
-        const until = answer.coveredTo === null ? to : new Date(answer.coveredTo);
-        await calendarWorker(accountId, (tx) => tx.$executeRaw`UPDATE calendar_connections SET busy_blocks=${JSON.stringify(answer.blocks)}::jsonb,
+      // At most 7 calls (365 days ahead). One that fails fails the read: half an answer would offer times nobody checked.
+      const windows = busyWindows(Date.now(), horizonDays);
+      const answers = await Promise.all(windows.map(async ([start, end]) => parseBusy(await calendarCall(access.token,
+        { method: 'POST', path: '/freeBusy', body: buildFreeBusyBody(start, end) }, READ_TIMEOUT_MS, fetcher))));
+      if (!answers.some((a) => a.failed)) {
+        const from = windows[0][0], joined = joinBusy(answers, windows[windows.length - 1][1].getTime());
+        const until = new Date(joined.until);
+        await calendarWorker(accountId, (tx) => tx.$executeRaw`UPDATE calendar_connections SET busy_blocks=${JSON.stringify(joined.blocks)}::jsonb,
             busy_from=${from}, busy_to=${until}, busy_fetched_at=now(), busy_claimed_until=NULL, last_read_error_code=NULL, last_read_error_at=NULL
           WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`);
         return until;
@@ -156,11 +178,13 @@ export async function loadExternalBusy(tx: TenantTransaction, accountId: string,
     WHERE s.account_id=${accountId}::uuid AND s.id = ANY(${staffIds}::uuid[]) AND c.status='active'
       AND c.busy_fetched_at > ${new Date(now.getTime() - BUSY_MAX_AGE_MS)}`;
   if (!rows.length) return [];
-  // Where our events are, or were when Google last heard from us.
+  // Where our events are, or were when Google last heard from us. Google is read from yesterday on, so older ones do not matter.
+  const since = new Date(now.getTime() - 2 * DAY);
   const events = await tx.$queryRaw<{ connection_id: string; start_at: Date; end_at: Date; synced_start_at: Date | null; synced_end_at: Date | null }[]>`
     SELECT e.connection_id::text AS connection_id, a.start_at, a.end_at, e.synced_start_at, e.synced_end_at
     FROM appointment_calendar_events e JOIN appointments a ON a.account_id=e.account_id AND a.id=e.appointment_id
-    WHERE e.account_id=${accountId}::uuid AND e.connection_id = ANY(${rows.map((r) => r.connection_id)}::uuid[]) AND e.sync_state <> 'deleted'`;
+    WHERE e.account_id=${accountId}::uuid AND e.connection_id = ANY(${rows.map((r) => r.connection_id)}::uuid[]) AND e.sync_state <> 'deleted'
+      AND (a.end_at > ${since} OR e.synced_end_at > ${since})`;
   const own = new Map<string, Block[]>();
   for (const e of events) {
     const list = own.get(e.connection_id) ?? [];

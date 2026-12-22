@@ -53,7 +53,7 @@ describe('what a sync does', () => {
   const at = new Date('2027-01-04T05:30:00Z'), end = new Date('2027-01-04T06:00:00Z');
   const base: Parameters<typeof decide>[0] = { id: 'a', status: 'confirmed', version: 1, start_at: at, end_at: end, timezone: 'UTC', staff_id: 's', service_name: 'x',
     source: 'staff', contact_id: 'c', connection_id: 'c1', connection_status: 'active', link_connection_id: null, link_usable: false, event_id: null,
-    generation: null, sync_state: null, synced_start_at: null, synced_end_at: null, busy_unchecked_at: null };
+    generation: null, sync_state: null, synced_start_at: null, synced_end_at: null, busy_unchecked_at: null, warned_version: null };
   const linked = { ...base, link_connection_id: 'c1', link_usable: true, event_id: 'e0', generation: 0, sync_state: 'active' as const, synced_start_at: at, synced_end_at: end };
 
   it('creates, patches, deletes or leaves alone', () => {
@@ -66,6 +66,16 @@ describe('what a sync does', () => {
     expect(decide({ ...linked, status: 'cancelled' })).toEqual({ kind: 'delete', connectionId: 'c1', eventId: 'e0' });
     expect(decide({ ...linked, connection_id: 'c2' })).toMatchObject({ kind: 'delete', connectionId: 'c1' });
     expect(decide({ ...linked, connection_id: null, connection_status: null })).toMatchObject({ kind: 'delete' });
+  });
+
+  it('looks for the left event of a cancelled appointment only right after connecting', () => {
+    const cancelled = { ...base, status: 'cancelled' as const };
+    expect(decide(cancelled)).toEqual({ kind: 'none' });
+    expect(decide(cancelled, true)).toEqual({ kind: 'sweep', connectionId: 'c1', generation: 0 });
+    expect(decide({ ...linked, status: 'cancelled' }, true)).toMatchObject({ kind: 'delete' });
+    for (const over of [{ connection_status: 'error' as const }, { connection_id: null }, { source: 'calendly' as const }])
+      expect(decide({ ...cancelled, ...over }, true)).toEqual({ kind: 'none' });
+    expect(decide(base, true)).toMatchObject({ kind: 'create' });
   });
 
   it('keeps the event of an attended or missed appointment, and never writes one for a hold or an outside booking', () => {

@@ -6780,6 +6780,8 @@ model appointment_calendar_events {
   synced_start_at DateTime? @db.Timestamptz(6)
   synced_end_at DateTime? @db.Timestamptz(6)
   busy_unchecked_at DateTime? @db.Timestamptz(6)
+  /// The appointment version whose unread-calendar warning was given.
+  warned_version Int?
   claim_id String? @db.Uuid
   claimed_until DateTime? @db.Timestamptz(6)
   last_error_code String?

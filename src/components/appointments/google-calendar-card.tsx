@@ -3,7 +3,8 @@
 /**
  * Appointments > Team: the member's OWN Google Calendar (v2.2-g). Connect, connected (the Google account's email, Disconnect)
  * or needs attention. Shows nothing at all while GOOGLE_CALENDAR_ENABLED is off, unless a connection stored earlier can still
- * be removed. Each member sees and changes only their own; no token or busy time ever reaches the browser.
+ * be removed; while it was never set up, nothing is even asked. A viewer sees only a connection they made earlier, to remove
+ * it. Each member sees and changes only their own; no token or busy time ever reaches the browser.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -19,6 +20,7 @@ import { GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { SettingsBlock, SettingsGroup } from '@/components/settings/settings-row';
 import { authFetch } from '@/lib/auth/client';
+import type { GoogleCalendarCardMode } from '@/lib/integrations/google-calendar/config';
 import type { CalendarConnectionDto } from '@/lib/integrations/google-calendar/connection';
 
 /** ?google_calendar=<outcome> values the callback can send, and refusal codes of the routes. */
@@ -30,16 +32,19 @@ export const CALENDAR_OUTCOMES = [
 const isOutcome = (code: unknown): code is (typeof CALENDAR_OUTCOMES)[number] => (CALENDAR_OUTCOMES as readonly unknown[]).includes(code);
 
 /** Whether the card has anything to show: the feature is on, or a stored connection can still be removed. */
-export const calendarCardVisible = (state: CalendarConnectionDto | null): boolean => !!state && (state.available || state.status !== null);
+export const calendarCardVisible = (state: CalendarConnectionDto | null, canConnect = true): boolean =>
+  !!state && ((canConnect && state.available) || state.status !== null);
 
-export function CalendarCardView({ state, loadFailed = false, busy = false, onConnect, onDisconnect, onRetry }: {
-  state: CalendarConnectionDto | null; loadFailed?: boolean; busy?: boolean;
+export function CalendarCardView({ state, canConnect = true, loadFailed = false, busy = false, onConnect, onDisconnect, onRetry }: {
+  state: CalendarConnectionDto | null; canConnect?: boolean;
+  /** Said only where the feature is known to be on. */
+  loadFailed?: boolean; busy?: boolean;
   onConnect: () => void; onDisconnect: () => void; onRetry: () => void;
 }) {
   const t = useTranslations('Integrations.googleCalendar');
-  if (!loadFailed && !calendarCardVisible(state)) return null;
+  if (!loadFailed && !calendarCardVisible(state, canConnect)) return null;
   const needsAttention = state?.status === 'error';
-  const notes = !state ? [] : !state.available ? [t('unavailable')] : [
+  const notes = !state || !canConnect ? [] : !state.available ? [t('unavailable')] : [
     ...(needsAttention ? [t('attention')] : []),
     ...(state.connected && !state.is_practitioner ? [t('notLinked')] : []),
     ...(state.connected && state.last_read_error_at ? [t('readFailed')] : []),
@@ -51,7 +56,7 @@ export function CalendarCardView({ state, loadFailed = false, busy = false, onCo
           {state?.connected && <Badge variant="secondary">{t('statusConnected')}</Badge>}
           {needsAttention && <Badge variant="outline">{t('statusAttention')}</Badge>}</>}
         footer={t('description')}
-        action={state?.available && !state.connected ? (
+        action={canConnect && state?.available && !state.connected ? (
           <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={onConnect} disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
             {needsAttention ? t('reconnect') : t('connect')}
@@ -70,7 +75,7 @@ export function CalendarCardView({ state, loadFailed = false, busy = false, onCo
   );
 }
 
-export function GoogleCalendarCard({ canEdit }: { canEdit: boolean }) {
+export function GoogleCalendarCard({ canEdit, mode }: { canEdit: boolean; mode: GoogleCalendarCardMode }) {
   const t = useTranslations('Integrations.googleCalendar');
   const confirm = useConfirm();
   const outcome = useSearchParams().get('google_calendar');
@@ -91,7 +96,7 @@ export function GoogleCalendarCard({ canEdit }: { canEdit: boolean }) {
     }
   }, []);
 
-  useEffect(() => { if (canEdit) void load(); }, [canEdit, load]);
+  useEffect(() => { if (mode !== 'off') void load(); }, [mode, load]);
 
   useEffect(() => {
     if (!outcome) return;
@@ -136,7 +141,7 @@ export function GoogleCalendarCard({ canEdit }: { canEdit: boolean }) {
     }
   };
 
-  if (!canEdit) return null;
-  return <CalendarCardView state={state} loadFailed={loadFailed} busy={busy} onConnect={() => void connect()}
+  if (mode === 'off') return null;
+  return <CalendarCardView state={state} canConnect={canEdit} loadFailed={loadFailed && canEdit && mode === 'on'} busy={busy} onConnect={() => void connect()}
     onDisconnect={() => void disconnect()} onRetry={() => void load()} />;
 }

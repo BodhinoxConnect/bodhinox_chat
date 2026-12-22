@@ -22,8 +22,11 @@ import { googleCalendarConfig, WRITE_TIMEOUT_MS } from './config';
 import { calendarAccessToken, calendarWorker, forgetCalendarAccessToken } from './connection';
 
 export const CALENDAR_SYNC_JOB = 'appointments.calendar_sync';
-/** `unchecked`: Google could not be read when this version was booked, so the practitioner is told. */
-export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean }
+/**
+ * `unchecked`: Google could not be read when this version was booked, so the practitioner is told. `sweep`: the calendar was
+ * just connected, so the event of a cancelled appointment may still be in it from before, with no record of it here.
+ */
+export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean; sweep?: boolean }
 
 /** A condition worth another try (another run holds the row, Google is busy or unclear): the job backs off and runs again. */
 export class CalendarSyncRetry extends Error {
@@ -75,7 +78,7 @@ interface Snapshot {
   /** The link row (nulls when there is none), and whether its calendar can still be written. */
   link_connection_id: string | null; link_usable: boolean; event_id: string | null; generation: number | null;
   sync_state: 'pending' | 'active' | 'deleted' | 'error' | null; synced_start_at: Date | null; synced_end_at: Date | null;
-  busy_unchecked_at: Date | null;
+  busy_unchecked_at: Date | null; warned_version: number | null;
 }
 
 async function loadSnapshot(tx: TenantTransaction, accountId: string, appointmentId: string): Promise<Snapshot | null> {
@@ -83,7 +86,7 @@ async function loadSnapshot(tx: TenantTransaction, accountId: string, appointmen
       a.staff_id::text AS staff_id, a.service_name, a.source, a.contact_id::text AS contact_id,
       c.id::text AS connection_id, c.status AS connection_status,
       e.connection_id::text AS link_connection_id, coalesce(lc.status='active', false) AS link_usable, e.event_id, e.generation,
-      e.sync_state, e.synced_start_at, e.synced_end_at, e.busy_unchecked_at
+      e.sync_state, e.synced_start_at, e.synced_end_at, e.busy_unchecked_at, e.warned_version
     FROM appointments a
     LEFT JOIN appointment_staff s ON s.account_id=a.account_id AND s.id=a.staff_id
     LEFT JOIN calendar_connections c ON c.account_id=s.account_id AND c.user_id=s.user_id
@@ -98,11 +101,13 @@ type Plan =
   /** The event cannot be reached any more: nothing is called. */
   | { kind: 'drop'; state: 'deleted' | 'error' }
   | { kind: 'delete'; connectionId: string; eventId: string }
+  /** A cancelled appointment whose event may be left from an earlier connection: its possible ids are deleted. */
+  | { kind: 'sweep'; connectionId: string; generation: number }
   | { kind: 'patch'; connectionId: string; generation: number }
   /** `verify`: an earlier try may have made this very event, so look before creating. */
   | { kind: 'create'; connectionId: string; generation: number; verify: boolean };
 
-export function decide(s: Snapshot): Plan {
+export function decide(s: Snapshot, sweep = false): Plan {
   // Attendance was recorded: the event stays as it was.
   if (s.status === 'completed' || s.status === 'no_show') return { kind: 'none' };
   const mine = s.staff_id !== null && !isExternalBookingSource(s.source) && s.connection_id !== null;
@@ -114,6 +119,8 @@ export function decide(s: Snapshot): Plan {
     // Google withdrew this calendar's access: still wanted there, so it shows as a problem until the member reconnects.
     return { kind: 'drop', state: wanted && s.link_connection_id === s.connection_id ? 'error' : 'deleted' };
   }
+  if (sweep && mine && s.status === 'cancelled' && s.connection_status === 'active')
+    return { kind: 'sweep', connectionId: s.connection_id as string, generation: s.generation ?? 0 };
   if (!keep) return { kind: 'none' };
   const connectionId = s.connection_id as string;
   if (!live) return { kind: 'create', connectionId, generation: s.event_id === null ? 0 : (s.generation ?? 0) + 1, verify: false };
@@ -124,27 +131,39 @@ export function decide(s: Snapshot): Plan {
   return moved || s.sync_state !== 'active' ? { kind: 'patch', connectionId, generation } : { kind: 'none' };
 }
 
-type CallPlan = Extract<Plan, { kind: 'delete' | 'patch' | 'create' }>;
+type CallPlan = Extract<Plan, { kind: 'delete' | 'sweep' | 'patch' | 'create' }>;
 interface Work { accountId: string; appt: Snapshot; plan: CallPlan; claim: string; fetcher: typeof fetch }
 
 /** Longer than every call of one pass together, so a slow run is never overtaken by another. */
 const CLAIM_SECONDS = 180;
 
+/** A connection that needs attention leaves every booking unchecked: one task a day for that practitioner is enough. */
+async function toldToday(tx: TenantTransaction, accountId: string, s: Snapshot): Promise<boolean> {
+  if (s.connection_status !== 'error') return false;
+  const [row] = await tx.$queryRaw<{ told: boolean }[]>`SELECT EXISTS(SELECT 1 FROM tasks t
+    JOIN appointments a ON a.account_id=t.account_id AND a.id=t.appointment_id
+    WHERE t.account_id=${accountId}::uuid AND t.kind='calendar_check' AND t.created_at > now() - interval '1 day' AND a.staff_id=${s.staff_id}::uuid) AS told`;
+  return row?.told ?? false;
+}
+
 /** One short transaction: the warning about an unread calendar, the decision and the claim. Null when there is nothing to call. */
 async function prepare(accountId: string, payload: CalendarSyncPayload, first: boolean, fetcher: typeof fetch): Promise<Work | null> {
   return calendarWorker(accountId, async (tx) => {
-    const { appointmentId } = payload;
+    const { appointmentId, sweep } = payload;
     let appt = await loadSnapshot(tx, accountId, appointmentId);
     if (!appt) return null;
-    if (first && (payload.unchecked || appt.busy_unchecked_at)) {
+    // Once for each version, however often the job runs: staff may have closed the task meanwhile.
+    const unwarned = !!payload.unchecked && (appt.warned_version ?? 0) < payload.version;
+    if (first && (unwarned || appt.busy_unchecked_at)) {
       // A public hold has no customer yet: the warning waits on the link row until the booking is confirmed.
       const tell = appt.status === 'confirmed' && appt.contact_id !== null;
-      if (tell) await openSystemTask(tx, accountId, { kind: 'calendar_check', appointmentId });
-      await tx.$executeRaw`INSERT INTO appointment_calendar_events(account_id, appointment_id, busy_unchecked_at)
-        VALUES(${accountId}::uuid, ${appointmentId}::uuid, CASE WHEN ${appt.status === 'held'}::boolean THEN now() END)
-        ON CONFLICT (account_id, appointment_id) DO UPDATE SET busy_unchecked_at=EXCLUDED.busy_unchecked_at`;
+      if (tell && !(await toldToday(tx, accountId, appt))) await openSystemTask(tx, accountId, { kind: 'calendar_check', appointmentId });
+      await tx.$executeRaw`INSERT INTO appointment_calendar_events AS e(account_id, appointment_id, busy_unchecked_at, warned_version)
+        VALUES(${accountId}::uuid, ${appointmentId}::uuid, CASE WHEN ${appt.status === 'held'}::boolean THEN now() END, ${unwarned ? payload.version : null}::int)
+        ON CONFLICT (account_id, appointment_id) DO UPDATE SET busy_unchecked_at=EXCLUDED.busy_unchecked_at,
+          warned_version=coalesce(EXCLUDED.warned_version, e.warned_version)`;
     }
-    if (decide(appt).kind === 'none') return null;
+    if (decide(appt, sweep).kind === 'none') return null;
     await tx.$executeRaw`INSERT INTO appointment_calendar_events(account_id, appointment_id) VALUES(${accountId}::uuid, ${appointmentId}::uuid)
       ON CONFLICT DO NOTHING`;
     const claim = randomUUID();
@@ -154,14 +173,14 @@ async function prepare(accountId: string, payload: CalendarSyncPayload, first: b
     if (!claimed) return 'busy' as const;
     // Decide again with the row in hand: the run that held it before may have changed it.
     appt = await loadSnapshot(tx, accountId, appointmentId);
-    let plan: Plan = appt ? decide(appt) : { kind: 'none' };
+    let plan: Plan = appt ? decide(appt, sweep) : { kind: 'none' };
     if (plan.kind === 'drop') {
       await tx.$executeRaw`UPDATE appointment_calendar_events SET sync_state=${plan.state},
           last_error_code=${plan.state === 'error' ? 'not_connected' : null}::text
         WHERE account_id=${accountId}::uuid AND claim_id=${claim}::uuid AND appointment_id=${appointmentId}::uuid`;
       // The new practitioner may have a calendar of their own.
       appt = plan.state === 'deleted' ? await loadSnapshot(tx, accountId, appointmentId) : null;
-      plan = appt ? decide(appt) : { kind: 'none' };
+      plan = appt ? decide(appt, sweep) : { kind: 'none' };
     }
     if (!appt || plan.kind === 'none' || plan.kind === 'drop') {
       await tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL
@@ -258,8 +277,13 @@ async function upsertEvent(w: Work, plan: Extract<CallPlan, { kind: 'patch' | 'c
         await call(w, { method: 'POST', path: `${eventsPath()}?sendUpdates=none`, body: { id: eventId(w.appt.id, generation), ...full } });
         return;
       } catch (error) {
-        // This id exists already (an earlier try reached Google, or an earlier connection made it): use it.
         if (httpStatus(error) !== 409) throw error;
+        // This id exists already: an earlier try reached Google, or an earlier connection made it. Used only if it is still
+        // in the calendar: writing to one the person deleted could bring it back beside its successor.
+        if (await look(generation) !== 'there') {
+          generation = await nextGeneration(w, generation);
+          continue;
+        }
       }
     }
     if (await patch(generation)) return;
@@ -269,16 +293,27 @@ async function upsertEvent(w: Work, plan: Extract<CallPlan, { kind: 'patch' | 'c
   throw new CalendarRefused('event_ids_used');
 }
 
-async function deleteEvent(w: Work, id: string): Promise<void> {
+/** 'missing' when Google does not know the id, 'before' when it was deleted earlier. */
+async function deleteEvent(w: Work, id: string): Promise<'now' | 'before' | 'missing'> {
   try {
     await call(w, { method: 'DELETE', path: `${eventsPath(id)}?sendUpdates=none` });
+    return 'now';
   } catch (error) {
     if (!isGone(error)) throw error;
+    return httpStatus(error) === 410 ? 'before' : 'missing';
+  }
+}
+
+/** Deletes every event this appointment can have: the known generations, and later ones while Google says the last was deleted. */
+async function sweepEvents(w: Work, generation: number): Promise<void> {
+  for (let g = 0; g <= generation + MAX_GENERATIONS; g++) {
+    const result = await deleteEvent(w, eventId(w.appt.id, g));
+    if (g >= generation && result !== 'before') return;
   }
 }
 
 async function writeDone(w: Work): Promise<void> {
-  const deleted = w.plan.kind === 'delete';
+  const deleted = w.plan.kind === 'delete' || w.plan.kind === 'sweep';
   await calendarWorker(w.accountId, async (tx) => {
     const written = await tx.$executeRaw`UPDATE appointment_calendar_events SET sync_state=${deleted ? 'deleted' : 'active'}, synced_version=${w.appt.version},
         synced_start_at=${deleted ? null : w.appt.start_at}::timestamptz, synced_end_at=${deleted ? null : w.appt.end_at}::timestamptz,
@@ -314,6 +349,7 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
   if (!w) return false;
   try {
     if (w.plan.kind === 'delete') await deleteEvent(w, w.plan.eventId);
+    else if (w.plan.kind === 'sweep') await sweepEvents(w, w.plan.generation);
     else await upsertEvent(w, w.plan);
   } catch (error) {
     const { code, retry } = classify(error);
@@ -325,7 +361,7 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
   await writeDone(w);
   const [now] = await calendarWorker(accountId, (tx) => tx.$queryRaw<{ version: number }[]>`SELECT version FROM appointments
     WHERE account_id=${accountId}::uuid AND id=${payload.appointmentId}::uuid`);
-  return !!now && (now.version !== w.appt.version || (w.plan.kind === 'delete' && w.appt.status === 'confirmed'));
+  return !!now && (now.version !== w.appt.version || (w.plan.kind === 'delete' && (w.appt.status === 'confirmed' || !!payload.sweep)));
 }
 
 export async function handleCalendarSyncJob(accountId: string, payload: CalendarSyncPayload, meta: { attempts: number; maxAttempts: number },

@@ -15554,7 +15554,7 @@
     },
     "googleCalendar": {
       "title": "Tu Google Calendar",
-      "description": "Las horas en que estás ocupado en Google Calendar no se ofrecen para reservar, y tus citas se añaden a tu calendario. Los nombres y teléfonos de los clientes nunca se envían a Google.",
+      "description": "Las horas en que estás ocupado en Google Calendar no se ofrecen para reservar, y tus citas se añaden a tu calendario. Solo se lee tu calendario principal de Google. Los nombres y teléfonos de los clientes nunca se envían a Google.",
       "connect": "Conectar Google Calendar",
       "reconnect": "Volver a conectar",
       "disconnect": "Desconectar",

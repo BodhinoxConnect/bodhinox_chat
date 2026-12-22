@@ -26,8 +26,8 @@ export const appointmentKeys = {
   meetingSync: (id: string, version: number) => `appt-mtg:${id}:v${version}`,
   /** appointments.calendar_sync job (v2.2-g: the practitioner's Google Calendar event). */
   calendarSync: (id: string, version: number) => `appt-gcal:${id}:v${version}`,
-  /** The same job, queued for a coming appointment when its practitioner connects a calendar. */
-  calendarSyncConnect: (id: string, connectionId: string) => `appt-gcal:${id}:connect:${connectionId}`,
+  /** The same job, queued for a coming appointment when its practitioner connects a calendar or is linked to another member. */
+  calendarSyncConnect: (id: string, cause: string) => `appt-gcal:${id}:connect:${cause}`,
 } as const;
 
 /** Prefix shared by every reminder key of one appointment (retirement queries). */

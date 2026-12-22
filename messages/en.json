@@ -15554,7 +15554,7 @@
     },
     "googleCalendar": {
       "title": "Your Google Calendar",
-      "description": "Times you are busy in Google Calendar are not offered for booking, and your appointments are added to your calendar. Customer names and phone numbers are never sent to Google.",
+      "description": "Times you are busy in Google Calendar are not offered for booking, and your appointments are added to your calendar. Only your main Google calendar is read. Customer names and phone numbers are never sent to Google.",
       "connect": "Connect Google Calendar",
       "reconnect": "Connect again",
       "disconnect": "Disconnect",

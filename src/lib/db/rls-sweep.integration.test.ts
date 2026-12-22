@@ -708,7 +708,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "appointment_calendar_events", forced: true, app_inserts: false, app_updates: false, app_deletes: false, worker_updates: true, others_read: false,
         policies: ["tenant_read", "worker_write"] },
       { name: "calendar_connections", forced: true, app_inserts: true, app_updates: false, app_deletes: true, worker_updates: true, others_read: false,
-        policies: ["own_write", "tenant_read", "worker_write"] },
+        policies: ["own_delete", "own_write", "tenant_read", "worker_write"] },
     ]);
     const token = await pool.query(`SELECT has_column_privilege('bodhinox_app', 'calendar_connections', 'refresh_token_encrypted', 'SELECT') AS app,
       has_column_privilege('bodhinox_worker', 'calendar_connections', 'refresh_token_encrypted', 'SELECT') AS worker`);

@@ -68,6 +68,16 @@ export function googleCalendarConfig(env: Env = process.env): GoogleCalendarConf
   return { clientId, clientSecret, redirectUri };
 }
 
+/**
+ * Whether the member's card can have anything to show, without a query: 'remove_only' when the switch is off but the OAuth
+ * client is still set, so a connection made earlier can be removed; 'off' (nothing is even asked) when it was never set up.
+ */
+export type GoogleCalendarCardMode = 'on' | 'remove_only' | 'off';
+export function googleCalendarCardMode(env: Env = process.env): GoogleCalendarCardMode {
+  if (googleCalendarConfig(env)) return 'on';
+  return trimmed(env.GOOGLE_CALENDAR_CLIENT_ID) ? 'remove_only' : 'off';
+}
+
 /** What the browser may know: never the client secret. */
 export function googleCalendarStatus(env: Env = process.env): GoogleCalendarStatus {
   if (!googleCalendarEnabled(env)) return { enabled: false, reason: 'flag_off' };

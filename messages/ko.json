@@ -15554,7 +15554,7 @@
     },
     "googleCalendar": {
       "title": "내 Google Calendar",
-      "description": "Google Calendar에서 바쁜 시간은 예약 가능 시간으로 표시되지 않으며, 내 예약은 캘린더에 추가됩니다. 고객 이름과 전화번호는 Google로 전송되지 않습니다.",
+      "description": "Google Calendar에서 바쁜 시간은 예약 가능 시간으로 표시되지 않으며, 내 예약은 캘린더에 추가됩니다. 기본 Google 캘린더만 읽습니다. 고객 이름과 전화번호는 Google로 전송되지 않습니다.",
       "connect": "Google Calendar 연결",
       "reconnect": "다시 연결",
       "disconnect": "연결 해제",

@@ -13,13 +13,14 @@ export const NO_STORE = { 'Cache-Control': 'private, no-store' };
 export const calendarActorOf = (s: AuthContext): CalendarActor => ({ accountId: s.accountId, userId: s.userId, role: s.role });
 
 /**
- * A change to the member's own connection: live session, Origin + CSRF proof, agent or above, a rate limit. Row security on
- * calendar_connections also requires an agent and the member's own row.
+ * A change to the member's own connection: live session, Origin + CSRF proof, a rate limit, and agent or above to connect.
+ * Any member may remove their own (`remove`): they may have connected before becoming a viewer. Row security on
+ * calendar_connections checks the same.
  */
-export async function calendarMemberMutation(request: Request): Promise<AuthContext | NextResponse> {
+export async function calendarMemberMutation(request: Request, change: 'connect' | 'remove' = 'connect'): Promise<AuthContext | NextResponse> {
   const session = await requireSession(request);
   await assertMutation(request, session);
-  if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('Connecting Google Calendar requires an agent role');
+  if (change === 'connect' && !hasMinRole(session.role, 'agent')) throw new ForbiddenError('Connecting Google Calendar requires an agent role');
   const limit = await checkRateLimit(`googleCalendar:${session.userId}`, RATE_LIMITS.adminAction);
   if (!limit.success) return rateLimitResponse(limit);
   return session;

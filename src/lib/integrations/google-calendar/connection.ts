@@ -5,7 +5,7 @@
 // (column grants), and row security lets a member write only their own row. The worker role reads it to mint short-lived
 // access tokens. Connect and disconnect are audited with ids only.
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { appointmentKeys } from '@/lib/appointments/keys';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -23,8 +23,10 @@ export const CALENDAR_OAUTH_COOKIE_PATH = '/api/integrations/google-calendar';
 export const CALENDAR_STATE_TTL_MS = 10 * 60_000;
 /** Where the callback sends the member back to (Appointments > Team, where the card is). */
 export const CALENDAR_RETURN_PATH = '/appointments?tab=team';
-/** Future appointments put in a newly connected calendar at most. */
-const BACKFILL_LIMIT = 200;
+/** Coming appointments brought up to date at most, when a calendar is connected or a practitioner gets another member. */
+const BACKFILL_LIMIT = 1000;
+/** The first ones run at once, the rest one a second, so one busy practitioner does not fill the job lane. */
+const BACKFILL_AT_ONCE = 50;
 
 export type CalendarErrorCode = 'not_enabled' | 'invalid_state' | 'denied' | 'missing_scopes' | 'no_refresh_token'
   | 'no_email' | 'provider_unreachable' | 'auth';
@@ -172,7 +174,10 @@ export async function finishCalendarConnect(actor: CalendarActor, input: { code:
     await revokeToken(grant.refreshToken ?? grant.accessToken, fetcher);
     throw new CalendarConnectionError('missing_scopes');
   }
-  if (!grant.refreshToken) throw new CalendarConnectionError('no_refresh_token');
+  if (!grant.refreshToken) {
+    await revokeToken(grant.accessToken, fetcher);
+    throw new CalendarConnectionError('no_refresh_token');
+  }
   const email = idTokenEmail(grant.idToken);
   if (!email) {
     await revokeToken(grant.refreshToken, fetcher);
@@ -180,7 +185,10 @@ export async function finishCalendarConnect(actor: CalendarActor, input: { code:
   }
   const refreshToken = grant.refreshToken;
   const { accountId, userId } = actor;
-  return withTenant({ accountId, userId, role: actor.role }, async (tx) => {
+  const [previous] = await calendarWorker(accountId, (tx) => tx.$queryRaw<{ google_email: string; token: string }[]>`
+    SELECT google_email, refresh_token_encrypted AS token FROM calendar_connections
+    WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`);
+  const dto = await withTenant({ accountId, userId, role: actor.role }, async (tx) => {
     await requireFeature(tx, accountId, 'appointments');
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`gcal-conn:${accountId}:${userId}`}, 0))`;
     const replaced = await tx.$executeRaw`DELETE FROM calendar_connections WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
@@ -188,22 +196,51 @@ export async function finishCalendarConnect(actor: CalendarActor, input: { code:
         refresh_token_encrypted, status)
       VALUES(${accountId}::uuid, ${userId}::uuid, ${email}, ${encrypt(refreshToken)}, 'active') RETURNING id::text AS id`;
     await auditTx(tx, accountId, userId, 'integrations.google_calendar_connect', row.id, { replaced: replaced > 0 });
-    await queueComingAppointments(tx, accountId, userId, row.id);
+    await queueComingAppointments(tx, accountId, { userId }, row.id);
     return ownDto(tx, accountId, userId);
   });
+  // Another Google account now: the old one's grant is of no use any more. For the same account this would end the new one too.
+  if (previous && previous.google_email !== email) await revokeStored(previous.token, fetcher);
+  return dto;
 }
 
-/** One sync job for each coming appointment of this member's practitioners, the nearest first. */
-async function queueComingAppointments(tx: TenantTransaction, accountId: string, userId: string, connectionId: string): Promise<void> {
+/** Best effort: an undecryptable token cannot be revoked. */
+async function revokeStored(encrypted: string, fetcher: typeof fetch): Promise<void> {
+  try {
+    await revokeToken(decrypt(encrypted), fetcher);
+  } catch {
+    // The row is gone either way.
+  }
+}
+
+/**
+ * One sync job for each coming appointment of this member's practitioners, or of one practitioner, the nearest first. The
+ * cancelled ones too: their event may still be in the calendar from an earlier connection, and would keep the freed time
+ * closed (`sweep`). `cause` makes the jobs of this one change unique.
+ */
+async function queueComingAppointments(tx: TenantTransaction, accountId: string, of: { userId: string } | { staffId: string }, cause: string): Promise<void> {
+  const userId = 'userId' in of ? of.userId : null, staffId = 'staffId' in of ? of.staffId : null;
   const rows = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT a.id::text AS id, a.version FROM appointments a
     JOIN appointment_staff s ON s.account_id=a.account_id AND s.id=a.staff_id
-    WHERE a.account_id=${accountId}::uuid AND s.user_id=${userId}::uuid AND a.status='confirmed' AND a.start_at > now()
+    WHERE a.account_id=${accountId}::uuid AND (s.user_id=${userId}::uuid OR s.id=${staffId}::uuid)
+      AND a.status IN ('confirmed','cancelled') AND a.start_at > now()
+      AND (EXISTS(SELECT 1 FROM calendar_connections c WHERE c.account_id=a.account_id AND c.user_id=s.user_id)
+        OR EXISTS(SELECT 1 FROM appointment_calendar_events e WHERE e.account_id=a.account_id AND e.appointment_id=a.id AND e.sync_state <> 'deleted'))
     ORDER BY a.start_at LIMIT ${BACKFILL_LIMIT}`;
   if (!rows.length) return;
-  const jobs = rows.map((r) => ({ payload: { appointmentId: r.id, version: r.version }, key: appointmentKeys.calendarSyncConnect(r.id, connectionId) }));
-  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
-    SELECT 'appointments.calendar_sync', ${accountId}::uuid, j->'payload', j->>'key' FROM jsonb_array_elements(${JSON.stringify(jobs)}::jsonb) j
+  const jobs = rows.map((r) => ({ payload: { appointmentId: r.id, version: r.version, sweep: true }, key: appointmentKeys.calendarSyncConnect(r.id, cause) }));
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    SELECT 'appointments.calendar_sync', ${accountId}::uuid, j->'payload', j->>'key', now() + greatest(0, n - ${BACKFILL_AT_ONCE}::int) * interval '1 second'
+    FROM jsonb_array_elements(${JSON.stringify(jobs)}::jsonb) WITH ORDINALITY AS x(j, n)
     ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/**
+ * A practitioner was linked to another member, or to none: their coming appointments leave the former member's calendar and
+ * appear in the new one's. Called in the transaction that changed the link; no query while the switch is off.
+ */
+export async function queueRelinkedPractitioner(tx: TenantTransaction, accountId: string, staffId: string): Promise<void> {
+  if (googleCalendarConfig()) await queueComingAppointments(tx, accountId, { staffId }, randomUUID());
 }
 
 /**
@@ -222,13 +259,7 @@ export async function disconnectCalendar(actor: CalendarActor, fetcher: typeof f
     return { dto: await ownDto(tx, accountId, userId), removed: gone.map((r) => r.id) };
   });
   for (const id of removed) forgetCalendarAccessToken(id);
-  if (stored && removed.includes(stored.id)) {
-    try {
-      await revokeToken(decrypt(stored.token), fetcher);
-    } catch {
-      // An undecryptable token cannot be revoked; the row is gone either way.
-    }
-  }
+  if (stored && removed.includes(stored.id)) await revokeStored(stored.token, fetcher);
   return dto;
 }
 
@@ -244,8 +275,9 @@ export function forgetCalendarAccessToken(connectionId: string): void {
 export type CalendarTokenResult = { ok: true; token: string } | { ok: false; reason: 'not_connected' | 'google_failed' };
 
 /**
- * A short-lived access token of one connection, minted from its stored refresh token. A refused refresh token marks the
- * connection 'error', so the card asks for a new connection and nothing calls Google with it again.
+ * A short-lived access token of one connection, minted from its stored refresh token. Only a refused refresh token
+ * (invalid_grant) marks the connection 'error', so the card asks for a new connection and nothing calls Google with it again.
+ * A refused client (a wrong or rotated secret on this server) is ours to fix and must not cost any member their connection.
  */
 export async function calendarAccessToken(accountId: string, connectionId: string, fetcher: typeof fetch = fetch): Promise<CalendarTokenResult> {
   const config = googleCalendarConfig();
@@ -268,13 +300,16 @@ export async function calendarAccessToken(accountId: string, connectionId: strin
     accessTokens.set(connectionId, { token: grant.accessToken, expiresAt: Date.now() + grant.expiresInSeconds * 1000 });
     return { ok: true, token: grant.accessToken };
   } catch (error) {
-    if (error instanceof SheetsHttpError && (error.reason === 'invalid_grant' || error.status === 401)) {
+    if (error instanceof SheetsHttpError && error.reason === 'invalid_grant') {
       await calendarWorker(accountId, (tx) => tx.$executeRaw`UPDATE calendar_connections SET status='error'
         WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'`);
       console.warn('[google calendar] connection needs attention', { reason: 'invalid_grant' });
       return { ok: false, reason: 'not_connected' };
     }
-    console.warn('[google calendar] token refresh failed', { status: error instanceof SheetsHttpError ? error.status : 'network' });
+    console.warn('[google calendar] token refresh failed', {
+      status: error instanceof SheetsHttpError ? error.status : 'network',
+      refused_client: error instanceof SheetsHttpError && (error.reason === 'invalid_client' || error.reason === 'unauthorized_client'),
+    });
     return { ok: false, reason: 'google_failed' };
   }
 }

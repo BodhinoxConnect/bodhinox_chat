@@ -12,7 +12,7 @@ import { listSlots } from '@/lib/appointments/availability';
 import {
   bookAppointment, cancelAppointment, confirmHold, confirmPaidHold, rescheduleAppointment, type BookInput,
 } from '@/lib/appointments/booking';
-import { setHours, setOfferings } from '@/lib/appointments/config';
+import { setHours, setOfferings, updateStaff } from '@/lib/appointments/config';
 import { sourceRefs } from '@/lib/appointments/keys';
 import { getAppointmentDetail } from '@/lib/appointments/listing';
 import type { AppointmentRow } from '@/lib/appointments/types';
@@ -43,6 +43,8 @@ const google = {
   revoked: [] as string[],
   /** Refresh tokens Google no longer accepts. */
   withdrawn: new Set<string>(),
+  /** The server's own client secret is wrong. */
+  badClient: false,
   hook: undefined as Hook | undefined,
   grant: {} as Record<string, unknown>,
   bodies: [] as string[],
@@ -63,6 +65,7 @@ async function fakeGoogle(input: RequestInfo | URL, init?: RequestInit): Promise
     const form = new URLSearchParams(String(init?.body));
     google.calls.push({ method, path: '/token', token: '' });
     if (form.get('grant_type') === 'authorization_code') return json(200, google.grant);
+    if (google.badClient) return json(401, { error: 'invalid_client' });
     const refresh = String(form.get('refresh_token'));
     if (google.withdrawn.has(refresh)) return json(400, { error: 'invalid_grant' });
     return json(200, { access_token: `at:${refresh}`, expires_in: 3600, scope: '' });
@@ -84,9 +87,11 @@ function fakeCalendarAnswer(c: FakeCalendar, call: { method: string; path: strin
   if (call.path === '/freeBusy') {
     const busy = [...c.busy, ...[...c.events.values()].filter((e) => e.status !== 'cancelled').map((e): [number, number] => [e.start, e.end])]
       .sort((a, b) => a[0] - b[0]);
-    // Google merges touching and overlapping blocks.
+    const min = Date.parse(String(body.timeMin)), max = Date.parse(String(body.timeMax));
+    if (max - min > 60 * DAY) return json(400, {});
+    // Google merges touching and overlapping blocks, and answers for the asked range only.
     const merged: [number, number][] = [];
-    for (const [s, e] of busy) {
+    for (const [s, e] of busy.filter((b) => b[1] > min && b[0] < max)) {
       const last = merged.at(-1);
       if (last && s <= last[1]) last[1] = Math.max(last[1], e); else merged.push([s, e]);
     }
@@ -197,7 +202,7 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
     vi.stubGlobal('fetch', vi.fn(fakeGoogle));
     for (const c of await q<{ id: string }>('SELECT id FROM calendar_connections')) forgetCalendarAccessToken(c.id);
     await q('DELETE FROM calendar_connections WHERE account_id = ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
-    Object.assign(google, { calendars: new Map(), calls: [], revoked: [], withdrawn: new Set(), hook: undefined, grant: {}, bodies: [] });
+    Object.assign(google, { calendars: new Map(), calls: [], revoked: [], withdrawn: new Set(), badClient: false, hook: undefined, grant: {}, bodies: [] });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -275,7 +280,7 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
     await q('DELETE FROM appointment_calendar_events WHERE appointment_id=$1', [row.id]);
     google.calls = [];
     await sync(row.id);
-    expect(eventCalls()).toEqual(['POST', 'PATCH']);
+    expect(eventCalls()).toEqual(['POST', 'GET', 'PATCH']);
     expect(calendar(RT1).events.size).toBe(1);
     expect(await link(row.id)).toMatchObject({ sync_state: 'active', generation: 0 });
   });
@@ -377,9 +382,52 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
     await sync(next.id);
     await sync(next.id);
     expect(await tasks(next.id)).toEqual([{ assigned_to: agent().userId }]);
+    // One task a day while the connection needs attention, however many bookings come in.
+    const another = await bookChecked(plus(day, 5 * HOUR));
+    await sync(another.id);
+    expect(await tasks(another.id)).toEqual([]);
     // A connection in 'error' is not called again.
     expect(google.calls).toEqual([]);
     expect(moved.version).toBe(2);
+  });
+
+  it('a wrong client secret on the server costs nobody their connection', async () => {
+    const connection = await connect(agent(), RT1);
+    const row = await book(nextDay());
+    google.badClient = true;
+    await expect(sync(row.id)).rejects.toMatchObject({ reason: 'token' });
+    expect(await q('SELECT status FROM calendar_connections WHERE id=$1', [connection])).toEqual([{ status: 'active' }]);
+    google.badClient = false;
+    await sync(row.id, 2);
+    expect(live(RT1)).toHaveLength(1);
+  });
+
+  it('reads Google as far ahead as bookings are taken', async () => {
+    await connect(agent(), RT1);
+    const far = new Date(BASE + 77 * DAY);
+    await q('UPDATE appointment_settings SET horizon_days=90 WHERE account_id=$1', [a.accountId]);
+    try {
+      calendar(RT1).busy.push([far.getTime(), far.getTime() + HOUR]);
+      const scope = { serviceId: ids.service, locationId: ids.location, staffId: ids.s1, startAt: far };
+      expect(await refreshCalendarBusy(a.accountId, scope, 'book')).toEqual({ unchecked: [] });
+      expect(count('POST', '/freeBusy')).toBe(2);
+      expect(await slotsAt(far)).toBeUndefined();
+      expect(await slotsAt(plus(far, HOUR))).toBeDefined();
+      await expect(book(far)).rejects.toMatchObject({ code: 'slot_unavailable' });
+    } finally {
+      await q('UPDATE appointment_settings SET horizon_days=50 WHERE account_id=$1', [a.accountId]);
+    }
+  });
+
+  it('a repeated job never opens again the task staff closed', async () => {
+    await connect(agent(), RT1);
+    google.hook = () => json(503, {});
+    const row = await bookChecked(nextDay());
+    await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
+    expect(await tasks(row.id)).toHaveLength(1);
+    await q("UPDATE tasks SET status='done' WHERE appointment_id=$1", [row.id]);
+    await expect(sync(row.id, 2)).rejects.toBeInstanceOf(CalendarSyncRetry);
+    expect(await tasks(row.id)).toHaveLength(1);
   });
 
   it('an expired access token gets one new one and one repeat', async () => {
@@ -563,6 +611,103 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
     expect(audit.map((r) => r.row).join()).not.toMatch(/gmail|rt-agent/);
   });
 
+  it('a cancel while there was no access: connecting again removes the left event and opens the time', async () => {
+    const day = nextDay();
+    await finish(agent(), RT1);
+    const lost = await book(day), gone = await book(plus(day, HOUR)), again = await book(plus(day, 2 * HOUR));
+    for (const row of [lost, gone, again]) await sync(row.id);
+    // The person deleted one event before: its successor has another id.
+    calendar(RT1).events.get(eventId(again.id, 0))!.status = 'cancelled';
+    const moved = await move(again, plus(day, 3 * HOUR));
+    await sync(again.id);
+    // Cancelled while Google had withdrawn the access.
+    const [{ id }] = await q<{ id: string }>('SELECT id FROM calendar_connections WHERE account_id=$1', [a.accountId]);
+    forgetCalendarAccessToken(id);
+    google.withdrawn.add(RT1);
+    await refreshCalendarBusy(a.accountId, { serviceId: ids.service, locationId: ids.location, staffId: ids.s1 }, 'list');
+    await cancel(lost);
+    await sync(lost.id);
+    expect((await link(lost.id)).sync_state).toBe('deleted');
+    // And two while nothing was connected at all.
+    await disconnectCalendar(actorOf(agent()));
+    await cancel(gone);
+    await cancel(moved);
+    google.withdrawn.clear();
+    expect(live(RT1)).toHaveLength(3);
+    await finish(agent(), RT1);
+    for (const row of [lost, gone, again]) {
+      const connected = (await jobsOf(row.id)).filter((j) => j.payload.sweep).at(-1)!;
+      expect(connected).toBeDefined();
+      await handleCalendarSyncJob(a.accountId, connected.payload, { attempts: 1, maxAttempts: 5 });
+    }
+    expect(live(RT1)).toEqual([]);
+    await refreshCalendarBusy(a.accountId, { serviceId: ids.service, locationId: ids.location, staffId: ids.s1 }, 'list');
+    for (const at of [day, plus(day, HOUR), plus(day, 3 * HOUR)]) expect(await slotsAt(at)).toBeDefined();
+  });
+
+  it('connecting again after an event was made anew keeps the one that is there', async () => {
+    const day = nextDay();
+    await finish(agent(), RT1);
+    const row = await book(day);
+    await sync(row.id);
+    calendar(RT1).events.get(eventId(row.id, 0))!.status = 'cancelled';
+    await move(row, plus(day, HOUR));
+    await sync(row.id);
+    await disconnectCalendar(actorOf(agent()));
+    await finish(agent(), RT1);
+    await sync(row.id);
+    expect(live(RT1).map((e) => e.id)).toEqual([eventId(row.id, 1)]);
+  });
+
+  it('linking a practitioner to another member moves the coming events', async () => {
+    await connect(agent(), RT1);
+    await connect(admin(), RT2);
+    const row = await book(nextDay(), { staffId: ids.s3 });
+    expect(await jobsOf(row.id)).toEqual([]);
+    const relink = (userId: string | null) => withTenant(admin().context, (tx) => updateStaff(tx, a.accountId, admin().userId, ids.s3, { user_id: userId }));
+    const run = async () => {
+      const jobs = await q<{ payload: CalendarSyncPayload }>(`SELECT payload FROM jobs WHERE type='appointments.calendar_sync'
+        AND payload->>'appointmentId'=$1 ORDER BY created_at DESC LIMIT 1`, [row.id]);
+      await handleCalendarSyncJob(a.accountId, jobs[0].payload, { attempts: 1, maxAttempts: 5 });
+    };
+    const mine = (token: string) => live(token).filter((e) => e.id.startsWith(row.id.replace(/-/g, ''))).length;
+    try {
+      await relink(agent().userId);
+      await run();
+      expect([mine(RT1), mine(RT2)]).toEqual([1, 0]);
+      await relink(admin().userId);
+      await run();
+      expect([mine(RT1), mine(RT2)]).toEqual([0, 1]);
+      await relink(admin().userId);
+      expect(await jobsOf(row.id)).toHaveLength(2);
+      await relink(null);
+      await run();
+      expect([mine(RT1), mine(RT2)]).toEqual([0, 0]);
+      vi.stubEnv('GOOGLE_CALENDAR_ENABLED', '');
+      await relink(agent().userId);
+      expect(await jobsOf(row.id)).toHaveLength(3);
+    } finally {
+      await relink(null);
+    }
+  });
+
+  it('another Google account: the old grant is withdrawn, the same account keeps it', async () => {
+    await connect(agent(), 'rt-old');
+    await finish(agent(), RT1);
+    expect(google.revoked).toEqual([]);
+    await q("UPDATE calendar_connections SET google_email='other@gmail.example' WHERE account_id=$1", [a.accountId]);
+    await finish(agent(), 'rt-new');
+    expect(google.revoked).toEqual([RT1]);
+  });
+
+  it('a member who became a viewer can still remove their own connection', async () => {
+    const viewer = a.users.viewer;
+    const mine = await connect(viewer, 'rt-viewer'), other = await connect(agent(), RT1);
+    expect((await DELETE(await signedRequest(viewer, 'DELETE', '/api/integrations/google-calendar'))).status).toBe(200);
+    expect(await q('SELECT id FROM calendar_connections WHERE id = ANY($1::uuid[])', [[mine, other]])).toEqual([{ id: other }]);
+    expect(google.revoked).toEqual(['rt-viewer']);
+  });
+
   it('refuses a connection without both calendar permissions or for another member', async () => {
     google.grant = { access_token: 'at:x', refresh_token: 'x', expires_in: 3600, scope: SCOPES.replace(/ \S+$/, ''), id_token: idToken('me@gmail.example') };
     const { authorizeUrl, cookie } = startCalendarConnect(actorOf(agent()));
@@ -590,7 +735,7 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
     await expect(withTenant(agent().context, (tx) => tx.$queryRaw`SELECT refresh_token_encrypted FROM calendar_connections`, getPrisma())).rejects.toThrow(/permission denied|42501/);
     for (const handler of [() => signedRequest(a.users.viewer, 'POST', '/api/integrations/google-calendar/connect', {}).then(CONNECT),
       () => signedRequest(agent(), 'POST', '/api/integrations/google-calendar/connect', {}, { omitCsrf: true }).then(CONNECT),
-      () => signedRequest(a.users.viewer, 'DELETE', '/api/integrations/google-calendar').then(DELETE)]) expect((await handler()).status).toBe(403);
+      () => signedRequest(agent(), 'DELETE', '/api/integrations/google-calendar', undefined, { omitCsrf: true }).then(DELETE)]) expect((await handler()).status).toBe(403);
     expect(await q('SELECT 1 FROM calendar_connections WHERE id=$1', [connection])).toHaveLength(1);
     const started = await CONNECT(await signedRequest(agent(), 'POST', '/api/integrations/google-calendar/connect', {}));
     expect(started.headers.get('set-cookie')).toMatch(/bx_gcal_oauth=.*HttpOnly/i);

@@ -10,7 +10,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 import en from '../../../messages/en.json';
 import type { CalendarConnectionDto } from '@/lib/integrations/google-calendar/connection';
 import { CalendarLine } from './appointment-sheet';
-import { CALENDAR_OUTCOMES, CalendarCardView } from './google-calendar-card';
+import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { CALENDAR_OUTCOMES, CalendarCardView, GoogleCalendarCard } from './google-calendar-card';
 
 const noop = () => {};
 const render = (node: React.ReactNode) =>
@@ -45,6 +46,18 @@ describe('Google Calendar card', () => {
     expect(lost).toContain(t.reconnect);
     expect(card({ ...connected, available: false, connected: false })).toContain(t.unavailable);
     expect(card(null, true)).toContain(t.loadFailed);
+  });
+
+  it('shows a viewer only a connection they can remove', () => {
+    const view = (state: CalendarConnectionDto) => render(<CalendarCardView state={state} canConnect={false} onConnect={noop} onDisconnect={noop} onRetry={noop} />);
+    expect(view(on)).toBe('');
+    const html = view({ ...connected, connected: false, status: 'error' });
+    expect(html).toContain('Connected as me@gmail.example');
+    expect(html).not.toContain(t.reconnect);
+  });
+
+  it('is not there, and asks nothing, while the feature was never set up', () => {
+    expect(render(<ConfirmProvider><GoogleCalendarCard canEdit mode="off" /></ConfirmProvider>)).toBe('');
   });
 
   it('has a text for every outcome', () => {
