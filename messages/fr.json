@@ -281,10 +281,7 @@
       "rangeLabel": "Période",
       "noActivity": "Aucun message sur cette période",
       "incoming": "Entrants",
-      "outgoing": "Sortants",
-      "tooltipIncoming": "{count} entrants",
-      "tooltipOutgoing": "{count} sortants",
-      "ariaLabel": "Conversations par jour"
+      "outgoing": "Sortants"
     },
     "pipelineDonut": {
       "title": "Valeur du pipeline",
@@ -292,14 +289,6 @@
       "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Valeur du pipeline par étape"
-    },
-    "responseTimeChart": {
-      "title": "Première réponse médiane",
-      "target": "objectif {minutes} min",
-      "thisWeek": "Cette semaine :",
-      "lastWeek": "Semaine dernière :",
-      "noReplies": "Aucune réponse enregistrée pour le moment",
-      "avgMinutes": "Minutes médianes"
     },
     "emptyState": {
       "title": "Pas encore assez de données"

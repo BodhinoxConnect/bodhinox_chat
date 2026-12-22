@@ -13,8 +13,8 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Loader2, Pause, Play, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
+import { Block } from "@/components/analytics/kit/block";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fieldTrigger } from "./reports-tab";
+import { fieldTrigger, stackCell, stackLabel, stackRow, stackTable } from "./reports-tab";
 import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
@@ -162,13 +162,9 @@ export function SchedulesPanel() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-foreground">{t("title")}</CardTitle>
-        <CardDescription className="text-muted-foreground">{t("description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" onSubmit={create}>
+    <Block title={t("title")} sub={t("description")}>
+      <div className="space-y-4">
+        <form className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_minmax(0,1fr)] lg:gap-x-5" onSubmit={create}>
           <div className="space-y-1.5">
             <Label htmlFor="schedule-kind">{tr("kind")}</Label>
             <Select value={kind} onValueChange={(v) => { if (v) setKind(v as ReportKind); }}>
@@ -235,37 +231,37 @@ export function SchedulesPanel() {
           <EmptyState icon={CalendarClock} title={t("empty")} />
         ) : (
           <div className="relative overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[40rem] text-sm">
-              <thead>
-                <tr className="bg-muted text-left text-xs text-muted-foreground">
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{tr("kind")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t("when")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t("recipients")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{tr("statusLabel")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold"><span className="sr-only">{t("actions")}</span></th>
+            <table role="table" className={stackTable}>
+              <thead role="rowgroup" className="max-sm:sr-only">
+                <tr role="row" className="bg-muted text-start text-xs text-muted-foreground">
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{tr("kind")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{t("when")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{t("recipients")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{tr("statusLabel")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 font-semibold"><span className="sr-only">{t("actions")}</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="max-sm:block">
                 {schedules.map((s) => (
-                  <tr key={s.id} className="border-t border-border align-top transition-colors duration-150 hover:bg-muted/50">
-                    <td className="px-3.5 py-2.5 text-foreground">
+                  <tr key={s.id} role="row" className={stackRow}>
+                    <td role="cell" className={`${stackCell} text-foreground max-sm:font-medium`}>
                       {s.savedReport ? s.savedReport.name : tr(`kinds.${s.kind}`)}
                       <span className="block text-xs text-muted-foreground">{tr(`formats.${s.format}`)}</span>
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" className={`${stackCell} text-muted-foreground`}>
                       {t("whenValue", { cadence: t(`cadences.${s.cadence}`), hour: hourLabel(s.hourLocal, s.minuteLocal ?? 0) })}
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" data-label={t("recipients")} className={`${stackCell} ${stackLabel} text-muted-foreground`}>
                       {s.recipients.map((r) => r.name || tr("formerMember")).join(", ")}
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" className={`${stackCell} text-muted-foreground`}>
                       {s.pausedAt ? (
                         <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t(`paused.${s.pauseReason ?? "manual"}`)}</span>
                       ) : (
                         t("next", { date: format.dateTime(new Date(s.nextRunAt), { dateStyle: "medium", timeStyle: "short" }) })
                       )}
                     </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                    <td role="cell" className={`${stackCell} text-end whitespace-nowrap max-sm:text-start`}>
                       <Button type="button" size="icon" variant="ghost" className="size-11 sm:size-8" onClick={() => patch(s.id, { paused: !s.pausedAt })}
                         aria-label={s.pausedAt ? t("resume") : t("pause")}>
                         {s.pausedAt ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -280,7 +276,7 @@ export function SchedulesPanel() {
             </table>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Block>
   );
 }

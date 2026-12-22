@@ -4,16 +4,14 @@
 @media (prefers-reduced-motion: no-preference) {
   .viz-draw, .viz-grow-y, .viz-grow-x, .viz-step, .viz-fade { animation: 450ms var(--spring-smooth) calc(120ms + var(--i, 0) * var(--step, 0ms)) backwards; }
   .viz-draw { animation-name: viz-draw; animation-duration: 600ms; animation-timing-function: var(--motion-ease-out); }
-  [dir="rtl"] .viz-draw:not([dir="ltr"] *) { animation-name: viz-draw-rtl; }
   .viz-grow-y { --step: 12ms; animation-name: viz-grow-y; animation-duration: 500ms; transform-box: fill-box; transform-origin: bottom; }
   .viz-grow-x { --step: 20ms; animation-name: viz-grow-x; transform-origin: left; }
   .viz-step { --step: 80ms; animation-name: viz-grow-x; animation-duration: 350ms; transform-origin: left; }
   [dir="rtl"] :is(.viz-grow-x, .viz-step) { transform-origin: right; }
   .viz-fade { --step: 8ms; animation-name: viz-fade; animation-duration: var(--motion-base); animation-timing-function: var(--motion-ease-out); }
 }
-/* The 4px outset keeps line ends and strokes from being cut while the line is drawn. */
-@keyframes viz-draw { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px); } }
-@keyframes viz-draw-rtl { from { clip-path: inset(-4px -4px -4px 100%); } to { clip-path: inset(-4px); } }
+/* The outset keeps line ends and strokes from being cut while the line is drawn. */
+@keyframes viz-draw { from { clip-path: inset(-24px 100% -4px -4px); } to { clip-path: inset(-24px -4px -4px); } }
 @keyframes viz-grow-y { from { scale: 1 0; } }
 @keyframes viz-grow-x { from { scale: 0 1; } }
 @keyframes viz-fade { from { opacity: 0; } }

@@ -276,15 +276,12 @@
       }
     },
     "conversationsChart": {
-      "title": "समय के साथ बातचीत",
+      "title": "समय के साथ मैसेज",
       "days": "{count} दिन",
       "rangeLabel": "तारीखों की अवधि",
       "noActivity": "इस अवधि में कोई मैसेज नहीं",
       "incoming": "आए हुए",
-      "outgoing": "भेजे गए",
-      "tooltipIncoming": "{count} आए हुए",
-      "tooltipOutgoing": "{count} भेजे गए",
-      "ariaLabel": "हर दिन की बातचीत"
+      "outgoing": "भेजे गए"
     },
     "pipelineDonut": {
       "title": "पाइपलाइन की वैल्यू",
@@ -292,14 +289,6 @@
       "dealCount": "{count} {count, plural, =1 {लीड} other {लीड}}",
       "total": "कुल",
       "ariaLabel": "चरण के हिसाब से पाइपलाइन की वैल्यू"
-    },
-    "responseTimeChart": {
-      "title": "पहले जवाब का मीडियन समय",
-      "target": "लक्ष्य {minutes} मि",
-      "thisWeek": "इस हफ़्ते:",
-      "lastWeek": "पिछले हफ़्ते:",
-      "noReplies": "अभी कोई जवाब दर्ज नहीं",
-      "avgMinutes": "मीडियन मिनट"
     },
     "emptyState": {
       "title": "अभी पर्याप्त डेटा नहीं है"
@@ -15286,9 +15275,7 @@
           "new": "नई बातचीत",
           "resolved": "हल हुई बातचीत",
           "firstResponse": "पहले जवाब का मीडियन समय",
-          "resolution": "हल करने का मीडियन समय",
-          "mostNew": "सबसे ज़्यादा नई बातचीत {day} को",
-          "mostResolved": "सबसे ज़्यादा {day} को हल हुईं"
+          "resolution": "हल करने का मीडियन समय"
         },
         "previousMedian": "पिछली अवधि: {value}",
         "gridTitle": "सबसे व्यस्त समय",
@@ -15414,7 +15401,7 @@
         "slowSub": "पहले जवाब का मीडियन समय, ग्राहक ने जिस दिन और घंटे लिखा उसके हिसाब से",
         "slowNeedsDays": "दिन और घंटे साथ देखने के लिए 14 या ज़्यादा दिन चुनें।",
         "startedTitle": "चैट कैसे शुरू हुईं",
-        "stateTitle": "अभी खुली, स्थिति के हिसाब से",
+        "stateTitle": "अभी सभी चैट, स्थिति के हिसाब से",
         "stateSub": "लाइव। इनबॉक्स खुलता है।"
       },
       "team": {
@@ -15654,12 +15641,13 @@
       "empty": {
         "title": "इस अवधि में कोई बातचीत नहीं",
         "text": "लंबी अवधि या कोई दूसरा चैनल चुनें। नई चैट यहाँ दिखेंगी।"
-      }
+      },
+      "captionDays": "{from} से {to}।"
     },
     "openRecords": "{name} खोलें",
     "openRecordsLabel": "{chart} के पीछे के रिकॉर्ड खोलें",
     "messageCosts": {
-      "title": "इस महीने मैसेज का खर्च",
+      "title": "मैसेज का खर्च",
       "sub": "Meta पर आपके WhatsApp मैसेज का खर्च",
       "note": "Meta सीधे आपसे बिल लेता है; आँकड़े एक दिन तक पीछे हो सकते हैं।",
       "billable": "शुल्क वाले मैसेज",
@@ -15670,7 +15658,7 @@
       "freeOther": "दूसरे मुफ़्त",
       "category": "कैटेगरी",
       "costNotReported": "बताया नहीं गया",
-      "noData": "इस महीने अभी Meta से शुल्क वाला कोई मैसेज नहीं।",
+      "noData": "इस अवधि में Meta से शुल्क वाला कोई मैसेज नहीं।",
       "syncedAt": "Meta के आँकड़े {time} अपडेट हुए",
       "notSynced": "नंबर कनेक्ट होने के बाद Meta के आँकड़े दिन में एक बार आते हैं।",
       "billingLink": "Billing Hub खोलें",
@@ -15772,7 +15760,8 @@
       "gridTitle": "कॉल कब आते हैं",
       "gridSub": "दिन और घंटे के हिसाब से आने वाले कॉल",
       "gridSubMissed": "दिन और घंटे के हिसाब से छूटे कॉल",
-      "gridCell": "{day}, {hour}: {count, plural, one {# कॉल} other {# कॉल}}"
+      "gridCell": "{day}, {hour}: {count, plural, one {# कॉल} other {# कॉल}}",
+      "onlyNumber": "सिर्फ़ {number} दिखाएँ"
     },
     "webchat": {
       "stats": {
@@ -15952,7 +15941,7 @@
       "chart": {
         "before": "पहले",
         "change": "बदलाव",
-        "pick": "जानकारी के लिए Enter दबाएँ।"
+        "pick": "जानकारी के लिए क्लिक करें या Enter दबाएँ।"
       },
       "grid": {
         "less": "कम",

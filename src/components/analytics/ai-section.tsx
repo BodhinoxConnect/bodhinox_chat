@@ -1,16 +1,15 @@
 'use client';
 
-import { CheckCircle2, CircleDollarSign, HelpCircle, MessagesSquare, UserRoundCog } from 'lucide-react';
-import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import type { AiStats } from '@/lib/analytics/queries';
 import type { AiCostEstimate } from '@/lib/analytics/ai-cost';
-import { MetricCard } from '@/components/dashboard/metric-card';
-import { Panel, ReportState } from './shared';
+import { Empty } from './insights/parts';
+import { Block } from './kit/block';
+import { MetricStrip } from './kit/metric-strip';
 
 /**
- * AI agent figures. Each card opens its records where a filtered list exists
+ * AI agent figures. Each figure opens its records where a filtered list exists
  * (resolved chats, chats handed to a person, unanswered questions). Admins also
  * see the estimated AI cost: tokens x list price, never the provider's invoice.
  */
@@ -18,6 +17,7 @@ export function AiSection({
   stats,
   cost = null,
   loading,
+  refreshing,
   error,
   onRetry,
 }: {
@@ -25,42 +25,30 @@ export function AiSection({
   /** Admins only (null for other roles): tokens x the model price table. */
   cost?: AiCostEstimate | null;
   loading: boolean;
+  refreshing?: boolean;
   error: boolean;
   onRetry: () => void;
 }) {
   const t = useTranslations('Analytics.ai');
   const format = useFormatter();
-  const cols = cost ? 'lg:grid-cols-6' : 'lg:grid-cols-5';
+  const te = useTranslations('Analytics');
+  const none = !!stats && stats.aiReplies === 0 && stats.handoffs === 0 && !cost?.promptTokens;
+  const n = (v: number) => format.number(v);
   return (
-    <Panel title={t('title')} description={t('description')}>
-      <ReportState loading={loading} error={error} onRetry={onRetry} empty={!!stats && stats.aiReplies === 0 && stats.handoffs === 0 && !cost?.promptTokens}>
-        {stats && (
-          <div className={`grid grid-cols-2 gap-3 ${cols}`}>
-            <MetricCard
-              title={t('resolutionRate')}
-              value={stats.resolutionRate == null ? '–' : format.number(stats.resolutionRate, { style: 'percent', maximumFractionDigits: 0 })}
-              icon={CheckCircle2}
-              subtitle={t('resolvedByAi', { count: stats.resolvedByAi })}
-              href="/inbox?filter=lifecycle-resolved"
-            />
-            <MetricCard title={t('replies')} value={format.number(stats.aiReplies)} icon={AiSparkles} />
-            <MetricCard title={t('conversations')} value={format.number(stats.aiConversations)} icon={MessagesSquare} />
-            <MetricCard title={t('handoffs')} value={format.number(stats.handoffs)} icon={UserRoundCog} href="/inbox?filter=lifecycle-requesting" />
-            <MetricCard title={t('unanswered')} value={format.number(stats.unansweredRecorded)} icon={HelpCircle} href="/agents?tab=quality" />
-            {cost && (
-              <MetricCard
-                title={t('estimatedCost')}
-                value={format.number(cost.estimatedUsd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })}
-                icon={CircleDollarSign}
-                subtitle={cost.unpricedTokens > 0
-                  ? t('estimatedCostUnpriced', { tokens: format.number(cost.unpricedTokens) })
-                  : t('estimatedCostNote', { tokens: format.number(cost.promptTokens + cost.completionTokens) })}
-                href="/settings?tab=ai-usage"
-              />
-            )}
-          </div>
-        )}
-      </ReportState>
-    </Panel>
+    <Block title={t('title')} sub={t('description')} flush={!!stats && !none} height="h-24" loading={loading} refreshing={refreshing} error={error} onRetry={onRetry}>
+      {none ? <Empty title={te('emptyTitle')} text={te('emptyHint')} /> : stats && (
+        <MetricStrip bare className="rounded-none border-0" items={[
+          { key: 'rate', label: t('resolutionRate'), value: stats.resolutionRate == null ? '–' : format.number(stats.resolutionRate, { style: 'percent', maximumFractionDigits: 0 }),
+            note: t('resolvedByAi', { count: stats.resolvedByAi }), href: '/inbox?filter=lifecycle-resolved' },
+          { key: 'replies', label: t('replies'), value: n(stats.aiReplies) },
+          { key: 'conversations', label: t('conversations'), value: n(stats.aiConversations) },
+          { key: 'handoffs', label: t('handoffs'), value: n(stats.handoffs), href: '/inbox?filter=lifecycle-requesting' },
+          { key: 'unanswered', label: t('unanswered'), value: n(stats.unansweredRecorded), href: '/agents?tab=quality' },
+          ...(cost ? [{ key: 'cost', label: t('estimatedCost'), value: format.number(cost.estimatedUsd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }),
+            note: cost.unpricedTokens > 0 ? t('estimatedCostUnpriced', { tokens: n(cost.unpricedTokens) }) : t('estimatedCostNote', { tokens: n(cost.promptTokens + cost.completionTokens) }),
+            href: '/settings?tab=ai-usage' }] : []),
+        ]} />
+      )}
+    </Block>
   );
 }

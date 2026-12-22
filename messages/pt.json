@@ -327,13 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "Conversas ao longo do tempo",
+      "title": "Mensagens ao longo do tempo",
       "noActivity": "Nenhuma atividade de mensagens neste período",
       "incoming": "Recebidas",
-      "outgoing": "Enviadas",
-      "tooltipIncoming": "{count} recebidas",
-      "tooltipOutgoing": "{count} enviadas",
-      "ariaLabel": "Conversas por dia"
+      "outgoing": "Enviadas"
     },
     "pipelineDonut": {
       "title": "Valor do pipeline",
@@ -341,14 +338,6 @@
       "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Valor do pipeline por etapa"
-    },
-    "responseTimeChart": {
-      "title": "Tempo médio da primeira resposta",
-      "target": "meta {minutes}min",
-      "thisWeek": "Esta semana:",
-      "lastWeek": "Semana passada:",
-      "noReplies": "Nenhuma resposta registrada ainda",
-      "avgMinutes": "Média em minutos"
     },
     "emptyState": {
       "title": "Ainda não há dados suficientes"
@@ -19235,9 +19224,7 @@
           "new": "Novas conversas",
           "resolved": "Conversas resolvidas",
           "firstResponse": "Mediana da primeira resposta",
-          "resolution": "Mediana do tempo de resolução",
-          "mostNew": "Mais conversas novas em {day}",
-          "mostResolved": "Mais resolvidas em {day}"
+          "resolution": "Mediana do tempo de resolução"
         },
         "previousMedian": "Período anterior: {value}",
         "gridTitle": "Horários mais movimentados",
@@ -19363,7 +19350,7 @@
         "slowSub": "Mediana da primeira resposta, por dia e hora em que o cliente escreveu",
         "slowNeedsDays": "Escolha 14 dias ou mais para ver dias e horas juntos.",
         "startedTitle": "Como as conversas começaram",
-        "stateTitle": "Abertas agora, por estado",
+        "stateTitle": "Todos os chats agora, por estado",
         "stateSub": "Ao vivo. Abre a caixa de entrada."
       },
       "team": {
@@ -19603,12 +19590,13 @@
       "empty": {
         "title": "Nenhuma conversa neste período",
         "text": "Escolha um período maior ou outro canal. Os chats novos aparecem aqui."
-      }
+      },
+      "captionDays": "De {from} a {to}."
     },
     "openRecords": "Abrir {name}",
     "openRecordsLabel": "Abrir os registros de {chart}",
     "messageCosts": {
-      "title": "Custos de mensagens este mês",
+      "title": "Custos de mensagens",
       "sub": "Quanto as suas mensagens do WhatsApp custam na Meta",
       "note": "A Meta cobra você diretamente; os números podem atrasar até um dia.",
       "billable": "Mensagens cobráveis",
@@ -19619,7 +19607,7 @@
       "freeOther": "Outras gratuitas",
       "category": "Categoria",
       "costNotReported": "Não informado",
-      "noData": "A Meta ainda não informou mensagens cobráveis este mês.",
+      "noData": "A Meta não informou mensagens cobráveis neste período.",
       "syncedAt": "Números da Meta atualizados {time}",
       "notSynced": "Os números da Meta chegam uma vez por dia depois que um número é conectado.",
       "billingLink": "Abrir Billing Hub",
@@ -19721,7 +19709,8 @@
       "gridTitle": "Quando as chamadas chegam",
       "gridSub": "Chamadas recebidas por dia e hora",
       "gridSubMissed": "Chamadas perdidas por dia e hora",
-      "gridCell": "{day}, {hour}: {count, plural, one {# chamada} other {# chamadas}}"
+      "gridCell": "{day}, {hour}: {count, plural, one {# chamada} other {# chamadas}}",
+      "onlyNumber": "Mostrar só {number}"
     },
     "webchat": {
       "stats": {
@@ -19887,7 +19876,7 @@
         "withText": "com o texto das mensagens",
         "expires": "Disponível até {date}"
       },
-      "loadedSplit": "Das {count} mensagens mostradas",
+      "loadedSplit": "{count, plural, one {Da # mensagem mostrada} other {Das # mensagens mostradas}}",
       "otherStatus": "Outros"
     },
     "kit": {
@@ -19901,7 +19890,7 @@
       "chart": {
         "before": "Antes",
         "change": "Variação",
-        "pick": "Pressione Enter para ver os detalhes."
+        "pick": "Clique ou pressione Enter para ver os detalhes."
       },
       "grid": {
         "less": "Menos",

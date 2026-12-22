@@ -281,10 +281,7 @@
       "rangeLabel": "日期范围",
       "noActivity": "此时间段内没有消息活动",
       "incoming": "收到",
-      "outgoing": "发出",
-      "tooltipIncoming": "收到 {count} 条",
-      "tooltipOutgoing": "发出 {count} 条",
-      "ariaLabel": "每日对话数"
+      "outgoing": "发出"
     },
     "pipelineDonut": {
       "title": "管道价值",
@@ -292,14 +289,6 @@
       "dealCount": "{count, plural, other {{count} 条线索}}",
       "total": "总计",
       "ariaLabel": "各阶段管道价值"
-    },
-    "responseTimeChart": {
-      "title": "首次回复中位时间",
-      "target": "目标 {minutes} 分钟",
-      "thisWeek": "本周：",
-      "lastWeek": "上周：",
-      "noReplies": "暂无回复记录",
-      "avgMinutes": "中位分钟数"
     },
     "emptyState": {
       "title": "数据尚不足"

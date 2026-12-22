@@ -327,13 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "기간별 대화 추이",
+      "title": "기간별 메시지 추이",
       "noActivity": "이 기간에는 메시지 활동이 없습니다",
       "incoming": "수신",
-      "outgoing": "발신",
-      "tooltipIncoming": "수신 {count}건",
-      "tooltipOutgoing": "발신 {count}건",
-      "ariaLabel": "일별 대화 수"
+      "outgoing": "발신"
     },
     "pipelineDonut": {
       "title": "파이프라인 금액",
@@ -341,14 +338,6 @@
       "dealCount": "리드 {count}건",
       "total": "합계",
       "ariaLabel": "단계별 파이프라인 금액"
-    },
-    "responseTimeChart": {
-      "title": "평균 첫 응답 시간",
-      "target": "목표 {minutes}분",
-      "thisWeek": "이번 주:",
-      "lastWeek": "지난 주:",
-      "noReplies": "아직 기록된 응답이 없습니다",
-      "avgMinutes": "평균 시간(분)"
     },
     "emptyState": {
       "title": "아직 데이터가 충분하지 않습니다"
@@ -19235,9 +19224,7 @@
           "new": "새 대화",
           "resolved": "해결된 대화",
           "firstResponse": "첫 답장 중앙값",
-          "resolution": "해결 시간 중앙값",
-          "mostNew": "새 대화가 가장 많은 날: {day}",
-          "mostResolved": "가장 많이 해결된 날: {day}"
+          "resolution": "해결 시간 중앙값"
         },
         "previousMedian": "이전 기간: {value}",
         "gridTitle": "가장 바쁜 시간",
@@ -19363,7 +19350,7 @@
         "slowSub": "고객이 보낸 요일과 시간별 첫 답장 중앙값",
         "slowNeedsDays": "요일과 시간을 함께 보려면 14일 이상을 선택하세요.",
         "startedTitle": "채팅이 시작된 방법",
-        "stateTitle": "현재 열린 대화, 상태별",
+        "stateTitle": "현재 전체 대화, 상태별",
         "stateSub": "실시간. 받은편지함이 열립니다."
       },
       "team": {
@@ -19603,12 +19590,13 @@
       "empty": {
         "title": "이 기간에 대화가 없습니다",
         "text": "더 긴 기간이나 다른 채널을 선택하세요. 새 채팅이 여기에 표시됩니다."
-      }
+      },
+      "captionDays": "{from}~{to}."
     },
     "openRecords": "{name} 열기",
     "openRecordsLabel": "{chart}의 기록 열기",
     "messageCosts": {
-      "title": "이번 달 메시지 비용",
+      "title": "메시지 비용",
       "sub": "Meta에서 WhatsApp 메시지에 드는 비용",
       "note": "Meta가 직접 청구합니다. 수치는 최대 하루 늦게 반영될 수 있습니다.",
       "billable": "과금 메시지",
@@ -19619,7 +19607,7 @@
       "freeOther": "기타 무료",
       "category": "카테고리",
       "costNotReported": "보고 없음",
-      "noData": "이번 달 Meta에서 보고된 과금 메시지가 아직 없습니다.",
+      "noData": "이 기간에 Meta에서 보고된 과금 메시지가 없습니다.",
       "syncedAt": "Meta 수치 업데이트: {time}",
       "notSynced": "번호를 연결하면 Meta 수치가 하루에 한 번 들어옵니다.",
       "billingLink": "Billing Hub 열기",
@@ -19721,7 +19709,8 @@
       "gridTitle": "전화가 오는 시간",
       "gridSub": "요일 및 시간별 수신 전화",
       "gridSubMissed": "요일 및 시간별 부재중 전화",
-      "gridCell": "{day} {hour}: {count, plural, other {전화 #건}}"
+      "gridCell": "{day} {hour}: {count, plural, other {전화 #건}}",
+      "onlyNumber": "{number}만 보기"
     },
     "webchat": {
       "stats": {
@@ -19901,7 +19890,7 @@
       "chart": {
         "before": "이전",
         "change": "변화",
-        "pick": "자세히 보려면 Enter 키를 누르세요."
+        "pick": "자세히 보려면 클릭하거나 Enter 키를 누르세요."
       },
       "grid": {
         "less": "적음",

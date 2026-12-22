@@ -327,13 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "Conversations Over Time",
+      "title": "Messages over time",
       "noActivity": "No message activity in this range",
       "incoming": "Incoming",
-      "outgoing": "Outgoing",
-      "tooltipIncoming": "{count} incoming",
-      "tooltipOutgoing": "{count} outgoing",
-      "ariaLabel": "Conversations per day"
+      "outgoing": "Outgoing"
     },
     "pipelineDonut": {
       "title": "Pipeline Value",
@@ -341,14 +338,6 @@
       "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Pipeline value by stage"
-    },
-    "responseTimeChart": {
-      "title": "Median first reply",
-      "target": "target {minutes}m",
-      "thisWeek": "This week:",
-      "lastWeek": "Last week:",
-      "noReplies": "No replies recorded yet",
-      "avgMinutes": "Median minutes"
     },
     "emptyState": {
       "title": "Not enough data yet"
@@ -19235,9 +19224,7 @@
           "new": "New conversations",
           "resolved": "Resolved conversations",
           "firstResponse": "Median first reply",
-          "resolution": "Median resolution time",
-          "mostNew": "Most new conversations on {day}",
-          "mostResolved": "Most resolved on {day}"
+          "resolution": "Median resolution time"
         },
         "previousMedian": "Period before: {value}",
         "gridTitle": "Busiest times",
@@ -19363,7 +19350,7 @@
         "slowSub": "Median first reply, by the day and hour the customer wrote",
         "slowNeedsDays": "Pick 14 days or more to see days and hours together.",
         "startedTitle": "How chats started",
-        "stateTitle": "Open now, by state",
+        "stateTitle": "All chats right now, by state",
         "stateSub": "Live. Opens the Inbox."
       },
       "team": {
@@ -19603,12 +19590,13 @@
       "empty": {
         "title": "No conversations in this period",
         "text": "Pick a longer period or another channel. New chats show up here."
-      }
+      },
+      "captionDays": "{from} to {to}."
     },
     "openRecords": "Open {name}",
     "openRecordsLabel": "Open the records behind {chart}",
     "messageCosts": {
-      "title": "Message costs this month",
+      "title": "Message costs",
       "sub": "What your WhatsApp messages cost at Meta",
       "note": "Meta bills you directly; figures can lag by up to a day.",
       "billable": "Billable messages",
@@ -19619,7 +19607,7 @@
       "freeOther": "Other free",
       "category": "Category",
       "costNotReported": "Not reported",
-      "noData": "No billable messages from Meta this month yet.",
+      "noData": "No billable messages from Meta in this period.",
       "syncedAt": "Meta figures updated {time}",
       "notSynced": "Meta figures arrive once a day after a number is connected.",
       "billingLink": "Open Billing Hub",
@@ -19721,7 +19709,8 @@
       "gridTitle": "When calls come in",
       "gridSub": "Incoming calls by day and hour",
       "gridSubMissed": "Missed calls by day and hour",
-      "gridCell": "{day}, {hour}: {count, plural, one {# call} other {# calls}}"
+      "gridCell": "{day}, {hour}: {count, plural, one {# call} other {# calls}}",
+      "onlyNumber": "Show only {number}"
     },
     "webchat": {
       "stats": {
@@ -19887,7 +19876,7 @@
         "withText": "with message text",
         "expires": "Available until {date}"
       },
-      "loadedSplit": "Of the {count} messages shown",
+      "loadedSplit": "{count, plural, one {Of the # message shown} other {Of the # messages shown}}",
       "otherStatus": "Other"
     },
     "kit": {
@@ -19901,7 +19890,7 @@
       "chart": {
         "before": "Before",
         "change": "Change",
-        "pick": "Press Enter for details."
+        "pick": "Click or press Enter for details."
       },
       "grid": {
         "less": "Less",

@@ -327,13 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "Conversaciones a lo largo del tiempo",
+      "title": "Mensajes a lo largo del tiempo",
       "noActivity": "No hay actividad de mensajes en este rango",
       "incoming": "Entrantes",
-      "outgoing": "Salientes",
-      "tooltipIncoming": "{count} entrantes",
-      "tooltipOutgoing": "{count} salientes",
-      "ariaLabel": "Conversaciones por día"
+      "outgoing": "Salientes"
     },
     "pipelineDonut": {
       "title": "Valor del pipeline",
@@ -341,14 +338,6 @@
       "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Valor del pipeline por etapa"
-    },
-    "responseTimeChart": {
-      "title": "Tiempo promedio de primera respuesta",
-      "target": "objetivo {minutes}min",
-      "thisWeek": "Esta semana:",
-      "lastWeek": "Semana pasada:",
-      "noReplies": "Aún no hay respuestas registradas",
-      "avgMinutes": "Promedio en minutos"
     },
     "emptyState": {
       "title": "Aún no hay datos suficientes"
@@ -19235,9 +19224,7 @@
           "new": "Conversaciones nuevas",
           "resolved": "Conversaciones resueltas",
           "firstResponse": "Mediana de la primera respuesta",
-          "resolution": "Mediana del tiempo de resolución",
-          "mostNew": "Más conversaciones nuevas el {day}",
-          "mostResolved": "Más resueltas el {day}"
+          "resolution": "Mediana del tiempo de resolución"
         },
         "previousMedian": "Periodo anterior: {value}",
         "gridTitle": "Horas de más actividad",
@@ -19363,7 +19350,7 @@
         "slowSub": "Mediana de la primera respuesta, según el día y la hora en que escribió el cliente",
         "slowNeedsDays": "Elige 14 días o más para ver días y horas juntos.",
         "startedTitle": "Cómo empezaron los chats",
-        "stateTitle": "Abiertas ahora, por estado",
+        "stateTitle": "Todos los chats ahora, por estado",
         "stateSub": "En vivo. Abre la bandeja de entrada."
       },
       "team": {
@@ -19603,12 +19590,13 @@
       "empty": {
         "title": "No hay conversaciones en este periodo",
         "text": "Elige un periodo más largo u otro canal. Los chats nuevos aparecen aquí."
-      }
+      },
+      "captionDays": "Del {from} al {to}."
     },
     "openRecords": "Abrir {name}",
     "openRecordsLabel": "Abrir los registros de {chart}",
     "messageCosts": {
-      "title": "Costes de mensajes este mes",
+      "title": "Costes de mensajes",
       "sub": "Lo que te cuestan tus mensajes de WhatsApp en Meta",
       "note": "Meta te factura directamente; las cifras pueden llegar con hasta un día de retraso.",
       "billable": "Mensajes facturables",
@@ -19619,7 +19607,7 @@
       "freeOther": "Otros gratuitos",
       "category": "Categoría",
       "costNotReported": "Sin datos",
-      "noData": "Meta aún no ha informado de mensajes facturables este mes.",
+      "noData": "Meta no ha informado de mensajes facturables en este periodo.",
       "syncedAt": "Cifras de Meta actualizadas {time}",
       "notSynced": "Las cifras de Meta llegan una vez al día después de conectar un número.",
       "billingLink": "Abrir Billing Hub",
@@ -19721,7 +19709,8 @@
       "gridTitle": "Cuándo entran las llamadas",
       "gridSub": "Llamadas entrantes por día y hora",
       "gridSubMissed": "Llamadas perdidas por día y hora",
-      "gridCell": "{day}, {hour}: {count, plural, one {# llamada} other {# llamadas}}"
+      "gridCell": "{day}, {hour}: {count, plural, one {# llamada} other {# llamadas}}",
+      "onlyNumber": "Mostrar solo {number}"
     },
     "webchat": {
       "stats": {
@@ -19887,7 +19876,7 @@
         "withText": "con el texto de los mensajes",
         "expires": "Disponible hasta el {date}"
       },
-      "loadedSplit": "De los {count} mensajes mostrados",
+      "loadedSplit": "{count, plural, one {Del # mensaje mostrado} other {De los # mensajes mostrados}}",
       "otherStatus": "Otros"
     },
     "kit": {
@@ -19901,7 +19890,7 @@
       "chart": {
         "before": "Antes",
         "change": "Cambio",
-        "pick": "Pulsa Intro para ver los detalles."
+        "pick": "Haz clic o pulsa Intro para ver los detalles."
       },
       "grid": {
         "less": "Menos",

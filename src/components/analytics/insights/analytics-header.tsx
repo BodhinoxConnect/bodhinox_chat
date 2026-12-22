@@ -128,10 +128,10 @@ export function FilterBar({ hide = [], children }: { hide?: Hidden[]; children?:
 
   return (
     <>
-      <div ref={topRef} aria-hidden className="h-px" />
+      <div ref={topRef} aria-hidden className="mb-0 h-px" />
       {/* The scroll area keeps its padding above a sticking bar, so the bar moves up by that much and spans the full width. */}
       <div className={cn(
-        'z-20 flex flex-wrap items-center gap-2 lg:sticky lg:-top-6 lg:-mx-6 lg:border-b lg:px-6 lg:py-2.5 xl:-top-8 xl:-mx-9 xl:px-9',
+        'z-20 flex flex-wrap items-center gap-2 lg:sticky lg:mb-1 lg:-top-6 lg:-mx-6 lg:border-b lg:px-6 lg:py-2.5 xl:-top-8 xl:-mx-9 xl:px-9',
         stuck ? 'material-chrome lg:border-border' : 'lg:border-transparent',
       )} data-support-area="analytics.header">
         <SegmentedControl
@@ -139,7 +139,7 @@ export function FilterBar({ hide = [], children }: { hide?: Hidden[]; children?:
           value={range.preset}
           onValueChange={(preset) => setRange({ preset })}
           options={QUICK.map((preset) => ({ value: preset, label: tr(preset) }))}
-          className="w-full min-[761px]:w-auto"
+          className="w-full min-[761px]:w-auto max-[360px]:[&_button]:px-2"
         />
         <Select value={periodPick} onValueChange={(v) => {
           if (v === PICK_DATES) { setCustomOpen(true); return; }
@@ -193,15 +193,17 @@ function useDay() {
   return (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** The days shown, the channel, and the days they are compared with. */
-export function RangeCaption({ channelName }: { channelName: string }) {
+/** The days shown, the channel (left out where a screen has none), and the days they are compared with. */
+export function RangeCaption({ channelName }: { channelName?: string }) {
   const t = useTranslations('Analytics.insights');
   const day = useDay();
   const { shown, compare } = useAnalyticsFilters();
   if (!shown) return null;
   return (
     <p className="text-[13px] text-muted-foreground" aria-live="polite">
-      {t('caption', { from: day(shown.range.startDay), to: day(shown.range.endDay), channel: channelName })}
+      {channelName
+        ? t('caption', { from: day(shown.range.startDay), to: day(shown.range.endDay), channel: channelName })
+        : t('captionDays', { from: day(shown.range.startDay), to: day(shown.range.endDay) })}
       {compare && shown.previousRange ? ` ${t('comparedWith', { from: day(shown.previousRange.startDay), to: day(shown.previousRange.endDay) })}` : ''}
     </p>
   );

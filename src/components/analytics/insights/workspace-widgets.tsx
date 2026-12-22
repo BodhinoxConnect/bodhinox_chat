@@ -3,30 +3,33 @@
 /**
  * The workspace cards that used to be on Home, now in Analytics. Overview: today's
  * figures (behind "More metrics"), the open pipeline and recent activity.
- * Conversations: message volume, reply time by weekday and the live queue. They
+ * Conversations: messages in and out per day and the live queue. They
  * cover the whole workspace, and where a period applies they use the 7, 30 or 90
  * days up to today that are closest to the range picked in the header.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { DollarSign, MessageSquare, Send, UserPlus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 import { ActivityFeed } from '@/components/dashboard/activity-feed';
 import { BusinessCards } from '@/components/dashboard/business-cards';
-import { ConversationsChart } from '@/components/dashboard/conversations-chart';
 import { MetricCard } from '@/components/dashboard/metric-card';
 import { OperationsPanel } from '@/components/dashboard/operations-panel';
 import { PipelineDonut } from '@/components/dashboard/pipeline-donut';
-import { ResponseTimeChart } from '@/components/dashboard/response-time-chart';
 import { SkeletonCard } from '@/components/dashboard/skeleton';
+import { SectionHead } from '@/components/ai/kit/page-kit';
+import { Block } from '@/components/analytics/kit/block';
 import type { RangeValue } from '@/components/analytics/range-picker';
 import { InlineError } from '@/components/ui/inline-error';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { fetchDashboardCharts, loadActivity, loadMetrics, loadPipelineDonut } from '@/lib/dashboard/queries';
 import { createClient } from '@/lib/data/client';
+import { CHART_COLORS, Legend, XYChart } from './charts';
 import { useAnalyticsFilters } from './context';
+import { useBucketLabels } from './format';
+import { Empty } from './parts';
 
 export type WidgetDays = 7 | 30 | 90;
 
@@ -150,25 +153,40 @@ export function PipelineAndActivity() {
   );
 }
 
-/** Message volume and reply time by weekday (measured against the reply target), then the live queue. */
+/** The title over figures that show the workspace as it is now, whatever period is picked. */
+export function LiveHead() {
+  const t = useTranslations('Analytics.kit');
+  return <SectionHead title={t('liveTitle')} body={t('liveSub')} className="px-1" />;
+}
+
+/** Messages in and out per day, then the live queue. */
 export function LiveOperations() {
+  const t = useTranslations('Dashboard.conversationsChart');
+  const tPeriod = useTranslations('Dashboard.operations');
+  const format = useFormatter();
+  const labels = useBucketLabels();
   const { range } = useAnalyticsFilters();
   const { accountId } = useAuth();
   const days = widgetDays(range);
-  const [replyTarget, setReplyTarget] = useState(0);
-  const onReplyTarget = useCallback((minutes: number) => setReplyTarget(minutes), []);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
   const { data, failed, retry } = useWidget(accountId && `charts:${accountId}:${days}`, () => fetchDashboardCharts(days));
+  const points = data?.series ?? [];
+  const series = [
+    { key: 'incoming', name: t('incoming'), color: CHART_COLORS.primary, area: true, values: points.map((p) => p.incoming) },
+    { key: 'outgoing', name: t('outgoing'), color: CHART_COLORS.secondary, values: points.map((p) => p.outgoing) },
+  ];
   return (
-    <div className="space-y-3.5">
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7" data-support-area="analytics.message-volume">
-          {failed ? <WidgetError onRetry={retry} /> : <ConversationsChart data={data?.series ?? null} days={days} />}
-        </div>
-        <div className="min-w-0 lg:col-span-5" data-support-area="analytics.response-time">
-          {failed ? <WidgetError onRetry={retry} /> : <ResponseTimeChart data={data?.responseTime ?? null} loading={!data} thresholdMinutes={replyTarget} />}
-        </div>
+    <div className="space-y-7">
+      <div data-support-area="analytics.message-volume">
+        <Block title={t('title')} sub={tPeriod('period', { count: days })} height="h-[220px]" loading={!data && !failed} error={failed} onRetry={retry}
+          tools={<Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
+          {points.every((p) => !p.incoming && !p.outgoing) ? <Empty title={t('noActivity')} /> : (
+            <XYChart label={t('title')} labels={points.map((p) => labels.short(p.day, 'day'))} long={points.map((p) => labels.long(p.day, 'day'))}
+              series={series.filter((s) => !hidden.has(s.key))} format={(v) => format.number(v ?? 0)} />
+          )}
+        </Block>
       </div>
-      <OperationsPanel days={days} onReplyTarget={onReplyTarget} />
+      <OperationsPanel days={days} />
     </div>
   );
 }

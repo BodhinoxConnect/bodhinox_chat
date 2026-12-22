@@ -19,12 +19,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { NONE, filterTrigger } from '@/components/analytics/range-picker';
+import { Block } from '@/components/analytics/kit/block';
+import { ShareBar, type SharePart } from '@/components/analytics/kit/share-bar';
+import { CHART_COLORS } from './charts';
 import { authFetch } from '@/lib/auth/client';
+import { cn } from '@/lib/utils';
 import { MESSAGE_LOG_SOURCES, MESSAGE_LOG_STATUSES, type MessageLogSource, type MessageLogStatus } from '@/lib/reports/message-log-config';
 import type { MessageLogItem } from '@/lib/reports/message-log';
 import type { MessageLogExportRun } from '@/lib/reports/message-log-request';
 import { useAnalyticsFilters } from './context';
-import { Empty, InsightCard, Loadable } from './parts';
+import { Empty } from './parts';
 
 interface LogResponse {
   range: { preset?: string; startDay: string; endDay: string; days: number; timezone: string };
@@ -84,16 +88,18 @@ export function MessageLogTab() {
     return () => controller.abort();
   }, [query, attempt]);
 
-  // A response for earlier filters is never shown.
   const current = loaded?.query === query ? loaded : null;
-  const data = current?.data ?? null;
+  // While new filters load, the last good list stays, dimmed; a failure or a refusal never shows it.
+  const refreshing = !current && Boolean(loaded?.data);
+  const data = (current ?? loaded)?.data ?? null;
   const range = data?.range;
   useEffect(() => {
     if (range) setShown({ range, previousRange: null });
   }, [range, setShown]);
 
   const loadMore = async () => {
-    if (!data?.next_cursor) return;
+    // The kept list's cursor belongs to the earlier filters.
+    if (refreshing || !data?.next_cursor) return;
     setMore('loading');
     const page = await fetchPage(query, data.next_cursor).catch(() => null);
     const next = page?.data;
@@ -106,7 +112,7 @@ export function MessageLogTab() {
   return (
     <MessageLogView
       messages={data?.messages ?? null} timeZone={range?.timezone} hasMore={Boolean(data?.next_cursor)} more={more} onMore={() => void loadMore()}
-      loading={!current} error={Boolean(current && !data)} tooLong={current?.tooLong ?? false}
+      loading={!current && !refreshing} refreshing={refreshing} error={Boolean(current && !data)} tooLong={current?.tooLong ?? false}
       onRetry={() => { setLoaded(null); setAttempt((n) => n + 1); }}
       masked={data?.masked ?? false} filters={filters} onFilters={setFilters}
       exports={data?.canExport ? <MessageLogExports query={query} /> : null} />
@@ -114,13 +120,15 @@ export function MessageLogTab() {
 }
 
 /** The page body for a loaded (or loading) list. */
-export function MessageLogView({ messages, timeZone, hasMore, more, onMore, loading, error, tooLong, onRetry, masked, filters, onFilters, exports }: {
+export function MessageLogView({ messages, timeZone, hasMore, more, onMore, loading, refreshing = false, error, tooLong, onRetry, masked, filters, onFilters, exports }: {
   messages: MessageLogItem[] | null;
   timeZone?: string;
   hasMore: boolean;
   more: 'idle' | 'loading' | 'failed';
   onMore: () => void;
   loading: boolean;
+  /** The list shown belongs to the filters before the current ones. */
+  refreshing?: boolean;
   error: boolean;
   /** The shared range is over the log's 90 days. */
   tooLong: boolean;
@@ -134,23 +142,46 @@ export function MessageLogView({ messages, timeZone, hasMore, more, onMore, load
   return (
     <div className="space-y-4" data-support-area="analytics.message-log">
       <Filters filters={filters} onChange={onFilters} masked={masked} />
-      <InsightCard title={t('title')}>
+      {!tooLong && !error && !loading && Boolean(messages?.length) && <LoadedSplit rows={messages!} refreshing={refreshing} />}
+      <Block title={t('title')} loading={loading} refreshing={refreshing} error={error && !tooLong} onRetry={onRetry} flush={!tooLong && Boolean(messages?.length)}>
         {tooLong ? <Empty title={t('rangeTooLong')} /> : (
-          <Loadable loading={loading} error={error} onRetry={onRetry}>
+          <div className="flex flex-col gap-3.5">
             {messages?.length ? <LogTable rows={messages} timeZone={timeZone} />
               : hasMore ? <Empty title={t('emptySoFar')} text={t('emptySoFarHint')} /> : <Empty title={t('empty')} text={t('emptyHint')} />}
             {more === 'failed' && <p role="alert" className="text-center text-xs text-destructive">{t('loadFailed')}</p>}
             {hasMore && (
-              <Button type="button" variant="outline" className="self-center" onClick={onMore} disabled={more === 'loading'}>
+              <Button type="button" variant="outline" className={cn('self-center', messages?.length && 'mb-4')} onClick={onMore} disabled={refreshing || more === 'loading'}>
                 {more === 'loading' && <Loader2 className="animate-spin" aria-hidden />}{t('loadMore')}
               </Button>
             )}
-          </Loadable>
+          </div>
         )}
-      </InsightCard>
+      </Block>
       {exports}
       <p className="text-xs text-muted-foreground">{t('campaignNote')}</p>
     </div>
+  );
+}
+
+/** What became of the rows already loaded: counted here, so it asks the server for nothing. */
+function LoadedSplit({ rows, refreshing }: { rows: MessageLogItem[]; refreshing: boolean }) {
+  const t = useTranslations('Analytics.messageLog');
+  const format = useFormatter();
+  const count = (...statuses: MessageLogStatus[]) => rows.filter((m) => statuses.includes(m.status)).length;
+  const part = (key: MessageLogStatus, color: string): SharePart => ({ key, name: t(`statuses.${key}`), value: count(key), color });
+  // In the order a message goes through them; a state nobody is in is left out.
+  const parts = [
+    part('sent', CHART_COLORS.secondary),
+    part('delivered', 'color-mix(in srgb, var(--primary) 55%, transparent)'),
+    part('read', CHART_COLORS.primary),
+    part('failed', CHART_COLORS.bad),
+    { key: 'other', name: t('otherStatus'), value: count('sending', 'unknown'), color: 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)' },
+  ].filter((p) => p.value > 0);
+  const title = t('loadedSplit', { count: rows.length });
+  return (
+    <Block title={title} refreshing={refreshing}>
+      <ShareBar label={title} parts={parts} format={(v) => format.number(v)} />
+    </Block>
   );
 }
 
@@ -168,7 +199,7 @@ function Filters({ filters, onChange, masked }: { filters: LogFilters; onChange:
   return (
     <div className="flex flex-wrap items-start gap-2">
       <Select value={filters.source || NONE} onValueChange={(v) => onChange({ ...filters, source: !v || v === NONE ? '' : (v as MessageLogSource) })}>
-        <SelectTrigger aria-label={t('filters.source')} className={filterTrigger}>
+        <SelectTrigger aria-label={t('filters.source')} className={`${filterTrigger} max-sm:w-full`}>
           <SelectValue>{(v: string) => (v === NONE ? t('filters.allSources') : t(`sources.${v as MessageLogSource}`))}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -177,7 +208,7 @@ function Filters({ filters, onChange, masked }: { filters: LogFilters; onChange:
         </SelectContent>
       </Select>
       <Select value={filters.status || NONE} onValueChange={(v) => onChange({ ...filters, status: !v || v === NONE ? '' : (v as MessageLogStatus) })}>
-        <SelectTrigger aria-label={t('filters.status')} className={filterTrigger}>
+        <SelectTrigger aria-label={t('filters.status')} className={`${filterTrigger} max-sm:w-full`}>
           <SelectValue>{(v: string) => (v === NONE ? t('filters.allStatuses') : t(`statuses.${v as MessageLogStatus}`))}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -186,9 +217,9 @@ function Filters({ filters, onChange, masked }: { filters: LogFilters; onChange:
         </SelectContent>
       </Select>
       {!masked && (
-        <form onSubmit={submit} className="flex min-w-0 flex-wrap items-center gap-2" role="search">
+        <form onSubmit={submit} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" role="search">
           <Input type="tel" inputMode="tel" value={phone} maxLength={32} aria-label={t('filters.phone')} placeholder={t('filters.phone')}
-            aria-invalid={invalid} onChange={(e) => { setPhone(e.target.value); setInvalid(false); }} className="min-h-11 w-56 sm:min-h-9" />
+            aria-invalid={invalid} onChange={(e) => { setPhone(e.target.value); setInvalid(false); }} className="min-h-11 w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 sm:min-h-9 pointer-coarse:min-h-11" />
           <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9">{t('filters.search')}</Button>
           <small role={invalid ? 'alert' : undefined} className={`text-xs ${invalid ? 'text-destructive' : 'text-muted-foreground'}`}>{t('filters.phoneHint')}</small>
         </form>
@@ -222,45 +253,51 @@ function LogTable({ rows, timeZone }: { rows: MessageLogItem[]; timeZone?: strin
     const name = known ? t(`price.${known}`) : m.pricing.category;
     return m.pricing.billable === false ? `${name} · ${t('price.free')}` : name;
   };
-  const cell = 'px-3.5 py-2.5 text-start align-top';
+  // On a phone each message is a small stack: the customer and the status on top, then a labelled line for the rest.
+  const cell = 'px-3.5 py-2.5 text-start align-top max-sm:p-0';
+  const line = 'max-sm:order-3 max-sm:col-span-2 max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:py-0.5 max-sm:text-end max-sm:text-[13px] max-sm:before:shrink-0 max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]';
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[64rem] text-sm">
+    <div className="overflow-x-auto">
+      <table role="table" className="w-full text-sm max-sm:block sm:min-w-[64rem]">
         <caption className="sr-only">{t('title')}</caption>
-        <thead>
-          <tr className="bg-muted text-xs text-muted-foreground">
-            {COLS.map((c) => <th key={c} scope="col" className="px-3.5 py-2 text-start font-semibold whitespace-nowrap">{t(`cols.${c}`)}</th>)}
+        <thead role="rowgroup" className="max-sm:sr-only">
+          <tr role="row" className="bg-muted text-xs text-muted-foreground">
+            {COLS.map((c) => <th key={c} role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold whitespace-nowrap">{t(`cols.${c}`)}</th>)}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup" className="max-sm:block">
           {rows.map((m) => {
             const sender = m.source === 'team' ? m.sender_name : m.source === 'campaign' ? m.campaign?.name : null;
             const channel = m.channel === 'instagram' || m.channel === 'webchat' ? m.channel : 'whatsapp';
             return (
-              <tr key={m.id} className="border-t border-border transition-colors duration-150 hover:bg-muted/50">
-                <td className={`${cell} whitespace-nowrap tabular-nums`}>{format.dateTime(new Date(m.at), { dateStyle: 'medium', timeStyle: 'short', timeZone })}</td>
-                <td className={cell}>
+              <tr key={m.id} role="row" className="border-t border-border transition-colors duration-150 hover:bg-muted/50 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3 max-sm:first:border-t-0">
+                <td role="cell" data-label={t('cols.time')} className={cn(cell, line, 'whitespace-nowrap tabular-nums')}>{format.dateTime(new Date(m.at), { dateStyle: 'medium', timeStyle: 'short', timeZone })}</td>
+                <td role="cell" className={cn(cell, 'max-sm:order-1 max-sm:pb-1')}>
                   <Link href={`/inbox?c=${m.conversation_id}`} title={t('openChat')}
                     className="font-semibold text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
                     {m.contact.name ?? m.contact.phone ?? t('openChat')}
                   </Link>
                   {m.contact.name && m.contact.phone && <small dir="ltr" className="block text-start text-xs whitespace-nowrap text-muted-foreground tabular-nums">{m.contact.phone}</small>}
                 </td>
-                <td className={cell}>{tc(channel)}</td>
-                <td className={cell}>{m.number?.label || '–'}</td>
-                <td className={cell}>
-                  {t(`sources.${m.source}`)}
-                  {sender && <small className="block text-xs text-muted-foreground">{sender}</small>}
+                <td role="cell" data-label={t('cols.channel')} className={cn(cell, line)}>{tc(channel)}</td>
+                <td role="cell" data-label={t('cols.number')} className={cn(cell, line, !m.number?.label && 'max-sm:hidden')}>{m.number?.label || '–'}</td>
+                <td role="cell" data-label={t('cols.source')} className={cn(cell, line)}>
+                  <span className="min-w-0">
+                    {t(`sources.${m.source}`)}
+                    {sender && <small className="block text-xs text-muted-foreground">{sender}</small>}
+                  </span>
                 </td>
-                <td className={cell}>
-                  {typeOf(m)}
-                  {m.template_name && <small className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{m.template_name}</small>}
+                <td role="cell" data-label={t('cols.type')} className={cn(cell, line)}>
+                  <span className="min-w-0">
+                    {typeOf(m)}
+                    {m.template_name && <small className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{m.template_name}</small>}
+                  </span>
                 </td>
-                <td className={cell}>
+                <td role="cell" className={cn(cell, 'max-sm:order-2')}>
                   <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${statusClass[m.status]}`}>{t(`statuses.${m.status}`)}</span>
                 </td>
-                <td className={cell}>{m.failure ? <span title={tr(`${m.failure.reason}.advice`)}>{tr(`${m.failure.reason}.title`)}</span> : '–'}</td>
-                <td className={cell}>{priceOf(m)}</td>
+                <td role="cell" data-label={t('cols.reason')} className={cn(cell, line, !m.failure && 'max-sm:hidden')}>{m.failure ? <span title={tr(`${m.failure.reason}.advice`)}>{tr(`${m.failure.reason}.title`)}</span> : '–'}</td>
+                <td role="cell" data-label={t('cols.price')} className={cn(cell, line, !m.pricing && 'max-sm:hidden')}>{priceOf(m)}</td>
               </tr>
             );
           })}
@@ -306,11 +343,11 @@ export function ExportsCard({ runs, onNew }: { runs: MessageLogExportRun[]; onNe
   const format = useFormatter();
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
   return (
-    <InsightCard title={t('yourExports')} tools={<Button size="sm" variant="outline" onClick={onNew}><Download aria-hidden />{t('button')}</Button>}>
+    <Block title={t('yourExports')} flush={runs.length > 0} tools={<Button size="sm" variant="outline" onClick={onNew}><Download aria-hidden />{t('button')}</Button>}>
       {runs.length === 0 ? <p className="text-sm text-muted-foreground">{t('none')}</p> : (
-        <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+        <ul className="divide-y divide-separator text-sm">
           {runs.map((run) => (
-            <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+            <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <span className="min-w-0">
                 {when(run.created_at)}
                 <small className="block text-xs text-muted-foreground">
@@ -331,7 +368,7 @@ export function ExportsCard({ runs, onNew }: { runs: MessageLogExportRun[]; onNe
           ))}
         </ul>
       )}
-    </InsightCard>
+    </Block>
   );
 }
 

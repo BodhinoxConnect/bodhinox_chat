@@ -281,10 +281,7 @@
       "rangeLabel": "نطاق التاريخ",
       "noActivity": "لا رسائل في هذه الفترة",
       "incoming": "واردة",
-      "outgoing": "صادرة",
-      "tooltipIncoming": "{count} واردة",
-      "tooltipOutgoing": "{count} صادرة",
-      "ariaLabel": "المحادثات في اليوم"
+      "outgoing": "صادرة"
     },
     "pipelineDonut": {
       "title": "قيمة مسار المبيعات",
@@ -292,14 +289,6 @@
       "dealCount": "{count, plural, zero {لا عملاء محتملين} one {عميل محتمل واحد} two {عميلان محتملان} few {{count} عملاء محتملين} many {{count} عميلًا محتملًا} other {{count} عميل محتمل}}",
       "total": "الإجمالي",
       "ariaLabel": "قيمة مسار المبيعات حسب المرحلة"
-    },
-    "responseTimeChart": {
-      "title": "متوسط زمن أول رد",
-      "target": "الهدف {minutes} د",
-      "thisWeek": "هذا الأسبوع:",
-      "lastWeek": "الأسبوع الماضي:",
-      "noReplies": "لا ردود مسجلة بعد",
-      "avgMinutes": "متوسط الدقائق"
     },
     "emptyState": {
       "title": "لا بيانات كافية بعد"

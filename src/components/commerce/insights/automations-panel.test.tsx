@@ -76,6 +76,23 @@ describe("automations panel", () => {
     expect(html).toContain("Cost known for 1 of 4 sent messages.");
   });
 
+  it("shows the store's headline figures for one currency at a time", () => {
+    const day = (date: string, currency: string, orders: number, netMinor: number) => ({ day: date, currency, orders, netMinor });
+    h.report = { data: {
+      range: { preset: "30d", startDay: "2026-12-01", endDay: "2026-12-30", days: 30, timezone: "Asia/Kolkata" },
+      sales: { byDay: [day("2026-12-02", "INR", 1, 100_000), day("2026-12-03", "INR", 3, 500_000), day("2026-12-03", "USD", 7, 99_900)],
+        byChannel: [{ channel: "whatsapp", currency: "INR", orders: 4, netMinor: 600_000 }, { channel: "shopify", currency: "USD", orders: 7, netMinor: 99_900 }],
+        byProduct: [], productsTruncated: false },
+      previousRange: { startDay: "2026-11-01", endDay: "2026-11-30" },
+      previousByDay: [day("2026-11-02", "INR", 2, 300_000)],
+    } };
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={messages("en")} timeZone="Asia/Kolkata"><InsightsPanel /></NextIntlClientProvider>);
+    // Net, paid orders, average order and best day of INR; the dollar rows are never added in.
+    for (const text of [">₹6,000.00<", ">4<", ">₹1,500.00<", ">₹5,000.00<", ">INR<", ">USD<", ">+100%<"]) expect(html).toContain(text);
+    expect(html).not.toContain("$999");
+  });
+
   it.each(["en", "es", "ko", "pt", "hi"])("has every text (%s)", (locale) => {
     const keys = ["cart_reminder:1", "browse_reminder", "winback", "repeat_purchase", "review_request", "cod_confirm", "store:shopify:checkout_abandoned:1",
       ...["order_created", "order_paid", "order_fulfilled", "order_cancelled"].map((event) => `store:shopify:${event}`)];

@@ -180,11 +180,11 @@ export function DataTable({
   return (
     <div className="relative mt-2 overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">
-        <caption className={captionHidden ? 'sr-only' : 'px-3.5 pt-2.5 pb-2 text-left text-xs text-muted-foreground'}>{caption}</caption>
+        <caption className={captionHidden ? 'sr-only' : 'px-3.5 pt-2.5 pb-2 text-start text-xs text-muted-foreground'}>{caption}</caption>
         <thead>
-          <tr className="bg-muted text-left text-xs text-muted-foreground">
+          <tr className="bg-muted text-start text-xs text-muted-foreground">
             {columns.map((column, i) => (
-              <th key={column} scope="col" className={i === 0 ? 'px-3.5 py-2 font-semibold whitespace-nowrap' : 'px-3.5 py-2 text-right font-semibold whitespace-nowrap'}>
+              <th key={column} scope="col" className={i === 0 ? 'px-3.5 py-2 text-start font-semibold whitespace-nowrap' : 'px-3.5 py-2 text-end font-semibold whitespace-nowrap'}>
                 {column}
               </th>
             ))}
@@ -195,11 +195,11 @@ export function DataTable({
             <tr key={r} className="border-t border-border transition-colors duration-150 hover:bg-muted/50">
               {row.map((cell, i) =>
                 i === 0 ? (
-                  <th key={i} scope="row" className="px-3.5 py-2.5 text-left font-normal text-foreground">
+                  <th key={i} scope="row" className="px-3.5 py-2.5 text-start font-normal text-foreground">
                     {cell}
                   </th>
                 ) : (
-                  <td key={i} className="px-3.5 py-2.5 text-right whitespace-nowrap tabular-nums">
+                  <td key={i} className="px-3.5 py-2.5 text-end whitespace-nowrap tabular-nums">
                     {cell}
                   </td>
                 ),
