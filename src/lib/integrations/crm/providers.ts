@@ -16,8 +16,10 @@ export const isCrmProvider = (value: unknown): value is CrmProvider =>
   typeof value === 'string' && (CRM_PROVIDERS as readonly string[]).includes(value);
 
 /** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i), call_log (v2.1-j) have a job today; the others are for later batches. */
-export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link'] as const;
+export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link', 'contact_update'] as const;
 export type CrmSyncKind = (typeof CRM_SYNC_KINDS)[number];
+/** left-b: queues the next page of "Send existing contacts". A job only; it never has a log row. */
+export const CRM_BACKFILL_KIND = 'backfill_page';
 
 export type CrmConnectionStatus = 'active' | 'token_invalid';
 export const CRM_LOG_STATUSES = ['working', 'done', 'skipped', 'failed', 'unknown'] as const;
@@ -32,6 +34,8 @@ export const CRM_LOG_CODES = [
   'not_linked', 'nothing_new', 'opted_out',
   // v2.1-k.
   'link_written',
+  // left-b.
+  'updated', 'starting_point',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 
@@ -42,6 +46,8 @@ export const CRM_ERROR_CODES = [
   'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields',
   // Connecting with keys (v2.1-g).
   'invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer', 'no_permission',
+  // left-b.
+  'backfill_running',
 ] as const;
 export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
 
@@ -79,9 +85,25 @@ export interface CrmConnectionDto {
     chat_log?: { log_chats: boolean; log_ai_summaries: boolean };
     /** v2.1-j: present only while WhatsApp calling is on. */
     call_log?: { log_calls: boolean; call_recording_links: boolean };
+    /** left-b: present only while CRM_BACKFILL_ENABLED is on. changes_ready: false when the connection may not change records. */
+    backfill?: { push_contact_changes: boolean; changes_ready: boolean };
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }
+
+/** left-b: one run of "Send existing contacts". Counts only. */
+export interface CrmBackfillRunDto {
+  id: string; status: 'running' | 'done' | 'stopped'; queued: number; cap: number; stop_code: string | null; created_at: string; finished_at: string | null;
+}
+export const CRM_BACKFILL_STOP_CODES = ['cap_reached', 'reconnect_needed', 'workspace_paused', 'stopped_by_admin', 'stalled'] as const;
+/** What a run would send: how many contacts and which fields. */
+export interface CrmBackfillPreview {
+  eligible: number;
+  will_send: number;
+  cap: number;
+  fields: { core: readonly CrmCoreSource[]; custom: { name: string; target: string }[] };
+  run: CrmBackfillRunDto | null;
+}
 
 /** Why the details beside the chat are not complete (v2.1-h). Older values stay visible. */
 export const CRM_PANEL_ERRORS = ['record_missing', 'fields_refused', 'unreachable'] as const;

@@ -83,6 +83,8 @@ const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
 const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };
+// Calling hours (left-a): the route answers 404 unless both switches are on, before any lookup.
+const CALL_HOURS_ON = { ...CALLING_ON, WHATSAPP_CALL_HOURS_ENABLED: 'true' };
 // Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
 const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
 // Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
@@ -437,6 +439,9 @@ export const CASES: Case[] = [
   { route: 'calls/[id]/session', method: 'GET', params: extra('outboundCall'), env: CALLING_OUTBOUND_ON },
   { route: 'whatsapp/numbers/[id]/calling/permissions', method: 'PUT', params: id('whatsappConfigId'), env: CALLING_OUTBOUND_ON,
     body: () => ({ auto_request: true, template_name: null, template_language: null }) },
+  // left-a: the number's calling hours and missed-call message (database only).
+  { route: 'whatsapp/numbers/[id]/calling/hours', method: 'PUT', params: id('whatsappConfigId'), env: CALL_HOURS_ON,
+    body: () => ({ mode: 'always', week: {}, missed_call: { enabled: false, text: null, template_name: null, template_language: null } }) },
   // v2.0-e: the recording of a call. GET streams from object storage (not configured here): another workspace's call id is
   // not_found in src/lib/calls/recordings.integration.test.ts. The settings route has no id in its path.
   { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
@@ -500,6 +505,7 @@ export const EXEMPT: Record<string, string> = {
   'integrations/crm/[provider]/connect': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/crm/[provider]/callback': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/crm/[provider]/fields': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/backfill': 'fixed CRM name, not an id; the workspace comes from the session: crm-backfill.integration.test.ts',
   'integrations/crm/[provider]/log': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
@@ -681,7 +687,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
-  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts',
+  'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
   'email_tool_connections', 'email_tool_pushes'];
 
 async function existingTables(): Promise<string[]> {

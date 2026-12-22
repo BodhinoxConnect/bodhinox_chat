@@ -7,6 +7,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS } from '@/lib/inbox/notify';
 import { getT } from '@/lib/i18n/translate';
+import { queueMissedCallMessage } from './missed-call-message';
 import { queueAutoPermissionRequest } from './permission-job';
 
 export interface CallForNotice {
@@ -52,7 +53,11 @@ async function contactName(tx: TenantTransaction, accountId: string, contactId: 
 export async function notifyCall(tx: TenantTransaction, input: { kind: 'incoming' | 'missed'; call: CallForNotice }): Promise<void> {
   const { call } = input;
   // v2.0-c: maybe ask for permission to call back (does nothing while outbound calling is off).
-  if (input.kind === 'missed') await queueAutoPermissionRequest(tx, call.accountId, call.id);
+  if (input.kind === 'missed') {
+    await queueAutoPermissionRequest(tx, call.accountId, call.id);
+    // left-a: maybe send the number's missed-call message (does nothing while calling hours are off).
+    await queueMissedCallMessage(tx, call.accountId, call.whatsappConfigId, call.id);
+  }
   const userIds = await callTargets(tx, { accountId: call.accountId, configId: call.whatsappConfigId, conversationId: call.conversationId });
   if (!userIds.length) return;
   const t = getT('CallNotices');

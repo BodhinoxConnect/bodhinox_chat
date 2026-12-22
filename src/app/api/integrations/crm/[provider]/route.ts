@@ -2,6 +2,7 @@
 //   PATCH   { push_new_contacts?, field_map?, display_fields?: names[] (v2.1-h), chat_link_field?: name | null (v2.1-k) }
 //           log_chats?, log_ai_summaries?: boolean (v2.1-i; 503 not_enabled while CRM_CHAT_LOG_ENABLED is off)
 //           log_calls?, call_recording_links?: boolean (v2.1-j; 503 not_enabled while WHATSAPP_CALLING_ENABLED is off)
+//           push_contact_changes?: boolean (left-b; 503 not_enabled while CRM_BACKFILL_ENABLED is off, 400 missing_scopes without change access)
 //   DELETE  removes the connection with its credentials, links and log. Works while the switch is off.
 import { NextResponse } from 'next/server';
 import { disconnectCrm, updateCrmSettings } from '@/lib/integrations/crm/connection';

@@ -189,6 +189,34 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
       expect(await jobs(run.id)).toEqual([]);
     });
 
+    it('another question with the same button in the day before the tap proves nothing; the same question, an older one or another button does not matter', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const asked = async (conversationId: string, text: string, o: { id?: string; title?: string; ago?: string; kind?: 'cards' } = {}) => {
+        const list = [{ id: o.id ?? 'yes', title: o.title ?? ' Yes, email me the news ' }], mid = `mid.${randomUUID()}`;
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_payload,created_at)
+          VALUES($1,$2,'bot','interactive',$3,$4,$5::jsonb,now()-$6::interval)`, [a.accountId, conversationId, text, mid,
+          JSON.stringify(o.kind ? { kind: 'cards', cards: [{ title: text, buttons: list }] } : { kind: 'buttons', body: text, buttons: list }), o.ago ?? '2 hours']);
+        return mid;
+      };
+      const own = async (s: Awaited<ReturnType<typeof said>>) => q(`UPDATE flow_run_events SET payload=payload || jsonb_build_object('whatsapp_message_id',$2::text)
+        WHERE flow_run_id=$1`, [s.run.id, await asked(s.c.conversationId, 'Get our news by email?', { ago: '5 minutes' })]);
+      for (const o of [{}, { kind: 'cards' as const }, { ago: '4 minutes' }]) {
+        const s = await said();
+        await own(s);
+        await asked(s.c.conversationId, 'Is your order fine?', o);
+        expect(await igStep(s.run)).toEqual(['email_consent_needs_button_tap']);
+        expect(await jobs(s.run.id)).toEqual([]);
+      }
+      const s = await said();
+      await own(s);
+      await asked(s.c.conversationId, 'Get our news by email?');
+      await asked(s.c.conversationId, 'Is your order fine?', { ago: '25 hours' });
+      await asked(s.c.conversationId, 'Is your order fine?', { id: 'btn_1' });
+      await asked(s.c.conversationId, 'Is your order fine?', { title: 'Yes' });
+      expect(await igStep(s.run)).toEqual([]);
+      expect(await jobs(s.run.id)).toHaveLength(1);
+    });
+
     it('another workspace cannot use the tap, and switched off it skips email_tools_off', async () => {
       vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
       const { run } = await said();

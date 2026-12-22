@@ -5377,6 +5377,13 @@ model whatsapp_call_settings {
   auto_permission_request Boolean @default(false)
   permission_template_name String?
   permission_template_language String?
+  /// left-a (20270311100000): calling hours ('always', 'workspace' or 'custom' with call_hours) and the missed-call message.
+  call_hours_mode String @default("always")
+  call_hours Json?
+  missed_call_message_enabled Boolean @default(false)
+  missed_call_message String?
+  missed_call_template_name String?
+  missed_call_template_language String?
   @@id([account_id, whatsapp_config_id])
 }
 
@@ -5406,6 +5413,8 @@ model whatsapp_calls {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// v2.0-h (20270211800000): the members a ringing call was sent to; empty = the normal ring rule. Worker only.
   ring_user_ids String[] @db.Uuid
+  /// left-a (20270311100100): came in outside the number's calling hours; always a missed inbound call (CHECK).
+  outside_hours Boolean @default(false)
   /// 20270228200000 (v2.1-j): the AFTER INSERT OR UPDATE OF status trigger whatsapp_calls_crm_call_log (queue_crm_call_log) queues crm.sync call_log jobs; owned by the SQL.
   @@unique([account_id, id])
   @@unique([account_id, meta_call_id])
@@ -6151,6 +6160,8 @@ model crm_connections {
   connected_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270311200100_crm_push_contact_changes: "Send later changes" (left-b).
+  push_contact_changes Boolean @default(false)
   @@unique([account_id, provider])
   @@unique([account_id, id])
 }
@@ -6166,10 +6177,33 @@ model crm_record_links {
   origin String
   cached_fields Json? @db.JsonB
   fields_synced_at DateTime? @db.Timestamptz(6)
+  /// 20270311200200_crm_record_links_push_state (left-b): CRM field -> salted hash of the value last sent, and the number of the next update.
+  pushed_hashes Json? @db.JsonB
+  push_seq Int @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@unique([connection_id, contact_id])
+}
+
+/// 20270311200000_crm_backfill_runs: one run of "Send existing contacts" (left-b). Counts and ids only. One running run per connection
+/// (partial unique index), the FK to crm_connections (cascade), the checks and forced RLS are owned by the SQL.
+model crm_backfill_runs {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  status String @default("running")
+  cap Int
+  walked Int @default(0)
+  queued Int @default(0)
+  cursor_contact_id String? @db.Uuid
+  stop_code String?
+  started_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, connection_id, created_at(sort: Desc)], map: "crm_backfill_runs_connection_idx")
 }
 
 /// v2.1-d: what was sent to a CRM and how it ended (ids and codes only).

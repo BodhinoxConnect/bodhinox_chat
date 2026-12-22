@@ -222,4 +222,9 @@ describe('LeadSquared chat-link field (v2.1-k)', () => {
     await expect(lsq.updateRecord(session(), 'contact', ID, LINK)).rejects.toMatchObject({ kind: 'rejected' });
     expect(h.safeFetch.mock.calls.length).toBe(calls);
   });
+  it('left-b: a changed number is written the way a new lead has it', async () => {
+    answer(200, { Status: 'Success' });
+    await lsq.updateRecord(session(), 'lead', ID, { Phone: '+919876543210' });
+    expect(call().json()).toEqual([{ Attribute: 'Phone', Value: '+91-9876543210' }]);
+  });
 });

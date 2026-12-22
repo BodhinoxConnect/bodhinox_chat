@@ -373,6 +373,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI orders for goods that sh
     expect(await tap(c, yesId(await confirmable(c)))).toMatchObject({ aiOrderId: expect.any(String) });
   });
 
+  it('a tap on an older summary places nothing once a newer one led to an order, by its button or on its page', async () => {
+    for (const how of ['tap', 'page'] as const) {
+      const c = await chat();
+      await saveAddress(c.contactId);
+      const old = yesId(await confirmable(c, { qty: 2 }));
+      const inbound = inboundId();
+      await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','text','make it 1',$3)",
+        [account, c.conversationId, inbound]);
+      const newer = yesId(await confirmable(c, { inbound }));
+      expect(await tap(c, newer)).toMatchObject({ aiOrderId: expect.any(String) });
+      if (how === 'page') await db.query("UPDATE orders SET source='storefront' WHERE contact_id=$1", [c.contactId]);
+      for (const status of ['paid', 'expired']) {
+        await db.query('UPDATE orders SET status=$2 WHERE contact_id=$1', [c.contactId, status]);
+        const answer = await tap(c, old);
+        expect(answer.text, `${how} ${status}`).toContain('no longer valid');
+        expect(answer.text).not.toContain('http');
+      }
+      expect(await ordersOf(c)).toHaveLength(1);
+    }
+    // An order from another, newer shop link is not a newer summary, and an older summary's order does not stop a newer one.
+    const c = await chat();
+    await saveAddress(c.contactId);
+    const first = yesId(await confirmable(c));
+    const link = await confirmable(c);
+    expect(await tap(c, yesId(link))).toMatchObject({ aiOrderId: expect.any(String) });
+    await db.query("UPDATE orders SET status='paid', source='storefront' WHERE contact_id=$1", [c.contactId]);
+    expect(await tap(c, first)).toMatchObject({ aiOrderId: expect.any(String) });
+    await db.query("UPDATE orders SET status='paid' WHERE contact_id=$1", [c.contactId]);
+    expect(await tap(c, yesId(await confirmable(c)))).toMatchObject({ aiOrderId: expect.any(String) });
+  });
+
   it('a replayed summary leaves one session that matches the message being sent, and none after its order', async () => {
     const c = await chat();
     await saveAddress(c.contactId);

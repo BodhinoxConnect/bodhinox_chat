@@ -26,8 +26,9 @@ Only keys of the exact form `<32 hex digits>-us<number>` are accepted. Bodhinox 
   within 15 minutes. A tap on
   any other button ("No"), a typed answer or an old tap skips the step (`email_consent_needs_button_tap`) and the flow goes on to its
   next step. A contact without an email is skipped. Each step is its own push, so a later step in the same run still sends after an
-  earlier one was skipped (say, before the contact gave an email). On Instagram the step is always skipped for now (an Instagram quick
-  reply is not linked to the message it answers).
+  earlier one was skipped (say, before the contact gave an email). On Instagram a tap does not name the message it answers, so
+  its reply id and title must both match and it must come after this run asked. The step is skipped when another question with the same
+  reply id and title went out in that chat in the 24 hours before the tap: give the consent button its own title.
 
 ## Double opt-in
 

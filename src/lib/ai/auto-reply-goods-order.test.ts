@@ -203,11 +203,23 @@ describe("a tap on the AI's order confirm button (left-d)", () => {
     expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'payment_unclear' })])
   })
 
-  it('a tap followed by typed words is still acted on, answered under the newest message', async () => {
-    history(row(null), row(TAP, { message_id: 'wamid.0' }), row(null, { message_id: 'wamid.s', sender_type: 'bot' }))
+  it('a tap followed by "ok" is still acted on, answered under the newest message', async () => {
+    history(row(null, { content_type: 'text', content_text: 'ok' }), row(TAP, { message_id: 'wamid.0' }), row(null, { message_id: 'wamid.s', sender_type: 'bot' }))
     await dispatchInboundToAiReply(ARGS)
     expect(goods.tap.mock.calls[0][1]).toMatchObject({ tap: { sessionId: SESSION, totalMinor: 54_900 }, reply: { inboundMessageId: 'wamid.1' } })
     expect(h.generateReply).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no, cancel', ['no, cancel']], ['make it 1 not 2', ['make it 1 not 2']], ['a change with an ok after it', ['ok', 'make it 1 not 2', 'thanks']],
+  ])('a tap followed by %s places nothing: the model reads the words, and a new tap still orders', async (_name, texts) => {
+    const words = texts.map((content_text, i) => row(null, { message_id: `wamid.${1 - i}`, content_type: 'text', content_text }))
+    history(...words, row(TAP, { message_id: 'wamid.tap' }))
+    await dispatchInboundToAiReply(ARGS)
+    modelAnswered()
+    history(row(TAP), row(null, { message_id: 'wamid.b', sender_type: 'bot' }), ...words.slice(1), row(TAP, { message_id: 'wamid.tap' }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(goods.tap).toHaveBeenCalledTimes(1)
   })
 
   it('a lost reply slot, or a chat paused before the order, places nothing: the summary stays usable', async () => {

@@ -76,6 +76,13 @@ const writeNote = async (session: CrmSession, id: string, text: string) =>
 const leadsByPhone = async (session: CrmSession, phone: string) => rowsOf(await lsqCall(session, 'GET', PATHS.leadByPhone, { query: { phone } }));
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : null);
 
+const attributes = (values: Record<string, string>) => Object.entries(values).filter(([, value]) => value).map(([Attribute, value]) => {
+  if (Attribute !== 'Phone') return { Attribute, Value: MAX_LENGTH[Attribute] ? value.slice(0, MAX_LENGTH[Attribute]) : value };
+  // '+91-9876543210', as in LeadSquared's examples (UNCONFIRMED that it must be so).
+  const digits = value.replace(/\D/g, ''), code = callingCodeLength(digits);
+  return { Attribute, Value: `+${digits.slice(0, code)}-${digits.slice(code)}` };
+});
+
 export const leadsquaredAdapter: CrmAdapter = {
   provider: 'leadsquared',
   auth: 'keys',
@@ -137,13 +144,7 @@ export const leadsquaredAdapter: CrmAdapter = {
   },
 
   async createRecord(session, values) {
-    const body = Object.entries(values).filter(([, value]) => value).map(([Attribute, value]) => {
-      if (Attribute !== 'Phone') return { Attribute, Value: MAX_LENGTH[Attribute] ? value.slice(0, MAX_LENGTH[Attribute]) : value };
-      // '+91-9876543210', as in LeadSquared's examples (UNCONFIRMED that it must be so).
-      const digits = value.replace(/\D/g, ''), code = callingCodeLength(digits);
-      return { Attribute, Value: `+${digits.slice(0, code)}-${digits.slice(code)}` };
-    });
-    return { object: OBJECT, id: writtenId(await lsqCall(session, 'POST', PATHS.createLead, { body })) };
+    return { object: OBJECT, id: writtenId(await lsqCall(session, 'POST', PATHS.createLead, { body: attributes(values) })) };
   },
 
   async getRecord(session, object, id, fields) {
@@ -174,7 +175,7 @@ export const leadsquaredAdapter: CrmAdapter = {
   async updateRecord(session, object, id, values) {
     requireLead(object, id);
     const json = await lsqCall(session, 'POST', PATHS.updateLead, {
-      query: { leadId: id }, body: Object.entries(values).map(([Attribute, Value]) => ({ Attribute, Value })),
+      query: { leadId: id }, body: attributes(values),
     });
     if (!isObject(json) || json.Status !== 'Success') throw new CrmError('unavailable', 'bad_answer');
   },

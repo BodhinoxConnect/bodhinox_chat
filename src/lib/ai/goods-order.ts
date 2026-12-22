@@ -7,6 +7,7 @@
 //                         and address as a storefront session just before the send. No order is made, no stock is held.
 //   2. planGoodsOrderTap  only a tap on that button (the id Meta's webhook stored, never typed text) places the order,
 //                         through checkout's own placeOrder, and answers with the order page, where the customer pays.
+//                         Words typed after the tap stop it unless they only agree or say thanks (findGoodsOrderTap).
 //
 // The total is always the checkout code's. The button id carries the total the customer was shown only so that placeOrder can
 // refuse when it is no longer right; the id is no credential, so the session must also be this chat's and this contact's.
@@ -42,13 +43,36 @@ export function parseGoodsOrderTapId(id: string | null | undefined): GoodsOrderT
   return Number.isSafeInteger(totalMinor) ? { sessionId: match[1], totalMinor } : null
 }
 
-export interface TapRow { message_id: string | null; sender_type: string; interactive_reply_id: string | null; created_at: string | Date; deleted_by_customer_at?: string | Date | null }
+export interface TapRow {
+  message_id: string | null; sender_type: string; interactive_reply_id: string | null; created_at: string | Date; deleted_by_customer_at?: string | Date | null
+  content_type?: string | null; content_text?: string | null
+}
 /** A tap this long before the message being answered no longer counts. */
 const TAP_BEFORE_TEXT_MS = 15 * 60_000
+
+/** The only words that may follow a confirm tap without being read: plain agreement and thanks (English, Hindi, Hinglish). */
+const PLAIN_YES = new Set(['ok', 'okay', 'okk', 'okie', 'k', 'yes', 'yess', 'yeah', 'yep', 'yup', 'ya', 'sure', 'confirm', 'confirmed', 'done', 'great', 'perfect',
+  'thanks', 'thank you', 'thankyou', 'thx', 'haan', 'han', 'haa', 'ha', 'haanji', 'ji', 'theek hai', 'thik hai', 'shukriya', 'dhanyavad', 'dhanyawad',
+  'हाँ', 'हां', 'हा', 'जी', 'ओके', 'ठीक है', 'धन्यवाद', 'शुक्रिया', '👍', '👌', '🙏', '✅'].map((words) => words.normalize('NFKC')))
+
+/** True when the whole text is words of PLAIN_YES ("Ok, thank you!"). Any other word, and a question mark, is for the AI to read. */
+export function isPlainYes(text: string | null | undefined): boolean {
+  const words = (text ?? '').normalize('NFKC').toLowerCase().replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/[👍👌🙏✅]/gu, ' $& ')
+    .split(/[\s.,!।]+/u).filter(Boolean)
+  if (!words.length) return false
+  for (let i = 0; i < words.length; i++) {
+    if (PLAIN_YES.has(words[i])) continue
+    if (!PLAIN_YES.has(`${words[i]} ${words[i + 1]}`)) return false
+    i++
+  }
+  return true
+}
 
 /**
  * The confirm tap a reply to `inboundMessageId` answers: that message itself, or the newest button the customer tapped just
  * before it with nothing from the business in between (customers tap, then type "ok"). A newer tap on another button wins.
+ * Everything the customer sent after the tap must be a plain yes or thanks: "no, cancel", "make it 1 not 2", a photo or a
+ * message they deleted is null, so the AI reads it and no order is placed; the button still works for a new tap.
  * `rows` are the chat's newest messages, newest first.
  */
 export function findGoodsOrderTap(rows: readonly TapRow[], inboundMessageId: string): GoodsOrderTap | null {
@@ -56,9 +80,11 @@ export function findGoodsOrderTap(rows: readonly TapRow[], inboundMessageId: str
   if (at < 0) return null
   if (rows[at].interactive_reply_id) return parseGoodsOrderTapId(rows[at].interactive_reply_id)
   const answered = new Date(rows[at].created_at).getTime()
-  for (const row of rows.slice(at + 1)) {
+  for (const row of rows.slice(at)) {
     if (row.sender_type !== 'customer' || !(answered - new Date(row.created_at).getTime() <= TAP_BEFORE_TEXT_MS)) return null
-    if (row.interactive_reply_id && !row.deleted_by_customer_at) return parseGoodsOrderTapId(row.interactive_reply_id)
+    if (row.deleted_by_customer_at) return null
+    if (row.interactive_reply_id) return parseGoodsOrderTapId(row.interactive_reply_id)
+    if (row.content_type !== 'text' || !isPlainYes(row.content_text)) return null
   }
   return null
 }
@@ -239,6 +265,24 @@ async function otherAiOrderTx(tx: TenantTransaction, accountId: string, conversa
 }
 
 /**
+ * True when a newer summary of this chat already led to an order, in any status: by its button, or on the page it opened. The
+ * tapped summary is then an older cart. Other shop links do not count, so a page order is matched to the summary's seeded id.
+ */
+async function supersededTx(tx: TenantTransaction, accountId: string, conversationId: string, sessionId: string): Promise<boolean> {
+  const newer = await tx.$queryRaw<{ id: string; source: string }[]>`SELECT s.id::text AS id, o.source FROM orders o
+    JOIN storefront_sessions s ON s.account_id=o.account_id AND s.order_id=o.id AND s.purpose='shop'
+    WHERE o.account_id=${accountId}::uuid AND o.conversation_id=${conversationId}::uuid
+      AND s.created_at > (SELECT t.created_at FROM storefront_sessions t WHERE t.account_id=${accountId}::uuid AND t.id=${sessionId}::uuid)`
+  if (!newer.length || newer.some((s) => s.source === 'ai')) return newer.length > 0
+  const asked = await tx.$queryRaw<{ message_id: string }[]>`SELECT message_id FROM messages
+    WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND sender_type='customer' AND message_id IS NOT NULL
+      AND created_at > (SELECT t.created_at - interval '1 day' FROM storefront_sessions t WHERE t.account_id=${accountId}::uuid AND t.id=${sessionId}::uuid)
+    ORDER BY created_at DESC LIMIT 1000`
+  const summaries = new Set(await Promise.all(asked.map((m) => goodsOrderSessionId(accountId, m.message_id))))
+  return newer.some((s) => summaries.has(s.id))
+}
+
+/**
  * placeOrder locks the contact, not the chat, so two summaries of one chat tapped at the same moment can both place. Under the
  * chat's lock, an order that finds another one closes itself in the same transaction, so exactly one stays. True when closed.
  */
@@ -295,12 +339,13 @@ export async function planGoodsOrderTap(ctx: TenantContext, args: { tap: GoodsOr
       return !status || status === 'expired' || status === 'cancelled' ? say('aiOrderExpired') : say('aiOrderDone', { reference })
     }
 
-    const { session, status, other } = await worker(accountId, async (tx) => {
+    const { session, status, other, superseded } = await worker(accountId, async (tx) => {
       const session = await store.loadSession(tx, accountId, tap.sessionId)
       return {
         session,
         status: session?.order_id ? (await store.loadOrder(tx, accountId, session.order_id))?.status : undefined,
         other: await otherAiOrderTx(tx, accountId, reply.conversationId, tap.sessionId),
+        superseded: !!session && !session.order_id && await supersededTx(tx, accountId, reply.conversationId, tap.sessionId),
       }
     }, db)
     // The id is no credential: the session must be this chat's and this contact's.
@@ -312,6 +357,8 @@ export async function planGoodsOrderTap(ctx: TenantContext, args: { tap: GoodsOr
     if (session.order_id) return placed(session.order_id, status, url)
     const now = new Date()
     if (session.revoked_at || session.expires_at.getTime() <= now.getTime()) return say('aiOrderExpired')
+    // The customer has ordered from a newer summary: this older cart is not placed too, nor offered on the page.
+    if (superseded) return say(other ? 'aiOrderOther' : 'aiOrderExpired')
 
     /** The same cart as a link: the page shows what changed and the customer finishes there. */
     const finishHere = (code: string): RichPlan => {

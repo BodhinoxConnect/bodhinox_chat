@@ -6,12 +6,16 @@
 // A person in the CRM whose number has no country code may be somebody else: unless the email finds them, nobody is linked or created and the
 // log says so (possible_match).
 // Logs hold the provider, the connection id and a code; never a name, number, email, address or token.
+import { randomUUID } from 'node:crypto';
 import { suspensionReason } from '@/lib/billing/suspension';
+import type { TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { crmBackfillEnabled } from './config';
 import { crmWorkerTx, withCrmSession } from './connection';
-import { buildCrmValues, cleanEmail, type CrmContact } from './field-map';
+import { buildCrmValues, cleanEmail, hashCrmValues, type CrmContact } from './field-map';
 import { closeCrmLog, writeCrmLog, type LogRef } from './log';
 import type { CrmConnectionStatus, CrmFieldMapEntry, CrmLogCode, CrmProvider } from './providers';
+import { crmAdapter } from './registry';
 import { queueCrmSyncTx, type JobTurn } from './sync-queue';
 import { CrmError, definitelyNotSent, type CrmRecord } from './types';
 
@@ -35,13 +39,14 @@ export async function pushContact(input: {
   const ref: LogRef = { accountId, connectionId, kind: 'contact_push', dedupeKey: `contact_push:${contactId}`, subjectId: contactId, contactId };
   const map = (Array.isArray(input.fieldMap) ? input.fieldMap : []) as CrmFieldMapEntry[];
   const key = contactPushIntent(connectionId, contactId);
+  const customValuesTx = async (tx: TenantTransaction) => map.length ? tx.$queryRaw<{ id: string; value: string | null }[]>`SELECT custom_field_id::text AS id, value
+    FROM contact_custom_values WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id = ANY(${map.map((m) => m.custom_field_id)}::uuid[])` : [];
 
   const found = await crmWorkerTx(accountId, async (tx) => {
     const [contact] = await tx.$queryRaw<(CrmContact & { digits: string })[]>`SELECT name, email, company, city, phone, phone_normalized AS digits
       FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact) return null;
-    const custom = map.length ? await tx.$queryRaw<{ id: string; value: string | null }[]>`SELECT custom_field_id::text AS id, value FROM contact_custom_values
-      WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id = ANY(${map.map((m) => m.custom_field_id)}::uuid[])` : [];
+    const custom = await customValuesTx(tx);
     const [link] = await tx.$queryRaw<{ external_id: string }[]>`SELECT external_id FROM crm_record_links
       WHERE account_id=${accountId}::uuid AND connection_id=${connectionId}::uuid AND contact_id=${contactId}::uuid`;
     const [intent] = await tx.$queryRaw<{ status: string; result: { object?: unknown; id?: unknown } | null }[]>`SELECT status, result FROM outbound_intents
@@ -64,21 +69,50 @@ export async function pushContact(input: {
   const phone = `+${found.contact.digits}`;
   const contact: CrmContact = { ...found.contact, phone };
   const email = cleanEmail(contact.email);
+  const customMap = (rows: { id: string; value: string | null }[]) =>
+    new Map(rows.filter((c): c is { id: string; value: string } => c.value !== null).map((c) => [c.id, c.value]));
+  const custom = customMap(found.custom);
+  /**
+   * An edit made while this push was under way queued nothing, because the contact had no link yet. The row lock waits for an edit that is
+   * still being saved; one that starts after it finds the link.
+   */
+  const changedSinceReadTx = async (tx: TenantTransaction): Promise<boolean> => {
+    const [now] = await tx.$queryRaw<(CrmContact & { digits: string | null })[]>`SELECT name, email, company, city, phone, phone_normalized AS digits
+      FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR SHARE`;
+    if (!now?.digits) return false;
+    const core = crmAdapter(input.provider).coreFields;
+    const before = buildCrmValues(core, contact, map, custom);
+    const after = buildCrmValues(core, { ...now, phone: `+${now.digits}` }, map, customMap(await customValuesTx(tx)));
+    return Object.entries(after).some(([target, value]) => before[target] !== value);
+  };
   const link = async (record: CrmRecord, origin: 'found' | 'created', code: CrmLogCode) => {
     await crmWorkerTx(accountId, async (tx) => {
       // Selects from both rows: a connection or contact that is gone by now is simply not linked. This is the only writer of record links,
       // so a new link is the one place the chat-link field is queued (v2.1-k), in the same transaction.
-      const inserted = await tx.$executeRaw`INSERT INTO crm_record_links(account_id, connection_id, contact_id, external_object, external_id, origin)
+      // left-b: the values as they are now are remembered (hashes only), so a later change sends just what changed.
+      const linkId = randomUUID();
+      const inserted = crmBackfillEnabled() ? await tx.$executeRaw`INSERT INTO crm_record_links(id, account_id, connection_id, contact_id, external_object, external_id, origin, pushed_hashes)
+        SELECT ${linkId}::uuid, c.account_id, c.id, p.id, ${record.object}, ${record.id}, ${origin},
+          ${JSON.stringify(hashCrmValues(linkId, buildCrmValues(crmAdapter(input.provider).coreFields, contact, map, custom)))}::jsonb
+        FROM crm_connections c JOIN contacts p ON p.account_id=c.account_id AND p.id=${contactId}::uuid
+        WHERE c.account_id=${accountId}::uuid AND c.id=${connectionId}::uuid
+        ON CONFLICT (connection_id, contact_id) DO NOTHING` : await tx.$executeRaw`INSERT INTO crm_record_links(account_id, connection_id, contact_id, external_object, external_id, origin)
         SELECT c.account_id, c.id, p.id, ${record.object}, ${record.id}, ${origin}
         FROM crm_connections c JOIN contacts p ON p.account_id=c.account_id AND p.id=${contactId}::uuid
         WHERE c.account_id=${accountId}::uuid AND c.id=${connectionId}::uuid
         ON CONFLICT (connection_id, contact_id) DO NOTHING`;
       await tx.$executeRaw`UPDATE crm_connections SET last_synced_at=now() WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
       if (inserted > 0) {
-        const [settings] = await tx.$queryRaw<{ chat_link_field: string | null }[]>`SELECT chat_link_field FROM crm_connections
+        const [settings] = await tx.$queryRaw<{ chat_link_field: string | null; push_contact_changes: boolean }[]>`SELECT chat_link_field, push_contact_changes FROM crm_connections
           WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
         if (settings?.chat_link_field) await queueCrmSyncTx(tx, { accountId, connectionId, kind: 'chat_link', subjectId: contactId,
           dedupeKey: `crm:chat_link:${connectionId}:${contactId}` });
+        if (settings?.push_contact_changes && crmBackfillEnabled() && await changedSinceReadTx(tx)) {
+          // The contacts trigger's own key and time, so a further change in these 10 seconds is the same job.
+          const window = Math.floor(Date.now() / 10_000);
+          await queueCrmSyncTx(tx, { accountId, connectionId, kind: 'contact_update', subjectId: contactId,
+            dedupeKey: `crm:${connectionId}:contact_update:${contactId}:${window}`, runAt: new Date((window + 1) * 10_000) });
+        }
       }
     });
     await writeCrmLog(ref, 'done', code, record.id);
@@ -99,7 +133,6 @@ export async function pushContact(input: {
     if (intent?.status === 'accepted') return await writeCrmLog(ref, 'done', 'marked_sent');
     if (existing === 'possible') return await writeCrmLog(ref, 'skipped', 'possible_match');
 
-    const custom = new Map(found.custom.filter((c): c is { id: string; value: string } => c.value !== null).map((c) => [c.id, c.value]));
     const refused: { error?: CrmError } = {};
     let created: CrmRecord;
     try {

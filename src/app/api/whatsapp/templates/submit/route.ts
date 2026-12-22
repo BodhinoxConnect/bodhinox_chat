@@ -14,6 +14,7 @@ import {
   validateTemplatePayload,
   type TemplatePayload,
 } from '@/lib/whatsapp/template-validators'
+import { assertVoiceCallButtonAllowed } from '@/lib/whatsapp/calling/call-button'
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import {
   ensureCarouselCardHandles,
@@ -182,6 +183,7 @@ export async function POST(request: Request) {
 
     try {
       validateTemplatePayload(payload)
+      assertVoiceCallButtonAllowed(payload.buttons)
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : t('templates.validationFailed') },

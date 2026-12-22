@@ -400,4 +400,15 @@ describe('Zoho chat-link field (v2.1-k)', () => {
     answer(200, { access_token: 'new', expires_in: 3600, api_domain: 'https://www.zohoapis.in', scope: ZOHO_SCOPES.join(' ') });
     expect(await zoho.refresh!(SESSION.credentials)).toMatchObject({ credentials: { access_token: 'new' } });
   });
+  it('left-b: a contact has no Company and calls its city Mailing_City; a lead keeps both; nothing left means no call', async () => {
+    answer(200, { data: [{ status: 'success', code: 'SUCCESS', details: { id: '9' } }] });
+    await zoho.updateRecord(SESSION, 'contacts', '9', { Company: 'Rao & Co', City: 'Pune' });
+    expect(call().json().data).toEqual([{ Mailing_City: 'Pune' }]);
+    answer(200, { data: [{ status: 'success', code: 'SUCCESS', details: { id: '9' } }] });
+    await zoho.updateRecord(SESSION, 'leads', '9', { Company: 'Rao & Co', City: 'Pune' });
+    expect(call(1).json().data).toEqual([{ Company: 'Rao & Co', City: 'Pune' }]);
+    const calls = h.safeFetch.mock.calls.length;
+    await zoho.updateRecord(SESSION, 'contacts', '9', { Company: 'Rao & Co' });
+    expect(h.safeFetch.mock.calls.length).toBe(calls);
+  });
 });

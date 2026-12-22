@@ -80,13 +80,16 @@ export async function recordWordingSend(args: { accountId: string; flowId: strin
 /**
  * A customer message, counted as a reply when it is the first one after the newest worded message sent to this contact in the
  * last 24 hours. A private reply counts only when Instagram confirmed it. Runs started over 30 days ago are not looked at
- * (the index is by start day). Never throws; does nothing with the switch off.
+ * (the index is by start day). Never throws; does nothing with the switch off, and looks no further in a workspace that has never
+ * sent a step with several wordings (every such send first moves a flow_wording_cursors row).
  */
 export async function recordWordingReply(args: { accountId: string; contactId: string; conversationId: string; messageId: string }): Promise<void> {
   const { accountId, contactId, conversationId, messageId } = args;
   if (!dmVariationsEnabled()) return;
   try {
-    await withTenant({ accountId, role: "owner" }, (tx) => tx.$executeRaw`
+    await withTenant({ accountId, role: "owner" }, async (tx) => {
+      const worded = await tx.$queryRaw<unknown[]>`SELECT 1 AS found FROM flow_wording_cursors WHERE account_id=${accountId}::uuid LIMIT 1`;
+      if (worded.length) await tx.$executeRaw`
       WITH sent AS (
         SELECT r.flow_id, e.node_key, (e.payload->>'wording')::smallint AS variant_index, e.created_at
         FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id
@@ -101,7 +104,8 @@ export async function recordWordingReply(args: { accountId: string; contactId: s
         AND m.message_id=${messageId} AND m.sender_type='customer' AND m.created_at > s.created_at
       WHERE NOT EXISTS (SELECT 1 FROM messages o WHERE o.account_id=m.account_id AND o.conversation_id=m.conversation_id AND o.sender_type='customer'
         AND o.created_at > s.created_at AND (o.created_at, o.arrival_sequence) < (m.created_at, m.arrival_sequence))
-      ON CONFLICT(account_id,flow_id,node_key,variant_index) DO UPDATE SET replies=flow_wording_stats.replies+1, updated_at=now()`, getWorkerPrisma());
+      ON CONFLICT(account_id,flow_id,node_key,variant_index) DO UPDATE SET replies=flow_wording_stats.replies+1, updated_at=now()`;
+    }, getWorkerPrisma());
   } catch {
     console.warn("[flows] wording stats", "reply_not_counted");
   }

@@ -93,7 +93,12 @@ export interface CrmAdapter {
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
   logCall(session: CrmSession, object: string, id: string, call: CrmCall): Promise<{ id: string }>;
-  /** v2.1-k. Writes these fields on a linked record (the chat link). */
+  /** left-b. This CRM insists on a last name: a person without one was created with the first name as the last name. */
+  lastNameRequired?: true;
+  /**
+   * v2.1-k. Writes these fields on a linked record (the chat link; left-b: later changes). Core fields are named as in coreFields; the adapter
+   * shortens them and renames or drops the ones this kind of record does not have. Nothing left to write is a success without a call.
+   */
   updateRecord(session: CrmSession, object: string, id: string, values: Record<string, string>): Promise<void>;
   recordUrl(connection: { externalAccountId: string; externalLabel?: string; apiBase?: string | null }, object: string, id: string): string | null;
 }

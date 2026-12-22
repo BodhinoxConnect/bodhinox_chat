@@ -286,7 +286,7 @@ async function prepare(target: InstagramTarget, send: FlowSend, ctx: InstagramSe
           interactive_payload: {
             kind: 'cards',
             cards: cards.map((card) => ({ title: card.title, subtitle: card.subtitle ?? null, image_url: card.imageUrl ?? null,
-              buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title })) })),
+              buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title, ...(b.type === 'postback' ? { id: b.payload } : {}) })) })),
             ig: { generic_template: true },
           },
         },

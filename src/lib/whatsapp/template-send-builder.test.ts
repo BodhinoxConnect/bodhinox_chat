@@ -275,3 +275,9 @@ describe('buildSendComponents — end-to-end mix', () => {
     expect((components[2] as { index: string }).index).toBe('1');
   });
 });
+
+it('sends nothing extra for a WhatsApp call button, even with a stray override (left-a)', () => {
+  const template = row({ buttons: [{ type: 'VOICE_CALL', text: 'Call now' }] });
+  expect(buildSendComponents(template)).toEqual([]);
+  expect(buildSendComponents(template, { buttonParams: { 0: 'x' } })).toEqual([]);
+});

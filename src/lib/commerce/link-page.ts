@@ -40,12 +40,14 @@ export interface LinkPageView {
   url: string | null;
   /** v2.4-e1, only while LINK_PAGE_V2_ENABLED is on: the most links this workspace may save (12, or 100 with link_page_plus). */
   max_links?: number;
-  /** fix-h, the four below only while the switch is on. The workspace's address, null until one is claimed. */
+  /** fix-h, the five below only while the switch is on. The workspace's address, null until one is claimed. */
   handle?: string | null;
   /** An address to offer from the business name, only while there is none. */
   handle_suggestion?: string | null;
   /** The shop itself is open to the public: published, on a plan with the online store. */
   shop_published?: boolean;
+  /** The shop is set to password or coming soon, so this page is closed too, with or without a published shop. */
+  shop_locked?: boolean;
   /** The plan includes the page without a shop (link_page). */
   standalone_allowed?: boolean;
 }
@@ -84,7 +86,7 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
       // Only an address that opens: a published shop on a plan without the online store shows this page only by itself.
       url: shop && (shopOpen || alone) ? view.url ?? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
       handle: shop?.handle ?? null, handle_suggestion: shop ? null : suggestHandle(account?.name ?? ''),
-      shop_published: shopOpen, standalone_allowed: features.link_page === true,
+      shop_published: shopOpen, shop_locked: !!shop && shop.access_mode !== 'open', standalone_allowed: features.link_page === true,
     };
   });
 }
