@@ -1,9 +1,9 @@
 // How much of messages/en.json another language translates.
 //   npm run i18n:coverage -- <locale> [--check]
 // Prints the count per top-level namespace and for the daily screens (PART1_HI in src/lib/i18n/coverage.ts).
-// --check exits 1 when the file has a key English does not, or a string is missing: for Hindi, Telugu, Tamil, Kannada and
-// Malayalam any string outside HI_KEEP_ENGLISH, for the other extra languages one of the daily screens. The nine Indian
-// languages may not translate a key under HI_KEEP_ENGLISH either.
+// --check exits 1 when the file has a key English does not, or a string is missing: for the nine
+// Indian languages any string outside HI_KEEP_ENGLISH, for the other extra languages one of the daily screens. The nine
+// may not translate a key under HI_KEEP_ENGLISH either.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
