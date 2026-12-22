@@ -14,8 +14,9 @@ import {
 import { isDeletedMessage } from './deleted-message';
 import { isTempMessage } from './optimistic-messages';
 
-/** Codes of POST /api/whatsapp/send where the message may have reached the customer (db_error: sent, not saved). */
-const UNCLEAR_CODES: ReadonlySet<unknown> = new Set(['meta_error', 'db_error']);
+/** Codes of POST /api/whatsapp/send where the message may have reached the customer (db_error: sent, not saved;
+ * send_uncertain: a 409, Meta's answer to a template on the marketing route was lost). */
+const UNCLEAR_CODES: ReadonlySet<unknown> = new Set(['meta_error', 'db_error', 'send_uncertain']);
 
 /**
  * The only 5xx answers that mean "not sent": two refusals made before the Meta call, Instagram switched off,

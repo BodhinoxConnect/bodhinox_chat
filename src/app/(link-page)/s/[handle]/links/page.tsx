@@ -3,6 +3,7 @@ import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
+import { getStandaloneLinkPage } from '@/components/shop-public/load';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
@@ -17,7 +18,8 @@ export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ handle: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const page = await loadPublicLinkPage((await params).handle);
+  const { handle } = await params;
+  const page = await loadPublicLinkPage(handle) ?? (linkPageV2Enabled() ? await getStandaloneLinkPage(handle) : null);
   return { title: (await getTranslations('ShopPublic.linkPage'))('title'), description: page?.bio ?? undefined };
 }
 
@@ -26,13 +28,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * v2.4-e2, only while LINK_PAGE_V2_ENABLED is on: every link, Visit shop and featured product goes through the click redirect
  * (/links/go/<key>), the Instagram grid shows below the links (when on and refreshed within 72 hours), and the chosen live web
  * form shows last (v2.4-f's own public form; on the shop's own address a button to it, since its API lives on the app's address).
+ * fix-h, same switch: where no shop is open or locked, the page a workspace published by itself (no Visit shop, no products). It sits
+ * in the (link-page) route group so its own layout, not the shop's, decides the frame.
  * Switch off: the page exactly as before.
  */
 export default async function ShopLinksPage({ params }: Props) {
   const { handle } = await params;
   const v2 = linkPageV2Enabled();
-  const page = await loadPublicLinkPage(handle, v2 ? loadPublicExtrasTx : undefined);
+  const page = await loadPublicLinkPage(handle, v2 ? loadPublicExtrasTx : undefined) ?? (v2 ? await getStandaloneLinkPage(handle) : null);
   if (!page) notFound();
+  const standalone = page.standalone === true;
   const t = await getTranslations('ShopPublic.linkPage');
   const ts = await getTranslations('ShopPublic');
   const locale = await getLocale();
@@ -60,13 +65,13 @@ export default async function ShopLinksPage({ params }: Props) {
                 </a>}
           </li>
         ))}
-        <li>
+        {!standalone && <li>
           {v2
             ? <LinkPageAnchor href={goPath(handle, SHOP_KEY)} className={shopClass}>{t('visitShop')}</LinkPageAnchor>
             : <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
                 {t('visitShop')}
               </Link>}
-        </li>
+        </li>}
       </ul>
       {extras && extras.grid.length > 0 && (
         <section className="w-full" aria-labelledby="grid-heading">
@@ -83,7 +88,7 @@ export default async function ShopLinksPage({ params }: Props) {
           </ul>
         </section>
       )}
-      {page.products.length > 0 && (
+      {!standalone && page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('featured')}</h2>
           <ProductGrid columns={3}>

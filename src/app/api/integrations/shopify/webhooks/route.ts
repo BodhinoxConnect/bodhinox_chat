@@ -1,7 +1,7 @@
 // POST /api/integrations/shopify/webhooks — public; authenticated only by
-// X-Shopify-Hmac-Sha256 over the raw body (app secret). Order, checkout,
+// X-Shopify-Hmac-Sha256 over the raw body (app secret). Order, refund, checkout,
 // app/uninstalled and the mandatory GDPR topics. Answers 200 only after the
-// receipt, the event and its queued send are committed; any failure is 503 so
+// receipt, the event and its queued send (or the queued refund fetch) are committed; any failure is 503 so
 // Shopify redelivers, and a redelivery is deduplicated by X-Shopify-Webhook-Id.
 // No session or CSRF applies: the proxy only checks mutations that carry a
 // session cookie, which Shopify never sends.

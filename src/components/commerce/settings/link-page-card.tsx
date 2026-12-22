@@ -4,6 +4,8 @@
  * Commerce → Settings → Marketing → Link page (store plan Phase 8, batch 6): the shop's link-in-bio page at /s/<handle>/links. A short
  * bio, up to 12 links (plain http or https addresses, in the order shown) and up to 6 featured products. Admins edit; agents read.
  * The page follows the shop's theme and its password or coming-soon lock.
+ * fix-h, only when the GET carries it (same switch): a workspace without an address claims one here with the first save that turns the
+ * page on (never renamed here), and a page public without a shop, not yet, or still public once the shop is unpublished, says so.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
 import { useEffect, useState } from "react";
@@ -20,29 +22,42 @@ import { Textarea } from "@/components/ui/textarea";
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/link-page-limits";
 import type { LinkPageView } from "@/lib/commerce/link-page";
 
-export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
+/** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
+const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
+
+/** What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. */
+export function linkPageBody(page: LinkPageView, handle: string) {
+  return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...(choosesHandle(page) ? { handle } : {}) };
+}
+
+/** Before the store is set up (standaloneOnly) the card shows only when the page works without a shop: the switch is on. */
+export const linkPageShown = (page: LinkPageView, standaloneOnly: boolean) => !standaloneOnly || page.handle !== undefined;
+
+export function LinkPageCard({ canEdit, standaloneOnly = false }: { canEdit: boolean; standaloneOnly?: boolean }) {
   const t = useTranslations("Commerce.settings.marketing.linkPage");
   const te = useTranslations("Commerce.settings.errors");
   const [page, setPage] = useState<LinkPageView | null>(null);
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [handle, setHandle] = useState("");
 
   useEffect(() => {
-    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => { if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page); }).catch(() => undefined);
+    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const loaded = ((await res.json()) as { page: LinkPageView }).page;
+      setPage(loaded);
+      setHandle(loaded.handle_suggestion ?? "");
+    }).catch(() => undefined);
     authFetch("/api/commerce/shop/products?status=published&limit=100", { cache: "no-store" })
       .then(async (res) => { if (res.ok) setProducts(((await res.json()) as { products: { id: string; name: string }[] }).products); }).catch(() => undefined);
   }, []);
-  if (!page) return null;
-  const set = (patch: Partial<LinkPageView>) => setPage({ ...page, ...patch });
-  const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
-  const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));
-  const maxLinks = page.max_links ?? LINK_PAGE_LIMITS.links;
+  if (!page || !linkPageShown(page, standaloneOnly)) return null;
 
   const save = async () => {
     setBusy(true);
     const res = await authFetch("/api/commerce/link-page", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids }),
+      body: JSON.stringify(linkPageBody(page, handle)),
     }).catch(() => null);
     setBusy(false);
     const data = (await res?.json().catch(() => ({}))) as { page?: LinkPageView; code?: string };
@@ -50,6 +65,23 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
     setPage(data.page);
     toast.success(t("saved"));
   };
+
+  return <LinkPageForm page={page} products={products} handle={handle} canEdit={canEdit} busy={busy} onChange={setPage} onHandle={setHandle} onSave={save} />;
+}
+
+export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, onHandle, onSave }: {
+  page: LinkPageView; products: { id: string; name: string }[]; handle: string; canEdit: boolean; busy: boolean;
+  onChange: (page: LinkPageView) => void; onHandle: (handle: string) => void; onSave: () => void;
+}) {
+  const t = useTranslations("Commerce.settings.marketing.linkPage");
+  const set = (patch: Partial<LinkPageView>) => onChange({ ...page, ...patch });
+  const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));
+  const maxLinks = page.max_links ?? LINK_PAGE_LIMITS.links;
+  // Absent (switch off) shows nothing.
+  const note = page.standalone_allowed === false ? (page.shop_published ? null : "standaloneLocked")
+    : !page.handle || !page.enabled ? null
+    : page.shop_published ? "standaloneStays" : page.url ? "standaloneHint" : "standaloneSave";
 
   return (
     <Card id="link-page">
@@ -62,6 +94,17 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
           <Checkbox id="lp-enabled" checked={page.enabled} disabled={!canEdit} onCheckedChange={(v) => set({ enabled: v === true })} />
           <Label htmlFor="lp-enabled" className="text-sm font-medium leading-snug">{t("enabled")}</Label>
         </div>
+        {choosesHandle(page) && (
+          <div className="space-y-1">
+            <Label htmlFor="lp-handle">{t("handle")}</Label>
+            <Input id="lp-handle" maxLength={40} autoCapitalize="none" spellCheck={false} disabled={!canEdit} value={handle}
+              aria-describedby="lp-handle-hint" onChange={(e) => onHandle(e.target.value.toLowerCase())} />
+            <p id="lp-handle-hint" className="break-words text-xs text-muted-foreground">
+              {t("handleHint", { example: `${window.location.origin}/s/${handle.trim() || page.handle_suggestion || "my-shop"}/links` })}
+            </p>
+          </div>
+        )}
+        {note && <p className="text-xs text-muted-foreground">{t(note)}</p>}
         {page.url && <p className="text-xs text-muted-foreground">{t("address")} <a className="underline" href={page.url} target="_blank" rel="noopener noreferrer">{page.url}</a></p>}
         <div className="space-y-1">
           <Label htmlFor="lp-bio">{t("bio")}</Label>
@@ -102,7 +145,7 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
         {canEdit && (
-          <Button onClick={save} disabled={busy || !linksOk}>
+          <Button onClick={onSave} disabled={busy || !linksOk}>
             {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}
           </Button>
         )}

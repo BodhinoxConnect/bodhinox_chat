@@ -6817,7 +6817,8 @@
         "web_chat": "Website chat",
         "web_chat_unbranded": "Website chat without Bodhinox branding",
         "shop_unbranded": "Shop without Bodhinox branding",
-        "link_page_plus": "Link page: more links"
+        "link_page_plus": "Link page: more links",
+        "link_page": "Link page without a shop"
       },
       "limits": {
         "seats": "Team members and open invitations",
@@ -9761,6 +9762,7 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
       "valueNotText": "{field} must be text.",
@@ -11646,7 +11648,7 @@
     },
     "marketingRoute": {
       "title": "Optimised marketing delivery",
-      "description": "Send marketing templates from campaigns, automations and flows through Meta's Marketing Messages service, which chooses how to deliver them.",
+      "description": "Send marketing templates through Meta's Marketing Messages service, which chooses how to deliver them.",
       "activitySharing": "Share message activity with Meta",
       "activitySharingHelp": "When this is on, delivered, read and click events of these messages are shared with Meta to improve delivery. When it is off, they are not shared, even if your WhatsApp account shares them by default.",
       "status": {
@@ -13538,7 +13540,13 @@
           "noProducts": "No published products yet.",
           "save": "Save",
           "saved": "Link page saved",
-          "linksMax": "Up to {max} links."
+          "linksMax": "Up to {max} links.",
+          "handle": "Link page address",
+          "handleHint": "Your page will be at {example}. Lowercase letters, numbers and dashes. You cannot change it here later.",
+          "standaloneHint": "This page is public even without a published shop. Products and the shop button appear once your shop is published.",
+          "standaloneSave": "This page is not public yet. Save it to make it public, even without a published shop.",
+          "standaloneStays": "Once saved, this page stays public even if you unpublish your shop. To hide it, turn it off here.",
+          "standaloneLocked": "Your plan does not include a link page without a shop."
         },
         "cartSeries": {
           "title": "Abandoned cart series",

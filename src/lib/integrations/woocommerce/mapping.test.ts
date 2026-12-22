@@ -191,4 +191,11 @@ describe('the fields read for saving the order', () => {
     });
     expect(parseWooOrder({ id: 1, line_items: Array.from({ length: 600 }, () => ({ quantity: 1 })) })!.lineItems).toHaveLength(500);
   });
+
+  it('reads the refunds, and null when the body does not list them', () => {
+    expect(parseWooOrder({ id: 1 })!.refunds).toBeNull();
+    expect(parseWooOrder({ id: 1, refunds: {} })!.refunds).toBeNull();
+    expect(parseWooOrder({ id: 1, refunds: [{ id: 7, reason: 'private words', total: '-10.00' }, { total: '-1.00' }, 'junk'] })!.refunds)
+      .toEqual([{ id: '7', total: '-10.00' }]);
+  });
 });

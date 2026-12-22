@@ -4,14 +4,15 @@
  * resolveLinkPageClick looks the key up against what the owner saved (the page's current links, a featured or grid-target
  * product that is on sale, a grid post's stored Instagram link, the shop home) and nothing else, so the redirect can never
  * send a visitor to an address from the request. It runs as the worker under withPublicShop (owner role, storefront feature,
- * the shop's lock), and with `record` adds one to the day's counter in the same transaction. Only counts are kept: no
+ * the shop's lock), or, fix-h, under withStandaloneLinkPage when that shop is hidden (then the shop and product keys lead
+ * nowhere), and with `record` adds one to the day's counter in the same transaction. Only counts are kept: no
  * address, user agent, referrer or query.
  */
-import { requireFeature } from '@/lib/billing/entitlements';
+import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { linkPageV2Enabled } from './link-page-config';
 import { linkKey, parseTargetKey, type TargetKind } from './link-page-keys';
-import { readLinkPageTx } from './link-page';
+import { readLinkPageTx, withStandaloneLinkPage } from './link-page';
 import { withPublicShop } from './public-shop';
 import { productPath } from './shop-paths';
 import { StoreError } from './store-settings';
@@ -25,9 +26,11 @@ export interface ClickTarget {
 
 const INSTAGRAM_POST = /^https:\/\/(www\.)?instagram\.com\//;
 
-async function resolveTx(tx: TenantTransaction, accountId: string, handle: string, key: string): Promise<ClickTarget | null> {
+async function resolveTx(tx: TenantTransaction, accountId: string, handle: string, key: string, standalone = false): Promise<ClickTarget | null> {
   const parsed = parseTargetKey(key);
   if (!parsed) return null;
+  // Without a shop there is no shop or product page to open.
+  if (standalone && (parsed.kind === 'shop' || parsed.kind === 'product')) return null;
   const page = await readLinkPageTx(tx, accountId);
   if (!page?.enabled) return null;
   if (parsed.kind === 'shop') return { target: `/s/${handle}`, internal: true };
@@ -65,11 +68,14 @@ export async function recordLinkPageClickTx(tx: TenantTransaction, accountId: st
 export async function resolveLinkPageClick(handle: string, key: string,
   record: boolean | ((accountId: string) => Promise<boolean>)): Promise<ClickTarget | null> {
   if (!linkPageV2Enabled() || !parseTargetKey(key)) return null;
-  return withPublicShop(handle, async (tx, accountId) => {
-    const target = await resolveTx(tx, accountId, handle, key);
+  const click = (standalone: boolean) => async (tx: TenantTransaction, accountId: string) => {
+    const target = await resolveTx(tx, accountId, handle, key, standalone);
     if (target && (typeof record === 'function' ? await record(accountId) : record)) await recordLinkPageClickTx(tx, accountId, key);
-    return target;
-  });
+    return { target };
+  };
+  // null: the shop is hidden. An open shop with an unknown key is { target: null } and never falls through.
+  const found = await withPublicShop(handle, click(false)) ?? await withStandaloneLinkPage(handle, click(true));
+  return found?.target ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -90,11 +96,15 @@ export interface LinkPageStats {
   targets: { key: string; kind: TargetKind; label: string | null; clicks: number }[];
 }
 
-/** Click counts of the last `days` UTC days (today included). Agents and up; the switch off is a 404. */
+/**
+ * Click counts of the last `days` UTC days (today included). Agents and up; the switch off is a 404. The plan needs the online
+ * store or, fix-h, the link page without one.
+ */
 export function getLinkPageStats(ctx: TenantContext, days: StatsRange): Promise<LinkPageStats> {
   if (!linkPageV2Enabled()) throw new StoreError('not_found');
   return withTenant(ctx, async (tx) => {
-    await requireFeature(tx, ctx.accountId, 'storefront');
+    const plan = await getEntitlements(tx, ctx.accountId);
+    if (!plan.features.storefront) assertFeature(plan, 'link_page');
     const byDay = await tx.$queryRaw<{ day: string; clicks: number }[]>`SELECT day::text AS day, sum(clicks)::int AS clicks FROM shop_link_page_clicks
       WHERE account_id=${ctx.accountId}::uuid AND day > (now() AT TIME ZONE 'UTC')::date - ${days}::int GROUP BY day ORDER BY day`;
     const byKey = await tx.$queryRaw<{ key: string; clicks: number }[]>`SELECT target_key AS key, sum(clicks)::int AS clicks FROM shop_link_page_clicks

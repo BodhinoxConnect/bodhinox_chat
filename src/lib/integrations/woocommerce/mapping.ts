@@ -49,6 +49,8 @@ export interface WooOrder {
   dateCreated: string | null;
   dateModified: string | null;
   lineItems: { name: string; sku: string; quantity: number; subtotal: string; total: string }[];
+  /** The order's refunds so far (WooCommerce sends each total as a negative amount); null when the body does not list them. */
+  refunds: { id: string; total: string }[] | null;
 }
 
 const str = (v: unknown, max = 200): string =>
@@ -104,6 +106,9 @@ export function parseWooOrder(body: unknown): WooOrder | null {
       name: str(line.name, 500), sku: str(line.sku, 100), quantity: Number(line.quantity),
       subtotal: str(line.subtotal, 40), total: str(line.total, 40),
     })),
+    refunds: Array.isArray(o.refunds)
+      ? o.refunds.slice(0, 200).map(obj).map((r) => ({ id: str(r.id, 40), total: str(r.total, 40) })).filter((r) => r.id)
+      : null,
   };
 }
 

@@ -9,7 +9,9 @@ import { MoneyError, isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
 import { externalOrdersEnabled, mapShopifyOrder, upsertExternalOrder } from '../external-orders';
 import { earliestStoreTime, storeDate } from '../store-date';
+import { SHOPIFY_REFUND_TOPIC } from './admin-api';
 import { isShopDomain } from './oauth';
+import { SHOPIFY_REFUND_SYNC_JOB } from './refunds';
 import { resolveShopifyStores, stopShopifyStore } from './store';
 
 /**
@@ -35,6 +37,11 @@ import { resolveShopifyStores, stopShopifyStore } from './store';
  * `checkout_abandoned` event per checkout token, once the checkout carries a
  * phone number. The rule's delay schedules the send; the send job skips it if
  * an order event with the same checkout_token arrived meanwhile.
+ *
+ * Refunds (refunds/create, only with EXTERNAL_ORDERS_ENABLED): the delivery only
+ * queues a shopify.refund_sync job in the transaction that claims it. The job
+ * asks Shopify for the order's refunded total (refunds.ts); the amounts in the
+ * body are never read. No commerce event, so no rule and no customer message.
  */
 
 export const GDPR_TOPICS = ['customers/data_request', 'customers/redact', 'shop/redact'] as const;
@@ -46,7 +53,7 @@ const EVENT_TOPICS: Record<string, CommerceEventName> = {
   'checkouts/create': 'checkout_abandoned',
   'checkouts/update': 'checkout_abandoned',
 };
-export const SUPPORTED_TOPICS = [...Object.keys(EVENT_TOPICS), 'app/uninstalled', ...GDPR_TOPICS];
+export const SUPPORTED_TOPICS = [...Object.keys(EVENT_TOPICS), SHOPIFY_REFUND_TOPIC, 'app/uninstalled', ...GDPR_TOPICS];
 
 /**
  * Event fields a rule can map into template variables. `total`/`subtotal` are
@@ -256,7 +263,7 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
 // Processing
 
 export type ShopifyWebhookOutcome =
-  | 'recorded' | 'duplicate' | 'ignored' | 'uninstalled' | 'data_request_recorded' | 'redacted';
+  | 'recorded' | 'duplicate' | 'ignored' | 'queued' | 'uninstalled' | 'data_request_recorded' | 'redacted';
 
 export interface ShopifyDelivery {
   topic: string;
@@ -438,6 +445,27 @@ export async function processShopifyWebhook(delivery: ShopifyDelivery): Promise<
     // Committed. Best effort: a webhook problem never undoes or retries the recorded event.
     if (done.recorded && !done.saved) await emitShopifyOrderWebhook(active.account_id, done.recorded.input, done.recorded.result);
     return done.outcome;
+  }
+
+  if (topic === SHOPIFY_REFUND_TOPIC) {
+    if (!active || !externalOrdersEnabled()) return 'ignored';
+    const orderId = str(body.order_id, 41), refundId = str(body.id, 41);
+    if (!orderId || !/^\d{1,40}$/.test(orderId)) return 'ignored';
+    return worker(active.account_id, async (tx) => {
+      const [store] = await tx.$queryRaw<{ found: number }[]>`
+        SELECT 1 AS found FROM shopify_stores
+        WHERE account_id=${active.account_id}::uuid AND id=${active.store_id}::uuid AND uninstalled_at IS NULL FOR SHARE`;
+      if (!store) return 'ignored';
+      const receiptId = await claim(tx, delivery, active.account_id, {
+        order_id: orderId, refund_id: refundId && /^\d{1,40}$/.test(refundId) ? refundId : null,
+      });
+      if (!receiptId) return 'duplicate';
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${SHOPIFY_REFUND_SYNC_JOB},${active.account_id}::uuid,${JSON.stringify({ shop, orderId })}::jsonb,${`shopify-refund:${receiptId}`})
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+      await markWebhookReceiptProcessed(tx, receiptId);
+      return 'queued';
+    });
   }
 
   if (topic === 'app/uninstalled') {

@@ -27,6 +27,17 @@ describe('parseLinkPage (v2.4-e1)', () => {
     expect(parseLinkPage(page({ signup: { enabled: true } }), PLUS)).not.toHaveProperty('signup');
   });
 
+  it('reads the address only with the handle option (fix-h)', () => {
+    const HANDLE = { ...PLUS, handle: true };
+    expect(parseLinkPage(page({ handle: 'veda' }))).not.toHaveProperty('handle');
+    expect(parseLinkPage(page({ handle: 'NOT valid' }), PLUS)).not.toHaveProperty('handle');
+    expect(parseLinkPage(page({ handle: ' Veda-Tea ' }), HANDLE).handle).toBe('veda-tea');
+    for (const empty of [undefined, null, '']) expect(parseLinkPage(page({ handle: empty }), HANDLE)).not.toHaveProperty('handle');
+    for (const bad of ['admin', 'ab', 'a--b', 'a b c', '../x', 7, {}]) {
+      expect(refusal(() => parseLinkPage(page({ handle: bad }), HANDLE)), String(bad)).toEqual({ code: 'invalid_handle', field: 'handle' });
+    }
+  });
+
   it('refuses 100 long non-Latin links as 400 links instead of tripping the database check', () => {
     // 60 Korean characters are 180 bytes; a path of them percent-encodes to nine bytes a character.
     const long = Array.from({ length: 100 }, (_, i) => ({ label: '한'.repeat(LINK_PAGE_LIMITS.label), url: `https://example.com/${i}/${'한'.repeat(150)}` }));

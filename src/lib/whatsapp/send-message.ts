@@ -1,6 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { getT } from '@/lib/i18n/translate';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { assertInteractiveTargets, bindInteractiveActions } from './interactive-actions';
 import { createInteractiveDelivery } from './interactive-delivery';
+import { chooseTemplateRoute, MARKETING_ROUTE, markMessageRoute, sendTemplateRouted } from './marketing-route';
 import { resolveTemplateMediaParams } from './template-media';
 import { parseSendTimeParams } from './template-send-params';
 import { buildSendComponents, type SendTimeParams } from './template-send-builder';
@@ -33,6 +37,7 @@ import {
   sendMediaMessage,
   sendLocationMessage,
   type MediaKind,
+  type SendTemplateMessageArgs,
   MetaApiError,
 } from '@/lib/whatsapp/meta-api';
 import {
@@ -64,6 +69,8 @@ import {
   templateBodyParams,
   templateContentText,
 } from '@/lib/whatsapp/template-body';
+
+const tSend = getT('Validation.templateSend');
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -107,6 +114,9 @@ export function parseSendLocation(value: unknown): SendLocation | null {
  * Typed failure with a machine `code` and a suggested HTTP `status`.
  * Callers map it to their own response shape (`toErrorResponse` for
  * the dashboard route, the v1 envelope for the public endpoint).
+ *
+ * `send_uncertain` (409): Meta's answer to a template on the marketing route was lost. The send is listed under
+ * Needs review and nothing is sent again.
  */
 export class SendMessageError extends Error {
   readonly code: string;
@@ -531,20 +541,33 @@ export async function sendMessageToConversation(
     ? await templateFlowTokens({ accountId, buttons: templateRow.buttons, contactId: contact.id, conversationId })
     : undefined;
 
-  const attempt = async (phone: string): Promise<string> => {
+  // Decided once, before the intent and the phone-variant retry, so every variant keeps the route.
+  // No local template row means an unknown category: never the marketing route.
+  const route = messageType === 'template'
+    ? await chooseTemplateRoute({ accountId, phoneNumberId: config.phone_number_id, category: templateRow?.category, recipient: sendTarget })
+    : null;
+  const templateSendParams = () =>
+    resolveTemplateMediaParams(accountId, templateRow, flowTokens ? { ...messageParams, flowTokens } : messageParams);
+  // Marketing route only: resolved before the intent, so a storage failure never looks like an unclear send.
+  let resolvedParams: SendTimeParams | undefined;
+
+  const attempt = async (phone: string): Promise<{ id: string; route?: string }> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      const args: SendTemplateMessageArgs = {
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         templateName: templateName!,
         language: sendLanguage,
         template: templateRow ?? undefined,
-        messageParams: await resolveTemplateMediaParams(accountId, templateRow, flowTokens ? { ...messageParams, flowTokens } : messageParams),
+        messageParams: route?.marketing ? resolvedParams : await templateSendParams(),
         params: templateParams || [],
         contextMessageId,
-      });
-      return result.messageId;
+      };
+      const result = route?.marketing
+        ? await sendTemplateRouted(args, { accountId, category: templateRow?.category, cache: route.cache })
+        : await sendTemplateMessage(args);
+      return { id: result.messageId, route: result.route };
     }
     if (isMediaKind) {
       const result = await sendMediaMessage({
@@ -557,10 +580,10 @@ export async function sendMessageToConversation(
         filename: filename || undefined,
         contextMessageId,
       });
-      return result.messageId;
+      return { id: result.messageId };
     }
     if (messageType === 'interactive') {
-      return interactiveDelivery!.send(phone);
+      return { id: await interactiveDelivery!.send(phone) };
     }
     if (location) {
       const result = await sendLocationMessage({
@@ -576,7 +599,7 @@ export async function sendMessageToConversation(
         },
         contextMessageId,
       });
-      return result.messageId;
+      return { id: result.messageId };
     }
     const result = await sendTextMessage({
       phoneNumberId: config.phone_number_id,
@@ -585,7 +608,7 @@ export async function sendMessageToConversation(
       text: contentText!,
       contextMessageId,
     });
-    return result.messageId;
+    return { id: result.messageId };
   };
 
   // Send via Meta — retry across phone-number variants if Meta rejects
@@ -593,7 +616,8 @@ export async function sendMessageToConversation(
   // back to the contact so the next send goes straight through.
   let waMessageId = '';
   let workingPhone = sendTarget;
-  try {
+  let sentRoute: string | undefined;
+  const runVariants = async (): Promise<{ id: string; route?: string }> => {
     // Variants only make sense for a phone number — a BSUID is opaque
     // and has exactly one correct form, so it gets a single attempt.
     const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
@@ -601,10 +625,9 @@ export async function sendMessageToConversation(
 
     for (const [variantIndex, variant] of variants.entries()) {
       try {
-        waMessageId = await attempt(variant);
+        const sent = await attempt(variant);
         workingPhone = variant;
-        lastError = null;
-        break;
+        return sent;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (!isRecipientNotAllowedError(message)) {
@@ -617,8 +640,21 @@ export async function sendMessageToConversation(
       }
     }
 
-    if (lastError) throw lastError;
+    throw lastError ?? new NotDispatchedError('No phone variant to send to');
+  };
+  try {
+    let sent: { id: string; route?: string };
+    if (route?.marketing) {
+      resolvedParams = await templateSendParams();
+      // One intent for the whole send: an unclear answer is listed under Needs review, never sent again.
+      sent = await dispatchOnce(accountId, `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}`, runVariants);
+    } else {
+      sent = await runVariants();
+    }
+    waMessageId = sent.id;
+    sentRoute = sent.route;
   } catch (err) {
+    if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', tSend('uncertain'), 409);
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);
@@ -695,6 +731,8 @@ export async function sendMessageToConversation(
       500
     );
   }
+
+  if (sentRoute) await markMessageRoute(accountId, waMessageId);
 
   const lastMessageText =
     messageType === 'interactive'
