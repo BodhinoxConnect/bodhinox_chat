@@ -191,6 +191,48 @@ describe.skipIf(!databases)('website chat flows on PostgreSQL (left-e)', { timeo
     }
   });
 
+  it('a menu set to answer with AI: the AI answers the question once and the menu still works', async () => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only-gemini-key');
+    setAiTransportForTests(createFakeTransport());
+    try {
+      await q('DELETE FROM ai_configs WHERE account_id=$1', [a.accountId]);
+      await q(`INSERT INTO ai_configs(account_id,provider,model,system_prompt,is_active,auto_reply_enabled,instagram_auto_reply_enabled,webchat_auto_reply_enabled,created_by)
+        VALUES($1,'gemini','gemini-test','Web prompt',true,false,false,true,$2)`, [a.accountId, a.users.owner.userId]);
+      const ai = await widget(a, { ai_replies: true });
+      const flowId = await addFlow(a, MENU);
+      await q(`UPDATE flows SET fallback_policy=fallback_policy||'{"on_unknown_reply":"ai"}'::jsonb WHERE id=$1`, [flowId]);
+      const token = await visitor(ai);
+      const { conversationId } = await say(token, 'Hi', ai);
+      const asked = await say(token, 'Do you ship?', ai);
+      const jobs = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'messageId'=$3",
+        [a.accountId, AI_AUTO_REPLY_BURST_JOB, asked.messageId]);
+      expect(jobs.map((j) => j.payload.requireHandoffOnUnavailable)).toEqual([true]);
+      await handleAutoReplyBurstJob(a.accountId, jobs[0].payload);
+      expect((await bots(conversationId)).map((m) => m.ai_generated)).toEqual([false, true]);
+      expect((await runs(conversationId))[0]).toMatchObject({ status: 'active', current_node_key: 'menu' });
+      await say(token, 'Help', ai);
+      expect((await texts(conversationId)).at(-1)).toBe('Help here');
+    } finally {
+      setAiTransportForTests(null);
+    }
+  });
+
+  it('a visitor who keeps writing off-script keeps the run, however long ago it last moved', async () => {
+    const flowId = await addFlow(a, MENU);
+    await q(`UPDATE flows SET fallback_policy=fallback_policy||'{"on_unknown_reply":"ignore"}'::jsonb WHERE id=$1`, [flowId]);
+    const token = await visitor();
+    const { conversationId } = await say(token, 'Hi');
+    for (let i = 0; i < 4; i++) {
+      await q('UPDATE messages SET created_at=created_at-make_interval(mins=>10) WHERE conversation_id=$1', [conversationId]);
+      await q('UPDATE flow_runs SET last_advanced_at=last_advanced_at-make_interval(mins=>10) WHERE conversation_id=$1', [conversationId]);
+      await say(token, `Hmm ${i}`);
+    }
+    expect((await runs(conversationId)).map((r) => [r.status, r.current_node_key])).toEqual([['active', 'menu']]);
+    await say(token, 'Help');
+    expect((await texts(conversationId)).at(-1)).toBe('Help here');
+  });
+
   it('a visit that ended ends the run: the next message is handled fresh, and a late timer sends nothing', async () => {
     await addFlow(a, NAME);
     await addFlow(a, HELLO('Menu text'), { trigger: 'keyword', config: { keywords: ['menu'], match_type: 'exact' } });

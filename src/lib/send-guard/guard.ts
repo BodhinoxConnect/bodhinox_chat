@@ -7,7 +7,9 @@
 // Called before the send's outbound intent is claimed:
 //   hold   quiet hours: nothing is written, so the send claims its one intent for the first time when it wakes up
 //   skip   the person already has the workspace's weekly number of marketing messages
-//   allow  `reserved` when the send took a slot of the limit (a send_guard_ledger row)
+//   allow  `reserved` when the send holds a slot of the limit (a send_guard_ledger row), `taken` when this call took it
+// A flow or rule template that answers the customer (they wrote in the last REPLY_WINDOW_MS) is a reply, so it is allowed
+// at any hour and not counted.
 // The slot is taken under a lock per contact, so two workers cannot both take the last one. It is kept when the send went
 // out or its outcome is unclear, and given back (releaseSendGuard, releaseUnsent) only when it was definitely not sent.
 // A crash between the two leaves a counted slot: the limit errs towards sending less.
@@ -24,13 +26,18 @@ import { contactTimeZone } from './zone';
 export type { ActiveSendGuard } from './settings';
 export type SendGuardSource = 'campaign' | 'sequence' | 'flow' | 'automation' | 'store_rule';
 export type SendGuardVerdict =
-  | { kind: 'allow'; reserved: boolean }
+  | { kind: 'allow'; reserved: boolean; taken?: boolean }
   | { kind: 'hold'; until: Date }
   | { kind: 'skip'; reason: 'marketing_limit' };
 
 /** Stored on a campaign recipient the limit skipped (English, like 'Contact opted out'). */
 export const MARKETING_LIMIT_SKIP_MESSAGE = 'Weekly marketing limit reached for this contact';
 const LIMIT_WINDOW_MS = 7 * 24 * 60 * 60_000;
+/** How recent the customer's last WhatsApp message must be for a flow's or rule's template to be a reply to it. */
+export const REPLY_WINDOW_MS = 15 * 60_000;
+
+/** When to run a held send again: a few seconds ahead at least, so a worker with a slow clock cannot spin. */
+export const guardWakeAt = (until: Date): Date => new Date(Math.max(until.getTime(), Date.now() + 5_000));
 
 /** One campaign recipient: every phone variant, pass and "Retry failed" of the row is the same slot. */
 export const broadcastGuardKey = (broadcastId: string, recipientRowId: string) => `broadcast:${broadcastId}:${recipientRowId}`;
@@ -79,6 +86,14 @@ export async function checkSendGuard(input: {
   const now = input.now ?? new Date();
   const inTx = <T>(work: (tx: TenantTransaction) => Promise<T>) => (input.tx ? work(input.tx) : worker(accountId, work));
 
+  if (contactId && (input.source === 'flow' || input.source === 'automation')) {
+    const [reply] = await inTx((tx) => tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
+      WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND c.channel='whatsapp'
+        AND m.sender_type='customer' AND m.created_at > ${new Date(now.getTime() - REPLY_WINDOW_MS)} LIMIT 1`);
+    if (reply) return { kind: 'allow', reserved: false };
+  }
+
   if (guard.settings.quietHoursEnabled) {
     let phone = input.phone ?? null;
     if (!phone && contactId) {
@@ -103,7 +118,7 @@ export async function checkSendGuard(input: {
     if (state.used >= limit) return { kind: 'skip', reason: 'marketing_limit' };
     await tx.$executeRaw`INSERT INTO send_guard_ledger(account_id, contact_id, guard_key, source, created_at)
       VALUES(${accountId}::uuid, ${contactId}::uuid, ${key}, ${input.source}, ${now})`;
-    return { kind: 'allow', reserved: true };
+    return { kind: 'allow', reserved: true, taken: true };
   });
 }
 

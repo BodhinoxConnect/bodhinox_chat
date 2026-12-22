@@ -2792,7 +2792,7 @@
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
       "quietWaitTitle": "Waiting for quiet hours to end",
-      "quietWaitHint": "Sending continues at {until}.",
+      "quietWaitHint": "Each person gets the message when quiet hours end in their time zone.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -5711,7 +5711,13 @@
       "aiHint": "The AI answers only while AI replies are on for this widget and the daily limit is not reached.",
       "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
       "issueWhen": "Choose which new chats start this flow.",
-      "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message."
+      "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message.",
+      "issueTextTooLong": "Website chat messages are limited to {max} characters. Shorten this one.",
+      "issueMediaType": "Website chat can send only a picture (PNG, JPEG, WebP or GIF) or a PDF. Choose another file.",
+      "issueLinkButtons": "Website chat has no link buttons. Remove them and put the link in the text.",
+      "issueSavePhone": "A visitor's answer can't be saved as the contact's phone number. Save it to another field, or don't save it.",
+      "issueOnSuccess": "Actions after a valid answer don't run on website chat. Remove them from this question.",
+      "issueAiGoals": "AI goals and tasks that save replies don't run on website chat. Remove them from this step."
     }
   },
   "Settings": {
@@ -24193,7 +24199,9 @@
       "until": "Until",
       "weeklyLimit": "Marketing messages per person in 7 days",
       "noLimit": "No limit",
-      "neverHeld": "Never held or counted: replies in an open chat, utility and authentication templates, and messages your team sends by hand.",
+      "scope": "Applies to marketing templates sent by campaigns, sequences, flows, rules and store event messages. Cart, browsing, price and stock reminders, review requests and other built-in store messages are not covered yet.",
+      "neverHeld": "Never held or counted: replies in an open chat (including a flow or rule that answers within 15 minutes of the customer's message), utility and authentication templates, and messages your team sends by hand.",
+      "alreadyWaiting": "A message that is already waiting keeps its planned time when you change these settings.",
       "save": "Save",
       "saved": "Settings saved",
       "saveFailed": "Could not save. Try again.",

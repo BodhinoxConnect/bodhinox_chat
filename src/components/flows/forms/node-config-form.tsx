@@ -54,6 +54,7 @@ import type { BuilderNode } from "../shared";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF } from "@/lib/webchat/capabilities";
+import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
 import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
 import { WordingsFieldWithStats } from "./wordings-field";
@@ -187,13 +188,13 @@ function StepFields({
               onChange={(v) => onUpdateConfig({ text: v })}
               rows={3}
               variables={{ nodes: allNodes, currentKey: node.node_key }}
-              // WhatsApp takes 4,096 characters in a text message, Instagram 1,000 bytes.
-              maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : 4096}
+              // WhatsApp takes 4,096 characters in a text message, Instagram 1,000 bytes, website chat 4,000 characters.
+              maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096}
               bytes={channelScope === "instagram"}
             />
           </MessageBubble>
           <WordingsFieldWithStats nodeKey={node.node_key} value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
-            maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : 4096} bytes={channelScope === "instagram"}
+            maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096} bytes={channelScope === "instagram"}
             variables={{ nodes: allNodes, currentKey: node.node_key }} />
           <NextNodeRow
             value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
