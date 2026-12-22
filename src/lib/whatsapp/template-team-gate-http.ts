@@ -1,4 +1,4 @@
-/** The team limit for a campaign body (v3.1-d): template-team-gate.ts as an answer the two campaign routes return. */
+/** The team limit for a campaign body (v3.1-d): template-team-gate.ts as an answer the campaign routes return. */
 import { NextResponse } from 'next/server';
 import { getT } from '@/lib/i18n/translate';
 import type { TenantContext } from '@/lib/db/tenant';

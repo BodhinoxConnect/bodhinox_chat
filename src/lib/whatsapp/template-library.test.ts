@@ -152,6 +152,20 @@ describe('Hindi wording (v3.1-d)', () => {
     }
   })
 
+  it('labels every stop-promotions button with words that opt the customer out, in both wordings', async () => {
+    const { listLibraryTemplates } = await loadFor('en', en)
+    const { quickReplyOptOut } = await import('@/lib/contacts/consent')
+    const standard = listLibraryTemplates(), inHindi = listLibraryTemplates('hi')
+    let found = 0
+    standard.forEach((tpl, i) => tpl.buttons?.forEach((button, n) => {
+      const isStop = button.type === 'QUICK_REPLY' && /stop/i.test(button.text)
+      if (isStop) found++
+      for (const label of [button.text, inHindi[i].buttons![n].text])
+        expect(quickReplyOptOut(label, label), `${tpl.slug}: ${label}`).toBe(isStop ? 'opt_out' : null)
+    }))
+    expect(found).toBeGreaterThanOrEqual(3)
+  })
+
   it('leaves the default wording, titles and structure as they were', async () => {
     const { listLibraryTemplates } = await loadFor('en', en)
     const standard = listLibraryTemplates()

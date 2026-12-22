@@ -5,7 +5,7 @@
 // with the switch off, or for a member who cannot edit templates, nothing here renders.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, ArchiveRestore, ArrowLeft, Loader2, Trash2, TriangleAlert, Users, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Loader2, RotateCcw, Trash2, TriangleAlert, Users, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { HiddenTemplate } from '@/lib/whatsapp/template-organise';
 import type { MessageTemplate } from '@/types';
 
 /** The most templates one request takes (ORGANISE_LIMITS on the server). */
@@ -30,7 +31,7 @@ const POLL_MS = 5_000;
 const POLL_FOR_MS = 60_000;
 
 type Action = 'usage' | 'archive' | 'unarchive' | 'set_teams' | 'delete';
-interface Usage { flows: number; automations: number; sequences: number; blocking: number }
+interface Usage { flows: number; automations: number; sequences: number; apiCampaigns: number; blocking: number; places: string[] }
 interface ActionAnswer { results: { id: string; result: string }[]; usage?: Record<string, Usage> }
 interface Team { id: string; name: string }
 
@@ -43,8 +44,12 @@ export interface TemplateOrganise {
   toggle: (id: string, on: boolean) => void;
   selectAll: (ids: string[]) => void;
   clear: () => void;
+  /** Drops the selected templates that are not among `ids`. */
+  keepOnly: (ids: string[]) => void;
   archived: MessageTemplate[];
   deleting: MessageTemplate[];
+  /** Marked for deletion with no job left to do it: the admin has to ask again. */
+  stalled: MessageTemplate[];
   teams: Team[];
   /** Team ids each limited template is open to. */
   limits: ReadonlyMap<string, string[]>;
@@ -55,11 +60,14 @@ export interface TemplateOrganise {
   run: (action: Action, ids: string[], teamIds?: string[]) => Promise<ActionAnswer | null>;
 }
 
+/** Marked, with a job that will still finish it. */
+const isDeleting = (row: HiddenTemplate) => Boolean(row.delete_requested_at) && !row.delete_stalled;
+
 /** Loads the switches and, for an admin, the hidden templates and team limits. `onChanged` reloads the manager's own list. */
 export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<unknown>): TemplateOrganise {
   const t = useTranslations('Settings.templates.organise');
   const [features, setFeatures] = useState({ organise: false, one_tap: false });
-  const [hidden, setHidden] = useState<MessageTemplate[]>([]);
+  const [hidden, setHidden] = useState<HiddenTemplate[]>([]);
   const [limits, setLimits] = useState<ReadonlyMap<string, string[]>>(new Map());
   const [teams, setTeams] = useState<Team[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -81,7 +89,7 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
   }, []);
 
   /** The hidden rows, or null when they could not be read. */
-  const reload = useCallback(async (): Promise<MessageTemplate[] | null> => {
+  const reload = useCallback(async (): Promise<HiddenTemplate[] | null> => {
     const res = await authFetch('/api/whatsapp/templates/organise').catch(() => null);
     const body = res?.ok ? await res.json().catch(() => null) : null;
     if (!Array.isArray(body?.hidden)) return null;
@@ -101,7 +109,8 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
   }, [enabled, reload]);
 
   const archived = useMemo(() => hidden.filter((row) => !row.delete_requested_at), [hidden]);
-  const deleting = useMemo(() => hidden.filter((row) => row.delete_requested_at), [hidden]);
+  const deleting = useMemo(() => hidden.filter(isDeleting), [hidden]);
+  const stalled = useMemo(() => hidden.filter((row) => row.delete_stalled), [hidden]);
 
   // While the delete jobs run, read again every few seconds. A row that leaves the list was deleted, or is back with its reason.
   const waiting = deleting.length;
@@ -111,13 +120,18 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
     const timer = setInterval(() => {
       if (Date.now() > until) return clearInterval(timer);
       void reload().then((rows) => {
-        if (rows && rows.filter((row) => row.delete_requested_at).length !== waiting) void onChanged();
+        if (rows && rows.filter(isDeleting).length !== waiting) void onChanged();
       });
     }, POLL_MS);
     return () => clearInterval(timer);
     // onChanged is a new function on every render of the manager; the list it loads does not depend on which one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, waiting, reload]);
+
+  const keepOnly = useCallback((ids: string[]) => {
+    const keep = new Set(ids);
+    setSelected((prev) => ([...prev].every((id) => keep.has(id)) ? prev : new Set([...prev].filter((id) => keep.has(id)))));
+  }, []);
 
   async function run(action: Action, ids: string[], teamIds?: string[]): Promise<ActionAnswer | null> {
     setBusy(true);
@@ -158,12 +172,18 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
       }),
     selectAll: (ids) => setSelected(new Set(ids.slice(0, MAX_SELECTED))),
     clear: () => setSelected(new Set()),
+    keepOnly,
     archived,
     deleting,
+    stalled,
     teams,
     limits,
     showArchived,
-    setShowArchived,
+    setShowArchived: (show) => {
+      setShowArchived(show);
+      // A delete can have finished, or died, after the polling stopped.
+      if (show) void reload();
+    },
     busy,
     run,
   };
@@ -218,12 +238,14 @@ export function TemplateOrganiseBadges({ organise, template }: { organise: Templ
 export function TemplateArchivedButton({ organise }: { organise: TemplateOrganise }) {
   const t = useTranslations('Settings.templates.organise');
   if (!organise.enabled) return null;
+  const hidden = organise.archived.length + organise.stalled.length;
   return (
     <>
-      {organise.archived.length > 0 && (
+      {hidden > 0 && (
         <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => organise.setShowArchived(true)}>
-          <Archive className="size-3.5" aria-hidden />
-          {t('archivedCount', { count: organise.archived.length })}
+          {organise.stalled.length > 0
+            ? <TriangleAlert className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden /> : <Archive className="size-3.5" aria-hidden />}
+          {t('archivedCount', { count: hidden })}
         </Button>
       )}
       {organise.deleting.length > 0 && (
@@ -242,6 +264,10 @@ export function TemplateBulkBar({ organise, shown, rows }: { organise: TemplateO
   const [dialog, setDialog] = useState<'delete' | 'teams' | null>(null);
   // Only templates still listed count: one deleted or archived elsewhere drops out of the selection.
   const chosen = rows.filter((row) => organise.selected.has(row.id));
+  // The bar acts on what is on screen: changing the tab, category or search drops the choices it hides.
+  const { keepOnly } = organise;
+  const shownIds = shown.map((row) => row.id).join(',');
+  useEffect(() => keepOnly(shownIds.split(',')), [keepOnly, shownIds]);
   if (!organise.enabled || shown.length === 0) return null;
   const allShown = shown.slice(0, MAX_SELECTED).every((row) => organise.selected.has(row.id));
 
@@ -321,11 +347,18 @@ export function TemplateBulkDeleteDialog({ organise, templates, onClose }: {
     onClose();
   }
 
+  const placeNames: Record<string, string> = {
+    store: t('places.store'), appointments: t('places.appointments'), payments: t('places.payments'), leads: t('places.leads'),
+    hooks: t('places.hooks'), calls: t('places.calls'), ai_agents: t('places.aiAgents'), login_code: t('places.loginCode'),
+  };
+
   function usedBy(use: Usage): string {
     return [
       use.flows ? t('useFlows', { count: use.flows }) : null,
       use.automations ? t('useAutomations', { count: use.automations }) : null,
       use.sequences ? t('useSequences', { count: use.sequences }) : null,
+      use.apiCampaigns ? t('useApiCampaigns', { count: use.apiCampaigns }) : null,
+      ...use.places.map((place) => placeNames[place] ?? null),
     ].filter(Boolean).join(', ');
   }
 
@@ -435,6 +468,12 @@ export function ArchivedTemplates({ organise }: { organise: TemplateOrganise }) 
     if (answer) toast.success(t('unarchivedToast', { name: template.name }));
   }
 
+  async function deleteAgain(template: MessageTemplate) {
+    const answer = await organise.run('delete', [template.id]);
+    if (answer?.results[0]?.result === 'queued') toast.success(t('deleteQueued', { count: 1 }));
+    else if (answer?.results[0]?.result === 'refused_in_use') toast.error(t('deleteRefused', { count: 1 }));
+  }
+
   return (
     <div className="space-y-3" data-testid="archived-templates">
       <div className="flex flex-wrap items-center gap-2">
@@ -442,10 +481,30 @@ export function ArchivedTemplates({ organise }: { organise: TemplateOrganise }) 
           <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
           {t('back')}
         </Button>
-        <h3 className="text-sm font-medium">{t('archivedCount', { count: organise.archived.length })}</h3>
+        <h3 className="text-sm font-medium">{t('archivedCount', { count: organise.archived.length + organise.stalled.length })}</h3>
       </div>
       <p className="text-xs text-muted-foreground">{t('archivedHelp')}</p>
-      {organise.archived.length === 0 ? (
+      {organise.stalled.length > 0 && (
+        <ul className="divide-y divide-border rounded-lg border border-amber-600/30 bg-amber-600/10" data-testid="stalled-deletes">
+          {organise.stalled.map((template) => (
+            <li key={template.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="break-all">
+                  <span className="font-mono">{template.name}</span>
+                  {template.language && <span className="ms-2 text-xs text-muted-foreground uppercase">{template.language}</span>}
+                </p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">{t('deleteStalled')}</p>
+              </div>
+              <Button size="sm" variant="outline" disabled={organise.busy} onClick={() => void deleteAgain(template)}
+                aria-label={t('tryAgainNamed', { name: template.name })}>
+                <RotateCcw className="size-3.5" aria-hidden />
+                {t('tryAgain')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {organise.archived.length === 0 && organise.stalled.length > 0 ? null : organise.archived.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('archivedEmpty')}</CardContent>
         </Card>

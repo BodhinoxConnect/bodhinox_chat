@@ -12,8 +12,8 @@ let callerRole = 'admin'
 
 interface Op { table: string; kind: string; values?: Record<string, unknown>; filters: [string, unknown][] }
 const ops: Op[] = []
-let draftRow: { id: string; meta_template_id: string | null } | null = null
-let clashRow: { id: string; meta_template_id?: string | null } | null = null
+let draftRow: { id: string; meta_template_id?: string | null; archived_at?: string | null; delete_requested_at?: string | null } | null = null
+let clashRow: { id: string; meta_template_id?: string | null; archived_at?: string | null; delete_requested_at?: string | null } | null = null
 // Simulates a concurrent submit linking the row between the read and the write.
 let linkedBeforeWrite = false
 // The workspace's numbers; one by default, as before multi-number.
@@ -244,6 +244,25 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(ops.some((o) => o.kind === 'upsert' || o.kind === 'insert')).toBe(false)
     const update = ops.find((o) => o.kind === 'update')!
     expect(update.filters).toEqual([['id', DRAFT_ID], ['account_id', ACCOUNT], ['is:meta_template_id', null]])
+  })
+
+  it('v3.1-d: refuses a draft waiting to be deleted before Meta, by id or by name', async () => {
+    draftRow = { id: DRAFT_ID, meta_template_id: null, delete_requested_at: '2027-03-21T00:00:00Z' }
+    const byId = await submit({ ...CAROUSEL, id: DRAFT_ID })
+    expect(byId.status).toBe(409)
+    expect((await byId.json()).code).toBe('template_being_deleted')
+    clashRow = draftRow
+    expect((await submit(CAROUSEL)).status).toBe(409)
+    expect(meta.submit).not.toHaveBeenCalled()
+    expect(ops.some((o) => o.kind !== 'select')).toBe(false)
+  })
+
+  it('v3.1-d: lists an archived draft again when a submit adopts it', async () => {
+    clashRow = { id: DRAFT_ID, meta_template_id: null, archived_at: '2027-03-21T00:00:00Z', delete_requested_at: null }
+    expect((await submit(CAROUSEL)).status).toBe(200)
+    const update = ops.find((o) => o.kind === 'update')!
+    expect(update.filters).toContainEqual(['id', DRAFT_ID])
+    expect(update.values).toMatchObject({ archived_at: null, archived_by: null, delete_error: null })
   })
 
   it('refuses agents before any Meta call', async () => {

@@ -13,6 +13,7 @@ import { decrypt } from './encryption';
 import { deleteMessageTemplate, MetaApiError } from './meta-api';
 import { templateOrganiseEnabled } from './template-organise-flag';
 import { TEMPLATE_DELETE_JOB, templateUsage } from './template-organise';
+import { NoNumberError } from './numbers';
 import { loadTemplateNumberConfig } from './template-number';
 
 export { TEMPLATE_DELETE_JOB };
@@ -52,7 +53,16 @@ export async function runTemplateDelete(accountId: string, payload: Record<strin
   // Read before the row is locked, so the lock is held for one Meta call only.
   let number: { wabaId: string; accessToken: string } | null = null;
   if (found.meta_template_id && !dryRun()) {
-    const config = await loadTemplateNumberConfig(createAdminClient({ accountId, role: 'owner' }), accountId, found.waba_id).catch(() => null);
+    const config = await loadTemplateNumberConfig(createAdminClient({ accountId, role: 'owner' }), accountId, found.waba_id)
+      .catch(async (error: unknown) => {
+        // The loader answers a failed read with 'none' too: it is final only when there really is no number.
+        const none = error instanceof NoNumberError && (error.reason !== 'none' || !(await inTenant((tx) => tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM whatsapp_config WHERE account_id=${accountId}::uuid LIMIT 1`)).length);
+        if (none) return null;
+        if (lastAttempt) return 'unread' as const;
+        throw new Error('Template number could not be read; it will be tried again');
+      });
+    if (config === 'unread') return stop('meta_failed');
     if (!config?.waba_id) return stop('not_configured');
     try {
       number = { wabaId: config.waba_id, accessToken: decrypt(config.access_token) };

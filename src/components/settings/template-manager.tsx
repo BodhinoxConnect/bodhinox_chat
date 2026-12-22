@@ -432,7 +432,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 {t('browseLibrary')}
               </Button>
             )}
-            {organise.archived.length + organise.deleting.length > 0 && (
+            {organise.archived.length + organise.deleting.length + organise.stalled.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <TemplateArchivedButton organise={organise} />
               </div>

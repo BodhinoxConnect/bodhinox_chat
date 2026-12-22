@@ -21,7 +21,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { CommerceFollowupStep } from '@/lib/commerce/event-followups';
 import type { CommerceSource } from '@/lib/commerce/event-rules';
 import { createClient } from '@/lib/data/client';
-import { templateVariableCount } from './commerce-rules-editor';
+import { templateVariables } from './commerce-rules-editor';
 import { SettingsGroup } from './settings-row';
 
 const URL = '/api/integrations/commerce-rules/followups';
@@ -103,7 +103,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
 
   if (!view?.enabled) return null;
   const steps = view.steps;
-  const count = templateVariableCount(templates.find((x) => keyOf(x.name, x.language) === draft.template)?.body_text);
+  const count = templateVariables(templates.find((x) => keyOf(x.name, x.language) === draft.template), draft.map);
   const edit = (index: number) => {
     setDraft(toFollowupDraft(steps[index]));
     setOpen(index);
