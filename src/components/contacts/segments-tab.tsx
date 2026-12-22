@@ -4,18 +4,12 @@
 // in plain words, its live count and one "..." menu (View people, Use in campaign, Edit, Duplicate,
 // Export people, Delete). Counts come from GET /api/segments/overview; writes go through the segment routes.
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
-import { Copy, Download, Filter, Loader2, Megaphone, MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Copy, Download, Filter, Loader2, Megaphone, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
@@ -31,6 +25,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { downloadContactsCsv, useCustomFields } from './contacts-client';
 import { formatDay } from './format';
+import { DeletePicture, ManageGroup, ManageRow, PeopleCount } from './manage-rows';
+import { AskWindow } from './profile-section';
 import { RfmCards } from './rfm-cards';
 import { SegmentBuilderDialog } from './segment-builder-dialog';
 
@@ -217,7 +213,6 @@ export function SegmentsTab() {
   return (
     <ContactsPage data-support-area="contacts.segments"
       title={tSide('segments')}
-      hint={cards && cards.length > 0 ? t('segmentsTab.hint') : undefined}
       primaryAction={canEdit && (
           <Button onClick={() => startNew()}>
             <Plus className="size-4" />
@@ -248,81 +243,73 @@ export function SegmentsTab() {
           )}
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card" data-segment-list>
-          {cards.map((card) => {
-            const summary = `${card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')} ${card.filter.conditions.map(describe).join(' · ')}`;
-            return (
-              <li key={card.id} data-segment-row className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-muted/40">
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/contacts?segment=${card.id}`}
-                    title={card.name}
-                    className="block truncate rounded-sm text-[15px] font-semibold text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    {card.name}
-                  </Link>
-                  {card.total === null ? (
+        <section aria-label={rfm ? undefined : tSide('segments')} aria-labelledby={rfm ? 'saved-segments' : undefined}>
+          {rfm && <h2 id="saved-segments" className="mb-2 px-4 text-headline text-foreground">{tSide('segments')}</h2>}
+          <ManageGroup data-segment-list>
+            {cards.map((card) => {
+              const summary = `${card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')} ${card.filter.conditions.map(describe).join(' · ')}`;
+              return (
+                <ManageRow
+                  key={card.id}
+                  data-segment-row
+                  icon={<Filter />}
+                  name={card.name}
+                  title={card.name}
+                  href={`/contacts?segment=${card.id}`}
+                  detail={card.total === null ? (
                     <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{t('segmentsTab.broken')}</p>
                   ) : (
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground" title={summary}>{summary}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal" title={summary}>{summary}</p>
                   )}
-                </div>
-                {card.total !== null && (
-                  <p className="shrink-0 text-end text-[13px] text-muted-foreground">
-                    <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>{' '}
-                    <span className="hidden sm:inline">{t('segmentsTab.people', { count: card.total })}</span>
-                  </p>
-                )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon-sm" className="-me-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="bg-popover border-border min-w-48">
-                    <DropdownMenuItem onClick={() => router.push(`/contacts?segment=${card.id}`)}>
-                      <Users className="size-4" />
-                      {t('segmentsTab.view')}
-                    </DropdownMenuItem>
-                    {canEdit && whatsappOn && (
-                      <DropdownMenuItem disabled={card.total === null} onClick={() => startCampaign(card)}>
-                        <Megaphone className="size-4" />
-                        {t('segmentsTab.useInCampaign')}
+                  value={card.total === null ? undefined : <PeopleCount count={card.total.toLocaleString(locale)} unit={t('segmentsTab.people', { count: card.total })} />}
+                  menuLabel={t('segmentsTab.actionsFor', { name: card.name })}
+                  menu={
+                    <>
+                      <DropdownMenuItem onClick={() => router.push(`/contacts?segment=${card.id}`)}>
+                        <Users className="size-4" />
+                        {t('segmentsTab.view')}
                       </DropdownMenuItem>
-                    )}
-                    {canEdit && (
-                      <DropdownMenuItem onClick={() => { setEditing(card); setBuilderOpen(true); }}>
-                        <Pencil className="size-4" />
-                        {t('segmentsTab.edit')}
-                      </DropdownMenuItem>
-                    )}
-                    {canEdit && (
-                      <DropdownMenuItem disabled={busy} onClick={() => void duplicate(card)}>
-                        <Copy className="size-4" />
-                        {t('segmentsTab.duplicate')}
-                      </DropdownMenuItem>
-                    )}
-                    {canExport && (
-                      <DropdownMenuItem onClick={() => void exportPeople(card)}>
-                        <Download className="size-4" />
-                        {t('segmentsTab.export')}
-                      </DropdownMenuItem>
-                    )}
-                    {canEdit && (
-                      <>
-                        <DropdownMenuSeparator className="bg-border" />
-                        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(card)}>
-                          <Trash2 className="size-4" />
-                          {t('segmentsTab.delete')}
+                      {canEdit && whatsappOn && (
+                        <DropdownMenuItem disabled={card.total === null} onClick={() => startCampaign(card)}>
+                          <Megaphone className="size-4" />
+                          {t('segmentsTab.useInCampaign')}
                         </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            );
-          })}
-        </ul>
+                      )}
+                      {canEdit && (
+                        <DropdownMenuItem onClick={() => { setEditing(card); setBuilderOpen(true); }}>
+                          <Pencil className="size-4" />
+                          {t('segmentsTab.edit')}
+                        </DropdownMenuItem>
+                      )}
+                      {canEdit && (
+                        <DropdownMenuItem disabled={busy} onClick={() => void duplicate(card)}>
+                          <Copy className="size-4" />
+                          {t('segmentsTab.duplicate')}
+                        </DropdownMenuItem>
+                      )}
+                      {canExport && (
+                        <DropdownMenuItem onClick={() => void exportPeople(card)}>
+                          <Download className="size-4" />
+                          {t('segmentsTab.export')}
+                        </DropdownMenuItem>
+                      )}
+                      {canEdit && (
+                        <>
+                          <DropdownMenuSeparator className="bg-border" />
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(card)}>
+                            <Trash2 className="size-4" />
+                            {t('segmentsTab.delete')}
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </>
+                  }
+                />
+              );
+            })}
+          </ManageGroup>
+          <p className="mt-2 px-4 text-[13px] text-muted-foreground">{t('segmentsTab.hint')}</p>
+        </section>
       )}
 
       <SegmentBuilderDialog
@@ -338,21 +325,14 @@ export function SegmentsTab() {
         rfmOn={Boolean(rfm?.refreshed_at)}
       />
 
-      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('segmentsTab.deleteTitle', { name: deleting?.name ?? '' })}</DialogTitle>
-            <DialogDescription>{t('segmentsTab.deleteText')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button variant="outline" onClick={() => setDeleting(null)}>{ts('cancel')}</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {t('segmentsTab.delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)} picture={<DeletePicture />}
+        title={t('segmentsTab.deleteTitle', { name: deleting?.name ?? '' })} text={t('segmentsTab.deleteText')}>
+        <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {t('segmentsTab.delete')}
+        </Button>
+        <Button variant="outline" onClick={() => setDeleting(null)} data-ask-cancel>{ts('cancel')}</Button>
+      </AskWindow>
     </ContactsPage>
   );
 }

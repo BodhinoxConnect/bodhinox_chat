@@ -2,20 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Hash, Loader2, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Hash, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -29,6 +23,8 @@ import {
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
+import { DeletePicture, ManageGroup, ManageRow } from '@/components/contacts/manage-rows';
+import { AskWindow } from '@/components/contacts/profile-section';
 import { SettingsBlock, SettingsGroup } from './settings-row';
 
 const PRESET_COLORS = [
@@ -283,39 +279,14 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
       </Dialog>
 
       {/* Delete confirmation */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('deleteTag')}</DialogTitle>
-            <DialogDescription>
-              {tagToDelete ? t('deleteConfirm', { name: tagToDelete.name }) : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setDeleteDialogOpen(false)}
-              disabled={deleting}
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('deleting')}
-                </>
-              ) : (
-                t('deleteTag')
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen} picture={<DeletePicture />}
+        title={t('deleteTag')} text={tagToDelete ? t('deleteConfirm', { name: tagToDelete.name }) : null}>
+        <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+          {deleting && <Loader2 className="size-4 animate-spin" />}
+          {deleting ? t('deleting') : t('deleteTag')}
+        </Button>
+        <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleting} data-ask-cancel>{t('cancel')}</Button>
+      </AskWindow>
     </>
   );
 
@@ -342,20 +313,20 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
           groups.map((group) => (
             <section key={group.category ?? ''} className="space-y-2" data-tag-group>
               {groups.length > 1 && (
-                <h2 className="px-1 text-[13px] font-semibold text-muted-foreground">{group.category ?? t('uncategorized')}</h2>
+                <h2 className="px-4 text-headline text-foreground">{group.category ?? t('uncategorized')}</h2>
               )}
-              <ul className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card">
+              <ManageGroup>
                 {group.tags.map((tag) => (
-                  <li key={tag.id} data-tag-row className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-muted/40">
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground" title={tag.name}>{tag.name}</span>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={<Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={t('actionsFor', { name: tag.name })} />}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="bg-popover border-border min-w-48">
+                  <ManageRow
+                    key={tag.id}
+                    data-tag-row
+                    icon={<span className="size-3 rounded-full" style={{ backgroundColor: tag.color }} />}
+                    name={tag.name}
+                    title={tag.name}
+                    onOpen={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}
+                    menuLabel={t('actionsFor', { name: tag.name })}
+                    menu={
+                      <>
                         <DropdownMenuItem onClick={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}>
                           <Pencil className="size-4" />
                           {t('editTag')}
@@ -365,11 +336,11 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
                           <Trash2 className="size-4" />
                           {t('deleteTag')}
                         </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </li>
+                      </>
+                    }
+                  />
                 ))}
-              </ul>
+              </ManageGroup>
             </section>
           ))
         )}

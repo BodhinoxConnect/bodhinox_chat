@@ -24,9 +24,7 @@ export default function ContactTagsPage() {
         </Button>
       }
     >
-      <div className="max-w-3xl space-y-5">
-        <TagManager variant="page" addOpen={adding} onAddOpenChange={setAdding} />
-      </div>
+      <TagManager variant="page" addOpen={adding} onAddOpenChange={setAdding} />
     </ContactsPage>
   );
 }

@@ -5,27 +5,21 @@
 // Same endpoints as the People table's list picker (GET/POST /api/lists,
 // DELETE /api/lists/[id]).
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Download, List, MoreHorizontal, Plus, Trash2, Users } from 'lucide-react';
+import { Download, List, Plus, Trash2, Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { fetchLists, type ListSummary } from '@/lib/audience/client';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { ContactsPage } from './contacts-header';
+import { ManageGroup, ManageRow, PeopleCount } from './manage-rows';
 import { NewListDialog } from './new-list-dialog';
 import { downloadContactsCsv } from './contacts-client';
 
@@ -104,7 +98,7 @@ export function ListsTab() {
           action={newButton('outline')}
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card" data-list-list>
+        <ManageGroup data-list-list>
           {lists.map((list) => (
             <ListRow
               key={list.id}
@@ -116,7 +110,7 @@ export function ListsTab() {
               onDelete={() => void remove(list)}
             />
           ))}
-        </ul>
+        </ManageGroup>
       )}
 
       <NewListDialog open={newOpen} onOpenChange={setNewOpen} onCreated={() => load()} />
@@ -136,49 +130,37 @@ export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }
   const t = useTranslations('Contacts.redesign');
   const locale = useLocale();
   return (
-    <li data-list-row className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-muted/40">
-      <Link
-        href={`/contacts?list=${list.id}`}
-        title={list.name}
-        className="min-w-0 flex-1 truncate rounded-sm text-[15px] font-semibold text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-      >
-        {list.name}
-        <span className="sr-only">, {t('segmentsTab.view')}</span>
-      </Link>
-      <p className="shrink-0 text-end text-[13px] text-muted-foreground">
-        <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>{' '}
-        <span className="hidden sm:inline">{t('segmentsTab.people', { count: list.member_count })}</span>
-      </p>
-      {(canEdit || canExport) && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" className="-me-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
-          >
-            <MoreHorizontal className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="bg-popover border-border min-w-48">
-            <DropdownMenuItem onClick={onView}>
-              <Users className="size-4" />
-              {t('segmentsTab.view')}
+    <ManageRow
+      data-list-row
+      icon={<List />}
+      name={<>{list.name}<span className="sr-only">, {t('segmentsTab.view')}</span></>}
+      title={list.name}
+      href={`/contacts?list=${list.id}`}
+      value={<PeopleCount count={list.member_count.toLocaleString(locale)} unit={t('segmentsTab.people', { count: list.member_count })} />}
+      menuLabel={t('segmentsTab.actionsFor', { name: list.name })}
+      menu={(canEdit || canExport) && (
+        <>
+          <DropdownMenuItem onClick={onView}>
+            <Users className="size-4" />
+            {t('segmentsTab.view')}
+          </DropdownMenuItem>
+          {canExport && (
+            <DropdownMenuItem onClick={onExport}>
+              <Download className="size-4" />
+              {t('segmentsTab.export')}
             </DropdownMenuItem>
-            {canExport && (
-              <DropdownMenuItem onClick={onExport}>
-                <Download className="size-4" />
-                {t('segmentsTab.export')}
+          )}
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator className="bg-border" />
+              <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                <Trash2 className="size-4" />
+                {t('segmentsTab.delete')}
               </DropdownMenuItem>
-            )}
-            {canEdit && (
-              <>
-                <DropdownMenuSeparator className="bg-border" />
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                  <Trash2 className="size-4" />
-                  {t('segmentsTab.delete')}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </>
+          )}
+        </>
       )}
-    </li>
+    />
   );
 }

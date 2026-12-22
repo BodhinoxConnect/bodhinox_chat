@@ -52,8 +52,8 @@ export function ContactsPage({ title, hint, primaryAction, children }: { title: 
   return (
     <>
       <ContactsPageBar title={title} hint={hint} primaryAction={primaryAction} />
-      <div className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="min-w-0 space-y-5">{children}</div>
+      <div data-contact-page className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="mx-auto min-w-0 max-w-4xl space-y-6">{children}</div>
       </div>
     </>
   );
