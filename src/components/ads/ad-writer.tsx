@@ -97,9 +97,9 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
             <ul className="grid gap-3 lg:grid-cols-3">
               {result.versions.map((v, i) => (
                 <li key={i} className="flex flex-col rounded-xl border border-separator bg-card p-4 text-sm">
-                  <p className="font-semibold text-foreground">{v.headline}</p>
+                  <p id={`ad-version-${i}`} className="font-semibold text-foreground">{v.headline}</p>
                   <p className="mt-1 mb-3 flex-1 whitespace-pre-line text-muted-foreground">{v.primaryText}</p>
-                  <Button type="button" variant="outline" className="self-start"
+                  <Button type="button" variant="outline" className="self-start" aria-describedby={`ad-version-${i}`}
                     onClick={() => onUse({ kind: result.kind, about: result.about, primaryText: v.primaryText, headline: v.headline, description: v.description ?? '', linkUrl })}>
                     {tc('ai.use')}
                   </Button>

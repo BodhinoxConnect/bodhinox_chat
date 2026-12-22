@@ -131,6 +131,9 @@ export interface CreateAdDialogProps {
   onCreated: () => void;
 }
 
+/** A carousel starts with two empty cards. */
+const NO_CARDS: Card[] = [1, 2].map((key) => ({ key, image: null, headline: '', description: '', link: '' }));
+
 export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, start: startFrom = null, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
@@ -161,7 +164,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [format, setFormat] = useState<Format>('image');
   const [video, setVideo] = useState<{ id: string; name: string } | null>(null);
   const [videoUploading, setVideoUploading] = useState(false);
-  const [cards, setCards] = useState<Card[]>([{ key: 1, image: null, headline: '', description: '', link: '' }, { key: 2, image: null, headline: '', description: '', link: '' }]);
+  const [cards, setCards] = useState<Card[]>(NO_CARDS);
   const [cardUploading, setCardUploading] = useState<number | null>(null);
   const [chosenPlacements, setPlacements] = useState<PlacementOption[]>([]);
   // Status only fits some goals; the choice is kept, so it is back when the goal is.
@@ -265,16 +268,20 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     });
   }, [open, adAccountId, accounts, timeZone]);
 
-  // After the reset above, so it opens on step 2. The image and name of an earlier ad do not carry over.
+  // After the reset above, so it opens on step 2. The media, link, button and name of an earlier ad do not carry over.
   useEffect(() => {
     if (!startFrom) return;
     setKind(startFrom.kind);
     setPrimaryText(startFrom.primaryText);
     setHeadline(startFrom.headline);
     setDescription(startFrom.kind === 'instagram_direct' ? '' : startFrom.description);
-    if (startFrom.linkUrl) setLinkUrl(startFrom.linkUrl);
+    setLinkUrl(startFrom.linkUrl);
+    setCta('');
     setImagePrompt(startFrom.about);
+    setFormat('image');
     setImage(null);
+    setVideo(null);
+    setCards(NO_CARDS);
     setName('');
     setStep('audience');
   }, [startFrom]);
