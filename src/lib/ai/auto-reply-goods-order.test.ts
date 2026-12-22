@@ -63,8 +63,8 @@ vi.mock('./admin-client', () => ({
       let columns = ''
       const chain = {
         select: (c: string) => { columns = c; return chain }, eq: () => chain, is: () => chain, gt: () => chain, in: () => chain, order: () => chain,
-        limit: () => Object.assign(Promise.resolve({ data: [], error: null }), { maybeSingle: () => chain.maybeSingle() }),
-        maybeSingle: () => table === 'messages' && columns === 'interactive_reply_id' ? goods.read() : Promise.resolve({ data: h.state.conv ? { ...h.state.conv } : null, error: null }),
+        limit: () => Object.assign(table === 'messages' && columns.includes('interactive_reply_id') ? Promise.resolve(goods.read()) : Promise.resolve({ data: [], error: null }), { maybeSingle: () => chain.maybeSingle() }),
+        maybeSingle: () => Promise.resolve({ data: h.state.conv ? { ...h.state.conv } : null, error: null }),
         update: (value: Record<string, unknown>) => { payload = value; return chain },
         then: (resolve: (value: unknown) => unknown) => {
           if (payload) h.state.updatePayload = payload
@@ -73,7 +73,7 @@ vi.mock('./admin-client', () => ({
       }
       return chain
     },
-    rpc: () => Promise.resolve({ data: sell.claimed, error: null }),
+    rpc: async () => { sell.onClaim(); return { data: sell.claimed, error: null } },
   }),
 }))
 
@@ -89,7 +89,7 @@ vi.mock('./customer-context', async (original) => ({
   ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextForReply: ctx.photos, productPhotoLive: ctx.live,
 }))
 
-const sell = vi.hoisted(() => ({ plan: vi.fn(), close: vi.fn(async () => {}), claimed: true }))
+const sell = vi.hoisted(() => ({ plan: vi.fn(), close: vi.fn(async () => {}), claimed: true, onClaim: vi.fn() }))
 vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan, closeAiOrderOfPlan: sell.close }))
 
 import { dispatchInboundToAiReply } from './auto-reply'
@@ -147,6 +147,8 @@ const TAP = goodsOrderTapId(SESSION, 54_900)
 const TAKING = { maxMinor: 500_000, followupText: null, agentId: REF, goods: true }
 const PLAN = { kind: 'link', text: 'Pay here\nhttps://app.test/c/x', fallbackText: 'We could not send it', options: [], asset: null, visible: 'Pay here\n[Payment link]', aiOrderId: 'o1' }
 const context = (over: object = {}) => ({ channel: 'whatsapp', agentId: REF, assets: [], orderTaking: { ...TAKING, ...over } })
+const row = (id: string | null, over: object = {}) => ({ message_id: 'wamid.1', sender_type: 'customer', interactive_reply_id: id, created_at: new Date().toISOString(), ...over })
+const history = (...rows: object[]) => goods.read.mockResolvedValue({ data: rows, error: null })
 const modelAnswered = () => {
   expect(goods.tap).not.toHaveBeenCalled()
   expect(h.generateReply).toHaveBeenCalledTimes(1)
@@ -158,7 +160,7 @@ describe("a tap on the AI's order confirm button (left-d)", () => {
     vi.stubEnv('AI_SELLING_ENABLED', 'true')
     vi.stubEnv('AI_ORDER_TAKING_ENABLED', 'true')
     sell.claimed = true
-    goods.read.mockResolvedValue({ data: { interactive_reply_id: TAP }, error: null })
+    history(row(TAP))
     goods.rich.mockResolvedValue(context())
     goods.tap.mockResolvedValue(PLAN)
   })
@@ -171,7 +173,7 @@ describe("a tap on the AI's order confirm button (left-d)", () => {
   })
 
   it.each([null, 'ai:b1', 'qr_token'])('a typed yes or another button (%s) goes to the model and never places an order', async (id) => {
-    goods.read.mockResolvedValue({ data: { interactive_reply_id: id }, error: null })
+    history(row(id))
     await dispatchInboundToAiReply(ARGS)
     modelAnswered()
   })
@@ -201,14 +203,36 @@ describe("a tap on the AI's order confirm button (left-d)", () => {
     expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'payment_unclear' })])
   })
 
-  it('a lost reply slot, or a chat that changed hands, closes the order and sends nothing', async () => {
+  it('a tap followed by typed words is still acted on, answered under the newest message', async () => {
+    history(row(null), row(TAP, { message_id: 'wamid.0' }), row(null, { message_id: 'wamid.s', sender_type: 'bot' }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(goods.tap.mock.calls[0][1]).toMatchObject({ tap: { sessionId: SESSION, totalMinor: 54_900 }, reply: { inboundMessageId: 'wamid.1' } })
+    expect(h.generateReply).not.toHaveBeenCalled()
+  })
+
+  it('a lost reply slot, or a chat paused before the order, places nothing: the summary stays usable', async () => {
     sell.claimed = false
     await dispatchInboundToAiReply(ARGS)
-    expect(sell.close).toHaveBeenCalledWith('acct-1', PLAN)
     expect(recorded()).toEqual([expect.objectContaining({ outcome: 'skipped', reason: 'slot_lost' })])
     sell.claimed = true
-    sell.close.mockClear()
     h.recordReplyEvent.mockClear()
+    goods.rich.mockImplementation(async () => { h.state.conv!.bot_paused = true; return context() })
+    await dispatchInboundToAiReply(ARGS)
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'skipped' })])
+    expect(sell.onClaim).toHaveBeenCalledTimes(1)
+    expect(goods.tap).not.toHaveBeenCalled()
+    expect(rich.send).not.toHaveBeenCalled()
+  })
+
+  it('a message that arrives while the order is placed does not stop its answer', async () => {
+    goods.tap.mockImplementation(async () => { h.state.conv!.message_id = 'wamid.2'; return PLAN })
+    rich.send.mockImplementation(async (a: { beforeSend: () => Promise<void>; onSent: (v: string) => void }) => { await a.beforeSend(); a.onSent(PLAN.visible); return PLAN.visible })
+    await dispatchInboundToAiReply(ARGS)
+    expect(sell.close).not.toHaveBeenCalled()
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'replied' })])
+  })
+
+  it('a chat that changed hands after the order closes it and sends nothing', async () => {
     goods.tap.mockImplementation(async () => { h.state.conv!.bot_paused = true; return PLAN })
     await dispatchInboundToAiReply(ARGS)
     expect(sell.close).toHaveBeenCalledWith('acct-1', PLAN)

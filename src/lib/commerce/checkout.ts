@@ -607,7 +607,7 @@ export async function failCheckoutLink(accountId: string, payload: CheckoutLinkJ
  * coupon and tender released, status expired, events `kind` (detail) and 'released', live links cancelled. Null (and
  * nothing changed) for anything else.
  */
-async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
+export async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
   const order = await loadOrder(tx, accountId, orderId, true);
   if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== attempt) return null;
   const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments

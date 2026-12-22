@@ -5,7 +5,7 @@ import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
 import { parseAddress } from '@/lib/commerce/storefront'
 import { isOwnAiReplyId } from './ai-tap'
-import { addressFromMetaForm, goodsOrderTapId, parseGoodsOrderTapId } from './goods-order'
+import { addressFromMetaForm, findGoodsOrderTap, goodsOrderTapId, parseGoodsOrderTapId, type TapRow } from './goods-order'
 
 // left-d without a database (ai-goods-orders.integration.test.ts has the orders themselves).
 const SESSION = '11111111-1111-4111-8111-111111111111'
@@ -28,6 +28,31 @@ describe('the confirm button id', () => {
   })
 })
 
+describe('the tap a reply answers', () => {
+  const now = Date.now()
+  const row = (message_id: string, reply: string | null = null, minutesAgo = 0, over: Partial<TapRow> = {}): TapRow =>
+    ({ message_id, sender_type: 'customer', interactive_reply_id: reply, created_at: new Date(now - minutesAgo * 60_000), ...over })
+  const YES = goodsOrderTapId(SESSION, 100), tap = { sessionId: SESSION, totalMinor: 100 }
+  it('is the message itself, or a tap just before the words, also with a photo or more words between', () => {
+    expect(findGoodsOrderTap([row('m1', YES)], 'm1')).toEqual(tap)
+    expect(findGoodsOrderTap([row('m3'), row('m2'), row('m1', YES, 1), row('s', null, 2, { sender_type: 'bot' })], 'm3')).toEqual(tap)
+    // Something the shop sent after the words does not hide them.
+    expect(findGoodsOrderTap([row('b', null, 0, { sender_type: 'bot' }), row('m2'), row('m1', YES, 1)], 'm2')).toEqual(tap)
+  })
+  it.each<[string, TapRow[]]>([
+    ['an answered tap', [row('m2'), row('b', null, 1, { sender_type: 'bot' }), row('m1', YES, 2)]],
+    ['a tap answered by a person', [row('m2'), row('a', null, 1, { sender_type: 'agent' }), row('m1', YES, 2)]],
+    ['a later tap on Change something', [row('m2'), row('c', 'ai:b2', 1), row('m1', YES, 2)]],
+    ['Change something as the message itself', [row('m2', 'ai:b2'), row('m1', YES, 1)]],
+    ['an old tap', [row('m2'), row('m1', YES, 16)]],
+    ['a deleted tap', [row('m2'), row('m1', YES, 1, { deleted_by_customer_at: new Date(now) })]],
+    ['a tap newer than the message', [row('m3', YES), row('m2')]],
+    ['no such message', [row('m1', YES)]],
+  ])('is not %s', (_name, rows) => {
+    expect(findGoodsOrderTap(rows, 'm2')).toBeNull()
+  })
+})
+
 describe("Meta's address form", () => {
   const form = { name: 'Asha Rao', phone_number: '+91 98000 00201', in_pin_code: '560001', house_number: '12', floor_number: '3', tower_number: 'B',
     building_name: 'Lake View', address: 'MG Road', landmark_area: 'Near the park', city: 'Bengaluru', state: 'Karnataka' }
@@ -35,13 +60,18 @@ describe("Meta's address form", () => {
     expect(parseAddress(addressFromMetaForm(form, null))).toEqual({ name: 'Asha Rao', phone: '+919800000201', line1: '12, 3, B, Lake View, MG Road',
       line2: 'Near the park', city: 'Bengaluru', state: 'Karnataka', state_code: null, postal_code: '560001', country: 'IN', instructions: null })
   })
-  it("uses the contact's phone when the form has none, and keeps the first line within checkout's limit", () => {
+  it("uses the contact's phone when the form has none, and moves a long street to the second line uncut", () => {
     const { phone_number: _phone, ...rest } = form
     expect(_phone).toBeTruthy()
-    const parsed = parseAddress(addressFromMetaForm({ ...rest, address: 'x'.repeat(256) }, '919800000299'))
+    const parsed = parseAddress(addressFromMetaForm({ ...rest, address: 'x'.repeat(180) }, '919800000299'))
     expect(parsed.phone).toBe('919800000299')
-    expect(parsed.line1).toHaveLength(200)
+    expect(parsed).toMatchObject({ line1: '12, 3, B, Lake View', line2: `${'x'.repeat(180)}, Near the park` })
   })
+  it.each([['street', { address: 'x'.repeat(256) }], ['building', { building_name: 'x'.repeat(256) }], ['landmark', { landmark_area: 'x'.repeat(256) }],
+    ['street with nothing before it', { house_number: '', floor_number: '', tower_number: '', building_name: '', address: 'x'.repeat(201) }]])(
+    'a %s too long for either line is refused, never cut', (_part, over) => {
+      expect(() => parseAddress(addressFromMetaForm({ ...form, ...over }, null))).toThrow()
+    })
   it.each(['name', 'city', 'in_pin_code'])('without %s checkout refuses it', (key) => {
     expect(() => parseAddress(addressFromMetaForm({ ...form, [key]: undefined }, null))).toThrow()
   })

@@ -53,10 +53,10 @@ const saveAddress = (contactId: string, over: { name?: string; line1?: string; p
   db.query(`INSERT INTO shop_customer_addresses(account_id,contact_id,name,phone,line1,city,state,postal_code,country,created_at,updated_at)
     VALUES($1,$2,$3,'+919800000201',$4,'Bengaluru','Karnataka',$5,$6,now() - $7::interval,now() - $7::interval)`,
   [over.accountId ?? account, contactId, over.name ?? 'Asha Rao', over.line1 ?? '12 Secret Street', over.pin ?? '560001', over.country ?? 'IN', over.age ?? '1 day']);
-const shareAddress = (conversationId: string, name: string, age = '1 hour') =>
+const shareAddress = (conversationId: string, name: string, age = '1 hour', street = 'Chat Road') =>
   db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_payload,created_at)
     VALUES($1,$2,'customer','interactive','address',$3,$4::jsonb,now() - $5::interval)`,
-  [account, conversationId, inboundId(), JSON.stringify({ address: { name, phone_number: '9800000299', in_pin_code: '560002', house_number: '7', address: 'Chat Road', city: 'Mysuru', state: 'Karnataka' } }), age]);
+  [account, conversationId, inboundId(), JSON.stringify({ address: { name, phone_number: '9800000299', in_pin_code: '560002', house_number: '7', address: street, city: 'Mysuru', state: 'Karnataka' } }), age]);
 
 const item: SellItem = { id: 'S1', productId: product, variantId: variant, name: 'Kurta', sku: 'KUR-1', retailerId: null, productUrl: 'https://app.example.test/s/x/p/1' };
 const taking = (over: Partial<NonNullable<RichContext['orderTaking']>> = {}) => ({ maxMinor: 1_000_000, followupText: 'Still want it?', agentId, goods: true, ...over });
@@ -185,6 +185,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI orders for goods that sh
     await shareAddress(older.conversationId, 'Chat Name', '1 day');
     expect((await plan(older) as Summary).goodsOrder.address).toMatchObject({ name: 'Asha Rao', postal_code: '560001' });
 
+    // The newer one cannot be used whole: never the older one instead, and never a cut street.
+    const long = await chat();
+    await saveAddress(long.contactId, { age: '1 day' });
+    await shareAddress(long.conversationId, 'Chat Name', '1 hour', 'x'.repeat(256));
+    await expectCartLink(long);
+
     // Shared more than 30 days ago, or by someone else: not used.
     const stale = await chat();
     await shareAddress(stale.conversationId, 'Chat Name', '31 days');
@@ -192,6 +198,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI orders for goods that sh
     await expectCartLink(await chat());
     // A chat id that is not this contact's.
     await expectCartLink({ contactId: stale.contactId, conversationId: newer.conversationId });
+  });
+
+  it('two addresses that would read the same in the summary: the customer picks on the page', async () => {
+    const c = await chat();
+    await saveAddress(c.contactId, { line1: '12 Secret Street' });
+    await saveAddress(c.contactId, { line1: '12, secret street', age: '2 days' });
+    await saveAddress(c.contactId, { line1: '9 Office Road', pin: '560009', age: '3 days' });
+    expect(await plan(c)).toMatchObject({ kind: 'interactive' });
+    await saveAddress(c.contactId, { line1: '40 Other Street', age: '4 days' });
+    await expectCartLink(c);
+  });
+
+  it('two summaries of one chat tapped at the same moment leave one live order', async () => {
+    for (let round = 0; round < 3; round++) {
+      const c = await chat();
+      await saveAddress(c.contactId);
+      const before = await reserved();
+      const first = yesId(await confirmable(c)), second = yesId(await confirmable(c, { qty: 2 }));
+      expect(first).not.toBe(second);
+      const answers = await Promise.all([tap(c, first), tap(c, second)]);
+      const live = (await ordersOf(c)).filter((o) => o.status === 'awaiting_payment');
+      expect(live).toHaveLength(1);
+      expect(answers.filter((p) => p.kind === 'link' && p.aiOrderId === live[0].id)).toHaveLength(1);
+      expect(answers.filter((p) => p.text.includes('already have an order waiting'))).toHaveLength(1);
+      expect(await reserved()).toBe(before + (live[0].total === PRICE + FEE ? 1 : 2));
+    }
   });
 
   it('a repeated tap, also at the same moment, makes one order and holds the stock once', async () => {
@@ -257,6 +289,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI orders for goods that sh
     // A buyer detail checkout requires.
     await db.query('INSERT INTO shop_buyer_settings(account_id,custom_fields) VALUES($1,$2::jsonb)',
       [account, JSON.stringify([{ id: 'f1', label: 'Gate code', type: 'text', required: true, options: [] }])]);
+    try { await expectCartLink(c); } finally { await db.query('DELETE FROM shop_buyer_settings WHERE account_id=$1', [account]); }
+    // A delivery date the shop asks for: only a cart that ships needs one.
+    await db.query('INSERT INTO shop_buyer_settings(account_id,delivery_date_enabled,lead_days,window_days) VALUES($1,true,1,7)', [account]);
     try { await expectCartLink(c); } finally { await db.query('DELETE FROM shop_buyer_settings WHERE account_id=$1', [account]); }
     // Razorpay not connected.
     await db.query('UPDATE payment_providers SET account_id=$2 WHERE account_id=$1', [account, other]);

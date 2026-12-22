@@ -42,6 +42,27 @@ export function parseGoodsOrderTapId(id: string | null | undefined): GoodsOrderT
   return Number.isSafeInteger(totalMinor) ? { sessionId: match[1], totalMinor } : null
 }
 
+export interface TapRow { message_id: string | null; sender_type: string; interactive_reply_id: string | null; created_at: string | Date; deleted_by_customer_at?: string | Date | null }
+/** A tap this long before the message being answered no longer counts. */
+const TAP_BEFORE_TEXT_MS = 15 * 60_000
+
+/**
+ * The confirm tap a reply to `inboundMessageId` answers: that message itself, or the newest button the customer tapped just
+ * before it with nothing from the business in between (customers tap, then type "ok"). A newer tap on another button wins.
+ * `rows` are the chat's newest messages, newest first.
+ */
+export function findGoodsOrderTap(rows: readonly TapRow[], inboundMessageId: string): GoodsOrderTap | null {
+  const at = rows.findIndex((r) => r.sender_type === 'customer' && r.message_id === inboundMessageId)
+  if (at < 0) return null
+  if (rows[at].interactive_reply_id) return parseGoodsOrderTapId(rows[at].interactive_reply_id)
+  const answered = new Date(rows[at].created_at).getTime()
+  for (const row of rows.slice(at + 1)) {
+    if (row.sender_type !== 'customer' || !(answered - new Date(row.created_at).getTime() <= TAP_BEFORE_TEXT_MS)) return null
+    if (row.interactive_reply_id && !row.deleted_by_customer_at) return parseGoodsOrderTapId(row.interactive_reply_id)
+  }
+  return null
+}
+
 /** An ordinary AI button (ai-tap.ts): the model reads its label as typed text. */
 const CHANGE_ID = 'ai:b2'
 const LINE_NAME_MAX = 60
@@ -67,20 +88,28 @@ export async function goodsOrderSessionId(accountId: string, inboundMessageId: s
   return seededUuid(`storefront:ai-order:${accountId}:${inboundMessageId}`)
 }
 
+/** Checkout's limit for an address line (parseAddress). */
+const LINE_MAX = 200
+
 /** The fields of Meta's address form (India only; inbound-structured.ts) as a checkout address, still to be checked by parseAddress. */
 export function addressFromMetaForm(values: Record<string, unknown>, contactPhone: string | null): unknown {
   const v = (key: string) => (typeof values[key] === 'string' && (values[key] as string).trim() ? (values[key] as string).trim() : null)
+  const join = (...keys: string[]) => keys.map(v).filter(Boolean).join(', ')
+  const unit = ['house_number', 'floor_number', 'tower_number', 'building_name']
+  // Never cut: a form too long for line 1 moves its street to line 2, and one that still does not fit is refused by parseAddress.
+  const oneLine = join(...unit, 'address')
+  const [line1, line2] = oneLine.length <= LINE_MAX ? [oneLine, v('landmark_area')] : [join(...unit), join('address', 'landmark_area') || null]
   return {
-    name: v('name'), phone: v('phone_number') ?? contactPhone,
-    line1: ['house_number', 'floor_number', 'tower_number', 'building_name', 'address'].map(v).filter(Boolean).join(', ').slice(0, 200),
-    line2: v('landmark_area')?.slice(0, 200) ?? null, city: v('city'), state: v('state'), state_code: null, postal_code: v('in_pin_code'),
+    name: v('name'), phone: v('phone_number') ?? contactPhone, line1, line2, city: v('city'), state: v('state'), state_code: null, postal_code: v('in_pin_code'),
     country: 'IN', instructions: null,
   }
 }
 
 /**
  * Where this customer wants the goods: the newer of the last address form they sent in this chat (30 days) and their newest
- * saved address in the shop. One that checkout would refuse is ignored. Null when there is none.
+ * saved address in the shop. Null (the cart link goes, where they choose) when there is none, when checkout would refuse the
+ * newer one (an older address is not what they asked for), or when another address of theirs would look the same in the
+ * summary, which shows only name, city and PIN.
  */
 export async function loadDeliveryAddressTx(tx: TenantTransaction, accountId: string, contactId: string, conversationId: string): Promise<StorefrontAddress | null> {
   const { parseAddress } = await import('@/lib/commerce/storefront')
@@ -93,17 +122,20 @@ export async function loadDeliveryAddressTx(tx: TenantTransaction, accountId: st
       AND m.content_type='interactive' AND m.interactive_payload ? 'address'
       AND m.created_at > now() - make_interval(days => ${ADDRESS_MESSAGE_DAYS}::int)
     ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT 1`
-  const [saved] = await tx.$queryRaw<(Record<string, unknown> & { at: Date })[]>`
+  const saved = await tx.$queryRaw<(Record<string, unknown> & { at: Date })[]>`
     SELECT name, phone, line1, line2, city, state, state_code, postal_code, country, instructions, updated_at AS at
     FROM shop_customer_addresses WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
-    ORDER BY updated_at DESC, id LIMIT 1`
-  const found: { at: Date; address: StorefrontAddress }[] = []
-  const add = (at: Date, value: unknown) => {
-    try { found.push({ at, address: parseAddress(value) }) } catch { /* checkout would refuse it: not used */ }
-  }
-  if (shared?.address && typeof shared.address === 'object') add(shared.at, addressFromMetaForm(shared.address as Record<string, unknown>, shared.phone))
-  if (saved) add(saved.at, saved)
-  return found.sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.address ?? null
+    ORDER BY updated_at DESC, id LIMIT 50`
+  const parsed = (value: unknown) => { try { return parseAddress(value) } catch { return null } }
+  const known = saved.map((row) => ({ at: row.at, address: parsed(row) }))
+  if (shared?.address && typeof shared.address === 'object')
+    known.push({ at: shared.at, address: parsed(addressFromMetaForm(shared.address as Record<string, unknown>, shared.phone)) })
+  const chosen = known.sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.address
+  if (!chosen) return null
+  const plain = (...parts: (string | null)[]) => parts.map((p) => (p ?? '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')).join('|')
+  const shown = (a: StorefrontAddress) => plain(a.name, a.city, a.postal_code)
+  const street = (a: StorefrontAddress) => plain(`${a.line1}${a.line2 ?? ''}`)
+  return known.some(({ address: a }) => a && shown(a) === shown(chosen) && street(a) !== street(chosen)) ? null : chosen
 }
 
 /** Why there is no summary: the cart link goes instead. */
@@ -207,6 +239,17 @@ async function otherAiOrderTx(tx: TenantTransaction, accountId: string, conversa
 }
 
 /**
+ * placeOrder locks the contact, not the chat, so two summaries of one chat tapped at the same moment can both place. Under the
+ * chat's lock, an order that finds another one closes itself in the same transaction, so exactly one stays. True when closed.
+ */
+async function closeIfSecondTx(tx: TenantTransaction, accountId: string, conversationId: string, sessionId: string, orderId: string): Promise<boolean> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`
+  if (!await otherAiOrderTx(tx, accountId, conversationId, sessionId)) return false
+  const { closeUnpaidOrderTx } = await import('@/lib/commerce/checkout')
+  return !!await closeUnpaidOrderTx(tx, accountId, orderId, 1, 'ai_reply_not_sent', null)
+}
+
+/**
  * Store the cart and address the summary shows, after the reply's last check and just before the provider call. Written again
  * on a replay, so the session always matches the message being sent. The contact's other shop links stay open and nothing is
  * queued. Throws StoreError when the shop refuses, or when the session already placed its order: then nothing was sent.
@@ -302,6 +345,12 @@ export async function planGoodsOrderTap(ctx: TenantContext, args: { tap: GoodsOr
     if (!order.created) {
       const found = await worker(accountId, (tx) => store.loadOrder(tx, accountId, order.orderId), db)
       return placed(order.orderId, found?.status, url)
+    }
+    try {
+      if (await worker(accountId, (tx) => closeIfSecondTx(tx, accountId, reply.conversationId, session.id, order.orderId), db)) return say('aiOrderOther')
+    } catch (error) {
+      // The order itself is good; only the check for a second one did not run.
+      log(accountId, 'second_check_failed', error)
     }
     try {
       const { orderEventTx } = await import('@/lib/payments/ledger')
