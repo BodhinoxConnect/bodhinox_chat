@@ -12,12 +12,14 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { fetchCampaignCost, saveCampaignCap } from '@/lib/broadcasts/campaign-client';
 import { COST_CAP_CURRENCY, type CampaignCostStatus } from '@/lib/broadcasts/cost-cap-flag';
 
-export function CampaignSpendCard({ broadcastId, refreshKey, canSend, isAdmin }: {
+export function CampaignSpendCard({ broadcastId, refreshKey, canSend, canCap = canSend, isAdmin }: {
   broadcastId: string;
   /** Changes when the campaign's status or sent count does: the figures are read again. */
   refreshKey: string;
-  /** The member may change the cap of this campaign. */
+  /** The member may send this campaign, and it can still send. */
   canSend: boolean;
+  /** Its cap may be changed (never for an API campaign); as canSend when left out. */
+  canCap?: boolean;
   isAdmin: boolean;
 }) {
   const t = useTranslations('Campaigns.costCap');
@@ -34,9 +36,9 @@ export function CampaignSpendCard({ broadcastId, refreshKey, canSend, isAdmin }:
   if (!cost) return null;
 
   async function allowUnpriced() {
-    if (!cost || !(await confirm({ title: t('unpricedConfirmTitle'), body: t('unpricedConfirmBody'), confirmLabel: t('sendUnpriced') }))) return;
+    if (!(await confirm({ title: t('unpricedConfirmTitle'), body: t('unpricedConfirmBody'), confirmLabel: t('sendUnpriced') }))) return;
     try {
-      setCost(await saveCampaignCap(broadcastId, { capMinor: cost.cap_minor, allowUnpriced: true }));
+      setCost(await saveCampaignCap(broadcastId, { allowUnpriced: true }));
       toast.success(t('unpricedAllowed'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('saveFailed'));
@@ -45,7 +47,7 @@ export function CampaignSpendCard({ broadcastId, refreshKey, canSend, isAdmin }:
 
   return (
     <>
-      <CampaignSpendView cost={cost} onEdit={canSend ? () => setEditing(true) : undefined}
+      <CampaignSpendView cost={cost} onEdit={canSend && canCap ? () => setEditing(true) : undefined}
         onAllowUnpriced={canSend && isAdmin && cost.hit === 'unpriced' && !cost.unpriced_allowed ? allowUnpriced : undefined} />
       {editing && (
         <CostCapDialog

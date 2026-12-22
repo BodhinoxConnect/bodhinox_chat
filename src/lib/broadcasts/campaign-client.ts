@@ -158,7 +158,7 @@ export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null
   return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
 }
 
-export function saveCampaignCap(id: string, body: { capMinor: number | null; allowUnpriced?: true }): Promise<CampaignCostStatus> {
+export function saveCampaignCap(id: string, body: { capMinor: number | null } | { allowUnpriced: true }): Promise<CampaignCostStatus> {
   return call(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`, { method: 'PATCH', body: JSON.stringify(body) }, 'Could not save the cost cap');
 }
 

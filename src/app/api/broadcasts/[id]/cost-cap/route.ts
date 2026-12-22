@@ -1,6 +1,6 @@
 // /api/broadcasts/[id]/cost-cap (ie-e): one campaign's estimated spend and its cost cap.
 //   GET   any member.
-//   PATCH { capMinor: paise | null, allowUnpriced?: true } agents with campaigns.send; allowUnpriced (send people whose
+//   PATCH { capMinor?: paise | null, allowUnpriced?: true } (at least one; an absent cap is left as it is): agents with campaigns.send; allowUnpriced (send people whose
 //         country has no price, uncounted) weakens the workspace's limit, so it needs an admin.
 // Never resumes a paused campaign. Amounts and counts only. 404 while CAMPAIGN_COST_CAP_ENABLED is off.
 import { NextResponse } from 'next/server';
@@ -24,9 +24,9 @@ const notFound = (error = 'Broadcast unavailable') => NextResponse.json({ error 
 type Params = { params: Promise<{ id: string }> };
 
 const bodySchema = z.object({
-  capMinor: z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor).nullable(),
+  capMinor: z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor).nullable().optional(),
   allowUnpriced: z.literal(true).optional(),
-}).strict();
+}).strict().refine((body) => body.capMinor !== undefined || body.allowUnpriced);
 
 export async function GET(_request: Request, { params }: Params) {
   if (!campaignCostCapEnabled()) return notFound('Not found');

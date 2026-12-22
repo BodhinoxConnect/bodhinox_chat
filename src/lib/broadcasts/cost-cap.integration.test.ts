@@ -193,13 +193,58 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign cost cap on PostgreSQL (ie-e)
     await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','AE','INR',200)");
     expect(await costCapStillReached(owner, id)).toBeNull();
     await q("DELETE FROM rate_cards WHERE currency='INR' AND country_code='AE'");
-    await setCampaignCostCap(owner, id, { capMinor: 500, allowUnpriced: true });
+    // A cap another member changed meanwhile stays, and no price is needed for a change without a cap.
+    await setCampaignCostCap(agent, id, { capMinor: 600 });
+    await q("DELETE FROM rate_cards WHERE currency='INR'");
+    await setCampaignCostCap(owner, id, { allowUnpriced: true });
+    expect(await q("SELECT metadata FROM audit_logs WHERE resource_id=$1 AND action='campaigns.cost_cap_changed' AND user_id=$2", [id, userId]))
+      .toEqual([{ metadata: { broadcast_id: id, allow_unpriced: true } }]);
+    await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','IN','INR',$1)", [PRICE]);
     expect(await costCapStillReached(owner, id)).toBeNull();
     await unpauseBroadcast(owner, id);
     await pass(id);
     expect(meta.send).toHaveBeenCalledTimes(2);
-    expect(await campaignCostStatus(owner, id)).toEqual({ cap_minor: 500, spent_minor: null, messages: 2, unpriced: 2, hit: null,
+    expect(await campaignCostStatus(owner, id)).toEqual({ cap_minor: 600, spent_minor: null, messages: 2, unpriced: 2, hit: null,
       unpriced_allowed: true, monthly_cap_minor: null, month_spent_minor: 0 });
+  });
+
+  it('refuses Resume after a "Retry failed" pass paused a finished campaign at its cap', async () => {
+    const id = await campaign(many(2), 100);
+    // One person was skipped before any claim (as the weekly limit does), the other takes the cap.
+    const [skipped] = await people(id);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='Skipped' WHERE id=$1", [skipped.id]);
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledTimes(1);
+    expect((await row(id)).status).toBe('sent');
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+    await pass(id, { scope: 'failed', retryId: randomUUID() });
+    expect(meta.send).toHaveBeenCalledTimes(1);
+    expect(await row(id)).toEqual({ status: 'paused', pause_reason: 'cost_cap', cost_cap_hit: 'campaign' });
+    expect(await costCapStillReached(agent, id)).toBe('campaign');
+    // A person Meta refused for good is never retried, so does not hold Resume back.
+    await q('UPDATE broadcast_recipients SET error_code=131026 WHERE id=$1', [skipped.id]);
+    expect(await costCapStillReached(agent, id)).toBeNull();
+    // While someone is pending only they count: a failed person without a price does not refuse them.
+    await q("UPDATE broadcasts SET cost_cap_minor=500, cost_cap_hit='unpriced' WHERE id=$1", [id]);
+    await q('UPDATE broadcast_recipients SET error_code=NULL, contact_id=NULL WHERE id=$1', [skipped.id]);
+    expect(await costCapStillReached(agent, id)).toBe('unpriced');
+    await q("UPDATE broadcast_recipients SET status='pending', cost_claimed_minor=NULL WHERE broadcast_id=$1 AND id<>$2", [id, skipped.id]);
+    expect(await costCapStillReached(agent, id)).toBeNull();
+  });
+
+  it('lets an admin allow people without a price on an API campaign, which has no cap of its own', async () => {
+    await monthlyCap(500);
+    const id = await campaign([dubai()]);
+    await q("UPDATE broadcasts SET kind='api' WHERE id=$1", [id]);
+    expect(await claimCampaignCost(A, id, await items(id, 0, 1, null))).toBe(0);
+    expect(await row(id)).toEqual({ status: 'paused', pause_reason: 'cost_cap', cost_cap_hit: 'unpriced' });
+    await expect(setCampaignCostCap(owner, id, { capMinor: 500, allowUnpriced: true })).rejects.toMatchObject({ status: 409 });
+    expect(await costCapStillReached(owner, id)).toBe('unpriced');
+    await setCampaignCostCap(owner, id, { allowUnpriced: true });
+    expect(await costCapStillReached(owner, id)).toBeNull();
+    expect((await row(id)).status).toBe('paused');
+    await unpauseBroadcast(owner, id);
+    expect(await claimCampaignCost(A, id, await items(id, 0, 1, null))).toBe(1);
   });
 
   it('counts people without a price when there is no cap, and cannot estimate without any price', async () => {

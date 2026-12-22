@@ -749,12 +749,14 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies. */}
+      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
+          and an admin can allow its people without a price. */}
       {broadcast.channel !== 'instagram' && (
         <CampaignSpendCard
           broadcastId={broadcast.id}
           refreshKey={`${broadcast.status}:${broadcast.sent_count}`}
-          canSend={canSend && broadcast.kind !== 'api' && ['scheduled', 'sending', 'paused'].includes(broadcast.status)}
+          canSend={canSend && ['scheduled', 'sending', 'paused'].includes(broadcast.status)}
+          canCap={broadcast.kind !== 'api'}
           isAdmin={canReconcile}
         />
       )}

@@ -86,6 +86,9 @@ describe('/api/broadcasts/[id]/cost-cap', () => {
     h.role = 'admin';
     expect((await patch({ capMinor: 100, allowUnpriced: true })).status).toBe(200);
     expect(h.saved).toEqual([[scope('admin'), ID, { capMinor: 100, allowUnpriced: true }]]);
+    // On its own it carries no cap, so a cap changed meanwhile is not put back.
+    expect((await patch({ allowUnpriced: true })).status).toBe(200);
+    expect(h.saved[1]).toEqual([scope('admin'), ID, { allowUnpriced: true }]);
   });
 
   it('refuses invalid bodies and large ones', async () => {

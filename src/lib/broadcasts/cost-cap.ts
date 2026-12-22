@@ -7,7 +7,7 @@
 //
 // An estimate, never a bill: prices are the INR rows of the rate card (paise), Meta's invoice is the record.
 //   - every message handed to the send step counts, also one Meta later refuses or whose outcome is unclear, and a person
-//     claimed ahead who is then skipped by the weekly limit: a cap can pause a little early, never late;
+//     claimed ahead who is then skipped by the weekly limit: a cap can pause early (well before the real cost when that limit skips many), never late;
 //   - a person is counted once for good (broadcast_recipients.cost_claimed_minor), whatever is retried later;
 //   - no price (unknown country, no phone number, empty rate card) is "unpriced", never 0: while a cap is active such a
 //     person pauses the campaign, unless an admin allowed sending them uncounted.
@@ -25,6 +25,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
+import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import {
   COST_CAP_CURRENCY, costRateCategory, type CampaignCostStatus, type CostCapHit, type CostRateCategory, type WorkspaceCost,
 } from './cost-cap-flag';
@@ -254,31 +255,35 @@ export async function campaignCostStatus(scope: TenantContext, broadcastId: stri
 }
 
 /**
- * Changes the cap of a campaign that can still send. `allowUnpriced` (admins; the route checks) lets it send to people
- * without a price, uncounted. Never changes the status: a paused campaign continues only when a member presses Resume.
+ * Changes the cap of a campaign that can still send, only when `capMinor` is given. `allowUnpriced` (admins; the route
+ * checks) lets it send to people without a price, uncounted; also an API campaign, which has no cap of its own but
+ * pauses at such a person under the monthly limit. Never changes the status: a paused campaign continues only when a member presses Resume.
  */
-export async function setCampaignCostCap(scope: TenantContext, broadcastId: string, change: { capMinor: number | null; allowUnpriced?: true }): Promise<void> {
+export async function setCampaignCostCap(scope: TenantContext, broadcastId: string, change: { capMinor?: number | null; allowUnpriced?: true }): Promise<void> {
+  const { capMinor } = change;
+  const hasCap = capMinor !== undefined;
   await withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<{ category: string | null }[]>(Prisma.sql`
       SELECT ${CAMPAIGN_CATEGORY} AS category FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`);
     if (!campaign) throw new AuthError('Broadcast unavailable', 404, 'not_found');
-    if (change.capMinor !== null && !(await inrPriceExists(tx, campaign.category)))
+    if (hasCap && capMinor !== null && !(await inrPriceExists(tx, campaign.category)))
       throw new AuthError('A cost cap cannot be set: no message price is available for this template category', 400, 'cost_no_price');
     const changed = await tx.$executeRaw`
-      UPDATE broadcasts SET cost_cap_minor=${change.capMinor}::bigint,
+      UPDATE broadcasts SET cost_cap_minor=CASE WHEN ${hasCap}::boolean THEN ${capMinor ?? null}::bigint ELSE cost_cap_minor END,
         cost_unpriced_allowed=cost_unpriced_allowed OR ${change.allowUnpriced === true}, updated_at=now()
-      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND channel='whatsapp' AND kind<>'api'
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND channel='whatsapp' AND (kind<>'api' OR NOT ${hasCap}::boolean)
         AND status IN ('scheduled','sending','paused')`;
     if (!changed) throw new AuthError('This campaign can no longer be changed', 409, 'conflict');
     await audit(tx, scope, 'campaigns.cost_cap_changed', broadcastId,
-      { broadcast_id: broadcastId, cap_minor: change.capMinor, allow_unpriced: change.allowUnpriced === true });
+      { broadcast_id: broadcastId, ...(hasCap ? { cap_minor: capMinor } : {}), allow_unpriced: change.allowUnpriced === true });
   }, getWorkerPrisma());
 }
 
 /**
  * Whether resuming a campaign that a cap paused would only pause it again, and why. Reads the people not counted yet
  * (at most a few groups of country and category): the caps must leave room for the cheapest of them, because a cap is
- * rarely an exact multiple of a price. Takes no lock; the claim decides for real.
+ * rarely an exact multiple of a price. With nobody pending, a "Retry failed" pass was paused: then its failed people
+ * count instead. Takes no lock; the claim decides for real.
  */
 export async function costCapStillReached(scope: TenantContext, broadcastId: string): Promise<CostCapHit | null> {
   return withTenant(scope, async (tx) => {
@@ -297,7 +302,11 @@ export async function costCapStillReached(scope: TenantContext, broadcastId: str
       FROM broadcast_recipients r CROSS JOIN own
       LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       LEFT JOIN versions v ON v.id=r.variant_id
-      WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending' AND r.cost_claimed_minor IS NULL`);
+      WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.cost_claimed_minor IS NULL
+        AND (r.status='pending' OR (r.status='failed' AND r.outcome_uncertain_at IS NULL
+          AND (r.error_code IS NULL OR r.error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
+          AND NOT EXISTS (SELECT 1 FROM broadcast_recipients p
+            WHERE p.account_id=r.account_id AND p.broadcast_id=r.broadcast_id AND p.status='pending')))`);
     if (!groups.length) return null;
     const cards = await listRateCards({ currency: COST_CAP_CURRENCY }, tx);
     const units = groups.map((g) => priceUnits(cards, g.category, g.prefix.padEnd(8, '0')));
