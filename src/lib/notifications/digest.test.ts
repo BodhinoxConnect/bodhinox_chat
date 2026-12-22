@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   rows: [] as { id?: unknown }[],
   statements: [] as { sql: string; values: unknown[] }[],
   sendMail: vi.fn(async () => undefined),
+  verify: vi.fn(async () => true),
   close: vi.fn(),
 }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueue }));
@@ -13,7 +14,7 @@ vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({ $queryRaw: async () => h.accounts }),
 }));
 vi.mock('@/lib/auth/email', () => ({
-  authEmailTransport: () => ({ sendMail: h.sendMail, close: h.close }),
+  authEmailTransport: () => ({ sendMail: h.sendMail, verify: h.verify, close: h.close }),
 }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, op: (tx: unknown) => Promise<unknown>) =>
@@ -199,6 +200,23 @@ describe('sendNotificationDigest', () => {
     await sendNotificationDigest(ACCOUNT, { now });
     expect(h.sendMail).toHaveBeenCalledWith(expect.objectContaining({ from: 'Bodhinox <no-reply@example.test>', to: 'agent@example.test' }));
     expect(h.close).toHaveBeenCalled();
+    expect(h.verify.mock.invocationCallOrder[0]).toBeLessThan(h.sendMail.mock.invocationCallOrder[0]);
+  });
+
+  it('claims nothing while the mail server does not answer, so the job retries (fix-c)', async () => {
+    h.rows = [entry()];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.verify.mockRejectedValueOnce(Object.assign(new Error('agent@example.test at mail.example.test'), { code: 'ECONNECTION' }));
+    await expect(sendNotificationDigest(ACCOUNT, { now })).rejects.toBeInstanceOf(DigestDeferredError);
+    expect(h.sendMail).not.toHaveBeenCalled();
+    expect(h.close).toHaveBeenCalledTimes(1);
+    const send = vi.fn(async () => undefined);
+    await expect(sendNotificationDigest(ACCOUNT, { send, check: async () => { throw new Error('agent@example.test'); }, now }))
+      .rejects.toBeInstanceOf(DigestDeferredError);
+    expect(send).not.toHaveBeenCalled();
+    expect(h.statements).toEqual([]);
+    expect(errors.mock.calls).toEqual(Array(2).fill(['[notifications] digest mail server check failed', { error: 'Error' }]));
+    errors.mockRestore();
   });
 
   it('releases only an undelivered member and fails the job so it retries', async () => {
@@ -225,9 +243,38 @@ describe('sendNotificationDigest', () => {
     expect(h.statements.some((s) => s.sql.includes('SET sent_at=NULL'))).toBe(false);
   });
 
-  it('classifies only pre-delivery SMTP errors as undelivered', () => {
-    expect(isUndelivered({ code: 'ECONNECTION' })).toBe(true);
-    expect(isUndelivered({ code: 'EMESSAGE' })).toBe(false);
+  it('marks a lost connection as unclear and never retries it (fix-c)', async () => {
+    const mine = entry();
+    h.rows = [mine];
+    const send = vi.fn(async () => { throw Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }); });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendNotificationDigest(ACCOUNT, { send, now })).toMatchObject({ status: 'done', claimed: 1, sent: 0 });
+    expect(h.statements.some((s) => s.sql.includes('SET sent_at=NULL'))).toBe(false);
+    const unclear = h.statements.filter((s) => s.sql.includes('send_unclear_at'));
+    expect(unclear).toHaveLength(1);
+    expect(unclear[0].values).toContainEqual([mine.id]);
+    expect(errors.mock.calls).toEqual([['[notifications] digest email failed', { userId: AGENT, retry: false }]]);
+    errors.mockRestore();
+  });
+
+  it('with one refused and one unclear member marks the unclear first and releases only the refused (fix-c)', async () => {
+    const mine = entry(), admin = entry({ user_id: ADMIN, address: 'admin@example.test' });
+    h.rows = [mine, admin];
+    const send = vi.fn(async (message: { to: string }) => {
+      throw Object.assign(new Error('x'), { code: message.to === 'admin@example.test' ? 'EAUTH' : 'ECONNECTION' });
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(sendNotificationDigest(ACCOUNT, { send, now })).rejects.toBeInstanceOf(DigestDeferredError);
+    const [unclear, release] = h.statements.slice(-2);
+    expect(unclear.sql).toContain('SET send_unclear_at=');
+    expect(unclear.values).toContainEqual([mine.id]);
+    expect(release.sql).toContain('SET sent_at=NULL');
+    expect(release.values).toContainEqual([admin.id]);
+  });
+
+  it('classifies only errors raised before the message leaves as undelivered', () => {
+    for (const code of ['EAUTH', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']) expect(isUndelivered({ code }), code).toBe(true);
+    for (const code of ['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EMESSAGE']) expect(isUndelivered({ code }), code).toBe(false);
     expect(isUndelivered(new Error('x'))).toBe(false);
   });
 });

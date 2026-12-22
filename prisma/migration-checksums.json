@@ -634,5 +634,7 @@
   "20270305300100_email_tools_validate": "cb8c7fbc29d164343417958bd48966b2a1f56652ad991e738cf7c19e80f92f74",
   "20270306100000_instagram_comment_events_ad_id": "cf64af1e182ff26c73fbee28cb22c5b52ff95ff122ae0978c2fd31d4c4b89881",
   "20270306100010_instagram_comment_events_ad_id_validate": "cd7701e88cecdf394ca7c7f4b3cad840183356e2270f6b5841f8e8baa66a7b5e",
-  "20270307100000_instagram_caption_codes": "465c2a2dcc923362d5ca5cae8eb1118bccafcf15da2bb19f3d932e701ee9aa29"
+  "20270307100000_instagram_caption_codes": "465c2a2dcc923362d5ca5cae8eb1118bccafcf15da2bb19f3d932e701ee9aa29",
+  "20270308300000_email_send_unclear": "b2a58120d2df59a493a9b743d40460e730af0954843e0ed0d7bec9d7f5c74bbd",
+  "20270308300100_device_alert_unclear": "1eaed1aa3c18cb5a545942858a270503eb2640c06204d0e1f9ab62a627c75b5c"
 }

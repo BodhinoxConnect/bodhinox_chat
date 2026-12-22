@@ -79,11 +79,10 @@ describe('[SEC-01] data retention sweep', () => {
     expect(JSON.stringify(errors.mock.calls)).not.toContain('permission denied');
   });
 
-  it('prunes the hourly phone-app check as a scheduler job, not its email (v1.1-e)', () => {
+  it('prunes the hourly phone-app check as a scheduler job (v1.1-e)', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
-    expect(SCHEDULE_JOB_TYPES).not.toContain('whatsapp.phone_app_email');
   });
 
   it('queues one tenantless sweep per hour', async () => {

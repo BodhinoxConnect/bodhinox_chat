@@ -224,7 +224,7 @@ export async function queueDeviceAlert(accountId: string, deviceId: string, sess
   }
 }
 
-/** The email provably did not go out: the claim was released and the job retries. */
+/** The email provably did not go out: the device is unclaimed and the job retries. */
 export class DeviceAlertDeferredError extends Error {
   constructor() {
     super('Device alert email could not be sent yet');
@@ -233,14 +233,16 @@ export class DeviceAlertDeferredError extends Error {
 }
 export type AlertSender = (message: { to: string; subject: string; text: string }) => Promise<void>;
 /**
- * The auth.device_alert_email job. The device is claimed (alert_claimed_at) and committed before the email goes
- * out; only a send that provably failed releases the claim. An unclear result is never sent again. Over the
- * daily limit the device stays unclaimed, so its alert is still owed at a later sign-in.
+ * The auth.device_alert_email job. The mail server is checked first: without an answer nothing is claimed and the
+ * job retries. The device is claimed (alert_claimed_at) and committed before the email goes out; only a send the
+ * server provably refused releases the claim. An unclear result (a lost connection included) is marked
+ * alert_unclear_at and never sent again; its link keeps working, as the email may have arrived.
+ * Over the daily limit the device stays unclaimed, so its alert is still owed at a later sign-in.
  */
 export async function sendDeviceAlertEmail(
   accountId: string,
   payload: Record<string, unknown>,
-  options: { send?: AlertSender } = {}
+  options: { send?: AlertSender; check?: () => Promise<void> } = {}
 ): Promise<'sent' | 'skipped' | 'unclear'> {
   const { deviceId, sessionId } = payload;
   if (typeof deviceId !== 'string' || typeof sessionId !== 'string' || !UUID.test(deviceId) || !UUID.test(sessionId))
@@ -249,6 +251,20 @@ export async function sendDeviceAlertEmail(
   if (!loginDeviceAlertsEnabled() || !process.env.SMTP_URL || !process.env.AUTH_EMAIL_FROM) return 'skipped';
   // Read before the claim: a database error here must not cost the alert.
   const workspace = await workspaceName(accountId);
+  const check = options.check ?? (options.send ? undefined : async () => {
+    const transport = authEmailTransport();
+    try {
+      await transport.verify();
+    } finally {
+      transport.close();
+    }
+  });
+  try {
+    await check?.();
+  } catch (error) {
+    console.error('[auth] device alert mail server check failed', { error: error instanceof Error ? error.name : 'unknown' });
+    throw new DeviceAlertDeferredError();
+  }
   const claimedAt = new Date();
   const claim = await getAuthPrisma().$transaction(async (tx) => {
     // The user row first, as in sign-in, so the two cannot deadlock.
@@ -291,7 +307,10 @@ export async function sendDeviceAlertEmail(
     const { isUndelivered } = await import('@/lib/notifications/digest');
     const retry = isUndelivered(error);
     console.error('[auth] device alert email failed', { error: error instanceof Error ? error.name : 'unknown', retry });
-    if (!retry) return 'unclear';
+    if (!retry) {
+      await getAuthPrisma().$executeRaw`UPDATE auth_known_devices SET alert_unclear_at=NOW() WHERE id=${deviceId}::uuid AND alert_claimed_at=${claimedAt}`;
+      return 'unclear';
+    }
     await getAuthPrisma().$transaction(async (tx) => {
       await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=NOW() WHERE id=${block.id}::uuid AND consumed_at IS NULL`;
       await tx.$executeRaw`UPDATE auth_known_devices SET alert_claimed_at=NULL WHERE id=${deviceId}::uuid AND alert_claimed_at=${claimedAt}`;
