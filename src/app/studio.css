@@ -273,12 +273,13 @@ html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="t
 :root[data-mode="dark"] { --window-rim: inset 0 1px 0 #ffffff30, inset 0 0 0 .5px #ffffff1a, 0 0 0 .5px #000000a6; }
 [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border-color: transparent; border-radius: 18px; box-shadow: var(--window-rim), 0 12px 40px -8px rgb(0 0 0 / .28); }
 :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) { border-radius: 12px; }
-[data-slot="dialog-content"] { border-color: transparent; border-radius: 26px; box-shadow: var(--window-rim), 0 28px 90px -12px rgb(0 0 0 / .38); }
+/* Windows have the corners of macOS 27 (20px); macOS 26 had 26px. */
+[data-slot="dialog-content"] { border-color: transparent; border-radius: var(--radius-sheet); box-shadow: var(--window-rim), 0 28px 90px -12px rgb(0 0 0 / .38); }
 :is([data-slot="dialog-close"], [data-slot="sheet-close"]) { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 :is([data-slot="dialog-close"], [data-slot="sheet-close"]):hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 /* A side panel floats beside the page instead of touching the window's edges. */
 @media (min-width: 640px) {
-  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: 26px; overflow: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: var(--radius-sheet); overflow: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
   [data-slot="sheet-content"][data-side="right"] { margin-right: 10px; }
   [data-slot="sheet-content"][data-side="left"] { margin-left: 10px; }
 }

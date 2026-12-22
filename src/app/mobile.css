@@ -50,6 +50,9 @@
   html:not([data-theme="blue"])[data-mode][data-mode] { --ios-blue: var(--primary); }
   /* Full-screen lists (Inbox, Contacts) sit on plain white, as Messages and Contacts do. */
   html[data-mode="light"] .studio-shell:has(.studio-main > :is(.studio-inbox, .studio-fill)) { --background: #ffffff; }
+  /* One contact's own page is white groups on the grey page, like a card in Contacts. */
+  html[data-mode="light"] .studio-shell.studio-shell:has([data-contact-page]) { --background: #f2f2f7; }
+  .studio-fill:has([data-contact-page]) { background: var(--background); }
   /* A switch that is on is green on iPhone. */
   [data-slot="switch"][data-checked] { background: var(--color-emerald-500); }
   /* In the dark those lists are true black too, like the bars around them. */

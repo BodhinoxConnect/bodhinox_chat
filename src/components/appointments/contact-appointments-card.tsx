@@ -15,7 +15,6 @@ import { CalendarDays, CalendarPlus, Plus } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { PanelCard, PanelRow, StatusPill, type PillTone } from '@/components/inbox/panel-records';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -218,14 +217,17 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
 
   return (
     <section data-testid="contact-appointments-card" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-8 items-center justify-between gap-2 px-4">
         <h3 className="text-headline">{t('title')}</h3>
         {card.state === 'ready' && (card.upcoming.items.length > 0 || card.past.items.length > 0) ? newButton : null}
       </div>
       {card.state === 'loading' ? <PageLoading rows={compact ? 2 : 3} /> : null}
       {card.state === 'failed' ? <InlineError message={t('loadFailed')} onRetry={onRetry} /> : null}
       {card.state === 'ready' && card.upcoming.items.length === 0 && card.past.items.length === 0 ? (
-        <EmptyState icon={CalendarPlus} title={t('empty')} action={newButton} />
+        <div data-slot="grouped-list-group" className="-mt-1 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-group border border-separator bg-grouped-surface px-4 py-2.5">
+          <p className="text-subhead text-muted-foreground">{t('empty')}</p>
+          {newButton}
+        </div>
       ) : null}
       {card.state === 'ready' ? <>{section('upcoming', card.upcoming)}{section('past', card.past)}</> : null}
     </section>
