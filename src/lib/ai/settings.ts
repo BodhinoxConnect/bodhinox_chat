@@ -21,6 +21,7 @@ import { parseHoldingMessage } from './holding-message-rules';
 import { aiRewriteEnabled } from './assist/rewrite-flag';
 import { parseBrandTone } from './assist/rewrite-rules';
 import { voiceTranscriptsEnabled } from './transcribe/flag';
+import { aiOrderTakingEnabled } from './rich-replies-flag';
 
 export interface AiWorkspaceSettings {
   summaries_enabled: boolean;
@@ -49,13 +50,15 @@ export interface AiWorkspaceSettings {
   rewrite_brand_tone: string | null;
   /** Write out customer voice notes (v1.5-a); does nothing while VOICE_TRANSCRIPTS_ENABLED is off. */
   transcripts_enabled: boolean;
+  /** The AI may take orders for goods that ship (left-d); does nothing while AI_ORDER_TAKING_ENABLED is off. */
+  goods_orders_enabled: boolean;
   updated_at: string | null;
 }
 
 export type AiToggleKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
-  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled';
+  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled' | 'goods_orders_enabled';
 export const AI_TOGGLE_KEYS: readonly AiToggleKey[] = ['summaries_enabled', 'suggestions_enabled', 'assessment_enabled', 'insights_enabled',
-  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled'];
+  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled', 'goods_orders_enabled'];
 
 /** Team languages for translation (DB CHECK ai_workspace_settings_translation_language_check). */
 export const TRANSLATION_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const;
@@ -82,6 +85,7 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   rewrite_enabled: false,
   rewrite_brand_tone: null,
   transcripts_enabled: false,
+  goods_orders_enabled: false,
   updated_at: null,
 };
 
@@ -126,6 +130,7 @@ interface SettingsRow {
   rewrite_enabled: boolean;
   rewrite_brand_tone: string | null;
   transcripts_enabled: boolean;
+  goods_orders_enabled: boolean;
   updated_at: Date | null;
 }
 
@@ -147,6 +152,7 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
     rewrite_enabled: row.rewrite_enabled === true,
     rewrite_brand_tone: row.rewrite_brand_tone ?? null,
     transcripts_enabled: row.transcripts_enabled === true,
+    goods_orders_enabled: row.goods_orders_enabled === true,
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   }
   : { ...DEFAULT_AI_SETTINGS, instagram_goals: [] };
@@ -155,7 +161,7 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
 export async function readAiSettings(tx: TenantTransaction, accountId: string): Promise<AiWorkspaceSettings> {
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT summaries_enabled, suggestions_enabled, assessment_enabled, insights_enabled,
     monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language, route_to_staff_enabled,
-    pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
+    pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
 
@@ -176,11 +182,11 @@ export async function writeAiSettings(
   const cap = next.monthly_token_cap === null ? null : BigInt(next.monthly_token_cap);
   await tx.$executeRaw`INSERT INTO ai_workspace_settings(account_id, summaries_enabled, suggestions_enabled, assessment_enabled,
       insights_enabled, monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language,
-      route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, updated_by)
+      route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled, updated_by)
     VALUES(${ctx.accountId}::uuid, ${next.summaries_enabled}, ${next.suggestions_enabled}, ${next.assessment_enabled},
       ${next.insights_enabled}, ${cap}::bigint, ${JSON.stringify(next.instagram_goals)}::jsonb, ${next.labelling_enabled},
       ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap},
-      ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${next.transcripts_enabled}, ${ctx.userId}::uuid)
+      ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${next.transcripts_enabled}, ${next.goods_orders_enabled}, ${ctx.userId}::uuid)
     ON CONFLICT (account_id) DO UPDATE SET summaries_enabled=EXCLUDED.summaries_enabled,
       suggestions_enabled=EXCLUDED.suggestions_enabled, assessment_enabled=EXCLUDED.assessment_enabled,
       insights_enabled=EXCLUDED.insights_enabled, monthly_token_cap=EXCLUDED.monthly_token_cap,
@@ -188,7 +194,8 @@ export async function writeAiSettings(
       translation_enabled=EXCLUDED.translation_enabled, translation_language=EXCLUDED.translation_language,
       route_to_staff_enabled=EXCLUDED.route_to_staff_enabled, pause_at_cap=EXCLUDED.pause_at_cap,
       holding_message=EXCLUDED.holding_message, rewrite_enabled=EXCLUDED.rewrite_enabled,
-      rewrite_brand_tone=EXCLUDED.rewrite_brand_tone, transcripts_enabled=EXCLUDED.transcripts_enabled, updated_by=EXCLUDED.updated_by`;
+      rewrite_brand_tone=EXCLUDED.rewrite_brand_tone, transcripts_enabled=EXCLUDED.transcripts_enabled,
+      goods_orders_enabled=EXCLUDED.goods_orders_enabled, updated_by=EXCLUDED.updated_by`;
   // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log),
   // the holding message and the brand tone as 'set' or 'cleared' (never their text).
   const changed = Object.fromEntries(Object.entries(patch)
@@ -204,7 +211,7 @@ export async function writeAiSettings(
 /**
  * The patch in `body`, or null when anything in it is invalid or nothing is set. While AI_REWRITE_ENABLED is
  * off the Polish keys are ignored like any unknown key, so a workspace cannot be set up before the switch is on;
- * transcripts_enabled likewise while VOICE_TRANSCRIPTS_ENABLED is off.
+ * transcripts_enabled likewise while VOICE_TRANSCRIPTS_ENABLED is off, and goods_orders_enabled while AI_ORDER_TAKING_ENABLED is.
  */
 export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -212,8 +219,10 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   const patch: AiSettingsPatch = {};
   const polish = aiRewriteEnabled();
   const transcripts = voiceTranscriptsEnabled();
+  const goodsOrders = aiOrderTakingEnabled();
   for (const key of AI_TOGGLE_KEYS) {
-    if (!(key in input) || (key === 'rewrite_enabled' && !polish) || (key === 'transcripts_enabled' && !transcripts)) continue;
+    if (!(key in input) || (key === 'rewrite_enabled' && !polish) || (key === 'transcripts_enabled' && !transcripts)
+      || (key === 'goods_orders_enabled' && !goodsOrders)) continue;
     if (typeof input[key] !== 'boolean') return null;
     patch[key] = input[key] as boolean;
   }

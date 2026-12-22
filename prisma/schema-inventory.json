@@ -16660,6 +16660,14 @@
         "default": "false",
         "reference": null,
         "definition": "transcripts_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "goods_orders_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "goods_orders_enabled boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_suggestions": [

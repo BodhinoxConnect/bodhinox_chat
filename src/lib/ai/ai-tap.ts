@@ -4,8 +4,12 @@
 import type { DataClient } from '@/lib/data/types'
 import { aiRichRepliesEnabled } from './rich-replies-flag'
 
-/** The ids of the buttons and rows the AI wrote itself (agent-assets.ts planRichReply). */
-export const isOwnAiReplyId = (replyId: string | null): boolean => replyId !== null && /^ai:[br]\d{1,2}$/.test(replyId)
+/**
+ * The ids of the buttons and rows the AI wrote itself (agent-assets.ts planRichReply), and of its order confirm button
+ * (left-d, goods-order.ts goodsOrderTapId): text for flows like its other buttons; auto-reply.ts acts on it.
+ */
+const OWN_ID = /^ai:(?:[br]\d{1,2}|order:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:\d{1,15})$/
+export const isOwnAiReplyId = (replyId: string | null): boolean => replyId !== null && OWN_ID.test(replyId)
 
 /** False while AI_RICH_REPLIES_ENABLED is off. Throws when the messages cannot be read, so the job retries before anything is sent. */
 export async function isAiTap(db: DataClient, input: { accountId: string; conversationId: string; messageId: string; interactiveReplyId: string | null }): Promise<boolean> {
