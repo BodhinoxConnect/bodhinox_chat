@@ -26,6 +26,7 @@ import {
   type AppointmentStatus, type Slot, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
+import type { AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState } from '@/lib/meetings/types';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import { SlotSelector } from './slot-selector';
@@ -57,13 +58,22 @@ export interface AppointmentDetailDto {
     broadcast: { id: string; name: string } | null;
     ad: { id: string; headline: string | null; source_type: string } | null;
   };
+  /** v2.2-g: the event in the practitioner's Google Calendar (null or absent while that is off). */
+  calendar?: AppointmentCalendarView | null;
+}
+
+/** One muted line about the practitioner's Google Calendar; nothing while the event is being written or is gone. */
+export function CalendarLine({ calendar }: { calendar?: AppointmentCalendarView | null }) {
+  const t = useTranslations('Appointments.googleCalendar');
+  if (calendar?.state !== 'active' && calendar?.state !== 'error') return null;
+  return <p className="text-xs text-muted-foreground" data-testid="calendar-state">{t(calendar.state === 'active' ? 'inCalendar' : 'notInCalendar')}</p>;
 }
 
 /** The chip shown for each meeting sync state. */
 const MEETING_CHIP: Record<MeetingSyncState, 'creating' | 'ready' | 'attention' | 'removed' | 'supplied' | 'previous'> = {
   creating: 'creating', active: 'ready', unknown: 'attention', failed: 'attention', deleted: 'removed', manual: 'supplied', detached: 'previous',
 };
-const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome']);
+const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome', 'calendar_check']);
 
 /** Zoom attendance evidence as one sentence key, or null when there is nothing to say yet. */
 export function meetingEvidence(m: AppointmentMeetingView | null | undefined):
@@ -311,6 +321,7 @@ export function AppointmentSheet({
                   )}
                 </div>
               )}
+              <CalendarLine calendar={detail?.calendar} />
               {meeting?.sync_state === 'detached' && <p className="text-xs text-muted-foreground">{t('meeting.previousHelp')}</p>}
               {meeting?.last_error_code === 'registration_unavailable' && meeting.sync_state === 'active' && (
                 <p className="text-xs text-muted-foreground">{t('meeting.registrationUnavailable')}</p>

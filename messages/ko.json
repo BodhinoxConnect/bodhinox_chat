@@ -15551,6 +15551,39 @@
         "variables_invalid": "각 변수를 필드에 연결하세요.",
         "rule_missing": "먼저 결제 이탈 메시지를 설정하세요."
       }
+    },
+    "googleCalendar": {
+      "title": "내 Google Calendar",
+      "description": "Google Calendar에서 바쁜 시간은 예약 가능 시간으로 표시되지 않으며, 내 예약은 캘린더에 추가됩니다. 고객 이름과 전화번호는 Google로 전송되지 않습니다.",
+      "connect": "Google Calendar 연결",
+      "reconnect": "다시 연결",
+      "disconnect": "연결 해제",
+      "disconnectConfirm": "Google Calendar 연결을 해제할까요? 바쁜 시간이 더 이상 예약을 막지 않습니다. 이미 캘린더에 있는 예약은 그대로 남습니다.",
+      "connected": "Google Calendar가 연결되었습니다.",
+      "disconnected": "Google Calendar 연결이 해제되었습니다.",
+      "connectedAs": "{email}(으)로 연결됨",
+      "statusConnected": "연결됨",
+      "statusAttention": "확인 필요",
+      "attention": "Google에서 이 연결을 더 이상 허용하지 않습니다. 다시 연결하세요.",
+      "notLinked": "아직 나와 연결된 담당자가 없어 효과가 없습니다. 관리자에게 담당자 목록에서 연결해 달라고 요청하세요.",
+      "readFailed": "지난번에 바쁜 시간을 읽지 못했습니다. 예약은 계속 가능하며 다시 시도합니다.",
+      "unavailable": "이 서버에서는 Google Calendar가 꺼져 있습니다. 연결은 제거할 수 있습니다.",
+      "loadFailed": "Google Calendar 연결 정보를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "errors": {
+        "generic": "문제가 발생했습니다. 다시 시도하세요.",
+        "denied": "Google 권한 요청이 거절되었습니다.",
+        "signed_out": "세션이 끝났습니다. 로그인한 뒤 다시 연결하세요.",
+        "forbidden": "Google Calendar를 연결하려면 상담원 이상의 역할이 필요합니다.",
+        "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
+        "not_enabled": "이 서버에서는 Google Calendar를 사용할 수 없습니다.",
+        "invalid_state": "연결 요청이 만료되었거나 일치하지 않습니다. 처음부터 다시 시작하세요.",
+        "auth": "Google에서 승인을 받아들이지 않았습니다. 다시 시작하세요.",
+        "missing_scopes": "연결하려면 캘린더 권한 두 가지를 모두 허용하세요.",
+        "no_refresh_token": "Google에서 지속 접근 권한을 주지 않았습니다. Google 계정에서 앱을 제거한 뒤 다시 연결하세요.",
+        "no_email": "Google에서 이 계정의 확인된 이메일을 제공하지 않았습니다.",
+        "provider_unreachable": "Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+      }
     }
   },
   "InboxLifecycle": {
@@ -18766,7 +18799,8 @@
         "manual": "할 일",
         "meeting_sync": "회의 링크",
         "meeting_outcome": "결과 기록",
-        "deal_closing": "거래 마감"
+        "deal_closing": "거래 마감",
+        "calendar_check": "캘린더 확인"
       },
       "statuses": {
         "open": "열림",
@@ -19013,6 +19047,11 @@
         "calendly_url_refused": "Calendly가 주소를 거부했습니다. 지원팀에 문의하세요.",
         "calendly_unavailable": "Calendly가 응답하지 않습니다. 몇 분 후 다시 시도하세요."
       }
+    },
+    "googleCalendar": {
+      "inCalendar": "Google Calendar에 있음",
+      "notInCalendar": "Google Calendar에 추가하지 못했습니다",
+      "eventNote": "Bodhinox Connect에서 예약됨"
     }
   },
   "AppointmentSettings": {
@@ -26708,7 +26747,8 @@
       "rebook": "재예약",
       "meeting_sync": "회의 링크",
       "meeting_outcome": "결과 기록",
-      "deal_closing": "거래 마감"
+      "deal_closing": "거래 마감",
+      "calendar_check": "캘린더 확인"
     },
     "notification": {
       "title": "할 일 알림"

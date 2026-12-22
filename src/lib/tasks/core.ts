@@ -227,10 +227,10 @@ export async function createTask(tx: TenantTransaction, accountId: string, userI
 }
 
 /**
- * Opens a worker-only task (Phase 9: meeting_sync, meeting_outcome) for an
+ * Opens a worker-only task (Phase 9: meeting_sync, meeting_outcome; v2.2-g: calendar_check) for an
  * appointment's customer, assigned to the practitioner's linked member while
  * that member is still in the workspace. At most one open task per
- * appointment and kind (partial unique tasks_open_meeting_key), so a repeated
+ * appointment and kind (partial unique tasks_open_meeting_key and tasks_open_calendar_key), so a repeated
  * call is a no-op. Returns whether a task was opened. Members never create
  * these kinds (createTask accepts TASK_KINDS only).
  */

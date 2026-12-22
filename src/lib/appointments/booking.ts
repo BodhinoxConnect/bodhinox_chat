@@ -25,6 +25,8 @@ import {
 import { applyAttribution, resolveAttribution, whatsappConversationFor } from './attribution';
 import { lockKeys, lockOrder } from './keys';
 import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, scheduleReminders } from './schedule-jobs';
+import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
+import { enqueueCalendarSync } from '@/lib/integrations/google-calendar/sync';
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { localParts } from './time';
@@ -128,7 +130,9 @@ async function recheckSlot(
   tx: TenantTransaction,
   accountId: string,
   config: AvailabilityConfig,
-  input: { startAt: Date; staffIds: string[]; now: Date; excludeAppointmentId?: string; ignoreNotice?: boolean },
+  input: { startAt: Date; staffIds: string[]; now: Date; excludeAppointmentId?: string; ignoreNotice?: boolean;
+    /** False when confirming a hold: a time already offered or paid is never refused because of Google Calendar (v2.2-g). */
+    externalBusy?: boolean },
 ): Promise<{ freeStaff: string[]; busy: BusyRow[]; localDate: string }> {
   const localDate = localParts(input.startAt, config.location.timezone).date;
   const allowed = config.service.allowed_weekdays;
@@ -140,10 +144,11 @@ async function recheckSlot(
   const busy = await loadBusy(tx, accountId, config.pooled
     ? { pool: { serviceId: config.service.id, locationId: config.location.id } }
     : { staffIds: input.staffIds }, window, input.now);
+  const external = config.pooled || input.externalBusy === false ? [] : await loadExternalBusy(tx, accountId, input.staffIds, input.now);
   const offerings = config.pooled ? config.offerings : config.offerings.filter((o) => o.staff_id && input.staffIds.includes(o.staff_id));
   const slots = computeSlots({
     timezone: config.location.timezone, locationId: config.location.id, service: config.service, offerings, hoursByKey: config.hoursByKey,
-    exceptions: config.exceptions, busy, settings: config.settings, fromDay: localDate, days: 1, now: input.now,
+    exceptions: config.exceptions, busy: [...busy, ...external], settings: config.settings, fromDay: localDate, days: 1, now: input.now,
     excludeAppointmentId: input.excludeAppointmentId, ignoreNotice: input.ignoreNotice,
   });
   const slot = slots.find((s) => Date.parse(s.startAt) === input.startAt.getTime());
@@ -238,6 +243,8 @@ export interface BookInput {
   actorUserId?: string | null;
   /** The chat the booking is made in (flow bookings: the run's conversation, WhatsApp or Instagram). */
   conversationId?: string | null;
+  /** Practitioners whose Google Calendar could not be read just now (refreshCalendarBusy): they are told after the booking. */
+  calendarUnchecked?: readonly string[];
   now?: Date;
 }
 
@@ -391,6 +398,8 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
     // Phase 9: a Zoom meeting for an online service (no job unless Zoom is connected and configured).
     await enqueueMeetingSync(tx, accountId, appointment, 1);
   }
+  // v2.2-g: the practitioner's Google Calendar (no job, and no query, unless that is on).
+  await enqueueCalendarSync(tx, accountId, appointment, 1, !!staffId && !!input.calendarUnchecked?.includes(staffId));
   return { appointment, replayed: false };
 }
 
@@ -471,7 +480,8 @@ export async function confirmHold(tx: TenantTransaction, input: ConfirmHoldInput
   if (row.start_at.getTime() <= now.getTime()) throw new AppointmentError('slot_unavailable');
 
   // The hold already reserved the slot; re-check (excluding itself) in case it expired and was taken.
-  await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true });
+  await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
+    externalBusy: false });
   if (await contactConflict(tx, accountId, input.contactId, row.start_at, row.end_at, now, row.id))
     throw new AppointmentError('customer_conflict');
 
@@ -516,6 +526,7 @@ export async function confirmHold(tx: TenantTransaction, input: ConfirmHoldInput
   await enqueueNotice(tx, accountId, row.id, version, 'confirmation', row.start_at);
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: row.start_at }, now);
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version);
   return { status: 'confirmed', appointment: updated };
 }
 
@@ -599,7 +610,8 @@ export async function confirmPaidHold(tx: TenantTransaction, input: ConfirmPaidH
       // paid hold or a non-confirmed row before locking.
       const { config } = await lockWithConfig(tx, accountId, configBefore,
         [...slotKeys(accountId, configBefore, staffIds), lockKeys.contact(accountId, contactId)], staffIds);
-      await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true });
+      await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
+        externalBusy: false });
       if (await contactConflict(tx, accountId, contactId, row.start_at, row.end_at, now, row.id)) return lost();
     } catch (error) {
       if (error instanceof AppointmentError
@@ -625,6 +637,7 @@ export async function confirmPaidHold(tx: TenantTransaction, input: ConfirmPaidH
   await enqueueNotice(tx, accountId, row.id, version, 'confirmation', row.start_at);
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: row.start_at }, now);
   await enqueueMeetingSync(tx, accountId, { ...row, status: 'confirmed' }, version);
+  await enqueueCalendarSync(tx, accountId, { ...row, status: 'confirmed' }, version);
   return { kind: 'confirmed' };
 }
 
@@ -650,6 +663,8 @@ export interface RescheduleInput extends ChangeActor {
   /** A new practitioner; omitted keeps the current one (pooled services have none). */
   staffId?: string | null;
   expectedVersion: number;
+  /** Practitioners whose Google Calendar could not be read just now (refreshCalendarBusy): they are told after the booking. */
+  calendarUnchecked?: readonly string[];
   now?: Date;
 }
 
@@ -710,6 +725,7 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: startAt }, now);
   // A new time or practitioner moves (or re-hosts) the Zoom meeting.
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version, !!staffId && !!input.calendarUnchecked?.includes(staffId));
   return updated;
 }
 
@@ -748,6 +764,7 @@ export async function cancelAppointment(tx: TenantTransaction, input: CancelInpu
   if (row.payment_status === 'pending') await enqueueLinkCancels(tx, accountId, row.id);
   // A cancelled appointment's Zoom meeting is deleted (no job when it never had one).
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version);
   return updated;
 }
 

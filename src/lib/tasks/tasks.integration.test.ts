@@ -338,7 +338,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
 
   it('the kind check allows every old kind and deal_closing, and every new constraint is validated', async () => {
     const tx = async (work: (t: TenantTransaction) => Promise<unknown>) => withTenant(as(ownerA, 'owner'), work);
-    for (const kind of ['next_step', 'rebook', 'manual', 'meeting_sync', 'meeting_outcome', 'deal_closing'])
+    for (const kind of ['next_step', 'rebook', 'manual', 'meeting_sync', 'meeting_outcome', 'deal_closing', 'calendar_check'])
       await tx((t) => t.$executeRaw`INSERT INTO tasks(kind,title) VALUES(${kind},'kind')`);
     await expect(tx((t) => t.$executeRaw`INSERT INTO tasks(kind,title) VALUES('other','kind')`)).rejects.toThrow(/tasks_kind_check|23514/);
     await expect(tx((t) => t.$executeRaw`INSERT INTO tasks(kind,title,note) VALUES('manual','x','')`)).rejects.toThrow(/tasks_note_check|23514/);

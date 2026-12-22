@@ -15551,6 +15551,39 @@
         "variables_invalid": "Map each variable to a field.",
         "rule_missing": "Set up the Checkout abandoned message first."
       }
+    },
+    "googleCalendar": {
+      "title": "Your Google Calendar",
+      "description": "Times you are busy in Google Calendar are not offered for booking, and your appointments are added to your calendar. Customer names and phone numbers are never sent to Google.",
+      "connect": "Connect Google Calendar",
+      "reconnect": "Connect again",
+      "disconnect": "Disconnect",
+      "disconnectConfirm": "Disconnect Google Calendar? Your busy times will no longer block bookings. Appointments already in your calendar stay there.",
+      "connected": "Google Calendar is connected.",
+      "disconnected": "Google Calendar is disconnected.",
+      "connectedAs": "Connected as {email}",
+      "statusConnected": "Connected",
+      "statusAttention": "Needs attention",
+      "attention": "Google no longer accepts this connection. Connect again.",
+      "notLinked": "No practitioner is linked to you yet, so this has no effect. Ask an admin to link you under Practitioners.",
+      "readFailed": "Your busy times could not be read last time. Bookings still work, and this is tried again.",
+      "unavailable": "Google Calendar is turned off on this server. You can still remove your connection.",
+      "loadFailed": "Could not load your Google Calendar connection.",
+      "retry": "Try again",
+      "errors": {
+        "generic": "Something went wrong. Try again.",
+        "denied": "The Google permission request was declined.",
+        "signed_out": "Your session ended. Sign in and connect again.",
+        "forbidden": "You need the agent role or above to connect Google Calendar.",
+        "save_failed": "The connection could not be saved. Try again.",
+        "not_enabled": "Google Calendar is not available on this server.",
+        "invalid_state": "The connection request expired or did not match. Start again.",
+        "auth": "Google did not accept the authorization. Start again.",
+        "missing_scopes": "Allow both calendar permissions to connect.",
+        "no_refresh_token": "Google did not grant lasting access. Remove the app in your Google account and connect again.",
+        "no_email": "Google did not share a verified email for this account.",
+        "provider_unreachable": "Google could not be reached. Try again shortly."
+      }
     }
   },
   "InboxLifecycle": {
@@ -18766,7 +18799,8 @@
         "manual": "Task",
         "meeting_sync": "Meeting link",
         "meeting_outcome": "Record outcome",
-        "deal_closing": "Deal closing"
+        "deal_closing": "Deal closing",
+        "calendar_check": "Check calendar"
       },
       "statuses": {
         "open": "Open",
@@ -19013,6 +19047,11 @@
         "calendly_url_refused": "Calendly refused our address. Contact support.",
         "calendly_unavailable": "Calendly did not answer. Try again in a few minutes."
       }
+    },
+    "googleCalendar": {
+      "inCalendar": "In Google Calendar",
+      "notInCalendar": "Could not be added to Google Calendar",
+      "eventNote": "Booked in Bodhinox Connect"
     }
   },
   "AppointmentSettings": {
@@ -26708,7 +26747,8 @@
       "rebook": "Rebook",
       "meeting_sync": "Meeting link",
       "meeting_outcome": "Record outcome",
-      "deal_closing": "Deal closing"
+      "deal_closing": "Deal closing",
+      "calendar_check": "Check calendar"
     },
     "notification": {
       "title": "Task reminder"

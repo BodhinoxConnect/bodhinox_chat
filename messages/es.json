@@ -15551,6 +15551,39 @@
         "variables_invalid": "Asigna un campo a cada variable.",
         "rule_missing": "Configura primero el mensaje de Compra abandonada."
       }
+    },
+    "googleCalendar": {
+      "title": "Tu Google Calendar",
+      "description": "Las horas en que estás ocupado en Google Calendar no se ofrecen para reservar, y tus citas se añaden a tu calendario. Los nombres y teléfonos de los clientes nunca se envían a Google.",
+      "connect": "Conectar Google Calendar",
+      "reconnect": "Volver a conectar",
+      "disconnect": "Desconectar",
+      "disconnectConfirm": "¿Desconectar Google Calendar? Tus horas ocupadas dejarán de bloquear reservas. Las citas que ya están en tu calendario se quedan.",
+      "connected": "Google Calendar está conectado.",
+      "disconnected": "Google Calendar está desconectado.",
+      "connectedAs": "Conectado como {email}",
+      "statusConnected": "Conectado",
+      "statusAttention": "Requiere atención",
+      "attention": "Google ya no acepta esta conexión. Vuelve a conectar.",
+      "notLinked": "Aún no hay ningún profesional vinculado a ti, así que esto no tiene efecto. Pide a un administrador que te vincule en Profesionales.",
+      "readFailed": "La última vez no se pudieron leer tus horas ocupadas. Las reservas siguen funcionando y se volverá a intentar.",
+      "unavailable": "Google Calendar está desactivado en este servidor. Aún puedes quitar tu conexión.",
+      "loadFailed": "No se pudo cargar tu conexión con Google Calendar.",
+      "retry": "Reintentar",
+      "errors": {
+        "generic": "Algo salió mal. Inténtalo de nuevo.",
+        "denied": "Se rechazó la solicitud de permiso de Google.",
+        "signed_out": "Tu sesión terminó. Inicia sesión y vuelve a conectar.",
+        "forbidden": "Necesitas el rol de agente o superior para conectar Google Calendar.",
+        "save_failed": "No se pudo guardar la conexión. Inténtalo de nuevo.",
+        "not_enabled": "Google Calendar no está disponible en este servidor.",
+        "invalid_state": "La solicitud de conexión caducó o no coincide. Empieza de nuevo.",
+        "auth": "Google no aceptó la autorización. Empieza de nuevo.",
+        "missing_scopes": "Permite los dos permisos de calendario para conectar.",
+        "no_refresh_token": "Google no concedió acceso permanente. Quita la app en tu cuenta de Google y vuelve a conectar.",
+        "no_email": "Google no compartió un correo verificado para esta cuenta.",
+        "provider_unreachable": "No se pudo contactar con Google. Inténtalo en un momento."
+      }
     }
   },
   "InboxLifecycle": {
@@ -18766,7 +18799,8 @@
         "manual": "Tarea",
         "meeting_sync": "Enlace de la reunión",
         "meeting_outcome": "Registrar resultado",
-        "deal_closing": "Cierre del negocio"
+        "deal_closing": "Cierre del negocio",
+        "calendar_check": "Revisar calendario"
       },
       "statuses": {
         "open": "Abierta",
@@ -19013,6 +19047,11 @@
         "calendly_url_refused": "Calendly rechazó nuestra dirección. Contacte con soporte.",
         "calendly_unavailable": "Calendly no respondió. Inténtelo de nuevo en unos minutos."
       }
+    },
+    "googleCalendar": {
+      "inCalendar": "En Google Calendar",
+      "notInCalendar": "No se pudo añadir a Google Calendar",
+      "eventNote": "Reservado en Bodhinox Connect"
     }
   },
   "AppointmentSettings": {
@@ -26708,7 +26747,8 @@
       "rebook": "Volver a reservar",
       "meeting_sync": "Enlace de la reunión",
       "meeting_outcome": "Registrar resultado",
-      "deal_closing": "Cierre del negocio"
+      "deal_closing": "Cierre del negocio",
+      "calendar_check": "Revisar calendario"
     },
     "notification": {
       "title": "Recordatorio de tarea"
