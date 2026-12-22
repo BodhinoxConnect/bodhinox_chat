@@ -55,6 +55,9 @@ it. Grant the minimum.
 | `templates:read`     | List template names and their status     |
 | `flows:read`         | List flows and their status              |
 
+While calling is turned off for the installation, a new key cannot be given
+`calls:read` or `calls:write`; keys that already have them keep them.
+
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
 
@@ -528,7 +531,9 @@ things happen in your account.
 | `deal.created`            | A deal was created                                           |
 
 The `call.*` events need calling to be turned on for the installation,
-and go to endpoints that receive WhatsApp events. Each of the first four
+and go to endpoints that receive WhatsApp events. While calling is off,
+creating an endpoint with a `call.*` event, or adding one to an existing
+endpoint, is refused with `400`; events an endpoint already has are kept. Each of the first four
 is sent at most once per call. `call.answered` can be missing when
 WhatsApp reports out of order: `answered_at` on `call.ended` tells.
 `status: "unknown"` on `call.ended` means the call is closed but its

@@ -5,7 +5,10 @@
  * one of them can take it, and falls back to the rule above when none can, so it is not lost. The bell notifications of v2.0-a are separate and unchanged.
  *
  * fix-j: ringing for the target alone needs their browser to acknowledge it: their own calls poll renews their presence
- * (listActiveCalls), and once they have been the target for 15 s without one in the last 15 s, the next rule applies.
+ * (listActiveCalls), and once they have been the target for 15 s without a renewal in the last 15 s, the next rule applies.
+ * The app's own presence heartbeat (every 30 s, presence-heartbeat.tsx) renews the same column, so it counts too: a visible
+ * tab that heartbeats but does not poll for calls (loaded before the calling build, or in the 5-minute recheck after calling
+ * was off) makes the call switch between ringing for its member alone and for everyone until that tab is reloaded.
  */
 import { Prisma } from '@prisma/client';
 import { RING_ACK_SECONDS } from './limits';
