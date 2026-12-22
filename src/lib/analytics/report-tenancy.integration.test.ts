@@ -100,6 +100,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('report shares and schedules
       await expect(createShare(outsider, id, { minRole: 'admin', expiresInHours: 1 })).rejects.toMatchObject({ code: 'not_found' });
       await expect(openReportDownload(outsider, id)).rejects.toMatchObject({ code: 'not_found' });
       expect((await openReportDownload(owner, id)).format).toBe('xlsx');
+      await q("DELETE FROM audit_logs WHERE account_id=$1 AND action='analytics.report_share_opened'", [A]);
     } finally {
       vi.unstubAllEnvs();
     }

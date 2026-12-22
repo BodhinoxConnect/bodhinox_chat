@@ -141,11 +141,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
     const rows = await asApp(ownerCtx, (tx) => agentDayRows(tx, A, range));
     const base = { userId: agentX, name: 'Xia', role: 'agent', conversationsHandled: 1, repliesSent: 1 };
     expect(rows).toEqual([
-      { ...base, day: '2026-10-02', firstResponses: 1, medianFirstResponseSeconds: 300, resolved: 0 },
+      { ...base, day: '2026-10-02', firstResponses: 1, medianFirstResponseSeconds: 300, medianFirstResponseOpenSeconds: null, resolved: 0 },
       // first-reply.ts: the AI answered v2's first wait; Xia answered the next wait (09:30 to 10:30).
-      { ...base, day: '2026-10-03', firstResponses: 1, medianFirstResponseSeconds: 3600, resolved: 1 },
+      { ...base, day: '2026-10-03', firstResponses: 1, medianFirstResponseSeconds: 3600, medianFirstResponseOpenSeconds: null, resolved: 1 },
       // Every wait counts: the 10-04 campaign reply was answered by an unstamped (pre-cutoff) reply, credited to the assignee.
-      { ...base, day: '2026-10-04', firstResponses: 1, medianFirstResponseSeconds: 600, resolved: 0 },
+      { ...base, day: '2026-10-04', firstResponses: 1, medianFirstResponseSeconds: 600, medianFirstResponseOpenSeconds: null, resolved: 0 },
     ]);
   });
 
@@ -201,6 +201,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
         .toEqual([{ status: 'failed', error: 'format_unavailable', object_key: null }]);
       expect(files.puts.size).toBe(puts);
       await q('DELETE FROM report_runs WHERE id = ANY($1::uuid[])', [[run.id, late.id]]);
+      files.puts.delete(key);
     } finally {
       vi.unstubAllEnvs();
     }
