@@ -5136,6 +5136,7 @@ model shop_link_page {
   bio String?
   links Json @default("[]")
   featured_product_ids Json @default("[]")
+  published Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

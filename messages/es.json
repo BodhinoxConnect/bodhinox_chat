@@ -6817,7 +6817,8 @@
         "web_chat": "Chat web",
         "web_chat_unbranded": "Chat web sin la marca Bodhinox",
         "shop_unbranded": "Tienda sin la marca Bodhinox",
-        "link_page_plus": "Página de enlaces: más enlaces"
+        "link_page_plus": "Página de enlaces: más enlaces",
+        "link_page": "Página de enlaces sin tienda"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -13539,7 +13540,13 @@
           "noProducts": "Aún no hay productos publicados.",
           "save": "Guardar",
           "saved": "Página de enlaces guardada",
-          "linksMax": "Hasta {max} enlaces."
+          "linksMax": "Hasta {max} enlaces.",
+          "handle": "Dirección de la página de enlaces",
+          "handleHint": "Tu página estará en {example}. Letras minúsculas, números y guiones. Después no podrás cambiarla aquí.",
+          "standaloneHint": "Esta página es pública aunque no tengas una tienda publicada. Los productos y el botón de la tienda aparecen cuando publicas tu tienda.",
+          "standaloneSave": "Esta página aún no es pública. Guárdala para hacerla pública, incluso sin una tienda publicada.",
+          "standaloneStays": "Una vez guardada, esta página seguirá siendo pública aunque dejes de publicar tu tienda. Para ocultarla, desactívala aquí.",
+          "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda."
         },
         "cartSeries": {
           "title": "Serie de carrito abandonado",
