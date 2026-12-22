@@ -2312,6 +2312,7 @@
         "loadFailed": "Impossible de charger les segments",
         "emptyTitle": "Aucun segment pour le moment",
         "emptyText": "Enregistrez un ensemble de conditions pour réutiliser une audience dans vos campagnes.",
+        "saved": "Segments enregistrés",
         "people": "{count, plural, one {personne} other {personnes}}",
         "matchesAll": "Correspond à toutes",
         "matchesAny": "Correspond à l’une de",

@@ -2312,6 +2312,7 @@
         "loadFailed": "Segmente konnten nicht geladen werden",
         "emptyTitle": "Noch keine Segmente",
         "emptyText": "Speichern Sie Bedingungen, um eine Zielgruppe in Kampagnen wiederzuverwenden.",
+        "saved": "Gespeicherte Segmente",
         "people": "{count, plural, one {Person} other {Personen}}",
         "matchesAll": "Erfüllt alle",
         "matchesAny": "Erfüllt eine der",

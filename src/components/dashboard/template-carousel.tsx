@@ -68,7 +68,7 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
                 href={`${channelPath(channel, 'automationNew')}?template=${slug}`}
                 data-template={slug}
                 data-slot="grouped-list-group"
-                className={cn(GROUP_SURFACE, 'group hover:bg-muted/40 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden outline-none transition duration-150 focus-visible:ring-3 active:scale-[.99] motion-reduce:active:scale-100')}
+                className={cn(GROUP_SURFACE, 'group hover:bg-muted/40 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden outline-none transition duration-150 focus-visible:ring-3')}
               >
                 {/* The message the customer gets, as it looks in their chat. */}
                 <span className={cn('border-border flex h-24 items-end overflow-hidden border-b px-3 py-2.5', skin.wallpaper)}>

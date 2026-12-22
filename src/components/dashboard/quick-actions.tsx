@@ -40,7 +40,7 @@ export function QuickActions({ campaignShown = false }: { campaignShown?: boolea
 
   return (
     <div className="@container" data-support-area="home.quick-actions">
-      <div className={cn('grid grid-cols-2 gap-3', actions.length === 4 ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
+      <div className={cn('grid grid-cols-2 gap-3', actions.length === 4 ? '@min-[54rem]:grid-cols-4' : '@2xl:grid-cols-3')}>
         {actions.map((a) => {
           const Icon = a.icon
           return (
@@ -48,12 +48,12 @@ export function QuickActions({ campaignShown = false }: { campaignShown?: boolea
               key={a.href}
               href={a.href}
               data-slot="grouped-list-group"
-              className={cn(GROUP_SURFACE, 'flex min-h-14 flex-col items-start gap-2.5 px-3.5 py-3 outline-none @md:flex-row @md:items-center @md:gap-3 transition duration-150 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[.98] motion-reduce:active:scale-100 last:odd:col-span-2 @2xl:last:odd:col-span-1')}
+              className={cn(GROUP_SURFACE, 'flex min-h-14 flex-col items-start gap-2.5 px-3.5 py-3 outline-none @md:flex-row @md:items-center @md:gap-3 transition duration-150 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 last:odd:col-span-2 @2xl:last:odd:col-span-1')}
             >
               <div className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
                 <Icon className="size-[18px]" />
               </div>
-              <span className="line-clamp-2 min-w-0 max-w-full @md:flex-1 text-[15px] leading-tight font-semibold text-foreground">{a === INBOX ? tPage('openInbox') : t(a.labelKey as string)}</span>
+              <span className="line-clamp-2 wrap-break-word min-w-0 max-w-full @md:flex-1 text-[15px] leading-tight font-semibold text-foreground">{a === INBOX ? tPage('openInbox') : t(a.labelKey as string)}</span>
             </Link>
           )
         })}

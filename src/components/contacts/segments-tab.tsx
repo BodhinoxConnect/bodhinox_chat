@@ -40,7 +40,6 @@ export function SegmentsTab() {
   const t = useTranslations('Contacts.redesign');
   const ts = useTranslations('Contacts.segments');
   const tSide = useTranslations('Sidebar');
-  const tPlan = useTranslations('Settings.plan');
   const tf = useTranslations('Contacts.filters');
   const locale = useLocale();
   const router = useRouter();
@@ -245,7 +244,7 @@ export function SegmentsTab() {
         />
       ) : (
         <section aria-label={rfm ? undefined : tSide('segments')} aria-labelledby={rfm ? 'saved-segments' : undefined}>
-          {rfm && <h2 id="saved-segments" className="mb-2 px-4 text-headline text-foreground">{tPlan('limits.segments')}</h2>}
+          {rfm && <h2 id="saved-segments" className="mb-2 px-4 text-headline text-foreground">{t('segmentsTab.saved')}</h2>}
           <ManageGroup data-segment-list>
             {cards.map((card) => {
               const summary = `${card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')} ${card.filter.conditions.map(describe).join(' · ')}`;

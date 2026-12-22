@@ -251,7 +251,7 @@ export function CompaniesView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted-foreground">{t("intro")}</p>
+        <p className="ps-4 text-sm text-muted-foreground">{t("intro")}</p>
         <PreviewPill />
         <Button className="ml-auto rounded-full" onClick={() => toast.message(t("newPreview"))}><Plus className="size-4" aria-hidden />{t("new")}</Button>
       </div>

@@ -2480,6 +2480,7 @@
         "loadFailed": "No se pudieron cargar los segmentos",
         "emptyTitle": "Aún no hay segmentos",
         "emptyText": "Guarda un conjunto de condiciones para reutilizar una audiencia en campañas.",
+        "saved": "Segmentos guardados",
         "people": "{count, plural, one {persona} other {personas}}",
         "matchesAll": "Cumple todas estas condiciones",
         "matchesAny": "Cumple alguna de estas condiciones",

@@ -2480,6 +2480,7 @@
         "loadFailed": "Could not load segments",
         "emptyTitle": "No segments yet",
         "emptyText": "Save a set of conditions to reuse an audience in campaigns.",
+        "saved": "Saved segments",
         "people": "{count, plural, one {person} other {people}}",
         "matchesAll": "Matches all of",
         "matchesAny": "Matches any of",

@@ -2312,6 +2312,7 @@
         "loadFailed": "无法加载分群",
         "emptyTitle": "暂无分群",
         "emptyText": "保存一组条件，即可在营销活动中重复使用该受众。",
+        "saved": "已保存的分群",
         "people": "{count, plural, other {人}}",
         "matchesAll": "满足所有",
         "matchesAny": "满足任一",

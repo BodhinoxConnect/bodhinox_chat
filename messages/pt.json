@@ -2480,6 +2480,7 @@
         "loadFailed": "Não foi possível carregar os segmentos",
         "emptyTitle": "Ainda não há segmentos",
         "emptyText": "Salve um conjunto de condições para reutilizar um público em campanhas.",
+        "saved": "Segmentos salvos",
         "people": "{count, plural, one {pessoa} other {pessoas}}",
         "matchesAll": "Atende a todas estas condições",
         "matchesAny": "Atende a alguma destas condições",
