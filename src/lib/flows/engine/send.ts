@@ -22,7 +22,7 @@ import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { advanceCurrentNodeKey } from "../engine";
-import { nodeWordings, pickWording, privateReplyIntentKey } from "../wordings";
+import { nodeWordings, pickWording, privateReplyIntentKey, recordWordingSend } from "../wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 export async function sendButtonsAndSuspend(
@@ -279,6 +279,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   if (outcome === "sent") await refreshRunThread(db, run);
   // 'unknown' may have reached the commenter: never re-sent, and the run carries on as if it had.
   await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome, ...(pick.index !== null ? { wording: pick.index } : {}) });
+  if (outcome === "sent") await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: pick.index });
   if (!label) {
     if (cfg.next_node_key) return { next: cfg.next_node_key };
     await endRun(db, run.id, "completed", "end_node");
@@ -356,6 +357,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
       ? await flowSend(run, key, { kind: "buttons", args: { ...base, bodyText: text, buttons: [{ id: payload, title: label }] } })
       : await flowSend(run, key, { kind: "text", args: { ...base, text } });
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id, ...(wording !== null ? { wording } : {}) });
+    await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: wording });
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_message_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_message_failed");

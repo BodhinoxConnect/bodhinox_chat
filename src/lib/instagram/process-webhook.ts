@@ -205,6 +205,11 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
   if (attachments.length) {
     // Only the first shared post of a message is marked, so a transition [share, ig_post] pair starts one run.
     let sharedMarked = false;
+    // left-c: which post it was, for a trigger with chosen posts. Of the pair only the ig_post carries the id.
+    const sharedId = !instagramSharedPostTriggerEnabled() ? null : attachments.reduce<string | null>((found, raw) => {
+      const a = obj(raw), payload = obj(a?.payload);
+      return found ?? (SHARED_POST_TYPES.has(a?.type as string) ? igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id) : null);
+    }, null);
     return attachments.map((raw, index) => {
       const a = obj(raw);
       const type = typeof a?.type === 'string' ? a.type : '';
@@ -224,7 +229,8 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
       if (type === 'story_mention')
         return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
           ig: withExtra({ story_mention: true, ...(url ? { url } : {}) }) };
-      // A shared post or reel: stores the url and the shared_post marker only, never the title or media id.
+      // A shared post or reel: stores the url and the shared_post marker, and with the switch on the post's id
+      // (digits only, needs live capture; a reel's id may differ from the picker's). Never the title.
       if (SHARED_POST_TYPES.has(type)) {
         // Switched off, a share without an https url stays 'unsupported' exactly as before v2.4-b.
         const mediaId = instagramSharedPostTriggerEnabled() ? igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id) : null;
@@ -232,7 +238,7 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
           const first = !sharedMarked;
           sharedMarked = true;
           return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
-            ig: withExtra({ ...(url ? { url } : {}), ...(first ? { shared_post: true } : {}) }) };
+            ig: withExtra({ ...(url ? { url } : {}), ...(first ? { shared_post: true, ...(sharedId ? { shared_media_id: sharedId } : {}) } : {}) }) };
         }
         // Logged by type only: never the title, url or caption.
         console.warn('[instagram] shared post without media', { type });

@@ -157,6 +157,8 @@ export interface InstagramInboundFacts {
    * capture; only acted on while IG_SHARE_TRIGGER_ENABLED is on.
    */
   sharedPost?: boolean;
+  /** left-c: the shared post's id (stored only while the switch is on), for a trigger with chosen posts. */
+  sharedMediaId?: string;
   /**
    * The ref link or ad the chat was opened from (Stage 3). `ref` is already
    * checked against what we store (normalizeInboundRef); `fromAd` is a
@@ -181,7 +183,10 @@ export function instagramFactsFrom(payload: unknown): InstagramInboundFacts {
     if (ref || fromAd) facts.referral = { ref, fromAd, adId, adTitle };
   }
   if (row.share_to_story === true) return { ...facts, shareToStory: true };
-  if (row.shared_post === true) return { ...facts, sharedPost: true };
+  if (row.shared_post === true) {
+    const id = typeof row.shared_media_id === "string" && /^\d{1,32}$/.test(row.shared_media_id) ? row.shared_media_id : null;
+    return { ...facts, sharedPost: true, ...(id ? { sharedMediaId: id } : {}) };
+  }
   if (row.story_mention === true) return { ...facts, storyMention: true };
   if (row.story === true) {
     const storyId = typeof row.story_id === "string" && /^\d{1,32}$/.test(row.story_id) ? row.story_id : null;
@@ -242,12 +247,14 @@ export function shareToStoryMatches(facts: InstagramInboundFacts, cfg: IgShareTo
 
 /**
  * Whether a post or reel shared into the DM starts an ig_shared_post flow: the
- * message is a shared post and the trigger is for this account (or any). The
- * caller checks the IG_SHARE_TRIGGER_ENABLED switch and the frequency.
+ * message is a shared post, the trigger is for this account (or any) and, when
+ * the trigger has chosen posts (left-c), the post is one of them. The caller checks the IG_SHARE_TRIGGER_ENABLED switch and the frequency.
  */
 export function sharedPostMatches(facts: InstagramInboundFacts, cfg: IgSharedPostTriggerConfig | null | undefined,
   instagramAccountId: string | null): boolean {
   if (!facts.sharedPost) return false;
+  const chosen = cfg?.media_ids;
+  if (Array.isArray(chosen) && chosen.length && !(facts.sharedMediaId && chosen.includes(facts.sharedMediaId))) return false;
   return !cfg?.instagram_account_id || cfg.instagram_account_id === instagramAccountId;
 }
 

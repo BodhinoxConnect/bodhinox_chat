@@ -113,7 +113,23 @@ describe('parseMessagingEvent', () => {
       try {
         const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
         expect(item.contentType).toBe('share');
-        expect(item.ig).toEqual({ shared_post: true });
+        expect(item.ig).toEqual({ shared_post: true, shared_media_id: '17900004' });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('with the switch on, keeps the id of the shared post, also when only the second of the pair has it (left-c)', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const url = 'https://cdn.example/p';
+        const ig = (payload: Record<string, unknown>, type = 'ig_post') => items('sp7', [{ type, payload: { url, ...payload } }])[0].ig;
+        expect(ig({ ig_post_media_id: '17900007', title: 'Secret caption' })).toEqual({ url, shared_post: true, shared_media_id: '17900007' });
+        expect(ig({ reel_video_id: 17900008 }, 'ig_reel')).toEqual({ url, shared_post: true, shared_media_id: '17900008' });
+        for (const bad of [{ ig_post_media_id: '1790x' }, { ig_post_media_id: '1'.repeat(65) }, { ig_post_media_id: { id: '1' } }, {}]) expect(ig(bad)).toEqual({ url, shared_post: true });
+        const pair = items('sp8', [{ type: 'share', payload: { url } }, { type: 'ig_post', payload: { ig_post_media_id: '17900009', url } }]);
+        expect(pair.map((i) => i.ig)).toEqual([{ url, shared_post: true, shared_media_id: '17900009' }, { url }]);
       } finally {
         vi.unstubAllEnvs();
       }

@@ -109,6 +109,15 @@ describe('Add to Mailchimp list (v2.4-g)', () => {
     expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q' }), q, end])))
       .toContainEqual(expect.objectContaining({ node_key: 'q', field: 'on_success_actions.0', message: tA('emailListNeedsButton') }));
   });
+  it('left-c: in an Instagram flow the consent button needs plain text', () => {
+    const plain = getT('Flows.nodes.actions')('emailListButtonPlainTitle');
+    const titled = (title: string) => step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' }).map((node) => (node.node_key !== 'ask' ? node
+      : { ...node, config: { ...node.config, buttons: [{ reply_id: 'yes_emails', title, next_node_key: 'act' }] } }));
+    const refused = (flow: typeof ig | typeof wa, title: string) => errors(validateFlowForActivation(flow, titled(title))).some((i) => i.message === plain && i.field === 'actions.0');
+    expect(refused(ig, 'Yes {{contact.name}}')).toBe(true);
+    expect(refused(ig, 'Yes please')).toBe(false);
+    expect(refused(wa, 'Yes {{contact.name}}')).toBe(false);
+  });
   it('needs its consent button: one naming it is valid on both channels; none, a blank one or extra keys are refused', () => {
     expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
     expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);

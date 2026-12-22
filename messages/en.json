@@ -780,7 +780,8 @@
         "sending": "Sending…",
         "sent": "Sent",
         "seen": "Seen"
-      }
+      },
+      "deletedByCustomerKept": "Deleted by the customer"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Add up to 4 more wordings. Each send uses the next one in turn, so repeated DMs look less alike. Same variables as the first text.",
         "wordingN": "Wording {n}",
         "addWording": "Add a wording",
-        "removeWording": "Remove wording"
+        "removeWording": "Remove wording",
+        "wordingStat": "Wording {n}: sent {sends, number}, replies {replies, number} ({rate})",
+        "wordingStatsHint": "Replies are first answers within 24 hours. Counts belong to the position, so they carry on when you edit or remove a wording."
       },
       "categories": {
         "messaging": "Messaging",
@@ -5151,7 +5154,8 @@
         "replyHelp": "A tap continues the flow on that button’s path.",
         "badLink": "Each link button needs text under {max} characters and an https link.",
         "textTooLong": "With link buttons, keep the message under {max} characters.",
-        "linkOnlyInstagram": "Link buttons work on Instagram only."
+        "linkOnlyInstagram": "Link buttons work on Instagram only.",
+        "insertWebForm": "Insert a web form"
       },
       "igProfile": {
         "onlyInstagram": "Instagram profile checks work only in Instagram flows.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "Consent button",
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
         "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
-        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button."
+        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button.",
+        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables"
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -9975,7 +9980,8 @@
       "invalid_assignment": "Choose how new conversations are assigned: off, evenly or by your rules.",
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
-      "invalid_read_receipts": "Read receipts must be on or off."
+      "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10691,6 +10697,14 @@
       "blockedWordsInvalid": "Use up to {max} words or phrases, each with 2 to {length} characters.",
       "save": "Save",
       "saved": "Spam protection saved"
+    },
+    "deletedMessages": {
+      "title": "Messages a customer deletes",
+      "description": "What happens when a customer deletes a WhatsApp message. Keeping it means you store text and files the customer removed. Messages unsent on Instagram are always erased.",
+      "erase": "Erase the message",
+      "keep": "Keep the message and mark it as deleted",
+      "save": "Save",
+      "saved": "Deleted messages setting saved"
     }
   },
   "Plan": {
@@ -15247,7 +15261,9 @@
         "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
         "pluginLink": "Download plugin",
         "saved": "Cash on delivery settings saved",
-        "saveFailed": "Could not save the cash on delivery settings"
+        "saveFailed": "Could not save the cash on delivery settings",
+        "onHold": "Also ask when the shop puts the order on hold",
+        "onHoldHelp": "For shops where new cash on delivery orders start on hold. A confirmed order stays on hold in WooCommerce; your team moves it on."
       }
     },
     "commerceRules": {
@@ -17153,7 +17169,8 @@
         "visits": "Visits",
         "chats": "Chats started",
         "leads": "Leads"
-      }
+      },
+      "countryNote": "Where the network gives no country, this is estimated from the time zone of the visitor’s device."
     },
     "messageLog": {
       "title": "Messages sent",
@@ -21942,7 +21959,8 @@
     },
     "sharedPost": {
       "help": "Starts when someone sends you a post or reel in a direct message. Each person can start it every time or once a day, and you can wait up to 10 minutes before the first reply.",
-      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on."
+      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on.",
+      "reelsNote": "Reels may not be recognised until this is confirmed on a live account."
     },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",

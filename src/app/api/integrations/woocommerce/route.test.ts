@@ -160,7 +160,7 @@ describe('/api/integrations/woocommerce', () => {
 describe('/api/integrations/woocommerce: cash on delivery confirmation (v1.4-d)', () => {
   const on = () => { vi.stubEnv('WOOCOMMERCE_COD_CONFIRM_ENABLED', 'true'); vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true'); };
   const patch = (body: object) => PATCH(json('http://localhost/api/integrations/woocommerce', 'PATCH', { id: STORE, ...body }));
-  const cod = { enabled: true, declinedStatus: 'on-hold' };
+  const cod = { enabled: true, declinedStatus: 'on-hold', onHold: true };
   const template = { name: 'woo_cod', language: 'en', status: 'APPROVED', category: 'Utility', body_text: 'Hi {{1}}', waba_id: null, template_kind: null,
     header_type: null, buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }, { type: 'QUICK_REPLY', text: 'Cancel order' }] };
   afterEach(() => { vi.unstubAllEnvs(); });
