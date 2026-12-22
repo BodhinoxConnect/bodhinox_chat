@@ -58,7 +58,7 @@ export interface VizLine {
   values: number[];
 }
 
-/** The lines asked for, over the first figure. The average of a rate or a median is the figure of the whole period, not of its points. */
+/** The lines asked for, over the first figure. The average of a rate or a median (never of a count) is the figure of the whole period, not of its points. */
 export function linesOf(data: Pick<VizData, 'rows' | 'columns' | 'totals'>, kinds: readonly LineKind[]): VizLine[] {
   const points = data.rows.flatMap((row, i) => (row.values[0] == null ? [] : [{ i, v: row.values[0] }]));
   if (points.length < 2) return [];
@@ -66,7 +66,7 @@ export function linesOf(data: Pick<VizData, 'rows' | 'columns' | 'totals'>, kind
   const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
   const level = (kind: LineKind): number | null => {
     switch (kind) {
-      case 'average': return data.columns[0].additive ? mean(sorted) : data.totals[0] ?? null;
+      case 'average': return data.columns[0].additive || data.columns[0].unit === 'count' ? mean(sorted) : data.totals[0] ?? null;
       case 'median': return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2;
       case 'highest': return sorted[sorted.length - 1];
       case 'lowest': return sorted[0];

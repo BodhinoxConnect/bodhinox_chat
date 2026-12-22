@@ -5,7 +5,7 @@
  * to move it, pull an edge or the corner to stretch it. Narrower pages list the charts in reading order.
  */
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { useDirection } from '@/components/app-direction';
@@ -53,6 +53,8 @@ export function CardGrid({ cards, locked = false, onChange, children }: {
   const [said, setSaid] = useState('');
   const titleOf = (card: DashboardCard) => card.title || words.cardTitle(card);
   const shown = drag?.cards ?? cards;
+  // Moving the pointer moves the cards; what is in them stays as it is.
+  const inside = useMemo(() => cards.map((card, i) => children(card, i)), [cards, children]);
 
   /** The pointer on the page, counted from the side reading starts at. */
   const pointer = (e: PointerEvent) => {
@@ -122,7 +124,7 @@ export function CardGrid({ cards, locked = false, onChange, children }: {
               className={cn('group/card relative min-w-0 scroll-mt-20 p-2', PLACED, card.w >= 12 && 'min-[560px]:col-span-2',
                 active ? 'z-10' : 'min-[1000px]:motion-safe:transition-[top,inset-inline-start,width,height] min-[1000px]:motion-safe:duration-200 min-[1000px]:motion-safe:ease-out',
                 lifted && 'cursor-grabbing [&>section]:shadow-xl')}>
-              {children(card, i)}
+              {inside[i]}
               {!locked && <>
               <button type="button" data-way="move" aria-label={t('move', { name })}
                 className={cn(HANDLE, 'start-1/2 top-2 h-4 w-14 -translate-x-1/2 cursor-grab place-items-center active:cursor-grabbing rtl:translate-x-1/2')}>

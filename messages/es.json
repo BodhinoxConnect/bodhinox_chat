@@ -20303,7 +20303,8 @@
         "needsDays": "Necesita datos por día",
         "oneUnit": "Necesita métricas con la misma unidad",
         "needsSplit": "Necesita cifras divididas por un segundo grupo",
-        "needsMoreFigures": "Necesita dos o tres cifras"
+        "needsMoreFigures": "Necesita dos o tres cifras",
+        "needsPositive": "Necesita cifras por encima de cero"
       },
       "values": {
         "channel": {

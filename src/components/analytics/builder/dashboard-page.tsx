@@ -25,11 +25,11 @@ import { Input } from '@/components/ui/input';
 import { CARD_HEIGHTS, MAX_DASHBOARD_CARDS, MAX_DASHBOARDS, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { newCard, setKind, TEMPLATES } from '@/lib/analytics/explore/dashboard-ops';
 import { filtersFor, GROUPS } from '@/lib/analytics/explore/catalogue';
-import { drilled, type DrillStep } from '@/lib/analytics/explore/drill';
+import { drilled, stepsOf, type DrillStep } from '@/lib/analytics/explore/drill';
 import { fillSides, gapFor, place, swap } from '@/lib/analytics/explore/layout';
 import { cn } from '@/lib/utils';
 import { readDashboardFile, saveDashboardFile } from './board-file';
-import { BoardMenu } from './board-menu';
+import { BOARD_MENU, BoardMenu } from './board-menu';
 import { CardEditor } from './card-editor';
 import { CardGrid } from './card-grid';
 import { CardView, type PickedPoint } from './card-view';
@@ -137,7 +137,7 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
   const { printing, print } = usePrint();
   /** The marks opened in each chart. Only looking, so nothing of it is saved. */
   const [steps, setSteps] = useState<Record<string, DrillStep[]>>({});
-  const queries = useMemo(() => cards.filter((c) => c.note === null).map((c) => queryOf(drilled(c, steps[c.id] ?? []), where)), [cards, steps, where]);
+  const queries = useMemo(() => cards.filter((c) => c.note === null).map((c) => queryOf(drilled(c, stepsOf(c, steps[c.id])), where)), [cards, steps, where]);
   // The header's switch only hides the comparison, so it is asked for whenever a card shows one.
   const explore = useExplore(queries, { compare: cards.some((c) => c.compare) });
   // The undo of a toast outlives this render, so it reads the dashboards as they are then.
@@ -179,6 +179,11 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
       },
     });
   };
+  const endPresenting = () => {
+    setPresenting(false);
+    // The button that opened the window went away with the toolbar.
+    requestAnimationFrame(() => document.getElementById(BOARD_MENU)?.focus());
+  };
   const page = (
     <div ref={paper} className="space-y-4">
       {/* What the page above says on screen. */}
@@ -193,7 +198,7 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
           <CardView
             card={{ ...card, compare: compare && card.compare, color: card.color ?? board.color }} answer={explore.answers[card.id]} state={explore}
             page={where} onPage={(next) => store.change(board.id, { where: next })}
-            steps={steps[card.id]} onSteps={(next) => setSteps((all) => ({ ...all, [card.id]: next }))} locked={locked || presenting}
+            steps={stepsOf(card, steps[card.id])} onSteps={(next) => setSteps((all) => ({ ...all, [card.id]: next }))} locked={locked || presenting}
             first={i === 0} last={i === cards.length - 1}
             // The switch above the page and the page's colour are not settings of the card.
             onChange={(next) => put(place(cards, { ...next, compare: card.compare, color: card.color }))}
@@ -207,7 +212,7 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
   );
   const sheet = <PointSheet point={point} onClose={() => setPoint(null)} />;
   // The same charts, moved into the window, so nothing is drawn or asked for twice.
-  if (presenting) return <Present title={board.name} onClose={() => setPresenting(false)}>{page}{sheet}</Present>;
+  if (presenting) return <Present title={board.name} onClose={endPresenting}>{page}{sheet}</Present>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

@@ -50,7 +50,7 @@ export const VIZ_KINDS = [
 export type VizKind = (typeof VIZ_KINDS)[number];
 
 /** Why a type cannot show this data; null = it fits. Each value is a message key under Analytics.builder.misfit. */
-export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit' | 'needsSplit' | 'needsMoreFigures';
+export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit' | 'needsSplit' | 'needsMoreFigures' | 'needsPositive';
 
 export interface VizShape {
   time: boolean;
@@ -60,6 +60,8 @@ export interface VizShape {
   columns: { unit: VizUnit; additive: boolean }[];
   /** Columns are the parts of one figure (split by a second grouping). */
   split: boolean;
+  /** Some figure is below zero. */
+  negative?: boolean;
 }
 
 export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
@@ -82,8 +84,8 @@ export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
     case 'ribbon': return !s.time ? 'needsTime' : !s.split ? 'needsSplit' : null;
     case 'pie':
     case 'donut':
-    case 'treemap': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : s.columns[0].additive ? null : 'needsParts';
-    case 'funnel': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : null;
+    case 'treemap': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : !s.columns[0].additive ? 'needsParts' : s.negative ? 'needsPositive' : null;
+    case 'funnel': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : s.negative ? 'needsPositive' : null;
     case 'radar': return s.time ? 'needsGroups' : !sameUnit ? 'oneUnit' : s.rows >= 3 ? null : 'needsThreeGroups';
     case 'scatter': return s.split || s.columns.length !== 2 ? 'needsTwoFigures' : null;
     case 'calendar': return !one ? 'needsOneFigure' : s.daily ? null : 'needsDays';
@@ -106,6 +108,17 @@ export function foldRows(rows: VizRow[], keep: number, other: string): VizRow[] 
     values: rows[0].values.map((_, i) => rest.reduce((sum, r) => sum + (r.values[i] ?? 0), 0)),
   }];
 }
+
+/** Adds what the totals hold beyond the rows (groups past the end of the list) to "Other". Additive columns only. */
+export function addRest(rows: VizRow[], totals: (number | null)[], other: string): VizRow[] {
+  const rest = totals.map((total, i) => (total ?? 0) - rows.reduce((sum, r) => sum + (r.values[i] ?? 0), 0));
+  if (!rest.some(Boolean)) return rows;
+  const last = rows.find((r) => r.key === 'other') ?? { key: 'other', label: other, color: 'var(--muted-foreground)', values: rest.map(() => 0) };
+  return [...rows.filter((r) => r !== last), { ...last, values: last.values.map((v, i) => (v ?? 0) + rest[i]) }];
+}
+
+/** The colour of a figure below zero: one that the figure itself does not wear. */
+export const fallColor = (own: string) => (own === 'var(--viz-4)' ? 'var(--viz-1)' : 'var(--viz-4)');
 
 /** Colours for parts that have none of their own, in a fixed order. More than eight parts fold into "Other" first. */
 export const VIZ_COLORS = Array.from({ length: 8 }, (_, i) => `var(--viz-${i + 1})`);

@@ -380,7 +380,7 @@ describe('filters', () => {
     expect(runs().filter((r) => r.where.length).map((r) => r.where)).toEqual([where, where, where]);
     expect(runs().filter((r) => !r.where.length)).toHaveLength(2);
     h.runs = [];
-    reply(({ split, group }) => ({ rows: [{ key: 'whatsapp', part: split ? 'open' : undefined, values: { 'deals.created': 1 } }], totals: { 'deals.created': group ? 1 : 1 } }) as never);
+    reply(({ split }) => ({ rows: [{ key: 'whatsapp', ...(split && { part: 'open' }), values: { 'deals.created': 1 } }], totals: { 'deals.created': 1 } }));
     await run([card({ measures: ['deals.created'], group: 'pipeline', split: 'dealStatus', where: [{ group: 'dealStatus', keys: ['open'] }] })]);
     expect(runs().every((r) => r.where.length === 1)).toBe(true);
   });
@@ -397,6 +397,25 @@ describe('filters', () => {
     const [date, weekday] = await run([card({ id: 'a', where: only('day', '2026-11-10') }), card({ id: 'b', where: only('weekday', '1') })], week, { compare: true });
     expect(date.previous).toBeNull();
     expect(weekday.previous).not.toBeNull();
+  });
+
+  it('do not compare five Mondays with four, but still compare a median', async () => {
+    reply(({ measures }) => ({ rows: [{ key: 'whatsapp', values: { [measures[0]]: 8 } }], totals: { [measures[0]]: 8 } }));
+    // October 2026 has four Mondays, the 31 days before it five.
+    const range = custom('2026-10-01', '2026-10-31');
+    const where = only('weekday', '1');
+    const [count, median, even] = await run([
+      card({ id: 'a', group: 'channel', where }), card({ id: 'b', group: 'channel', measures: ['chats.firstReply'], where }),
+      card({ id: 'c', group: 'channel', where: only('weekday', '7') }),
+    ], range, { compare: true });
+    expect([count.previousTotals, count.previous]).toEqual([[null], [[null]]]);
+    expect([median.previousTotals, median.previous]).toEqual([[8], [[8]]]);
+    expect(even.previousTotals).toEqual([8]);
+  });
+
+  it('leave out the hours of one day that were not chosen', async () => {
+    const [chart] = await run([card({ where: [{ group: 'hour', keys: ['09'] }] })], today);
+    expect(chart.rows.map((r) => r.key)).toEqual(['2026-11-13T09']);
   });
 
   it('list only the chosen labels, though a chat has others too', async () => {

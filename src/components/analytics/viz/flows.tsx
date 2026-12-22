@@ -10,14 +10,13 @@ import { useFormatter, useTranslations } from 'next-intl';
 
 import { ColorKey, niceDurationMax, niceMax, smoothPath, Tooltip, useWidth, type TipRow } from '@/components/analytics/insights/charts';
 import { useAxisDuration, usePercent } from '@/components/analytics/insights/format';
-import type { VizUnit } from '@/lib/analytics/viz';
+import { fallColor, type VizUnit } from '@/lib/analytics/viz';
 import { cn } from '@/lib/utils';
 import type { VizProps } from './props';
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 const TEXT = 'fill-muted-foreground text-xs tabular-nums';
 const MUTED = 'var(--muted-foreground)';
-const FALL = 'var(--viz-4)';
 
 /* ---- Geometry ---- */
 
@@ -491,7 +490,8 @@ function Waterfall({ label, data, format, height = 220, values, legend, onPick }
   const { active } = marks;
   const gw = innerWidth(width) / (n + 1);
   const amount = (i: number) => (i < n ? amounts[i] : total);
-  const color = (i: number) => (i === n ? MUTED : (amounts[i] ?? 0) < 0 ? FALL : rows[i].color ?? column.color);
+  const fall = fallColor(column.color);
+  const color = (i: number) => (i === n ? MUTED : (amounts[i] ?? 0) < 0 ? fall : rows[i].color ?? column.color);
 
   // A rise carries its value above it, a fall below it.
   const written = values && width > 0 ? fitTexts(bars.map((_, i) => i).reverse().flatMap((i) => {
@@ -512,7 +512,7 @@ function Waterfall({ label, data, format, height = 220, values, legend, onPick }
   return (
     <div className="min-w-0 space-y-2">
       {legend !== false && amounts.some((v) => (v ?? 0) < 0) && (
-        <ColorKey items={[[t('flows.increase'), column.color], [t('flows.decrease'), FALL], [t('plots.total'), MUTED]]} />
+        <ColorKey items={[[t('flows.increase'), column.color], [t('flows.decrease'), fall], [t('plots.total'), MUTED]]} />
       )}
       <Frame boxRef={ref} width={width} height={height} label={label} marks={marks} tip={tip}>
         {active != null && <rect x={LEFT + active * gw} y={HEAD} width={gw} height={plot} rx={Math.min(6, gw / 2)} className="fill-muted" />}

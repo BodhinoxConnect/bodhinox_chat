@@ -72,12 +72,14 @@ export function pointOf(card: DashboardCard, data: VizData, key: string, figure:
   const row = data.rows.find((r) => r.key === key);
   if (!metric || !row || key === 'other') return null;
   // Split parts add up to the figure; other columns are figures of their own.
+  // With only the result of a calculation on show, the first column is not the figure.
+  const hidden = !!card.calc?.only && !card.split;
   const value = card.split ? row.values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : row.values[0];
-  if (!value) return null;
+  if (!hidden && !value) return null;
   return {
     metric, group: card.group, key, ...(where.length > 0 && { where }), title: `${figure} · ${row.long ?? row.label}`, channel: card.channel,
     // A first reply is a time and a failure is a message, so neither says how many chats to expect.
-    expected: metric === 'new' || metric === 'resolved' ? value : undefined,
+    expected: value && !hidden && (metric === 'new' || metric === 'resolved') ? value : undefined,
   };
 }
 
@@ -95,6 +97,7 @@ export function drawnKind(card: DashboardCard, shape: Parameters<typeof misfit>[
 }
 
 const NONE: never[] = [];
+const GRAB = 'min-[1000px]:cursor-grab min-[1000px]:select-none';
 
 export function CardView(props: CardViewProps) {
   return props.card.note === null ? <ChartCard {...props} /> : <NoteCard {...props} note={props.card.note} />;
@@ -107,7 +110,7 @@ function NoteCard({ card, note, locked, onChange, ...menu }: CardViewProps & { n
   return (
     <section aria-label={title} className={cn(GROUP_SURFACE, 'flex h-full flex-col gap-1 p-4')}>
       <div className="flex min-h-7 items-start gap-1">
-        <div data-way="move" className="min-w-0 flex-1 self-stretch py-1 min-[1000px]:cursor-grab min-[1000px]:select-none">
+        <div data-way="move" className={cn('min-w-0 flex-1 self-stretch py-1', !locked && GRAB)}>
           {card.title && <h2 className="text-title-3 [overflow-wrap:anywhere]">{card.title}</h2>}
         </div>
         {!locked && <div className="-me-1.5"><CardMenu card={card} title={title} onChange={onChange} {...menu} /></div>}
@@ -129,9 +132,13 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   const applied = appliedTo(card, page);
   const asking = questionKey(queryOf(card, page));
   // After an edit the old answer stays until the new one is here, drawn as the question it was given to.
-  const [asked, setAsked] = useState<{ card: DashboardCard; answer: ExploreAnswer; asking: string; where: ExploreFilter[] } | null>(null);
-  if (answer && asked?.answer !== answer) setAsked({ card, answer, asking, where: applied.where });
-  const drawn = asked ? { ...card, measures: asked.card.measures, group: asked.card.group, split: asked.card.split, channel: asked.card.channel, outlook: asked.card.outlook && card.outlook } : card;
+  const [kept, setKept] = useState<{ card: DashboardCard; answer: ExploreAnswer; asking: string; where: ExploreFilter[] } | null>(null);
+  // Used in this very pass too, or the new rows would be read as the old question once.
+  const asked = answer && kept?.answer !== answer ? { card, answer, asking, where: applied.where } : kept;
+  if (asked !== kept) setKept(asked);
+  // A calculation waits for the answer that has both of its figures.
+  const both = !!asked && !!card.calc && [card.calc.a, card.calc.b].every((m) => asked.card.measures.includes(m));
+  const drawn = asked ? { ...card, measures: asked.card.measures, group: asked.card.group, split: asked.card.split, channel: asked.card.channel, outlook: asked.card.outlook && card.outlook, calc: both ? card.calc : null } : card;
   // A new question that failed must not leave the figures of another one under its name.
   const failed = state.error && !state.refreshing && !!asked && asked.asking !== asking;
   // Another card's failure says nothing about one that is still on its way.
@@ -144,12 +151,12 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   const shape = view && !quiet ? view.shape : shapeOf(drawn);
   const { kind, why } = drawnKind(drawn, shape);
   const odd = view?.data.outlook?.odd.length ?? 0;
-  const said = (f: CardFilter) => `${words.group(f.group)}: ${f.values.length > 2 ? t('chosen', { count: f.values.length }) : f.values.map((v) => v.name).join(', ')}`;
+  const said = (f: CardFilter) => `${words.group(f.group)}: ${f.values.length > 2 ? t('chosen', { count: f.values.length }) : f.values.map((v) => words.value(f.group, v, null).long).join(', ')}`;
   const notes = !view || quiet || failed ? [] : [
     // Inside a value the app picked the way to look, not the member.
     why && !steps.length && t('shownAs', { kind: words.kind(kind), reason: words.misfit(why) }),
-    // A split with one part looks like no split at all, unless the type names its only colour.
-    drawn.split && view.data.columns.length === 1 && !(card.legend && (kind === 'stackedBars' || kind === 'ribbon')) && `${words.group(drawn.split)}: ${view.data.columns[0].name}`,
+    // A split with one part looks like no split at all, unless the type names its only colour or the line under the name does.
+    drawn.split && view.data.columns.length === 1 && !saved.where.some((f) => f.group === drawn.split) && !(card.legend && (kind === 'stackedBars' || kind === 'ribbon')) && `${words.group(drawn.split)}: ${view.data.columns[0].name}`,
     odd > 0 && t('oddDays', { count: odd }),
     answer?.otherCurrencies && t('otherCurrencies'),
     answer?.more && t('more', { count: MAX_ROWS }),
@@ -189,14 +196,15 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   return (
     <section aria-label={title} className={cn(GROUP_SURFACE, 'flex h-full flex-col gap-3 p-4')} {...marks.listen}>
       <header className="flex items-start gap-1">
-        <div data-way="move" className="min-w-0 flex-1 py-1 min-[1000px]:cursor-grab min-[1000px]:select-none">
+        <div data-way="move" className={cn('min-w-0 flex-1 py-1', !locked && GRAB)}>
           <h2 title={title} className="line-clamp-2 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{title}</h2>
           {(card.channel || saved.where.length > 0) && (
             <p className="truncate text-[13px] text-muted-foreground">{[card.channel && channel(card.channel), ...saved.where.map(said)].filter(Boolean).join(' · ')}</p>
           )}
         </div>
         <div className="-me-1.5 flex shrink-0">
-          {!locked && <KindMenu kind={kind} shape={shape} title={title} onPick={(next) => onChange(setKind(saved, next))} />}
+          {/* Inside a mark the types are those of another question; one chosen there would not fit the saved card. */}
+          {!locked && !steps.length && <KindMenu kind={kind} shape={shape} title={title} onPick={(next) => onChange(setKind(saved, next))} />}
           <CardMenu card={saved} title={title} locked={locked} onChange={onChange} onCsv={saveCsv} onLarge={view && !quiet ? () => setLarge(true) : undefined} {...menu} />
         </div>
       </header>

@@ -4,7 +4,7 @@ import en from '../../../../messages/en.json';
 import { GROUPS, isTimeGroup, MEASURE_IDS, SOURCES } from '@/lib/analytics/explore/catalogue';
 import { newCard } from '@/lib/analytics/explore/dashboard-ops';
 import type { ExploreAnswer } from '@/lib/analytics/explore/types';
-import { VIZ_KINDS, type VizMisfit } from '@/lib/analytics/viz';
+import { misfit, VIZ_KINDS, type VizMisfit } from '@/lib/analytics/viz';
 import { FIXED_VALUES, toCsvRows, toViz, type VizWords } from './to-viz';
 
 const words: VizWords = {
@@ -112,6 +112,28 @@ describe('toViz', () => {
     expect([alone.data.columns.map((c) => c.name), alone.data.rows[0].values]).toEqual([['sales.revenue minus ads.spend'], [-200]]);
   });
 
+  it('counts a split with one part left as several, as saving does', () => {
+    const { data, shape } = toViz(newCard('a', { split: 'channel' }), answer({ columns: [column('chats.new', 'whatsapp')], rows: [{ key: '2026-12-01', values: [3] }] }), words, 30);
+    expect(data.columns).toHaveLength(1);
+    expect(misfit('waterfall', shape)).toBe('needsOneFigure');
+    expect(misfit('stacked', shape)).toBeNull();
+  });
+
+  it('refuses parts of a whole when one is below zero', () => {
+    const calc = { op: 'minus' as const, a: 'sales.revenue' as const, b: 'ads.spend' as const, only: true };
+    const { shape } = toViz(newCard('a', { measures: ['sales.revenue', 'ads.spend'], group: 'weekday', calc }), answer({
+      columns: [column('sales.revenue'), column('ads.spend')], rows: [{ key: '1', values: [500, 200] }, { key: '2', values: [100, 250] }], totals: [600, 450],
+    }), words);
+    expect([misfit('donut', shape), misfit('waterfall', shape)]).toEqual(['needsPositive', null]);
+  });
+
+  it('puts what lies past the end of the list into "Other"', () => {
+    const given = { columns: [column('sales.revenue')], rows: rows(9, 8, 7, 6, 5, 4, 3), totals: [50] };
+    const last = (more: boolean) => toViz(newCard('a', { measures: ['sales.revenue'], group: 'product', limit: 5 }), answer({ ...given, more }), words).data.rows.at(-1);
+    expect(last(true)).toMatchObject({ key: 'other', values: [15] });
+    expect(last(false)).toMatchObject({ key: 'other', values: [7] });
+  });
+
   it('writes the table for a download', () => {
     const { data } = toViz(newCard('a', { group: 'weekday' }), answer({ columns: [column('chats.new')], rows: [{ key: '1', values: [2] }] }), words);
     expect(toCsvRows(data, (v) => String(v))).toEqual({ columns: ['', 'chats.new'], rows: [['1', '2']] });
@@ -122,7 +144,7 @@ describe('words of the catalogue', () => {
   const has = (path: string) => typeof path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], en.Analytics) === 'string';
   const misfits: Record<VizMisfit, true> = {
     needsTime: true, needsGroups: true, needsOneFigure: true, needsTwoFigures: true,
-    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true, needsSplit: true, needsMoreFigures: true,
+    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true, needsSplit: true, needsMoreFigures: true, needsPositive: true,
   };
 
   it('has an English text for every id', () => {

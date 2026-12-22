@@ -35,12 +35,12 @@ export const dealsSource: ExploreSource = {
   async run({ tx, accountId, range, group, split, measures, where }) {
     const { key, name, join } = dimension(group, range, accountId);
     const part = partOf(split);
-    const scope = Prisma.sql`d.account_id=${accountId}::uuid AND d.created_at >= ${fromSql(range)} AND d.created_at < ${toSql(range)}
-      ${whereSql(where, (g) => dimension(g, range, accountId).key)}`;
+    const scope = Prisma.sql`d.account_id=${accountId}::uuid AND d.created_at >= ${fromSql(range)} AND d.created_at < ${toSql(range)}`;
 
     let currency: string | null = null;
     let otherCurrencies = false;
     if (measures.includes('deals.value')) {
+      // Chosen before the filters, so a filtered chart stays in the currency of the whole one.
       // The account's currency, not the store's: viewers cannot read commerce_settings and would get another answer.
       const found = await tx.$queryRaw<{ code: string; preferred: string | null }[]>(Prisma.sql`
         SELECT ${CURRENCY} AS code, (SELECT default_currency FROM accounts WHERE id=${accountId}::uuid) AS preferred
@@ -52,7 +52,7 @@ export const dealsSource: ExploreSource = {
 
     const facts = Prisma.sql`SELECT ${key} AS key, ${name} AS name, ${part} AS part,
         CASE WHEN ${CURRENCY}=${currency}::text THEN d.value END AS amount
-      FROM deals d ${join} WHERE ${scope}`;
+      FROM deals d ${join} WHERE ${scope}${whereSql(where, (g) => dimension(g, range, accountId).key)}`;
     // value is numeric(12,2) in major units: summed as hundredths, then moved to the currency's minor unit.
     const figures = measures.map((m) => m === 'deals.value'
       ? Prisma.sql`COALESCE(round(sum(amount) * 100), 0)::bigint`

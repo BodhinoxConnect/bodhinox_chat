@@ -14,6 +14,9 @@ import {
 import type { Dashboard } from '@/lib/analytics/explore/dashboard';
 import { VIZ_COLORS } from '@/lib/analytics/viz';
 
+/** The button of the menu, for whoever has to give the focus back to it. */
+export const BOARD_MENU = 'dashboard-menu';
+
 export function BoardMenu({ board, full, onChange, onPresent, onPrint, onSaveFile, onOpenFile, onAddNote }: {
   board: Dashboard;
   /** No room for another card. */
@@ -32,14 +35,14 @@ export function BoardMenu({ board, full, onChange, onPresent, onPrint, onSaveFil
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={t('menu')} title={t('menu')} />}><Ellipsis /></DropdownMenuTrigger>
+        <DropdownMenuTrigger id={BOARD_MENU} render={<Button type="button" variant="ghost" size="icon" aria-label={t('menu')} title={t('menu')} />}><Ellipsis /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1.5rem)]">
           <DropdownMenuItem disabled={full} onClick={onAddNote}><Type />{t('note')}</DropdownMenuItem>
           <DropdownMenuItem disabled={empty} onClick={onPresent}><Play />{t('present')}</DropdownMenuItem>
           <DropdownMenuItem disabled={empty} onClick={onPrint}><Printer />{t('print')}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger><Palette />{t('colour')}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger disabled={board.locked}><Palette />{t('colour')}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="min-w-44">
               <DropdownMenuRadioGroup value={String(board.color ?? 0)} onValueChange={(value: string) => onChange({ color: Number(value) || null })}>
                 {['var(--primary)', ...VIZ_COLORS].map((color, i) => (

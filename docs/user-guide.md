@@ -396,7 +396,7 @@ Analytics → **My dashboards** lets you build your own charts.
 - **Add text** puts a heading or note between charts.
 - **Present** shows the dashboard on the full screen. **Print or save as PDF** prints it with its name and period.
 - **Color of the charts** changes every chart that has no colour of its own. **Lock layout** stops charts being moved or changed by accident.
-- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Filters by team member are left out of it.
+- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Filters by team member are left out of it; the names in other filters (products, states, labels, campaigns) are in it.
 
 - The period, the WhatsApp number and **Compare** above the page apply to your charts. Each chart can also be limited to one channel.
 - On some chat charts you can click a point to see the chats behind it. You only see chats you are allowed to open, so the list can be shorter than the number on the chart.

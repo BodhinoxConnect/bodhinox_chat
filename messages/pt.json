@@ -20303,7 +20303,8 @@
         "needsDays": "Precisa de dados por dia",
         "oneUnit": "Precisa de métricas na mesma unidade",
         "needsSplit": "Precisa de números divididos por um segundo grupo",
-        "needsMoreFigures": "Precisa de dois ou três números"
+        "needsMoreFigures": "Precisa de dois ou três números",
+        "needsPositive": "Precisa de números acima de zero"
       },
       "values": {
         "channel": {

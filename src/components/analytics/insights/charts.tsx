@@ -500,7 +500,7 @@ export function XYChart({
             <text key={`${l.x}-${l.y}`} data-value x={l.x} y={l.y} textAnchor={l.anchor} className="fill-foreground stroke-grouped-surface text-xs font-medium tabular-nums" strokeWidth={3} paintOrder="stroke">{l.text}</text>
           ))}
           {ruleNames.map((l) => (
-            <text key={l.y} aria-hidden data-level-name x={l.x} y={l.y} textAnchor="end" className="fill-muted-foreground stroke-grouped-surface text-xs tabular-nums" strokeWidth={4} paintOrder="stroke">{l.text}</text>
+            <text key={l.text} aria-hidden data-level-name x={l.x} y={l.y} textAnchor="end" className="fill-muted-foreground stroke-grouped-surface text-xs tabular-nums" strokeWidth={4} paintOrder="stroke">{l.text}</text>
           ))}
           {reference && reference.value <= max && (
             <g>

@@ -6,6 +6,7 @@ import { addsUp, CARD_ID, clash, groupsFor, isGroup, isMeasure, isTimeGroup, MAX
 import {
   CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, CELL_STYLES, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, MAX_NOTE, type CardFilter, type CardSize, type Dashboard, type DashboardCard,
 } from './dashboard';
+import { KEY_FORMS } from './keys';
 import { gapFor, inside, tidy, type Place } from './layout';
 
 export type TemplateKey = 'overview' | 'sales' | 'team' | 'campaigns' | 'ads' | 'blank';
@@ -73,15 +74,16 @@ function readCalc(v: unknown): Calc | null {
   return oneOf(CALC_OPS, op) && isMeasure(a) && isMeasure(b) ? { op, a, b, only: only === true } : null;
 }
 
-/** One filter per grouping, each with at least one value. */
+/** One filter per grouping, each with at least one value. A key the server would refuse is dropped: one would stop every chart it filters. */
 export function readFilters(v: unknown): CardFilter[] {
   if (!Array.isArray(v)) return [];
   const seen = new Set<string>();
   return v.flatMap((f): CardFilter[] => {
     if (!isObject(f) || !isGroup(f.group) || f.group === 'time' || seen.has(f.group) || [...seen].some((g) => clash(g as GroupId, f.group as GroupId)) || !Array.isArray(f.values)) return [];
+    const form = KEY_FORMS[f.group];
     const keys = new Set<string>();
     const values = f.values.flatMap((x) => {
-      if (!isObject(x) || typeof x.key !== 'string' || !x.key || x.key.length > 210 || keys.has(x.key)) return [];
+      if (!isObject(x) || typeof x.key !== 'string' || !form.test(x.key) || keys.has(x.key)) return [];
       keys.add(x.key);
       return [{ key: x.key, name: typeof x.name === 'string' && x.name.trim() ? x.name.slice(0, 200) : x.key }];
     }).slice(0, MAX_FILTER_KEYS);

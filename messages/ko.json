@@ -20303,7 +20303,8 @@
         "needsDays": "일별 수치가 필요합니다",
         "oneUnit": "단위가 같은 수치가 필요합니다",
         "needsSplit": "두 번째 기준으로 나눈 수치가 필요합니다",
-        "needsMoreFigures": "수치가 두세 개 필요합니다"
+        "needsMoreFigures": "수치가 두세 개 필요합니다",
+        "needsPositive": "0보다 큰 수치가 필요합니다"
       },
       "values": {
         "channel": {

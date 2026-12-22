@@ -9,13 +9,15 @@
 
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
+import { requireFeature } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import type { GroupId } from './explore/catalogue';
 import { byMember, chatGroup, chatWhere } from './explore/chats';
-import { KEY_FORMS, parseWhere } from './explore/where';
+import { KEY_FORMS } from './explore/keys';
+import { parseWhere } from './explore/where';
 import {
   assertFilters, channelWhere, factsSql, groupJoin, keyExpr, timeBucket, type FactKind, type InsightFilters,
 } from './insights';
@@ -64,6 +66,8 @@ export async function pointChats(tx: TenantTransaction, member: { accountId: str
   if (!name) throw new AnalyticsInputError('Invalid group');
   if (!KEY_FORMS[name].test(query.key)) throw new AnalyticsInputError('Invalid key');
   const where = parseWhere(query.where ?? [], ['chats.new'], name === 'clock' ? 'time' : name satisfies GroupId);
+  // Figures per member are part of the Team report. Read from the checked filters: the raw text can hide the word.
+  if (byMember(name, where)) await requireFeature(tx, accountId, 'advanced_reports');
   const group = chatGroup(name);
 
   const mask = await loadPhoneMask(tx, member);

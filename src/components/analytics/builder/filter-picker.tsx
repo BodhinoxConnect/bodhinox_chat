@@ -77,7 +77,8 @@ export function FilterPicker({ value, groups, measureFor, onChange, label }: {
     return t('chip', { group: words.group(group), value: values.length > 1 ? t('chosen', { count: values.length }) : words.value(group, values[0], null).long });
   };
   const remove = (group: GroupId) => {
-    onChange(value.filter((f) => f.group !== group));
+    // A chip with nothing ticked was never saved.
+    if (value.some((f) => f.group === group)) onChange(value.filter((f) => f.group !== group));
     setOpen(false);
     setAt(null);
     // The pressed button goes away with its chip.

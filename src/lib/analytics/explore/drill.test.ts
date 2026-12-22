@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newCard } from './dashboard-ops';
-import { appliedTo, drilled, insideOf, markFilter } from './drill';
+import { appliedTo, drilled, insideOf, markFilter, stepsOf } from './drill';
 
 const only = (group: 'channel' | 'product' | 'month' | 'hour', key: string, from?: string) => ({ group, values: [{ key, name: key }], ...(from && { from }) });
 
@@ -21,6 +21,11 @@ describe('looking inside a mark', () => {
     expect(insideOf(newCard('a', { measures: ['ads.spend'], group: 'ad' }), { group: 'ad', values: [{ key: '1', name: 'A' }] })).toEqual(['time', 'weekday']);
   });
 
+  it('keeps days and weeks on the step after a month', () => {
+    const card = newCard('a', { group: 'channel', where: [only('month', '2026-12-01')] });
+    expect(insideOf(card, only('channel', 'whatsapp'))).toEqual(['day', 'week', 'hour', 'weekday', 'member', 'label']);
+  });
+
   it('draws the card inside the mark and leaves the saved one alone', () => {
     const card = newCard('a', { group: 'time', outlook: true, kind: 'area' });
     const inside = drilled(card, [{ filter: only('month', '2026-12-01'), to: 'day' }]);
@@ -30,12 +35,27 @@ describe('looking inside a mark', () => {
   });
 });
 
+describe('steps under a card that was changed', () => {
+  it('are left out when its figures cannot answer them', () => {
+    const steps = [{ filter: only('month', '2026-12-01'), to: 'product' as const }];
+    expect(stepsOf(newCard('a', { measures: ['sales.revenue'] }), steps)).toBe(steps);
+    expect(stepsOf(newCard('a'), steps)).toEqual([]);
+    expect(stepsOf(newCard('a'), undefined)).toEqual([]);
+  });
+});
+
 describe('the filters of a chart', () => {
   it('puts its own before those of the page and names what it cannot take', () => {
     const card = newCard('a', { where: [only('channel', 'instagram')] });
     expect(appliedTo(card, [only('channel', 'whatsapp'), only('product', 'x')])).toEqual({
       where: [{ group: 'channel', keys: ['instagram'] }], skipped: ['product'], picked: null,
     });
+  });
+
+  it('names the page filter that no longer fits', () => {
+    const where = (['orderSource', 'payment', 'buyer', 'state'] as const).map((group) => ({ group, values: [{ key: 'x', name: 'x' }] }));
+    const { where: asked, skipped } = appliedTo(newCard('a', { measures: ['sales.revenue'], where }), [only('product', 'p')]);
+    expect([asked.length, skipped]).toEqual([4, ['product']]);
   });
 
   it('stays whole when one of its own marks filters the page', () => {

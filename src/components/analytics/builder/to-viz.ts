@@ -5,7 +5,7 @@ import { addsUp, MEASURES, isTimeGroup, type GroupId, type MeasureId } from '@/l
 import { calcAdds, calcUnit, calcValue, type Calc } from '@/lib/analytics/explore/calc';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import type { ExploreAnswer } from '@/lib/analytics/explore/types';
-import { foldRows, VIZ_COLORS, type VizColumn, type VizData, type VizRow, type VizShape, type VizUnit } from '@/lib/analytics/viz';
+import { addRest, foldRows, VIZ_COLORS, type VizColumn, type VizData, type VizRow, type VizShape, type VizUnit } from '@/lib/analytics/viz';
 
 export interface VizWords {
   value(group: GroupId, row: { key: string; name?: string }, range: { days: number } | null): { label: string; long: string };
@@ -91,6 +91,9 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
     return { key: row.key, label, long, values: pick(row.values) };
   });
 
+  // Before small groups are folded into one, which could hide it.
+  const negative = rows.some((r) => r.values.some((v) => v != null && v < 0));
+
   if (!time && columns.length) {
     const slots = card.group === 'hour' || card.group === 'weekday';
     const parts = PART_KINDS.includes(card.kind);
@@ -103,6 +106,7 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
       rows = columns.every((c) => c.additive)
         ? foldRows(ranked.map((r) => ({ ...r, values: [score(r), ...r.values] })), keep, words.other).map((r) => ({ ...r, values: r.values.slice(1) }))
         : ranked.slice(0, keep);
+      if (answer.more && columns.every((c) => c.additive)) rows = addRest(rows, pick(answer.totals), words.other);
       if (card.sort === 'name') {
         const last = (r: VizRow) => (r.key === 'other' ? 2 : r.key === 'none' ? 1 : 0);
         rows.sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label));
@@ -141,8 +145,10 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
       time,
       daily: time && (rows.length ? bucketOf(card.group, rows[0].key, days) === 'day' : card.group === 'time' || card.group === 'day'),
       rows: rows.length,
-      columns: columns.map(({ unit, additive }) => ({ unit, additive })),
+      // A split with one part left still counts as several, as it does when the card is saved (shapeOf).
+      columns: (card.split && columns.length === 1 ? [columns[0], columns[0]] : columns).map(({ unit, additive }) => ({ unit, additive })),
       split: card.split !== null,
+      ...(negative && { negative }),
     },
   };
 }

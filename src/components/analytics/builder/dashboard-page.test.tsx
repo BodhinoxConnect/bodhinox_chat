@@ -43,7 +43,7 @@ vi.mock('./filter-picker', () => ({ FilterPicker: ({ label, groups }: { label: s
 vi.mock('./mark-menu', () => ({ useMarkMenu: () => ({ listen: {}, show: (mark: (typeof h.marks)[number]) => { h.marks.push(mark); }, menu: null }) }));
 vi.mock('@/components/analytics/insights/analytics-header', () => ({ RangeCaption: () => null }));
 vi.mock('./words', () => ({
-  useExploreWords: () => ({ kind: (k: string) => `kind ${k}`, misfit: (m: string) => `why ${m}`, measure: (m: string) => m, group: (g: string) => g, cardTitle: (c: DashboardCard) => c.measures.join(' + ') }),
+  useExploreWords: () => ({ value: (_g: string, row: { key: string; name?: string }) => ({ label: row.name ?? row.key, long: row.name ?? row.key }), kind: (k: string) => `kind ${k}`, misfit: (m: string) => `why ${m}`, measure: (m: string) => m, group: (g: string) => g, cardTitle: (c: DashboardCard) => c.measures.join(' + ') }),
   useVizFormat: () => (v: number | null) => String(v),
 }));
 vi.mock('./to-viz', () => ({
@@ -253,6 +253,9 @@ describe('a card', () => {
     expect(pointOf({ ...channels, measures: ['chats.firstReply'] }, data, 'x', 'Reply')).toMatchObject({ metric: 'firstReply', expected: undefined });
     expect(pointOf({ ...channels, split: 'channel' }, data, 'x', 'New')?.expected).toBe(95);
     expect(pointOf(channels, data, 'x', 'New')?.expected).toBe(90);
+    // The result of a calculation is not a number of chats.
+    const calc = { op: 'percent' as const, a: 'chats.resolved' as const, b: 'chats.new' as const, only: true };
+    expect(pointOf({ ...channels, calc }, data, 'x', 'New')).toMatchObject({ metric: 'new', expected: undefined });
   });
 
   it('treats zeros as an answer for a number but not for a chart', () => {

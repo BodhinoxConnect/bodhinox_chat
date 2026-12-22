@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
+
+// The plan check has its own tests, in the route's.
+vi.mock('@/lib/billing/entitlements', () => ({ requireFeature: async () => {} }));
 
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { pointChats, type PointQuery } from './point';

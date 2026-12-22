@@ -64,11 +64,12 @@ function taggedSql(accountId: string, keys: string[]): Prisma.Sql {
 export const contactsSource: ExploreSource = {
   async run({ tx, accountId, range, group, measures, where }) {
     const tags = where.find((f) => f.group === 'tag');
+    // By tag, the rows are cut to the chosen tags as well: a contact found by one has others too.
     const { key, name, join } = dimension(group, range, accountId);
     const facts = Prisma.sql`SELECT ${key} AS key, ${name} AS name, NULL::text AS part, c.id
       FROM contacts c ${join}
       WHERE c.account_id=${accountId}::uuid AND c.created_at >= ${fromSql(range)} AND c.created_at < ${toSql(range)}
-        ${tags ? taggedSql(accountId, tags.keys) : Prisma.empty}${whereSql(where.filter((f) => f !== tags), (g) => dimension(g, range, accountId).key)}`;
+        ${tags ? taggedSql(accountId, tags.keys) : Prisma.empty}${whereSql(where.filter((f) => f !== tags || group === 'tag'), (g) => dimension(g, range, accountId).key)}`;
     // Distinct: a contact with two tags is one contact in the total.
     return groupedRows(tx, facts, measures, measures.map(() => Prisma.sql`count(DISTINCT id)::int`), group === 'tag');
   },

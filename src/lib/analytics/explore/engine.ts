@@ -86,9 +86,10 @@ function keysOf(group: SourceGroup, range: AnalyticsRange, measures: readonly Me
   const keys = everyKey(group, range, measures);
   if (!keys || !where.length) return keys;
   const own = where.find((f) => f.group === group)?.keys;
+  const hours = group === 'clock' ? where.find((f) => f.group === 'hour')?.keys : undefined;
   const days = picksDays(where) ? new Set(daysLeft(range, where)) : null;
   const buckets = days && group !== 'hour' ? new Set([...days].map((day) => dayKey(group, day))) : null;
-  return keys.filter((key) => (!own || own.includes(key)) && (!buckets || buckets.has(group === 'clock' ? key.slice(0, 10) : key)));
+  return keys.filter((key) => (!own || own.includes(key)) && (!hours || hours.includes(key.slice(11))) && (!buckets || buckets.has(group === 'clock' ? key.slice(0, 10) : key)));
 }
 
 function everyKey(group: SourceGroup, range: AnalyticsRange, measures: readonly MeasureId[]): string[] | null {
@@ -381,7 +382,11 @@ function answer({ query, status, group, now, before, history }: Plan, range: Ana
   const pastKeys = byPosition(group) && pastRange ? keysOf(group, pastRange, query.measures, query.where) : null;
   // Weeks and months are cut by the ends of a period: three days of one are not compared with seven of another.
   const lengths = pastRange && (group === 'week' || group === 'month') ? [daysPerKey(group, range, query.where), daysPerKey(group, pastRange, query.where)] : null;
-  const uneven = (i: number) => !!lengths && Math.abs(lengths[0][i] - lengths[1][i]) > Math.max(lengths[0][i], lengths[1][i]) / 10;
+  const apart = (a: number, b: number) => Math.abs(a - b) > Math.max(a, b) / 10;
+  const uneven = (i: number) => !!lengths && apart(lengths[0][i], lengths[1][i]);
+  // Five Mondays against four: a count is not compared, a median or a rate is.
+  const moreDays = !!pastRange && picksDays(query.where) && apart(daysLeft(range, query.where).length, daysLeft(pastRange, query.where).length);
+  const unlike = (measure: MeasureId) => moreDays && (MEASURES[measure].additive || MEASURES[measure].unit === 'count');
   // A period without money still names the currency its neighbours are in.
   const currency = table.currency ?? past?.currency ?? history?.result?.currency ?? null;
   return {
@@ -393,9 +398,9 @@ function answer({ query, status, group, now, before, history }: Plan, range: Ana
       const key = pastKeys ? pastKeys[i] : row.key;
       // No such point in a shorter period, or a group the cut list may have held: unknown, not zero.
       if (key === undefined || uneven(i) || (!fixed && !past.complete && !past.keys.includes(key))) return columns.map(() => null);
-      return columns.map((column) => past.cell(key, column));
+      return columns.map((column) => (!pastKeys && unlike(column.measure) ? null : past.cell(key, column)));
     }),
-    previousTotals: past && columns.map(past.total),
+    previousTotals: past && columns.map((column) => (unlike(column.measure) ? null : past.total(column))),
     currency,
     otherCurrencies: table.otherCurrencies,
     more: !fixed && !table.complete,

@@ -77,6 +77,8 @@ export const chatsSource: ExploreSource = {
     if (!figures.length) throw new AnalyticsInputError('Invalid figure');
     const kinds = [...new Set(figures.map((f) => f.kind))];
     const where = Prisma.sql`AND f.f IN (${Prisma.join(kinds)}) ${channelWhere(filters)}${chatWhere(accountId, range, kept)}`;
+    // A chat found by one label has others too: only the chosen ones are ranked, so none of them is pushed out of the list.
+    const chosen = whereSql(kept.filter((f) => f.group === 'label' && asked === 'label'), () => keyExpr(group, range));
     // A column name from the list above, never from the request.
     const first = Prisma.raw(`"${figures[0].column}"`);
     const limit = asked === 'clock' || isTimeGroup(asked) ? Prisma.empty : Prisma.sql`WHERE r.place <= ${MAX_ROWS + 1}`;
@@ -86,7 +88,7 @@ export const chatsSource: ExploreSource = {
       WITH ${factsSql(accountId, range, filters, byMember(asked, kept), kinds)},
       grouped AS (
         SELECT ${keyExpr(group, range)} AS key, ${split ? Prisma.sql`f.channel` : Prisma.sql`NULL::text`} AS part, ${AGGREGATES}
-        FROM facts f ${groupJoin(accountId, group)} WHERE true ${where} GROUP BY 1, 2
+        FROM facts f ${groupJoin(accountId, group)} WHERE true ${where}${chosen} GROUP BY 1, 2
       ), sized AS (SELECT g.*, sum(g.${first}) OVER (PARTITION BY g.key) AS size FROM grouped g),
       ranked AS (SELECT s.*, dense_rank() OVER (ORDER BY s.size DESC NULLS LAST, s.key) AS place FROM sized s)
       SELECT (SELECT COALESCE(json_agg(x ORDER BY x.place, x.part), '[]'::json) FROM (

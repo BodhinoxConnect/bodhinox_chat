@@ -16,7 +16,7 @@ import { Sparkline } from '@/components/analytics/kit/sparkline';
 import { levels } from '@/components/analytics/kit/week-hour-grid';
 import { OptionSelect } from '@/components/ui/option-select';
 import { linesOf } from '@/lib/analytics/explore/calc';
-import type { VizData, VizUnit } from '@/lib/analytics/viz';
+import { fallColor, type VizData, type VizUnit } from '@/lib/analytics/viz';
 import { cn } from '@/lib/utils';
 import type { VizProps } from './props';
 
@@ -457,7 +457,7 @@ export function VizTable({ label, data: given, format, cells: look = 'plain', sp
   // Behind the value. Shades stop at under half of the colour, so the text on them stays readable in light and dark.
   const mark = (j: number, v: number | null) => {
     if (!v || !scales[j]) return null;
-    const color = look === 'bars' && v < 0 ? 'var(--viz-4)' : data.columns[j].color;
+    const color = look === 'bars' && v < 0 ? fallColor(data.columns[j].color) : data.columns[j].color;
     const strength = look === 'bars' ? 24 : Math.round(SHADES[scales[j].level(v)] * 0.45);
     return (
       <i aria-hidden data-mark={look} className={cn('absolute -z-10 rounded-[4px]', look === 'bars' ? 'inset-y-1 start-1' : 'inset-px')}

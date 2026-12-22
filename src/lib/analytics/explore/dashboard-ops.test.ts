@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { misfit } from '@/lib/analytics/viz';
 import { MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, type Dashboard } from './dashboard';
 import { tidy } from './layout';
-import { fitCard, newCard, readDashboards, setKind, shapeOf, TEMPLATES } from './dashboard-ops';
+import { fitCard, newCard, readDashboards, readFilters, setKind, shapeOf, TEMPLATES } from './dashboard-ops';
 
 const board = (patch: Record<string, unknown> = {}) => ({ id: 'd1', name: 'Mine', cards: [newCard('c1')], updatedAt: '2026-01-01T00:00:00.000Z', ...patch });
 
@@ -33,6 +33,11 @@ describe('readDashboards', () => {
     expect(first.cards).toHaveLength(1);
     expect(first.cards[0].title).toHaveLength(80);
     expect(first.cards[0]).not.toHaveProperty('extra');
+  });
+
+  it('drops a filter key the server would refuse', () => {
+    const filter = (group: string, key: string) => ({ group, values: [{ key, name: 'x' }] });
+    expect(readFilters([filter('member', 'not-an-id'), filter('weekday', '8'), filter('product', `n:${'x'.repeat(500)}`)]).map((f) => f.group)).toEqual(['product']);
   });
 
   it('caps dashboards and cards', () => {

@@ -5,26 +5,8 @@
 import { AnalyticsInputError } from '../queries';
 import { addDays, weekStart, type AnalyticsRange } from '../range';
 import { clash, DAY_FILTERS, filtersFor, isGroup, MAX_FILTER_KEYS, MAX_FILTERS, type GroupId, type MeasureId } from './catalogue';
+import { KEY_FORMS } from './keys';
 import type { ExploreFilter } from './types';
-
-const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const ID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|none)$/;
-const META_ID = /^[\w-]{1,64}$/;
-const WORD = /^[a-z_]{1,40}$/;
-/** Names people typed: anything but control characters. */
-const TEXT = /^[^\u0000-\u001f\u007f]{1,210}$/;
-
-/** What a key of each grouping looks like (ExploreRow.key). */
-export const KEY_FORMS: Record<Exclude<GroupId, 'time'> | 'clock', RegExp> = {
-  clock: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3])$/,
-  day: DAY, week: DAY, month: /^\d{4}-(0[1-9]|1[0-2])-01$/, hour: /^([01]\d|2[0-3])$/, weekday: /^[1-7]$/,
-  channel: /^(whatsapp|instagram|webchat)$/,
-  member: ID, label: ID, tag: ID, pipeline: ID, service: ID, flow: ID, campaign: ID,
-  adCampaign: META_ID, ad: META_ID,
-  orderSource: WORD, marketing: WORD, buyer: WORD, payment: WORD, dealStatus: WORD, callDirection: WORD, callStatus: WORD,
-  bookingStatus: WORD, bookingSource: WORD, runStatus: WORD, aiOutcome: WORD,
-  product: TEXT, state: TEXT, utmSource: TEXT,
-};
 
 /** The filters of one question, checked. The error never repeats what was sent. */
 export function parseWhere(value: unknown, measures: readonly MeasureId[], group: GroupId): ExploreFilter[] {

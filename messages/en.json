@@ -20303,7 +20303,8 @@
         "needsDays": "Needs figures by day",
         "oneUnit": "Needs figures in the same unit",
         "needsSplit": "Needs figures split by a second grouping",
-        "needsMoreFigures": "Needs two or three figures"
+        "needsMoreFigures": "Needs two or three figures",
+        "needsPositive": "Needs figures above zero"
       },
       "values": {
         "channel": {

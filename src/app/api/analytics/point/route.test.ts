@@ -97,6 +97,9 @@ describe('GET /api/analytics/point', () => {
     h.advanced = false;
     h.sql = [];
     expect((await get(`metric=resolved&group=member&key=${USER}`)).status).toBe(402);
+    // As a filter too, however the word is written.
+    for (const word of ['member', '\\u006dember'])
+      expect((await get(`metric=new&group=channel&key=whatsapp&where=${encodeURIComponent(`[{"group":"${word}","keys":["${USER}"]}]`)}`)).status, word).toBe(402);
     expect(h.sql).toEqual([]);
   });
 });
