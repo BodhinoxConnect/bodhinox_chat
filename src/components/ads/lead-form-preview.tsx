@@ -9,13 +9,17 @@ import { useTranslations } from 'next-intl';
 import { Handset } from '@/components/flows/phone-frame';
 
 export type LeadFormStep = 'questions' | 'privacy' | 'thanks';
+/** A question of the business's own; options null is a short answer. */
+export type LeadFormQuestion = { label: string; options: string[] | null };
 
-export function LeadFormPreview({ step, pageName, questions, custom, privacyText, thankYouTitle, thankYou, showWebsite }: {
+export function LeadFormPreview({ step, pageName, questions, custom, intro, higherIntent, privacyText, thankYouTitle, thankYou, showWebsite }: {
   step: LeadFormStep;
   pageName: string | null;
   /** Standard question types, in the order they are sent. */
   questions: string[];
-  custom: string[];
+  custom: LeadFormQuestion[];
+  intro: { title: string; text: string } | null;
+  higherIntent: boolean;
   privacyText: string;
   thankYouTitle: string;
   thankYou: string;
@@ -24,7 +28,10 @@ export function LeadFormPreview({ step, pageName, questions, custom, privacyText
   const t = useTranslations('Ads.leadForm');
   const tp = useTranslations('Ads.preview');
   const name = pageName ?? tp('yourPage');
-  const fields = [...questions.map((q) => t(`types.${q}`)), ...custom.map((c) => c.trim() || t('customPlaceholder'))];
+  const fields = [
+    ...questions.map((q) => ({ label: t(`types.${q}`), options: null })),
+    ...custom.map((c) => ({ label: c.label.trim() || t('customPlaceholder'), options: c.options })),
+  ];
   const bar = 'block rounded-full bg-primary px-3 py-2 text-center font-semibold text-primary-foreground';
 
   return (
@@ -40,13 +47,25 @@ export function LeadFormPreview({ step, pageName, questions, custom, privacyText
           </div>
           {step === 'questions' ? (
             <>
-              {fields.map((label, i) => (
+              {intro && (
+                <div className="space-y-1 rounded-xl bg-muted/60 p-3">
+                  <span className="block font-semibold">{intro.title.trim() || t('introTitlePlaceholder')}</span>
+                  <span className="block text-muted-foreground">{intro.text.trim() || t('introTextPlaceholder')}</span>
+                </div>
+              )}
+              {fields.map(({ label, options }, i) => (
                 <div key={i} className="space-y-1">
                   <span className="block text-xs font-medium">{label}</span>
-                  <span className="block h-8 rounded-lg border border-border bg-muted/40" />
+                  {options ? options.map((option, k) => (
+                    <span key={k} className="flex items-center gap-2 text-xs">
+                      <span aria-hidden className="size-3.5 shrink-0 rounded-full border border-border" />
+                      <span className="min-w-0">{option.trim() || t('optionLabel', { n: k + 1 })}</span>
+                    </span>
+                  )) : <span className="block h-8 rounded-lg border border-border bg-muted/40" />}
                 </div>
               ))}
               <span className={bar}>{t('submit')}</span>
+              {higherIntent && <p className="text-center text-xs text-muted-foreground">{t('checkNote')}</p>}
             </>
           ) : step === 'privacy' ? (
             <p className="text-muted-foreground">

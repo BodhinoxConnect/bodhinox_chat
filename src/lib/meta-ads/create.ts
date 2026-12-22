@@ -20,6 +20,7 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
+import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
@@ -313,6 +314,18 @@ export interface AdDraftDto {
   format: AdFormat;
 }
 
+/** An earlier ad's choices, to start a new one from in Create ad (money as the form's text, in the ad account's currency). */
+export interface AdDraftSetup {
+  adAccountId: string; pageId: string; kind: AdKind; budget: string; bidCap: string; countries: string[]; ageMin: number; ageMax: number; genders: number[];
+  primaryText: string; headline: string | null; description: string | null; linkUrl: string | null; cta: string;
+  whatsappNumber: string | null; welcome: string | null; leadFormId: string | null;
+  placements: Placement[]; interests: TargetInterest[]; places: TargetPlace[]; locales: number[];
+  audienceIds: string[]; excludedAudienceIds: string[];
+  format: AdFormat; image: { hash: string; url: string } | null; videoId: string | null;
+  /** A carousel's words; its pictures have no stored address to show, so they are added again. */
+  cards: Omit<CarouselCard, 'imageHash'>[] | null;
+}
+
 interface DraftRow {
   id: string; ad_account_id: string; page_id: string; kind: AdKind; name: string; daily_budget_minor: bigint; currency: string | null;
   start_time: Date; end_time: Date | null; countries: string[]; age_min: number; age_max: number; genders: number[];
@@ -425,6 +438,27 @@ export async function listAdDrafts(actor: MetaAdsActor): Promise<AdDraftDto[]> {
       WHERE account_id=${actor.accountId}::uuid ORDER BY created_at DESC LIMIT 20`;
     return rows.map(draftDto);
   });
+}
+
+/** One earlier ad's choices for "Start from" in Create ad (admin, a read). The new ad is checked and made from scratch. */
+export async function getAdDraftSetup(actor: MetaAdsActor, id: string): Promise<AdDraftSetup> {
+  requireCreator(actor);
+  if (!UUID.test(id)) throw new MetaAdsError('invalid_request');
+  const [r] = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, (tx) => tx.$queryRaw<DraftRow[]>`
+    SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${id}::uuid`);
+  if (!r) throw new MetaAdsError('not_found');
+  // An unknown currency has no known number of decimals: the budget is left for the admin to type.
+  const amount = (minor: bigint | null) => (minor !== null && r.currency && isCurrencyCode(r.currency) ? minorToDecimalString(minor, r.currency) : '');
+  return {
+    adAccountId: r.ad_account_id, pageId: r.page_id, kind: r.kind, budget: amount(r.daily_budget_minor), bidCap: amount(r.bid_cap_minor),
+    countries: r.countries, ageMin: r.age_min, ageMax: r.age_max, genders: r.genders,
+    primaryText: r.primary_text, headline: r.headline, description: r.description, linkUrl: r.link_url, cta: r.cta_type,
+    whatsappNumber: r.whatsapp_number, welcome: r.welcome_message, leadFormId: r.lead_form_id,
+    placements: r.placements, interests: r.interests, places: r.places, locales: r.locales,
+    audienceIds: r.audience_ids, excludedAudienceIds: r.excluded_audience_ids,
+    format: r.format, image: r.image_url ? { hash: r.image_hash, url: r.image_url } : null, videoId: r.video_id,
+    cards: r.cards?.map(({ headline, description, link }) => ({ headline, description, link })) ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -964,11 +998,25 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
   if (!questions.includes('PHONE') && !questions.includes('EMAIL')) return null;
   const custom = Array.isArray(b.customQuestions) ? b.customQuestions : [];
   if (custom.length > 5) return null;
-  const customQuestions: string[] = [];
+  const customQuestions: LeadFormInput['customQuestions'] = [];
   for (const q of custom) {
-    const label = text(q, 200, 1);
+    // A string is a short answer; { label, options } is multiple choice.
+    const choice = q && typeof q === 'object' ? q as { label?: unknown; options?: unknown } : null;
+    const label = text(choice ? choice.label : q, 200, 1);
     if (!label) return null;
-    customQuestions.push(label);
+    if (!choice) { customQuestions.push(label); continue; }
+    if (!Array.isArray(choice.options) || choice.options.length < 2 || choice.options.length > 10) return null;
+    const options = choice.options.map((o) => text(o, 100, 1));
+    if (!options.every((o): o is string => !!o) || new Set(options.map((o) => o.toLowerCase())).size !== options.length) return null;
+    customQuestions.push({ label, options });
+  }
+  let intro: LeadFormInput['intro'] = null;
+  if (b.intro !== undefined && b.intro !== null) {
+    const card = b.intro as { title?: unknown; text?: unknown };
+    const title = text(card.title, 60, 1);
+    const content = text(card.text, 200, 1);
+    if (!title || !content) return null;
+    intro = { title, text: content };
   }
   const privacyUrl = httpsLink(b.privacyUrl);
   const privacyText = text(b.privacyText ?? 'Privacy policy', 70, 1);
@@ -976,7 +1024,8 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
   const thankYouBody = text(b.thankYouBody ?? 'We will contact you soon.', 160, 1);
   const websiteUrl = b.websiteUrl === undefined || b.websiteUrl === null || b.websiteUrl === '' ? null : httpsLink(b.websiteUrl);
   if (!name || !privacyUrl || !privacyText || !thankYouTitle || !thankYouBody || (b.websiteUrl && !websiteUrl)) return null;
-  return { name, questions: questions as LeadQuestionType[], customQuestions, privacyUrl, privacyText, thankYouTitle, thankYouBody, websiteUrl };
+  const higherIntent = b.higherIntent === true;
+  return { name, questions: questions as LeadQuestionType[], customQuestions, higherIntent, intro, privacyUrl, privacyText, thankYouTitle, thankYouBody, websiteUrl };
 }
 
 /**

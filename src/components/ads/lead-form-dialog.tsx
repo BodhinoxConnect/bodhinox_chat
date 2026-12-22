@@ -1,11 +1,12 @@
 'use client';
 
 // "New form" in Create ad (lead form ads): builds a Meta instant form on the
-// connected Page (POST /api/meta-ads/leadforms) with the standard questions,
-// up to five questions of the business's own, a privacy policy link (and its
-// words) and a thank-you screen: heading, message and an optional website
-// button. The new form is then chosen for the ad. Three steps (questions,
-// privacy, thank-you) beside a live phone preview.
+// connected Page (POST /api/meta-ads/leadforms) with more or better leads
+// (people check their answers), an optional intro, the standard questions, up
+// to five questions of the business's own (short answer or multiple choice), a
+// privacy policy link (and its words) and a thank-you screen: heading, message
+// and an optional website button. The new form is then chosen for the ad.
+// Three steps (questions, privacy, thank-you) beside a live phone preview.
 
 import { useRef, useState } from 'react';
 import { Briefcase, Building2, Check, Loader2, Mail, MapPin, Phone, Plus, User, X } from 'lucide-react';
@@ -15,9 +16,10 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
-import { LeadFormPreview, type LeadFormStep } from './lead-form-preview';
+import { LeadFormPreview, type LeadFormQuestion, type LeadFormStep } from './lead-form-preview';
 
 /** Mirrors LEAD_QUESTION_TYPES in src/lib/meta-ads/graph.ts (server-only). */
 const QUESTIONS = ['FULL_NAME', 'PHONE', 'EMAIL', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
@@ -27,6 +29,12 @@ const ICONS = { FULL_NAME: User, PHONE: Phone, EMAIL: Mail, CITY: MapPin, COMPAN
 const STEPS: LeadFormStep[] = ['questions', 'privacy', 'thanks'];
 
 const HTTPS = /^https:\/\/\S+$/;
+/** Meta's terms for lead ads, on Meta's own site. */
+const LEAD_TERMS = 'https://www.facebook.com/legal/leadgen/tos';
+
+/** 2 or more filled choices, none twice (the server checks the same). */
+const optionsOk = (options: string[]) =>
+  options.every((o) => o.trim()) && new Set(options.map((o) => o.trim().toLowerCase())).size === options.length;
 
 export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null }: {
   open: boolean; onOpenChange: (open: boolean) => void; onCreated: (form: { id: string; name: string }) => void;
@@ -39,7 +47,9 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   const [step, setStep] = useState<LeadFormStep>('questions');
   const [name, setName] = useState('');
   const [questions, setQuestions] = useState<string[]>(['FULL_NAME', 'PHONE']);
-  const [custom, setCustom] = useState<string[]>([]);
+  const [custom, setCustom] = useState<LeadFormQuestion[]>([]);
+  const [higherIntent, setHigherIntent] = useState(false);
+  const [intro, setIntro] = useState<{ title: string; text: string } | null>(null);
   const [privacyUrl, setPrivacyUrl] = useState('');
   const [privacyText, setPrivacyText] = useState('');
   const [thankYouTitle, setThankYouTitle] = useState('');
@@ -50,7 +60,13 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   const websiteOk = !websiteUrl.trim() || HTTPS.test(websiteUrl.trim());
   const hasContact = questions.includes('PHONE') || questions.includes('EMAIL');
   const missingIn = (i: number) => {
-    if (i === 0) return !name.trim() ? 'name' : !hasContact ? 'contact' : custom.every((c) => c.trim()) ? null : 'custom';
+    if (i === 0) {
+      if (!name.trim()) return 'name';
+      if (intro && !(intro.title.trim() && intro.text.trim())) return 'intro';
+      if (!hasContact) return 'contact';
+      if (!custom.every((c) => c.label.trim())) return 'custom';
+      return custom.every((c) => !c.options || optionsOk(c.options)) ? null : 'options';
+    }
     if (i === 1) return HTTPS.test(privacyUrl.trim()) ? null : 'privacy';
     return websiteOk ? null : 'website';
   };
@@ -73,13 +89,18 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
     setStep('questions');
   };
 
+  const setQuestion = (i: number, next: LeadFormQuestion) => setCustom(custom.map((x, j) => (j === i ? next : x)));
+
   const save = async () => {
     setBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/leadforms', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(), questions, customQuestions: custom.map((c) => c.trim()), privacyUrl: privacyUrl.trim(),
+          name: name.trim(), questions, privacyUrl: privacyUrl.trim(),
+          customQuestions: custom.map((c) => (c.options ? { label: c.label.trim(), options: c.options.map((o) => o.trim()) } : c.label.trim())),
+          ...(higherIntent ? { higherIntent: true } : {}),
+          ...(intro ? { intro: { title: intro.title.trim(), text: intro.text.trim() } } : {}),
           ...(privacyText.trim() ? { privacyText: privacyText.trim() } : {}),
           ...(thankYouTitle.trim() ? { thankYouTitle: thankYouTitle.trim() } : {}),
           ...(thankYou.trim() ? { thankYouBody: thankYou.trim() } : {}),
@@ -91,7 +112,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
       toast.success(t('created'));
       onCreated(body.form);
       close();
-      setName(''); setCustom([]); setThankYouTitle(''); setThankYou(''); setWebsiteUrl('');
+      setName(''); setCustom([]); setHigherIntent(false); setIntro(null); setThankYouTitle(''); setThankYou(''); setWebsiteUrl('');
     } catch (error) {
       const code = error instanceof Error ? error.message : 'generic';
       toast.error(t.has(`errors.${code}`) ? t(`errors.${code}`) : t('errors.generic'));
@@ -101,14 +122,36 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   };
 
   const questionsStep = (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="space-y-1">
         <Label htmlFor="lead-form-name">{t('name')}</Label>
         <Input id="lead-form-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} />
       </div>
+      <div className="space-y-1">
+        <SegmentedControl<'more' | 'better'> aria-label={t('goal')} value={higherIntent ? 'better' : 'more'} onValueChange={(v) => setHigherIntent(v === 'better')}
+          options={[{ value: 'more', label: t('goalMore') }, { value: 'better', label: t('goalBetter') }]} />
+        <p className="text-xs text-muted-foreground">{higherIntent ? t('goalBetterHelp') : t('goalMoreHelp')}</p>
+      </div>
+      {intro ? (
+        <div className="space-y-2 rounded-xl border border-separator bg-grouped-surface p-2">
+          <div className="flex items-center gap-2">
+            <Input aria-label={t('introTitle')} value={intro.title} maxLength={60} placeholder={t('introTitlePlaceholder')}
+              onChange={(e) => setIntro({ ...intro, title: e.target.value })} />
+            <Button type="button" variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={t('removeIntro')} onClick={() => setIntro(null)}>
+              <X className="size-4" />
+            </Button>
+          </div>
+          <Input aria-label={t('introText')} value={intro.text} maxLength={200} placeholder={t('introTextPlaceholder')}
+            onChange={(e) => setIntro({ ...intro, text: e.target.value })} />
+        </div>
+      ) : (
+        <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => setIntro({ title: '', text: '' })}>
+          <Plus className="size-3.5" /> {t('addIntro')}
+        </Button>
+      )}
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium text-foreground">{t('questions')}</legend>
-        <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
           {QUESTIONS.map((q) => {
             const on = questions.includes(q);
             const Icon = ICONS[q];
@@ -132,16 +175,42 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
         <p className="text-sm font-medium text-foreground">{t('custom')}</p>
         <div className={cn(custom.length > 0 && 'space-y-2 rounded-xl border border-separator bg-grouped-surface p-2')}>
           {custom.map((c, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <Input aria-label={t('customLabel', { n: i + 1 })} value={c} maxLength={200} placeholder={t('customPlaceholder')}
-                onChange={(e) => setCustom(custom.map((x, j) => (j === i ? e.target.value : x)))} />
-              <Button type="button" variant="ghost" size="icon" aria-label={t('removeQuestion')} onClick={() => setCustom(custom.filter((_, j) => j !== i))}>
-                <X className="size-4" />
-              </Button>
+            <div key={i} className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Input aria-label={t('customLabel', { n: i + 1 })} value={c.label} maxLength={200} placeholder={t('customPlaceholder')}
+                  onChange={(e) => setQuestion(i, { ...c, label: e.target.value })} />
+                <Button type="button" variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={t('removeQuestion')} onClick={() => setCustom(custom.filter((_, j) => j !== i))}>
+                  <X className="size-4" />
+                </Button>
+              </div>
+              <SegmentedControl<'short' | 'choice'> size="sm" aria-label={t('answerType')} value={c.options ? 'choice' : 'short'}
+                onValueChange={(v) => setQuestion(i, { label: c.label, options: v === 'choice' ? ['', ''] : null })}
+                options={[{ value: 'short', label: t('shortAnswer') }, { value: 'choice', label: t('multipleChoice') }]} />
+              {c.options && (
+                <div className="space-y-2 ps-4">
+                  {c.options.map((option, k) => (
+                    <div key={k} className="flex items-center gap-2">
+                      <Input aria-label={t('optionLabel', { n: k + 1 })} value={option} maxLength={100} placeholder={t('optionLabel', { n: k + 1 })}
+                        onChange={(e) => setQuestion(i, { ...c, options: c.options!.map((x, j) => (j === k ? e.target.value : x)) })} />
+                      <Button type="button" variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={t('removeOption')} disabled={c.options!.length <= 2}
+                        onClick={() => setQuestion(i, { ...c, options: c.options!.filter((_, j) => j !== k) })}>
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {c.options.length < 10 && (
+                    <Button type="button" variant="ghost" size="sm" className="pointer-coarse:min-h-11" onClick={() => setQuestion(i, { ...c, options: [...c.options!, ''] })}>
+                      <Plus className="size-3.5" /> {t('addOption')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
           {custom.length < 5 && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setCustom([...custom, ''])}><Plus className="size-3.5" /> {t('addQuestion')}</Button>
+            <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => setCustom([...custom, { label: '', options: null }])}>
+              <Plus className="size-3.5" /> {t('addQuestion')}
+            </Button>
           )}
         </div>
       </div>
@@ -159,6 +228,13 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
         <Label htmlFor="lead-form-privacy-text">{t('privacyText')}</Label>
         <Input id="lead-form-privacy-text" value={privacyText} maxLength={70} onChange={(e) => setPrivacyText(e.target.value)} placeholder={t('privacyTextPlaceholder')} />
       </div>
+      <p className="text-xs text-muted-foreground">
+        {t('terms')}{' '}
+        <a href={LEAD_TERMS} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center rounded-sm text-primary underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
+          {t('termsLink')}
+        </a>
+      </p>
     </section>
   );
 
@@ -218,7 +294,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
           <div className="mx-auto grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}
             <aside className="lg:sticky lg:top-0">
-              <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} privacyText={privacyText}
+              <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
                 thankYouTitle={thankYouTitle} thankYou={thankYou} showWebsite={HTTPS.test(websiteUrl.trim())} />
             </aside>
           </div>

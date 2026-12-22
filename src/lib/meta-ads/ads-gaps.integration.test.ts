@@ -32,7 +32,7 @@ vi.mock('./graph', async (original) => ({
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { finishConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
-import { duplicateAdDraft, estimateAdReach, handleAdCreateJob, parseAdCreateInput, parseAdReachInput, requestAdCreate, requestAdVariant } from './create';
+import { duplicateAdDraft, estimateAdReach, handleAdCreateJob, parseAdCreateInput, parseAdReachInput, requestAdCreate, requestAdVariant, getAdDraftSetup } from './create';
 import { handleAdObjectsSyncJob } from './manage';
 import { createAdRule, deleteAdRule, handleAdRulesJob, listAdRules, setAdRuleEnabled } from './rules';
 
@@ -170,6 +170,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     await owner.query("UPDATE meta_ad_drafts SET status='created', step='done', campaign_id=$2, adset_id=$3, ad_id=$4 WHERE id=$1", [video.id, ID.camp, ID.set, ID.ad]);
     expect(await failure(requestAdVariant(asA, { sourceId: video.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: true })))
       .toBe('invalid_choice');
+  });
+
+  it('reads an earlier ad to start from: admins of the same workspace only', async () => {
+    const source = await requestAdCreate(asA, input());
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ kind: 'whatsapp', format: 'image' });
+    expect(await failure(getAdDraftSetup(viewer, source.id))).toBe('forbidden');
+    expect(await failure(getAdDraftSetup(asB, source.id))).toBe('not_found');
   });
 
   const object = (over: Record<string, unknown> = {}) => ({

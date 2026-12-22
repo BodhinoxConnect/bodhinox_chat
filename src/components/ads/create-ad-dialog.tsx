@@ -3,10 +3,12 @@
 // "Create ad" (admins, ad management on): the ad builder that makes a
 // click-to-WhatsApp, click-to-Instagram-Direct, instant-form lead or website
 // traffic ad on the connected Page. One step on screen at a time, with Back and
-// Next in the footer: 1. the ad type and ad account; 2. people (countries, age,
-// gender, where it shows incl. WhatsApp Status), budget and dates; 3. the ad (one
-// image, a video, or a carousel; text, button) beside a live preview; 4. review,
-// with Meta's audience size. Rarely used fields sit under "More options", and an
+// Next in the footer: 1. the ad type (WhatsApp Status is a WhatsApp ad shown only
+// there) and ad account, or a start from a saved setup or an earlier ad; 2. people
+// (countries, age, gender, where it shows) with Meta's audience size, budget and
+// dates; 3. the ad (one image, a video, or a carousel, from the device or the media
+// library; text, button) beside a live preview; 4. review.
+// Rarely used fields sit under "More options", and an
 // unnamed ad is named after its type and start day. "Save paused" and "Publish"
 // (Meta reviews a published ad before it runs) are on the review step.
 // The image uploads to the ad account first (POST /api/meta-ads/images); the
@@ -15,8 +17,8 @@
 
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { DatePicker } from '@/components/ui/date-picker';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AtSign, Bookmark, Check, ChevronDown, Film, Globe, ImagePlus, Loader2, MessageCircle, MessagesSquare, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AtSign, Bookmark, Check, ChevronDown, CircleDashed, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -34,6 +36,8 @@ import { isCurrencyCode, minorToDecimalString, parseMoney } from '@/lib/commerce
 import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
+import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
+import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import type { AdStart } from './ad-writer';
 import { AdPreview } from './ad-preview';
@@ -51,12 +55,19 @@ const KINDS: { kind: Kind; icon: typeof Globe }[] = [
 ];
 /** Kinds that run from the connected Page only (its Instagram account, its lead forms). */
 const CONNECTED_PAGE_KINDS: Kind[] = ['instagram_direct', 'lead_form'];
-/** Form fields a saved setup keeps (never media, lead forms or audiences, which belong to one account). */
+/** The first step's rows: every ad type, and WhatsApp Status, which is a WhatsApp ad shown only there. */
+const GOALS: { goal: Kind | 'status'; icon: typeof Globe }[] = [KINDS[0], { kind: 'status' as const, icon: CircleDashed }, ...KINDS.slice(1)]
+  .map(({ kind, icon }) => ({ goal: kind, icon }));
+/** Form fields a saved setup keeps. The last group belongs to one ad account and is only filled in for it. */
 interface SavedSetup {
   kind?: Kind; budget?: string; bidCap?: string; countries?: string[]; ageMin?: number; ageMax?: number; gender?: 'all' | '1' | '2';
   primaryText?: string; headline?: string; description?: string; linkUrl?: string; cta?: string; welcome?: string;
   placements?: PlacementOption[]; interests?: TargetingChoice[]; places?: TargetingChoice[]; languages?: TargetingChoice[];
+  whatsappNumber?: string; format?: Format; cards?: { headline: string; description: string; link: string; image: StoredImage | null }[];
+  adAccountId?: string; pageId?: string; image?: StoredImage | null; video?: { id: string; name: string } | null; leadFormId?: string; include?: string[]; exclude?: string[];
 }
+/** An uploaded image that can still be shown later (its address at Meta, never this browser's own preview). */
+type StoredImage = { hash: string; url: string };
 /** Mirrors CTA_TYPES in src/lib/meta-ads/create.ts (not imported: that module is server-only). */
 const CTAS: Record<'lead_form' | 'website', string[]> = {
   lead_form: ['SIGN_UP', 'LEARN_MORE', 'APPLY_NOW', 'GET_QUOTE', 'SUBSCRIBE', 'DOWNLOAD'],
@@ -74,6 +85,11 @@ type Format = 'image' | 'video' | 'carousel';
 interface UploadedImage { hash: string; url: string | null; preview: string }
 interface Card { key: number; image: UploadedImage | null; headline: string; description: string; link: string }
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+/** Mirrors AD_TONES and AD_IMAGE_SHAPES in src/lib/ai/ad-creative.ts (server-only). */
+const TONES = ['direct', 'warm', 'urgent'] as const;
+const SHAPES = ['square', 'portrait', 'tall'] as const;
+/** Audience size is asked for once the choices have rested this long (the route allows 30 a minute). */
+const REACH_DELAY_MS = 1_200;
 const AI_ERRORS = new Set(['ai_not_configured', 'image_not_supported', 'image_refused', 'rate_limited', 'invalid_key', 'manage_not_enabled']);
 const COMMON_COUNTRIES = ['IN', 'US', 'GB', 'AE', 'SA', 'SG', 'AU', 'CA', 'DE', 'BR', 'ID', 'MX'];
 /** Every country code, for "Add a country" (shown by name). */
@@ -175,6 +191,10 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const videoRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLInputElement>(null);
   const cardTarget = useRef<number | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [earlier, setEarlier] = useState<{ id: string; name: string }[]>([]);
+  const [tone, setTone] = useState<(typeof TONES)[number]>('direct');
+  const [chosenShape, setShape] = useState<(typeof SHAPES)[number] | null>(null);
   const [aiCopyOpen, setAiCopyOpen] = useState(false);
   const [brief, setBrief] = useState('');
   const [variants, setVariants] = useState<{ primaryText: string; headline: string; description: string | null }[] | null>(null);
@@ -189,24 +209,40 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [exclude, setExclude] = useState<string[]>([]);
   const [bidCap, setBidCap] = useState('');
   const [pages, setPages] = useState<{ id: string; name: string | null; connected: boolean }[]>([]);
-  const [pageId, setPageId] = useState('');
+  const [chosenPage, setPageId] = useState('');
+  // The connected Page until another one is chosen; a Page this login no longer manages is not kept.
+  const pageId = (pages.find((p) => p.id === chosenPage) ?? pages.find((p) => p.connected))?.id ?? '';
   const [templates, setTemplates] = useState<{ id: string; name: string; settings: SavedSetup }[]>([]);
+  // An earlier ad being read; an answer that comes after another choice or a new opening is dropped.
+  const [filling, setFilling] = useState(false);
+  const fillSeq = useRef(0);
   const [templateName, setTemplateName] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [leadFormOpen, setLeadFormOpen] = useState(false);
   const ts = useTranslations('Ads.setups');
+  const currency = accounts.find((a) => a.adAccountId === account)?.currency ?? null;
+  const accountAudiences = (audiences ?? []).filter((a) => a.adAccountId === account);
+  // A form that is gone from the Page (an old setup or ad) is not kept.
+  const formId = forms?.some((f) => f.id === leadFormId) ? leadFormId : '';
 
-  // The Pages this login manages and the saved setups, once per opening.
+  // The Pages this login manages, the saved setups and the latest ads, once per opening.
   useEffect(() => {
     if (!open) return;
     let live = true;
+    fillSeq.current += 1;
+    setFilling(false);
+    setPageId('');
     authFetch('/api/meta-ads/pages', { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as { pages: { id: string; name: string | null; connected: boolean }[] }).pages : []))
-      .then((list) => { if (live) { setPages(list); setPageId(list.find((p) => p.connected)?.id ?? ''); } })
+      .then((list) => { if (live) setPages(list); })
       .catch(() => {});
     authFetch('/api/meta-ads/templates', { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as { templates: { id: string; name: string; settings: SavedSetup }[] }).templates : []))
       .then((list) => { if (live) setTemplates(list); })
+      .catch(() => {});
+    authFetch('/api/meta-ads/drafts', { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as { drafts: AdDraftDto[] }).drafts : []))
+      .then((list) => { if (live) setEarlier(list.filter((d) => d.status !== 'discarded').map((d) => ({ id: d.id, name: d.name }))); })
       .catch(() => {});
     return () => { live = false; };
   }, [open]);
@@ -214,8 +250,13 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const applySetup = (setup: SavedSetup) => {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     if (setup.kind && KINDS.some((k) => k.kind === setup.kind)) setKind(setup.kind);
-    if (str(setup.budget) !== undefined) setBudget(setup.budget!);
-    if (str(setup.bidCap) !== undefined) setBidCap(setup.bidCap!);
+    // An amount is only right in the currency it was typed in. An old setup has no ad account: it fits when all share one currency.
+    const from = setup.adAccountId === undefined
+      ? (new Set(accounts.map((a) => a.currency)).size === 1 ? currency : null)
+      : accounts.find((a) => a.adAccountId === setup.adAccountId)?.currency ?? null;
+    const sameMoney = from !== null && from === currency;
+    if (str(setup.budget) !== undefined) setBudget(sameMoney ? setup.budget! : '');
+    if (str(setup.bidCap) !== undefined) setBidCap(sameMoney ? setup.bidCap! : '');
     if (Array.isArray(setup.countries)) setCountries(setup.countries.filter((c) => typeof c === 'string' && /^[A-Z]{2}$/.test(c)));
     if (typeof setup.ageMin === 'number') setAgeMin(Math.min(65, Math.max(18, setup.ageMin)));
     if (typeof setup.ageMax === 'number') setAgeMax(Math.min(65, Math.max(18, setup.ageMax)));
@@ -230,13 +271,72 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     if (Array.isArray(setup.interests)) setInterests(setup.interests);
     if (Array.isArray(setup.places)) setPlaces(setup.places);
     if (Array.isArray(setup.languages)) setLanguages(setup.languages);
-    toast.success(ts('applied'));
+    if (str(setup.whatsappNumber) !== undefined) setWhatsappNumber(setup.whatsappNumber!);
+    if (str(setup.pageId) !== undefined) setPageId(setup.pageId!);
+    const done = () => { if (setup.budget && !sameMoney) toast.warning(ts('otherCurrency')); else toast.success(ts('applied')); };
+    // A setup saved before these were kept says nothing about them: what is already chosen stays.
+    if (setup.adAccountId === undefined) { done(); return; }
+    // Pictures, the form and audiences belong to one ad account, and an audience can be gone since.
+    const here = setup.adAccountId === account;
+    const stored = (img: unknown): UploadedImage | null => {
+      const i = img as Partial<StoredImage> | null | undefined;
+      return here && i && typeof i.hash === 'string' && typeof i.url === 'string' && HTTPS.test(i.url) ? { hash: i.hash, url: i.url, preview: i.url } : null;
+    };
+    const known = (ids: unknown) => (here && Array.isArray(ids) ? ids.filter((id) => accountAudiences.some((a) => a.id === id)) : []);
+    const included = known(setup.include);
+    const excluded = known(setup.exclude);
+    setInclude(included);
+    setExclude(excluded);
+    setLeadFormId(here && str(setup.leadFormId) ? setup.leadFormId! : '');
+    setFormat(setup.format === 'video' || setup.format === 'carousel' ? setup.format : 'image');
+    setImage(stored(setup.image));
+    setVideo(here && setup.video && typeof setup.video.id === 'string' ? setup.video : null);
+    setCards(Array.isArray(setup.cards) && setup.cards.length >= 2
+      ? setup.cards.slice(0, 10).map((c, i) => ({ key: i + 1, headline: str(c.headline) ?? '', description: str(c.description) ?? '', link: str(c.link) ?? '', image: stored(c.image) }))
+      : NO_CARDS);
+    const asked = (setup.include?.length ?? 0) + (setup.exclude?.length ?? 0);
+    if (asked > included.length + excluded.length) toast.warning(ts('audiencesGone'));
+    if (asked === included.length + excluded.length || (setup.budget && !sameMoney)) done();
+  };
+
+  /** An earlier ad's choices, as the form keeps them. */
+  const applyEarlier = async (id: string) => {
+    const seq = (fillSeq.current += 1);
+    setFilling(true);
+    try {
+      const res = await authFetch(`/api/meta-ads/drafts?setup=${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      const { setup: s } = (await res.json()) as { setup: AdDraftSetup };
+      if (seq !== fillSeq.current) return;
+      const choice = (type: TargetingChoice['type'], key: string, label: string, countryCode: string | null = null): TargetingChoice =>
+        ({ type, id: key, name: label, detail: null, countryCode, size: null });
+      applySetup({
+        kind: s.kind, budget: s.budget, bidCap: s.bidCap, countries: s.countries, ageMin: s.ageMin, ageMax: s.ageMax,
+        gender: s.genders.length === 1 ? (String(s.genders[0]) as '1' | '2') : 'all',
+        primaryText: s.primaryText, headline: s.headline ?? '', description: s.description ?? '', linkUrl: s.linkUrl ?? '',
+        cta: s.kind === 'lead_form' || s.kind === 'website' ? s.cta : '', welcome: s.welcome ?? '', whatsappNumber: s.whatsappNumber ?? '',
+        placements: s.placements, interests: s.interests.map((i) => choice('interest', i.id, i.name)),
+        places: s.places.map((p) => choice(p.type, p.key, p.name, p.countryCode)),
+        // Only a language's number is stored.
+        languages: s.locales.map((n) => choice('locale', String(n), ts('language', { id: n }))),
+        adAccountId: s.adAccountId, pageId: s.pageId, leadFormId: s.leadFormId ?? '', include: s.audienceIds, exclude: s.excludedAudienceIds,
+        format: s.format, image: s.image, video: s.videoId ? { id: s.videoId, name: ts('sameVideo') } : null,
+        cards: s.cards?.map((c) => ({ headline: c.headline ?? '', description: c.description ?? '', link: c.link ?? '', image: null })),
+      });
+    } catch {
+      if (seq === fillSeq.current) toast.error(ts('earlierFailed'));
+    } finally {
+      if (seq === fillSeq.current) setFilling(false);
+    }
   };
 
   const saveSetup = async () => {
+    const keep = (img: UploadedImage | null): StoredImage | null => (img?.url ? { hash: img.hash, url: img.url } : null);
     const settings: SavedSetup = {
       kind, budget, bidCap, countries, ageMin, ageMax, gender, primaryText, headline, description, linkUrl, cta, welcome,
-      placements, interests, places, languages,
+      placements, interests, places, languages, whatsappNumber, format,
+      adAccountId: account, pageId, image: keep(image), video, leadFormId: formId, include, exclude,
+      ...(format === 'carousel' ? { cards: cards.map((c) => ({ headline: c.headline, description: c.description, link: c.link, image: keep(c.image) })) } : {}),
     };
     setSavingTemplate(true);
     try {
@@ -302,14 +402,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       .then((list) => setAudiences(list.filter((a) => a.status === 'ready')))
       .catch(() => setAudiences([]));
   }, [open]);
-  const accountAudiences = (audiences ?? []).filter((a) => a.adAccountId === account);
   useEffect(() => { setInclude([]); setExclude([]); }, [account]);
   const toggle = (list: string[], set: (next: string[]) => void, other: string[], setOther: (next: string[]) => void, id: string) => {
     if (list.includes(id)) set(list.filter((x) => x !== id));
     else if (list.length < 10) { set([...list, id]); setOther(other.filter((x) => x !== id)); }
   };
 
-  const currency = accounts.find((a) => a.adAccountId === account)?.currency ?? null;
   const bidCapMinor = useMemo(() => {
     if (!bidCap.trim() || !currency || !isCurrencyCode(currency)) return null;
     try {
@@ -383,13 +481,30 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       setVideoUploading(false);
     }
   };
+  /** A library file goes to the ad account like one from the device, with the same checks. */
+  const pickFromLibrary = async (media: PickedMedia) => {
+    setLibraryOpen(false);
+    const toVideo = format === 'video' && media.kind === 'video';
+    const setBusyHere = toVideo ? setVideoUploading : setUploading;
+    setBusyHere(true);
+    try {
+      const res = await authFetch(media.url);
+      if (!res.ok) throw new Error();
+      const file = new File([await res.blob()], media.filename, { type: media.content_type });
+      await (toVideo ? uploadVideo(file) : upload(file));
+    } catch {
+      toast.error(errorText(null));
+    } finally {
+      setBusyHere(false);
+    }
+  };
   const aiError = (code: unknown) => t(`ai.errors.${typeof code === 'string' && AI_ERRORS.has(code) ? code : 'generic'}`);
   const writeCopy = async () => {
     if (!brief.trim()) return;
     setAiBusy('copy');
     try {
       const res = await authFetch('/api/meta-ads/ai', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'copy', kind, brief: brief.trim() }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'copy', kind, tone, brief: brief.trim() }),
       });
       const body = (await res.json().catch(() => ({}))) as { variants?: typeof variants; error?: string };
       if (!res.ok || !body.variants) throw new Error(body.error ?? 'generic');
@@ -411,7 +526,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setAiBusy('image');
     try {
       const res = await authFetch('/api/meta-ads/ai', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'image', adAccountId: account, prompt: imagePrompt.trim() }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'image', adAccountId: account, shape, prompt: imagePrompt.trim() }),
       });
       const body = (await res.json().catch(() => ({}))) as { hash?: string; url?: string | null; preview?: string; error?: string };
       if (!res.ok || !body.hash || !body.preview) throw new Error(body.error ?? 'generic');
@@ -458,7 +573,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // Kept with the audience it was asked for, so a changed audience never shows an old size.
   const [reach, setReach] = useState<{ key: string; estimate: { low: number; high: number } | null } | null>(null);
   const [reachBusy, setReachBusy] = useState(false);
-  const checkReach = async () => {
+  const checkReach = useCallback(async (quiet = false) => {
     setReachBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/reach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: audienceKey });
@@ -466,19 +581,32 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       if (!res.ok || body.estimate === undefined) throw new Error(body.error ?? 'generic');
       setReach({ key: audienceKey, estimate: body.estimate });
     } catch (error) {
-      toast.error(errorText(error instanceof Error ? error.message : null));
+      const code = error instanceof Error ? error.message : '';
+      if (!quiet) toast.error(t(`errors.${ERRORS.has(code) ? code : 'generic'}`));
     } finally {
       setReachBusy(false);
     }
-  };
+  }, [audienceKey, t]);
+  // Asked by itself once the choices rest, one time per audience; a failed try leaves the button.
+  const askedReach = useRef('');
+  const wantsReach = open && (step === 'audience' || step === 'review') && !!account && countries.length > 0 && ageMin <= ageMax;
+  useEffect(() => {
+    if (!wantsReach || askedReach.current === audienceKey) return;
+    const timer = setTimeout(() => {
+      askedReach.current = audienceKey;
+      void checkReach(true);
+    }, REACH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [wantsReach, audienceKey, checkReach]);
   // An unnamed ad is named after its type and start day.
-  const autoName = [t(`kinds.${kind}.title`), startAt && formatWith(startAt, { dateStyle: 'medium' })].filter(Boolean).join(' · ');
+  const goalTitle = t(`kinds.${kind === 'whatsapp' && placements.length === 1 && placements[0] === 'whatsapp_status' ? 'status' : kind}.title`);
+  const autoName = [goalTitle, startAt && formatWith(startAt, { dateStyle: 'medium' })].filter(Boolean).join(' · ');
   const adName = name.trim() || autoName;
   const shownReach = reach?.key === audienceKey ? reach : null;
 
   const stepValid = adSectionsValid({
     account, name: adName, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
-    primaryText, kind, linkUrl, leadFormId, format, image, video,
+    primaryText, kind, linkUrl, leadFormId: formId, format, image, video,
     // Only a website ad's cards have links (submit drops the others').
     cards: kind === 'website' ? cards : cards.map((c) => ({ ...c, link: '' })),
   });
@@ -495,7 +623,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           action: 'create', ...audience, kind, name: adName, dailyBudgetMinor: budgetMinor,
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
-          linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? leadFormId : null,
+          linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? formId : null,
           ctaType: kind === 'lead_form' || kind === 'website' ? (cta || CTAS[kind][0]) : undefined,
           imageHash: cover.hash, imageUrl: cover.url, whatsappNumber: kind === 'whatsapp' && whatsappNumber.trim() ? whatsappNumber.trim() : null,
           welcomeMessage: kind === 'whatsapp' && welcome.trim() ? welcome.trim() : null, publish,
@@ -539,7 +667,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     if (format === 'image' && !image) return 'image';
     if (!primaryText.trim()) return 'text';
     if (kind === 'website' && !HTTPS.test(linkUrl.trim())) return 'link';
-    return kind === 'lead_form' && !leadFormId ? 'form' : 'cardLink';
+    return kind === 'lead_form' && !formId ? 'form' : 'cardLink';
   };
   const missing = step === 'review' ? [0, 1, 2].map(missingIn).find(Boolean) : missingIn(at);
   const go = (next: Step) => {
@@ -551,15 +679,24 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     });
   };
 
-  const goalNote = { whatsapp: 'whatsappNote', instagram_direct: 'instagramNote', messenger: 'messengerNote', lead_form: null, website: null } as const;
+  const goal = kind === 'whatsapp' && placeMode === 'status' ? 'status' : kind;
+  // A Status ad is only a place: another type chosen after it goes back to Meta's own choice of places.
+  const chooseGoal = (next: Kind | 'status') => {
+    setKind(next === 'status' ? 'whatsapp' : next);
+    if (next === 'status') setPlacements(['whatsapp_status']);
+    else if (goal === 'status') setPlacements([]);
+  };
+  const shape = chosenShape ?? (placeMode === 'status' ? 'tall' : 'square');
+  const goalNote = { whatsapp: 'whatsappNote', status: 'placements.statusOnlyHelp', instagram_direct: 'instagramNote', messenger: 'messengerNote', lead_form: null, website: null } as const;
   const goalStep = (
-    <div className="space-y-5" data-testid="create-ad-section-goal">
+    <div className="space-y-4" data-testid="create-ad-section-goal">
       <div className="space-y-2.5">
         <h3 className="text-[15px] font-semibold text-foreground">{t('goal')}</h3>
-        <ChoiceList label={t('goal')}>
-          {KINDS.map(({ kind: k, icon }) => (
-            <ChoiceRow key={k} name="ad-goal" value={k} checked={kind === k} onChoose={() => setKind(k)} icon={icon}
-              label={t(`kinds.${k}.title`)} help={kind === k ? t(`kinds.${k}.body`) : undefined}>
+        {/* Lower rows in a short window, so the step fits without scrolling (not on touch). */}
+        <ChoiceList label={t('goal')} className="[@media(max-height:720px)_and_(pointer:fine)]:[&_label]:min-h-9 [@media(max-height:720px)_and_(pointer:fine)]:[&_label]:py-1.5">
+          {GOALS.map(({ goal: k, icon }) => (
+            <ChoiceRow key={k} name="ad-goal" value={k} checked={goal === k} onChoose={() => chooseGoal(k)} icon={icon}
+              label={t(`kinds.${k}.title`)} help={goal === k ? t(`kinds.${k}.body`) : undefined}>
               {goalNote[k] && <p className="-mt-1.5 ps-15 text-xs text-muted-foreground">{t(goalNote[k])}</p>}
             </ChoiceRow>
           ))}
@@ -569,7 +706,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         {accounts.length > 1 && (
           <div className="space-y-1">
             <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
-            <OptionSelect id="create-ad-account" value={account} onValueChange={(v) => { setAccount(v); setImage(null); }}
+            <OptionSelect id="create-ad-account" value={account} disabled={filling} onValueChange={(v) => {
+                setAccount(v);
+                setImage(null);
+                // 900 rupees is not 900 dollars: the amounts are typed again.
+                if (accounts.find((a) => a.adAccountId === v)?.currency !== currency) { setBudget(''); setBidCap(''); }
+              }}
               options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
           </div>
         )}
@@ -582,27 +724,42 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             {CONNECTED_PAGE_KINDS.includes(kind) && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
           </div>
         )}
-        {templates.length > 0 && (
+        {templates.length + earlier.length > 0 && (
           <div className="space-y-1" data-testid="create-ad-setups">
             <Label htmlFor="create-ad-setup">{ts('startFrom')}</Label>
-            {/* An action picker: it applies the chosen setup and goes back to "Choose". */}
-            <OptionSelect id="create-ad-setup" value="" placeholder={ts('choose')}
+            {/* An action picker: it fills in the chosen setup or ad and goes back to "Choose". */}
+            <OptionSelect id="create-ad-setup" value="" placeholder={ts('choose')} disabled={filling || audiences === null}
               onValueChange={(id) => {
                 const chosen = templates.find((x) => x.id === id);
                 if (chosen) applySetup(chosen.settings);
+                else void applyEarlier(id);
               }}
-              options={templates.map((x) => ({ value: x.id, label: x.name }))} />
+              options={[
+                ...templates.map((x) => ({ value: x.id, label: x.name, group: ts('groupSaved') })),
+                ...earlier.map((x) => ({ value: x.id, label: x.name, group: ts('groupEarlier') })),
+              ]} />
           </div>
         )}
       </div>
     </div>
   );
 
+  // Meta's audience size: the answer, a spinner while asking, or the button to ask (again).
+  const reachValue = shownReach
+    ? (shownReach.estimate
+      ? t('reach.range', { low: shownReach.estimate.low.toLocaleString(), high: shownReach.estimate.high.toLocaleString() })
+      : t('reach.none'))
+    : reachBusy ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t('reach.title')} />
+    : <Button type="button" variant="ghost" size="sm" onClick={() => void checkReach()} disabled={!account || countries.length === 0}>{t('reach.check')}</Button>;
+
   const ageOptions = AGES.map((n) => ({ value: String(n), label: n === 65 ? '65+' : String(n) }));
   const audienceStep = (
     <div className="space-y-6" data-testid="create-ad-section-audience">
       <section className="space-y-4">
-        <h3 className="text-[15px] font-semibold text-foreground">{t('peopleTitle')}</h3>
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1" aria-live="polite" data-testid="create-ad-reach">
+          <h3 className="text-[15px] font-semibold text-foreground">{t('peopleTitle')}</h3>
+          <div className="text-[13px] text-foreground/70">{reachValue}</div>
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="create-ad-country">{t('countries')}</Label>
           <div className="flex flex-wrap items-center gap-2">
@@ -646,12 +803,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           {placeMode === 'automatic' && <p className="text-xs text-muted-foreground">{t('placements.automaticHelp')}</p>}
           {placeMode === 'status' && (
             <div className="space-y-1 text-xs text-muted-foreground" data-testid="create-ad-status-only">
-              <p>{t('placements.statusOnlyHelp')}</p>
-              <ul className="list-disc space-y-1 ps-4">
-                <li>{t('placements.statusTips.shape')}</li>
-                <li>{t('placements.statusTips.video')}</li>
-                <li>{t('placements.statusTips.where')}</li>
-              </ul>
+              {goal !== 'status' && <p>{t('placements.statusOnlyHelp')}</p>}
+              <p>{t('placements.statusTips.where')}</p>
             </div>
           )}
           {placeMode === 'manual' && (
@@ -733,6 +886,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     </div>
   );
 
+  const libraryButton = (
+    <Button type="button" variant="outline" size="sm" aria-expanded={libraryOpen} disabled={!account || uploading || videoUploading} onClick={() => setLibraryOpen(!libraryOpen)}>
+      <Images className="size-3.5" /> {t('fromLibrary')}
+    </Button>
+  );
   const adStep = (
     <div className="space-y-5" data-testid="create-ad-section-ad">
       <div className="space-y-3">
@@ -744,24 +902,38 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         {format === 'video' && (
           <MediaPick title={t('video')} help={t('videoRules')} action={video ? video.name : t('uploadVideo')} icon={Film} busy={videoUploading}
             label={videoUploading ? t('videoUploading') : undefined}
-            disabled={videoUploading || !account} onPick={() => videoRef.current?.click()} />
+            disabled={videoUploading || !account} onPick={() => videoRef.current?.click()}>
+            {libraryButton}
+          </MediaPick>
         )}
         {format !== 'carousel' && (
-          <MediaPick title={t(format === 'video' ? 'thumbnail' : 'image')} help={t('imageRules')} action={t('uploadImage')} icon={ImagePlus} busy={uploading}
+          <MediaPick title={t(format === 'video' ? 'thumbnail' : 'image')} help={t(placeMode === 'status' ? 'placements.statusTips.shape' : 'imageRules')} action={t('uploadImage')} icon={ImagePlus} busy={uploading}
             src={image?.preview} alt={t('imageAlt')} label={image ? t('replaceImage') : t('uploadImage')}
             disabled={uploading || !account} onPick={() => fileRef.current?.click()}>
-            {format === 'image' && !aiImageOpen && (
-              <button type="button" data-ai="" data-testid="create-ad-ai-image" onClick={() => setAiImageOpen(true)} className={AI_PILL}>
-                <AiSparkles className="size-3.5" /> {t('ai.makeImage')}
-              </button>
+            {format === 'image' && (
+              <div className="flex flex-wrap gap-2">
+                {libraryButton}
+                {!aiImageOpen && (
+                  <button type="button" data-ai="" data-testid="create-ad-ai-image" onClick={() => setAiImageOpen(true)} className={AI_PILL}>
+                    <AiSparkles className="size-3.5" /> {t('ai.makeImage')}
+                  </button>
+                )}
+              </div>
             )}
           </MediaPick>
+        )}
+        {placeMode === 'status' && format === 'video' && <p className="text-xs text-muted-foreground">{t('placements.statusTips.video')}</p>}
+        {format !== 'carousel' && libraryOpen && (
+          <div className="flex max-h-96 flex-col rounded-2xl border border-separator p-3" data-testid="create-ad-library">
+            <MediaLibraryBrowser key={format} mode="pick" initialKind={format} onPick={(media) => void pickFromLibrary(media)} />
+          </div>
         )}
         {format === 'image' && aiImageOpen && (
           <div className="space-y-2 rounded-2xl p-3" data-ai={aiBusy === 'image' ? 'busy' : ''} data-testid="create-ad-ai-image">
             <Label htmlFor="create-ad-image-prompt">{t('ai.imagePrompt')}</Label>
             <Textarea id="create-ad-image-prompt" rows={2} maxLength={1000} value={imagePrompt}
               onChange={(e) => setImagePrompt(e.target.value)} placeholder={t('ai.imagePromptPlaceholder')} />
+            <SegmentedControl aria-label={t('ai.shape')} value={shape} onValueChange={setShape} options={SHAPES.map((s) => ({ value: s, label: t(`ai.shapes.${s}`) }))} />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" data-ai={aiBusy === 'image' ? 'busy' : ''} onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
                 <AiSparkles className="size-4" /> {t('ai.generateImage')}
@@ -836,6 +1008,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           <div className="space-y-2 rounded-2xl p-3" data-ai={aiBusy === 'copy' ? 'busy' : ''} data-testid="create-ad-ai-copy">
             <Label htmlFor="create-ad-brief">{t('ai.brief')}</Label>
             <Textarea id="create-ad-brief" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('ai.briefPlaceholder')} />
+            <SegmentedControl aria-label={t('ai.tone')} value={tone} onValueChange={setTone} options={TONES.map((s) => ({ value: s, label: t(`ai.tones.${s}`) }))} />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" data-ai={aiBusy === 'copy' ? 'busy' : ''} onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
                 <AiSparkles className="size-4" /> {variants ? t('ai.again') : t('ai.generate')}
@@ -872,7 +1045,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           ) : (
             <div className="space-y-1.5">
               <Label htmlFor="create-ad-form">{t('leadForm')}</Label>
-              <OptionSelect id="create-ad-form" value={leadFormId} onValueChange={setLeadFormId}
+              <OptionSelect id="create-ad-form" value={formId} onValueChange={setLeadFormId}
                 placeholder={forms === null ? t('loadingForms') : t('chooseForm')}
                 options={(forms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
               {forms !== null && forms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
@@ -914,7 +1087,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   );
 
   const reviewRows: [string, ReactNode][] = [
-    [t('goalPlain'), t(`kinds.${kind}.title`)],
+    [t('goalPlain'), goalTitle],
     [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
     ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-'] as [string, string]] : []),
     [t('dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoneyValue(Number(minorToDecimalString(budgetMinor, currency)), currency) : '-'],
@@ -929,6 +1102,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       ...include.map((id) => accountAudiences.find((a) => a.id === id)?.name ?? id),
       ...exclude.map((id) => `− ${accountAudiences.find((a) => a.id === id)?.name ?? id}`),
     ].join(', ')] as [string, string]] : []),
+    [t('reach.title'), reachValue],
   ];
   const reviewStep = (
     <div className="space-y-5" data-testid="create-ad-section-review">
@@ -937,7 +1111,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         <Input id="create-ad-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={autoName} />
         <p className="text-xs text-muted-foreground">{t('nameHelp')}</p>
       </div>
-      <div className="divide-y divide-separator overflow-hidden rounded-xl border border-separator bg-grouped-surface text-sm">
+      <div className="overflow-hidden rounded-xl border border-separator bg-grouped-surface text-sm">
         <dl className="divide-y divide-separator">
           {reviewRows.map(([label, value]) => (
             <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-4 py-2.5">
@@ -946,19 +1120,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             </div>
           ))}
         </dl>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5" data-testid="create-ad-reach">
-          <div className="min-w-0">
-            <p className="text-muted-foreground">{t('reach.title')}</p>
-            <p className="text-xs text-muted-foreground" aria-live="polite">
-              {!shownReach ? t('reach.help') : shownReach.estimate
-                ? t('reach.range', { low: shownReach.estimate.low.toLocaleString(), high: shownReach.estimate.high.toLocaleString() })
-                : t('reach.none')}
-            </p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => void checkReach()} disabled={reachBusy || !stepValid[0] || countries.length === 0}>
-            {reachBusy && <Loader2 className="size-4 animate-spin" />} {t('reach.check')}
-          </Button>
-        </div>
       </div>
       <p className="text-xs text-muted-foreground">{t('reviewNote')}</p>
       <div className="flex flex-wrap items-center gap-2" data-testid="create-ad-save-setup">
@@ -1020,7 +1181,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
           {at > 0 && <Button type="button" variant="ghost" onClick={() => go(SECTIONS[at - 1])} disabled={busy}>{t('back')}</Button>}
           {step !== 'review' ? (
-            <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at]}>{t('next')}</Button>
+            <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at] || filling}>{t('next')}</Button>
           ) : (
             // They stand where Next was: the second click of a double click on Next must not make or publish the ad.
             <>

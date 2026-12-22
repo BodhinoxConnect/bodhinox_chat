@@ -3,20 +3,29 @@
 // "Ready-made ads" on the Ads tab (admins who can add ads): fill in the blanks and Khaga writes
 // three versions of the ad (POST /api/meta-ads/ai, one AI message per press). Nothing is made at
 // Meta here: "Use this" opens Add ad with the text filled in. The website is not read by the AI,
-// it only becomes the ad's link. Messenger ads are not offered: the AI route does not write them.
+// it only becomes the ad's link. Ready ideas fill the offer; "Choose a product" (only with a
+// catalogue the user can read) fills what the ad is for, and the price as the offer if it is empty.
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { KhagaIcon } from '@/components/agents/khaga-icon';
+import { fetchProducts, type ProductPublic } from '@/components/commerce/catalog/catalog-api';
+import { ProductPicker, productPrice } from '@/components/commerce/catalog/product-picker';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { Button } from '@/components/ui/button';
 import { OptionSelect } from '@/components/ui/option-select';
+import type { AdTone } from '@/lib/ai/ad-creative';
 import { authFetch } from '@/lib/auth/client';
 
-const KINDS = ['whatsapp', 'instagram_direct', 'lead_form', 'website'] as const;
+const KINDS = ['whatsapp', 'instagram_direct', 'messenger', 'lead_form', 'website'] as const;
 type WriterKind = (typeof KINDS)[number];
+// The route's AD_TONES; its module is server code, so only the type is shared.
+const TONES: readonly AdTone[] = ['direct', 'warm', 'urgent'];
+const IDEAS = ['festival', 'newProduct', 'freeDelivery', 'visit'] as const;
+/** A small capsule under the sentence. */
+const CAPSULE = 'rounded-full pointer-coarse:min-h-11';
 type Blank = 'business' | 'offer' | 'people' | 'website';
 /** Together with the labels these stay under the route's 1,000 characters. */
 const MAX: Record<Blank, number> = { business: 300, offer: 300, people: 200, website: 2000 };
@@ -28,7 +37,12 @@ interface Version { primaryText: string; headline: string; description: string |
 export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
   const t = useTranslations('Ads.writer');
   const tc = useTranslations('Ads.create');
+  const locale = useLocale();
   const [kind, setKind] = useState<WriterKind>('whatsapp');
+  const [tone, setTone] = useState<AdTone>('direct');
+  const [hasProducts, setHasProducts] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pickButton = useRef<HTMLButtonElement>(null);
   const [values, setValues] = useState<Record<Blank, string>>({ business: '', offer: '', people: '', website: '' });
   const [busy, setBusy] = useState(false);
   /** The versions, with the ad type and subject they were written for. */
@@ -48,6 +62,22 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
     );
   };
 
+  // No products, or no right to read them: no button.
+  useEffect(() => {
+    let cancelled = false;
+    fetchProducts({ limit: 1 })
+      .then((page) => { if (!cancelled) setHasProducts(page.total > 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const pick = (product: ProductPublic) => {
+    const price = productPrice(product, locale);
+    setValues((v) => ({ ...v, business: product.name.slice(0, MAX.business), offer: v.offer.trim() ? v.offer : price ?? '' }));
+    setPicking(false);
+    pickButton.current?.focus();
+  };
+
   // Typed without https://, it still becomes a link.
   const site = values.website.trim();
   const linkUrl = !site || /^https?:\/\//i.test(site) ? site : `https://${site}`;
@@ -60,7 +90,7 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
     setBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/ai', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'copy', kind, brief }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'copy', kind, brief, tone }),
       });
       const body = (await res.json().catch(() => ({}))) as { variants?: Version[]; error?: string };
       if (!res.ok || !body.variants) throw new Error(body.error ?? 'generic');
@@ -82,16 +112,40 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
           <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
-      {/* The type picker and the button share the sentence's last line where there is room. */}
-      <form noValidate onSubmit={(e) => void write(e)} className="mt-3 flex flex-col gap-3 xl:flex-row xl:items-end xl:gap-6">
-        <p className="min-w-0 flex-1 text-base leading-10 text-foreground">
+      <form noValidate onSubmit={(e) => void write(e)} className="mt-3 flex flex-col gap-3">
+        <p className="text-base leading-10 text-foreground">
           {t.rich('sentence', { business: blank('business'), offer: blank('offer'), people: blank('people') })}
           {kind === 'website' && <> {t.rich('sentenceWebsite', { website: blank('website') })}</>}
         </p>
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 xl:pb-1">
+        {(!result || hasProducts) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!result && IDEAS.map((id) => (
+              <Button key={id} type="button" variant="outline" size="sm" className={CAPSULE}
+                onClick={() => setValues((v) => ({ ...v, offer: t(`ideas.${id}.text`) }))}>
+                {t(`ideas.${id}.label`)}
+              </Button>
+            ))}
+            {hasProducts && (
+              <Button ref={pickButton} type="button" variant="ghost" size="sm" className={CAPSULE} aria-expanded={picking}
+                onClick={() => setPicking(!picking)}>
+                {t('chooseProduct')}
+              </Button>
+            )}
+          </div>
+        )}
+        {picking && (
+          // Enter in the picker's search box must not send the form (that would spend an AI message).
+          <div className="w-full max-w-md" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
+            <ProductPicker selected={[]} keyOf={(p) => p.id} onToggle={pick} />
+          </div>
+        )}
+        {/* What to write and how, then the button at the end of the line. */}
+        <div className="flex flex-wrap items-center gap-3">
           <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
             options={KINDS.map((k) => ({ value: k, label: tc(`kinds.${k}.title`) }))} />
-          <Button type="submit" disabled={!values.business.trim() || busy}>
+          <OptionSelect fit aria-label={tc('ai.tone')} value={tone} onValueChange={(v) => setTone(v as AdTone)}
+            options={TONES.map((k) => ({ value: k, label: tc(`ai.tones.${k}`) }))} />
+          <Button type="submit" className="ms-auto" disabled={!values.business.trim() || busy}>
             <AiSparkles className="size-4" />
             {result ? tc('ai.again') : t('write')}
           </Button>

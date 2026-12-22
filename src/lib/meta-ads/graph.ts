@@ -1222,8 +1222,12 @@ export type LeadQuestionType = (typeof LEAD_QUESTION_TYPES)[number];
 export interface LeadFormInput {
   name: string;
   questions: LeadQuestionType[];
-  /** Short-answer questions of the business's own, in order. */
-  customQuestions: string[];
+  /** The business's own questions, in order: a string is a short answer, options make it multiple choice. */
+  customQuestions: (string | { label: string; options: string[] })[];
+  /** Meta's "higher intent" form: people check their answers before sending. */
+  higherIntent: boolean;
+  /** Intro screen shown before the questions (optional). */
+  intro: { title: string; text: string } | null;
   privacyUrl: string;
   privacyText: string;
   thankYouTitle: string;
@@ -1236,7 +1240,10 @@ export interface LeadFormInput {
 export function leadFormBody(input: LeadFormInput): Record<string, string> {
   const questions = [
     ...input.questions.map((type) => ({ type })),
-    ...input.customQuestions.map((label, i) => ({ type: 'CUSTOM', key: `question_${i + 1}`, label })),
+    ...input.customQuestions.map((q, i) => ({
+      type: 'CUSTOM', key: `question_${i + 1}`,
+      ...(typeof q === 'string' ? { label: q } : { label: q.label, options: q.options.map((value, j) => ({ key: `option_${j + 1}`, value })) }),
+    })),
   ];
   return {
     name: input.name,
@@ -1246,6 +1253,10 @@ export function leadFormBody(input: LeadFormInput): Record<string, string> {
       title: input.thankYouTitle, body: input.thankYouBody,
       ...(input.websiteUrl ? { button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: input.websiteUrl } : { button_type: 'NONE' }),
     }),
+    ...(input.higherIntent ? { is_optimized_for_quality: 'true' } : {}),
+    ...(input.intro
+      ? { context_card: JSON.stringify({ title: input.intro.title, style: 'PARAGRAPH_STYLE', content: [input.intro.text], button_text: 'Continue' }) }
+      : {}),
     locale: 'en_US',
     block_display_for_non_targeted_viewer: 'false',
   };
