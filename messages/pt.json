@@ -26946,7 +26946,14 @@
       "create": "Criar",
       "cancel": "Cancelar",
       "createError": "Não foi possível criar o formulário web",
-      "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web."
+      "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web.",
+      "retentionTitle": "Respostas anônimas",
+      "retentionHelp": "Respostas concluídas que não estão vinculadas a um contato são excluídas após este número de dias (de 30 a 730). Se você reduzir o número, as mais antigas também serão excluídas na mesma noite. Isso não pode ser desfeito.",
+      "retentionDays": "Dias para manter",
+      "retentionSave": "Salvar",
+      "retentionSaved": "Salvo",
+      "retentionInvalid": "Digite um número inteiro de 30 a 730",
+      "retentionError": "Não foi possível salvar"
     },
     "builder": {
       "back": "Voltar aos formulários web",
@@ -26993,7 +27000,9 @@
       "yes": "Sim",
       "no": "Não",
       "loading": "Carregando",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "differentValue": "O cliente digitou um valor diferente",
+      "differentValueHint": "O contato já tinha outro valor, por isso ele não foi alterado."
     },
     "reminderStatus": {
       "queued": "Aguardando",

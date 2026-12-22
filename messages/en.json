@@ -26946,7 +26946,14 @@
       "create": "Create",
       "cancel": "Cancel",
       "createError": "Could not create the web form",
-      "limit": "This workspace has reached the limit of 100 web forms."
+      "limit": "This workspace has reached the limit of 100 web forms.",
+      "retentionTitle": "Anonymous answers",
+      "retentionHelp": "Finished answers that are not linked to a contact are deleted after this many days (30 to 730). Lowering it also deletes older ones that night. This cannot be undone.",
+      "retentionDays": "Days to keep",
+      "retentionSave": "Save",
+      "retentionSaved": "Saved",
+      "retentionInvalid": "Enter a whole number from 30 to 730",
+      "retentionError": "Could not save"
     },
     "builder": {
       "back": "Back to web forms",
@@ -26993,7 +27000,9 @@
       "yes": "Yes",
       "no": "No",
       "loading": "Loading",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "differentValue": "Customer typed a different value",
+      "differentValueHint": "The contact already had another value, so it was not changed."
     },
     "reminderStatus": {
       "queued": "Waiting",

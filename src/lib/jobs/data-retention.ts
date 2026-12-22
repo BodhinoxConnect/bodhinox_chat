@@ -29,7 +29,8 @@
 //   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
 //   - the log of what was sent to a CRM (v2.1-d), per workspace: older than 90 days, never 'unknown' (it waits for review);
 //   - web form drafts (v2.4-f), per workspace: open drafts past their expiry (a linked one that had its reminder only has
-//     its answers cleared, keeping the one-reminder history); finished ones stay until the form or contact goes;
+//     its answers cleared, keeping the one-reminder history); finished ones with no contact after the workspace's own
+//     setting (accounts.web_form_answer_retention_days, 180 by default); ones with a contact stay until the form or contact goes;
 //   - Instagram account insights (v2.4-h), per workspace: daily rows older than 400 days;
 //   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
 //     person has deleted their account; the row itself stays;
@@ -281,12 +282,17 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.crmSyncLogDays}::int) LIMIT ${batchSize})`, db)));
     // An expired linked draft that had its reminder is kept with its answers cleared: the row is the contact's
     // "one reminder per contact and form" history (drafts.ts openDraft restarts on it), so it is never deleted here.
+    // Finished answers with no contact go after the workspace's own setting, whatever WEB_FORMS_ENABLED says; one with a
+    // contact never matches. Were the setting not readable, the comparison is NULL and nothing is deleted.
     webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, async (tx) => await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
       SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
         AND (contact_id IS NULL OR reminder_status IS NULL) LIMIT ${batchSize})`
       + await tx.$executeRaw`UPDATE web_form_drafts SET answers='{}'::jsonb, step=0 WHERE id IN (
       SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
-        AND contact_id IS NOT NULL AND reminder_status IS NOT NULL AND (answers <> '{}'::jsonb OR step <> 0) LIMIT ${batchSize})`, db)));
+        AND contact_id IS NOT NULL AND reminder_status IS NOT NULL AND (answers <> '{}'::jsonb OR step <> 0) LIMIT ${batchSize})`
+      + await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='finished' AND contact_id IS NULL
+        AND finished_at < now() - make_interval(days => (SELECT web_form_answer_retention_days FROM accounts WHERE id=${accountId}::uuid)) LIMIT ${batchSize})`, db)));
     linkPageClicks += await step('shop_link_page_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_link_page_clicks
       WHERE (account_id, day, target_key) IN (SELECT account_id, day, target_key FROM shop_link_page_clicks WHERE account_id=${accountId}::uuid
         AND day < (now() AT TIME ZONE 'UTC')::date - ${DATA_RETENTION.linkPageClickDays}::int LIMIT ${batchSize})`, db)));

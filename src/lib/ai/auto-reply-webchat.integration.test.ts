@@ -4,6 +4,7 @@
 //   - Durability: replayed inbound.actions and burst jobs store one reply and hold one AI credit.
 //   - Anonymous: the visitor's prompt carries the website chat rule, never a contact's orders.
 //   - Limits: with the widget's daily cap used up, the next message is skipped before any model call.
+//   - Two visitors (also of two workspaces) whose browsers send the same message id each get their own job and answer.
 //   - Off: with WEBCHAT_AI_ENABLED unset nothing is generated, and AI -> Channels has no website chat key.
 //   - Default agent: an admin's first visit created it for WhatsApp and Instagram; the website chat switch adds website chat.
 //   - A team reply pauses the AI: the visitor's next message gets no model call.
@@ -249,5 +250,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     expect(fakeCalls().filter((c) => c.kind === 'chat')).toHaveLength(2);
     expect(await holds(accountC, first)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
     expect(await holds(accountC, second)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
+  });
+
+  it('two visitors, and one of another workspace, sending the same message id at once each get one answer', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountC, accountD]]);
+    const reused = randomUUID();
+    const sent = [
+      { accountId: accountC, payload: await write(accountC, widgetC, await visitor(accountC, widgetC), 'Do you deliver?', reused) },
+      { accountId: accountC, payload: await write(accountC, widgetC, await visitor(accountC, widgetC), 'Do you repair?', reused) },
+      { accountId: accountD, payload: await write(accountD, widgetD, await visitor(accountD, widgetD), 'Do you rent?', reused) },
+    ];
+    expect(new Set(sent.map((s) => s.payload.metaMessageId)).size).toBe(1);
+    for (const { payload } of sent) await processInboundActions(payload);
+    const jobs = (await owner.query('SELECT tenant_id, dedupe_key, payload FROM jobs WHERE type=$1 AND tenant_id=ANY($2::uuid[])',
+      [AI_AUTO_REPLY_BURST_JOB, [accountC, accountD]])).rows as { tenant_id: string; dedupe_key: string; payload: Record<string, unknown> }[];
+    expect(jobs.map((j) => `${j.tenant_id}|${j.dedupe_key}`).sort())
+      .toEqual(sent.map((s) => `${s.accountId}|ai-autoreply-burst:${s.payload.messageId}`).sort());
+    for (const job of jobs) await handleAutoReplyBurstJob(job.tenant_id, job.payload);
+    await handleAutoReplyBurstJob(jobs[0].tenant_id, jobs[0].payload); // a replay stores nothing more
+    for (const { payload } of sent) expect(await aiMessages(payload.conversationId)).toHaveLength(1);
+    expect(fakeCalls().filter((c) => c.kind === 'chat')).toHaveLength(3);
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/burst_enqueue_failed|dedupe identity/);
+    errors.mockRestore();
   });
 });

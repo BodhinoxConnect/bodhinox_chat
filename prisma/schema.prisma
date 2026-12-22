@@ -777,6 +777,8 @@ model accounts {
   default_language String?
   /// 20270214600000_region_format: the Intl tag for dates and numbers (src/lib/format/region.ts); NULL = follow the language.
   region_format String?
+  /// 20270308200000_web_form_answer_retention: days a finished web form answer with no contact is kept (CHECK 30-730).
+  web_form_answer_retention_days Int @default(180)
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
   /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
@@ -6207,6 +6209,8 @@ model web_form_drafts {
   /// sha256 hex of the anonymous visitor's draft token; never readable by the app role.
   token_hash String? @unique
   answers Json @default("{}")
+  /// 20270308200200_web_form_draft_conflict_fields: form field ids whose answer differs from the contact's own value (never values).
+  conflict_fields String[] @default([])
   step Int @default(0) @db.SmallInt
   /// open | finished
   status String @default("open")
