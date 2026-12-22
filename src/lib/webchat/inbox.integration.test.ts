@@ -180,6 +180,30 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     try { expect((await open(messageId)).status).toBe(404); } finally { process.env.WEBCHAT_ENABLED = 'true'; }
   });
 
+  it("[left-e] streams a flow's own picture from flow-media only on a bot row, in this workspace, while flows are on", async () => {
+    const own = `account-${a.accountId}/${randomUUID()}.png`;
+    await storage.record!(a.accountId, 'flow-media', own, 'image/png', 1234);
+    const [{ conversation_id: chat }] = await q<{ conversation_id: string }>("SELECT conversation_id FROM messages WHERE id=$1", [(await reply()).messageId]);
+    const row = async (sender: string, key: string) => (await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url,media_type,status)
+      VALUES($1,$2,$3,'image',$4,'image/png','sent') RETURNING id`, [a.accountId, chat, sender, mediaObjectUrl('flow-media', key)]))[0].id;
+    const open = async (id: string) => {
+      const e = webchatMediaExpiry(Date.now());
+      return (await mediaRoute(new Request(`${ORIGIN}/api/public/webchat/${publicKey}/media/${id}?e=${e}&s=${signWebchatMedia(wA.widgetId, id, e)}`),
+        { params: Promise.resolve({ key: publicKey, messageId: id }) })).status;
+    };
+    const shown = async (id: string) => (await listVisitorMessages({ ...wA, tokenHash: token, after: null, key: KEY })).some((m) => m.id === id);
+    const [bot, agent, customer, foreign] = [await row('bot', own), await row('agent', own), await row('customer', own), await row('bot', `account-${b.accountId}/x.png`)];
+    try {
+      expect([await open(bot), await shown(bot)]).toEqual([404, false]);
+      process.env.WEBCHAT_FLOWS_ENABLED = 'true';
+      expect([await open(bot), await shown(bot)]).toEqual([200, true]);
+      for (const id of [agent, customer, foreign]) expect(await open(id)).toBe(404);
+    } finally {
+      delete process.env.WEBCHAT_FLOWS_ENABLED;
+      await q('DELETE FROM messages WHERE id = ANY($1::uuid[])', [[bot, agent, customer, foreign]]);
+    }
+  });
+
   it('removes the stored file again when the message cannot be stored, and queues the job when it can', async () => {
     const record = storage.record!;
     const upload = () => ingestWebchatUpload({ ...wA, tokenHash: token, clientMessageId: randomUUID(), bytes: PNG, mime: 'image/png', rawName: null });

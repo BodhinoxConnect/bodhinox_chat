@@ -35,7 +35,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
-import type { AiConfig, ChatMessage } from './types'
+import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
@@ -50,9 +50,9 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { WEBCHAT_AI_INPUT_MAX, WEBCHAT_AI_INPUT_TOTAL_MAX, webchatAiEnabled } from '@/lib/webchat/config'
+import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
 import { limitWebchatAi } from '@/lib/webchat/limits'
-import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady } from './webchat-send'
+import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatFlowRunActive, webchatInputTooLong } from './webchat-send'
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
 import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 import { closeAiOrderOfPlan } from './reply-commerce'
@@ -240,6 +240,7 @@ export async function dispatchInboundToAiReply(
   let instagram = false
   // v1.5-i: a website chat (WEBCHAT_AI_ENABLED): stored by the website chat sender, never a WhatsApp or Instagram call.
   let webchat = false
+  let webchatFlowGuard = false
   // Set when the model call itself failed (provider down, bad key, timeout).
   let modelFailed = false
   // The configured handoff person, once the config is read.
@@ -254,7 +255,8 @@ export async function dispatchInboundToAiReply(
       if (webchat) {
         // Website chat: stored once, keyed by the inbound message. A refusal (widget off, chat gone) stores nothing.
         try {
-          await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: `ai-hold:${inboundMessageId ?? ''}`, beforeSend: stillOwned })
+          await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: `ai-hold:${inboundMessageId ?? ''}`, beforeSend: stillOwned,
+            refuseWhileFlowRuns: webchatFlowGuard })
         } catch (error) {
           if (!(error instanceof WebchatAiRefusal)) throw error
           console.info('[ai auto-reply] holding message skipped', { reason: `webchat_${error.code}` })
@@ -361,6 +363,10 @@ export async function dispatchInboundToAiReply(
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
       return
     }
+    // left-e: a flow is talking in this chat, so the inbox AI stands down (a burst queued before the flow started ends here).
+    // A flow that handed this turn to the AI (requireHandoffOnUnavailable) is let through: its run stays active on the menu and sends nothing for this message.
+    webchatFlowGuard = webchat && webchatFlowsEnabled() && !requireHandoffOnUnavailable
+    if (webchatFlowGuard && await webchatFlowRunActive(accountId, conversationId)) { await record('skipped', 'automation_active'); return }
     // The thread's number was disconnected: replies are refused, never sent from
     // another number. Stand down quietly (no handoff, no LLM call); the reason
     // code is logged, never the content.
@@ -823,6 +829,7 @@ export async function dispatchInboundToAiReply(
         await sendWebchatAiReply({
           accountId, conversationId, contactId, text: plan?.kind === 'webchat' ? plan.text : text,
           ...(plan?.kind === 'webchat' ? { chips: plan.titles } : {}), key: `ai:${inboundMessageId ?? ''}`, beforeSend,
+          refuseWhileFlowRuns: webchatFlowGuard,
         })
       } catch (error) {
         if (!(error instanceof WebchatAiRefusal)) throw error
@@ -892,17 +899,6 @@ export async function dispatchInboundToAiReply(
     else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', await staleReason())
     else await record('error', 'dispatch_failed')
   }
-}
-
-/**
- * v1.5-i: a website chat turn the AI does not answer because of its size: the newest visitor turn is over
- * WEBCHAT_AI_INPUT_MAX, or every visitor turn since the last reply (all of them reach the prompt) is over
- * WEBCHAT_AI_INPUT_TOTAL_MAX together. Stops one AI credit paying for a burst of long messages ending in "hi".
- */
-export function webchatInputTooLong(messages: ChatMessage[]): boolean {
-  let total = 0
-  for (let i = messages.length - 1; i >= 0 && messages[i].role === 'user'; i--) total += messages[i].content.length
-  return latestUserMessage(messages).length > WEBCHAT_AI_INPUT_MAX || total > WEBCHAT_AI_INPUT_TOTAL_MAX
 }
 
 /**

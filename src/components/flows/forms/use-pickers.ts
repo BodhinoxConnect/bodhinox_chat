@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { loadFlowTags, type FlowTag } from "../load-tags";
+import type { FlowChannelScope } from "@/lib/flows/types";
 import type { TemplateKind } from "@/types";
 import { templateSendRefusal } from "@/lib/whatsapp/template-send-params";
 
@@ -94,7 +95,7 @@ export interface FlowSummary {
   name: string;
   status: string;
   /** Which channels the flow runs on (go-live.ts warns about an Instagram flow handing over to a WhatsApp one). */
-  channel_scope?: "whatsapp" | "instagram" | "any" | null;
+  channel_scope?: FlowChannelScope | null;
 }
 
 export interface FlowMember {
@@ -165,6 +166,14 @@ export function useIceBreakers(): string[] {
 
 export function useFlowList(): FlowSummary[] {
   return useLoaded(loadFlows);
+}
+
+/**
+ * The flows a step of a `scope` flow can start (left-e): website chat flows start only from website chat, and nothing
+ * else starts there. The saved target stays listed, so its name still shows.
+ */
+export function startableFlows(flows: readonly FlowSummary[], scope: FlowChannelScope, savedId: string): FlowSummary[] {
+  return flows.filter((f) => f.id === savedId || (f.channel_scope === "webchat") === (scope === "webchat"));
 }
 
 /** A pipeline stage, with its pipeline, for the deal actions. */

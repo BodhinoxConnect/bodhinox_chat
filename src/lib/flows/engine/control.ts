@@ -551,9 +551,16 @@ export async function runConversionEvent(run: FlowRunRow, node: FlowNodeRow): Pr
 export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, raw: unknown, suffix: "" | ":ok",
   nodes?: ReadonlyMap<string, FlowNodeRow>): Promise<ActionsResult> {
   const actions = actionList(raw);
+  const channel = await runChannel(run);
+  if (channel === "webchat") {
+    // left-e: actions can write contact data, consent and WhatsApp sends: none runs for an anonymous visitor.
+    const skipped = actions.map((a, index) => ({ index, type: a.type, reason: "unavailable_on_channel" as const }));
+    for (const s of skipped) await logEvent(db, run.id, "error", node.node_key, { reason: `action_${s.reason}`, action: s.type, index: s.index });
+    return { ran: [], skipped, paused: false };
+  }
   const flowName = actions.some((a) => a.type === "notify_team") ? (await loadFlow(db, run.flow_id))?.name ?? "" : "";
   const result = await runActions({
-    db, run, nodeKey: node.node_key, channel: await runChannel(run), flowName, cursorSuffix: suffix, nodes,
+    db, run, nodeKey: node.node_key, channel, flowName, cursorSuffix: suffix, nodes,
     interpolate: async (text) => interpolateVars(text, run.vars, await textValues(run, text)),
   }, actions);
   for (const s of result.skipped) {

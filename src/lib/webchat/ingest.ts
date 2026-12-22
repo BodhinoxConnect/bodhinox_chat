@@ -11,7 +11,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
-import { cleanChatText, webchatAiEnabled } from './config';
+import { cleanChatText, WEBCHAT_FLOW_SESSION_MINUTES, webchatAiEnabled, webchatFlowsEnabled } from './config';
 import { webchatMediaUrl } from './media-url';
 import { hostAllowed, type ParsedPage } from './page-url';
 import { consentCovers, parsePrechatForm, requirementsOf } from './prechat';
@@ -36,7 +36,7 @@ export class WebchatRateLimited extends Error {
   }
 }
 
-const SESSION_REUSE_MINUTES = 30;
+const SESSION_REUSE_MINUTES = WEBCHAT_FLOW_SESSION_MINUTES;
 const LIST_MAX = 50;
 const OVERLAP_SECONDS = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -311,8 +311,11 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
       if (input.after !== null) throw new WebchatPublicError('invalid');
       return [];
     }
+    // left-e: a flow's own file lives in flow-media; only a bot row may point there, and only while flows run on website chat.
+    const flowMedia = webchatFlowsEnabled()
+      ? Prisma.sql` OR (m.sender_type='bot' AND m.content_type IN ('image','document') AND m.media_url LIKE '/api/media/object?bucket=flow-media&%')` : Prisma.empty;
     const visible = Prisma.sql`m.account_id=${input.accountId}::uuid AND m.conversation_id=${conversationId}::uuid
-      AND (m.content_type='text' OR (m.content_type IN ('image','document') AND m.media_url LIKE '/api/media/object?bucket=chat-media&%'))
+      AND (m.content_type='text' OR (m.content_type IN ('image','document') AND m.media_url LIKE '/api/media/object?bucket=chat-media&%')${flowMedia})
       AND (m.sender_type='customer' OR (m.sender_type IN ('agent','bot') AND m.status IN ('sent','delivered','read')))`;
     let rows: ListedRow[];
     if (input.after === null) {
