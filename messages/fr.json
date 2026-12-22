@@ -1066,7 +1066,10 @@
       "startedFromAd": "Démarrée depuis la publicité : {headline}",
       "startedFromAdNoHeadline": "Démarrée depuis une publicité",
       "startedFromPost": "Démarrée depuis une publication Facebook ou Instagram",
-      "viewAd": "Voir la publicité"
+      "viewAd": "Voir la publicité",
+      "freeWindowOpen": "Gratuit pendant {hours} h {minutes} min",
+      "freeWindowReplyBy": "Répondez sous {hours} h {minutes} min pour ouvrir 72 heures gratuites",
+      "freeWindowHint": "Estimation. Si vous répondez sous 24 heures à une personne venue d’une publicité, Meta rend les messages envoyés à cette personne gratuits pendant 72 heures. Les discussions commencées sur ordinateur ne comptent pas."
     },
     "chatSource": {
       "cameFrom": "Venu de : {name}"
@@ -1267,7 +1270,8 @@
       "labels": "Libellés",
       "failed": "En échec",
       "title": "Dossiers",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "Depuis des pubs"
     },
     "history": {
       "title": "Historique de la discussion",

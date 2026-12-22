@@ -1066,7 +1066,10 @@
       "startedFromAd": "来自广告：{headline}",
       "startedFromAdNoHeadline": "来自广告",
       "startedFromPost": "来自 Facebook 或 Instagram 帖子",
-      "viewAd": "查看广告"
+      "viewAd": "查看广告",
+      "freeWindowOpen": "免费时间剩余 {hours} 小时 {minutes} 分钟",
+      "freeWindowReplyBy": "在 {hours} 小时 {minutes} 分钟内回复可获得 72 小时免费",
+      "freeWindowHint": "估算值。如果您在 24 小时内回复通过广告找来的客户，Meta 会在 72 小时内免收发给该客户的消息费用。在电脑上发起的聊天不计入。"
     },
     "chatSource": {
       "cameFrom": "来源：{name}"
@@ -1267,7 +1270,8 @@
       "labels": "标记",
       "failed": "失败",
       "title": "文件夹",
-      "spam": "垃圾消息"
+      "spam": "垃圾消息",
+      "fromAds": "来自广告"
     },
     "history": {
       "title": "对话历史",

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn() }));
 const handlers = vi.hoisted(() => ({
   page: vi.fn(), fetch: vi.fn(), sync: vi.fn(), insights: vi.fn(), capi: vi.fn(), objects: vi.fn(), change: vi.fn(),
-  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(),
+  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(), followup: vi.fn(),
 }));
 const plan = vi.hoisted(() => ({ metaAds: true, checked: [] as string[] }));
 vi.mock('@/lib/billing/feature-gate', () => ({
@@ -21,6 +21,7 @@ vi.mock('./leads', () => ({
   handleLeadgenFetchJob: handlers.fetch,
   handleLeadsSyncJob: handlers.sync,
 }));
+vi.mock('./lead-followup', () => ({ handleLeadFollowupJob: handlers.followup }));
 vi.mock('./insights', () => ({ handleInsightsSyncJob: handlers.insights }));
 vi.mock('./capi', () => ({ handleCapiEventJob: handlers.capi }));
 vi.mock('./manage', () => ({ handleAdObjectsSyncJob: handlers.objects, handleAdChangeJob: handlers.change }));
@@ -53,6 +54,14 @@ describe('meta ads job router', () => {
     expect(handlers.sync).toHaveBeenCalledWith(ACCOUNT, {});
     expect(handlers.insights).toHaveBeenCalledWith(ACCOUNT, {});
     expect(handlers.capi).toHaveBeenCalledWith(ACCOUNT, { capiEventId: 'e' }, { attempts: 2, maxAttempts: 5 });
+  });
+
+  it('routes the lead auto-reply, on any plan (its handler settles the row itself), and refuses another workspace', async () => {
+    plan.metaAds = false;
+    await handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: ACCOUNT, leadId: 'x' });
+    expect(handlers.followup).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' });
+    await expect(handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: RECEIPT, leadId: 'x' })).rejects.toThrow('tenant mismatch');
+    expect(handlers.followup).toHaveBeenCalledTimes(1);
   });
 
   it('rejects unknown types, the account-less webhook type and a tenant mismatch', async () => {

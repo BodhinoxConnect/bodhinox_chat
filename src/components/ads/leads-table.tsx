@@ -31,6 +31,8 @@ export interface LeadsTableProps {
   canManage: boolean;
   /** Start filtered to one lead form (Forms tab > View leads). */
   initialFormId?: string;
+  /** Start filtered to one ad (Leads per ad > View leads). */
+  initialAdId?: string;
 }
 
 type Filters = { formId: string; adId: string; from: string; to: string };
@@ -53,17 +55,44 @@ function query(filters: Filters, cursor?: string | null): string {
   return qs ? `?${qs}` : '';
 }
 
+/** What became of the form's auto-reply to this lead; null when there was none (or AD_LEAD_FOLLOWUP_ENABLED is off). */
+export function followupText(lead: LeadDto, t: (key: string) => string): string | null {
+  if (!lead.followup) return null;
+  const { status, reason } = lead.followup;
+  return [t(`leads.followup.${status}`), reason && t(`leads.followup.reason.${reason}`)].filter(Boolean).join(': ');
+}
+
+/** Saves the matching leads as a CSV file; returns the error to show, or null. */
+export async function downloadLeadsCsv(search: string, fallback: string): Promise<string | null> {
+  try {
+    const res = await authFetch(`/api/meta-ads/leads/export${search}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return body.message || body.error || fallback;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'meta-leads.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    return null;
+  } catch {
+    return fallback;
+  }
+}
+
 /** A phone row's subtitle: when, which form and ad, then the answers (or why there are none). */
 export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (iso: string) => string): string {
   const answers = lead.status !== 'fetched'
     ? [t(`leads.status.${lead.status}`)]
     : lead.answers.map((a) => a.values.join(', ')).filter(Boolean);
-  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers]
+  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers, followupText(lead, t)]
     .filter(Boolean)
     .join(' · ');
 }
 
-export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
+export function LeadsTable({ canManage, initialFormId, initialAdId }: LeadsTableProps) {
   const t = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
@@ -71,7 +100,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
-  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '', adId: initialAdId ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -125,24 +154,9 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
 
   async function exportCsv() {
     setBusy('export');
-    try {
-      const res = await authFetch(`/api/meta-ads/leads/export${query(filters)}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        toast.error(body.message || body.error || t('loadFailed'));
-        return;
-      }
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'meta-leads.csv';
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast.error(t('loadFailed'));
-    } finally {
-      setBusy(null);
-    }
+    const error = await downloadLeadsCsv(query(filters), t('loadFailed'));
+    if (error) toast.error(error);
+    setBusy(null);
   }
 
   async function remove(lead: LeadDto) {
@@ -290,6 +304,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
                         ))}
                       </dl>
                     )}
+                    {lead.followup && <p className="mt-1 text-xs text-muted-foreground">{followupText(lead, (key) => t(key))}</p>}
                   </td>
                   {canManage && (
                     <td className="px-3.5 py-3 text-right">

@@ -14,6 +14,9 @@ const messages = {
       startedFromAdNoHeadline: 'Started from an ad',
       startedFromPost: 'Started from a Facebook or Instagram post',
       viewAd: 'View ad',
+      freeWindowOpen: 'Free for {hours}h {minutes}m',
+      freeWindowReplyBy: 'Reply within {hours}h {minutes}m',
+      freeWindowHint: 'Estimate',
     },
   },
 };
@@ -45,5 +48,15 @@ describe('AdReferralBadge', () => {
 
   it('renders nothing until the referral has loaded', () => {
     expect(render(<AdReferralBadge conversationId="11111111-1111-4111-8111-111111111111" />)).toBe('');
+  });
+
+  it('shows the estimated free window while it runs, and nothing once it is over or without its times', () => {
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000 + 30_000).toISOString();
+    const chip = (referral_at: string, first_reply_at: string | null) => render(<AdReferralBadgeView referral={referral({ free_window: { referral_at, first_reply_at } })} />);
+    expect(chip(ago(2), ago(1))).toContain('Free for 71h 0m');
+    expect(chip(ago(2), ago(1))).toContain('title="Estimate"');
+    expect(chip(ago(4), null)).toContain('Reply within 20h 0m');
+    for (const html of [chip(ago(100), ago(99)), chip(ago(30), null), render(<AdReferralBadgeView referral={referral()} />)])
+      expect(html).not.toContain('data-ad-free-window');
   });
 });

@@ -70,4 +70,12 @@ describe('GET /api/conversations/[id]/ad-referral', () => {
     expect((await get()).status).toBe(401);
     expect(h.lookup).not.toHaveBeenCalled();
   });
+
+  it('adds the free window times only when the lookup has them (AD_LEAD_FOLLOWUP_ENABLED)', async () => {
+    const base = { headline: null, sourceUrl: null, sourceType: 'ad', createdAt: '2026-11-01T00:00:00.000Z' };
+    h.lookup.mockResolvedValueOnce(base);
+    expect((await (await get()).json()).referral).not.toHaveProperty('free_window');
+    h.lookup.mockResolvedValueOnce({ ...base, freeWindow: { referralAt: '2026-11-02T00:00:00.000Z', firstReplyAt: null } });
+    expect((await (await get()).json()).referral.free_window).toEqual({ referral_at: '2026-11-02T00:00:00.000Z', first_reply_at: null });
+  });
 });
