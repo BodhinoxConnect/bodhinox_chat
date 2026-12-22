@@ -29,9 +29,13 @@ function load(messageId: string): Promise<Answer> {
   const known = cache.get(messageId);
   if (known) return known;
   const pending = authFetch(`/api/inbox/messages/${encodeURIComponent(messageId)}/product`)
-    .then(async (res): Promise<Answer> => (res.status === 200 ? ((await res.json()) as Answer) : null))
+    .then(async (res): Promise<Answer> => {
+      if (res.status === 200) return (await res.json()) as Answer;
+      // Only 400 and 404 are final; after anything else (a deploy, a short outage) a later mount tries again.
+      if (res.status !== 400 && res.status !== 404) cache.delete(messageId);
+      return null;
+    })
     .catch(() => {
-      // A network error may be tried again by a later mount.
       cache.delete(messageId);
       return null;
     });
