@@ -155,8 +155,8 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />
-        <span className="hidden 2xl:inline">{t('trigger')}</span>
-        <kbd className="border-border ms-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
+        <span className="header-word hidden 2xl:inline">{t('trigger')}</span>
+        <kbd className="header-word border-border ms-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>

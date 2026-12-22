@@ -41,7 +41,7 @@ export function useHeaderSlot(): HTMLElement | null {
 
 /*
  * The header's actions slot: the automation lists put their search and New button at the
- * header's right (desktop), with the section tabs moved left beside the title, so the
+ * header's right (desktop), so the
  * page has one bar of chrome above its filters instead of two.
  */
 let actions: HTMLElement | null = null;

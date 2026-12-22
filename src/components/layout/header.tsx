@@ -37,16 +37,17 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
-  // Automation lists: one bar — tabs beside the title, the list's search and New at the right.
+  // Automation lists: one bar, with the list's New button at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);
-  // Every Automation tab keeps the tabs in the same place, so they don't jump between tabs.
-  // (the lists, and a rule's or sequence's own pages, which sit in the Automation section too).
-  const tabsLeft = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
+  // Every page has its tabs in the middle of the bar: both sides take the same room, whatever is in them.
+  const tabsCentred = !showMenuToggle && !hasHeaderSlot(pathname);
+  // Automation (the lists, and a rule's or sequence's own pages) keeps its lone section name.
+  const inAutomation = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
   // A lone current-page crumb (Home, Settings, AI, Notifications, Workspaces) only repeats the page's own
   // large title, so it is left out. Inbox and Automation keep theirs (ui-pattern.md: not changed). Settings keeps its
   // too: like macOS System Settings it has no large title of its own, so the header names it.
   const showCrumbs = crumbs.length > 0
-    && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && crumbs[0].labelKey !== 'settings' && !tabsLeft);
+    && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && crumbs[0].labelKey !== 'settings' && !inAutomation);
 
   // Phones: the page's name comes into the bar once the large title has scrolled under it (mobile.css).
   const [scrolledOn, setScrolledOn] = useState<string | null>(null);
@@ -64,7 +65,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
 
   return (
     <header data-scrolled={scrolledOn === pathname || undefined} className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">
-      <div className={cn('group/left flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
+      <div className={cn('group/left flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1', tabsCentred && 'lg:min-w-max lg:flex-1')}>
         {back && (
           <Link href={back} aria-label={tSettings('paneBack')} className="mobile-back mobile-bar-circle glass grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:hidden">
             <ChevronLeft className="size-6 rtl:-scale-x-100" aria-hidden />
@@ -83,7 +84,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
         {showCrumbs && (
           // Once the flow editor's bar fills the slot beside this (lg+), it names the flow and links back;
           // until then (loading, a load error) the breadcrumb stays.
-          <nav aria-label={nav('breadcrumb')} className={cn('mobile-bar-title min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
+          <nav aria-label={nav('breadcrumb')} className={cn('mobile-bar-title min-w-0', inAutomation && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -104,14 +105,15 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </ol>
           </nav>
         )}
-        {tabsLeft && <div className="min-w-0 xl:ms-3"><SectionTabs placement="toolbar" /></div>}
         {showMenuToggle && <EditorSlot />}
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
-      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !tabsLeft && <SectionTabs placement="toolbar" />}
+      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && <SectionTabs placement="toolbar" />}
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      <div className={cn('flex shrink-0 items-center gap-1 sm:gap-1.5', tabsCentred && 'lg:min-w-max lg:flex-1 lg:justify-end',
+        // Automation's New button needs the room: search and the account show without their words, so the tabs stay centred.
+        inAutomation && 'lg:max-[1800px]:[&_.header-word]:hidden')}>
         {withActions && <HeaderActions />}
         {/* Search sits just left of the bell on every desktop page. On phones the Inbox and the Automation lists
             keep the room for their own search box; Cmd/Ctrl+K opens this one everywhere. */}

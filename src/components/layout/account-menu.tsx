@@ -62,7 +62,7 @@ export function AccountMenu() {
               className={cn('ring-card absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
             />
           </span>
-          <span className="text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
+          <span className="header-word text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
             {profile?.full_name ?? t('defaultUser')}
           </span>
         </DropdownMenuTrigger>

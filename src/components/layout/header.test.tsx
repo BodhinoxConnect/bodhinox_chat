@@ -67,12 +67,13 @@ describe('Header', () => {
     expect(render('/commerce/orders')).not.toContain('data-header-slot');
   });
 
-  it('gives the automation lists, and only them, the desktop actions slot, with the tabs beside the title', () => {
+  it('gives the automation lists, and only them, the desktop actions slot, with the tabs in the middle as on every page', () => {
     for (const path of ['/automation', '/automation/sequences', '/automation/rules', '/automation/keywords']) expect(hasHeaderActions(path)).toBe(true);
     for (const path of ['/automation/basic', '/automation/x/y', '/whatsapp/automations', '/flows/abc', '/inbox']) expect(hasHeaderActions(path)).toBe(false);
     const list = render('/automation/rules');
     expect(list).toMatch(/<div data-header-actions="true" class="hidden items-center gap-2 lg:flex"><\/div>/);
-    // The tabs move left, beside the breadcrumb, so they stay put across the Automation tabs.
+    // Both sides of the bar take the same room, so the tabs sit in its middle whatever is beside them.
+    for (const path of ['/automation/rules', '/commerce/orders']) expect(render(path).match(/lg:min-w-max lg:flex-1/g), path).toHaveLength(2);
     expect(list.indexOf('data-testid="section-tabs"')).toBeLessThan(list.indexOf('data-header-actions'));
     expect(list).toMatch(/<a aria-current="page"[^>]*href="\/automation\/rules">Sidebar.rules<\/a>/);
     const basic = render('/automation/basic');
