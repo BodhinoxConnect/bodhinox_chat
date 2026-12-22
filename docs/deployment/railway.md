@@ -2139,3 +2139,5 @@ Set up a comment automation before the post exists (v2.4-d, `feat/v2-4-d`): one 
 - **Check:** publish a comment automation with **A post with my code**, post on Instagram with the code in the caption; within about 2 minutes the trigger form says "Linked to a post on …". Jobs carry dedupe key `igcc:<workspace>:<2-minute bucket>`.
 - **Watch:** the worker logs only `[instagram] caption codes { waiting, bound }`, `[instagram] caption code function missing` or `[worker] instagram caption code scheduling failed`; no caption or token. A Meta 4xx skips that account (the token sweep owns its health); a throttle or 5xx retries (max 3 attempts).
 - **Rollback:** unset the variable on both services. Bindings stay and work again when it is turned back on. The table and function stay (additive).
+
+Consent and send checks in automations (wave 29, `feat/fix-a`): no setting, migration, job or route; live at deploy. Watch for a spike in the first week of `commerce_events.reason='no_marketing_consent'`, of outbound intents failed with `ConsentSuppressedError`, and of campaigns refused with `template_kind_not_allowed`.

@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "Escolha o botão em que o cliente aceita receber emails. Só um toque nesse botão nesta execução envia o email dele. O Mailchimp envia antes um email para confirmar.",
         "emailListButton": "Botão de consentimento",
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
-        "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use"
+        "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
+        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão."
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
+      "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
       "valueNotText": "{field} precisa ser texto.",
       "valueTooLong": "{field} pode ter no máximo {max} caracteres.",
       "valueNotList": "{field} precisa ser uma lista de valores.",

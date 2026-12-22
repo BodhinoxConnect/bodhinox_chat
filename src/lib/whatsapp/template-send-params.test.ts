@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageTemplate } from '@/types';
+import { getT } from '@/lib/i18n/translate';
 import { buildSendComponents } from './template-send-builder';
 import {
   CAMPAIGN_VARIABLE_KEY,
   assertTemplateSendable,
   campaignVariableKeys,
+  extractNamedPlaceholders,
   flowTemplateExtrasIssues,
   flowTemplateSendExtras,
   parseCampaignSendExtras,
   parseSendTimeParams,
   splitFrozenParams,
   storedCampaignSendExtras,
+  templatePlaceholders,
   templateSendNeeds,
   templateSendRefusal,
   TemplateSendRefusedError,
@@ -66,6 +69,42 @@ describe('templateSendRefusal', () => {
     for (const tpl of [row({}), LOCATION, OFFER, CAROUSEL, null]) {
       expect(templateSendRefusal(tpl, 'campaign')).toBeNull();
       expect(templateSendRefusal(tpl, 'flow')).toBeNull();
+    }
+  });
+});
+
+describe('named placeholders', () => {
+  const named = row({ body_text: 'Hi {{first_name}}, order {{1}}' });
+  const text = getT('Validation.templateSend')('namedPlaceholders', { example: '{{first_name}}', numbered: '{{1}}' });
+
+  it('finds each name once, in order, and ignores numbers and workspace variables', () => {
+    expect(extractNamedPlaceholders('Hi {{first_name}}, order {{order_id}} {{first_name}}')).toEqual(['first_name', 'order_id']);
+    expect(extractNamedPlaceholders('{{1}} {{vars.x}} {{workspace.y}}')).toEqual([]);
+  });
+
+  it('counts the body, a text header, URL buttons and carousel cards', () => {
+    expect(templatePlaceholders(row({
+      body_text: '{{1}} {{2}} {{a}}',
+      header_type: 'text', header_content: '{{1}} {{b}}',
+      buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}?q={{c}}' }, { type: 'QUICK_REPLY', text: '{{no}}' }],
+      cards: [{ header_type: 'image', header_media_url: 'https://x.test/a.png', body_text: '{{1}} {{d}} {{a}}', buttons: [{ type: 'URL', text: 'Go', url: 'https://x.test/{{e}}' }] }],
+    }))).toEqual({ positional: 5, named: ['a', 'b', 'c', 'd', 'e'] });
+    expect(templatePlaceholders(row({ body_text: 'Hi', header_type: 'image', header_content: '{{x}}' }))).toEqual({ positional: 0, named: [] });
+  });
+
+  it.each(['campaign', 'automation', 'flow'] as const)('refuses a named placeholder for %s', (surface) => {
+    expect(templateSendRefusal(named, surface)).toBe(text);
+    expect(() => assertTemplateSendable(named, surface)).toThrow(TemplateSendRefusedError);
+    expect(templateSendRefusal(row({ header_type: 'text', header_content: 'Hi {{first_name}}' }), surface)).toBe(text);
+    expect(templateSendRefusal(row({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{first_name}}' }] }), surface)).toBe(text);
+  });
+
+  it('leaves the inbox, the API, numbered templates and a missing row alone', () => {
+    for (const surface of ['inbox', 'api'] as const) expect(templateSendRefusal(named, surface)).toBeNull();
+    for (const surface of ['inbox', 'api', 'campaign', 'automation', 'flow'] as const) {
+      expect(templateSendRefusal(row({}), surface)).toBeNull();
+      expect(templateSendRefusal(null, surface)).toBeNull();
+      expect(templateSendRefusal(undefined, surface)).toBeNull();
     }
   });
 });

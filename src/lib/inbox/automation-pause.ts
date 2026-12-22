@@ -5,7 +5,9 @@
 //                                   behaviour before Stage 5); a time: the
 //                                   pause ends then, and an expired pause
 //                                   reads as not paused (pauseActive) and is
-//                                   cleared on the next write (clearExpiredPause)
+//                                   cleared on the next write (clearExpiredPause),
+//                                   which also hands an assigned chat back to the
+//                                   AI unless a teammate has written since
 //   conversations.bot_paused_by     the member who paused (null: a flow, an
 //                                   automation, or a path that predates Stage 5)
 //
@@ -95,7 +97,8 @@ export async function resumeAutomations(accountId: string, input: ResumeInput, t
 /**
  * A member's Resume. Where the AI answers this channel it also hands the chat back to the AI, like "Resume AI":
  * the AI never answers an assigned chat, so the assignment is released and its reply count starts again.
- * Without AI on the channel the assignment stays. Flows use resumeAutomations and never unassign anyone.
+ * Without AI on the channel the assignment stays. Flows use resumeAutomations and never unassign anyone;
+ * clearExpiredPause does the same release for a timed pause that ends by itself.
  */
 export async function resumeFromInbox(accountId: string, input: ResumeInput, tx: TenantTransaction): Promise<void> {
   await resumeAutomations(accountId, input, tx);
@@ -109,11 +112,25 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
  * Clears a pause whose time has passed, so code that reads bot_paused directly
  * sees it resumed. Idempotent; a pause that is still running, or one until
  * resumed, is untouched. Returns whether it cleared one.
+ *
+ * It also releases the assignment as resumeFromInbox does (the AI never answers
+ * an assigned chat), when the AI answers this channel and no teammate has
+ * written since the pause ended. A chat with the AI switched off (an AI handoff,
+ * a flow's Assign step) keeps its person: the AI would stay silent there.
  */
 export async function clearExpiredPause(accountId: string, conversationId: string, tx?: TenantTransaction): Promise<boolean> {
-  const cleared = await run(accountId, (t) => t.$executeRaw`UPDATE conversations SET bot_paused=false, updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND bot_paused
-      AND bot_paused_until IS NOT NULL AND bot_paused_until <= now()`, tx);
+  const release = Prisma.sql`(NOT c.ai_autoreply_disabled
+    AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+      AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)
+    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id
+      AND m.sender_type='agent' AND m.created_at > c.bot_paused_until))`;
+  const cleared = await run(accountId, (t) => t.$executeRaw(Prisma.sql`UPDATE conversations c SET bot_paused=false, updated_at=now(),
+      assigned_agent_id=CASE WHEN ${release} THEN NULL ELSE c.assigned_agent_id END,
+      ai_reply_count=CASE WHEN ${release} THEN 0 ELSE c.ai_reply_count END,
+      ai_handoff_summary=CASE WHEN ${release} THEN NULL ELSE c.ai_handoff_summary END
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND c.bot_paused
+      AND c.bot_paused_until IS NOT NULL AND c.bot_paused_until <= now()`), tx);
   return cleared > 0;
 }
 

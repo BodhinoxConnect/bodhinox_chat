@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: async () => {} }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }));
 vi.mock('@/lib/storage/server', () => ({ providerMediaUrl: async (_a: string, url: string) => url }));
+vi.mock('@/lib/contacts/send-suppression', () => ({ automatedConsentRefusal: async () => null, marketingOptedOut: async () => false }));
 
 const state = vi.hoisted(() => ({ templateRows: [] as unknown[], inserted: [] as unknown[] }));
 vi.mock('./admin-client', () => ({
