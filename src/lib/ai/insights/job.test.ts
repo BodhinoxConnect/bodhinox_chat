@@ -66,8 +66,8 @@ import { handleInsightRunJob } from './job'
 import { agentWorkloadMetrics } from './registry'
 
 const board = [
-  { userId: 'u1', name: 'Asha Rao', role: 'agent', conversationsHandled: 40, repliesSent: 120, firstResponseCount: 30, medianFirstResponseSeconds: 300, resolved: 25 },
-  { userId: 'u2', name: 'Ben Diaz', role: 'agent', conversationsHandled: 20, repliesSent: 50, firstResponseCount: 15, medianFirstResponseSeconds: 600, resolved: 10 },
+  { userId: 'u1', name: 'Asha Rao', role: 'agent', conversationsHandled: 40, repliesSent: 120, firstResponseCount: 30, medianFirstResponseSeconds: 300, medianFirstResponseOpenSeconds: null, resolved: 25 },
+  { userId: 'u2', name: 'Ben Diaz', role: 'agent', conversationsHandled: 20, repliesSent: 50, firstResponseCount: 15, medianFirstResponseSeconds: 600, medianFirstResponseOpenSeconds: null, resolved: 10 },
 ]
 
 const doneData = () => JSON.parse(h.done![0] as string)

@@ -4,9 +4,9 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 // Menus render closed (no items) on the server, so their items are shown as plain markup.
-vi.mock('@/components/ui/dropdown-menu', () => {
+vi.mock('@/components/ui/dropdown-menu', async (original) => {
   const Plain = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
-  return { DropdownMenu: Plain, DropdownMenuTrigger: Plain, DropdownMenuContent: Plain, DropdownMenuItem: Plain, DropdownMenuSeparator: () => null };
+  return { ...(await original<typeof import('@/components/ui/dropdown-menu')>()), DropdownMenu: Plain, DropdownMenuTrigger: Plain, DropdownMenuContent: Plain, DropdownMenuItem: Plain, DropdownMenuSeparator: () => null };
 });
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';

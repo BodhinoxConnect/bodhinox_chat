@@ -30,7 +30,6 @@ export function xlsxSheetName(name: string): string {
 
 /** Drops what an XML file cannot hold: control characters other than tab and line breaks, U+FFFE/FFFF and half surrogate pairs. */
 function cleanText(text: string): string {
-  // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 }
 
