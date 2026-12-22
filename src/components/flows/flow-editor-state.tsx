@@ -64,8 +64,8 @@ import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } fro
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
-import { channelPath } from "@/lib/channels/routes";
-import type { Channel } from "@/types";
+import { flowListPath } from "@/lib/channels/routes";
+import type { ConversationChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
@@ -223,7 +223,7 @@ export interface FlowEditorContextValue {
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
   /** The channel section the editor is open in (Stage 1): its back and delete links go there. */
-  section: Channel;
+  section: ConversationChannel;
   /** The steps the add-step menus offer: those every channel of the flow runs (canvas and list). */
   nodeTypes: NodeType[];
   /** The triggers the trigger picker offers, likewise. */
@@ -320,8 +320,8 @@ export function triggerTypesForScope(scope: FlowChannelScope | null | undefined,
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
-export function defaultSection(scope: FlowChannelScope | null | undefined): Channel {
-  return scope === "instagram" ? "instagram" : "whatsapp";
+export function defaultSection(scope: FlowChannelScope | null | undefined): ConversationChannel {
+  return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
 }
 
 // ============================================================
@@ -523,7 +523,7 @@ interface ProviderProps {
   /** draft_hash from the page-load GET. */
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
-  section?: Channel;
+  section?: ConversationChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
   children: ReactNode;
@@ -961,7 +961,7 @@ export function FlowEditorProvider({
       savedSeqRef.current = seqRef.current;
       setSavedSeq(seqRef.current);
       controller.dispose();
-      router.push(channelPath(section, "flows"));
+      router.push(flowListPath(section));
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("deleteFailed");
       toast.error(msg);

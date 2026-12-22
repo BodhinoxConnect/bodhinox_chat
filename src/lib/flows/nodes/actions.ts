@@ -28,7 +28,8 @@ import { consentStatusV2Enabled, withConsentSource } from '@/lib/contacts/consen
 import { pauseAutomations, resumeAutomations } from '@/lib/inbox/automation-pause';
 import { logConversion } from '@/lib/analytics/conversion-log';
 import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
-import { stepsWithReplyId } from '../stage5-validation';
+import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
+import { stepsWithReplyId, titlesOfReplyId } from '../stage5-validation';
 import type { Channel } from '@/lib/channels/capabilities';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
@@ -281,10 +282,30 @@ export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowR
 }
 
 /**
+ * left-c: the same proof on Instagram, where a tap names no message it answers (and its payload is the bare reply id). True only when the
+ * customer's newest message carries this reply id and one of these button titles, is under CONSENT_TAP_MINUTES old, and came after this
+ * run last sent the step that asks. Typed text has no reply id; no title or no such event is no proof.
+ */
+export async function customerTappedInRunInstagram(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>,
+  replyId: string, askNodeKey: string, titles: readonly string[]): Promise<boolean> {
+  const plain = titles.map((title) => [...title.trim()].slice(0, INSTAGRAM_LIMITS.buttonTitleChars).join('').trim()).filter(Boolean);
+  if (!run.conversation_id || !plain.length) return false;
+  const [newest] = await tx.$queryRaw<{ tapped: boolean | null }[]>(Prisma.sql`
+    SELECT m.interactive_reply_id = ${replyId} AND btrim(m.content_text) = ANY(${plain}::text[])
+      AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+      AND m.created_at >= (SELECT max(e.created_at) FROM flow_run_events e WHERE e.account_id=m.account_id AND e.flow_run_id=${run.id}::uuid
+        AND e.event_type='message_sent' AND e.node_key=${askNodeKey}) AS tapped
+    FROM messages m
+    WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
+    ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+  return newest?.tapped === true;
+}
+
+/**
  * v2.4-g, "Add to Mailchimp list": queued with the proof of the customer's tap on the step's consent button; the job reads the contact's
  * email and sends it as pending. A step without a consent button (saved before it was required) never queues anything.
  */
-async function addToEmailList({ run, nodeKey, nodes }: ActionsContext, consentReplyId: unknown, index: number): Promise<Outcome> {
+async function addToEmailList({ run, nodeKey, nodes, channel }: ActionsContext, consentReplyId: unknown, index: number): Promise<Outcome> {
   if (!emailToolsEnabled()) return skip('email_tools_off');
   if (!run.contact_id) return skip('contact_missing');
   const contactId = run.contact_id;
@@ -292,7 +313,9 @@ async function addToEmailList({ run, nodeKey, nodes }: ActionsContext, consentRe
   const askSteps = typeof consentReplyId === 'string' && consentReplyId.trim() && nodes ? stepsWithReplyId(nodes.values(), consentReplyId) : [];
   return worker(run.account_id, async (tx) => {
     // A code of its own, not in CONSENT_NOT_RECORDED: nothing was promised to the customer, so the run goes on to its next step.
-    if (typeof consentReplyId !== 'string' || askSteps.length !== 1 || !(await customerTappedInRun(tx, run, consentReplyId, askSteps[0])))
+    if (typeof consentReplyId !== 'string' || askSteps.length !== 1 || !(channel === 'instagram'
+      ? await customerTappedInRunInstagram(tx, run, consentReplyId, askSteps[0], titlesOfReplyId(nodes!.values(), consentReplyId))
+      : await customerTappedInRun(tx, run, consentReplyId, askSteps[0])))
       return skip('email_consent_needs_button_tap');
     await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId, nodeKey,
       dedupeKey: `etp:flow:${run.id}:${nodeKey}:${index}:${run.transition_seq ?? 0}` });

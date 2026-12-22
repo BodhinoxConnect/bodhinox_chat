@@ -9,12 +9,14 @@ import { apiNodeUsesSecrets } from '@/lib/flows/api-request';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
+import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { FlowTriggerType } from '@/lib/flows/types';
 
 const t = getT('Api');
 const FLOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class SecretNeedsAdmin extends Error {}
+class WrongChannel extends Error {}
 
 /**
  * POST /api/flows/[id]/duplicate — copy a flow and its node graph into a
@@ -25,6 +27,8 @@ class SecretNeedsAdmin extends Error {}
  * channel. Absent, the copy keeps its source's channel; a legacy 'any'
  * source becomes a WhatsApp copy, since no new flow runs on both. Splitting
  * a legacy flow is one copy per channel; the source stays until archived.
+ * left-e: a website chat flow is copied only to a website chat flow (400
+ * otherwise, and always while WEBCHAT_FLOWS_ENABLED is off).
  *
  * A copy on another channel (P3 row 3) keeps each trigger that channel
  * offers, extra triggers included, and lists the rest in `dropped_triggers`;
@@ -84,9 +88,11 @@ export async function POST(
       }
 
       // The asked-for channel, else the source's; never a new 'any'.
-      const channel = target ?? (flow.channel_scope === 'instagram' ? 'instagram' : 'whatsapp');
+      const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
+      const channel = target ?? source;
+      if ((channel === 'webchat' || source === 'webchat') && (channel !== source || !webchatFlowsEnabled())) throw new WrongChannel();
       // A copy on its own channel keeps every trigger exactly as stored.
-      const mapped = channel === flow.channel_scope ? null : triggersForChannel(flow, channel);
+      const mapped = channel === flow.channel_scope || channel === 'webchat' ? null : triggersForChannel(flow, channel);
       const triggers = mapped ?? { trigger_type: flow.trigger_type, trigger_config: flow.trigger_config,
         extra_triggers: flow.extra_triggers, dropped: [] as FlowTriggerType[] };
 
@@ -119,13 +125,14 @@ export async function POST(
           })),
         });
       }
-      const issues: ValidationIssue[] = mapped ? copyIssues(channel, mapped, nodes) : [];
+      const issues: ValidationIssue[] = mapped && channel !== 'webchat' ? copyIssues(channel, mapped, nodes) : [];
       return { flow: copy, issues, dropped_triggers: triggers.dropped };
     });
     if (!result) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof SecretNeedsAdmin) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
+    if (err instanceof WrongChannel) return NextResponse.json({ error: getT('Flows.channelSection')('channelInvalid') }, { status: 400 });
     // Nothing was written: the transaction rolled back. No database text reaches the browser.
     console.error('Flow duplicate failed', err instanceof Error ? err.name : 'unknown');
     return NextResponse.json({ error: t('flows.insertFailed') }, { status: 500 });

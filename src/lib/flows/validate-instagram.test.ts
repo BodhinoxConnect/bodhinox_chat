@@ -160,6 +160,10 @@ describe("Instagram triggers", () => {
     expect(fields({ frequency: "every_time", instagram_account_id: "x" })).toContain("trigger_config.instagram_account_id");
     for (const delay of [601, -1, 1.5, "60"]) expect(fields({ frequency: "every_time", reply_delay_seconds: delay })).toContain("trigger_config.reply_delay_seconds");
     expect(fields({ frequency: "every_time" }, "whatsapp")).toContain("trigger_type");
+    // left-c: chosen posts are optional, 1 to 50 digit ids.
+    const posts = (media_ids: unknown) => fields({ frequency: "every_time", media_ids });
+    expect(posts(["179", "180"])).toEqual([]);
+    for (const bad of [[], "179", ["17a"], [179], Array.from({ length: 200 }, (_, i) => String(i + 1))]) expect(posts(bad)).toContain("trigger_config.media_ids");
   });
 });
 

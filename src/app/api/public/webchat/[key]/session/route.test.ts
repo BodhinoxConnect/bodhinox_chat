@@ -63,6 +63,22 @@ describe('[SEC-01] POST /api/public/webchat/[key]/session', () => {
     expect(JSON.stringify(mocks.openSession.mock.calls)).not.toContain('Mozilla');
   });
 
+  it('left-c: takes the country from the device time zone only when the network gives none; a bad one is ignored', async () => {
+    const country = async (time_zone: unknown, headers: Record<string, string> = {}) => {
+      mocks.openSession.mockClear();
+      expect((await call({ ...body, time_zone }, headers)).status).toBe(201);
+      const input = mocks.openSession.mock.calls[0][0];
+      expect(JSON.stringify(input)).not.toMatch(/Asia|time_zone/);
+      return input.client.country;
+    };
+    expect(await country('Asia/Calcutta')).toBe('IN');
+    for (const bad of [undefined, null, 7, {}, 'Mars/Base', 'x'.repeat(5000), "Asia/Kolkata' OR 1=1"]) expect(await country(bad), String(bad)).toBeNull();
+    vi.stubEnv('GEO_COUNTRY_HEADER', 'CF-IPCountry');
+    expect(await country('Asia/Calcutta', { 'cf-ipcountry': 'us' })).toBe('US');
+    expect(await country('Asia/Calcutta', { 'cf-ipcountry': 'XX' })).toBe('IN');
+    expect((await call({ ...body, time_zone: 'x'.repeat(16_400) })).status).toBe(413);
+  });
+
   it('resumes a known visitor (200 has_chat) passing only the token hash', async () => {
     mocks.openSession.mockResolvedValue({ hasChat: true, created: false });
     const response = await call(body, { authorization: `Bearer ${TOKEN}` });

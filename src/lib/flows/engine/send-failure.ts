@@ -21,7 +21,7 @@
 // Never throws. Must not be imported by ./failure or ./control (they run after a run has ended).
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import type { Channel } from '@/lib/channels/capabilities';
+import type { ConversationChannel } from '@/lib/channels/capabilities';
 import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { windowOpenUntil } from '../conditions/system';
 import { flowSendFailurePathEnabled } from '../send-failure-flag';
@@ -63,6 +63,7 @@ export function sendFailureCode(err: unknown): string | null {
       case 'ChannelUnavailableError': return 'channel_not_supported';
       case 'InstagramGraphInputError': return 'instagram_input';
       case 'InstagramError': return typeof code === 'string' && Object.hasOwn(INSTAGRAM_CODES, code) ? INSTAGRAM_CODES[code] : null;
+      case 'WebchatFlowRefusal': return typeof code === 'string' ? `webchat_${code}` : null;
       case 'CommerceSendError':
         if (code === 'window_closed') return code;
         return typeof code === 'string' && COMMERCE_CODES.has(code) ? `commerce_${code}` : null;
@@ -154,7 +155,7 @@ export async function divertSendFailure(db: AdminClient, run: FlowRunRow, node: 
  * when the run has moved on. A click-to-WhatsApp ad's longer window is not modelled. A failed read
  * counts as open: the step sends as before.
  */
-export async function windowClosedFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, channel: Channel): Promise<string | null> {
+export async function windowClosedFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, channel: ConversationChannel): Promise<string | null> {
   if (channel !== 'whatsapp' || !run.conversation_id || !WINDOW_PRECHECK_NODE_TYPES.has(node.node_type)) return null;
   if (!sendFailureNext(node) || !flowSendFailurePathEnabled()) return null;
   const conversationId = run.conversation_id;

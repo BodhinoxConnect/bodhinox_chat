@@ -780,7 +780,8 @@
         "sending": "보내는 중…",
         "sent": "보냄",
         "seen": "읽음"
-      }
+      },
+      "deletedByCustomerKept": "고객이 삭제한 메시지"
     },
     "mediaViewer": {
       "counter": "{total}개 중 {index}번째",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "문구를 최대 4개 더 추가하세요. 보낼 때마다 다음 문구를 차례로 사용하므로 반복되는 DM이 덜 비슷해 보입니다. 첫 번째 텍스트와 같은 변수를 사용할 수 있습니다.",
         "wordingN": "문구 {n}",
         "addWording": "문구 추가",
-        "removeWording": "문구 삭제"
+        "removeWording": "문구 삭제",
+        "wordingStat": "문구 {n}: 발송 {sends, number}, 답장 {replies, number} ({rate})",
+        "wordingStatsHint": "답장은 24시간 안에 온 첫 답장입니다. 수치는 위치별로 집계되므로 문구를 수정하거나 삭제해도 이어집니다."
       },
       "categories": {
         "messaging": "메시징",
@@ -4375,7 +4378,8 @@
         "otherDate": "다른 날짜",
         "today": "오늘",
         "tomorrow": "내일",
-        "calendarLabel": "날짜를 고르세요"
+        "calendarLabel": "날짜를 고르세요",
+        "phoneSubtitleWebchat": "웹사이트 채팅"
       },
       "studioLockedHint": "캔버스가 잠겨 있습니다. 이 단계를 편집하려면 잠금을 해제하세요.",
       "triggerOrderReceivedTitle": "고객이 카탈로그에서 장바구니를 보냄",
@@ -4519,7 +4523,8 @@
       "triggerContactDateTitle": "연락처 필드의 날짜",
       "triggerMessageReceivedTitle": "메시지를 받을 때마다",
       "triggerButtonReplyTitle": "버튼 또는 목록 옵션을 누름",
-      "triggerScheduleTitle": "일정에 따라"
+      "triggerScheduleTitle": "일정에 따라",
+      "triggerNewWebchatTitle": "새 웹사이트 채팅"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",
@@ -4662,7 +4667,8 @@
       "triggerUnavailable": "이 트리거는 WhatsApp에서만 작동합니다",
       "textOverLimit": "Instagram 메시지는 1000바이트로 제한됩니다",
       "runsOnHelp": "Instagram 플로우는 Instagram이 지원하는 단계와 트리거만 사용할 수 있습니다. 변경 사항은 바로 저장됩니다.",
-      "scopeSaveFailed": "이 플로우의 실행 채널을 변경하지 못했습니다. 플로우의 문제를 해결한 후 다시 시도하세요."
+      "scopeSaveFailed": "이 플로우의 실행 채널을 변경하지 못했습니다. 플로우의 문제를 해결한 후 다시 시도하세요.",
+      "webchat": "웹사이트 채팅"
     },
     "liveTest": {
       "label": "실시간 테스트(실제 메시지 발송)",
@@ -4829,7 +4835,8 @@
       "channelInvalid": "WhatsApp 또는 Instagram을 선택하세요.",
       "templateUnavailable": "이 템플릿은 {channel}에서 작동하지 않습니다.",
       "previewSubtitleInstagram": "고객이 Instagram Direct에서 보는 화면입니다. 아무것도 전송되지 않습니다.",
-      "moveTo": "이 초안을 옮길 채널"
+      "moveTo": "이 초안을 옮길 채널",
+      "chipWebchat": "웹사이트 채팅 플로우"
     },
     "triggers": {
       "frequency": {
@@ -5151,7 +5158,8 @@
         "replyHelp": "탭하면 해당 버튼의 경로로 플로우가 계속됩니다.",
         "badLink": "각 링크 버튼에는 {max}자 이내의 텍스트와 https 링크가 필요합니다.",
         "textTooLong": "링크 버튼을 쓰면 메시지를 {max}자 이내로 작성하세요.",
-        "linkOnlyInstagram": "링크 버튼은 Instagram에서만 작동합니다."
+        "linkOnlyInstagram": "링크 버튼은 Instagram에서만 작동합니다.",
+        "insertWebForm": "웹 양식 넣기"
       },
       "igProfile": {
         "onlyInstagram": "Instagram 프로필 확인은 Instagram 플로우에서만 작동합니다.",
@@ -5221,7 +5229,8 @@
         "emailListButton": "동의 버튼",
         "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
         "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요",
-        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요."
+        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요.",
+        "emailListButtonPlainTitle": "Instagram에서는 동의 버튼에 변수가 없는 일반 텍스트가 필요합니다"
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -5316,7 +5325,8 @@
         "contact": "연락처",
         "orders": "주문 및 결제",
         "leads": "양식 및 리드",
-        "appointments": "예약"
+        "appointments": "예약",
+        "webchat": "웹사이트 채팅"
       },
       "chooseFirstStep": "첫 단계 선택",
       "chooseFirstStepHint": "메시지, 질문, AI 단계 또는 작업입니다.",
@@ -5603,7 +5613,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "두 채널 모두"
+        "any": "두 채널 모두",
+        "webchat": "웹사이트 채팅"
       },
       "summaryStatus": "상태",
       "summaryTriggers": "트리거",
@@ -5676,6 +5687,29 @@
       "back": "뒤로",
       "close": "닫기",
       "failed": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "webchat": {
+      "title": "플로우",
+      "footer": "플로우는 웹사이트 채팅에서 AI보다 먼저 방문자에게 답합니다. 방문자가 30분 동안 자리를 비우면 플로우가 멈춥니다.",
+      "newFlow": "새 플로우",
+      "empty": "아직 플로우가 없습니다. 방문자를 맞이하거나 자주 묻는 질문에 답하는 플로우를 만드세요.",
+      "name": "이름",
+      "namePlaceholder": "방문자 환영",
+      "create": "플로우 만들기",
+      "cancel": "취소",
+      "createFailed": "플로우를 만들지 못했습니다. 다시 시도하세요.",
+      "loadFailed": "플로우를 불러오지 못했습니다.",
+      "prechatTrigger": "채팅 전 양식 제출",
+      "whenLabel": "시작 대상",
+      "when": {
+        "any": "모든 새 채팅",
+        "prechat_submitted": "채팅 전 양식을 제출한 경우만"
+      },
+      "whenHelp": "플로우는 방문자의 첫 메시지로 시작합니다.",
+      "aiHint": "이 위젯의 AI 답변이 켜져 있고 일일 한도에 도달하지 않았을 때만 AI가 답합니다.",
+      "issueIntent": "웹사이트 채팅에서는 의미로 일치시킬 수 없습니다. 단어로 일치시키세요.",
+      "issueWhen": "어떤 새 채팅에서 이 플로우를 시작할지 선택하세요.",
+      "issueCaption": "웹사이트 채팅에서 PDF는 파일 이름으로만 표시되어 이 설명이 보이지 않습니다. 별도 메시지로 보내세요."
     }
   },
   "Settings": {
@@ -9973,7 +10007,8 @@
       "invalid_assignment": "새 대화를 배정하는 방식을 선택하세요: 끄기, 균등 배분 또는 규칙 사용.",
       "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요.",
       "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다.",
-      "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다."
+      "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다.",
+      "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10689,6 +10724,14 @@
       "blockedWordsInvalid": "단어나 문구는 최대 {max}개, 각각 2~{length}자로 입력하세요.",
       "save": "저장",
       "saved": "스팸 방지 설정을 저장했습니다"
+    },
+    "deletedMessages": {
+      "title": "고객이 삭제한 메시지",
+      "description": "고객이 WhatsApp 메시지를 삭제할 때의 처리 방법입니다. 보관하면 고객이 지운 텍스트와 파일을 저장하게 됩니다. Instagram에서 전송 취소한 메시지는 항상 지워집니다.",
+      "erase": "메시지 지우기",
+      "keep": "메시지를 보관하고 삭제됨으로 표시",
+      "save": "저장",
+      "saved": "삭제된 메시지 설정을 저장했습니다"
     }
   },
   "Plan": {
@@ -15230,7 +15273,9 @@
         "pluginNote": "답변을 WooCommerce에 저장하려면 쇼핑몰에 최신 버전의 플러그인이 필요합니다.",
         "pluginLink": "플러그인 다운로드",
         "saved": "착불 설정을 저장했습니다",
-        "saveFailed": "착불 설정을 저장하지 못했습니다"
+        "saveFailed": "착불 설정을 저장하지 못했습니다",
+        "onHold": "매장이 주문을 보류로 둘 때도 묻기",
+        "onHoldHelp": "착불 주문이 보류 상태로 시작되는 매장용입니다. 확인된 주문도 WooCommerce에서는 보류로 남으며, 팀에서 다음 상태로 바꿉니다."
       }
     },
     "commerceRules": {
@@ -17136,7 +17181,8 @@
         "visits": "방문",
         "chats": "시작된 채팅",
         "leads": "잠재 고객"
-      }
+      },
+      "countryNote": "네트워크에서 국가를 알 수 없으면 방문자 기기의 시간대로 추정합니다."
     },
     "messageLog": {
       "title": "보낸 메시지",
@@ -18886,7 +18932,24 @@
       "linkDescription": "주문 {reference}",
       "checkoutMessage": "주문 {reference} 감사합니다. 여기에서 주소를 입력하고 안전하게 결제하세요:",
       "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:",
-      "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:"
+      "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:",
+      "aiConfirmIntro": "주문 내용을 확인해 주세요:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(무료 사은품)",
+      "aiConfirmShipping": "배송비: {amount}",
+      "aiConfirmShippingFree": "배송비: 무료",
+      "aiConfirmTotal": "배송비와 세금을 포함한 총 결제 금액: {amount}",
+      "aiConfirmAddress": "받는 곳: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "버튼을 누르면 주문이 접수됩니다. 그다음 결제 링크를 보내 드립니다.",
+      "aiConfirmYes": "네, 주문할게요",
+      "aiConfirmChange": "변경할게요",
+      "aiOrderPlaced": "주문 {reference}이(가) 예약되었습니다. 여기에서 안전하게 결제해 주문을 마치세요:",
+      "aiOrderAlready": "주문 {reference}은(는) 이미 결제를 기다리고 있습니다. 여기에서 안전하게 결제하세요:",
+      "aiOrderDone": "주문 {reference}은(는) 이미 접수되었습니다. 감사합니다.",
+      "aiOrderExpired": "이 주문 요약은 더 이상 유효하지 않습니다. 원하시는 것을 알려 주시면 새로 만들어 드리겠습니다.",
+      "aiOrderOther": "이 채팅에 결제를 기다리는 주문이 이미 있습니다. 먼저 그 주문을 마치거나 변경할 내용을 알려 주세요.",
+      "aiOrderFinishHere": "주문 내용이 일부 바뀌었습니다. 확인하고 여기에서 마무리해 주세요:",
+      "aiOrderNotSent": "주문 링크를 보내지 못했습니다. 여기에 답장해 주시면 도와드리겠습니다."
     },
     "orderStatus": {
       "new": "접수됨",
@@ -21265,7 +21328,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "웹사이트 채팅"
     },
     "states": {
       "off": "꺼짐",
@@ -21925,7 +21989,8 @@
     },
     "sharedPost": {
       "help": "누군가 다이렉트 메시지로 게시물이나 릴스를 보내면 시작됩니다. 한 사람당 매번 또는 하루에 한 번 시작할 수 있으며, 첫 답장 전에 최대 10분까지 기다릴 수 있습니다.",
-      "notAvailable": "아직 켜지지 않았습니다: Instagram이 공유된 게시물을 보내는 방식을 아직 확인하지 않았습니다. 플로우는 저장되지만 켜지기 전까지 시작되지 않습니다."
+      "notAvailable": "아직 켜지지 않았습니다: Instagram이 공유된 게시물을 보내는 방식을 아직 확인하지 않았습니다. 플로우는 저장되지만 켜지기 전까지 시작되지 않습니다.",
+      "reelsNote": "실제 계정에서 확인되기 전까지 릴스는 인식되지 않을 수 있습니다."
     },
     "shareToStory": {
       "help": "누군가 내 게시물이나 릴스를 스토리에 공유하면 시작됩니다. 한 사람이 매번 또는 하루에 한 번 시작할 수 있습니다.",
@@ -23470,6 +23535,10 @@
         "route": {
           "name": "직원에게 연결",
           "desc": "모든 대화에서 건강 및 기타 민감한 질문은 답하지 않고 사람에게 보냅니다."
+        },
+        "goodsOrders": {
+          "name": "배송 상품 AI 주문",
+          "desc": "고객이 버튼을 눌러 배송비를 포함한 총금액을 확인하면 AI 에이전트가 배송이 필요한 상품의 주문을 접수합니다. 저장되었거나 공유된 배송 주소와 해당 주소의 배송 요금이 필요하며, 없으면 고객에게 장바구니 링크를 보냅니다."
         },
         "insights": {
           "name": "비즈니스 인사이트",

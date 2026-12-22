@@ -39,6 +39,7 @@ import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-val
 import { parseDateInput } from "./input-formats";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { webchatIssues } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
@@ -232,9 +233,10 @@ export function validateFlowForActivation(
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
     if (n.node_type === "book_appointment") issues.push(...bookAppointmentPaidIssues(n, context.paidServices));
   }
-  issues.push(...emailConsentIssues(nodes));
+  issues.push(...emailConsentIssues(nodes, flow.channel_scope === "instagram"));
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
+  if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
   issues.push(...eventFlowIssues(flow, nodes));
 

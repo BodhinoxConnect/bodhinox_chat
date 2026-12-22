@@ -142,6 +142,25 @@ it("never makes a new 'any' flow: a legacy source copied without a channel becom
   expect((await response.json()).flow.channel_scope).toBe('whatsapp');
 });
 
+it('[left-e] copies a website chat flow only to a website chat flow, and only while the switch is on', async () => {
+  h.flows[0].channel_scope = 'webchat';
+  expect((await duplicate()).status).toBe(400);
+  vi.stubEnv('WEBCHAT_ENABLED', 'true');
+  vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+  try {
+    expect((await duplicateTo({ channel_scope: 'whatsapp' })).status).toBe(400);
+    h.flows[0].channel_scope = 'whatsapp';
+    expect((await duplicateTo({ channel_scope: 'webchat' })).status).toBe(400);
+    expect(h.writes).toEqual([]);
+    h.flows[0].channel_scope = 'webchat';
+    const copy = await duplicate();
+    expect(copy.status).toBe(201);
+    expect((await copy.json()).flow).toMatchObject({ channel_scope: 'webchat', status: 'draft' });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("refuses an 'any', unknown or malformed channel before writing anything", async () => {
   for (const body of [{ channel_scope: 'any' }, { channel_scope: 'sms' }, { channel_scope: 1 }, [1]]) {
     expect((await duplicateTo(body)).status).toBe(400);

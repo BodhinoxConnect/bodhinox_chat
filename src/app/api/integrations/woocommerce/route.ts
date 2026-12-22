@@ -3,7 +3,8 @@
 //                                         cod_confirm_available = the COD switch, cod_template = its template and buttons
 //   POST   { storeUrl, consentMetaKey? }   connect; returns the webhook secret ONCE
 //   PATCH  { id, consentMetaKey }          change the consent meta key
-//   PATCH  { id, cod: { enabled, declinedStatus } }   cash on delivery confirmation (v1.4-d; 404 while it is off)
+//   PATCH  { id, cod: { enabled, declinedStatus, onHold? } }   cash on delivery confirmation (v1.4-d; 404 while it
+//                                         is off); onHold also asks about orders the shop puts on hold
 //   DELETE ?id=…                           disconnect (the webhook URL stops working, the
 //                                         store's queued sends are skipped and, with no
 //                                         store left, every WooCommerce rule is switched off)
