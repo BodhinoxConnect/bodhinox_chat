@@ -80,7 +80,8 @@ function ChannelRow({ channel, title, href, detail, tone, status, meta, children
   channel: Channel; title: string; href?: string; detail: string | null; tone: Tone; status: string; meta?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+    // The hairline starts where the text does: padding, badge, gap. WhatsApp's row is first in its wrapper, so none above it.
+    <div className="not-first:before:bg-separator relative flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 not-first:before:absolute not-first:before:start-16 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px">
       <ChannelGlyph channel={channel} className="size-9 rounded-lg" />
       <div className="min-w-36 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -102,7 +103,7 @@ function ChannelRow({ channel, title, href, detail, tone, status, meta, children
 
 const DOT: Record<Tone, string> = { good: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-red-500', none: 'bg-muted-foreground/50' };
 
-/** Home's first line: the WhatsApp Business API's status in words with its fix, and the plan. */
+/** The line under Home's title: the WhatsApp Business API's status in words with its fix, and the plan. */
 export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, canEdit }: {
   whatsapp: boolean; health: PhoneHealth | null; failed: boolean; onRetry: () => void; planName: string | null; canEdit: boolean;
 }) {
@@ -111,7 +112,7 @@ export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, ca
   const tone: Tone = state === 'connected' ? 'good' : state === 'disconnected' ? 'bad' : state === 'unavailable' ? 'warn' : 'none';
   if (!whatsapp && !planName) return null;
   return (
-    <div className="border-border bg-card flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border px-4 py-1.5 text-sm sm:px-5" data-support-area="home.status-line">
+    <div className="mt-1 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" data-support-area="home.status-line">
       {whatsapp && (
         <p className="flex min-h-9 flex-wrap items-center gap-x-2">
           <span className="text-muted-foreground">{t('apiStatus')}</span>
@@ -124,7 +125,7 @@ export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, ca
         </p>
       )}
       {planName && (
-        <p className="flex min-h-9 flex-wrap items-center gap-x-2 sm:ms-auto">
+        <p className="flex min-h-9 flex-wrap items-center gap-x-2">
           <span className="text-muted-foreground">{t('currentPlan')}</span>
           <span className="text-foreground font-semibold">{planName}</span>
           {/* Owners and admins change the plan. */}
@@ -137,7 +138,7 @@ export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, ca
 
 const LINE_LINK = 'text-primary focus-visible:ring-ring/50 inline-flex min-h-9 items-center rounded px-1 font-medium outline-none hover:underline focus-visible:ring-2';
 
-const action = cn(buttonVariants({ variant: 'outline' }), 'min-h-11 sm:min-h-9');
+const action = cn(buttonVariants({ variant: 'outline' }), 'min-h-11 max-lg:bg-secondary sm:min-h-9');
 
 /** The WhatsApp number, from loaded health (null while loading). Without `canEdit` there is no way into the settings. */
 export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = true }: {

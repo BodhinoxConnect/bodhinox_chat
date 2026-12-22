@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { SetupGuideButton } from '@/components/dashboard/setup-guide';
 import { TemplateCarousel } from '@/components/dashboard/template-carousel';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
@@ -379,7 +380,7 @@ function OpenStep({ step }: { step: OnboardingStep }) {
   const t = useTranslations('Dashboard.onboarding');
   const Icon = STEP_ICON[step];
   return (
-    <div className="p-4 sm:p-5">
+    <div className="px-4 pt-4 pb-4">
       <div className="flex items-start gap-3 sm:gap-4">
         <span aria-hidden className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl">
           <Icon className="size-5" />
@@ -391,7 +392,7 @@ function OpenStep({ step }: { step: OnboardingStep }) {
         </div>
       </div>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <SetupGuideButton guide={STEP_GUIDE[step]} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'max-sm:flex-1')}>{t('guide')}</SetupGuideButton>
+        <SetupGuideButton guide={STEP_GUIDE[step]} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'max-lg:bg-secondary max-sm:flex-1')}>{t('guide')}</SetupGuideButton>
         <Link href={STEP_HREF[step]} data-onboarding-step={step} className={cn(buttonVariants({ size: 'lg' }), 'max-sm:flex-1')}>
           {t(`actions.${step}`)}
         </Link>
@@ -433,54 +434,54 @@ export function HomeChecklist({ progress, canCreate, children }: { progress: Onb
   const next = steps.find((step) => !done?.has(step));
 
   return (
-    <div data-testid="home-checklist" data-channel={channel} data-support-area="home.setup-checklist" className="space-y-5">
+    <div data-testid="home-checklist" data-channel={channel} data-support-area="home.setup-checklist" className="space-y-6">
       {(setup || moves) && (
-        <section aria-labelledby="home-setup" className="border-border bg-card overflow-hidden rounded-xl border">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
-            <h2 id="home-setup" className="text-foreground flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-tight">
-              <ChannelGlyph channel={channel} className="size-6" />
+        <section aria-labelledby="home-setup" data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'overflow-hidden')}>
+          <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+            <h2 id="home-setup" className="text-headline text-foreground flex min-w-0 items-center gap-2.5 max-sm:basis-full max-sm:pe-10">
+              <ChannelGlyph channel={channel} className="size-6 shrink-0" />
               {setup ? t(`titles.${channel}`) : tMoves('title')}
             </h2>
-            <div className="ms-auto flex items-center gap-2">
+            <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
               <span className="text-muted-foreground text-[13px] tabular-nums">{t('left', { count: items.length - complete })}</span>
               {tabs}
               <Button variant="ghost" size="icon-sm" onClick={setup ? progress.dismissSetup : progress.dismissMoves}
-                aria-label={t('dismiss')} title={t('dismiss')}>
+                aria-label={t('dismiss')} title={t('dismiss')} className="max-sm:absolute max-sm:end-2 max-sm:top-2">
                 <X className="size-4" />
               </Button>
             </div>
           </div>
           <div role="progressbar" aria-labelledby="home-setup" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={complete}
-            aria-valuetext={(setup ? t : tMoves)('progress', { done: complete, total: items.length })} className="bg-muted h-1">
-            <div className="bg-primary h-full transition-[width] duration-300" style={{ width: `${Math.round((complete / items.length) * 100)}%` }} />
+            aria-valuetext={(setup ? t : tMoves)('progress', { done: complete, total: items.length })} className="bg-muted mx-4 h-1.5 overflow-hidden rounded-full">
+            <div className="bg-primary h-full rounded-full transition-[width] duration-300" style={{ width: `${Math.round((complete / items.length) * 100)}%` }} />
           </div>
           {setup && next ? (
             <div data-testid="onboarding-checklist">
               <OpenStep step={next} />
-              <details className="border-border group/steps border-t">
-                <summary className="text-foreground hover:bg-muted/60 focus-visible:ring-ring/50 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset sm:px-5 [&::-webkit-details-marker]:hidden">
+              <details className="border-separator group/steps border-t">
+                <summary className="text-foreground hover:bg-muted/60 focus-visible:ring-ring/50 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
                   <span>{t('allSteps')} <span className="text-muted-foreground ms-1 font-normal tabular-nums">{t('progress', { done: complete, total: items.length })}</span></span>
                   <ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open/steps:rotate-180" />
                 </summary>
-                <ol className="border-border divide-border divide-y border-t">
+                <ol className="border-separator border-t">
                   {steps.filter((step) => step !== next).map((step) => {
                     const finished = !!done?.has(step);
                     return (
-                      <li key={step}>
+                      <li key={step} className="not-first:before:bg-separator relative not-first:before:absolute not-first:before:start-12 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px">
                         <Link
                           href={STEP_HREF[step]}
                           data-onboarding-step={step}
                           data-done={finished || undefined}
-                          className="hover:bg-muted/60 focus-visible:ring-ring/50 flex min-h-12 items-center gap-3 px-4 py-2.5 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
+                          className="hover:bg-muted/60 active:bg-muted focus-visible:ring-ring/50 flex min-h-13 items-center gap-3 px-4 py-2.5 outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-inset"
                         >
                           {finished
                             ? <CheckCircle2 aria-hidden className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                             : <Circle aria-hidden className="text-muted-foreground/60 size-5 shrink-0" />}
-                          <span className={cn('min-w-0 flex-1 text-sm', finished ? 'text-muted-foreground' : 'text-foreground')}>
+                          <span className={cn('min-w-0 flex-1 text-[15px] font-medium', finished ? 'text-muted-foreground' : 'text-foreground')}>
                             {t(LABEL[step])}
                             {finished && <span className="sr-only">, {t('done')}</span>}
                           </span>
-                          <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0" />
+                          <ChevronRight aria-hidden className="text-muted-foreground/60 size-4 shrink-0 rtl:-scale-x-100" />
                         </Link>
                       </li>
                     );
@@ -489,7 +490,7 @@ export function HomeChecklist({ progress, canCreate, children }: { progress: Onb
               </details>
             </div>
           ) : moves && (
-            <div data-testid="next-moves" className="p-4 sm:p-5">
+            <div data-testid="next-moves" className="px-4 pt-3 pb-4">
               <NextMovesList moves={moves} className="grid gap-2 space-y-0 sm:grid-cols-2" />
             </div>
           )}

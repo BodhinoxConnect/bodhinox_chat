@@ -16,8 +16,8 @@ import { AtSign, Layers, Loader2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCan } from '@/hooks/use-can';
 import { ChannelsSaveError, useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ChannelChanges, WorkspaceChannels } from '@/lib/channels/workspace';
@@ -82,30 +82,34 @@ export function ChannelPickerCard() {
   ];
 
   return (
-    <Card data-testid="channel-picker" data-support-area="home.channel-picker">
-      <CardHeader>
-        <CardTitle className="text-foreground">{t('title')}</CardTitle>
+    <section aria-labelledby="home-channel-picker" data-testid="channel-picker" data-support-area="home.channel-picker"
+      data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'overflow-hidden')}>
+      <div className="px-4 pt-4">
+        <h2 id="home-channel-picker" className="text-headline text-foreground">{t('title')}</h2>
         <p className="text-muted-foreground mt-1 text-sm">{t('description')}</p>
-      </CardHeader>
-      <CardContent>
-        {!canEdit ? (
-          <p className="text-muted-foreground text-sm">{t('waitingForAdmin')}</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {options.map(({ choice, icon: Icon, title, description }) => {
-              const blocked = choice !== 'whatsapp' ? instagramBlocked : null;
-              return (
-                <div key={choice} data-channel-choice={choice}
-                  className={cn('border-border flex flex-col gap-2 rounded-xl border p-4', blocked && 'opacity-70')}>
-                  <span className="bg-primary-soft text-primary flex size-9 items-center justify-center rounded-lg">
-                    <Icon className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="text-foreground text-sm font-semibold">{title}</span>
-                  <span className="text-muted-foreground flex-1 text-xs">{description}</span>
+      </div>
+      {!canEdit ? (
+        <p className="text-muted-foreground px-4 pt-3 pb-4 text-sm">{t('waitingForAdmin')}</p>
+      ) : (
+        <div className="mt-2">
+          {options.map(({ choice, icon: Icon, title, description }) => {
+            const blocked = choice !== 'whatsapp' ? instagramBlocked : null;
+            return (
+              <div key={choice} data-channel-choice={choice}
+                className={cn('not-first:before:bg-separator relative flex min-h-13 flex-wrap items-center gap-3 px-4 py-2.5 not-first:before:absolute not-first:before:start-16 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px', blocked && 'opacity-70')}>
+                <span className="bg-primary-soft text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                {/* The basis makes the button drop below the text on a phone instead of squeezing it. */}
+                <span className="min-w-0 flex-1 basis-40">
+                  <span className="text-foreground block text-[15px] font-semibold">{title}</span>
+                  <span className="text-muted-foreground block text-[13px]">{description}</span>
+                </span>
+                <span className="ms-auto shrink-0">
                   {blocked === 'platform_off' ? (
                     <span className="text-muted-foreground text-xs font-medium">{t('comingSoon')}</span>
                   ) : blocked === 'plan' ? (
-                    <Link href={PLAN_PATH} className="text-primary text-xs font-medium underline-offset-2 hover:underline">
+                    <Link href={PLAN_PATH} className="text-primary inline-flex items-center text-[13px] font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11">
                       {t('upgrade')}
                     </Link>
                   ) : (
@@ -114,12 +118,12 @@ export function ChannelPickerCard() {
                       {saving === choice ? t('saving') : t('choose')}
                     </Button>
                   )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

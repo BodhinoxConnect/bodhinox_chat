@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Clock, MessageCircle, PhoneCall, Users, type LucideIcon } from 'lucide-react';
 
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
@@ -48,10 +49,10 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
   const tStarter = useTranslations('StarterAutomations');
   const skin = PHONE_SKIN[channel];
   return (
-    <section aria-labelledby="home-templates" data-testid="home-templates" className="@container space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="home-templates" className="text-foreground text-[17px] font-semibold tracking-tight">{t('title')}</h2>
-        <div className="flex items-center gap-3">
+    <section aria-labelledby="home-templates" data-testid="home-templates" className="@container">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3 px-4">
+        <h2 id="home-templates" className="text-headline text-foreground">{t('title')}</h2>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
           {tabs}
           <Link href={galleryHref(channel)} className="text-primary inline-flex min-h-9 items-center text-[13px] font-medium hover:underline pointer-coarse:min-h-11">
             {t('seeAll')}
@@ -66,7 +67,8 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
               <Link
                 href={`${channelPath(channel, 'automationNew')}?template=${slug}`}
                 data-template={slug}
-                className="group border-border bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden rounded-xl border outline-none transition-colors duration-150 focus-visible:ring-2"
+                data-slot="grouped-list-group"
+                className={cn(GROUP_SURFACE, 'group hover:bg-muted/40 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden outline-none transition duration-150 focus-visible:ring-3 active:scale-[.99] motion-reduce:active:scale-100')}
               >
                 {/* The message the customer gets, as it looks in their chat. */}
                 <span className={cn('border-border flex h-24 items-end overflow-hidden border-b px-3 py-2.5', skin.wallpaper)}>

@@ -1,13 +1,15 @@
 'use client';
 
 // Home's large cards: one job each, a small moving picture of the result and one
-// button. Where the column has room, a wide banner: words and button left, picture right. The pictures are examples built from the app's own chat skin.
+// button. Side by side where there is room; a card alone is a wide banner, words left and picture right.
+// The pictures are examples built from the app's own chat skin.
 
 import Link from 'next/link';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { CheckCheck, Pause, Play } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { buttonVariants } from '@/components/ui/button';
@@ -97,14 +99,14 @@ function AdPicture() {
   );
 }
 
-function PromoCard({ title, sub, href, action, filled, children }: {
-  title: string; sub: string; href: string; action: string; filled: boolean; children: ReactNode;
+function PromoCard({ title, sub, href, action, filled, wide, children }: {
+  title: string; sub: string; href: string; action: string; filled: boolean; /** It is the only card. */ wide: boolean; children: ReactNode;
 }) {
   const t = useTranslations('Dashboard.promos');
   const [paused, setPaused] = useState(false);
   return (
-    <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border max-sm:w-[85%] max-sm:shrink-0 max-sm:snap-start max-sm:only:w-full @xl:flex-row">
-      <div className="border-border relative h-52 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1 @xl:border-b-0 @xl:border-s">
+    <article data-paused={paused || undefined} data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'group flex flex-col overflow-hidden max-sm:w-[85%] max-sm:shrink-0 max-sm:snap-start max-sm:only:w-full', wide && '@xl:flex-row')}>
+      <div className={cn('relative h-52 overflow-hidden', wide && '@xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1')}>
         <div aria-hidden className="h-full">{children}</div>
         {/* There for a mouse over the card, the keyboard and touch, out of the way otherwise. */}
         <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? t('play') : t('pause')}
@@ -112,12 +114,12 @@ function PromoCard({ title, sub, href, action, filled, children }: {
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
         </button>
       </div>
-      <div className="flex flex-1 flex-col items-start gap-4 p-5 @xl:w-[17rem] @xl:flex-none @xl:justify-center">
-        <div className="@xl:flex-none flex-1">
-          <h2 className="text-foreground text-xl leading-snug font-semibold tracking-tight text-balance">{title}</h2>
+      <div className={cn('flex flex-1 flex-col items-start gap-4 p-4', wide && '@xl:w-[17rem] @xl:flex-none @xl:justify-center @xl:p-5')}>
+        <div className={cn('flex-1', wide && '@xl:flex-none')}>
+          <h2 className="text-foreground text-xl leading-snug font-semibold tracking-tight text-pretty">{title}</h2>
           <p className="text-muted-foreground mt-1.5 text-[15px] leading-relaxed">{sub}</p>
         </div>
-        <Link href={href} className={cn(buttonVariants({ size: 'lg', variant: filled ? 'default' : 'outline' }), 'max-sm:w-full')}>{action}</Link>
+        <Link href={href} className={cn(buttonVariants({ size: 'lg', variant: filled ? 'default' : 'outline' }), !filled && 'max-lg:bg-secondary', 'max-sm:w-full')}>{action}</Link>
       </div>
     </article>
   );
@@ -141,12 +143,12 @@ export function PromoCards({ promos, lead }: { promos: ('campaign' | 'ads')[]; l
   if (!promos.length) return null;
   return (
     <div className="@container" data-support-area="home.promos">
-      {/* On phones the banners sit side by side to swipe; elsewhere one above the other. */}
-      <div className="grid gap-5 max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:gap-3 max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
+      {/* On phones the cards are swiped. */}
+      <div className={cn('grid gap-5 max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:gap-3 max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden', promos.length > 1 && '@xl:grid-cols-2')}>
         {promos.map((key, i) => {
           const { href, Picture } = PROMO[key];
           return (
-            <PromoCard key={key} title={t(`${key}.title`)} sub={t(`${key}.sub`)} action={t(`${key}.action`)} href={href} filled={lead && i === 0}>
+            <PromoCard key={key} title={t(`${key}.title`)} sub={t(`${key}.sub`)} action={t(`${key}.action`)} href={href} filled={lead && i === 0} wide={promos.length === 1}>
               <Picture />
             </PromoCard>
           );

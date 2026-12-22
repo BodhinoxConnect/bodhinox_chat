@@ -19,6 +19,7 @@ export function RfmCards({ rfm, canCreate, onCreate }: {
   onCreate: (group: RfmGroup) => void;
 }) {
   const t = useTranslations('Contacts.segments.rfm');
+  const tPeople = useTranslations('Contacts.redesign.segmentsTab');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
 
@@ -43,7 +44,8 @@ export function RfmCards({ rfm, canCreate, onCreate }: {
             </div>
             <p className="text-end text-[13px] text-muted-foreground tabular-nums">
               <strong className="text-[15px] font-semibold text-foreground">{group.total.toLocaleString(locale)}</strong>{' '}
-              {t('sendable', { count: group.sendable })}
+              {tPeople('people', { count: group.total })}
+              <span className="block">{t('sendable', { count: group.sendable })}</span>
             </p>
             {canCreate && (
               <Button variant="outline" size="sm" className="max-sm:ms-auto" onClick={() => onCreate(group.key)}

@@ -8,7 +8,6 @@
 import type { ReactNode } from 'react';
 import { Building2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { cn } from '@/lib/utils';
 import { MoreMenu, type PageHeaderAction } from '@/components/ui/page-header';
 
 /** The actions of the people toolbar: the ... menu and the main button. */
@@ -24,35 +23,26 @@ export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?:
 }
 
 /**
- * The bar above a Contacts sub-page, laid out like the Inbox toolbar: a short hint on the left, the page's
- * one main button (and, below lg, the ... menu) on the right. With no main button the bar only shows below
- * lg, where the left list is not there. The page name stays in the top bar; an h1 is kept for screen readers.
+ * A Contacts sub-page: its name and its one main button on one line, in the same column as the body below,
+ * which scrolls on its own. Below lg the top bar already shows the name and the left list is not there, so
+ * the line holds the ... menu and the button.
  */
-export function ContactsPageBar({ title, hint, primaryAction, moreActions }: { title: string; hint?: ReactNode; primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
+export function ContactsPage({ title, primaryAction, children }: { title: string; primaryAction?: ReactNode; children: ReactNode }) {
   const tp = useTranslations('P4Preview.sales.companies');
-  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies', preview: true }];
   return (
     <>
-      <h1 className="sr-only">{title}</h1>
-      <div data-tuck="" className={cn('border-border flex shrink-0 items-center gap-3 border-b px-4 py-2.5', !primaryAction && 'lg:hidden')}>
-        {hint ? <p className="text-muted-foreground min-w-0 flex-1 text-[13px] leading-snug">{hint}</p> : null}
-        <div className="ms-auto flex shrink-0 items-center gap-2">
-          <div className="lg:hidden">
-            <MoreMenu actions={actions} />
+      <div data-tuck="" className="shrink-0 px-4 pt-3 lg:px-6 lg:pt-6">
+        <div className="mx-auto flex min-h-9 max-w-4xl items-center gap-3">
+          <h1 className="text-large-title text-foreground min-w-0 flex-1 truncate ps-4 max-lg:sr-only">{title}</h1>
+          <div className="ms-auto flex shrink-0 items-center gap-2">
+            <div className="lg:hidden">
+              <MoreMenu actions={[{ label: tp('menu'), icon: Building2, href: '/contacts/companies', preview: true }]} />
+            </div>
+            {primaryAction}
           </div>
-          {primaryAction}
         </div>
       </div>
-    </>
-  );
-}
-
-/** A Contacts sub-page: the bar, then the page body in its own scrolling, padded area. */
-export function ContactsPage({ title, hint, primaryAction, children }: { title: string; hint?: ReactNode; primaryAction?: ReactNode; children: ReactNode }) {
-  return (
-    <>
-      <ContactsPageBar title={title} hint={hint} primaryAction={primaryAction} />
-      <div data-contact-page className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+      <div data-contact-page className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 lg:px-6">
         <div className="mx-auto min-w-0 max-w-4xl space-y-6">{children}</div>
       </div>
     </>
