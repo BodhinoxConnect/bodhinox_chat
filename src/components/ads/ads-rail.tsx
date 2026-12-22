@@ -1,33 +1,31 @@
 'use client';
 
-// The Ads page's views listed on the left from lg, in the same list as Contacts (contacts-shell.tsx) with the
-// coloured icons of Settings: folded to icons or open, remembered in this browser. Below lg the page shows its
-// tab row instead.
+// The Ads page's views listed on the left from lg, in the same list as Contacts (contacts-shell.tsx) with plain
+// icons, blue only for the open view: folded to icons or open, remembered in this browser. Below lg the page
+// shows its tab row instead.
 
 import { useState } from 'react';
 import { ChartColumn, ChevronsLeft, ChevronsRight, ClipboardList, Inbox, Layers, ListTree, Megaphone, Send, Settings2, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { RAIL_ICON_ROW, RAIL_ROW, RAIL_SHEET, RAIL_TOGGLE } from '@/components/contacts/contacts-shell';
-import type { TileTone } from '@/components/settings/settings-sections';
-import { SettingsTile } from '@/components/settings/settings-tile';
 import { RailTip } from '@/components/ui/rail-tip';
 import { cn } from '@/lib/utils';
 
 export type AdsTab = 'ads' | 'results' | 'leads' | 'forms' | 'audiences' | 'conversions' | 'setup' | 'campaigns' | 'rules';
 
-const ITEMS: { tab: AdsTab; icon: LucideIcon; tone: TileTone }[] = [
-  { tab: 'ads', icon: Megaphone, tone: 'blue' },
-  { tab: 'results', icon: ChartColumn, tone: 'purple' },
-  { tab: 'leads', icon: Inbox, tone: 'green' },
-  { tab: 'forms', icon: ClipboardList, tone: 'indigo' },
-  { tab: 'audiences', icon: Layers, tone: 'pink' },
-  { tab: 'conversions', icon: Send, tone: 'teal' },
-  { tab: 'setup', icon: Settings2, tone: 'gray' },
+const ITEMS: { tab: AdsTab; icon: LucideIcon }[] = [
+  { tab: 'ads', icon: Megaphone },
+  { tab: 'results', icon: ChartColumn },
+  { tab: 'leads', icon: Inbox },
+  { tab: 'forms', icon: ClipboardList },
+  { tab: 'audiences', icon: Layers },
+  { tab: 'conversions', icon: Send },
+  { tab: 'setup', icon: Settings2 },
 ];
 const MORE: typeof ITEMS = [
-  { tab: 'campaigns', icon: ListTree, tone: 'brown' },
-  { tab: 'rules', icon: Zap, tone: 'orange' },
+  { tab: 'campaigns', icon: ListTree },
+  { tab: 'rules', icon: Zap },
 ];
 const COLLAPSED_KEY = 'bodhinox.ads.rail-collapsed';
 
@@ -43,9 +41,10 @@ export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: Ad
     try { window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
   };
 
-  const row = ({ tab, icon, tone }: (typeof ITEMS)[number]) => {
+  const row = ({ tab, icon: Icon }: (typeof ITEMS)[number]) => {
     const active = tab === value;
     const label = t(`tabs.${tab}`);
+    const picture = <Icon aria-hidden className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />;
     const button = {
       type: 'button' as const,
       onClick: () => onChange(tab),
@@ -56,12 +55,12 @@ export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: Ad
         {collapsed ? (
           <RailTip label={label}>
             <button {...button} aria-label={label} className={cn(RAIL_ICON_ROW, active ? 'bg-foreground/[0.08] dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.05]')}>
-              <SettingsTile icon={icon} tone={tone} />
+              {picture}
             </button>
           </RailTip>
         ) : (
           <button {...button} className={cn(RAIL_ROW, active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}>
-            <SettingsTile icon={icon} tone={tone} />
+            {picture}
             <span className="truncate">{label}</span>
           </button>
         )}
