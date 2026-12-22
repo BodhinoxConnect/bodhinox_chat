@@ -23,6 +23,9 @@
 //     intent is retired and staff send again from the chat. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
 //     only marked not sent: its key stays taken, so its job can never run it a second time.
+// An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
+// test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
+// intent, and staff send again from the chat or the campaign screen.
 // The intent row is locked (FOR UPDATE) and re-checked, so a second click or a concurrent one
 // finds it no longer open: one send at most. Every resolution writes an audit_logs row.
 // Rows carry ids, a kind, a reason code, the contact's name and times; never message text.
@@ -172,7 +175,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -192,8 +195,12 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       WHERE r.head = 'missed-call' AND wc.conversation_id IS NULL AND v.account_id = ${accountId}::uuid AND v.contact_id = wc.contact_id
         AND v.whatsapp_config_id = wc.whatsapp_config_id AND v.channel = 'whatsapp'
       ORDER BY v.created_at ASC NULLS LAST, v.id LIMIT 1) wv ON true
+    -- v2.1-i: a CRM chat note's or summary's key holds the message id.
+    LEFT JOIN messages cm ON r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') AND cm.account_id = ${accountId}::uuid AND cm.id = r.ref2
+    LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
+    LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid

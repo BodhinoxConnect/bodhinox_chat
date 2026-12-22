@@ -5,7 +5,7 @@
 
 import { useTranslations } from "next-intl";
 import { Label } from "@/components/ui/label";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import type { ApiResult } from "./settings-api";
 
 /** "18" or "12.5" percent -> basis points; null for empty; NaN when invalid. */
@@ -19,13 +19,13 @@ export function percentToBps(value: string): number | null {
 }
 export const bpsToPercent = (bps: number | null) => (bps === null ? "" : (bps / 100).toString());
 
-export const minorText = (minor: number | null, currency: string) => (minor === null ? "" : minorToDecimalString(minor, currency));
+export const minorText = (minor: number | null, currency: string) => (minor === null ? "" : moneyInputText(minor, currency));
 
 /** A decimal money string -> minor units; null for empty; NaN when invalid. */
 export function toMinor(value: string, currency: string): number | null {
   if (!value.trim()) return null;
   try {
-    return parseMoney(value, currency);
+    return parseMoneyInput(value, currency);
   } catch {
     return NaN;
   }

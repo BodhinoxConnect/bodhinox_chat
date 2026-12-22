@@ -36,6 +36,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   platform_ai_chat_failures: { reason: "failed Bodhinox AI chat calls per workspace, day and reason code (no content), owner policy only, platform_ai_chat_failure_record (worker) and crm_platform_ai_chat_failures (console) definers", appAccess: "none" },
   platform_ai_cost_alert: { reason: "platform daily AI cost alert threshold (one row or none), owner policy only, crm_platform_ai_cost_alert* definers", appAccess: "none" },
   platform_ai_model_prices: { reason: "AI model list prices (money, platform-only): owner policy, read-only worker policy for settleAi", appAccess: "none" },
+  platform_ai_price_holds: { reason: "OpenRouter price changes of more than half waiting for a platform admin (money, platform-only): owner policy only, platform_ai_price_refresh (worker) and crm_platform_ai_price_hold* (console) definers", appAccess: "none" },
   platform_ai_settings: { reason: "platform AI provider, model and encrypted key per kind (chat, embedding), owner policy only, crm_platform_ai_settings* and platform_ai_runtime definers", appAccess: "none" },
   status_incidents: { reason: "public status page posts (no tenant data): owner policy, read-only worker policy, crm_platform_status_* (console) and status_public (published ones) definers; refusals in status-page.integration.test.ts", appAccess: "none" },
   status_incident_updates: { reason: "the messages of status_incidents, same access", appAccess: "none" },
@@ -574,6 +575,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       SELECT has_function_privilege('bodhinox_app', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS app,
         has_function_privilege('bodhinox_worker', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS worker`);
     expect(lookup.rows[0]).toEqual({ app: false, worker: true });
+  });
+
+  it("[TEN-01] covers shop_link_page's published flag and its public lookup (fix-h): forced RLS, only admins' role publishes, only the worker looks up", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'shop_link_page_migration_owner') AS owner_reads_only,
+        has_column_privilege('bodhinox_app', c.oid, 'published', 'UPDATE') AS app_publishes,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') OR has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_writes,
+        has_function_privilege('bodhinox_app', 'resolve_public_link_page(text)', 'EXECUTE') AS app_looks_up,
+        has_function_privilege('bodhinox_auth', 'resolve_public_link_page(text)', 'EXECUTE') AS auth_looks_up,
+        has_function_privilege('bodhinox_worker', 'resolve_public_link_page(text)', 'EXECUTE') AS worker_looks_up
+      FROM pg_class c WHERE c.oid = 'shop_link_page'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["shop_link_page_migration_owner", "tenant_read", "tenant_write"], owner_reads_only: true,
+      app_publishes: true, worker_writes: false, app_looks_up: false, auth_looks_up: false, worker_looks_up: true }]);
   });
 
   it.each(["flow_wording_cursors", "flow_wording_stats"])("[TEN-01] covers %s (v2.4-i, left-c): forced RLS, members read, only the worker writes", async (table) => {

@@ -5,7 +5,7 @@
  */
 
 import { getT } from "@/lib/i18n/translate";
-import { isCurrencyCode, MoneyError, parseMoney } from "@/lib/commerce/money";
+import { isCurrencyCode, MoneyError, parseAmountField } from "@/lib/commerce/money";
 import type { ValidationIssue } from "./validate";
 
 const t = getT("Validation.flows");
@@ -54,7 +54,7 @@ export function paymentLinkIssues(node: NodeLike, knownKeys: ReadonlySet<string>
   } else if (!amount.includes("{{") && isCurrencyCode(currency)) {
     // A fixed amount is checked now; one built from variables is checked when the step runs.
     try {
-      if (parseMoney(amount, currency) <= 0) at("amount", t("paymentInvalidAmount"));
+      if (parseAmountField(amount, currency) <= 0) at("amount", t("paymentInvalidAmount"));
     } catch (error) {
       if (!(error instanceof MoneyError)) throw error;
       at("amount", t("paymentInvalidAmount"));

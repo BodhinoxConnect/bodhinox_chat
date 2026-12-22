@@ -34,6 +34,7 @@ import { handleOrderEmailJob } from '@/lib/commerce/email-jobs';
 import { createCheckoutLinkJob } from '@/lib/commerce/checkout';
 import { listOrdersTx } from '@/lib/commerce/shop-customer';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { applyExternalRefundTx } from './external-orders';
 import { saveShopifyStore } from './shopify/store';
 import { processShopifyWebhook } from './shopify/webhooks';
 import { processWooWebhook } from './woocommerce/process';
@@ -263,6 +264,35 @@ describe.skipIf(!db)('store orders on PostgreSQL', { timeout: 180_000 }, () => {
     [order] = await orders(key);
     expect(order).toMatchObject({ status: 'fulfilled', amount_paid_minor: '30000' });
     expect(await typesOf(order.id)).toEqual(['order.created', 'order.delivered', 'order.paid']);
+  });
+
+  it('WooCommerce: a refund in the order payload is recorded, follows newer deliveries only, and Shopify content never clears one', async () => {
+    const id = nextId(), key = `${stores[0].id}:${id}`;
+    const paid = { status: 'processing', total: '100.00', date_paid_gmt: '2026-11-02T10:01:00' };
+    const refundOf = async (externalId: string) => {
+      const [o] = await orders(externalId);
+      return [o.amount_refunded_minor, o.refund_state, o.status];
+    };
+    const update = (minute: string, over: Record<string, unknown> = {}) => woo('order.updated', id, { ...paid, date_modified_gmt: `2026-11-02T10:${minute}:00`, ...over });
+    await woo('order.created', id, { ...paid, refunds: [] });
+    expect(await refundOf(key)).toEqual(['0', 'none', 'paid']);
+    const two = { refunds: [{ id: 1, reason: '', total: '-10.00' }, { id: 2, reason: '', total: '-5.50' }] };
+    await update('05', two);
+    expect(await refundOf(key)).toEqual(['1550', 'partial', 'paid']);
+    // Older, and without a refunds list.
+    await update('04', { refunds: [{ id: 1, reason: '', total: '-10.00' }] });
+    await update('06');
+    expect(await refundOf(key)).toEqual(['1550', 'partial', 'paid']);
+    // A refund can be deleted in WooCommerce.
+    await update('07', { refunds: [] });
+    expect(await refundOf(key)).toEqual(['0', 'none', 'paid']);
+
+    const shop = nextId();
+    await shopify('orders/paid', shop, { financial_status: 'paid' });
+    expect(await withTenant(workerA, (tx) => applyExternalRefundTx(tx, accountA,
+      { source: 'shopify', externalId: String(shop), storeId: shopA, refundedMinor: 12050, full: false, monotonic: true }), getWorkerPrisma())).toBe('updated');
+    await shopify('orders/fulfilled', shop, { financial_status: 'partially_refunded', fulfillment_status: 'fulfilled', updated_at: at(5) });
+    expect(await refundOf(String(shop))).toEqual(['12050', 'partial', 'dispatched']);
   });
 
   it('an order first seen shipped or completed still records that, once', async () => {

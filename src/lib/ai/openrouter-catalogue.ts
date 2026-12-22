@@ -3,7 +3,7 @@
 // and every row is validated by parseOpenRouterCatalogue. A failed refresh keeps
 // serving the last good copy; with none, only the automatic free router is offered.
 
-import { OPENROUTER_BASE_URL, parseOpenRouterCatalogue, type OpenRouterModel } from './openrouter'
+import { OPENROUTER_BASE_URL, OPENROUTER_FREE_MODEL, parseOpenRouterCatalogue, type OpenRouterModel } from './openrouter'
 
 export const CATALOGUE_TTL_MS = 60 * 60 * 1000
 /** After a failed fetch with nothing cached, wait this long before asking again. */
@@ -44,6 +44,16 @@ export async function getOpenRouterCatalogue(): Promise<{ models: OpenRouterMode
   }
   failedAt = now
   return { models: parseOpenRouterCatalogue(null), available: false }
+}
+
+/**
+ * The catalogue as it is right now: no cache read, no cache write, never a stale copy. null when it could not be
+ * read, or when the answer holds no model (an error object, or a new response shape): the parser then returns only
+ * the free router. For the daily price refresh, which must not act on old prices or report such an answer as healthy.
+ */
+export async function fetchOpenRouterCatalogueFresh(): Promise<OpenRouterModel[] | null> {
+  const models = (await fetchCatalogue())?.models
+  return models?.some((m) => m.id !== OPENROUTER_FREE_MODEL) ? models : null
 }
 
 /** Test hook: forget the cached catalogue. */

@@ -166,9 +166,20 @@ describe('mapWooOrder', () => {
       source: 'woocommerce', externalId: `${STORE}:5001`, storeId: STORE, number: '5001', storeStatus: 'processing', status: 'paid', paid: true,
       paidAt: new Date('2026-12-01T10:00:00Z'), paymentMethod: 'online', currency: 'INR', subtotalMinor: 27000, totalMinor: 33000,
       discountMinor: 2000, shippingMinor: 5000, taxMinor: 3000, taxInclusive: true,
-      createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T10:05:00Z'),
+      createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T10:05:00Z'), refundedMinor: null,
       items: [{ name: 'Tulsi drops', sku: 'TUL', quantity: 3, unitPriceMinor: 9000, lineTotalMinor: 25000 }],
     });
+  });
+
+  it('adds up the refunds of the order, each once, and says nothing when it cannot (fix-g)', () => {
+    const refunded = (refunds?: unknown) => saved(woo({ total: '100.00', ...(refunds === undefined ? {} : { refunds }) })).refundedMinor;
+    const [a, b] = [{ id: 1, reason: '', total: '-10.00' }, { id: 2, reason: 'late', total: '-5.50' }];
+    expect(refunded()).toBeNull();
+    expect(refunded([])).toBe(0);
+    expect(refunded([a, b])).toBe(1550);
+    expect(refunded([a, b, a])).toBe(1550);
+    for (const total of ['', 'ten', '--1.00', '1.999']) expect(refunded([a, { id: 3, total }])).toBeNull();
+    expect(saved(shopify({ refunds: [a], financial_status: 'partially_refunded' }))).not.toHaveProperty('refundedMinor');
   });
 
   it('reads whole amounts in a currency without decimals, and caps and drops lines', () => {

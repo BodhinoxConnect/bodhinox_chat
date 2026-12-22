@@ -294,8 +294,8 @@ describe('Salesforce records', () => {
     for (const session of [SESSION, AS_CONTACT]) {
       h.safeFetch.mockReset();
       answer(200, { fields: [field('Title'), field('Status', { type: 'picklist' }), field('Company'), field('Both__c', { type: 'double' }), field('Address', { type: 'address' }),
-        field('Old__c', { deprecatedAndHidden: true }), field('bad name')] });
-      answer(200, { fields: [field('Title'), field('Both__c'), field('Address'), field('Old__c'), field('bad name'), field('AssistantName')] });
+        field('Old__c', { deprecatedAndHidden: true }), field('bad name'), field('Id', { type: 'id' }), field('OwnerId', { type: 'reference' })] });
+      answer(200, { fields: [field('Title'), field('Both__c'), field('Address'), field('Old__c'), field('bad name'), field('AssistantName'), field('Id', { type: 'id' }), field('OwnerId', { type: 'reference' })] });
       expect(await sf.listFields(session, 'display')).toEqual([{ name: 'Both__c', label: 'BOTH__C', type: 'text' }, { name: 'Title', label: 'TITLE', type: 'text' }]);
       expect([call(0).url, call(1).url]).toEqual([`${API}/sobjects/Lead/describe`, `${API}/sobjects/Contact/describe`]);
     }

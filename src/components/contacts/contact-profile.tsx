@@ -391,7 +391,8 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(td('toastTemplateFailed', { reason: payload?.error || `HTTP ${res.status}` }));
+        // It may have been sent: the server's text says so, without "not sent" around it.
+        toast.error(payload?.code === 'send_uncertain' && payload.error ? payload.error : td('toastTemplateFailed', { reason: payload?.error || `HTTP ${res.status}` }));
         return;
       }
       toast.success(td('toastTemplateSent', { name: template.name }));

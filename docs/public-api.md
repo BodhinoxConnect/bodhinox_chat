@@ -193,7 +193,11 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 the 24-hour customer service window, which opens only when the customer
 writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500).
+send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
+a marketing template was lost, so it may or may not have been sent; it is
+listed under Needs review in the app and is never sent again by itself, so
+check with the customer before sending again (no message is stored); only possible when optimised marketing
+delivery is on for the number).
 
 ### `GET /api/v1/contacts`
 

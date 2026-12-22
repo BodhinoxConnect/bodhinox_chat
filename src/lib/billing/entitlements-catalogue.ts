@@ -11,7 +11,10 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   'shop_unbranded',
   // 20270303100000_link_page_v2 (v2.4-e1): the link page's extras (up to 100 links). On for every plan
   // (20270303100020_link_page_plus_all_plans, owner decision); shown to customers only while LINK_PAGE_V2_ENABLED.
-  'link_page_plus'] as const;
+  'link_page_plus',
+  // 20270309300000_link_page_standalone (fix-h): the link page without a published shop. On for every plan
+  // (20270309300100_link_page_all_plans, owner decision); shown to customers only while LINK_PAGE_V2_ENABLED.
+  'link_page'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -40,7 +43,7 @@ export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
   { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded'] },
   { id: 'ai', features: ['ai_assistant'] },
-  { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads', 'shop_unbranded', 'link_page_plus'] },
+  { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads', 'shop_unbranded', 'link_page_plus', 'link_page'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
   { id: 'developers', features: ['api_access'] },
 ] as const satisfies readonly { id: string; features: readonly Feature[] }[];
@@ -57,12 +60,12 @@ export interface PlanTermsView {
 }
 
 /**
- * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; link_page_plus:
- * LINK_PAGE_V2_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
+ * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; link_page_plus and
+ * link_page: LINK_PAGE_V2_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
  * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
  * skip keys absent from the payload; the platform console always shows them so the owner can set them.
  */
-export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus'], limits: ['web_widgets'] } as const satisfies {
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus', 'link_page'], limits: ['web_widgets'] } as const satisfies {
   features: readonly Feature[]; limits: readonly LimitKey[];
 };
 

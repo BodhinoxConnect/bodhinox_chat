@@ -1,6 +1,6 @@
-// GET /api/platform/ai/usage/prices (permission 'ai_usage': super_admin and billing) - 200 { prices, missing }: the
-//   price in effect now per provider, model and kind (micro-USD per million tokens), and the models used in the
-//   last 30 days with no price ("price missing").
+// GET /api/platform/ai/usage/prices (permission 'ai_usage': super_admin and billing) - 200 { prices, missing,
+//   holds }: the price in effect now per provider, model and kind (micro-USD per million tokens), the models used in
+//   the last 30 days with no price ("price missing"), and the OpenRouter price changes waiting for approval (./holds).
 // PUT /api/platform/ai/usage/prices (permission 'ai_settings': super_admin only; MFA-recent, CSRF-checked) -
 //   { provider, model, kind, input, output (dollars per million tokens, "0.15"), reason }: a new price from now on.
 //   Calls already made keep their stored cost. Audited 'ai_price.changed'. 200 { changed }; 400 invalid /
@@ -8,15 +8,15 @@
 
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';
-import { listMissingAiPrices, listPlatformAiPrices, parseAiPriceInput, setPlatformAiPrice } from '@/lib/platform/ai-usage';
+import { listAiPriceHolds, listMissingAiPrices, listPlatformAiPrices, parseAiPriceInput, setPlatformAiPrice } from '@/lib/platform/ai-usage';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request) {
   try {
     await requirePlatformAdmin(request, { permission: 'ai_usage' });
-    const [prices, missing] = await Promise.all([listPlatformAiPrices(), listMissingAiPrices(30)]);
-    return NextResponse.json({ prices, missing }, { headers: noStore });
+    const [prices, missing, holds] = await Promise.all([listPlatformAiPrices(), listMissingAiPrices(30), listAiPriceHolds()]);
+    return NextResponse.json({ prices, missing, holds }, { headers: noStore });
   } catch (error) {
     return platformErrorResponse(error);
   }

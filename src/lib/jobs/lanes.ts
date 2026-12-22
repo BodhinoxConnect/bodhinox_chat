@@ -61,6 +61,8 @@ export const BULK_JOB_TYPES = [
   'platform.demo_seed',
   // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
   'status.notify',
+  // fix-g: a refunded store order fetched from Shopify, and one store's webhook topics: calls of up to 15 s each to Shopify.
+  'shopify.refund_sync', 'shopify.resubscribe',
   // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
@@ -86,6 +88,8 @@ export const TIMER_JOB_TYPES = [
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
   'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
+  // fix-l: the daily OpenRouter price refresh (nothing is queued while AI_ENABLED is off).
+  'ai.price_refresh',
   // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
   'whatsapp.calls_sweep',
   // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).

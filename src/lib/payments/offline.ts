@@ -12,7 +12,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getT } from '@/lib/i18n/translate';
-import { parseMoney } from '@/lib/commerce/money';
+import { parseAmountField } from '@/lib/commerce/money';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { cancelPaymentLinkRecord, PaymentLinkError } from './links';
 import { creditOrderTx, lockOrderTx, orderSettlementPlan, type OrderLockRow } from './settle';
@@ -112,7 +112,7 @@ export async function recordOfflinePayment(ctx: TenantContext & { userId: string
   if (head[0].replay) return { paymentId };
   let amountMinor: number;
   try {
-    amountMinor = parseMoney(input.amount, head[0].currency);
+    amountMinor = parseAmountField(input.amount, head[0].currency);
   } catch {
     throw new OfflinePaymentError('invalid_amount');
   }

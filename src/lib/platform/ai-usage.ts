@@ -7,7 +7,8 @@
 // workspace: the app role cannot call any of this, and nothing here returns message content or keys.
 //
 // Read: super_admin and billing (permission 'ai_usage'). Price and threshold changes: super_admin
-// (permission 'ai_settings'), each with a reason and a platform audit row in the same transaction.
+// (permission 'ai_settings'), each with a reason and a platform audit row in the same transaction. fix-l: so
+// are the answers to OpenRouter price changes of more than half, which the daily refresh holds (AiPriceHoldRow).
 // Amounts are integer micro-USD (1 = $0.000001); prices micro-USD per million tokens.
 
 import { z } from 'zod';
@@ -72,6 +73,22 @@ export interface AiPriceRow {
   source: 'manual' | 'openrouter';
 }
 
+/** An OpenRouter price change of more than half, waiting for an answer. Prices in micro-USD per million tokens. */
+export interface AiPriceHoldRow {
+  id: string;
+  provider: string;
+  model: string;
+  kind: 'chat' | 'embedding';
+  /** The price in effect now. */
+  currentInput: number;
+  currentOutput: number;
+  /** OpenRouter's price when it was last checked. */
+  proposedInput: number;
+  proposedOutput: number;
+  firstSeen: string;
+  lastSeen: string;
+}
+
 export interface AiMissingPriceRow {
   provider: string;
   model: string;
@@ -122,6 +139,7 @@ export function parseUsageRange(params: URLSearchParams | { from?: unknown; to?:
 
 const OWN_ERRORS: Record<string, number> = {
   invalid_usage_range: 400, invalid_usage_group: 400, invalid_ai_price: 400, invalid_ai_cost_alert: 400,
+  ai_price_hold_not_open: 409, ai_price_hold_changed: 409, ai_price_hold_stale: 409,
 };
 
 async function call<T>(run: (db: ReturnType<typeof getPlatformPrisma>) => Promise<T>): Promise<T> {
@@ -239,6 +257,44 @@ export async function setPlatformAiPrice(admin: PlatformAdmin, input: AiPriceInp
     SELECT crm_platform_ai_price_set(${admin.email}::text, ${input.reason}::text, ${input.provider}::text, ${input.model}::text,
       ${input.kind}::text, ${input.inputMicroUsdPerMtok}::bigint, ${input.outputMicroUsdPerMtok}::bigint) AS result`);
   return { changed: rows[0].result.changed === true };
+}
+
+// ---------------------------------------------------------------- held price changes (daily OpenRouter refresh)
+
+/** The price changes waiting for approval, oldest first. */
+export async function listAiPriceHolds(): Promise<AiPriceHoldRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_ai_price_holds()`);
+  return rows.map((r) => ({
+    id: String(r.id), provider: String(r.provider), model: String(r.model), kind: r.kind as AiPriceHoldRow['kind'],
+    currentInput: num(r.current_input_micro_usd_per_mtok), currentOutput: num(r.current_output_micro_usd_per_mtok),
+    proposedInput: num(r.proposed_input_micro_usd_per_mtok), proposedOutput: num(r.proposed_output_micro_usd_per_mtok),
+    firstSeen: iso(r.first_seen_at), lastSeen: iso(r.last_seen_at),
+  }));
+}
+
+const microPrice = z.number().int().min(0).max(1_000_000_000_000);
+const holdSchema = z.strictObject({
+  id: z.uuid(),
+  action: z.enum(['approve', 'dismiss']),
+  /** The proposed price as the admin saw it, in micro-USD: refused when the proposal has changed since. */
+  input: microPrice,
+  output: microPrice,
+  reason: z.string().trim().min(10).max(500),
+});
+export type AiPriceHoldInput = z.infer<typeof holdSchema>;
+
+/** The answer to a held price change, or null. The database repeats every check. */
+export function parseAiPriceHoldInput(raw: unknown): AiPriceHoldInput | null {
+  const parsed = holdSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Approve: the proposal is the price from now on. Dismiss: the old price stays. Audited either way. */
+export async function resolveAiPriceHold(admin: PlatformAdmin, input: AiPriceHoldInput): Promise<{ approved: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { approved: boolean } }[]>`
+    SELECT crm_platform_ai_price_hold_resolve(${admin.email}::text, ${input.reason}::text, ${input.id}::uuid,
+      ${input.action === 'approve'}::boolean, ${input.input}::bigint, ${input.output}::bigint) AS result`);
+  return { approved: rows[0].result.approved === true };
 }
 
 // ---------------------------------------------------------------- daily cost alert

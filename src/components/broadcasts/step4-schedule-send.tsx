@@ -195,8 +195,10 @@ export function Step4ScheduleSend({
           toast.error(payload.error || t('scheduleSend.testFailed'));
           return;
         }
-        for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
+        for (const r of (payload as { results: { phone: string; ok: boolean; error?: string; uncertain?: boolean }[] }).results) {
           if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
+          // It may have been sent: the server's text says so, without "not sent" around it.
+          else if (r.uncertain && r.error) toast.error(r.error);
           else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
         }
       }

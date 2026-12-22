@@ -1017,6 +1017,25 @@ model platform_ai_model_prices {
   @@unique([provider, model, kind, effective_from])
 }
 
+/// 20270310400000_platform_ai_price_holds: OpenRouter price changes of more than half, waiting for a platform admin. Definers only.
+model platform_ai_price_holds {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  provider String
+  model String
+  kind String
+  current_input_micro_usd_per_mtok BigInt
+  current_output_micro_usd_per_mtok BigInt
+  proposed_input_micro_usd_per_mtok BigInt
+  proposed_output_micro_usd_per_mtok BigInt
+  status String  @default("open")
+  first_seen_at DateTime @db.Timestamptz(6) @default(now())
+  last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  resolved_at DateTime? @db.Timestamptz(6)
+  resolved_by String?
+  // platform_ai_price_holds_open_key: partial unique on (provider, model, kind) WHERE status = 'open', built by the SQL.
+  @@index([provider, model, kind, last_seen_at(sort: Desc)], map: "platform_ai_price_holds_model_idx")
+}
+
 model quick_replies {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -1652,6 +1671,8 @@ model shopify_stores {
   uninstalled_at DateTime? @db.Timestamptz(6)
   marketing_opt_in_only Boolean @default(true)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270309200000: the webhook topic list this store was last subscribed to (shopify/resubscribe.ts). Worker only.
+  webhook_topics_version Int @db.SmallInt @default(1)
   @@unique([account_id, id])
   @@unique([account_id, shop_domain], map: "shopify_stores_account_shop_key")
   @@index([shop_domain], map: "shopify_stores_domain_idx")
@@ -5140,6 +5161,7 @@ model shop_link_page {
   bio String?
   links Json @default("[]")
   featured_product_ids Json @default("[]")
+  published Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

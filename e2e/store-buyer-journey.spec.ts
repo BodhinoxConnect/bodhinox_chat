@@ -111,6 +111,8 @@ test.beforeAll(async () => {
         [ids.number, a.accountId, a.owner.id, `pn-journey-${run}`]);
       await q(`INSERT INTO shop_storefronts(account_id,handle,published,template,whatsapp_config_id,whatsapp_phone)
         VALUES($1,$2,true,'wellness',$3,'919800000123')`, [a.accountId, handle, ids.number]);
+      await q(`INSERT INTO shop_link_page(account_id,enabled,links) VALUES($1,true,$2::jsonb)`,
+        [a.accountId, JSON.stringify([{ label: 'Our clinic', url: 'https://example.com/clinic' }])]);
       await q(`INSERT INTO shop_categories(id,account_id,name,position,slug) VALUES($1,$3,'Herbal oils',1,'herbal-oils'),($2,$3,'Teas',2,'teas')`,
         [ids.oils, ids.teas, a.accountId]);
 
@@ -358,6 +360,14 @@ test('tracking: an order of this shop', async ({ page }) => {
   await expect(page.locator('main')).toContainText('Order placed');
   await shot(page, '09-tracking');
   await layoutReport(page, 'tracking');
+});
+
+test('link page: inside the shop frame, with its links', async ({ page }) => {
+  const response = await page.goto(`/s/${seed.handle}/links`);
+  expect(response?.status()).toBe(200);
+  await expect(page.locator('header')).toContainText(`E2E Journey ${seed.run}`);
+  await expect(page.locator('main').getByRole('link', { name: 'Our clinic' })).toBeVisible();
+  await layoutReport(page, 'link page');
 });
 
 test('sitemap lists the slug address and robots keeps crawlers out of checkout', async ({ request, baseURL }) => {

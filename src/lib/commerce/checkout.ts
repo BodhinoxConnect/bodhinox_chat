@@ -580,12 +580,14 @@ async function cancelIfClosed(accountId: string, orderId: string): Promise<boole
   });
 }
 
-/** Link refusals after which no payment link can be made for the order: Razorpay not connected, keys refused, request refused. */
-const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'provider_rejected']);
+/** Link refusals after which no payment link can be made for the order: no provider connected, keys refused, request refused, or no connected provider takes the order's currency. */
+const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'provider_rejected', 'currency_unsupported']);
+/** The refusals with their own words in the notification; the rest read as 'other'. */
+const OWN_REASON_TEXT: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'currency_unsupported']);
 
 /**
- * Razorpay definitely refused to make the checkout link (`code`, a
- * PaymentLinkError code): the order of this attempt, still awaiting payment
+ * The checkout link definitely cannot be made (`code`, a PaymentLinkError
+ * code of LINK_IMPOSSIBLE): the order of this attempt, still awaiting payment
  * with no settled payment, is closed now as an expired one would be (stock
  * and coupon released, link cancelled), with an order event
  * 'payment_link_failed' (detail: the code) that the storefront shows as a
@@ -623,11 +625,11 @@ export async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: strin
   return order;
 }
 
-/** One notification to the owners and admins that Razorpay refused an order's payment link. */
+/** One notification to the owners and admins that an order's payment link could not be made. */
 async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, reason: string, bodyKey: 'body' | 'aiBody') {
   const t = getT('Commerce.checkoutLinkFailed');
   const title = t('title').slice(0, 200);
-  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
+  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${OWN_REASON_TEXT.has(reason) ? reason : 'other'}`) })
     .slice(0, 1000);
   await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
     SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${orderId}`},
@@ -641,7 +643,7 @@ async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orde
  * confirm tap, left-d), idempotently, skipping a paid order:
  *  - 'reply_not_sent': its reply certainly did not go. Event 'ai_reply_not_sent'; nobody is notified (nothing failed
  *    that staff must fix, and the customer never saw the link).
- *  - a LINK_IMPOSSIBLE code: Razorpay refused the link. Event 'payment_link_failed' (the code), and the owners and admins
+ *  - a LINK_IMPOSSIBLE code: the link cannot be made. Event 'payment_link_failed' (the code), and the owners and admins
  *    are told, in words that fit an AI order (the AI offered the shop instead; nobody told the customer payment failed).
  * True when this call closed it.
  */

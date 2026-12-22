@@ -44,6 +44,7 @@ vi.mock('@/lib/payments/reconcile-sweep', () => ({ scheduleReconcileSweeps: vi.f
 vi.mock('@/lib/fulfilment/sweep', () => ({ scheduleFulfilmentSweeps: vi.fn(async () => {}) }));
 vi.mock('@/lib/instagram/token-sweep', () => ({ scheduleInstagramSweeps: vi.fn(async () => {}) }));
 vi.mock('@/lib/instagram/resubscribe', () => ({ scheduleInstagramResubscribe: vi.fn(async () => {}) }));
+vi.mock('@/lib/integrations/shopify/resubscribe', () => ({ scheduleShopifyResubscribe: vi.fn(async () => 0), runShopifyResubscribe: vi.fn() }));
 vi.mock('@/lib/ai/retention', () => ({ scheduleAiRetention: vi.fn(async () => {}) }));
 vi.mock('@/lib/billing/reconciliation', () => ({ scheduleBillingReconcile: vi.fn(async () => {}) }));
 vi.mock('@/lib/jobs/usage-housekeeping', () => ({ scheduleUsageHousekeeping: vi.fn(async () => {}) }));

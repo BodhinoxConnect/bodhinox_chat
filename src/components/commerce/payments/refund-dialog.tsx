@@ -19,8 +19,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { MoneyError } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
+import { canonicalAmount, moneyInputExample, moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { REFUND_REASONS, requestRefund, type CustomerPaymentItem, type RefundReason } from "./customer-payments-api";
 
 export function RefundDialog({ payment, open, onOpenChange, onRequested, defaultRestock = false }: {
@@ -36,6 +37,7 @@ export function RefundDialog({ payment, open, onOpenChange, onRequested, default
   defaultRestock?: boolean;
 }) {
   const t = useTranslations("Payments.refunds");
+  const tm = useTranslations("MoneyInput");
   const locale = useLocale();
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState<RefundReason>("customer_request");
@@ -48,7 +50,7 @@ export function RefundDialog({ payment, open, onOpenChange, onRequested, default
   useEffect(() => {
     if (!open || !payment) return;
     setRequestId(crypto.randomUUID());
-    setAmount(minorToDecimalString(payment.refundable_minor, payment.currency));
+    setAmount(moneyInputText(payment.refundable_minor, payment.currency));
     setReason("customer_request");
     setNote("");
     setRestockChoice(null);
@@ -58,16 +60,23 @@ export function RefundDialog({ payment, open, onOpenChange, onRequested, default
   if (!payment) return null;
 
   const isFull = (() => {
-    try { return parseMoney(amount, payment.currency) === payment.refundable_minor; } catch { return false; }
+    try { return parseMoneyInput(amount, payment.currency) === payment.refundable_minor; } catch { return false; }
   })();
   // Until staff tick or untick it, the box follows the amount.
   const restock = restockChoice ?? (defaultRestock && isFull);
 
   const submit = async () => {
+    let canonical: string;
+    try {
+      canonical = canonicalAmount(amount, payment.currency);
+    } catch (err) {
+      if (!(err instanceof MoneyError)) throw err;
+      return void toast.error(tm("retype", { example: moneyInputExample(payment.currency) }));
+    }
     setBusy(true);
     try {
       const refundId = await requestRefund(payment.id, {
-        amount: amount.trim(), reason, note: note.trim() || undefined, restock, client_request_id: requestId,
+        amount: canonical, reason, note: note.trim() || undefined, restock, client_request_id: requestId,
         ...(toStoreCredit ? { to_store_credit: true } : {}),
       }, t("failed"));
       toast.success(t(toStoreCredit ? "creditedToStore" : "requested"));

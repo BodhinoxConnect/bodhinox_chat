@@ -3,6 +3,7 @@
  * links with plain http(s) URLs, a few featured products) and what a visitor is shown.
  */
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from './link-page-limits';
+import { normaliseHandle } from './shop-templates';
 import { StoreError } from './store-settings';
 
 export { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink };
@@ -10,10 +11,15 @@ export { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink };
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export interface LinkPageInput { enabled: boolean; bio: string | null; links: PageLink[]; featuredProductIds: string[] }
+export interface LinkPageInput { enabled: boolean; bio: string | null; links: PageLink[]; featuredProductIds: string[];
+  /** fix-h: the address a workspace without one claims with this save. */
+  handle?: string }
 
-/** v2.4-e1, maxLinks: 12, or 100 while LINK_PAGE_V2_ENABLED is on (the plan check is in saveLinkPage). */
-export interface LinkPageParseOptions { maxLinks: number }
+/**
+ * v2.4-e1, maxLinks: 12, or 100 while LINK_PAGE_V2_ENABLED is on (the plan check is in saveLinkPage).
+ * fix-h, handle: read the address field (only while that switch is on; ignored otherwise).
+ */
+export interface LinkPageParseOptions { maxLinks: number; handle?: boolean }
 
 const DEFAULT_PARSE: LinkPageParseOptions = { maxLinks: LINK_PAGE_LIMITS.links };
 
@@ -43,7 +49,13 @@ export function parseLinkPage(body: unknown, options: LinkPageParseOptions = DEF
     if (typeof id !== 'string' || !UUID.test(id)) throw new StoreError('invalid', { field: 'featured_product_ids' });
     return id.toLowerCase();
   });
-  return { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)] };
+  const input: LinkPageInput = { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)] };
+  if (options.handle && b.handle !== undefined && b.handle !== null && b.handle !== '') {
+    const handle = normaliseHandle(b.handle);
+    if (!handle) throw new StoreError('invalid_handle', { field: 'handle' });
+    input.handle = handle;
+  }
+  return input;
 }
 
 /** What the stored JSON reads back as: anything that no longer passes is dropped, never shown. At most `max` entries are read. */

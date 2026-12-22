@@ -58,8 +58,10 @@ describe('PlanPanel with the website chat switch (V1.2)', () => {
     h.env = { SHOP_WHITE_LABEL_ENABLED: 'true' };
     expect(render()).toContain('Shop without Bodhinox branding');
     expect(render()).not.toContain('Link page: more links');
+    expect(render()).not.toContain('Link page without a shop');
     h.env = { LINK_PAGE_V2_ENABLED: 'true' };
     expect(render()).toContain('Link page: more links');
+    expect(render()).toContain('Link page without a shop');
     h.env = { WEBCHAT_ENABLED: 'true', SHOP_WHITE_LABEL_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true' };
   });
 });
