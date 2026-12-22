@@ -7,11 +7,12 @@
 // slip between the check and the write.
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { scopeChannels, isChannel } from '@/lib/channels/capabilities';
-import { getWorkspaceChannels } from '@/lib/channels/workspace';
+import { scopeChannels } from '@/lib/channels/capabilities';
+import { getWorkspaceChannels, type WorkspaceChannels } from '@/lib/channels/workspace';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
-import type { Channel } from '@/types';
+import { webchatFlowsEnabled } from '@/lib/webchat/config';
+import type { ConversationChannel } from '@/types';
 import type { FlowChannelScope } from './types';
 import { lockAccountPublishing } from './versions';
 
@@ -19,7 +20,7 @@ export type FlowChannelErrorCode = 'channel_locked' | 'channel_disabled';
 
 export class FlowChannelError extends Error {
   readonly status = 409;
-  constructor(readonly code: FlowChannelErrorCode, readonly channel: Channel | null = null) {
+  constructor(readonly code: FlowChannelErrorCode, readonly channel: ConversationChannel | null = null) {
     super(code);
     this.name = 'FlowChannelError';
   }
@@ -34,10 +35,14 @@ async function lockScope(tx: TenantTransaction, accountId: string, flowId: strin
   return rows[0] ?? null;
 }
 
-/** Pure: may a flow move from `current` to `next`? Only a never-published flow may. */
+/**
+ * Pure: may a flow move from `current` to `next`? Only a never-published flow may, and (left-e) never into or
+ * out of the website chat: its triggers and steps are its own.
+ */
 export function scopeChangeAllowed(current: FlowChannelScope | null | undefined, next: FlowChannelScope,
   publishedVersionId: string | null | undefined): boolean {
-  return (current ?? 'whatsapp') === next || !publishedVersionId;
+  const from = current ?? 'whatsapp';
+  return from === next || (from !== 'webchat' && next !== 'webchat' && !publishedVersionId);
 }
 
 /**
@@ -50,12 +55,22 @@ export async function assertScopeChangeAllowed(tx: TenantTransaction, accountId:
   const row = await lockScope(tx, accountId, flowId);
   if (!row) return; // saveDraft answers not_found
   if (!scopeChangeAllowed(row.channel_scope, next, row.published_version_id))
-    throw new FlowChannelError('channel_locked', isChannel(row.channel_scope) ? row.channel_scope : null);
+    throw new FlowChannelError('channel_locked', row.channel_scope === 'any' ? null : row.channel_scope);
 }
 
-/** Pure: is at least one channel the scope runs on enabled? A legacy 'any' flow needs only one. */
-export function scopeOpen(scope: FlowChannelScope | null | undefined, enabled: readonly Channel[]): boolean {
-  return scopeChannels(scope).some((channel) => enabled.includes(channel));
+/**
+ * Pure: is at least one channel the scope runs on enabled? A legacy 'any' flow needs only one. left-e: the website
+ * chat needs its flows switch (`webchat.flows`) and a plan with web chat.
+ */
+export function scopeOpen(scope: FlowChannelScope | null | undefined, channels: Pick<WorkspaceChannels, 'enabled' | 'webchat'>): boolean {
+  return scopeChannels(scope).some((channel) => channel === 'webchat'
+    ? channels.webchat?.flows === true && channels.webchat.available : channels.enabled.includes(channel));
+}
+
+/** left-e: why no website chat flow may be created or listed here now: 'off' (the switch) or 'unavailable' (the plan); null when it may. */
+export async function webchatScopeRefusal(tx: TenantTransaction, accountId: string): Promise<'off' | 'unavailable' | null> {
+  if (!webchatFlowsEnabled()) return 'off';
+  return (await getWorkspaceChannels(tx, accountId)).webchat?.available === true ? null : 'unavailable';
 }
 
 /**
@@ -68,8 +83,7 @@ export async function assertFlowChannelOpen(tx: TenantTransaction, accountId: st
   await lockAccountPublishing(tx, accountId);
   const row = await lockScope(tx, accountId, flowId);
   if (!row) return; // publishFlow answers not_found
-  const { enabled } = await getWorkspaceChannels(tx, accountId);
-  if (!scopeOpen(row.channel_scope, enabled)) throw new FlowChannelError('channel_disabled', scopeChannels(row.channel_scope)[0] ?? null);
+  if (!scopeOpen(row.channel_scope, await getWorkspaceChannels(tx, accountId))) throw new FlowChannelError('channel_disabled', scopeChannels(row.channel_scope)[0] ?? null);
 }
 
 /** The 409 for a FlowChannelError (fixed, translated text and its code), or null for any other error. */

@@ -138,11 +138,27 @@ export function stepsWithReplyId(nodes: Iterable<{ node_key: string; node_type: 
   return keys;
 }
 
+/** The titles of the buttons and list rows with this reply id (a list goes out on Instagram as quick replies with the row titles). */
+export function titlesOfReplyId(nodes: Iterable<{ node_type: string; config: unknown }>, replyId: string): string[] {
+  const titles: string[] = [];
+  for (const node of nodes) {
+    const cfg = (node.config ?? {}) as { buttons?: unknown; sections?: unknown };
+    const items = node.node_type === "send_buttons" && Array.isArray(cfg.buttons) ? cfg.buttons
+      : node.node_type === "send_list" && Array.isArray(cfg.sections)
+        ? (cfg.sections as Array<{ rows?: unknown }>).flatMap((s) => (Array.isArray(s?.rows) ? s.rows : []))
+        : [];
+    for (const item of items as Array<{ reply_id?: unknown; title?: unknown }>)
+      if (item?.reply_id === replyId) titles.push(typeof item.title === "string" ? item.title : "");
+  }
+  return titles;
+}
+
 /**
  * v2.4-g: an "Add to Mailchimp list" consent button must be on exactly one step. Reply ids are only unique within a step
  * (btn_1, btn_2...), so a "Yes" with the same id on another question would otherwise count as email consent.
+ * left-c: in an Instagram flow its title must be plain text, because the tap is proved there by comparing titles.
  */
-export function emailConsentIssues(nodes: readonly NodeInput[]): Stage5Issue[] {
+export function emailConsentIssues(nodes: readonly NodeInput[], instagram = false): Stage5Issue[] {
   const issues: Stage5Issue[] = [];
   for (const node of nodes) {
     for (const field of ["actions", "on_success_actions"] as const) {
@@ -155,6 +171,8 @@ export function emailConsentIssues(nodes: readonly NodeInput[]): Stage5Issue[] {
         const steps = stepsWithReplyId(nodes, a.consent_reply_id).length;
         if (steps !== 1) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: `${field}.${i}`,
           message: tActions(steps === 0 ? "emailListNeedsButton" : "emailListButtonNotUnique") });
+        else if (instagram && titlesOfReplyId(nodes, a.consent_reply_id).some((title) => !title.trim() || title.includes("{{")))
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: `${field}.${i}`, message: tActions("emailListButtonPlainTitle") });
       });
     }
   }

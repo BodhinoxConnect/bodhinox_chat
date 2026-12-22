@@ -574,7 +574,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       app_publishes: true, worker_writes: false, app_looks_up: false, auth_looks_up: false, worker_looks_up: true }]);
   });
 
-  it("[TEN-01] covers flow_wording_cursors (v2.4-i): forced RLS, members read, only the worker writes", async () => {
+  it.each(["flow_wording_cursors", "flow_wording_stats"])("[TEN-01] covers %s (v2.4-i, left-c): forced RLS, members read, only the worker writes", async (table) => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
@@ -582,8 +582,8 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
           OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
         has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
-      FROM pg_class c WHERE c.oid = 'flow_wording_cursors'::regclass`);
-    expect(rows).toEqual([{ name: "flow_wording_cursors", forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
+      FROM pg_class c WHERE c.oid = $1::regclass`, [table]);
+    expect(rows).toEqual([{ name: table, forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

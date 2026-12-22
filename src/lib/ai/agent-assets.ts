@@ -12,7 +12,9 @@
 // The model only picks a short id or writes labels. Template names, languages, payloads, links and button ids come from
 // the database or are made here, a file's address never leaves the server, and an allowed message is read and checked again right before it is sent: a member may
 // have edited the saved message, Meta may have paused the template, or an admin may have taken it off the list. The
-// owner's own words (links included) are sent unchanged. Nothing here sends.
+// owner's own words (links included) are sent unchanged, except (left-c) that a saved message's customer details
+// ({{first_name|there}}: AI_FILL_VARIABLES) are filled from the contact when it is sent; one that has no value and no
+// fallback stops the message, and the plain text goes. Nothing here sends.
 //
 // RLS: every member reads the list; admins write it (checked here first); the worker reads. Every query runs inside
 // withTenant with an explicit account_id. Logs and audit rows carry codes and counts, never content.
@@ -26,6 +28,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { INTERACTIVE_LIMITS } from '@/lib/whatsapp/interactive-limits'
 import { validateInteractivePayload, type InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import { cleanFilename, MEDIA_LIBRARY_BUCKET, mediaKindOf } from '@/lib/inbox/media-library'
+import { fillQuickReplyVariables, quickReplyTokens, type QuickReplyVariable, type QuickReplyVariableContext } from '@/lib/inbox/quick-reply-variables'
 import { mediaObjectUrl } from '@/lib/storage/client'
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { templateSendNeeds } from '@/lib/whatsapp/template-send-params'
@@ -38,6 +41,7 @@ import { PHOTO_TYPES, productPhotoLive, type ProductPhoto, type SellItem } from 
 import { logAiEvent } from './log'
 import { richReplyRule, type ReplyAction } from './reply-actions'
 import type { CommerceMessage } from '@/lib/commerce/catalog-send'
+import type { StorefrontAddress } from '@/lib/commerce/storefront'
 import { chosenItems, isCommerceAction, planCommerceReply } from './reply-commerce'
 import { aiMediaRepliesEnabled, aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { checkOutputClaims } from './safety/claims'
@@ -109,6 +113,32 @@ const blockedWording = (parts: readonly (string | null | undefined)[]) => checkO
  */
 const hasPlaceholder = (parts: unknown): boolean => JSON.stringify(parts ?? null).includes('{{')
 
+/** left-c: the customer details filled into a saved message the AI sends (never a custom field or an agent's name). */
+const AI_FILL_VARIABLES: readonly QuickReplyVariable[] = ['first_name', 'name', 'phone', 'email', 'company', 'city', 'business_name']
+
+type TextParts = Pick<InteractiveMessagePayload, 'header' | 'body' | 'footer'>
+const textParts = ({ header, body, footer }: TextParts) => [header, body, footer].filter((part): part is string => !!part)
+
+/** Whether a saved message has a {{...}} the AI cannot fill: outside its header, text and footer, or not one of AI_FILL_VARIABLES. */
+function hasUnfillable(payload: InteractiveMessagePayload): boolean {
+  if (hasPlaceholder({ ...payload, header: undefined, body: undefined, footer: undefined })) return true
+  // Custom fields (none loaded), unknown names and broken tokens are left as written by the fill.
+  return textParts(payload).some((part) => fillQuickReplyVariables(part, {}).includes('{{')
+    || quickReplyTokens(part).some((token) => !(AI_FILL_VARIABLES as readonly string[]).includes(token.key)))
+}
+
+/** The saved message with this customer's details, or null when one has no value and no fallback, or the result cannot be sent. */
+function filledPayload(payload: InteractiveMessagePayload, fill: QuickReplyVariableContext | null | undefined): InteractiveMessagePayload | null {
+  const parts = textParts(payload)
+  if (!hasPlaceholder(parts)) return payload
+  if (!fill) return null
+  if (parts.some((part) => quickReplyTokens(part).some((token) => !token.fallback && !fillQuickReplyVariables(`{{${token.key}}}`, fill)))) return null
+  const filled = { ...payload, body: fillQuickReplyVariables(payload.body, fill),
+    ...(payload.header ? { header: fillQuickReplyVariables(payload.header, fill) } : {}),
+    ...(payload.footer ? { footer: fillQuickReplyVariables(payload.footer, fill) } : {}) } as InteractiveMessagePayload
+  return validateInteractivePayload(filled).ok && !blockedWording(textParts(filled)) ? filled : null
+}
+
 /** Why the AI may not send this message, or null. Used when listing, when adding and right before a send. */
 export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetProblem | null {
   if (isFileKind(asset.kind)) {
@@ -120,7 +150,7 @@ export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetPr
   if (asset.kind === 'saved_message') {
     const payload = savedPayload(asset)
     if (!payload) return 'unavailable'
-    if (hasPlaceholder(payload)) return 'needs_values'
+    if (hasUnfillable(payload)) return 'needs_values'
     // WhatsApp gets these as a message of their own before the buttons, and one AI reply is one message.
     if (payload.media && (payload.media.type === 'location' || payload.kind === 'list')) return 'separate_media'
     const rows = payload.kind === 'list' ? [payload.button_label, ...payload.sections.flatMap((s) => [s.title, ...s.rows.map((r) => r.description)])] : []
@@ -146,6 +176,12 @@ const bodyOf = (asset: Pick<StoredAsset, 'kind' | 'data'>): string => {
   const row = asset.data as (SavedMessageData & { body_text?: unknown }) | null
   const body = asset.kind === 'template' ? row?.body_text : (row?.interactive_payload as { body?: unknown } | null | undefined)?.body
   return typeof body === 'string' ? body : ''
+}
+
+/** The words for the prompt and for a reply that goes as text: a customer detail reads as its fallback, never as {{...}}. */
+const plainBodyOf = (asset: Pick<StoredAsset, 'kind' | 'data'>): string => {
+  const body = bodyOf(asset)
+  return asset.kind === 'saved_message' && body.includes('{{') ? fillQuickReplyVariables(body, {}).replace(/[ \t]+([,.!?])/g, '$1').trim() : body
 }
 
 const nameOf = (asset: StoredAsset): string => {
@@ -333,8 +369,9 @@ export interface RichContext {
   /**
    * Set only when this reply may take the order with a payment link (v1.5-g): the switch is on, the agent sells and has a
    * limit, and the channel is WhatsApp. `maxMinor`: the agent's limit in the store currency; `followupText`: its one follow-up.
+   * `goods` (left-d): the workspace lets the AI take orders for goods that ship, after a confirm tap (goods-order.ts).
    */
-  orderTaking?: { maxMinor: number; followupText: string | null; agentId: string }
+  orderTaking?: { maxMinor: number; followupText: string | null; agentId: string; goods?: boolean }
 }
 
 /**
@@ -363,7 +400,13 @@ export async function loadRichContext(ctx: TenantContext,
   // Instagram and (v1.5-i) website chat: buttons only; no templates, files, photos, selling or order taking.
   if (channel === 'instagram' || channel === 'webchat') return { channel, agentId: agent.id, assets: [] }
   try {
-    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id, true), db)
+    const maxMinor = agent.selling === true && aiOrderTakingEnabled() && typeof agent.order_max_minor === 'number' && agent.order_max_minor > 0
+      ? agent.order_max_minor : null
+    const { rows, goods } = await withTenant(ctx, async (tx) => ({
+      rows: await selectAssets(tx, ctx.accountId, agent.id, true),
+      goods: maxMinor !== null && (await tx.$queryRaw<{ goods_orders_enabled: boolean }[]>`
+        SELECT goods_orders_enabled FROM ai_workspace_settings WHERE account_id=${ctx.accountId}::uuid`)[0]?.goods_orders_enabled === true,
+    }), db)
     let usable = rows.filter((r) => !assetProblem(r))
     if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
       usable = usable.filter((r) => r.kind !== 'template')
@@ -372,8 +415,7 @@ export async function loadRichContext(ctx: TenantContext,
       channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })),
       ...(aiMediaRepliesEnabled() ? { media: true as const } : {}),
       ...(agent.selling === true && aiSellingEnabled() ? { selling: true as const } : {}),
-      ...(agent.selling === true && aiOrderTakingEnabled() && typeof agent.order_max_minor === 'number' && agent.order_max_minor > 0
-        ? { orderTaking: { maxMinor: agent.order_max_minor, followupText: agent.sales_followup_text ?? null, agentId: agent.id } } : {}),
+      ...(maxMinor !== null ? { orderTaking: { maxMinor, followupText: agent.sales_followup_text ?? null, agentId: agent.id, goods } } : {}),
     }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
@@ -390,7 +432,7 @@ export function richPromptSection(context: RichContext): string {
     channel: context.channel === 'webchat' ? 'instagram' : context.channel,
     assets: context.assets.map((a) => ({
       id: a.id, kind: a.kind, name: promptLine(nameOf(a)).replace(/"/g, "'"), whenToUse: promptLine(a.when_to_use),
-      says: promptLine(bodyOf(a)).slice(0, SAYS_CHARS),
+      says: promptLine(plainBodyOf(a)).slice(0, SAYS_CHARS),
     })),
     photos: context.photos?.map((p) => ({ id: p.id, name: promptLine(p.name).replace(/"/g, "'") })),
     items: context.selling ? context.items?.map((i) => ({ id: i.id, name: promptLine(i.name).replace(/"/g, "'"), card: !!i.retailerId })) : undefined,
@@ -412,7 +454,7 @@ export function assetText(action: ReplyAction | null, context: RichContext | nul
   if (isCommerceAction(action)) return chosenItems(action, context)?.map((i) => i.name).join(', ') ?? ''
   const asset = assetFor(action, context)
   if (!asset) return photoFor(action, context)?.name ?? ''
-  return isFileKind(asset.kind) ? nameOf(asset).replace(/\.[a-z0-9]{1,5}$/i, '') : bodyOf(asset)
+  return isFileKind(asset.kind) ? nameOf(asset).replace(/\.[a-z0-9]{1,5}$/i, '') : plainBodyOf(asset)
 }
 
 /** Whether the model chose a file or a product photo: block-only, its text is only that file's or product's name. */
@@ -435,7 +477,8 @@ export type RichPlan = {
   /** What the AI activity log stores. */
   visible: string
 } & (
-  | { kind: 'interactive'; payload: InteractiveMessagePayload }
+  /** left-d: `goodsOrder` is set on the order summary with the confirm button; its session is opened just before the send. */
+  | { kind: 'interactive'; payload: InteractiveMessagePayload; goodsOrder?: AiGoodsOrder }
   | { kind: 'template'; name: string; language: string }
   | { kind: 'instagram'; titles: string[] }
   /** v1.5-i: website chat chips (the visitor's tap is an ordinary visitor message). */
@@ -466,6 +509,24 @@ export interface AiCart {
   inboundMessageId: string
 }
 
+/**
+ * left-d: the order the customer is asked to confirm. Kept as a storefront session with this cart and address (no order,
+ * no stock held) that goods-order.ts opens just before the summary goes out; only the button tap places it.
+ */
+export interface AiGoodsOrder {
+  sessionId: string
+  contactId: string
+  conversationId: string
+  whatsappConfigId: string | null
+  lines: { variantId: string; qty: number }[]
+  address: StorefrontAddress
+  /** The total the summary shows, shipping included (checkout's own quote). */
+  totalMinor: number
+  inboundMessageId: string
+  /** The reply's text with the product links: what goes when the summary certainly cannot. */
+  fallbackText: string
+}
+
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })
 
 /** The labels the model wrote, all of them, for the output guards. */
@@ -486,7 +547,7 @@ function filePlan(text: string, file: { kind: 'media' | 'document'; name: string
 /**
  * The exact message for the model's action, or null: the plain text goes instead. `text` already passed the output
  * guards; every label must pass the same ones unchanged. `asset` is the chosen message and `photo` the chosen product photo as
- * they are stored now.
+ * they are stored now; `fill` is the customer's details for a saved message that uses them (left-c).
  */
 export function planRichReply(args: {
   action: ReplyAction
@@ -494,9 +555,10 @@ export function planRichReply(args: {
   text: string
   asset: StoredAsset | null
   photo?: ProductPhoto | null
+  fill?: QuickReplyVariableContext | null
   guard: { allow: UrlAllowlist; healthWorkspace: boolean }
 }): RichPlan | null {
-  const { action, channel, text, asset, photo, guard } = args
+  const { action, channel, text, asset, photo, fill, guard } = args
   // Planned with the database in planCommerceReply.
   if (isCommerceAction(action)) return null
   if (action.type === 'photo') {
@@ -516,7 +578,8 @@ export function planRichReply(args: {
       return { kind: 'template', name: template.name, language: template.language!, asset: named,
         ...shown(template.body_text, (template.buttons ?? []).map((b) => b.text)) }
     }
-    const payload = savedPayload(asset)!
+    const payload = filledPayload(savedPayload(asset)!, fill)
+    if (!payload) return null
     return { kind: 'interactive', payload, asset: named, ...shown(payload.body, optionTitles(payload)) }
   }
   const labels = modelLabels(action)
@@ -542,6 +605,14 @@ export function planRichReply(args: {
   return validateInteractivePayload(payload).ok ? { kind: 'interactive', payload, asset: null, ...shown(text, titles) } : null
 }
 
+/** The details of the reply's own contact, read by workspace and id. */
+async function customerDetails(tx: TenantTransaction, accountId: string, contactId: string): Promise<QuickReplyVariableContext | null> {
+  const [row] = await tx.$queryRaw<{ name: string | null; phone: string | null; email: string | null; company: string | null; city: string | null; business: string }[]>`
+    SELECT c.name, c.phone, c.email, c.company, c.city, a.name AS business FROM contacts c JOIN accounts a ON a.id=c.account_id
+    WHERE c.account_id=${accountId}::uuid AND c.id=${contactId}::uuid`
+  return row ? { contact: row, businessName: row.business } : null
+}
+
 /**
  * planRichReply with the chosen message, file or photo read again: one taken off the list, edited into a problem, deleted or paused since the
  * prompt was built is not sent. Never throws; null means the plain text goes.
@@ -553,7 +624,7 @@ export async function planReply(ctx: TenantContext, args: {
   allow: UrlAllowlist
   /** Asked only when a label is in a script the guards cannot read. */
   healthWorkspace: () => Promise<boolean>
-  /** The live reply (v1.5-f): products and cart links need it; without it they are never planned. */
+  /** The live reply: products and cart links (v1.5-f) and a saved message with customer details (left-c) need it, and are never planned without it. */
   reply?: { conversationId: string; contactId: string; inboundMessageId: string | null | undefined }
 }, db?: PrismaClient): Promise<RichPlan | null> {
   const { action, context, text, allow } = args
@@ -565,13 +636,16 @@ export async function planReply(ctx: TenantContext, args: {
       return plan
     }
     const chosen = assetFor(action, context)
-    const asset = chosen
-      ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId, true), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
-      : null
+    const contactId = args.reply?.contactId
+    const { asset, fill } = chosen ? await withTenant(ctx, async (tx) => {
+      const asset = (await selectAssets(tx, ctx.accountId, context.agentId, true)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
+      const payload = asset?.kind === 'saved_message' ? savedPayload(asset) : null
+      return { asset, fill: payload && contactId && hasPlaceholder(textParts(payload)) ? await customerDetails(tx, ctx.accountId, contactId) : null }
+    }, db) : { asset: null, fill: null }
     const offered = photoFor(action, context)
     const photo = offered && await productPhotoLive(ctx, offered, db) ? offered : null
     const healthWorkspace = hasUncoveredScript(modelLabels(action).join(' ')) ? await args.healthWorkspace() : false
-    const plan = planRichReply({ action, channel: context.channel, text, asset, photo, guard: { allow, healthWorkspace } })
+    const plan = planRichReply({ action, channel: context.channel, text, asset, photo, fill, guard: { allow, healthWorkspace } })
     if (!plan) logAiEvent({ feature: 'auto_reply', reason: 'rich_action_dropped', accountId: ctx.accountId })
     return plan
   } catch (error) {

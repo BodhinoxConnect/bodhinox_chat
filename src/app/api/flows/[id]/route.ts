@@ -283,6 +283,10 @@ export async function PUT(
   if (testUsernames?.length && (channelScope ?? currentScope) !== 'instagram') {
     return NextResponse.json({ error: getT('Flows.testUsernames')('invalid') }, { status: 400 });
   }
+  // left-e: a website visitor has no number to test with; a website chat draft never runs.
+  if (testNumbers?.length && currentScope === 'webchat') {
+    return NextResponse.json({ error: t('flows.testNumbersInvalid', { max: MAX_TEST_NUMBERS }) }, { status: 400 });
+  }
   // A published flow (Phase 12) runs its version, so editing its draft changes nothing live:
   // validation and 'flows.publish' apply when it is published. An active flow not yet
   // versioned (deploy-window straggler) still runs its draft, so it keeps the old rules.

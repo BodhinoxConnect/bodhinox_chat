@@ -56,7 +56,7 @@ export function createApi(widgetKey: string, getToken: () => string | null, fetc
     config: () => call<{ away?: boolean; uploads?: { enabled?: boolean } }>('/config'),
     session: (body: { page_url: string; referrer: string | null; website: string }) =>
       // v1.5-j: page_agent is read only through parsePageAgent (agent-rules.ts).
-      call<{ visitor_token?: string; has_chat?: boolean; page_agent?: unknown }>('/session', { method: 'POST', body }),
+      call<{ visitor_token?: string; has_chat?: boolean; page_agent?: unknown }>('/session', { method: 'POST', body: { ...body, ...deviceTimeZone() } }),
     messages: (after: string | null) =>
       call<{ messages?: ServerMessage[] }>(`/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`),
     send: (body: { text: string; client_message_id: string; website: string }) =>
@@ -68,6 +68,15 @@ export function createApi(widgetKey: string, getToken: () => string | null, fetc
       call<{ id?: string; at?: string; duplicate?: boolean }>(`/uploads?client_message_id=${encodeURIComponent(clientMessageId)}`, { method: 'POST', file }),
     read: () => call<{ ok?: boolean }>('/read', { method: 'POST', body: {} }),
   };
+}
+
+/** left-c: the device's time zone, for the report's country; nothing when the browser gives none. */
+function deviceTimeZone(): { time_zone?: string } {
+  try {
+    return { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  } catch {
+    return {};
+  }
 }
 
 export type WebchatApi = ReturnType<typeof createApi>;

@@ -22,6 +22,10 @@ describe('legacyFlowsPath (old /flows links, Stage 1)', () => {
     expect(legacyFlowsPath(['instagram'], ID, 'any')).toBe(`/instagram/flows/${ID}`);
   });
 
+  it('[left-e] opens a website chat flow in its own editor', () => {
+    expect(legacyFlowsPath(['whatsapp'], ID, 'webchat')).toBe(`/flows/webchat/${ID}`);
+  });
+
   it('sends a flow that was not found to the first enabled section, whose editor says so', () => {
     expect(legacyFlowsPath(['instagram'], ID, null)).toBe(`/instagram/flows/${ID}`);
     expect(legacyFlowsPath(['whatsapp'], 'not a uuid', null)).toBe('/whatsapp/flows/not%20a%20uuid');

@@ -24,7 +24,7 @@
  */
 import { botPausedSql } from '@/lib/inbox/spam/config';
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
-import { codTemplateButtons, queueStoreCodAnswerTx, wooCodConfirmEnabled } from '@/lib/integrations/woocommerce/cod';
+import { codTemplateButtons, isWooOnHold, queueStoreCodAnswerTx, wooCodConfirmEnabled } from '@/lib/integrations/woocommerce/cod';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
@@ -460,13 +460,13 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
   return worker(accountId, async (tx): Promise<CodPlan> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; payment_method: string;
       cod_confirmation: string | null; contact_id: string | null; conversation_id: string | null; whatsapp_config_id: string | null;
-      created_at: Date; source: string; external_number: string | null; external_store_id: string | null }[]>`
-      SELECT id::text AS id, source, external_id, external_number, external_store_id, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
+      created_at: Date; source: string; external_number: string | null; external_store_id: string | null; external_status: string | null }[]>`
+      SELECT id::text AS id, source, external_id, external_number, external_store_id, external_status, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, created_at
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
     const woo = order?.source === 'woocommerce';
     // A connected store's order (except a WooCommerce one while its switch is on), or one answered, cancelled or not COD any more: nothing to ask.
-    if (!order || (isExternalOrderSource(order.source) && !(woo && wooCodConfirmEnabled())) || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !['new', 'confirmed'].includes(order.status))
+    if (!order || (isExternalOrderSource(order.source) && !(woo && wooCodConfirmEnabled())) || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !(['new', 'confirmed'].includes(order.status) || isWooOnHold(order)))
       return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_confirm'`;
@@ -481,10 +481,10 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
     const block = (reason: string): CodPlan => ({ kind: 'settle', outcome: { status: 'blocked', reason } });
     const fail = (reason: string): CodPlan => ({ kind: 'settle', outcome: { status: 'failed', reason } });
     if (woo) {
-      const [store] = await tx.$queryRaw<{ asks: boolean }[]>`SELECT cod_confirm_enabled AS asks FROM woocommerce_stores
+      const [store] = await tx.$queryRaw<{ asks: boolean; on_hold: boolean }[]>`SELECT cod_confirm_enabled AS asks, cod_confirm_on_hold AS on_hold FROM woocommerce_stores
         WHERE account_id=${accountId}::uuid AND id::text=${order.external_store_id}`;
       if (!store) return skip('store_disconnected');
-      if (!store.asks) return skip('disabled');
+      if (!store.asks || (isWooOnHold(order) && !store.on_hold)) return skip('disabled');
     }
     if (!order.contact_id) return skip('contact_missing');
     const [contact] = await tx.$queryRaw<ContactRow[]>`
@@ -650,11 +650,11 @@ export async function handleCodConfirmReply(
   const { accountId } = input;
   const claim = await worker(accountId, async (tx): Promise<Claim> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; payment_method: string;
-      contact_id: string | null; cod_confirmation: string | null; source: string; external_number: string | null }[]>`
-      SELECT id::text AS id, source, external_id, external_number, status, payment_method, contact_id::text AS contact_id, cod_confirmation
+      contact_id: string | null; cod_confirmation: string | null; source: string; external_number: string | null; external_status: string | null }[]>`
+      SELECT id::text AS id, source, external_id, external_number, external_status, status, payment_method, contact_id::text AS contact_id, cod_confirmation
       FROM orders WHERE account_id=${accountId}::uuid AND id=${parsed.orderId}::uuid FOR UPDATE`;
     if (!order || order.contact_id !== input.contactId || order.payment_method !== 'cod' || !isCodConfirmation(order.cod_confirmation)
-      || !['new', 'confirmed'].includes(order.status)) return { kind: 'not_ours' };
+      || !(['new', 'confirmed'].includes(order.status) || isWooOnHold(order))) return { kind: 'not_ours' };
     const next = codTransition(order.cod_confirmation, parsed.choice);
     if (next) {
       await tx.$executeRaw`UPDATE orders SET cod_confirmation=${next} WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;

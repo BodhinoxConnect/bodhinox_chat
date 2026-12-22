@@ -7,7 +7,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { withJobScope } from '@/lib/jobs/scope'
 import { listNeedsReview } from '@/lib/needs-review/review'
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures'
-import { listAgentAssets, loadRichContext, replaceAgentAssets, type AgentAssetsInput } from './agent-assets'
+import { listAgentAssets, loadRichContext, planReply, replaceAgentAssets, type AgentAssetsInput } from './agent-assets'
 import { createAgent, duplicateAgent, getAgent, updateAgent } from './agents'
 import { handleAutoReplyBurstJob } from './auto-reply'
 import { setAiTransportForTests } from './providers/fake'
@@ -199,6 +199,31 @@ describe.skipIf(!fixtureDatabaseUrls())('AI rich replies on PostgreSQL', { timeo
       await runJob(job)
       expect(asked.at(-1)).toMatchObject({ role: 'user', content: 'Tea' })
       expect(sends).toMatchObject([{ type: 'text', text: { body: 'Tea it is.' } }])
+    })
+
+    it("left-c: fills a saved message with the reply's own contact; without a value or a backup word plain text goes", async () => {
+      const greeting = await savedMessage(t.a, { ...MENU, body: 'Hi {{first_name|there}}, our menu for {{city}}' })
+      await replaceAgentAssets(admin(), agentId, { assets: [entry('saved_message', greeting)] })
+      answer = 'Here it is. [[ACTION {"type":"asset","id":"A1"}]]'
+      const job = await inbound()
+      await sql("UPDATE contacts SET name='Asha Rao', city='Pune' WHERE id=$1", [job.contactId])
+      // Another workspace's contact is never read, whatever id is given.
+      const plan = (contactId: string) => withJobScope({ accountId: t.a.accountId, role: 'owner' }, async () => {
+        const ctx = { accountId: t.a.accountId, role: 'owner' as const }
+        const context = await loadRichContext(ctx, { id: agentId, rich_replies: true }, 'whatsapp', getWorkerPrisma())
+        return planReply(ctx, { action: { type: 'asset', id: 'A1' }, context: context!, text: 'Here', allow: { urls: [], domains: [] } as never, healthWorkspace: async () => false,
+          reply: { contactId, conversationId: job.conversationId, inboundMessageId: job.inboundMessageId } }, getWorkerPrisma())
+      })
+      const foreign = (await sql("INSERT INTO contacts(account_id,user_id,phone,name,city) VALUES($1,$2,$3,'Bo','Oslo') RETURNING id",
+        [t.b.accountId, t.b.users.owner.userId, `91000${String(Math.random()).slice(2, 9)}`])).rows[0].id as string
+      expect(await plan(foreign)).toBeNull()
+      expect(await plan(job.contactId)).toMatchObject({ payload: { body: 'Hi Asha, our menu for Pune' } })
+      await runJob(job)
+      expect(sends).toMatchObject([{ type: 'interactive', interactive: { body: { text: 'Hi Asha, our menu for Pune' } } }])
+      const noCity = await inbound()
+      await runJob(noCity)
+      expect(sends).toHaveLength(2)
+      expect(sends[1]).toMatchObject({ type: 'text', text: { body: 'Here it is.' } })
     })
 
     it('sends an allowed template by its short id, and nothing else', async () => {

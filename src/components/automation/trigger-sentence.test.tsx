@@ -30,6 +30,9 @@ describe('triggerSentence', () => {
     expect(triggerSentence('ig_comment', { post_scope: 'next' }).chips).toEqual([{ key: 'nextPost' }]);
     expect(triggerSentence('ig_comment', { post_scope: 'ad', any_ad: true }).chips).toEqual([{ key: 'anyAd' }]);
     expect(triggerSentence('ig_comment', { post_scope: 'specific', media_ids: ['1', '2'] }).chips).toEqual([{ key: 'posts', count: 2 }]);
+    // left-c: a shared post, any or chosen.
+    expect(triggerSentence('ig_shared_post', { media_ids: ['1', '2'] })).toMatchObject({ when: 'igSharedPost', chips: [{ key: 'posts', count: 2 }] });
+    expect(triggerSentence('ig_shared_post', {}).chips).toEqual([]);
   });
 
   it('falls back to the type label for triggers without a sentence', () => {

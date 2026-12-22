@@ -780,7 +780,8 @@
         "sending": "Sending…",
         "sent": "Sent",
         "seen": "Seen"
-      }
+      },
+      "deletedByCustomerKept": "Deleted by the customer"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Add up to 4 more wordings. Each send uses the next one in turn, so repeated DMs look less alike. Same variables as the first text.",
         "wordingN": "Wording {n}",
         "addWording": "Add a wording",
-        "removeWording": "Remove wording"
+        "removeWording": "Remove wording",
+        "wordingStat": "Wording {n}: sent {sends, number}, replies {replies, number} ({rate})",
+        "wordingStatsHint": "Replies are first answers within 24 hours. Counts belong to the position, so they carry on when you edit or remove a wording."
       },
       "categories": {
         "messaging": "Messaging",
@@ -4375,7 +4378,8 @@
         "otherDate": "Other date",
         "today": "Today",
         "tomorrow": "Tomorrow",
-        "calendarLabel": "Choose a day"
+        "calendarLabel": "Choose a day",
+        "phoneSubtitleWebchat": "Website chat"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -4519,7 +4523,8 @@
       "triggerContactDateTitle": "Date in a contact field",
       "triggerMessageReceivedTitle": "Any message is received",
       "triggerButtonReplyTitle": "Button or list option is tapped",
-      "triggerScheduleTitle": "On a schedule"
+      "triggerScheduleTitle": "On a schedule",
+      "triggerNewWebchatTitle": "New website chat"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -4662,7 +4667,8 @@
       "triggerUnavailable": "This trigger works on WhatsApp only",
       "textOverLimit": "Instagram messages are limited to 1000 bytes",
       "runsOnHelp": "Instagram flows can use only the steps and triggers Instagram supports. Changing this is saved at once.",
-      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again."
+      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again.",
+      "webchat": "Website chat"
     },
     "liveTest": {
       "label": "Live test (sends real messages)",
@@ -4829,7 +4835,8 @@
       "channelInvalid": "Choose WhatsApp or Instagram.",
       "templateUnavailable": "This template doesn't work on {channel}.",
       "previewSubtitleInstagram": "What a customer sees in Instagram Direct. Nothing is sent.",
-      "moveTo": "Move this draft to"
+      "moveTo": "Move this draft to",
+      "chipWebchat": "Website chat flow"
     },
     "triggers": {
       "frequency": {
@@ -5151,7 +5158,8 @@
         "replyHelp": "A tap continues the flow on that button’s path.",
         "badLink": "Each link button needs text under {max} characters and an https link.",
         "textTooLong": "With link buttons, keep the message under {max} characters.",
-        "linkOnlyInstagram": "Link buttons work on Instagram only."
+        "linkOnlyInstagram": "Link buttons work on Instagram only.",
+        "insertWebForm": "Insert a web form"
       },
       "igProfile": {
         "onlyInstagram": "Instagram profile checks work only in Instagram flows.",
@@ -5221,7 +5229,8 @@
         "emailListButton": "Consent button",
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
         "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
-        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button."
+        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button.",
+        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables"
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -5316,7 +5325,8 @@
         "contact": "Contacts",
         "orders": "Orders and payments",
         "leads": "Forms and leads",
-        "appointments": "Appointments"
+        "appointments": "Appointments",
+        "webchat": "Website chat"
       },
       "chooseFirstStep": "Choose first step",
       "chooseFirstStepHint": "A message, a question, an AI step or an action.",
@@ -5603,7 +5613,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Both channels"
+        "any": "Both channels",
+        "webchat": "Website chat"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Triggers",
@@ -5676,6 +5687,35 @@
       "back": "Back",
       "close": "Close",
       "failed": "Something went wrong. Try again."
+    },
+    "webchat": {
+      "title": "Flows",
+      "footer": "Flows answer visitors in the website chat before the AI does. A flow stops when the visitor has been away for 30 minutes.",
+      "newFlow": "New flow",
+      "empty": "No flows yet. Create one to greet visitors or answer common questions.",
+      "name": "Name",
+      "namePlaceholder": "Welcome visitors",
+      "create": "Create flow",
+      "cancel": "Cancel",
+      "createFailed": "Couldn’t create the flow. Try again.",
+      "loadFailed": "Couldn’t load the flows.",
+      "prechatTrigger": "Pre-chat form sent",
+      "whenLabel": "Start for",
+      "when": {
+        "any": "Every new chat",
+        "prechat_submitted": "Only after the pre-chat form is sent"
+      },
+      "whenHelp": "The flow starts with the visitor’s first message.",
+      "aiHint": "The AI answers only while AI replies are on for this widget and the daily limit is not reached.",
+      "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
+      "issueWhen": "Choose which new chats start this flow.",
+      "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message.",
+      "issueTextTooLong": "Website chat messages are limited to {max} characters. Shorten this one.",
+      "issueMediaType": "Website chat can send only a picture (PNG, JPEG, WebP or GIF) or a PDF. Choose another file.",
+      "issueLinkButtons": "Website chat has no link buttons. Remove them and put the link in the text.",
+      "issueSavePhone": "A visitor's answer can't be saved as the contact's phone number. Save it to another field, or don't save it.",
+      "issueOnSuccess": "Actions after a valid answer don't run on website chat. Remove them from this question.",
+      "issueAiGoals": "AI goals and tasks that save replies don't run on website chat. Remove them from this step."
     }
   },
   "Settings": {
@@ -9974,7 +10014,8 @@
       "invalid_assignment": "Choose how new conversations are assigned: off, evenly or by your rules.",
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
-      "invalid_read_receipts": "Read receipts must be on or off."
+      "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10692,6 +10733,14 @@
       "blockedWordsInvalid": "Use up to {max} words or phrases, each with 2 to {length} characters.",
       "save": "Save",
       "saved": "Spam protection saved"
+    },
+    "deletedMessages": {
+      "title": "Messages a customer deletes",
+      "description": "What happens when a customer deletes a WhatsApp message. Keeping it means you store text and files the customer removed. Messages unsent on Instagram are always erased.",
+      "erase": "Erase the message",
+      "keep": "Keep the message and mark it as deleted",
+      "save": "Save",
+      "saved": "Deleted messages setting saved"
     }
   },
   "Plan": {
@@ -15234,7 +15283,9 @@
         "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
         "pluginLink": "Download plugin",
         "saved": "Cash on delivery settings saved",
-        "saveFailed": "Could not save the cash on delivery settings"
+        "saveFailed": "Could not save the cash on delivery settings",
+        "onHold": "Also ask when the shop puts the order on hold",
+        "onHoldHelp": "For shops where new cash on delivery orders start on hold. A confirmed order stays on hold in WooCommerce; your team moves it on."
       }
     },
     "commerceRules": {
@@ -17140,7 +17191,8 @@
         "visits": "Visits",
         "chats": "Chats started",
         "leads": "Leads"
-      }
+      },
+      "countryNote": "Where the network gives no country, this is estimated from the time zone of the visitor’s device."
     },
     "messageLog": {
       "title": "Messages sent",
@@ -18890,7 +18942,24 @@
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
       "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
-      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:"
+      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:",
+      "aiConfirmIntro": "Please check your order:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(free gift)",
+      "aiConfirmShipping": "Shipping: {amount}",
+      "aiConfirmShippingFree": "Shipping: free",
+      "aiConfirmTotal": "Total to pay, with shipping and taxes: {amount}",
+      "aiConfirmAddress": "Deliver to: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Tap the button to place this order. You then get a link to pay.",
+      "aiConfirmYes": "Yes, confirm",
+      "aiConfirmChange": "Change something",
+      "aiOrderPlaced": "Your order {reference} is reserved. Pay securely here to complete it:",
+      "aiOrderAlready": "Your order {reference} is already waiting for payment. Pay securely here:",
+      "aiOrderDone": "Your order {reference} is already placed. Thank you.",
+      "aiOrderExpired": "This order summary is no longer valid. Tell us what you would like and we will make a new one.",
+      "aiOrderOther": "You already have an order waiting for payment in this chat. Please finish that one first, or tell us what to change.",
+      "aiOrderFinishHere": "Something about your order has changed. Please check it and finish here:",
+      "aiOrderNotSent": "We could not send the link for your order. Reply here and we will help you."
     },
     "orderStatus": {
       "new": "Received",
@@ -21286,7 +21355,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Website chat"
     },
     "states": {
       "off": "Off",
@@ -21946,7 +22016,8 @@
     },
     "sharedPost": {
       "help": "Starts when someone sends you a post or reel in a direct message. Each person can start it every time or once a day, and you can wait up to 10 minutes before the first reply.",
-      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on."
+      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on.",
+      "reelsNote": "Reels may not be recognised until this is confirmed on a live account."
     },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",
@@ -23491,6 +23562,10 @@
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
+        },
+        "goodsOrders": {
+          "name": "AI orders for goods that ship",
+          "desc": "Lets the AI agent place an order for products that need delivery, after the customer confirms the full total with shipping by tapping a button. Needs a saved or shared delivery address and a shipping rate for it; otherwise the customer gets the cart link."
         },
         "insights": {
           "name": "Business insights",

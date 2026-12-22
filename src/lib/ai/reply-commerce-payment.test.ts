@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   order: vi.fn(),
   fail: vi.fn(),
   queue: vi.fn(),
+  confirm: vi.fn(),
   orderRow: [] as unknown[],
   conversation: [{ contact_id: 'contact-1', whatsapp_config_id: 'cfg-1' }] as unknown[],
 }))
@@ -35,6 +36,7 @@ vi.mock('@/lib/commerce/manual-orders', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/manual-orders')>()),
   createAiOrderTx: h.order,
 }))
+vi.mock('./goods-order', () => ({ planGoodsConfirm: h.confirm }))
 vi.mock('@/lib/commerce/checkout', () => ({ closeAiOrder: h.fail }))
 vi.mock('./sales-followup', async (original) => ({
   ...(await original<typeof import('./sales-followup')>()),
@@ -80,7 +82,7 @@ beforeEach(() => {
   vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
   vi.stubEnv('AI_SELLING_ENABLED', 'true')
   vi.stubEnv('AI_ORDER_TAKING_ENABLED', 'true')
-  for (const fn of [h.log, h.open, h.load, h.variants, h.connected, h.createLink, h.order, h.fail, h.queue]) fn.mockReset()
+  for (const fn of [h.log, h.open, h.load, h.variants, h.connected, h.createLink, h.order, h.fail, h.queue, h.confirm]) fn.mockReset()
   h.open.mockResolvedValue(undefined)
   h.load.mockResolvedValue(null)
   h.variants.mockImplementation(async (_tx: unknown, _a: string, ids: string[]) => new Map(ids.map((id) => [id, { sellable: true, priceMinor: 500 }])))
@@ -129,6 +131,35 @@ describe('payment_link', () => {
   it('no follow-up text: no follow-up job', async () => {
     await plan({ context: context({ orderTaking: { maxMinor: 100_000, followupText: null, agentId: AGENT } }) })
     expect(h.queue).not.toHaveBeenCalled()
+  })
+
+  describe('a cart that ships (left-d)', () => {
+    const withGoods = (goods?: boolean) => context({ orderTaking: { maxMinor: 100_000, followupText: null, agentId: AGENT, ...(goods === undefined ? {} : { goods }) } })
+    beforeEach(() => { h.order.mockRejectedValue(new AiOrderRefusal('needs_checkout')) })
+
+    it.each([undefined, false])('workspace setting %s: the cart link as before, no summary is planned', async (goods) => {
+      expect(await plan({ context: withGoods(goods) })).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}`, cart: expect.anything() })
+      expect(h.confirm).not.toHaveBeenCalled()
+    })
+
+    it('setting on: the summary when there is one, else the cart link', async () => {
+      const summary = { kind: 'interactive', text: 'summary' }
+      h.confirm.mockResolvedValueOnce(summary)
+      expect(await plan({ context: withGoods(true) })).toBe(summary)
+      expect(h.confirm.mock.calls[0][1]).toMatchObject({ lines: [{ variantId: item(1).variantId, qty: 2 }],
+        reply: { conversationId: 'conv-1', contactId: 'contact-1', inboundMessageId: 'wamid.1' }, fallbackText: `Here is your order\n${ORIGIN}/s/shop/p/p1` })
+      h.confirm.mockResolvedValueOnce(null)
+      expect(await plan({ context: withGoods(true) })).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}` })
+      expect(h.createLink).not.toHaveBeenCalled()
+    })
+
+    it('setting on, any other refusal: never a summary', async () => {
+      for (const code of ['over_limit', 'link_exists', 'out_of_stock', 'contact_not_found'] as const) {
+        h.order.mockRejectedValue(new AiOrderRefusal(code))
+        expect(await plan({ context: withGoods(true) })).toMatchObject({ kind: 'link', cart: expect.anything() })
+      }
+      expect(h.confirm).not.toHaveBeenCalled()
+    })
   })
 
   it('Razorpay not connected: the cart link, no order', async () => {
