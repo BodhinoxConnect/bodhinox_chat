@@ -172,6 +172,9 @@ const TH = 'h-11 text-xs font-medium text-muted-foreground';
 const SORTS: ContactSort[] = ['name', 'city', 'owner', 'seen', 'created'];
 const defaultDir = (sort: ContactSort): 'asc' | 'desc' => (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
 
+/** The round tick of the list. Its ring is darker than a field's edge, so an empty one still shows in dark mode. */
+const ROUND_TICK = 'size-[18px] rounded-full border-[1.5px]! border-muted-foreground/60! data-[checked]:border-primary! data-[indeterminate]:border-primary!';
+
 export default function ContactsPage() {
   return (
     <Suspense fallback={null}>
@@ -270,6 +273,9 @@ function ContactsPeople() {
   // Bulk selection: rows ticked on this page, or (allMatching) every
   // contact matching the current view, acted on server-side by filter.
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "Select" in the list: every row shows its tick, and a click ticks the row instead of opening it.
+  const [selectMode, setSelectMode] = useState(false);
+  const selecting = selectMode || selected.size > 0;
   const [allMatching, setAllMatching] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
@@ -280,6 +286,7 @@ function ContactsPeople() {
   const tb = useTranslations('Contacts.bulk');
   const confirm = useConfirm();
   const tPause = useTranslations('Inbox.pause');
+  const tList = useTranslations('Inbox.conversationList');
   const { data: channels } = useWorkspaceChannels();
   const instagramOn = channels?.enabled.includes('instagram') ?? false;
   const [channelView, setChannelView] = useState<ChannelView>('');
@@ -933,6 +940,11 @@ function ContactsPeople() {
     return `/contacts?${next.toString()}`;
   }
   function openContact(e: React.MouseEvent, id: string) {
+    if (selectMode && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+      e.preventDefault();
+      toggleSelect(id);
+      return;
+    }
     if (!isWide || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     router.replace(contactUrl(id), { scroll: false });
@@ -1344,14 +1356,33 @@ function ContactsPeople() {
 
 
           {!tableMode && !loading && !loadError && contacts.length > 0 && (
-            <div className="text-muted-foreground flex shrink-0 items-center gap-3 px-4 pt-2.5 pb-1 text-xs">
-              <Checkbox
-                checked={allOnPageSelected}
-                indeterminate={!allOnPageSelected && someOnPageSelected}
-                onCheckedChange={toggleSelectAll}
-                aria-label={t('selectAllOnPage')}
-              />
-              <span className="tabular-nums">{tr('countLabel', { count: totalCount })}</span>
+            <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-separator ps-[1.125rem] pe-2 text-[13px]">
+              {selecting && (
+                <label className="grid w-9 shrink-0 cursor-pointer place-items-center self-stretch">
+                  <Checkbox
+                    checked={allOnPageSelected}
+                    indeterminate={!allOnPageSelected && someOnPageSelected}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label={t('selectAllOnPage')}
+                    className={ROUND_TICK}
+                  />
+                </label>
+              )}
+              <span className="min-w-0 flex-1 truncate tabular-nums text-muted-foreground">{tr('countLabel', { count: totalCount })}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-primary hover:text-primary"
+                onClick={() => {
+                  setSelectMode(!selecting);
+                  if (selecting) {
+                    setAllMatching(false);
+                    setSelected(new Set());
+                  }
+                }}
+              >
+                {selecting ? tList('done') : tList('select')}
+              </Button>
             </div>
           )}
           {/* Contact rows: kept out of Khaga Support notes and screenshots. */}
@@ -1592,83 +1623,105 @@ function ContactsPeople() {
                 </TableBody>
               </Table>
             ) : (
-              <ul className="px-2 pb-2">
+              <ul className="p-2">
                 {contacts.map((contact) => {
                   const label = contact.name || contact.phone || contact.instagram_username || '';
                   const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : contact.wa_username ? `@${contact.wa_username}` : contact.wa_user_id ? tr('whatsappUser') : '');
                   const sub = [handle, contact.email || contact.city].filter(Boolean).join(' · ');
-                  const open = isWide && selectedId === contact.id;
+                  const current = isWide && selectedId === contact.id;
+                  // While selecting, only ticked rows are filled, so the open contact never looks ticked.
+                  const open = current && !selecting;
+                  const igState = instagramOn ? igStatus[contact.id] : undefined;
+                  const tags = contact.tags ?? [];
+                  // On the open row every word is the row's own text colour, so it reads on the fill.
+                  const quiet = open ? 'text-primary-foreground' : 'text-muted-foreground';
                   return (
                     <li
                       key={contact.id}
                       data-contact-row
+                      data-open={open || undefined}
                       data-state={selected.has(contact.id) ? 'selected' : undefined}
                       className={cn(
-                        'relative flex items-start gap-2 rounded-xl px-2 py-2 transition-colors duration-150',
-                        open ? 'bg-primary/10' : selected.has(contact.id) ? 'bg-primary/5' : 'hover:bg-muted/60'
+                        'group/row relative flex items-center gap-1 rounded-[10px] py-2 ps-2.5 pe-1.5 transition-colors duration-150',
+                        // The line between rows starts at the name and steps aside for a filled row.
+                        'after:pointer-events-none after:absolute after:bottom-0 after:start-14 after:end-2.5 after:h-px after:bg-separator last:after:hidden hover:after:opacity-0 data-open:after:opacity-0 has-[+[data-open]]:after:opacity-0 has-[+:hover]:after:opacity-0',
+                        // The dark blue accent is too light for small white text, so there the row takes the Mac's own dark selection blue.
+                        open ? 'bg-primary text-primary-foreground dark:in-data-[theme=blue]:bg-[#0059d1]' : selected.has(contact.id) ? 'bg-primary/10' : 'hover:bg-muted/70'
                       )}
                     >
-                      <span className="flex h-9 shrink-0 items-center">
+                      {/* The tick takes the picture's place: under the pointer, from the keyboard, or while selecting. */}
+                      <label
+                        data-tick
+                        className={cn(
+                          'absolute start-2.5 top-1/2 z-1 grid size-9 -translate-y-1/2 cursor-pointer place-items-center transition-opacity duration-150',
+                          !selecting && 'opacity-0 hover:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:pointer-events-none'
+                        )}
+                      >
                         <Checkbox
                           checked={selected.has(contact.id)}
                           onCheckedChange={() => toggleSelect(contact.id)}
                           aria-label={t('selectContact', { name: label })}
+                          className={ROUND_TICK}
                         />
-                      </span>
+                      </label>
                       <Link
                         href={`/contacts/${contact.id}`}
                         onClick={(e) => openContact(e, contact.id)}
-                        aria-current={open ? 'true' : undefined}
-                        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                        aria-current={current ? 'true' : undefined}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <span
                           aria-hidden
-                          className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
+                          className={cn(
+                            'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-opacity duration-150',
+                            open ? 'bg-primary-foreground/20 text-primary-foreground' : avatarTone(label),
+                            selecting ? 'opacity-0' : 'group-has-[[data-tick]:hover]/row:opacity-0 group-has-[[data-tick]_:focus-visible]/row:opacity-0'
+                          )}
                         >
                           {initials(contact.name)}
                         </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-[14px] font-semibold text-foreground">
-                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                            <span className={cn('truncate text-[14px] font-semibold', open ? 'text-primary-foreground' : 'text-foreground')}>
+                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className={cn('font-normal italic', quiet)}>{t('unnamed')}</span>}
                             </span>
-                            <LeadScoreCell entry={leadScores[contact.id]} />
-                            {contact.opted_out_at && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
-                            {contact.blocked_at && <span className="shrink-0 text-xs text-destructive">{tr('badges.blocked')}</span>}
+                            <span className={cn('contents', open && '**:data-lead-temperature:bg-primary-foreground/20! **:data-lead-temperature:text-primary-foreground! **:data-lead-temperature:ring-primary-foreground/40!')}>
+                              <LeadScoreCell entry={leadScores[contact.id]} />
+                            </span>
+                            {contact.opted_out_at && <span className={cn('shrink-0 text-xs', open ? quiet : 'text-amber-700 dark:text-amber-300')}>{tr('badges.optedOut')}</span>}
+                            {contact.blocked_at && <span className={cn('shrink-0 text-xs', open ? quiet : 'text-destructive')}>{tr('badges.blocked')}</span>}
+                            {tags.length > 0 && (
+                              <span className={cn('ms-auto flex max-w-[45%] shrink-0 items-center gap-1.5 ps-1 text-xs', quiet)} title={tags.map((tag) => tag.name).join(', ')}>
+                                <span className={cn('size-2 shrink-0 rounded-full', open && 'ring-1 ring-primary-foreground')} style={{ backgroundColor: tags[0].color }} aria-hidden />
+                                <span className="truncate">{tags[0].name}</span>
+                                {tags.length > 1 && <span className="tabular-nums">+{tags.length - 1}</span>}
+                              </span>
+                            )}
                           </span>
-                          {sub && <span className="truncate text-xs tabular-nums text-muted-foreground">{sub}</span>}
-                          {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
-                            <span
-                              data-testid="contact-instagram-status"
-                              className={cn('mt-1 w-fit rounded-full px-2 py-0.5 text-xs font-medium',
-                                igStatus[contact.id] === 'subscribed'
-                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-muted text-muted-foreground')}
-                            >
-                              {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
-                            </span>
-                          )}
-                          {contact.tags && contact.tags.length > 0 && (
-                            <span className="mt-1 flex min-w-0 flex-wrap gap-1">
-                              {contact.tags.slice(0, 3).map((tag) => (
-                                <span key={tag.id} className="inline-flex max-w-[9rem] items-center gap-1.5 rounded-full bg-muted px-2 py-px text-xs font-medium text-foreground">
-                                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
-                                  <span className="truncate">{tag.name}</span>
-                                </span>
-                              ))}
-                              {contact.tags.length > 3 && <span className="text-xs tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>}
-                            </span>
-                          )}
+                          <span className="flex min-w-0 items-center gap-2 text-xs">
+                            <span className={cn('min-w-0 flex-1 truncate tabular-nums', quiet)}>{sub || '\u00a0'}</span>
+                            {igState && igState !== 'none' && (
+                              <span
+                                data-testid="contact-instagram-status"
+                                className={cn('shrink-0', open ? quiet : igState === 'subscribed' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}
+                              >
+                                {tcs('instagram')}: {igState === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
+                              </span>
+                            )}
+                          </span>
                         </span>
                       </Link>
-                      <span className="flex h-9 shrink-0 items-center">
+                      <span className="flex shrink-0 items-center">
                         <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="text-muted-foreground hover:text-foreground"
+                    className={cn(
+                      'transition-opacity duration-150 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100',
+                      open ? 'text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                    )}
                     aria-label={t('rowActions', { name: label })}
                   />
                     }
@@ -1716,6 +1769,7 @@ function ContactsPeople() {
             <div data-tuck="bottom" className="shrink-0">
             <TablePagination
               className="shrink-0 border-t border-border"
+              compact={!tableMode}
               page={page}
               totalPages={totalPages}
               onPageChange={setPage}
