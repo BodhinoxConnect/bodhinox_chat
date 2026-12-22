@@ -5,8 +5,10 @@
 // result each objective is bought for (chats, leads, link clicks, purchases)
 // and its cost, chats Bodhinox saw start, and attributed purchases. Ads show
 // their creative. It opens with the four figures a shop reads first (spend,
-// results, cost per result, revenue); Columns adds the rest, and the CSV always
-// holds every one. Reads stored insights only (GET /api/meta-ads/ads); "Sync now"
+// results, cost per result, revenue); Columns adds the rest (also cost per
+// 1,000 views, frequency and link clicks), and the CSV always holds every one.
+// Search and a status filter narrow the loaded rows (and the CSV). Reads stored
+// insights only (GET /api/meta-ads/ads); "Sync now"
 // (admins, under "...") queues a refresh. "Retarget" on an ad row opens the segment builder
 // prefilled with "clicked this ad"; "WhatsApp reply" makes a WhatsApp automation (off)
 // that starts when someone writes in from that ad, and opens it to be finished.
@@ -22,9 +24,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { downloadCsv } from '@/components/analytics/insights/csv';
-import { LoadingRows, MetricHeader, RowMoreMenu, StatusChip } from '@/components/ads/ads-ui';
+import { LoadingRows, MetricHeader, RowMoreMenu, StatusChip, statusTone } from '@/components/ads/ads-ui';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { OptionSelect } from '@/components/ui/option-select';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
@@ -33,7 +36,7 @@ import { channelPath } from '@/lib/channels/routes';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import type { AdInsightSummary } from '@/lib/meta-ads/insights';
 import { AdDetailDrawer } from './ad-detail-drawer';
-import { ctr, formatMoneyValue, formatNumber, formatPercent, ratio, resultKindOf, type AdsRange } from './ads-shared';
+import { cpm, ctr, formatMoneyValue, formatNumber, formatPercent, ratio, resultKindOf, type AdsRange } from './ads-shared';
 
 export type AdRow = AdInsightSummary;
 export type AdsLevel = 'campaign' | 'adset' | 'ad';
@@ -76,21 +79,44 @@ export interface AdsTableProps {
 }
 
 /** Columns a member may hide (name and status always show). Kept per browser. */
-const OPTIONAL_COLUMNS = ['spend', 'reach', 'impressions', 'ctr', 'costPerClick', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'] as const;
+const OPTIONAL_COLUMNS = ['spend', 'reach', 'frequency', 'impressions', 'cpm', 'ctr', 'linkClicks', 'costPerClick', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'] as const;
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const HIDDEN_KEY = 'bodhinox.ads.table.hidden';
+/** The columns that existed when the hidden list was saved, so a newer one starts as its default. */
+const KNOWN_KEY = 'bodhinox.ads.table.columns';
+/** What a list saved without KNOWN_KEY had on offer. */
+const FIRST_COLUMNS = ['spend', 'reach', 'impressions', 'ctr', 'costPerClick', 'results', 'costPerResult', 'conversationsInBodhinox', 'purchases', 'revenue', 'roas'];
 /** Hidden until a member picks columns of their own. */
-const DEFAULT_HIDDEN: OptionalColumn[] = ['reach', 'impressions', 'ctr', 'costPerClick', 'conversationsInBodhinox', 'purchases', 'roas'];
+const DEFAULT_HIDDEN: OptionalColumn[] = ['reach', 'frequency', 'impressions', 'cpm', 'ctr', 'linkClicks', 'costPerClick', 'conversationsInBodhinox', 'purchases', 'roas'];
 
-function readHidden(): OptionalColumn[] {
+/** The hidden columns from what the browser saved (both values null on a first visit). */
+export function hiddenColumns(saved: string | null, known: string | null): OptionalColumn[] {
   try {
-    const saved = window.localStorage.getItem(HIDDEN_KEY);
     if (saved === null) return DEFAULT_HIDDEN;
     const value = JSON.parse(saved);
-    return Array.isArray(value) ? value.filter((c): c is OptionalColumn => (OPTIONAL_COLUMNS as readonly string[]).includes(c)) : DEFAULT_HIDDEN;
+    if (!Array.isArray(value)) return DEFAULT_HIDDEN;
+    const offered: unknown = known === null ? FIRST_COLUMNS : JSON.parse(known);
+    const added = DEFAULT_HIDDEN.filter((c) => !(Array.isArray(offered) ? offered : FIRST_COLUMNS).includes(c));
+    return [...value.filter((c): c is OptionalColumn => (OPTIONAL_COLUMNS as readonly string[]).includes(c)), ...added];
   } catch {
     return DEFAULT_HIDDEN;
   }
+}
+
+function readHidden(): OptionalColumn[] {
+  try {
+    return hiddenColumns(window.localStorage.getItem(HIDDEN_KEY), window.localStorage.getItem(KNOWN_KEY));
+  } catch {
+    return DEFAULT_HIDDEN;
+  }
+}
+
+export type StatusFilter = 'all' | 'active' | 'paused' | 'rejected' | 'other';
+
+/** The filter choice a row's status falls under; ended, unknown and the rest share "other". */
+export function statusGroup(status: string | null): Exclude<StatusFilter, 'all'> {
+  const tone = statusTone(status);
+  return tone === 'active' || tone === 'paused' || tone === 'rejected' ? tone : 'other';
 }
 
 export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTableProps) {
@@ -104,8 +130,14 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const [allRows, setRows] = useState<AdRow[] | null>(null);
   const [search, setSearch] = useState('');
   const [replying, setReplying] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>('all');
   const wanted = search.trim().toLowerCase();
-  const rows = allRows && wanted ? allRows.filter((r) => (r.name ?? '').toLowerCase().includes(wanted) || r.id === wanted) : allRows;
+  const rows = allRows?.filter((r) => (!wanted || (r.name ?? '').toLowerCase().includes(wanted) || r.id === wanted)
+    && (status === 'all' || statusGroup(r.status) === status)) ?? null;
+  // Only the statuses these rows have (and the one picked); with a single kind there is nothing to filter.
+  const present = new Set((allRows ?? []).map((r) => statusGroup(r.status)));
+  const statusChoices = (['active', 'paused', 'rejected', 'other'] as const).filter((g) => present.has(g) || g === status);
+  const showStatus = status !== 'all' || statusChoices.length > 1;
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [showReach, setShowReach] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -117,7 +149,10 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const toggleColumn = (column: OptionalColumn) => {
     const next = hidden.includes(column) ? hidden.filter((c) => c !== column) : [...hidden, column];
     setHidden(next);
-    try { window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(next)); } catch { /* storage blocked: this view only */ }
+    try {
+      window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+      window.localStorage.setItem(KNOWN_KEY, JSON.stringify(OPTIONAL_COLUMNS));
+    } catch { /* storage blocked: this view only */ }
   };
 
   const load = useCallback(async () => {
@@ -182,8 +217,11 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
       { key: 'currency', label: t('currency'), value: (r) => r.currency ?? '' },
       { key: 'spend', label: t('spend'), value: (r) => r.spend ?? '' },
       { key: 'reach', label: t('reach'), value: (r) => r.reach ?? '' },
+      { key: 'frequency', label: t('frequency'), value: (r) => r.frequency?.toFixed(2) ?? '' },
       { key: 'impressions', label: t('impressions'), value: (r) => r.impressions ?? '' },
+      { key: 'cpm', label: t('cpm'), value: (r) => { const v = cpm(r.spend, r.impressions); return v === null ? '' : v.toFixed(2); } },
       { key: 'ctr', label: t('ctr'), value: (r) => { const v = ctr(r.clicks, r.impressions); return v === null ? '' : v.toFixed(2); } },
+      { key: 'linkClicks', label: t('linkClicks'), value: (r) => r.linkClicks ?? '' },
       { key: 'costPerClick', label: t('costPerClick'), value: (r) => { const v = ratio(r.spend, r.clicks); return v === null ? '' : v.toFixed(2); } },
       { key: 'results', label: t('results'), value: (r) => resultOf(r).value ?? '' },
       { key: 'costPerResult', label: t('costPerResult'), value: (r) => { const v = ratio(r.spend, resultOf(r).value); return v === null ? '' : v.toFixed(2); } },
@@ -192,7 +230,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
       { key: 'revenue', label: t('revenue'), value: (r) => r.revenue ?? '' },
       { key: 'roas', label: t('roas'), value: (r) => (r.revenue !== null && r.spend ? (r.revenue / r.spend).toFixed(2) : '') },
     ];
-    const kept = cols.filter((c) => c.key !== 'reach' || showReach);
+    const kept = cols.filter((c) => (c.key !== 'reach' && c.key !== 'frequency') || showReach);
     downloadCsv(`ads ${level} ${range.from} ${range.to}`, kept.map((c) => c.label), rows.map((r) => kept.map((c) => c.value(r))));
   };
 
@@ -213,17 +251,29 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
             { value: 'ad', label: t('levelAd') },
           ]}
         />
-        <div className="flex items-center gap-1 max-sm:w-full">
-          <div className="relative min-w-0 flex-1 sm:w-52">
+        <div className="flex flex-wrap items-center gap-1 max-sm:w-full">
+          <div className={cn('relative min-w-0 flex-1 sm:w-52 sm:flex-none', showStatus && 'max-sm:basis-full')}>
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input type="search" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} aria-label={t('search')} placeholder={t('search')} className="ps-9" />
           </div>
+          {showStatus && (
+            <OptionSelect
+              fit
+              aria-label={t('status')}
+              value={status}
+              onValueChange={(v) => setStatus(v as StatusFilter)}
+              options={[
+                { value: 'all', label: t('statusAll') },
+                ...statusChoices.map((g) => ({ value: g, label: g === 'other' ? t('statusOther') : tAds(`statusChip.${g}`) })),
+              ]}
+            />
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="max-sm:hidden" data-testid="ads-columns" />}>
               <Columns3 className="size-3.5" /> {t('columns')}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {OPTIONAL_COLUMNS.filter((c) => c !== 'reach' || showReach).map((c) => (
+              {OPTIONAL_COLUMNS.filter((c) => (c !== 'reach' && c !== 'frequency') || showReach).map((c) => (
                 <DropdownMenuCheckboxItem key={c} checked={show(c)} onCheckedChange={() => toggleColumn(c)}>{t(c)}</DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuContent>
@@ -242,8 +292,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
           <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{tAds('retry')}</Button>
         </div>
       )}
-      {rows && rows.length === 0 && wanted !== '' && <p role="status" className="px-4 text-sm text-muted-foreground">{t('searchEmpty')}</p>}
-      {rows && rows.length === 0 && wanted === '' && <EmptyState icon={BarChart3} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />}
+      {allRows && allRows.length > 0 && rows?.length === 0 && <p role="status" className="px-4 text-sm text-muted-foreground">{t('searchEmpty')}</p>}
+      {allRows && allRows.length === 0 && <EmptyState icon={BarChart3} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />}
       {rows && rows.length > 0 && (
         <div className="sm:hidden" data-testid="ads-cards">
         <GroupedList>
@@ -294,8 +344,11 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                 <th className={th}>{t('status')}</th>
                 {show('spend') && <th className={`${th} text-end!`}>{t('spend')}</th>}
                 {showReach && show('reach') && <th className={`${th} text-end!`}><MetricHeader label={t('reach')} help={t('help.reach')} /></th>}
+                {showReach && show('frequency') && <th className={`${th} text-end!`}><MetricHeader label={t('frequency')} help={t('help.frequency')} /></th>}
                 {show('impressions') && <th className={`${th} text-end!`}><MetricHeader label={t('impressions')} help={t('help.impressions')} /></th>}
+                {show('cpm') && <th className={`${th} text-end!`}><MetricHeader label={t('cpm')} help={t('help.cpm')} /></th>}
                 {show('ctr') && <th className={`${th} text-end!`}><MetricHeader label={t('ctr')} help={t('help.ctr')} /></th>}
+                {show('linkClicks') && <th className={`${th} text-end!`}>{t('linkClicks')}</th>}
                 {show('costPerClick') && <th className={`${th} text-end!`}><MetricHeader label={t('costPerClick')} help={t('help.costPerClick')} /></th>}
                 {show('results') && <th className={`${th} text-end!`}><MetricHeader label={t('results')} help={t('help.results')} /></th>}
                 {show('costPerResult') && <th className={`${th} text-end!`}><MetricHeader label={t('costPerResult')} help={t('help.costPerResult')} /></th>}
@@ -332,8 +385,11 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     <td className="px-4 py-3"><StatusChip status={row.status} /></td>
                     {show('spend') && <td className={num}>{row.spend == null ? formatCount(null) : formatSpend(row.spend, row.currency)}</td>}
                     {showReach && show('reach') && <td className={num}>{formatCount(row.reach)}</td>}
+                    {showReach && show('frequency') && <td className={num}>{row.frequency === null ? '-' : row.frequency.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}</td>}
                     {show('impressions') && <td className={num}>{formatCount(row.impressions)}</td>}
+                    {show('cpm') && <td className={num}>{formatMoneyValue(cpm(row.spend, row.impressions), row.currency)}</td>}
                     {show('ctr') && <td className={num}>{formatPercent(ctr(row.clicks, row.impressions))}</td>}
+                    {show('linkClicks') && <td className={num}>{formatCount(row.linkClicks)}</td>}
                     {show('costPerClick') && <td className={num}>{formatMoneyValue(ratio(row.spend, row.clicks), row.currency)}</td>}
                     {show('results') && <td className={num}>
                       {formatCount(result.value)}
