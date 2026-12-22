@@ -7652,6 +7652,7 @@
         "meetings": "Meetings",
         "courier": "Courier",
         "razorpay": "Razorpay payments",
+        "payu": "PayU payments",
         "crm": "CRM"
       },
       "states": {
@@ -13944,6 +13945,7 @@
       "reasons": {
         "not_connected": "Razorpay is not connected",
         "provider_auth": "Razorpay did not accept the saved keys",
+        "currency_unsupported": "no connected payment provider accepts this currency",
         "other": "Razorpay refused the request"
       }
     },

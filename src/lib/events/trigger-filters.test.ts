@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { dormantOrderSource, eventFilterProblems, eventFiltersMatch, EVENT_TRIGGER_FILTERS, eventTriggerVars, selectableOrderSources } from './trigger-filters';
+import { ORDER_SOURCES } from '@/lib/commerce/order-format';
+import { dormantOrderSource, EVENT_ORDER_SOURCES, eventFilterProblems, eventFiltersMatch, EVENT_TRIGGER_FILTERS, eventTriggerVars, selectableOrderSources } from './trigger-filters';
 import { EVENT_TRIGGER_TYPES } from './types';
 import { triggerMatches } from '@/lib/automations/engine';
 import { validateTriggerForActivation } from '@/lib/automations/validate';
@@ -51,7 +52,7 @@ describe('event trigger filters', () => {
   });
 
   it('offers only the order sources an order event carries; Shopify and WooCommerce are dormant', () => {
-    expect(selectableOrderSources()).toEqual(['whatsapp', 'manual', 'storefront']);
+    expect(selectableOrderSources()).toEqual(['whatsapp', 'manual', 'storefront', 'ai']);
     expect(dormantOrderSource('order_paid', { source: 'shopify' })).toBe('shopify');
     expect(dormantOrderSource('order_created', { source: 'woocommerce' })).toBe('woocommerce');
     expect(dormantOrderSource('order_paid', { source: 'storefront' })).toBeNull();
@@ -63,6 +64,13 @@ describe('event trigger filters', () => {
     expect(dormantOrderSource('appointment_booked', { source: 'shopify' })).toBeNull();
     // A saved dormant source is still a valid filter, so existing rules and flows keep saving.
     expect(eventFilterProblems('order_paid', { source: 'shopify' })).toEqual([]);
+  });
+
+  it('takes the AI agent as an order source, and knows every source an order can have', () => {
+    expect(eventFilterProblems('order_created', { source: 'ai' })).toEqual([]);
+    expect(eventFiltersMatch('order_paid', { source: 'ai' }, { source: 'ai' })).toBe(true);
+    expect(eventFiltersMatch('order_paid', { source: 'ai' }, { source: 'manual' })).toBe(false);
+    expect([...EVENT_ORDER_SOURCES].sort()).toEqual([...ORDER_SOURCES].sort());
   });
 
   it('matches a store order only with a filter naming that store', () => {
@@ -77,7 +85,7 @@ describe('event trigger filters', () => {
   it('offers the store sources and the order number only while the public switch is on', () => {
     expect(eventTriggerVars('order_paid')).not.toContain('event_order_number');
     vi.stubEnv('NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED', 'true');
-    expect(selectableOrderSources()).toEqual(expect.arrayContaining(['whatsapp', 'manual', 'storefront', 'shopify', 'woocommerce']));
+    expect(selectableOrderSources()).toEqual(expect.arrayContaining(['whatsapp', 'manual', 'storefront', 'ai', 'shopify', 'woocommerce']));
     expect(dormantOrderSource('order_paid', { source: 'shopify' })).toBeNull();
     expect(eventTriggerVars('order_paid')).toContain('event_order_number');
     expect(eventTriggerVars('payment_received')).not.toContain('event_order_number');

@@ -7630,6 +7630,7 @@
         "meetings": "मीटिंग",
         "courier": "कूरियर",
         "razorpay": "Razorpay पेमेंट",
+        "payu": "PayU पेमेंट",
         "crm": "CRM"
       },
       "states": {
@@ -12514,6 +12515,7 @@
       "reasons": {
         "not_connected": "Razorpay कनेक्ट नहीं है",
         "provider_auth": "Razorpay ने सहेजी गई कुंजियाँ स्वीकार नहीं कीं",
+        "currency_unsupported": "कनेक्ट किया गया कोई भी पेमेंट प्रोवाइडर यह करेंसी स्वीकार नहीं करता",
         "other": "Razorpay ने रिक्वेस्ट स्वीकार नहीं की"
       }
     },

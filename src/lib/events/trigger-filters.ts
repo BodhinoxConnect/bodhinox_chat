@@ -9,8 +9,8 @@
 import { isStoreOrderSource, STORE_ORDER_SOURCES, storeOrderTriggersOn } from '@/lib/commerce/store-order';
 import type { EventTriggerType } from './types';
 
-/** The order sources a `source` filter may name (orders_source_check). */
-export const EVENT_ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront'] as const;
+/** The order sources a `source` filter may name (orders_source_check; 'ai' = taken by the AI agent, since 20270228100010). */
+export const EVENT_ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront', 'ai'] as const;
 
 /**
  * The connected stores' order sources. While EXTERNAL_ORDERS_ENABLED is off no rule or flow fires for them

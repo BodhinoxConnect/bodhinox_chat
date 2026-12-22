@@ -2,7 +2,7 @@
 // draft's Edit (?from=<id>): the campaign's name, channel, message, variable
 // mappings, fixed send values and audience. Pure; unit-tested.
 import type { AudienceConfig } from '@/lib/broadcast-audience';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import {
   CAMPAIGN_SEND_EXTRAS_KEY,
   storedCampaignSendExtras,
@@ -71,6 +71,28 @@ export function prefillFromBroadcast(row: SourceRow, copyName?: (name: string) =
     variables: instagram ? {} : variables,
     sendExtras: instagram ? {} : storedCampaignSendExtras(raw[CAMPAIGN_SEND_EXTRAS_KEY]),
     audience,
+  };
+}
+
+const HOLDOUT_METRICS: readonly string[] = ['read', 'click', 'reply'];
+const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+
+/**
+ * Version B of a duplicated A/B campaign, from its stored version, with the same rules as version A. `row` is the
+ * campaign itself. A hold-out outside what the wizard accepts is left off.
+ */
+export function prefillVersionB(
+  row: SourceRow,
+  version: { template_name: string; template_language: string; template_variables: Record<string, unknown> | null },
+  holdout: { percent: number; metric: string; wait_hours: number } | null,
+): Pick<WizardPrefill, 'templateName' | 'templateLanguage' | 'variables' | 'sendExtras'> & { holdout: AbHoldoutChoice | null } {
+  const { templateName, templateLanguage, variables, sendExtras } = prefillFromBroadcast({
+    ...row, channel: 'whatsapp', template_name: version.template_name, template_language: version.template_language, template_variables: version.template_variables,
+  });
+  const usable = holdout && within(holdout.percent, 10, 50) && within(holdout.wait_hours, 1, 72) && HOLDOUT_METRICS.includes(holdout.metric);
+  return {
+    templateName, templateLanguage, variables, sendExtras,
+    holdout: usable ? { percent: holdout.percent, metric: holdout.metric as AbHoldoutChoice['metric'], waitHours: holdout.wait_hours } : null,
   };
 }
 

@@ -7652,6 +7652,7 @@
         "meetings": "Reuniones",
         "courier": "Mensajería",
         "razorpay": "Pagos con Razorpay",
+        "payu": "Pagos con PayU",
         "crm": "CRM"
       },
       "states": {
@@ -13944,6 +13945,7 @@
       "reasons": {
         "not_connected": "Razorpay no está conectado",
         "provider_auth": "Razorpay no aceptó las claves guardadas",
+        "currency_unsupported": "ningún proveedor de pago conectado acepta esta moneda",
         "other": "Razorpay rechazó la solicitud"
       }
     },

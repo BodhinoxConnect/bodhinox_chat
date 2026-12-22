@@ -23,7 +23,7 @@ process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
 
 const account = randomUUID(), owner = randomUUID();
 const product = randomUUID(), scarce = randomUUID(), left = randomUUID(), right = randomUUID();
-const contacts = Array.from({ length: 25 }, () => randomUUID());
+const contacts = Array.from({ length: 26 }, () => randomUUID());
 let db: pg.Client;
 
 const worker = <T,>(fn: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId: account, role: 'owner' }, fn, getWorkerPrisma());
@@ -181,6 +181,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 8 stock and checkout 
     await db.query(`UPDATE orders SET reservation_expires_at=now() - interval '2 minutes' WHERE id=$1`, [expired.orderId]);
     await expireReservation(account, { orderId: expired.orderId, attempt: 1 });
     expect(await worker((tx) => loadOrderView(tx, account, expired.orderId))).toMatchObject({ status: 'expired', paymentFailed: false, returnWindowDays: null });
+  });
+
+  it('closes the order once when no connected provider takes its currency, and says so to the admins', async () => {
+    const s = await readySession(contacts[25], [{ variantId: right, qty: 2 }]);
+    const { orderId } = await place(s);
+    const before = await level(right);
+    expect(await failCheckoutLink(account, { orderId, attempt: 1 }, 'currency_unsupported')).toBe(true);
+    expect((await db.query('SELECT status FROM orders WHERE id=$1', [orderId])).rows[0].status).toBe('expired');
+    expect(await level(right)).toEqual({ on_hand: before.on_hand, reserved: before.reserved - 2 });
+    expect((await db.query(`SELECT detail FROM order_events WHERE order_id=$1 AND kind='payment_link_failed'`, [orderId])).rows)
+      .toEqual([{ detail: 'currency_unsupported' }]);
+    expect(await failCheckoutLink(account, { orderId, attempt: 1 }, 'currency_unsupported')).toBe(false);
+    const notes = (await db.query(`SELECT user_id::text AS user_id, body FROM notifications WHERE account_id=$1 AND dedupe_key=$2`,
+      [account, `checkout-link-failed:${orderId}:1`])).rows;
+    expect(notes).toEqual([{ user_id: owner, body: expect.stringContaining('no connected payment provider accepts this currency') }]);
   });
 
   // ------------------------------------------------------------------ audit 22: the customer sees the return window

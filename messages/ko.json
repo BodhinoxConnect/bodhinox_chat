@@ -7652,6 +7652,7 @@
         "meetings": "회의",
         "courier": "배송",
         "razorpay": "Razorpay 결제",
+        "payu": "PayU 결제",
         "crm": "CRM"
       },
       "states": {
@@ -13944,6 +13945,7 @@
       "reasons": {
         "not_connected": "Razorpay가 연결되어 있지 않음",
         "provider_auth": "Razorpay가 저장된 키를 거부함",
+        "currency_unsupported": "연결된 결제 제공업체 중 이 통화를 받는 곳이 없음",
         "other": "Razorpay가 요청을 거부함"
       }
     },

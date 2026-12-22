@@ -38,7 +38,7 @@ Each note is one row in the CRM sync log (kinds "Chat log" and "AI summary"). Th
 
 - **Not linked:** the contact was not linked when the job ran. Link the contact, then use **Try again**.
 - **Nothing new:** there was no text to send (or the summary was cleared), or a later note of the same chat already holds these lines
-  (Try again on an older failed row then sends nothing).
+  (Try again on an older failed row then sends nothing, or only its lines that the later note left out for length).
 - **Unclear outcome** (a timeout or a 5xx): the note may have arrived. Nothing is re-sent on its own. In Needs review choose
   **It was sent** (the row becomes done) or **Send again** (exactly one more note); **Try again** in the log does the same.
 - **Refused** (a 4xx): the row fails with its reason and **Try again** sends once more. Rate limits and outages are retried a few times first.

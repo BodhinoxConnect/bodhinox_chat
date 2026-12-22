@@ -18,7 +18,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
 import { autoResolveIdle } from '@/lib/inbox/lifecycle';
-import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
@@ -360,6 +360,49 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'skipped', code: 'nothing_new' });
     });
 
+    // Lines are 'early1'.. and 'late1'..; the second case has the later note carry part of the failed range.
+    it.each([
+      { name: 'the whole failed range', early: [50, 50, 50], late: Array<number>(25).fill(600), missing: ['early1', 'early2', 'early3'] },
+      { name: 'part of the failed range', early: Array<number>(10).fill(900), late: Array<number>(5).fill(900), missing: ['early1', 'early2', 'early3'] },
+    ])("a failed note whose lines the next note's cap left out ($name) is sent by Try again, once", async ({ early, late, missing }) => {
+      const conn = await connection(pair.a);
+      const line = (prefix: string) => (size: number, i: number) => `${prefix}${i + 1} ${'x'.repeat(size)}`;
+      const linesOf = (body: string): string[] => body.match(/(early|late)\d+/g) ?? [];
+      const c = await chat(pair.a, conn, early.map(line('early')));
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      hub.onNote = () => reply(400, { category: 'VALIDATION_ERROR' });
+      await run(pair.a, first);
+      const row = (await logRows(pair.a))[0];
+      expect(row.status).toBe('failed');
+      hub.onNote = null;
+
+      await setState(pair.a, c.id, 'requesting');
+      for (const text of late.map(line('late'))) await message(pair.a, c.id, text);
+      // As the senders write them: created_at has microseconds, which a JS Date would lose.
+      await q("UPDATE messages SET created_at=created_at + interval '7 microseconds' WHERE conversation_id=$1", [c.id]);
+      await resolve(pair.a, c.id);
+      const second = (await jobs(pair.a))[1];
+      await run(pair.a, second);
+      expect(hub.notes).toHaveLength(1);
+      expect(hub.notes[0].body).toContain('(earlier messages left out)');
+      const carried = linesOf(hub.notes[0].body);
+      // Every line of the chat that note left out and the failed one held, and no other.
+      expect(early.map((_, i) => `early${i + 1}`).filter((name) => !carried.includes(name))).toEqual(missing);
+
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      const retried = (await jobs(pair.a)).at(-1)!;
+      await run(pair.a, retried);
+      expect(hub.notes).toHaveLength(2);
+      expect(linesOf(hub.notes[1].body)).toEqual(missing);
+      expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'done' });
+      await run(pair.a, retried);
+      await run(pair.a, first);
+      expect(hub.notes).toHaveLength(2);
+      expect(await q(`SELECT g.through_at=m.created_at AS exact FROM crm_sync_log g JOIN messages m ON m.conversation_id=$2 AND m.content_text LIKE $3
+        WHERE g.account_id=$1 AND g.subject_id=$4`, [pair.a.accountId, c.id, `${carried[0]} %`, second.payload.subjectId])).toEqual([{ exact: true }]);
+    });
+
     it('the newer-summary check finds jobs by key (an index), never by scanning job payloads', async () => {
       const conn = await connection(pair.a, { logChats: false, logSummaries: true });
       const c = await chat(pair.a, conn, [`${MARKER} one`, 'two']);
@@ -492,6 +535,24 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       await expect(run(pair.a, job, 1)).rejects.toMatchObject({ kind: 'rate_limited' });
       await run(pair.a, job, 5);
       expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'failed', code: 'rate_limited' });
+    });
+  });
+
+  describe('Needs review', () => {
+    it('names the contact and the chat of an unclear chat note and summary, to their own workspace only', async () => {
+      const conn = await connection(pair.a, { logSummaries: true });
+      const c = await chat(pair.a, conn);
+      await pauseConversationForStaff(databaseAdmin({ accountId: pair.a.accountId, userId: pair.a.users.owner.userId, role: 'owner' }),
+        { accountId: pair.a.accountId, conversationId: c.id, contactId: c.contactId, summary: SUMMARY });
+      await resolve(pair.a, c.id);
+      const queued = await jobs(pair.a);
+      expect(queued.map((j) => j.payload.kind).sort()).toEqual(['ai_summary', 'chat_log']);
+      hub.onNote = () => reply(503, {});
+      for (const job of queued) await expect(run(pair.a, job)).rejects.toBeInstanceOf(UncertainDispatchError);
+      const list = async (t: TenantFixture) => (await listNeedsReview(t.users.owner.context, { kind: 'crm' })).items;
+      const item = expect.objectContaining({ contact: { id: c.contactId, name: 'Asha Secretname' }, conversation_id: c.id });
+      expect(await list(pair.a)).toEqual([item, item]);
+      expect(await list(pair.b)).toEqual([]);
     });
   });
 

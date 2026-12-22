@@ -1,6 +1,6 @@
 // v2.1-i: the note text built for a resolved chat or an AI hand-over, and which log rows can be tried again.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildChatTranscript, buildSummaryNote, CHAT_LOG_MAX_CHARS, chatLink, type ChatLogMessage } from './chat-log';
+import { buildChatTranscript, buildSummaryNote, CHAT_LOG_MAX_CHARS, chatLink, chatTranscript, type ChatLogMessage } from './chat-log';
 import { canRetry } from './log';
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 9, minute));
@@ -60,6 +60,18 @@ describe('buildChatTranscript', () => {
     expect(text).toContain('19:xxx');
     expect(text).not.toContain('] Customer: 0:');
     expect(text.endsWith(URL_)).toBe(true);
+  });
+
+  it('says which message is the oldest it kept: none left out, the 200-message cap, the character cap', () => {
+    const options = { channel: 'whatsapp', chatUrl: URL_ };
+    // A message without visible text is no line, so it is never the oldest kept one.
+    expect(chatTranscript([msg({ content_text: ' ' }), msg({ minute: 1 }), msg({ minute: 2 })], options)?.firstIndex).toBe(1);
+    expect(chatTranscript(Array.from({ length: 205 }, () => msg()), options)?.firstIndex).toBe(5);
+    const long = Array.from({ length: 20 }, (_, i) => msg({ content_text: `${i}:${'x'.repeat(1_500)}`, minute: i }));
+    const { text, firstIndex } = chatTranscript(long, options)!;
+    expect(text.split('\n')[2]).toContain(`Customer: ${firstIndex}:x`);
+    expect(text).toBe(buildChatTranscript(long, options));
+    expect(chatTranscript([], options)).toBeNull();
   });
 
   it('keeps each message on its own line, so a line break cannot forge a Team, AI or link line', () => {
