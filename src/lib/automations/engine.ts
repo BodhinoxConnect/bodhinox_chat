@@ -33,7 +33,7 @@ import { noticeAudience, notifyTeam } from '@/lib/actions/notify'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
 import { sendGuardEnabled } from '@/lib/send-guard/flag'
-import { checkSendGuard, type SendGuardVerdict } from '@/lib/send-guard/guard'
+import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
 import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/actions/webhook'
@@ -721,8 +721,8 @@ async function instagramWindowClosed(step: AutomationStep, args: ExecuteArgs): P
 /** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
 const templateIntentKey = (step: AutomationStep, args: ExecuteArgs) => `automation:${args.logId}:${step.id}`
 
-/** ie-a: a template step that must wait for quiet hours to end or is over the weekly limit (lib/send-guard); null runs it. */
-async function templateGuardStops(step: AutomationStep, args: ExecuteArgs): Promise<Exclude<SendGuardVerdict, { kind: 'allow' }> | null> {
+/** ie-a: whether a template step waits for quiet hours to end, is over the weekly limit, or runs (lib/send-guard); null when it is not guarded. */
+async function templateGuard(step: AutomationStep, args: ExecuteArgs): Promise<SendGuardVerdict | null> {
   if (!sendGuardEnabled() || step.step_type !== 'send_template' || !args.contactId || automationChannel(args.automation) !== 'whatsapp') return null
   const db = databaseAdmin()
   const accountId = args.automation.account_id
@@ -730,10 +730,9 @@ async function templateGuardStops(step: AutomationStep, args: ExecuteArgs): Prom
   // Nothing is sent to an opted-out contact, so the step neither waits nor takes a slot (runStep records why).
   if (!cfg.template_name || (await templateConsentRefusal(db, accountId, args.contactId))) return null
   const { row } = await resolveTemplateRow(db, accountId, cfg.template_name, cfg.language)
-  const verdict = await checkSendGuard({
+  return checkSendGuard({
     accountId, contactId: args.contactId, category: row?.category, key: templateIntentKey(step, args), source: 'automation',
   })
-  return verdict.kind === 'allow' ? null : verdict
 }
 
 /** Parks the run until `runAt`, to continue in this scope from `position`. Returns the insert's error. */
@@ -874,7 +873,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         break
       }
 
-      const guard = await templateGuardStops(step, args)
+      const guard = await templateGuard(step, args)
       if (guard?.kind === 'hold') {
         // The run continues at this same step, so it sends for the first time then, under the same intent.
         const parkErr = await parkUntil(args, step.position, null, guard.until)
@@ -882,12 +881,18 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: 'waiting for quiet hours to end' })
         return suspend(args, results, errorMessage)
       }
-      if (guard) {
+      if (guard?.kind === 'skip') {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: 'template skipped: weekly marketing limit' })
         continue
       }
 
-      const detail = await runStep(step, args)
+      let detail: string
+      try {
+        detail = await runStep(step, args)
+      } finally {
+        // A step that ended before its send (it failed, or a STOP came in between) gives its weekly slot back.
+        if (guard?.reserved) await releaseUntried(args.automation.account_id, templateIntentKey(step, args))
+      }
       if (waitsForReply(step)) {
         await parkForReply(step, args)
         results.push({

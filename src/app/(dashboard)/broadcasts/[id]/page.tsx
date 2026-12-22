@@ -42,6 +42,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
@@ -311,16 +312,7 @@ export default function BroadcastDetailPage() {
         return;
       }
 
-      toast.success(
-        !payload.resuming
-          ? t('toastResumeNothing')
-          : payload.remaining > 0
-          ? t('toastResumeStartedCapped', {
-              count: payload.resuming,
-              remaining: payload.remaining,
-            })
-          : t('toastResumeStarted', { count: payload.resuming }),
-      );
+      toast.success(t(...resumeToast(payload)));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();

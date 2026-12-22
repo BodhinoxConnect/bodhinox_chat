@@ -2810,6 +2810,7 @@
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
       "toastResumeNothing": "No hay nada que enviar por ahora.",
+      "toastResumeQuietHours": "Ahora son horas de silencio para los {count} destinatarios, así que todavía no se envía nada. Sus mensajes salen cuando terminen las horas de silencio.",
       "uncertainTitle": "{count, plural, one {# envío necesita revisión} other {# envíos necesitan revisión}}",
       "uncertainHint": "Meta no confirmó si estos mensajes se enviaron (un tiempo de espera agotado o un error de Meta), por eso Reintentar fallidos los omite. Revísalo en WhatsApp Manager o con el cliente y luego marca cada uno.",
       "uncertainShowing": "Se muestran los {shown} más antiguos de {total}.",
@@ -17459,6 +17460,7 @@
           "lead_too_old": "el cliente potencial tenía más de 24 horas",
           "disabled": "las respuestas automáticas están desactivadas",
           "lead_erased": "el cliente potencial se eliminó",
+          "workspace_suspended": "el espacio de trabajo está suspendido o en cierre; no se envió nada",
           "plan_locked": "tu plan no incluye anuncios de Meta",
           "connection_changed": "los anuncios de Meta se volvieron a conectar después",
           "no_rule": "la respuesta automática se quitó",
@@ -24300,6 +24302,7 @@
       "saved": "Ajustes guardados",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "invalidQuietHours": "Elige horas de inicio y fin distintas.",
+      "missingTime": "Indica una hora en «{field}».",
       "invalidLimit": "Escribe un número entero del 1 al {max}, o déjalo vacío para no poner límite.",
       "adminOnly": "Solo los administradores y propietarios pueden cambiar esto."
     },

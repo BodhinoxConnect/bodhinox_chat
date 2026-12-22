@@ -133,6 +133,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard on PostgreSQL (i
     expect(seen).toEqual([{ settings: 0, ledger: 0 }]);
   });
 
+  it('keeps the stored times when quiet hours are switched off without usable ones', async () => {
+    const off = { quietHoursEnabled: false, quietStart: null, quietEnd: null, weeklyMarketingLimit: 5 };
+    await saveSendGuardSettings(asAdmin, { quietHoursEnabled: true, quietStart: 1200, quietEnd: 480, weeklyMarketingLimit: null });
+    expect((await saveSendGuardSettings(asAdmin, off)).settings).toEqual({ quietHoursEnabled: false, quietStart: 1200, quietEnd: 480, weeklyMarketingLimit: 5 });
+    const [audit] = await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='send_guard.settings_updated' ORDER BY created_at DESC LIMIT 1", [A]);
+    expect(audit.metadata).toMatchObject({ quiet_start: '20:00', quiet_end: '08:00' });
+    // Never saved before: the defaults.
+    await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
+    expect((await saveSendGuardSettings(asAdmin, off)).settings).toEqual({ ...SEND_GUARD_DEFAULTS, quietHoursEnabled: false, weeklyMarketingLimit: 5 });
+    await saveSendGuardSettings(asAdmin, SEND_GUARD_DEFAULTS);
+  });
+
   it('lets admins write the settings, members read them, and only the worker write the ledger', async () => {
     await limit(4);
     expect((await loadSendGuardSettings(asAgent)).settings.weeklyMarketingLimit).toBe(4);

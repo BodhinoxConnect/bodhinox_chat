@@ -19,6 +19,16 @@ describe('parseSendGuardInput', () => {
     expect(() => parseSendGuardInput({ ...valid, ...patch })).toThrow(expect.objectContaining({ code }));
   });
 
+  it.each<[Record<string, unknown>, string]>([[{ quiet_start: '' }, 'missing_quiet_start'], [{ quiet_end: '' }, 'missing_quiet_end'], [{ quiet_start: '', quiet_end: '' }, 'missing_quiet_start']])(
+    'names the missing time: %j', (patch, code) => {
+      expect(() => parseSendGuardInput({ ...valid, ...patch })).toThrow(expect.objectContaining({ code }));
+    });
+
+  it.each([{ quiet_start: '' }, { quiet_end: '' }, { quiet_end: '21:00' }])('with quiet hours off, %j does not block saving and keeps the stored times', (patch) => {
+    expect(parseSendGuardInput({ ...valid, ...patch, quiet_hours_enabled: false, weekly_marketing_limit: 2 }))
+      .toEqual({ quietHoursEnabled: false, quietStart: null, quietEnd: null, weeklyMarketingLimit: 2 });
+  });
+
   it('refuses a body that is not an object', () => {
     for (const body of [null, 'x', []]) expect(() => parseSendGuardInput(body)).toThrow(expect.objectContaining({ code: 'invalid_quiet_hours' }));
   });

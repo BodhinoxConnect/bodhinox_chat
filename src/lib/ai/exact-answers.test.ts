@@ -104,9 +104,9 @@ describe('deliverExactAnswer', () => {
     prepareInstagramAiReply: h.prepare, sendInstagramAiReply: h.sendInstagram,
     instagramRefusalCode: (e: unknown) => (e as { code?: string }).code ?? null,
   }
-  const deliver = (channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp', answer = ANSWER) => deliverExactAnswer({
+  const deliver = (channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp', answer = ANSWER, refuseWhileFlowRuns = false) => deliverExactAnswer({
     accountId: 'acct', userId: 'u', conversationId: 'conv', contactId: 'c', inboundMessageId: 'wamid.1', answer, channel, maxReplies: 5,
-    db: { rpc: h.rpc } as never, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent,
+    db: { rpc: h.rpc } as never, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent, refuseWhileFlowRuns,
   })
   beforeEach(() => { eligible.mockResolvedValue({}) })
   const nothingSent = () => { for (const send of [h.sendWhatsApp, h.sendWebchat, h.sendInstagram]) expect(send).not.toHaveBeenCalled() }
@@ -168,6 +168,10 @@ describe('deliverExactAnswer', () => {
     await expect(deliver()).rejects.toThrow('eligibility changed')
     expect(onStale).toHaveBeenCalledOnce()
     expect(onSent).not.toHaveBeenCalled()
+  })
+  it.each([true, false])('website chat: passes on whether a running flow refuses it (%s)', async (refuseWhileFlowRuns) => {
+    await deliver('webchat', ANSWER, refuseWhileFlowRuns)
+    expect(h.sendWebchat).toHaveBeenCalledWith(expect.objectContaining({ refuseWhileFlowRuns }))
   })
   it('a website chat refusal is stale; an unclear send is thrown, never retried here', async () => {
     h.sendWebchat.mockRejectedValue(new WebchatAiRefusal('widget_off'))

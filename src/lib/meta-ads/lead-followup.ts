@@ -12,6 +12,7 @@ import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { planIncludes } from '@/lib/billing/feature-gate';
+import { isSuspended } from '@/lib/billing/suspension';
 import { isVariableMap } from '@/lib/commerce/variable-map';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -39,7 +40,7 @@ const FIELDS = new Set<string>(LEAD_TEMPLATE_FIELDS);
 
 /** Why nothing went out, or why the outcome is not known. Each has a text under Ads.leads.followup.reason. */
 export type LeadFollowupReason =
-  | 'lead_too_old' | 'disabled' | 'lead_erased' | 'plan_locked' | 'connection_changed' | 'no_rule' | 'rule_disabled' | 'no_consent'
+  | 'lead_too_old' | 'disabled' | 'lead_erased' | 'workspace_suspended' | 'plan_locked' | 'connection_changed' | 'no_rule' | 'rule_disabled' | 'no_consent'
   | 'no_phone' | 'contact_missing' | 'contact_blocked' | 'contact_opted_out' | 'recent_followup' | 'missing_value' | 'bot_paused'
   | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown' | 'error';
 
@@ -124,6 +125,8 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
     FROM meta_leads l LEFT JOIN meta_lead_forms f ON f.account_id=l.account_id AND f.form_id=l.form_id
     WHERE l.account_id=${accountId}::uuid AND l.id=${leadId}::uuid`;
   if (!lead || lead.status === 'erased') return skip('lead_erased');
+  // Checked before the send is claimed: the sender would refuse it inside the intent, which then reads as unclear.
+  if (await isSuspended(tx, accountId)) return skip('workspace_suspended');
   if (!planAllows) return skip('plan_locked');
   // A lead of another ad account (the workspace reconnected since) is never answered.
   if ((await loadActiveConnectionTx(tx, accountId))?.id !== lead.connection_id) return skip('connection_changed');

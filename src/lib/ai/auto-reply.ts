@@ -609,6 +609,7 @@ export async function dispatchInboundToAiReply(
       const result = await deliverExactAnswer({
         accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, answer: pair.answer, channel,
         maxReplies: config.autoReplyMaxPerConversation, db, instagramSend, reservation, eligible,
+        refuseWhileFlowRuns: webchatFlowGuard,
         onStale: () => { staleBeforeSend = true },
         onSent: (sent) => { sentReply = { text: sent, reason: 'exact_answer' } },
       })

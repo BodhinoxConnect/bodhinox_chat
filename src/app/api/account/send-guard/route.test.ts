@@ -80,7 +80,7 @@ describe('/api/account/send-guard', () => {
     expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, { ...SEND_GUARD_DEFAULTS, quietEnd: 510, weeklyMarketingLimit: 3 });
   });
 
-  it.each([[null, 'invalid_quiet_hours'], [{ ...defaults, quiet_end: '21:00' }, 'invalid_quiet_hours'], [{ ...defaults, weekly_marketing_limit: 51 }, 'invalid_limit']])(
+  it.each([[null, 'invalid_quiet_hours'], [{ ...defaults, quiet_end: '21:00' }, 'invalid_quiet_hours'], [{ ...defaults, quiet_end: '' }, 'missing_quiet_end'], [{ ...defaults, weekly_marketing_limit: 51 }, 'invalid_limit']])(
     'answers 400 for %j', async (body, code) => {
       const res = await put(body);
       expect(res.status).toBe(400);

@@ -75,6 +75,9 @@ vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
 }));
 
+// ie-a: the check itself runs on PostgreSQL in broadcast-core.send-guard.integration.test.ts.
+const quiet = vi.hoisted(() => ({ waits: vi.fn(async () => false) }));
+vi.mock('@/lib/send-guard/campaign', () => ({ campaignWaitsForQuietHours: quiet.waits }));
 vi.mock('@/lib/broadcasts/awaiting-template', () => ({
   releaseAwaitingCampaignNow: async (...args: unknown[]) => { h.releases.push(args); return h.release; },
 }));
@@ -107,6 +110,18 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for a held campaign', () => {
     h.broadcast = { id: 'b-1', status: 'draft', scheduled_at: null, whatsapp_config_id: A };
     for (const scope of ['pending', 'failed', 'all']) expect((await resume(scope)).status).toBe(409);
     expect(h.enqueued).toEqual([]);
+  });
+
+  it('says when everybody it would send to is in quiet hours, and still queues the pass', async () => {
+    h.broadcast = { id: 'b-1', status: 'sent', scheduled_at: null, whatsapp_config_id: A, template_name: 'promo', template_language: 'en' };
+    h.recipients = [{ id: 'r-1', broadcast_id: 'b-1', status: 'failed', outcome_uncertain_at: null, error_code: null }];
+    expect(await (await resume('failed')).json()).not.toHaveProperty('waits_for_quiet_hours');
+    quiet.waits.mockResolvedValueOnce(true);
+    expect(await (await resume('failed')).json()).toMatchObject({ resuming: 1, waits_for_quiet_hours: true });
+    // The check is only a wording: when it fails, the retry still goes.
+    quiet.waits.mockRejectedValueOnce(new Error('lookup failed'));
+    expect(await (await resume('failed')).json()).not.toHaveProperty('waits_for_quiet_hours');
+    expect(h.enqueued).toHaveLength(3);
   });
 
   it('refuses while its number is still disconnected, with the clear message and nothing queued', async () => {

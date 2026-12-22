@@ -294,6 +294,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "ads.campaigns.structure": { crumbs: ["Campaigns", "Campaign structure"], files: ["src/components/ads/campaigns-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.leads": { crumbs: ["Leads"], files: ["src/components/ads/leads-table.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.leads.conversions": { crumbs: ["Leads", "Conversions"], files: ["src/app/(dashboard)/ads/page.tsx", "src/components/ads/conversions-panel.tsx"] },
+  "ads.leads.by-ad": { crumbs: ["Leads", "Leads per ad"], files: ["src/components/ads/leads-by-ad.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.lead-forms": { crumbs: ["Lead forms"], files: ["src/components/ads/lead-forms-panel.tsx", "src/components/ads/lead-form-dialog.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.audiences": { crumbs: ["Audiences"], files: ["src/components/ads/audiences-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.rules": { crumbs: ["Automation rules"], files: ["src/components/ads/rules-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },

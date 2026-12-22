@@ -109,6 +109,8 @@ export async function deliverExactAnswer(args: {
   db: ReturnType<typeof databaseAdmin>
   instagramSend: typeof import('./instagram-send') | null
   reservation: AiReservation
+  /** left-e: website chat only: refuse while a flow run is active, as the AI reply does (webchat-send). */
+  refuseWhileFlowRuns: boolean
   /** The conversation while the AI still owns it, else null. */
   eligible: () => Promise<unknown | null>
   /** The sender's last ownership check refused. */
@@ -156,7 +158,8 @@ export async function deliverExactAnswer(args: {
 
   if (args.channel === 'webchat') {
     try {
-      await sendWebchatAiReply({ accountId, conversationId, contactId, text: answer, key: `ai:${inboundMessageId ?? ''}`, beforeSend })
+      await sendWebchatAiReply({ accountId, conversationId, contactId, text: answer, key: `ai:${inboundMessageId ?? ''}`, beforeSend,
+        refuseWhileFlowRuns: args.refuseWhileFlowRuns })
     } catch (error) {
       if (!(error instanceof WebchatAiRefusal)) throw error
       console.info('[ai auto-reply] skipped', { reason: `webchat_${error.code}` })

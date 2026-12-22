@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({ canEdit: true, data: null as unknown }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.canEdit }));
 vi.mock('@/hooks/use-send-guard', () => ({ useSendGuard: () => h.data }));
 
-import { SendGuardCard, sendGuardBody } from './send-guard-card';
+import { SendGuardCard, sendGuardBody, sendGuardErrorText } from './send-guard-card';
 
 const settings = { quiet_hours_enabled: true, quiet_start: '21:00', quiet_end: '09:00', weekly_marketing_limit: null };
 const render = () => renderToStaticMarkup(
@@ -48,4 +48,11 @@ it('shows every other member the values only', () => {
 it('saves an empty limit as no limit', () => {
   expect(sendGuardBody(settings, ' ')).toEqual(settings);
   expect(sendGuardBody(settings, '3')).toEqual({ ...settings, weekly_marketing_limit: 3 });
+});
+
+it('names the time that is missing', () => {
+  expect(sendGuardErrorText('missing_quiet_start')).toEqual({ key: 'missingTime', field: 'from' });
+  expect(sendGuardErrorText('missing_quiet_end')).toEqual({ key: 'missingTime', field: 'until' });
+  expect(sendGuardErrorText('invalid_quiet_hours')).toEqual({ key: 'invalidQuietHours' });
+  expect(sendGuardErrorText(undefined)).toEqual({ key: 'saveFailed' });
 });

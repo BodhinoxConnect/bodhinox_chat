@@ -2810,6 +2810,7 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "toastResumeNothing": "Nothing to send right now.",
+      "toastResumeQuietHours": "It is quiet hours for all {count} recipients, so nothing is sent yet. Their messages go out when quiet hours end.",
       "uncertainTitle": "{count, plural, one {# send needs checking} other {# sends need checking}}",
       "uncertainHint": "Meta did not confirm whether these messages went out (a timeout or a Meta error), so Retry failed skips them. Check in WhatsApp Manager or with the customer, then mark each one.",
       "uncertainShowing": "Showing the oldest {shown} of {total}.",
@@ -17459,6 +17460,7 @@
           "lead_too_old": "the lead was more than 24 hours old",
           "disabled": "auto-replies are switched off",
           "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
           "plan_locked": "your plan does not include Meta ads",
           "connection_changed": "Meta ads were reconnected since",
           "no_rule": "the auto-reply was removed",
@@ -24300,6 +24302,7 @@
       "saved": "Settings saved",
       "saveFailed": "Could not save. Try again.",
       "invalidQuietHours": "Choose different start and end times.",
+      "missingTime": "Enter a time for “{field}”.",
       "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
       "adminOnly": "Only admins and owners can change this."
     },
