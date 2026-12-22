@@ -83,15 +83,18 @@ function SelectTrigger({
   )
 }
 
-/** The popup is as wide as its longest item (never narrower than the field), so no option is cut off. */
+/**
+ * Opens under the field, so the field and its label stay in sight. As wide as its longest item (never narrower
+ * than the field); past 24rem an item wraps instead of being cut, and a long list scrolls inside the menu.
+ */
 function SelectContent({
   className,
   children,
   side = "bottom",
   sideOffset = 4,
-  align = "center",
+  align = "start",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -111,12 +114,12 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))] max-h-(--available-height)", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
+          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))]", menuPopupClassName, "max-h-[min(24rem,var(--available-height))] overscroll-contain data-[align-trigger=true]:animate-none", className)}
           {...props}
         >
-          <SelectScrollUpButton />
+          {alignItemWithTrigger && <SelectScrollUpButton />}
           <SelectPrimitive.List>{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
+          {alignItemWithTrigger && <SelectScrollDownButton />}
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
@@ -130,7 +133,7 @@ function SelectLabel({
   return (
     <SelectPrimitive.GroupLabel
       data-slot="select-label"
-      className={cn("px-2 py-1 text-xs text-muted-foreground", className)}
+      className={cn("px-2.5 pt-2.5 pb-1 text-xs font-medium text-muted-foreground", className)}
       {...props}
     />
   )
@@ -151,7 +154,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 whitespace-nowrap">
+      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 text-pretty wrap-break-word">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

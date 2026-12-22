@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
 import {
   ALL_REPLY_EVENT_REASONS, REPLY_EVENT_OUTCOMES, REPLY_EVENT_REASONS, type ReplyEventOutcome,
@@ -66,7 +66,11 @@ const OUTCOME_ICON: Record<ReplyEventOutcome, { icon: LucideIcon; tone: TileTone
   skipped: { icon: Minus, tone: 'gray' },
   error: { icon: TriangleAlert, tone: 'red' },
 };
-const FILTER_TRIGGER = 'min-h-11 max-w-full min-w-0 rounded-full border-transparent bg-muted text-[15px] sm:min-h-8 dark:bg-muted';
+function OutcomeGlyph({ outcome }: { outcome: ReplyEventOutcome }) {
+  const { icon: Icon, tone } = OUTCOME_ICON[outcome];
+  return <Icon className="size-4 shrink-0 self-center text-(--glyph)" style={{ '--glyph': `var(--tile-${tone})` } as React.CSSProperties} aria-hidden />;
+}
+const FILTER_TRIGGER = 'min-h-11 max-w-full min-w-0 rounded-full border-transparent bg-muted! text-[15px] sm:min-h-8';
 const KNOWN_REASONS = new Set<string>(ALL_REPLY_EVENT_REASONS);
 
 function queryFor(filters: Filters, cursor: string | null): string {
@@ -126,9 +130,8 @@ export function AiActivity() {
     void load(filters, null);
   }, [filters, load]);
 
-  const reasonOptions: readonly string[] = filters.outcome === ANY
-    ? ALL_REPLY_EVENT_REASONS
-    : REPLY_EVENT_REASONS[filters.outcome as ReplyEventOutcome];
+  /** The reasons of every outcome under its name, or only the picked outcome's. */
+  const reasonGroups = filters.outcome === ANY ? REPLY_EVENT_OUTCOMES : [filters.outcome as ReplyEventOutcome];
 
   return (
     <div className="min-w-0 space-y-5">
@@ -149,7 +152,7 @@ export function AiActivity() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>{t('anyOutcome')}</SelectItem>
-            {REPLY_EVENT_OUTCOMES.map((o) => <SelectItem key={o} value={o}>{t(`outcomes.${o}`)}</SelectItem>)}
+            {REPLY_EVENT_OUTCOMES.map((o) => <SelectItem key={o} value={o}><OutcomeGlyph outcome={o} />{t(`outcomes.${o}`)}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filters.reason} onValueChange={(v) => setFilters((f) => ({ ...f, reason: v ?? ANY }))}>
@@ -158,7 +161,12 @@ export function AiActivity() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>{t('anyReason')}</SelectItem>
-            {reasonOptions.map((r) => <SelectItem key={r} value={r}>{reasonLabel(r)}</SelectItem>)}
+            {reasonGroups.map((o) => (
+              <SelectGroup key={o}>
+                <SelectLabel className="flex items-center gap-2"><OutcomeGlyph outcome={o} />{t(`outcomes.${o}`)}</SelectLabel>
+                {REPLY_EVENT_REASONS[o].map((r) => <SelectItem key={r} value={r}>{reasonLabel(r)}</SelectItem>)}
+              </SelectGroup>
+            ))}
           </SelectContent>
         </Select>
       </div>
