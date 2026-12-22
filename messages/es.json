@@ -12314,7 +12314,7 @@
         "open": "Editar pedido",
         "blocked": {
           "payment_link_open": "Este pedido todavía tiene un enlace de pago abierto. Cancélalo antes de editar el pedido.",
-          "payment_link_paid": "El comprador ya pagó este pedido en línea y el pago todavía se está registrando. Inténtalo de nuevo en unos minutos. Si sigue igual, comprueba que el proveedor de pagos esté conectado.",
+          "payment_link_paid": "Todavía se está registrando un pago de este pedido. Inténtalo de nuevo en unos minutos. Si sigue igual, mira en Pagos > Excepciones y comprueba que el proveedor de pagos esté conectado.",
           "refund_in_flight": "Hay un reembolso de este pedido en curso. Edita el pedido cuando termine.",
           "not_editable": "Este pedido ya no se puede editar."
         },
@@ -12394,7 +12394,7 @@
           "below_shipped": "No puedes bajar de la cantidad que ya se envió.",
           "out_of_stock": "No hay stock suficiente para este cambio.",
           "payment_link_open": "Este pedido todavía tiene un enlace de pago abierto. Cancélalo primero.",
-          "payment_link_paid": "El comprador ya pagó este pedido en línea y el pago todavía se está registrando. Inténtalo de nuevo en unos minutos. Si sigue igual, comprueba que el proveedor de pagos esté conectado.",
+          "payment_link_paid": "Todavía se está registrando un pago de este pedido. Inténtalo de nuevo en unos minutos. Si sigue igual, mira en Pagos > Excepciones y comprueba que el proveedor de pagos esté conectado.",
           "refund_in_flight": "Hay un reembolso de este pedido en curso.",
           "invoice_issued": "Ya se emitió una factura fiscal de este pedido. Solo se permite una reducción que reembolse al cliente.",
           "offline_payment": "Confirma que el dinero se devolvió fuera de la aplicación.",

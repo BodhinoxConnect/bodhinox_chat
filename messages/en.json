@@ -12314,7 +12314,7 @@
         "open": "Edit order",
         "blocked": {
           "payment_link_open": "A payment link for this order is still open. Cancel it before editing the order.",
-          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
+          "payment_link_paid": "A payment for this order is still being booked. Try again in a few minutes. If it stays like this, look in Payments > Exceptions and check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress. Edit the order once it is done.",
           "not_editable": "This order can no longer be edited."
         },
@@ -12394,7 +12394,7 @@
           "below_shipped": "You cannot go below the quantity that has already shipped.",
           "out_of_stock": "There is not enough stock for this change.",
           "payment_link_open": "A payment link for this order is still open. Cancel it first.",
-          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
+          "payment_link_paid": "A payment for this order is still being booked. Try again in a few minutes. If it stays like this, look in Payments > Exceptions and check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress.",
           "invoice_issued": "A tax invoice was already issued for this order. Only a reduction that refunds the customer is allowed.",
           "offline_payment": "Confirm that the money was returned outside the app.",

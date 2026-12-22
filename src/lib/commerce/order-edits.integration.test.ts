@@ -465,4 +465,194 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order edits and split shipm
     expect(await edits.editOrder(owner, orderId, input(0, [[V1, 2]], { refunded_outside: true }))).toMatchObject({ created: true, payment_action: 'refund' });
     expect(await itemsOf(orderId)).toEqual([{ variant: V1, quantity: 2, total: 200000 }]);
   });
+
+  // fix-m: a payment link of the order is paid at the provider and its payment is not booked here yet.
+  describe('a payment still being booked (fix-m)', () => {
+    const V3 = randomUUID();
+    const worker = { accountId: A, role: 'owner' as const };
+    const payId = () => `pay_${randomUUID().replace(/-/g, '').slice(0, 14)}`;
+
+    beforeAll(async () => {
+      // Same price and tax as V1: swapping one for the other keeps the total.
+      await db.query("INSERT INTO shop_variants(id,account_id,product_id,sku,option_values,price_minor,weight_grams) VALUES($1,$2,$3,'OIL-15-B','{\"Size\":\"B\"}',100000,200)", [V3, A, productA]);
+      await db.query('INSERT INTO inventory_levels(account_id,variant_id,on_hand) VALUES($1,$2,20)', [A, V3]);
+      await db.query('UPDATE inventory_levels SET on_hand=on_hand+200 WHERE account_id=$1 AND variant_id=$2', [A, V1]);
+    });
+
+    /** A payment link of the order as the webhook leaves it: its status is set, its payment is not recorded. */
+    async function paidLink(orderId: string, opts: { status?: string; amount?: number; paidHoursAgo?: number; accountId?: string } = {}): Promise<string> {
+      const status = opts.status ?? 'paid';
+      const { total } = await orderRow(orderId);
+      const row = await one(`INSERT INTO payment_links(account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,order_id,status,paid_at)
+        VALUES($1,'razorpay',$2,$3,'https://rzp.io/i/test',$4,'INR',$5,$6,CASE WHEN $6='paid' THEN now() - ($7::int * interval '1 hour') END) RETURNING id::text AS id`,
+      [opts.accountId ?? A, `plink_${randomUUID().replace(/-/g, '').slice(0, 14)}`, `ref_${randomUUID().replace(/-/g, '')}`, opts.amount ?? total, orderId, status, opts.paidHoursAgo ?? 0]);
+      return row.id;
+    }
+
+    const verifiedFor = (linkId: string, amountMinor: number, status: 'captured' | 'authorized' = 'captured', providerPaymentId = payId()) => ({
+      accountId: A, paymentLinkId: linkId, providerPaymentId, providerKeyId: null, providerAccountId: null, amountMinor, currency: 'INR', status, method: 'upi',
+      capturedAt: status === 'captured' ? new Date() : null });
+    const settleIt = (verified: ReturnType<typeof verifiedFor>) => withTenant(worker, (tx) => settle.settlePaymentTx(tx, verified), getWorkerPrisma());
+    const editCount = async (orderId: string) => (await one('SELECT count(*)::int AS n FROM order_edits WHERE order_id=$1', [orderId])).n as number;
+    const exceptionCount = async (orderId: string) => (await one('SELECT count(*)::int AS n FROM payment_exceptions WHERE account_id=$1 AND order_id=$2', [A, orderId])).n as number;
+    const edit = (orderId: string, lines: Array<[string, number]> = [[V1, 2]], version = 0) => edits.editOrder(agent, orderId, input(version, lines));
+
+    it('refuses an edit that changes the amount, changes nothing, and the payment then settles in full', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      const linkId = await paidLink(orderId);
+      const before = await level(V1);
+      expect(await code(edits.previewOrderEdit(agent, orderId, input(0, [[V1, 2]])))).toBe('payment_link_paid');
+      await expect(edit(orderId)).rejects.toMatchObject({ code: 'payment_link_paid', status: 409 });
+      expect(await orderRow(orderId)).toMatchObject({ total: 100000, version: 0 });
+      expect(await level(V1)).toEqual(before);
+      expect(await editCount(orderId)).toBe(0);
+      // An ordinary link does not disable the editor: an edit that keeps the total stays possible.
+      expect((await edits.getOrderEditState(agent, orderId)).blocked).toBeNull();
+
+      expect(await settleIt(verifiedFor(linkId, 100000))).toMatchObject({ kind: 'settled' });
+      expect(await orderRow(orderId)).toMatchObject({ status: 'paid', total: 100000, paid: 100000 });
+      expect(await exceptionCount(orderId)).toBe(0);
+      // Booked: the order is edited as any paid order.
+      const saved = await edit(orderId);
+      expect(saved).toMatchObject({ created: true, payment_action: 'collect' });
+      expect(await one('SELECT difference_minor::int AS diff FROM order_edits WHERE id=$1', [saved.editId])).toEqual({ diff: 100000 });
+    });
+
+    it('refuses while the payment is authorized and not captured yet', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      const linkId = await paidLink(orderId);
+      const paymentId = payId();
+      expect(await settleIt(verifiedFor(linkId, 100000, 'authorized', paymentId))).toMatchObject({ kind: 'not_captured' });
+      expect(await one('SELECT status, settlement FROM customer_payments WHERE payment_link_id=$1', [linkId])).toEqual({ status: 'authorized', settlement: 'pending' });
+      expect(await code(edit(orderId))).toBe('payment_link_paid');
+      expect(await settleIt(verifiedFor(linkId, 100000, 'captured', paymentId))).toMatchObject({ kind: 'settled' });
+      expect(await exceptionCount(orderId)).toBe(0);
+    });
+
+    it('does not hold the order once the payment is booked as an exception', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      const linkId = await paidLink(orderId, { amount: 90000 });
+      expect(await settleIt(verifiedFor(linkId, 90000))).toMatchObject({ kind: 'exception' });
+      expect(await one('SELECT kind FROM payment_exceptions WHERE order_id=$1', [orderId])).toEqual({ kind: 'amount_mismatch' });
+      expect(await edit(orderId)).toMatchObject({ payment_action: 'none' });
+    });
+
+    it('behaves as before for failed, expired, cancelled and unpaid links', async () => {
+      for (const status of ['failed', 'expired', 'cancelled']) {
+        const orderId = await newOrder([[V1, 1]]);
+        await paidLink(orderId, { status });
+        expect([status, await code(edit(orderId))]).toEqual([status, 'ok']);
+      }
+      const open = await newOrder([[V1, 1]]);
+      await paidLink(open, { status: 'created' });
+      expect(await code(edit(open))).toBe('payment_link_open');
+    });
+
+    it('never holds the order for ever: 24 hours, or a payment exception of the link', async () => {
+      const recent = await newOrder([[V1, 1]]);
+      await paidLink(recent, { paidHoursAgo: 23 });
+      expect(await code(edit(recent))).toBe('payment_link_paid');
+      const old = await newOrder([[V1, 1]]);
+      await paidLink(old, { paidHoursAgo: 25 });
+      expect(await code(edit(old))).toBe('ok');
+      for (const status of ['open', 'resolved']) {
+        const listed = await newOrder([[V1, 1]]);
+        const linkId = await paidLink(listed);
+        expect(await code(edit(listed))).toBe('payment_link_paid');
+        await db.query(`INSERT INTO payment_exceptions(account_id,kind,subject_key,payment_link_id,status,resolution,resolved_at)
+          VALUES($1,'merchant_changed',$2,$3,$4,CASE WHEN $4='resolved' THEN 'dismissed' END,CASE WHEN $4='resolved' THEN now() END)`, [A, `link:${linkId}`, linkId, status]);
+        expect([status, await code(edit(listed))]).toEqual([status, 'ok']);
+      }
+    });
+
+    it('allows an edit that keeps the total, and the payment still settles', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      const linkId = await paidLink(orderId);
+      const before = await level(V3);
+      const preview = await edits.previewOrderEdit(agent, orderId, input(0, [[V3, 1]]));
+      expect(preview.after.total_minor).toBe(preview.before.total_minor);
+      expect(await edit(orderId, [[V3, 1]])).toMatchObject({ created: true, payment_action: 'none' });
+      expect(await orderRow(orderId)).toMatchObject({ total: 100000, version: 1 });
+      expect(await settleIt(verifiedFor(linkId, 100000))).toMatchObject({ kind: 'settled' });
+      expect(await orderRow(orderId)).toMatchObject({ status: 'paid', paid: 100000 });
+      expect(await exceptionCount(orderId)).toBe(0);
+      expect(await level(V3)).toEqual({ on_hand: before.on_hand - 1, reserved: before.reserved });
+    });
+
+    it('keeps the payment whole when the settlement and an edit run at the same moment', async () => {
+      for (let i = 0; i < 10; i += 1) {
+        const orderId = await newOrder([[V1, 1]]);
+        const linkId = await paidLink(orderId);
+        const settling = () => settleIt(verifiedFor(linkId, 100000));
+        const editing = () => code(edit(orderId));
+        const [outcome, result] = i % 2
+          ? await Promise.all([settling(), editing()])
+          : await Promise.all([editing(), settling()]).then(([e, s]) => [s, e] as const);
+        expect(outcome).toMatchObject({ kind: 'settled' });
+        expect(['payment_link_paid', 'conflict', 'ok']).toContain(result);
+        expect(await exceptionCount(orderId)).toBe(0);
+        expect((await orderRow(orderId)).paid).toBe(100000);
+        const saved = await one(`SELECT payment_action, difference_minor::int AS diff, total_before_minor::int AS was, total_after_minor::int AS now
+          FROM order_edits WHERE order_id=$1`, [orderId]);
+        if (result === 'ok') expect(saved).toEqual({ payment_action: 'collect', diff: 100000, was: 100000, now: 200000 });
+        else expect(saved).toBeUndefined();
+      }
+    });
+
+    it('refuses an edit that read the payments before a settlement it then waited for', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      await pay(orderId, true);
+      const first = await edit(orderId);
+      const link = await one('SELECT id::text AS id FROM payment_links WHERE order_id=$1', [orderId]);
+      await db.query("UPDATE payment_links SET status='paid', paid_at=now() WHERE id=$1", [link.id]);
+
+      const other = new pg.Client({ connectionString: ownerUrl });
+      await other.connect();
+      try {
+        // Another transaction holds the order, as a settlement does, and books the balance while the edit waits for it.
+        await other.query('BEGIN');
+        const pid = (await other.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number;
+        await other.query('SELECT id FROM orders WHERE id=$1 FOR UPDATE', [orderId]);
+        const waiting = code(edit(orderId, [[V1, 3]], 1));
+        const until = Date.now() + 5_000;
+        let blocked = false;
+        while (!blocked && Date.now() < until) {
+          blocked = (await one('SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))) AS yes', [pid])).yes;
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        expect(blocked).toBe(true);
+        await other.query(`INSERT INTO customer_payments(account_id,source,provider_payment_id,payment_link_id,order_id,amount_minor,currency,status,settlement,method,captured_at)
+          VALUES($1,'razorpay',$2,$3,$4,100000,'INR','captured','settled','upi',now())`, [A, payId(), link.id, orderId]);
+        await other.query('UPDATE orders SET amount_paid_minor=amount_paid_minor+100000 WHERE id=$1', [orderId]);
+        await other.query("UPDATE order_edits SET payment_state='link_paid' WHERE id=$1", [first.editId]);
+        await other.query('COMMIT');
+        expect(await waiting).toBe('conflict');
+      } finally {
+        await other.query('ROLLBACK').catch(() => undefined);
+        await other.end();
+      }
+      expect(await editCount(orderId)).toBe(1);
+      expect(await orderRow(orderId)).toMatchObject({ total: 200000, paid: 200000, version: 1 });
+      // Reloaded, the editor measures the balance from both payments.
+      expect(await edits.previewOrderEdit(agent, orderId, input(1, [[V1, 3]]))).toMatchObject({ payment: { action: 'collect', difference_minor: 100000 } });
+    });
+
+    it('stays inside the workspace', async () => {
+      const { paidUnbookedLinkTx } = await import('@/lib/payments/cod-prepaid-rules');
+      const orderA = await newOrder([[V1, 1]]);
+      await paidLink(orderA);
+      expect(await code(edits.previewOrderEdit(otherOwner, orderA, input(0, [[V1, 2]])))).toBe('not_found');
+      expect(await code(edits.editOrder(otherOwner, orderA, input(0, [[V1, 2]])))).toBe('not_found');
+      expect(await withTenant(owner, (tx) => paidUnbookedLinkTx(tx, A, orderA))).toBe(true);
+      expect(await withTenant(otherOwner, (tx) => paidUnbookedLinkTx(tx, B, orderA))).toBe(false);
+      expect(await withTenant(otherOwner, (tx) => paidUnbookedLinkTx(tx, A, orderA))).toBe(false);
+      // A paid link of the other workspace's own order holds nothing here.
+      const orderB = randomUUID();
+      await db.query(`INSERT INTO orders(id,account_id,source,currency,subtotal_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,status,priced_at)
+        VALUES($1,$2,'storefront','INR',100,0,0,true,100,'confirmed',now())`, [orderB, B]);
+      await paidLink(orderB, { accountId: B });
+      const free = await newOrder([[V1, 1]]);
+      expect(await code(edit(free))).toBe('ok');
+    });
+  });
 });
