@@ -11,7 +11,8 @@
 // A flow or rule template that answers the customer (they wrote in the last REPLY_WINDOW_MS) is a reply, so it is allowed
 // at any hour and not counted.
 // The slot is taken under a lock per contact, so two workers cannot both take the last one. It is kept when the send went
-// out or its outcome is unclear, and given back (releaseSendGuard, releaseUnsent) only when it was definitely not sent.
+// out or its outcome is unclear, and given back (releaseSendGuard, releaseUnsent, releaseUntried) only when it was
+// definitely not sent.
 // A crash between the two leaves a counted slot: the limit errs towards sending less.
 import { nextWindowOpening } from '@/lib/broadcasts/send-window';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -143,7 +144,45 @@ export function definitelyNotSent(error: unknown): boolean {
   return (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || refusedBeforeProvider(error);
 }
 
-/** releaseSendGuard for a failed send, when the error proves it was not sent. */
-export async function releaseUnsent(accountId: string, key: string, error: unknown): Promise<void> {
-  if (sendGuardEnabled() && definitelyNotSent(error)) await releaseSendGuard(accountId, key);
+/** releaseSendGuard for a failed send, when the error (or the watched send, see watchSend) proves it was not sent. */
+export async function releaseUnsent(accountId: string, key: string, error: unknown, stopped = false): Promise<void> {
+  if (sendGuardEnabled() && (stopped || definitelyNotSent(error))) await releaseSendGuard(accountId, key);
+}
+
+/** Raised by the template sender's own checks, always before Meta is called: a paused chat (a person took over) or a suspended workspace. */
+const STOPPED_BEFORE_SEND = new Set(['BotRepliesPausedError', 'ConsentSuppressedError', 'WorkspaceSuspendedError']);
+
+/**
+ * A send whose own checks stopped it. dispatchOnce reports such a stop as an unclear outcome, so the caller cannot tell
+ * from its error: it runs `send` inside dispatchOnce and asks `stopped` afterwards. False when dispatchOnce never ran the
+ * send (an earlier attempt's outcome stands) and after any other error.
+ */
+export function watchSend<T>(send: () => Promise<T>): { send: () => Promise<T>; stopped: () => boolean } {
+  let stopped = false;
+  return {
+    send: async () => {
+      stopped = false;
+      try {
+        return await send();
+      } catch (error) {
+        stopped = error instanceof Error && STOPPED_BEFORE_SEND.has(error.name);
+        throw error;
+      }
+    },
+    stopped: () => stopped,
+  };
+}
+
+/**
+ * After a flow's or rule's template step that held a slot: gives it back when no outbound intent exists under the same key,
+ * so the step ended before anything could be sent. An attempt that was made keeps its slot (or gave it back itself).
+ */
+export async function releaseUntried(accountId: string, key: string): Promise<void> {
+  if (!sendGuardEnabled() || isDryRun()) return;
+  try {
+    await worker(accountId, (tx) => tx.$executeRaw`DELETE FROM send_guard_ledger WHERE account_id=${accountId}::uuid AND guard_key=${key}
+      AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`})`);
+  } catch (error) {
+    console.error('[send-guard] slot not released', { error: error instanceof Error ? error.name : 'unknown' });
+  }
 }

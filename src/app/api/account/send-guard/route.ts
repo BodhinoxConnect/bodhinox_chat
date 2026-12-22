@@ -2,7 +2,8 @@
 //   200 { settings: { quiet_hours_enabled, quiet_start: 'HH:MM', quiet_end: 'HH:MM', weekly_marketing_limit | null },
 //   defaults, limits: { weekly_max }, time_zone (the workspace's), quiet_now (in that zone) }. Read as the member, under RLS.
 // PUT (admins and owners): replaces the four settings (all required) and answers the same. One audit row.
-//   400 { error, code: invalid_quiet_hours | invalid_limit }.
+//   With quiet hours off, empty or equal times are accepted and the stored ones stay.
+//   400 { error, code: invalid_quiet_hours | missing_quiet_start | missing_quiet_end | invalid_limit }.
 //   CSRF/mutation origin is enforced by src/proxy.ts. Behind SEND_GUARD_ENABLED (404 when off, before the session is read).
 import { NextResponse } from 'next/server';
 

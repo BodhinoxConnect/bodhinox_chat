@@ -35,7 +35,7 @@ import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormN
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { commentEventOf, flowTemplateGuard, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
+import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
@@ -548,6 +548,7 @@ export async function advanceFromNodeKey(
       try {
         await sendTemplateNode(db, run, node);
       } catch (err) {
+        if (guard.reserved) await releaseUntriedTemplate(run, node);
         const failure = await divertSendFailure(db, run, node, err);
         if (failure) {
           currentKey = failure;

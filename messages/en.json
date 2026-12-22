@@ -1502,7 +1502,13 @@
       "cancel": "Cancel",
       "start": "Start conversation",
       "whatsappUser": "WhatsApp user",
-      "noChatYet": "No chat yet with this number."
+      "noChatYet": "No chat yet with this number.",
+      "newNumberTitle": "Message {number}",
+      "newNumberSub": "New number. The chat starts with an approved template.",
+      "hintNewNumber": "Sends an approved template to {to} and saves the number as a contact.",
+      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210.",
+      "maybeSent": "The template may have been sent, but we could not confirm it. Check the inbox before you send another one.",
+      "savedAs": "This number is already saved as {number}. Start again to message that contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2804,6 +2810,7 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "toastResumeNothing": "Nothing to send right now.",
+      "toastResumeQuietHours": "It is quiet hours for all {count} recipients, so nothing is sent yet. Their messages go out when quiet hours end.",
       "uncertainTitle": "{count, plural, one {# send needs checking} other {# sends need checking}}",
       "uncertainHint": "Meta did not confirm whether these messages went out (a timeout or a Meta error), so Retry failed skips them. Check in WhatsApp Manager or with the customer, then mark each one.",
       "uncertainShowing": "Showing the oldest {shown} of {total}.",
@@ -8270,6 +8277,7 @@
       "reasons": {
         "answered": "Answered",
         "answered_low_confidence": "Answered with weak knowledge support",
+        "exact_answer": "Sent a saved exact answer",
         "handoff_keyword": "Handoff keyword in the message",
         "max_turns": "Reply limit before handoff reached",
         "sensitive_topic": "Health or sensitive topic",
@@ -10061,6 +10069,7 @@
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_assignment_method": "Choose how the next agent is picked.",
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
@@ -10673,6 +10682,12 @@
       "unsupported_media": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB) from this workspace.",
       "channel_not_supported": "This kind of message cannot be sent in a website chat.",
       "invalid_request": "Check the message: text must be 1 to 4,000 characters and a caption at most 1,024."
+    },
+    "newNumber": {
+      "phone_masked": "Your role cannot message a number that is not saved.",
+      "invalid_phone": "Type the full number with + and the country code.",
+      "contact_blocked": "This number is blocked.",
+      "not_available": "This is not available."
     }
   },
   "PageSearch": {
@@ -10753,7 +10768,11 @@
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the assignment settings.",
       "openNow": "{count, plural, =1 {# open now} other {# open now}}",
-      "noLimit": "No limit"
+      "noLimit": "No limit",
+      "methodTitle": "Who gets the next chat",
+      "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
+      "method_round_robin": "In turn",
+      "method_fewest_open": "The agent with the fewest open chats"
     },
     "visibility": {
       "title": "What agents can see",
@@ -17531,6 +17550,7 @@
           "lead_too_old": "the lead was more than 24 hours old",
           "disabled": "auto-replies are switched off",
           "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
           "plan_locked": "your plan does not include Meta ads",
           "connection_changed": "Meta ads were reconnected since",
           "no_rule": "the auto-reply was removed",
@@ -23659,6 +23679,7 @@
         "file": "Document",
         "text": "Text",
         "qa": "Q&A",
+        "exact": "Exact answer",
         "learning": "Learned answers"
       },
       "status": {
@@ -23730,6 +23751,13 @@
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
         "answerPlaceholder": "The answer the AI should give.",
+        "exactLabel": "Send this answer word for word",
+        "exactHint": "When a customer's message matches the question or one of the wordings below, the AI sends exactly this text. Other messages get a normal AI answer that can use it.",
+        "exactInstagramHint": "This answer is too long to go word for word on Instagram. There, the AI writes the reply.",
+        "altLabel": "Other ways customers ask",
+        "altPlaceholder": "Is delivery available on Sunday?",
+        "altAdd": "Add another wording",
+        "altRemove": "Remove wording",
         "textTitle": "Title",
         "textContent": "Text",
         "submit": "Add source",
@@ -23752,6 +23780,9 @@
         "truncated": "Showing the first part of the text.",
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
+        "exactNote": "Sent word for word when a message matches.",
+        "exactUnused": "Not used in customer replies, so it is never sent word for word.",
+        "altTitle": "Other wordings",
         "close": "Close"
       },
       "moreActions": "More actions",
@@ -24394,6 +24425,7 @@
       "saved": "Settings saved",
       "saveFailed": "Could not save. Try again.",
       "invalidQuietHours": "Choose different start and end times.",
+      "missingTime": "Enter a time for “{field}”.",
       "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
       "adminOnly": "Only admins and owners can change this."
     },

@@ -115,6 +115,16 @@ describe('parseInboxSettingsInput', () => {
       expect(code({ ...base, keep_customer_deleted_messages: value })).toBe('invalid_keep_deleted');
     });
   });
+
+  describe('assignment method (ie-c)', () => {
+    it('accepts both methods, and is left out when the body omits it', () => {
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty('auto_assign_method');
+      for (const method of ['round_robin', 'fewest_open']) expect(parseInboxSettingsInput({ ...base, auto_assign_method: method })).toMatchObject({ auto_assign_method: method });
+    });
+    it.each(['x', 1, null])('rejects %j with invalid_assignment_method', (value) => {
+      expect(code({ ...base, auto_assign_method: value })).toBe('invalid_assignment_method');
+    });
+  });
 });
 
 describe('readInboxSettings handoff reminder default', () => {
@@ -125,6 +135,9 @@ describe('readInboxSettings handoff reminder default', () => {
   });
   it('read receipts are off for a workspace without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).send_read_receipts).toBe(false);
+  });
+  it('the assignment method is in turn without a settings row', async () => {
+    expect((await readInboxSettings(fakeTx([]), ACCOUNT)).auto_assign_method).toBe('round_robin');
   });
   it('is the stored value, and 15 when a row carries none', async () => {
     const row = { timezone: 'UTC', working_hours: {}, away_message_enabled: false, away_message: null, auto_resolve_after_hours: null,

@@ -479,6 +479,8 @@ export async function deliverBroadcast(
   haltedTemplate?: { name: string; language: string };
   /** ie-a: people held for quiet hours are still pending; the earliest time one of them may be sent to. */
   guardHeldUntil?: Date;
+  /** With guardHeldUntil: the recipient rows held. */
+  guardHeld?: string[];
   /** With guardHeldUntil: whether anyone was handled this pass (sent, failed or skipped), not only held. */
   progressed?: boolean }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
@@ -521,10 +523,11 @@ export async function deliverBroadcast(
   // ie-a: quiet hours and the weekly limit; null (always, with the switch off) guards nothing.
   const guard = options ? await loadActiveSendGuard(options.accountId) : null;
   let guardHeldUntil: Date | undefined;
+  const guardHeld: string[] = [];
   let guardSkipped = false;
   const done = <T,>(result: T) => {
     if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
-    return { ...result, ...(guardHeldUntil ? { guardHeldUntil, progressed: index > 0 || guardSkipped } : {}) };
+    return { ...result, ...(guardHeldUntil ? { guardHeldUntil, guardHeld, progressed: index > 0 || guardSkipped } : {}) };
   };
   for (const recipient of plan.planned) {
     position++;
@@ -544,6 +547,7 @@ export async function deliverBroadcast(
         // ones who could be sent to now wait for that pass too. Nothing is sent twice or at a wrong hour. Plan by zone if
         // a workspace with large mixed-country campaigns needs it.
         if (!guardHeldUntil || verdict.until < guardHeldUntil) guardHeldUntil = verdict.until;
+        guardHeld.push(recipient.recipientRowId);
         continue;
       }
       if (verdict.kind === 'skip') {

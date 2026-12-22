@@ -6,6 +6,7 @@
 -- is claimed and removes it only when the send was definitely not sent, so an unclear send stays counted. Kept 30 days.
 --
 -- Additive: two new empty tables. Read only while SEND_GUARD_ENABLED is on.
+-- The ledger's key to contacts is in 20270313400300: one transaction must never hold locks on two parent tables.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270313400000_send_guard.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -42,8 +43,7 @@ CREATE TABLE send_guard_ledger (
   guard_key text NOT NULL CHECK (char_length(guard_key) BETWEEN 1 AND 300),
   source text NOT NULL CHECK (source IN ('campaign','sequence','flow','automation','store_rule')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT send_guard_ledger_key UNIQUE (account_id, guard_key),
-  CONSTRAINT send_guard_ledger_contact_fkey FOREIGN KEY (account_id, contact_id) REFERENCES contacts(account_id, id) ON DELETE CASCADE
+  CONSTRAINT send_guard_ledger_key UNIQUE (account_id, guard_key)
 );
 CREATE INDEX send_guard_ledger_contact_idx ON send_guard_ledger (account_id, contact_id, created_at);
 

@@ -3,7 +3,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
 import { notSpamSql } from './spam/config';
-import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
+import { AUTO_ASSIGN_MODES, type AutoAssignMethod, type AutoAssignMode } from '@/types';
 import { webchatEnabled } from '@/lib/webchat/config';
 
 /**
@@ -19,6 +19,12 @@ import { webchatEnabled } from '@/lib/webchat/config';
  * 'off' (nothing is assigned). In every mode a member at their
  * account_memberships.max_open_conversations is skipped; when everyone is full
  * the conversation stays unassigned.
+ *
+ * ie-c (ROUTING_WORKLOAD_ENABLED): workspace_inbox_settings.auto_assign_method
+ * 'fewest_open' gives the chat to the eligible member with the fewest open
+ * chats wherever several members share them (a round robin or team rule, the
+ * 'basic' mode and the reassign hand-off). Equal counts go by rotation, so the
+ * position still advances. Who is eligible does not change.
  *
  * Admins manage rules through /api/inbox/routing-rules as themselves (RLS
  * admin write). The worker only reads rules and advances the round-robin
@@ -401,6 +407,51 @@ export async function readAssignMode(tx: TenantTransaction, accountId: string): 
   return (AUTO_ASSIGN_MODES as readonly string[]).includes(mode ?? '') ? (mode as AutoAssignMode) : 'rules';
 }
 
+// ---------------------------------------------------------------- ie-c: assignment by workload
+
+export const workloadRoutingEnabled = (env: Record<string, string | undefined> = process.env): boolean => env.ROUTING_WORKLOAD_ENABLED === 'true';
+
+/** How several members share chats. Always 'round_robin', without a query, while the switch is off. */
+export async function readAssignMethod(tx: TenantTransaction, accountId: string): Promise<AutoAssignMethod> {
+  if (!workloadRoutingEnabled()) return 'round_robin';
+  const rows = await tx.$queryRaw<{ method: string }[]>`SELECT auto_assign_method AS method FROM workspace_inbox_settings
+    WHERE account_id=${accountId}::uuid`;
+  return rows[0]?.method === 'fewest_open' ? 'fewest_open' : 'round_robin';
+}
+
+/**
+ * Held until the caller commits, so two rules sharing members, or two hand-offs, never count the same open chats and choose the same
+ * member. Taken before any rule or cursor row (and after the conversation row), so it cannot deadlock with them.
+ */
+const lockWorkload = (tx: TenantTransaction, accountId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`routing_workload:${accountId}`}, 0))`;
+
+/** Each member's open chats, counted as withinCapacity does (any status but closed, no spam); 0 without any. */
+export async function openCounts(tx: TenantTransaction, accountId: string, ids: readonly string[]): Promise<Map<string, number>> {
+  const counts = new Map(ids.map((id) => [id.toLowerCase(), 0]));
+  if (!counts.size) return counts;
+  const rows = await tx.$queryRaw<{ user_id: string; open: number }[]>`
+    SELECT c.assigned_agent_id::text AS user_id, count(*)::int AS open FROM conversations c
+    WHERE c.account_id=${accountId}::uuid AND c.assigned_agent_id=ANY(${[...counts.keys()]}::uuid[]) AND c.status <> 'closed' ${notSpamSql('c')}
+    GROUP BY c.assigned_agent_id`;
+  for (const row of rows) counts.set(row.user_id.toLowerCase(), row.open);
+  return counts;
+}
+
+/** The list starting after `last`, wrapping; as it is when `last` is null or not on it. */
+export function rotationAfter(all: readonly string[], last: string | null): string[] {
+  const at = last ? all.indexOf(last.toLowerCase()) + 1 : 0;
+  return [...all.slice(at), ...all.slice(0, at)];
+}
+
+/** The member with the fewest open chats; the first one in the given order among equals. */
+export function fewestOpen(inTieOrder: readonly string[], open: ReadonlyMap<string, number>): string | null {
+  let best: string | null = null;
+  for (const id of inTieOrder)
+    if (best === null || (open.get(id) ?? 0) < (open.get(best) ?? 0)) best = id;
+  return best;
+}
+
 /**
  * `members` without those at their max_open_conversations (open: any status
  * but closed). Members without a limit always stay.
@@ -423,9 +474,12 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
  * rotation kept in the workspace's round-robin cursor (assignment_cursors, the
  * one round-robin automations use). Runs in the inbound's worker transaction
  * (applyInboundLifecycle; the cursor is worker-only by RLS and grants), and
- * locks the cursor so concurrent inbounds advance it one step each.
+ * locks the cursor so concurrent inbounds advance it one step each. With
+ * 'fewest_open' the caller holds lockWorkload, so the previous assignment is
+ * already in the count.
  */
-async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef): Promise<string | null> {
+async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef,
+  method: AutoAssignMethod): Promise<string | null> {
   const online = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT m.user_id::text AS user_id FROM account_memberships m
     JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
@@ -439,7 +493,12 @@ async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conve
   await tx.$executeRaw`INSERT INTO assignment_cursors(account_id) VALUES (${accountId}::uuid) ON CONFLICT (account_id) DO NOTHING`;
   const [cursor] = await tx.$queryRaw<{ last_user_id: string | null }[]>`
     SELECT last_user_id::text AS last_user_id FROM assignment_cursors WHERE account_id=${accountId}::uuid FOR UPDATE`;
-  const next = nextInRotation(ordered, eligible, cursor?.last_user_id ?? null);
+  const last = cursor?.last_user_id?.toLowerCase() ?? null;
+  const next = method === 'fewest_open'
+    // `ordered` is sorted: the members after the last one first, as nextInRotation walks it.
+    ? fewestOpen([...ordered.filter((id) => !last || id > last), ...ordered.filter((id) => last && id <= last)].filter((id) => eligible.has(id)),
+      await openCounts(tx, accountId, [...eligible]))
+    : nextInRotation(ordered, eligible, last);
   if (next)
     await tx.$executeRaw`UPDATE assignment_cursors SET last_user_id=${next}::uuid WHERE account_id=${accountId}::uuid`;
   return next;
@@ -459,8 +518,10 @@ export async function pickRoutingRule(
   // Stage 5: 'off' assigns nothing; 'basic' spreads over online agents; 'rules' (the default) is below.
   const mode = await readAssignMode(tx, accountId);
   if (mode === 'off') return null;
+  const method = await readAssignMethod(tx, accountId);
+  if (method === 'fewest_open') await lockWorkload(tx, accountId);
   if (mode === 'basic') {
-    const assignee = await pickBasicAssignee(tx, accountId, channelRef(context));
+    const assignee = await pickBasicAssignee(tx, accountId, channelRef(context), method);
     return assignee ? { ruleId: null, assignee, reassignAfterMinutes: null } : null;
   }
   const rules = await tx.$queryRaw<{ id: string; conditions: unknown; assign_to: unknown; reassign_after_minutes: number | null }[]>`
@@ -474,7 +535,10 @@ export async function pickRoutingRule(
     if (!locked.length) continue;
     // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
     const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context));
-    const assignee = pickAssignee(assignTo, eligible, locked[0].last);
+    // Counted under lockWorkload: the assignment made before this one is committed.
+    const assignee = method === 'fewest_open' && assignTo.mode === 'round_robin'
+      ? fewestOpen(rotationAfter(assignTo.user_ids, locked[0].last).filter((id) => eligible.has(id)), await openCounts(tx, accountId, [...eligible]))
+      : pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;
     if (assignTo.mode === 'round_robin')
@@ -562,10 +626,15 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     // Rules hand conversations on only while the workspace assigns by rules.
     if ((await readAssignMode(tx, accountId)) !== 'rules') return 'rule_off';
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
+    const byWorkload = assignTo.mode === 'round_robin' && (await readAssignMethod(tx, accountId)) === 'fewest_open';
+    if (byWorkload) await lockWorkload(tx, accountId);
     // A member who switched to Away is not handed the chat (D2).
     const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
       await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row)));
-    const next = nextReassignee(assignTo, eligible, job.assignee);
+    const next = byWorkload && assignTo.mode === 'round_robin'
+      ? fewestOpen(rotationAfter(assignTo.user_ids, job.assignee).filter((id) => id !== job.assignee && eligible.has(id)),
+        await openCounts(tx, accountId, [...eligible]))
+      : nextReassignee(assignTo, eligible, job.assignee);
     if (!next) return 'no_member';
     const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${next}::uuid
       WHERE account_id=${accountId}::uuid AND id=${job.conversationId}::uuid RETURNING now() AS at`;

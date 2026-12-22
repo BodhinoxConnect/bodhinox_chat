@@ -30,6 +30,17 @@ export function sendGuardBody(form: SendGuardSettingsJson, limit: string): SendG
   return { ...form, weekly_marketing_limit: limit.trim() === '' ? null : Number(limit) };
 }
 
+/** The sendGuard text key (and the field it names) for a refused save. */
+export function sendGuardErrorText(code: unknown): { key: 'invalidQuietHours' | 'missingTime' | 'invalidLimit' | 'saveFailed'; field?: 'from' | 'until' } {
+  switch (code) {
+    case 'invalid_quiet_hours': return { key: 'invalidQuietHours' };
+    case 'missing_quiet_start': return { key: 'missingTime', field: 'from' };
+    case 'missing_quiet_end': return { key: 'missingTime', field: 'until' };
+    case 'invalid_limit': return { key: 'invalidLimit' };
+    default: return { key: 'saveFailed' };
+  }
+}
+
 export function SendGuardForm({ data }: { data: SendGuardData }) {
   const t = useTranslations('SettingsRedesign.sendGuard');
   const canEdit = useCan('edit-settings');
@@ -49,8 +60,8 @@ export function SendGuardForm({ data }: { data: SendGuardData }) {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.code === 'invalid_quiet_hours' ? t('invalidQuietHours')
-          : json?.code === 'invalid_limit' ? t('invalidLimit', { max: data.limits.weekly_max }) : t('saveFailed'));
+        const { key, field } = sendGuardErrorText(json?.code);
+        toast.error(t(key, { max: data.limits.weekly_max, field: field ? t(field) : '' }));
         return;
       }
       setForm(json.settings);

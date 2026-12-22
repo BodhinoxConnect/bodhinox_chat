@@ -1502,7 +1502,13 @@
       "cancel": "취소",
       "start": "대화 시작",
       "whatsappUser": "WhatsApp 사용자",
-      "noChatYet": "이 번호와의 채팅이 아직 없습니다."
+      "noChatYet": "이 번호와의 채팅이 아직 없습니다.",
+      "newNumberTitle": "{number}에 메시지 보내기",
+      "newNumberSub": "새 번호입니다. 채팅은 승인된 템플릿으로 시작합니다.",
+      "hintNewNumber": "{to}(으)로 승인된 템플릿을 보내고 이 번호를 연락처로 저장합니다.",
+      "newNumberNeedsPlus": "새 번호로 메시지를 보내려면 +와 국가 코드를 포함해 입력하세요. 예: +91 98765 43210",
+      "maybeSent": "템플릿이 전송되었을 수 있지만 확인하지 못했습니다. 다시 보내기 전에 인박스를 확인하세요.",
+      "savedAs": "이 번호는 이미 {number}(으)로 저장되어 있습니다. 해당 연락처에 메시지를 보내려면 다시 시작하세요."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2804,6 +2810,7 @@
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
       "toastResumeNothing": "지금 보낼 항목이 없습니다.",
+      "toastResumeQuietHours": "수신자 {count}명 모두 지금 방해 금지 시간이어서 아직 보내지 않습니다. 방해 금지 시간이 끝나면 메시지를 보냅니다.",
       "uncertainTitle": "{count, plural, other {#건의 발송 확인 필요}}",
       "uncertainHint": "Meta가 이 메시지들이 발송되었는지 확인해 주지 않았습니다(시간 초과 또는 Meta 오류). 그래서 실패 재시도에서 제외됩니다. WhatsApp Manager나 고객에게 확인한 뒤 각각 표시하세요.",
       "uncertainShowing": "전체 {total}건 중 가장 오래된 {shown}건을 표시합니다.",
@@ -8270,6 +8277,7 @@
       "reasons": {
         "answered": "응답함",
         "answered_low_confidence": "지식 근거가 약한 상태로 응답함",
+        "exact_answer": "저장된 정확한 답변을 보냄",
         "handoff_keyword": "메시지에 상담원 연결 키워드 포함",
         "max_turns": "상담원 연결 전 응답 한도 도달",
         "sensitive_topic": "건강 또는 민감한 주제",
@@ -10061,6 +10069,7 @@
       "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요.",
       "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다.",
       "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다.",
+      "invalid_assignment_method": "다음 상담원을 정하는 방식을 선택하세요.",
       "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요."
     },
     "routingRules": {
@@ -10673,6 +10682,12 @@
       "unsupported_media": "웹사이트 채팅은 이 워크스페이스의 사진(PNG, JPEG, WEBP, GIF 최대 5MB)과 PDF(최대 16MB)만 보낼 수 있습니다.",
       "channel_not_supported": "이 유형의 메시지는 웹사이트 채팅에서 보낼 수 없습니다.",
       "invalid_request": "메시지를 확인하세요. 텍스트는 1~4,000자, 캡션은 최대 1,024자여야 합니다."
+    },
+    "newNumber": {
+      "phone_masked": "현재 역할로는 저장되지 않은 번호에 메시지를 보낼 수 없습니다.",
+      "invalid_phone": "+와 국가 코드를 포함한 전체 번호를 입력하세요.",
+      "contact_blocked": "차단된 번호입니다.",
+      "not_available": "사용할 수 없는 기능입니다."
     }
   },
   "PageSearch": {
@@ -10753,7 +10768,11 @@
       "saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
       "loadFailed": "배정 설정을 불러오지 못했습니다.",
       "openNow": "{count, plural, other {현재 #건 진행 중}}",
-      "noLimit": "제한 없음"
+      "noLimit": "제한 없음",
+      "methodTitle": "다음 채팅을 받을 상담원",
+      "methodHelp": "채팅을 균등하게 나눌 때와, 여러 상담원이나 팀에 채팅을 나누는 규칙에 적용됩니다.",
+      "method_round_robin": "순서대로",
+      "method_fewest_open": "진행 중인 채팅이 가장 적은 상담원"
     },
     "visibility": {
       "title": "상담원이 볼 수 있는 대화",
@@ -17510,7 +17529,7 @@
       "notOptedIn": "잠재 고객은 WhatsApp 수신에 자동으로 동의되지 않습니다. 브로드캐스트는 템플릿을 사용하며 수신 거부를 존중합니다.",
       "segmentName": "리드: {form}",
       "segmentCreated": "이 리드로 세그먼트를 만들었습니다",
-      "segmentFailed": "이 잠재 고객로 세그먼트를 만들지 못했습니다.",
+      "segmentFailed": "이 잠재 고객으로 세그먼트를 만들지 못했습니다.",
       "byAd": {
         "title": "광고별 잠재 고객",
         "empty": "아직 광고에서 들어온 잠재 고객이 없습니다.",
@@ -17531,6 +17550,7 @@
           "lead_too_old": "잠재 고객이 등록된 지 24시간이 지났습니다",
           "disabled": "자동 답장 기능이 꺼져 있습니다",
           "lead_erased": "잠재 고객이 삭제되었습니다",
+          "workspace_suspended": "워크스페이스가 정지되었거나 종료 중이어서 아무것도 보내지 않았습니다",
           "plan_locked": "요금제에 Meta 광고가 포함되어 있지 않습니다",
           "connection_changed": "그 뒤 Meta 광고를 다시 연결했습니다",
           "no_rule": "자동 답장이 제거되었습니다",
@@ -23659,6 +23679,7 @@
         "file": "문서",
         "text": "텍스트",
         "qa": "질문과 답변",
+        "exact": "정확한 답변",
         "learning": "학습한 답변"
       },
       "status": {
@@ -23730,6 +23751,13 @@
         "questionPlaceholder": "일요일에도 배송하나요?",
         "answer": "답변",
         "answerPlaceholder": "AI가 해야 할 답변입니다.",
+        "exactLabel": "이 답변을 그대로 보내기",
+        "exactHint": "고객 메시지가 질문이나 아래 표현 중 하나와 일치하면 AI가 이 텍스트를 그대로 보냅니다. 다른 메시지에는 이 내용을 참고할 수 있는 일반 AI 답변이 나갑니다.",
+        "exactInstagramHint": "이 답변은 너무 길어 Instagram에서는 그대로 보낼 수 없습니다. Instagram에서는 AI가 답변을 작성합니다.",
+        "altLabel": "고객이 묻는 다른 표현",
+        "altPlaceholder": "일요일에도 배송되나요?",
+        "altAdd": "다른 표현 추가",
+        "altRemove": "표현 삭제",
         "textTitle": "제목",
         "textContent": "텍스트",
         "submit": "소스 추가",
@@ -23752,6 +23780,9 @@
         "truncated": "텍스트의 앞부분만 보여 줍니다.",
         "pages": "{count, plural, other {#페이지}}",
         "noPreview": "이 소스는 텍스트 미리보기가 없습니다. 동기화되면 검색에 사용됩니다.",
+        "exactNote": "메시지가 일치하면 그대로 보냅니다.",
+        "exactUnused": "고객 답변에 사용되지 않으므로 그대로 보내지 않습니다.",
+        "altTitle": "다른 표현",
         "close": "닫기"
       },
       "moreActions": "더 보기",
@@ -24394,6 +24425,7 @@
       "saved": "설정을 저장했습니다",
       "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
       "invalidQuietHours": "시작과 종료 시간을 다르게 선택하세요.",
+      "missingTime": "“{field}” 시간을 입력하세요.",
       "invalidLimit": "1에서 {max} 사이의 정수를 입력하거나, 제한이 없으면 비워 두세요.",
       "adminOnly": "관리자와 소유자만 변경할 수 있습니다."
     },

@@ -9,6 +9,9 @@ const h = vi.hoisted(() => ({ template: vi.fn(), text: vi.fn() }));
 vi.mock('@/lib/automations/meta-send', async (load) => ({
   ...(await load<typeof import('@/lib/automations/meta-send')>()), engineSendTemplate: h.template, engineSendText: h.text,
 }));
+// Their own objects, so a test can make a check just before a rule's or flow's send fail.
+vi.mock('@/lib/actions/send', async (load) => ({ ...(await load<typeof import('@/lib/actions/send')>()) }));
+vi.mock('@/lib/whatsapp/forms/send', async (load) => ({ ...(await load<typeof import('@/lib/whatsapp/forms/send')>()) }));
 vi.mock('@/lib/webhooks/deliver', async (load) => ({
   ...(await load<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: vi.fn(async () => {}),
 }));
@@ -19,11 +22,15 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { dispatchInboundToFlows, handleFlowTimer } from '@/lib/flows/engine';
 import { handleJob } from '@/lib/jobs/handlers';
+import * as actionSend from '@/lib/actions/send';
+import * as formSend from '@/lib/whatsapp/forms/send';
 import { withJobScope } from '@/lib/jobs/scope';
 import { addMessage, createSequence } from '@/lib/sequences/store';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { runDueSequences } from '@/lib/sequences/worker';
 import type { WhatsAppStep } from '@/lib/sequences/whatsapp';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
@@ -101,6 +108,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
     await disconnectDatabases();
   });
 
+  /** A run waiting on its template step at the test's time (call at() first): start -> offer -> (done). */
+  const waiting = async (template: string, next: string | null = 'done') => {
+    const p = await person(), flow = randomUUID(), run = randomUUID();
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,entry_node_id) VALUES($1,$2,$3,'Guard','active','manual','start')", [flow, A, user]);
+    for (const [key, type, cfg] of [['start', 'start', { next_node_key: 'offer' }], ['done', 'end', {}],
+      ['offer', 'send_template', { template_name: template, language: 'en', ...(next ? { next_node_key: next } : {}) }]] as const)
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flow, key, type, JSON.stringify(cfg)]);
+    await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until,started_at,last_advanced_at)
+      VALUES($1,$2,$3,$4,$5,$6,'active','offer',1,$7,$7,$7)`, [run, A, flow, user, p.id, p.conversation, new Date()]);
+    const fire = (seq: number) => withJobScope({ accountId: A, role: 'owner' }, () =>
+      handleFlowTimer({ accountId: A, runId: run, nodeKey: 'offer', seq, kind: 'delay' }));
+    const row = async () => (await q('SELECT status,end_reason,current_node_key,transition_seq,delay_until FROM flow_runs WHERE id=$1', [run]))[0];
+    const limits = async () => (await q("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='limit_reached'", [run])).map((e) => e.reason);
+    return { p, run, fire, row, limits };
+  };
+
   describe('sequences', () => {
     const subscribed = async (step: Partial<WhatsAppStep>) => {
       const p = await person();
@@ -152,6 +175,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(await ledger(unclear.p)).toEqual(['sequence']);
     });
 
+    it('frees the slot when a person took the chat over just before the send', async () => {
+      await limit(1);
+      const { p, sends } = await subscribed(promo);
+      h.template.mockRejectedValueOnce(new BotRepliesPausedError());
+      await runDueSequences(A, OPEN);
+      expect(await sends()).toEqual([{ status: 'failed', reason: 'outcome_unknown' }]);
+      expect(await ledger(p)).toEqual([]);
+    });
+
     it('frees the slot of a step that ends without a send', async () => {
       await limit(1);
       const { p, sends, state } = await subscribed(promo);
@@ -184,22 +216,6 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
   });
 
   describe('flows', () => {
-    /** A run waiting on its template step at the test's time (call at() first): start -> offer -> (done). */
-    const waiting = async (template: string, next: string | null = 'done') => {
-      const p = await person(), flow = randomUUID(), run = randomUUID();
-      await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,entry_node_id) VALUES($1,$2,$3,'Guard','active','manual','start')", [flow, A, user]);
-      for (const [key, type, cfg] of [['start', 'start', { next_node_key: 'offer' }], ['done', 'end', {}],
-        ['offer', 'send_template', { template_name: template, language: 'en', ...(next ? { next_node_key: next } : {}) }]] as const)
-        await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flow, key, type, JSON.stringify(cfg)]);
-      await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until,started_at,last_advanced_at)
-        VALUES($1,$2,$3,$4,$5,$6,'active','offer',1,$7,$7,$7)`, [run, A, flow, user, p.id, p.conversation, new Date()]);
-      const fire = (seq: number) => withJobScope({ accountId: A, role: 'owner' }, () =>
-        handleFlowTimer({ accountId: A, runId: run, nodeKey: 'offer', seq, kind: 'delay' }));
-      const row = async () => (await q('SELECT status,end_reason,current_node_key,transition_seq,delay_until FROM flow_runs WHERE id=$1', [run]))[0];
-      const limits = async () => (await q("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='limit_reached'", [run])).map((e) => e.reason);
-      return { p, run, fire, row, limits };
-    };
-
     it('waits on the template step at night, then sends it once', async () => {
       await limit(1);
       at(NIGHT);
@@ -306,6 +322,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
     });
   });
 
+  describe('flows stopped before Meta', () => {
+    it.each([['a paused chat', () => new BotRepliesPausedError()], ['a suspended workspace', () => new WorkspaceSuspendedError()]])('%s frees the slot; the intent still waits for review', async (_name, error) => {
+      await limit(1);
+      at(OPEN);
+      const f = await waiting('promo');
+      h.template.mockRejectedValueOnce(error());
+      await f.fire(1);
+      expect(await ledger(f.p)).toEqual([]);
+      expect(await intents(`flow:${f.run}:%`)).toEqual(['unknown']);
+    });
+
+    it('frees the slot when the step fails before its send', async () => {
+      await limit(1);
+      at(OPEN);
+      const f = await waiting('promo');
+      const broken = vi.spyOn(formSend, 'templateFlowTokens').mockRejectedValueOnce(new Error('form lookup failed'));
+      await f.fire(1);
+      expect(broken).toHaveBeenCalledOnce();
+      broken.mockRestore();
+      expect(h.template).not.toHaveBeenCalled();
+      expect(await f.row()).toMatchObject({ status: 'failed' });
+      expect(await ledger(f.p)).toEqual([]);
+    });
+  });
+
   describe('rules', () => {
     /** Runs one rule (the template, then a field update) for a new person; `inBranch` puts both inside a condition. */
     const ruleRun = async (template: string, p: Person, inBranch = false) => {
@@ -348,6 +389,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(await company(p)).toBe('after');
       expect(await ledger(p)).toEqual(['automation']);
       await q("DELETE FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%:automation:%'", [A]);
+    });
+
+    it('frees the slot when the chat is paused or the step fails before its send, and keeps it when unclear', async () => {
+      await limit(1);
+      at(OPEN);
+      const paused = await person(), unclear = await person(), broken = await person();
+      h.template.mockRejectedValueOnce(new BotRepliesPausedError());
+      await ruleRun('promo', paused);
+      expect(await ledger(paused)).toEqual([]);
+      h.template.mockRejectedValueOnce(new Error('socket hang up'));
+      await ruleRun('promo', unclear);
+      expect(await ledger(unclear)).toEqual(['automation']);
+      // The guard reads consent first, then the step itself.
+      const calls = h.template.mock.calls.length;
+      const consent = vi.spyOn(actionSend, 'templateConsentRefusal').mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('lookup failed'));
+      await ruleRun('promo', broken);
+      expect((await log(broken)).steps_executed[0]).toMatchObject({ step_type: 'send_template', status: 'failed' });
+      expect(await ledger(broken)).toEqual([]);
+      // A STOP that arrived after the slot was taken: the step sends nothing.
+      const stopped = await person();
+      consent.mockResolvedValueOnce(null).mockResolvedValueOnce('CONTACT_OPTED_OUT');
+      await ruleRun('promo', stopped);
+      expect(await ledger(stopped)).toEqual([]);
+      consent.mockRestore();
+      expect(h.template).toHaveBeenCalledTimes(calls);
     });
 
     it('skips only the template over the limit', async () => {
@@ -424,6 +490,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       h.template.mockRejectedValueOnce(new Error('socket hang up'));
       await expect(send(unclearId)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
       expect(await ledger(unclear)).toEqual(['store_rule']);
+      const paused = await person(), pausedId = await event('woocommerce', paused);
+      h.template.mockRejectedValueOnce(new BotRepliesPausedError());
+      await expect(send(pausedId)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+      expect(await ledger(paused)).toEqual([]);
     });
 
     it('sends an order notice at night, and marketing with the switch off', async () => {

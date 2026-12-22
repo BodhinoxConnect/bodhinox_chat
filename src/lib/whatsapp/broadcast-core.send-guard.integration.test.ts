@@ -12,6 +12,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
+import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign';
 import { broadcastGuardKey, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -88,7 +89,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     const c = await campaign('promo', [india(), india()]);
     at(NIGHT);
     await pass(c.id);
-    // A second pass meanwhile (Resume) queues its own wake-up; the extra pass sends nothing twice.
+    // Another pass meanwhile (Resume) finds the wake-up already waiting.
     await pass(c.id);
     expect(meta.send).not.toHaveBeenCalled();
     expect((await people(c.id)).map((r) => r.status)).toEqual(['pending', 'pending']);
@@ -97,7 +98,10 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     expect((await q('SELECT status, delivery_locked_at FROM broadcasts WHERE id=$1', [c.id]))[0]).toEqual({ status: 'sending', delivery_locked_at: null });
     const jobs = await queued(c.id);
     const wakeUp = { payload: { broadcastId: c.id, scope: 'pending', throttles: 0 }, run_at: OPEN };
-    expect(jobs).toEqual([wakeUp, wakeUp]);
+    expect(jobs).toEqual([wakeUp]);
+    // Another media link is another wake-up, so the new link is not lost.
+    await pass(c.id, { headerMediaUrl: 'https://cdn.example.test/new.jpg' });
+    expect((await queued(c.id)).map((j) => j.payload.headerMediaUrl).sort()).toEqual(['https://cdn.example.test/new.jpg', undefined]);
     at(OPEN);
     await pass(c.id, jobs[0].payload);
     await pass(c.id, jobs[0].payload);
@@ -180,6 +184,47 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     const jobs = await queued(c.id);
     expect(jobs.map((j) => j.payload.scope).sort()).toEqual(['failed', 'pending']);
     expect(jobs.every((j) => j.payload.retryId === undefined)).toBe(true);
+  });
+
+  it('the wake-up of "Retry failed" tries only the people it held, not one Meta refused meanwhile', async () => {
+    const c = await campaign('promo', [dubai(), india(), india()]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+    at(NIGHT);
+    // In Dubai it is still evening: tried at once, and refused.
+    meta.send.mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    expect(meta.send).toHaveBeenCalledOnce();
+    const held = (await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=ANY($2::uuid[])', [c.id, c.contacts.slice(1)])).map((r) => r.id).sort();
+    const [wakeUp, ...others] = await queued(c.id);
+    expect(others).toEqual([]);
+    expect([...wakeUp.payload.recipientIds].sort()).toEqual(held);
+    at(OPEN);
+    await pass(c.id, wakeUp.payload);
+    expect(meta.send).toHaveBeenCalledTimes(3);
+    // By number: the two in India, then Dubai.
+    expect((await people(c.id)).map((r) => r.status)).toEqual(['sent', 'sent', 'failed']);
+    // A new "Retry failed" still covers everybody who failed (by then it is day in Dubai too).
+    at(new Date(OPEN.getTime() + 4 * 3_600_000));
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    expect((await people(c.id)).map((r) => r.status)).toEqual(['sent', 'sent', 'sent']);
+  });
+
+  it('knows when a pass would only hold people', async () => {
+    const waits = async (template: string, to: string[]) => {
+      const c = await campaign(template, to);
+      const db = createAdminClient({ accountId, role: 'owner' });
+      return campaignWaitsForQuietHours(db, accountId, c.id, { name: template, language: 'en' },
+        () => db.from('broadcast_recipients').select('id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)').eq('broadcast_id', c.id));
+    };
+    at(NIGHT);
+    expect(await waits('promo', [india(), india()])).toBe(true);
+    expect(await waits('promo', [india(), dubai()])).toBe(false);
+    expect(await waits('notice', [india()])).toBe(false);
+    at(OPEN);
+    expect(await waits('promo', [india()])).toBe(false);
+    at(NIGHT);
+    vi.stubEnv('SEND_GUARD_ENABLED', '');
+    expect(await waits('promo', [india()])).toBe(false);
   });
 
   it('marks a person over the limit failed with the reason, no intent and no failure tag', async () => {

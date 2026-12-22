@@ -1767,6 +1767,8 @@ model workspace_inbox_settings {
   send_read_receipts Boolean @default(false)
   /// left-c (20270311300000_inbox_keep_deleted_messages): keep a customer-deleted WhatsApp message with a label instead of erasing it.
   keep_customer_deleted_messages Boolean @default(false)
+  /// ie-c (20270313100000_auto_assign_method): 'round_robin' | 'fewest_open', who automatic assignment picks among several members.
+  auto_assign_method String @default("round_robin")
 }
 
 model routing_rules {
@@ -2097,6 +2099,10 @@ model ai_knowledge_sources {
   @@unique([account_id, id])
   /// 20261114006100: a question-and-answer text source (title = the question).
   qa Boolean @default(false)
+  /// ie-h (20270313300000): the answer is sent word for word when a message matches (AI_EXACT_ANSWERS_ENABLED); only with qa, CHECK-enforced.
+  exact_answer Boolean @default(false)
+  /// ie-h (20270313300000): up to five other wordings of the question (AI_EXACT_ANSWERS_ENABLED).
+  alt_questions String[] @default([])
 }
 
 model ai_agent_profiles {

@@ -166,7 +166,9 @@ export async function planBroadcastResume(
   db: DataClient,
   accountId: string,
   broadcastId: string,
-  scope: ResumeScope
+  scope: ResumeScope,
+  /** ie-a: only these recipient rows (at most RESUME_MAX_PER_REQUEST), still under every rule of the scope. */
+  only?: string[]
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
@@ -193,6 +195,7 @@ export async function planBroadcastResume(
     // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
     .or(RETRYABLE_RECIPIENT_FILTER);
   if (lostVersion) query = query.neq('variant_id', lostVersion);
+  if (only) query = query.in('id', only);
   const {
     data: rawRows,
     count: inScopeCount,

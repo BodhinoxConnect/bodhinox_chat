@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { checkSendGuard, guardWakeAt, releaseUnsent } from '@/lib/send-guard/guard';
+import { checkSendGuard, guardWakeAt, releaseUnsent, watchSend } from '@/lib/send-guard/guard';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
@@ -522,25 +522,26 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   if (guard.kind === 'skip') return settle('skipped', guard.reason);
   const userId = await resolveAuditUserId(db, accountId);
 
+  const watched = watchSend(() => engineSendTemplate({
+    accountId,
+    userId,
+    conversationId,
+    contactId,
+    templateName: rule.template_name,
+    language: template.language,
+    params: resolveTemplateVariables(rule.variable_map, event.payload ?? {}),
+    bodyValuesOnly: true,
+    ...(orderNotice ? { orderNotice: true as const } : {}),
+  }));
   try {
-    await dispatchOnce(accountId, intentKey, () => engineSendTemplate({
-      accountId,
-      userId,
-      conversationId,
-      contactId,
-      templateName: rule.template_name,
-      language: template.language,
-      params: resolveTemplateVariables(rule.variable_map, event.payload ?? {}),
-      bodyValuesOnly: true,
-      ...(orderNotice ? { orderNotice: true as const } : {}),
-    }));
+    await dispatchOnce(accountId, intentKey, watched.send);
   } catch (error) {
+    await releaseUnsent(accountId, intentKey, error, watched.stopped());
     if (error instanceof UncertainDispatchError) {
       // Stays 'scheduled' with a reason the UI surfaces for reconciliation; never re-sent.
       await settle('scheduled', 'outcome_unknown');
       throw error;
     }
-    await releaseUnsent(accountId, intentKey, error);
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
       return settle('failed', 'provider_rejected');
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');

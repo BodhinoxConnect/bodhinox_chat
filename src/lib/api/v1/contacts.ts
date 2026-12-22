@@ -123,13 +123,16 @@ export interface ContactInput {
  * concurrent creates cannot pass it (PlanLimitError, 402). Finding an
  * existing contact never checks. Sends to a number keep creating contacts
  * without the check, like inbound.
+ *
+ * `unnamed` (with `enforceLimit`): a new contact without a name keeps none, instead of getting its number as one. Names are not masked,
+ * so members whose numbers are masked would read the number there.
  */
 export async function findOrCreateContact(
   db: DataClient,
   accountId: string,
   auditUserId: string,
   input: ContactInput,
-  options: { enforceLimit?: boolean } = {}
+  options: { enforceLimit?: boolean; unnamed?: boolean } = {}
 ): Promise<{ id: string; created: boolean }> {
   // Raw integrator input: the leading `+` is required so the country
   // code is explicit. A national-format number ("4155551212") would
@@ -148,7 +151,7 @@ export async function findOrCreateContact(
       await requireContactRoom(tx, accountId);
       // A concurrent create of the same number wins the unique index: nothing is inserted here.
       const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO contacts(account_id, user_id, phone, name, email, company)
-        VALUES (${accountId}::uuid, ${auditUserId}::uuid, ${sanitized}, ${input.name ?? sanitized}, ${input.email ?? null}, ${input.company ?? null})
+        VALUES (${accountId}::uuid, ${auditUserId}::uuid, ${sanitized}, ${input.name ?? (options.unnamed ? null : sanitized)}, ${input.email ?? null}, ${input.company ?? null})
         ON CONFLICT DO NOTHING RETURNING id::text AS id`;
       return row?.id ?? null;
     }, getWorkerPrisma());

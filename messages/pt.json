@@ -1502,7 +1502,13 @@
       "cancel": "Cancelar",
       "start": "Iniciar conversa",
       "whatsappUser": "Usuário do WhatsApp",
-      "noChatYet": "Ainda não há chat com este número."
+      "noChatYet": "Ainda não há chat com este número.",
+      "newNumberTitle": "Enviar mensagem para {number}",
+      "newNumberSub": "Número novo. A conversa começa com um modelo aprovado.",
+      "hintNewNumber": "Envia um modelo aprovado para {to} e salva o número como contato.",
+      "newNumberNeedsPlus": "Para enviar mensagem a um número novo, digite-o com + e o código do país, por exemplo +91 98765 43210.",
+      "maybeSent": "O modelo pode ter sido enviado, mas não foi possível confirmar. Verifique a caixa de entrada antes de enviar outro.",
+      "savedAs": "Este número já está salvo como {number}. Inicie novamente para enviar mensagem a esse contato."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2804,6 +2810,7 @@
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
       "toastResumeNothing": "Nada para enviar no momento.",
+      "toastResumeQuietHours": "Agora é horário de silêncio para todos os {count} destinatários, então nada é enviado ainda. As mensagens saem quando o horário de silêncio terminar.",
       "uncertainTitle": "{count, plural, one {# envio precisa de verificação} other {# envios precisam de verificação}}",
       "uncertainHint": "A Meta não confirmou se essas mensagens foram enviadas (tempo esgotado ou erro da Meta), por isso Tentar novamente as falhas as ignora. Verifique no WhatsApp Manager ou com o cliente e depois marque cada uma.",
       "uncertainShowing": "Mostrando os {shown} mais antigos de {total}.",
@@ -8270,6 +8277,7 @@
       "reasons": {
         "answered": "Respondido",
         "answered_low_confidence": "Respondido com pouco respaldo do conhecimento",
+        "exact_answer": "Enviou uma resposta exata salva",
         "handoff_keyword": "Palavra-chave de transferência na mensagem",
         "max_turns": "Limite de respostas antes da transferência atingido",
         "sensitive_topic": "Assunto de saúde ou sensível",
@@ -10061,6 +10069,7 @@
       "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
+      "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
       "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
     },
     "routingRules": {
@@ -10673,6 +10682,12 @@
       "unsupported_media": "O chat do site aceita fotos (PNG, JPEG, WEBP, GIF até 5 MB) e PDF (até 16 MB) deste espaço de trabalho.",
       "channel_not_supported": "Este tipo de mensagem não pode ser enviado em um chat do site.",
       "invalid_request": "Confira a mensagem: o texto deve ter de 1 a 4.000 caracteres e a legenda no máximo 1.024."
+    },
+    "newNumber": {
+      "phone_masked": "Sua função não permite enviar mensagem a um número que não está salvo.",
+      "invalid_phone": "Digite o número completo com + e o código do país.",
+      "contact_blocked": "Este número está bloqueado.",
+      "not_available": "Isto não está disponível."
     }
   },
   "PageSearch": {
@@ -10753,7 +10768,11 @@
       "saveFailed": "Não foi possível salvar. Tente novamente.",
       "loadFailed": "Não foi possível carregar as configurações de atribuição.",
       "openNow": "{count, plural, =1 {# aberta agora} other {# abertas agora}}",
-      "noLimit": "Sem limite"
+      "noLimit": "Sem limite",
+      "methodTitle": "Quem recebe a próxima conversa",
+      "methodHelp": "Usado quando as conversas são distribuídas igualmente e nas regras que dividem conversas entre vários agentes ou uma equipe.",
+      "method_round_robin": "Em rodízio",
+      "method_fewest_open": "O agente com menos conversas abertas"
     },
     "visibility": {
       "title": "O que os agentes podem ver",
@@ -17531,6 +17550,7 @@
           "lead_too_old": "o lead tinha mais de 24 horas",
           "disabled": "as respostas automáticas estão desligadas",
           "lead_erased": "o lead foi excluído",
+          "workspace_suspended": "o espaço de trabalho está suspenso ou em encerramento; nada foi enviado",
           "plan_locked": "seu plano não inclui anúncios da Meta",
           "connection_changed": "os anúncios da Meta foram reconectados depois",
           "no_rule": "a resposta automática foi removida",
@@ -23659,6 +23679,7 @@
         "file": "Documento",
         "text": "Texto",
         "qa": "Pergunta e resposta",
+        "exact": "Resposta exata",
         "learning": "Respostas aprendidas"
       },
       "status": {
@@ -23730,6 +23751,13 @@
         "questionPlaceholder": "Vocês entregam aos domingos?",
         "answer": "Resposta",
         "answerPlaceholder": "A resposta que a IA deve dar.",
+        "exactLabel": "Enviar esta resposta palavra por palavra",
+        "exactHint": "Quando a mensagem de um cliente corresponde à pergunta ou a uma das formas abaixo, a IA envia exatamente este texto. As outras mensagens recebem uma resposta normal da IA, que pode usá-lo.",
+        "exactInstagramHint": "Esta resposta é longa demais para ser enviada palavra por palavra no Instagram. Lá, a IA escreve a resposta.",
+        "altLabel": "Outras formas de os clientes perguntarem",
+        "altPlaceholder": "Há entrega aos domingos?",
+        "altAdd": "Adicionar outra forma",
+        "altRemove": "Remover forma",
         "textTitle": "Título",
         "textContent": "Texto",
         "submit": "Adicionar fonte",
@@ -23752,6 +23780,9 @@
         "truncated": "Mostrando a primeira parte do texto.",
         "pages": "{count, plural, one {# página} other {# páginas}}",
         "noPreview": "Esta fonte não tem prévia de texto. Ela é pesquisada depois de sincronizada.",
+        "exactNote": "Enviada palavra por palavra quando uma mensagem corresponde.",
+        "exactUnused": "Não é usada nas respostas aos clientes, por isso nunca é enviada palavra por palavra.",
+        "altTitle": "Outras formas",
         "close": "Fechar"
       },
       "moreActions": "Mais ações",
@@ -24394,6 +24425,7 @@
       "saved": "Configurações salvas",
       "saveFailed": "Não foi possível salvar. Tente novamente.",
       "invalidQuietHours": "Escolha horários de início e fim diferentes.",
+      "missingTime": "Informe um horário em “{field}”.",
       "invalidLimit": "Digite um número inteiro de 1 a {max} ou deixe vazio para não ter limite.",
       "adminOnly": "Somente administradores e proprietários podem alterar isto."
     },

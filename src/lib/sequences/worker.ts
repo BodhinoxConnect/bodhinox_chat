@@ -44,7 +44,7 @@ import { customPlaceholderIds, fillPlaceholders, type PlaceholderContact } from 
 import { instagramConfig } from '@/lib/instagram/config';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { sendGuardEnabled } from '@/lib/send-guard/flag';
-import { checkSendGuard, releaseSendGuard, sequenceGuardKey } from '@/lib/send-guard/guard';
+import { checkSendGuard, releaseSendGuard, sequenceGuardKey, watchSend } from '@/lib/send-guard/guard';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
@@ -493,11 +493,12 @@ async function settle(job: StartJob, outcome: 'started' | 'unavailable' | 'confl
 async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
   const { accountId } = job;
   let outcome: { messageId: string } | { reason: 'provider_rejected' | 'outcome_unknown' };
+  let stopped = () => false;
   try {
     const userId = await resolveAuditUserId(createAdminClient({ accountId, role: 'owner' }), accountId);
     const base = { accountId, userId, conversationId: job.conversationId, contactId: job.contactId };
     const send = job.send;
-    const result = await dispatchOnce(accountId, sequenceSendIntentKey(job.sendId), () => {
+    const watched = watchSend(() => {
       if (send.kind === 'template')
         return engineSendTemplate({
           ...base, templateName: send.name, language: send.language ?? undefined, params: send.values, bodyValuesOnly: true,
@@ -507,6 +508,8 @@ async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
         return engineSendMedia({ ...base, kind: send.type, link: send.url, caption: send.caption ?? undefined, filename: send.filename ?? undefined });
       return engineSendText({ ...base, text: send.text });
     });
+    stopped = watched.stopped;
+    const result = await dispatchOnce(accountId, sequenceSendIntentKey(job.sendId), watched.send);
     outcome = { messageId: result.whatsapp_message_id };
   } catch (error) {
     if (error instanceof UncertainDispatchError) outcome = { reason: 'outcome_unknown' };
@@ -516,8 +519,8 @@ async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
       return;
     }
   }
-  // Refused, so nothing went out: the person's weekly slot is free again. An unclear send stays counted.
-  if (job.guardKey && 'reason' in outcome && outcome.reason === 'provider_rejected') await releaseSendGuard(accountId, job.guardKey);
+  // Refused, or stopped before Meta was called (a paused chat): the person's weekly slot is free again. An unclear send stays counted.
+  if (job.guardKey && 'reason' in outcome && (outcome.reason === 'provider_rejected' || stopped())) await releaseSendGuard(accountId, job.guardKey);
   await workerTenant(accountId, async (tx) => {
     await finishWhatsAppSend(tx, accountId, job.sendId, outcome);
     await advance(tx, accountId, job.subscriptionId, job.sequenceId, job.position, now);

@@ -44,6 +44,25 @@ describe('auto-reply (AD_LEAD_FOLLOWUP_ENABLED)', () => {
     expect(html.match(/Ads\.forms\.followup\.off</g)).toHaveLength(1);
   });
 
+  it('fits a phone: the state sits under the name and both buttons are named icons below sm', () => {
+    const html = wrap(<LeadFormsList forms={forms.slice(0, 1)} onViewLeads={() => {}} followup={{ isOn: () => true, onOpen: () => {} }} />);
+    const [text, trailing] = html.split('shrink-0 text-subhead');
+    expect(text).toContain('Ads.forms.followup.on<');
+    expect(trailing).not.toContain('Ads.forms.followup.on<');
+    const buttons = trailing.match(/<button.*?<\/button>/g)!;
+    expect(buttons).toHaveLength(2);
+    for (const [i, name] of ['followup.buttonNamed', 'viewLeadsNamed'].entries()) {
+      expect(buttons[i]).toContain(`aria-label="Ads.forms.${name}"`);
+      expect(buttons[i]).toMatch(/<svg[^>]*sm:hidden/);
+      expect(buttons[i]).toContain('<span class="max-sm:hidden">');
+      expect(buttons[i]).toContain('max-sm:size-11');
+    }
+    // With the switch off the row is as before: one text button.
+    const off = wrap(<LeadFormsList forms={forms.slice(0, 1)} onViewLeads={() => {}} />);
+    expect(off).not.toContain('max-sm:');
+    expect(off.match(/<button.*?<\/button>/g)).toEqual([expect.stringMatching(/>Ads\.forms\.viewLeads<\/button>$/)]);
+  });
+
   it('keeps Enable disabled until the consent box is ticked', () => {
     const enable = (consentConfirmed: boolean, disabled = false) => {
       const html = wrap(<LeadFollowupFields draft={{ ...toFollowupDraft(undefined), consentConfirmed }} templates={[]} fields={[]} numbers={[]}

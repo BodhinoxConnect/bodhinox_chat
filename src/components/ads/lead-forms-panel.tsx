@@ -7,7 +7,7 @@
 // AD_LEAD_FOLLOWUP_ENABLED is on, each form also shows its auto-reply (LeadFollowupDialog).
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList, MessageSquareReply, Plus, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -21,6 +21,9 @@ import { authFetch } from '@/lib/auth/client';
 import type { LeadFollowupSettings } from '@/lib/meta-ads/lead-followup';
 import { LeadFollowupDialog } from './lead-followup-dialog';
 import { LeadFormDialog } from './lead-form-dialog';
+
+/** Below sm a row's button is a 44px square with an icon. */
+const PHONE_ICON_BUTTON = 'max-sm:size-11 max-sm:px-0';
 
 export interface LeadFormOption { id: string; name: string | null }
 
@@ -49,21 +52,30 @@ export function LeadFormsList({ forms, newForm, followup, onViewLeads }: {
             key={form.id}
             leading={<ClipboardList className="size-4 text-primary" aria-hidden />}
             title={form.name || t('unnamed')}
-            subtitle={form.id}
+            // The auto-reply state goes under the name and the two buttons are icons on a phone, so the name keeps its room.
+            subtitle={followup ? (
+              <>
+                <span className="block truncate">{form.id}</span>
+                <Badge className="mt-1" variant={followup.isOn(form.id) ? 'default' : 'outline'}>{followup.isOn(form.id) ? t('followup.on') : t('followup.off')}</Badge>
+              </>
+            ) : form.id}
             trailing={(
               <span className="flex items-center gap-2">
                 {followup && (
-                  <>
-                    <Badge variant={followup.isOn(form.id) ? 'default' : 'outline'}>{followup.isOn(form.id) ? t('followup.on') : t('followup.off')}</Badge>
-                    <Button type="button" size="sm" variant="outline" onClick={() => followup.onOpen(form)}
-                      aria-label={t('followup.buttonNamed', { form: form.name || form.id })}>
-                      {t('followup.button')}
-                    </Button>
-                  </>
+                  <Button type="button" size="sm" variant="outline" className={PHONE_ICON_BUTTON} onClick={() => followup.onOpen(form)}
+                    aria-label={t('followup.buttonNamed', { form: form.name || form.id })}>
+                    <MessageSquareReply className="sm:hidden" aria-hidden />
+                    <span className="max-sm:hidden">{t('followup.button')}</span>
+                  </Button>
                 )}
-                <Button type="button" size="sm" variant="outline" onClick={() => onViewLeads(form.id)}
+                <Button type="button" size="sm" variant="outline" className={followup && PHONE_ICON_BUTTON} onClick={() => onViewLeads(form.id)}
                   aria-label={t('viewLeadsNamed', { form: form.name || form.id })}>
-                  {t('viewLeads')}
+                  {followup ? (
+                    <>
+                      <Users className="sm:hidden" aria-hidden />
+                      <span className="max-sm:hidden">{t('viewLeads')}</span>
+                    </>
+                  ) : t('viewLeads')}
                 </Button>
               </span>
             )}

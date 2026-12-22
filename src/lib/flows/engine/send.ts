@@ -8,7 +8,7 @@ import { validCommentReply, type IgGenericCard, type IgTemplateButton, type Quic
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
-import { checkSendGuard, type SendGuardVerdict } from "@/lib/send-guard/guard";
+import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -419,6 +419,9 @@ export async function flowTemplateGuard(db: AdminClient, run: FlowRunRow, node: 
     SELECT 1 FROM outbound_intents WHERE account_id=${run.account_id}::uuid AND idempotency_key=${`${run.account_id}:${key}`}`, getWorkerPrisma());
   return tried.length ? allow : verdict;
 }
+
+/** After the step failed: its weekly-limit slot is free again when the send was never tried. */
+export const releaseUntriedTemplate = (run: FlowRunRow, node: FlowNodeRow) => releaseUntried(run.account_id, flowTemplateIntentKey(run, node));
 
 export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
   await assertWhatsAppRun(run);
