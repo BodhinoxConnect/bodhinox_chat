@@ -192,8 +192,10 @@ export function closureForActiveRun(args: {
   now: Date;
   /** The contact is one of the draft flow's test numbers, so its run may continue. */
   testContact?: boolean;
-  /** left-e, website chat: the run ends when it last moved longer ago than this (the visitor left). */
+  /** left-e, website chat: the run ends when it last moved, and the visitor last wrote, longer ago than this. */
   sessionMinutes?: number;
+  /** left-e: when the visitor wrote the message before this one; writing (even a wrong answer) keeps the visit open. */
+  lastWroteAt?: string | null;
 }): ActiveRunClosure | null {
   if (!args.flow) return { kind: "cancel", reason: "flow_not_active" };
   if (args.run.flow_version_id) {
@@ -205,7 +207,7 @@ export function closureForActiveRun(args: {
     // on the live draft, under the rule that applied before Phase 12.
     return { kind: "cancel", reason: "flow_not_active" };
   }
-  if (args.sessionMinutes && args.now.getTime() - Date.parse(args.run.last_advanced_at) > args.sessionMinutes * 60_000)
+  if (args.sessionMinutes && args.now.getTime() - Math.max(Date.parse(args.run.last_advanced_at), args.lastWroteAt ? Date.parse(args.lastWroteAt) : 0) > args.sessionMinutes * 60_000)
     return { kind: "cancel", reason: "session_ended" };
   const check = checkRunTimeout(
     staleSince(args.run),

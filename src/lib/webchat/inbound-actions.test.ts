@@ -170,6 +170,17 @@ describe('[left-e] website chat flows', () => {
     for (const fn of [h.automations, h.resume, h.away, h.routeStaff, h.startFlow]) expect(fn).not.toHaveBeenCalled();
   });
 
+  it('a menu that hands the question to the AI gets one AI turn, which must hand over when it cannot answer', async () => {
+    h.flow.mockResolvedValue({ consumed: true, outcome: 'ai_fallback' });
+    // With the AI switched off too: that turn passes the chat to a person.
+    for (const ai of [true, false]) {
+      vi.unstubAllEnvs(); on(ai); h.ai.mockClear();
+      await processInboundActions(message({ contentText: 'Do you ship?' }));
+      expect(h.ai).toHaveBeenCalledTimes(1);
+      expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ requireHandoffOnUnavailable: true }));
+    }
+  });
+
   it('a replay without a stored flow decision never adds an AI answer', async () => {
     on();
     h.flow.mockResolvedValue(null);

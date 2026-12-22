@@ -117,6 +117,16 @@ export async function sendWebchatAiReply(input: WebchatAiReplyInput): Promise<'s
   }, getWorkerPrisma())
 }
 
+/** left-e: when the visitor wrote the message before this one (ISO), or null when there is none. */
+export async function webchatWroteBefore(accountId: string, conversationId: string, messageId: string): Promise<string | null> {
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ at: Date | null }[]>`
+    SELECT max(m.created_at) AS at FROM messages m
+    WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND m.sender_type='customer' AND m.created_at <
+      (SELECT i.created_at FROM messages i WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.message_id=${messageId})`,
+  getWorkerPrisma())
+  return row?.at?.toISOString() ?? null
+}
+
 /** Whether the visitor was active (wrote, or opened the chat) in the last WEBCHAT_FLOW_SESSION_MINUTES. Past that a flow sends nothing. */
 export async function webchatSessionOpen(tx: TenantTransaction, accountId: string, conversationId: string): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ open: boolean | null }[]>`SELECT GREATEST(
