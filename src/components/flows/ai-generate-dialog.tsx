@@ -6,7 +6,6 @@
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -117,7 +116,7 @@ export function AiGenerateButton({ busy, disabled, onClick, className }: { busy:
   const t = useTranslations('AiFlowGenerator');
   return (
     <Button data-ai={busy ? 'busy' : ''} onClick={onClick} disabled={busy || disabled} className={className}>
-      {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}
+      <AiSparkles className="size-4" />
       {busy ? t('generating') : t('generate')}
     </Button>
   );

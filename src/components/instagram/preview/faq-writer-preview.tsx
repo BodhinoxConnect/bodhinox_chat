@@ -8,7 +8,7 @@
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Loader2, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PreviewCard } from '@/components/preview/preview-kit';
@@ -41,11 +41,11 @@ export function FaqWriterPreview() {
     setPairs((prev) => prev.map((p, n) => (n === i ? { ...p, [key]: value } : p)));
 
   return (
-    <PreviewCard icon={Sparkles} title={t('faq.title')} hint={t('faq.hint')}>
+    <PreviewCard icon={AiSparkles} title={t('faq.title')} hint={t('faq.hint')}>
       <div className="flex flex-wrap items-center gap-3">
         {pairs.length === 0 && <p className="min-w-[9rem] flex-1 text-xs text-muted-foreground">{t('faq.empty')}</p>}
         <Button className="rounded-full" data-ai={writing ? 'busy' : ''} onClick={write} disabled={writing}>
-          {writing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <AiSparkles className="size-4" aria-hidden />}
+          <AiSparkles className="size-4" aria-hidden />
           {pairs.length ? t('faq.rewrite') : t('faq.write')}
         </Button>
       </div>

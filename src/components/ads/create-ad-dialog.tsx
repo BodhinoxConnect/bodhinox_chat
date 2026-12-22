@@ -764,7 +764,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               onChange={(e) => setImagePrompt(e.target.value)} placeholder={t('ai.imagePromptPlaceholder')} />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" data-ai={aiBusy === 'image' ? 'busy' : ''} onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
-                {aiBusy === 'image' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {t('ai.generateImage')}
+                <AiSparkles className="size-4" /> {t('ai.generateImage')}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setAiImageOpen(false)}>{t('ai.close')}</Button>
             </div>
@@ -838,7 +838,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <Textarea id="create-ad-brief" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('ai.briefPlaceholder')} />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" data-ai={aiBusy === 'copy' ? 'busy' : ''} onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
-                {aiBusy === 'copy' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {variants ? t('ai.again') : t('ai.generate')}
+                <AiSparkles className="size-4" /> {variants ? t('ai.again') : t('ai.generate')}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setAiCopyOpen(false)}>{t('ai.close')}</Button>
             </div>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, CalendarCheck, Banknote, Megaphone } from 'lucide-react';
+import { CalendarCheck, Banknote, Megaphone } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useLocale, useTranslations } from 'next-intl';
 
 import { authFetch } from '@/lib/auth/client';
@@ -95,7 +96,7 @@ export function BusinessCards({ currency }: { currency?: string | null }) {
         <MetricCard
           title={t('aiHandled')}
           value={String(data.aiHandled.today)}
-          icon={Bot}
+          icon={AiSparkles}
           subtitle={t('aiHandledSub', { week: data.aiHandled.last7Days })}
           href="/analytics"
         />

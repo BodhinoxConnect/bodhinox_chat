@@ -141,7 +141,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, onAddNote, embedded 
             disabled={state.kind === "loading"}
             onClick={onRun}
           >
-            {state.kind === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AiSparkles className="h-3.5 w-3.5" />}
+            <AiSparkles className="h-3.5 w-3.5" />
             {state.kind === "loading" ? t("summarizing") : t("summarize")}
           </Button>
           {state.kind === "error" && <p role="status" className="text-muted-foreground min-w-0 text-xs break-words">{message(state.reason)}</p>}

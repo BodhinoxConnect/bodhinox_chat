@@ -9,8 +9,9 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, Users, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, User, Users, X, type LucideIcon,
 } from "lucide-react";
+import { AiSparkles } from "@/components/ui/ai-sparkles";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -188,7 +189,7 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
           <div className="pl-6 pointer-coarse:pl-11">
             <AddRow onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>{t("addSection")}</AddRow>
             {copied && <AddRow icon={ClipboardPaste} onClick={() => pasteSection(sections.length)}>{t("pasteSection")}</AddRow>}
-            {sectionPage === "home" && <AddRow icon={Sparkles} onClick={onWrite}>{t("writer.open")}</AddRow>}
+            {sectionPage === "home" && <AddRow icon={AiSparkles} onClick={onWrite}>{t("writer.open")}</AddRow>}
           </div>
         )}
         <GroupTitle>{t("footer")}</GroupTitle>

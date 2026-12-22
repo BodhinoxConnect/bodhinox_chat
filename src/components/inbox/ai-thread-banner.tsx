@@ -2,7 +2,8 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { FileText, Hand, Languages, Loader2, Sparkles, Undo2 } from "lucide-react";
+import { FileText, Hand, Languages, Loader2, Undo2 } from "lucide-react";
+import { AiSparkles } from "@/components/ui/ai-sparkles";
 import { cn } from "@/lib/utils";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import {
@@ -376,7 +377,7 @@ function KhagaChip({
     : summary.kind === "done" ? summary.text
     : line;
   const helpers = [
-    tools?.suggestReply && { key: "suggest", icon: Sparkles, label: t("suggest"), run: tools.suggestReply, keepOpen: false },
+    tools?.suggestReply && { key: "suggest", icon: AiSparkles, label: t("suggest"), run: tools.suggestReply, keepOpen: false },
     canSummarize && { key: "catchUp", icon: FileText, label: t("catchUp"), run: () => void catchUp(), keepOpen: true },
     tools?.translateIncoming && { key: "translate", icon: Languages, label: t("translate"), run: tools.translateIncoming, keepOpen: false },
   ].filter(Boolean) as { key: string; icon: typeof Hand; label: string; run: () => void; keepOpen: boolean }[];

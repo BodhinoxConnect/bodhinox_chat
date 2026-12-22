@@ -8,7 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
@@ -200,7 +201,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenC
 
         {agents.length === 0 ? (
           <EmptyState
-            icon={Sparkles}
+            icon={AiSparkles}
             title={t('agents.emptyTitle')}
             body={t('agents.emptyBody')}
             action={canEdit ? <Button type="button" variant="outline" onClick={() => setEditing({ agent: null, key: 'new' })}><Plus aria-hidden />{t('agents.createFirst')}</Button> : undefined}

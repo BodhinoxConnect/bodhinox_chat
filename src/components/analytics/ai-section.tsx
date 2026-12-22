@@ -1,6 +1,7 @@
 'use client';
 
-import { Bot, CheckCircle2, CircleDollarSign, HelpCircle, MessagesSquare, UserRoundCog } from 'lucide-react';
+import { CheckCircle2, CircleDollarSign, HelpCircle, MessagesSquare, UserRoundCog } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import type { AiStats } from '@/lib/analytics/queries';
@@ -42,7 +43,7 @@ export function AiSection({
               subtitle={t('resolvedByAi', { count: stats.resolvedByAi })}
               href="/inbox?filter=lifecycle-resolved"
             />
-            <MetricCard title={t('replies')} value={format.number(stats.aiReplies)} icon={Bot} />
+            <MetricCard title={t('replies')} value={format.number(stats.aiReplies)} icon={AiSparkles} />
             <MetricCard title={t('conversations')} value={format.number(stats.aiConversations)} icon={MessagesSquare} />
             <MetricCard title={t('handoffs')} value={format.number(stats.handoffs)} icon={UserRoundCog} href="/inbox?filter=lifecycle-requesting" />
             <MetricCard title={t('unanswered')} value={format.number(stats.unansweredRecorded)} icon={HelpCircle} href="/agents?tab=quality" />

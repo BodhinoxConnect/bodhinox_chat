@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 
 import type { TileTone } from '@/components/settings/settings-sections';
 import { cn } from '@/lib/utils';
@@ -8,6 +9,8 @@ import { cn } from '@/lib/utils';
  * Leads a list row on the Khaga AI pages (the agents have their own look).
  */
 export function AppIcon({ icon: Icon, tone, className }: { icon: LucideIcon; tone: TileTone; className?: string }) {
+  // Khaga needs no tile.
+  if (Icon === AiSparkles) return <AiSparkles className={cn('size-7', className)} />;
   return (
     <span
       aria-hidden

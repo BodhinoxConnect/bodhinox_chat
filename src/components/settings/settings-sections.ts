@@ -30,11 +30,10 @@ import {
   Users,
   SlidersHorizontal,
   MessagesSquare,
-  Bot,
   ChartColumn,
   MessageSquareReply,
-  Sparkles,
 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import type { Channel } from '@/types';
 
 /**
@@ -216,8 +215,8 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: Zap,
     group: 'inbox',
   },
-  'ai-setup': { id: 'ai-setup', label: 'AI setup', icon: Sparkles, group: 'khaga' },
-  ai: { id: 'ai', label: 'AI behaviour', icon: Bot, group: 'khaga' },
+  'ai-setup': { id: 'ai-setup', label: 'AI setup', icon: AiSparkles, group: 'khaga' },
+  ai: { id: 'ai', label: 'AI behaviour', icon: AiSparkles, group: 'khaga' },
   'ai-channels': { id: 'ai-channels', label: 'AI channels', icon: MessageSquareReply, group: 'khaga' },
   'ai-usage': { id: 'ai-usage', label: 'AI usage', icon: ChartColumn, group: 'khaga' },
   // Tags and custom fields live in Contacts; an old ?tab=fields (or tags) link opens Contacts › Tags.

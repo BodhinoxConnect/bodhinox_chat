@@ -8,7 +8,6 @@
  */
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -72,7 +71,7 @@ export function ProductWriter({ name, onUse }: { name: string; onUse: (text: str
           />
         </div>
         <Button type="button" size="sm" data-ai={busy ? 'busy' : ''} onClick={write} disabled={busy || !name.trim() || tooMany}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}{t("write")}
+          <AiSparkles className="size-4" />{t("write")}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setDraft(null); }}>{t("close")}</Button>
       </div>

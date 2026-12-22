@@ -9,7 +9,6 @@
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -83,7 +82,7 @@ export function SectionWriter({ writer: { id, title, change, open, setOpen, idea
           <div className="flex justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
             <Button type="button" size="sm" variant="outline" data-ai={busy ? 'busy' : ''} disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
-              {busy ? <Loader2 className="animate-spin" /> : <AiSparkles />}{busy ? t("writing") : t("sectionWrite")}
+              <AiSparkles />{busy ? t("writing") : t("sectionWrite")}
             </Button>
           </div>
         </div>
@@ -139,7 +138,7 @@ export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpe
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
           <Button type="button" data-ai={busy ? 'busy' : ''} disabled={busy || idea.trim().length < STORE_IDEA_LIMITS.min} onClick={() => void write()}>
-            {busy ? <Loader2 className="animate-spin" /> : <AiSparkles />}{busy ? t("writing") : t("write")}
+            <AiSparkles />{busy ? t("writing") : t("write")}
           </Button>
         </DialogFooter>
       </DialogContent>

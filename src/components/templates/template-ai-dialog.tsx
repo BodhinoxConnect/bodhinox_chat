@@ -3,7 +3,6 @@
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
@@ -206,7 +205,7 @@ export function TemplateAiDialog({
               <Label htmlFor="tpl-ai-buttons">{t('includeButtons')}</Label>
             </div>
             <Button type="submit" data-ai={busy ? 'busy' : ''} disabled={busy || !goal.trim()}>
-              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <AiSparkles className="size-4" />}
+              <AiSparkles className="size-4" />
               {busy ? t('generating') : draft ? t('regenerate') : t('generate')}
             </Button>
           </form>

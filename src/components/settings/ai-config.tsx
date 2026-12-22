@@ -414,7 +414,7 @@ export function AiConfig() {
           }] : undefined}>
           <div role="radiogroup" aria-label={ts('choiceTitle')}>
             <ChoiceRow testId="ai-choice-managed" selected={keyMode === 'managed'} onSelect={() => setKeyMode('managed')} disabled={disabled}
-              icon={Sparkles} tone="indigo" title={ts('managedTitle')} badge={ts('managedBadge')} body={ts('managedBody')}
+              icon={AiSparkles} tone="indigo" title={ts('managedTitle')} badge={ts('managedBadge')} body={ts('managedBody')}
               note={managedNote} />
             <ChoiceRow testId="ai-choice-own" selected={keyMode === 'own'} onSelect={() => setKeyMode('own')} disabled={disabled}
               icon={KeyRound} tone="orange" title={ts('ownTitle')} body={ts('ownBody')} />

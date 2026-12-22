@@ -108,7 +108,7 @@ export function AiInsightsPanel({ range }: { range: RangeValue }) {
               </Select>
             </div>
             <Button type="button" data-ai={busy ? 'busy' : ''} className="min-h-11 sm:min-h-9" onClick={request} disabled={busy || keys.length === 0}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <AiSparkles className="mr-2 h-4 w-4" aria-hidden />}
+              <AiSparkles className="mr-2 h-4 w-4" aria-hidden />
               {t('generate')}
             </Button>
             <p className="text-xs text-muted-foreground">{t('rangeHint')}</p>

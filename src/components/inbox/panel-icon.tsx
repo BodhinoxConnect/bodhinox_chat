@@ -21,7 +21,7 @@ export const PANEL_SUBHEAD = 'text-muted-foreground flex min-h-7 items-center ga
 export function PanelIcon({ icon: Icon, tone, className }: { icon: LucideIcon; tone: PanelTone; className?: string }) {
   return (
     <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TONES[tone], className)}>
-      <Icon className="size-3.5" />
+      <Icon className={tone === 'ai' ? 'size-4' : 'size-3.5'} />
     </span>
   );
 }

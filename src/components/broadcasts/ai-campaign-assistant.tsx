@@ -200,7 +200,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
               placeholder={t('audiencePlaceholder')} onChange={(e) => setAudienceText(e.target.value)} className="bg-muted" />
           </div>
           <Button type="button" data-ai={busy ? 'busy' : ''} onClick={suggest} disabled={busy || !goal.trim()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}
+            <AiSparkles className="size-4" />
             {busy ? t('suggesting') : t('suggest')}
           </Button>
 

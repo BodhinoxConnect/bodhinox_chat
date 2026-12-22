@@ -6,7 +6,6 @@
 // it only becomes the ad's link. Messenger ads are not offered: the AI route does not write them.
 
 import { useState, type FormEvent } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -86,7 +85,7 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
           <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
             options={KINDS.map((k) => ({ value: k, label: tc(`kinds.${k}.title`) }))} />
           <Button type="submit" disabled={!values.business.trim() || busy}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}
+            <AiSparkles className="size-4" />
             {result ? tc('ai.again') : t('write')}
           </Button>
         </div>

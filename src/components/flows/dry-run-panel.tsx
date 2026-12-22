@@ -16,7 +16,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BarChart3, Bot, CalendarCheck, CreditCard, FlaskConical, Globe, Headset, Loader2, MessageSquare, Play, RotateCcw, Save, SendHorizontal, Settings2, ShoppingBag, Tag, TriangleAlert, Undo2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarCheck, CreditCard, FlaskConical, Globe, Headset, Loader2, MessageSquare, Play, RotateCcw, Save, SendHorizontal, Settings2, ShoppingBag, Tag, TriangleAlert, Undo2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -54,7 +55,7 @@ const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
   would_handoff: { icon: Headset, tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' },
   would_send_conversion: { icon: BarChart3, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
   would_connect_flow: { icon: Workflow, tone: 'bg-muted text-foreground' },
-  would_reply_with_ai: { icon: Bot, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  would_reply_with_ai: { icon: AiSparkles, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
   default: { icon: Workflow, tone: 'bg-muted text-foreground' },
 };
 

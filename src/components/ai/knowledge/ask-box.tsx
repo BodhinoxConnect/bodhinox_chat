@@ -7,8 +7,9 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { GROUP_SURFACE } from '../kit/page-kit';
@@ -57,7 +58,7 @@ export function AskBox({ onWriteAnswer, canWrite }: { onWriteAnswer: (question: 
           <input value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder={t('askPlaceholder')} aria-label={t('askLabel')}
             className="h-[52px] min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground" />
           <Button type="submit" variant="outline" data-ai={busy ? 'busy' : ''} className="min-h-11 shrink-0 px-4 sm:min-h-9" disabled={busy}>
-            {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('ask')}
+            <AiSparkles className="size-4" />{t('ask')}
           </Button>
         </label>
         <div aria-live="polite" className="[&>*]:border-t [&>*]:border-separator [&>*]:px-4 [&>*]:py-3">

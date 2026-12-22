@@ -30,6 +30,11 @@ html[data-mode="dark"] [data-slot="segmented-pill"] { background: color-mix(in s
 [data-ai]:is(button, a):active:not(:disabled) { scale: .97; }
 [data-ai="busy"] { animation: ai-turn 1.6s linear infinite; }
 [data-ai="busy"]:disabled { opacity: 1; }
+/* Khaga's rays turn while he works, in place of a spinner. */
+@keyframes khaga-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-ai="busy"] [data-khaga-activity="still"] > g:first-of-type { animation: khaga-turn 2s linear infinite; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   [data-slid] > [data-slot="segmented-pill"] { transition: none; }
