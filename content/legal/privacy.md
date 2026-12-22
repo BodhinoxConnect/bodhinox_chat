@@ -1,8 +1,8 @@
 # Privacy policy
 
-*Last updated: 17 December 2026*
+*Last updated: 22 December 2026*
 
-This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
+This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application, the Bodhinox Connect app for Android and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
 Bodhinox Connect is a customer messaging and CRM service for businesses: a shared WhatsApp and Instagram inbox with contacts, pipelines, campaigns, automations and chatbots, AI replies, appointments, a store with payments and shipping, and analytics. It is provided from India and is built to meet the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.
 
@@ -39,6 +39,17 @@ When a workspace connects another service, we receive what that service sends fo
 - **Shopify and WooCommerce:** products, orders and customer contact details from the workspace's store.
 - **Zoom:** meeting links and status for appointments.
 - **AI providers** that the workspace connects with its own key.
+
+**The Android app and your device**
+
+The Bodhinox Connect app for Android shows the same web application, so everything in this policy applies to it. On a phone or a computer we use the following only when you choose to:
+
+- **Microphone:** to record a voice note you send, or to talk on a call.
+- **Camera, photos and files:** only the pictures and files you take or pick to send or upload.
+- **Location:** only when you ask to use your current place while sending a location in a chat.
+- **Alerts:** when you turn on push alerts, we store the address your browser gives us for sending alerts to that device, and use it only for that. Your browser's push service (for Chrome, Google) delivers them. If you turn on message previews, the contact's name and message are encrypted to your device, so the push service cannot read them.
+
+You can withdraw any of these in your phone's or browser's settings. If your workspace uses WhatsApp calling, we also keep a record of its calls, and recordings only if call recording is turned on.
 
 **Technical data**
 

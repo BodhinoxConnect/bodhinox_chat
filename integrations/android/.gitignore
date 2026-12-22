@@ -1,0 +1,5 @@
+# Everything here is generated from twa-manifest.json by Bubblewrap (see README.md), except these files.
+*
+!.gitignore
+!README.md
+!twa-manifest.json

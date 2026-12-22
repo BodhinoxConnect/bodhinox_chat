@@ -7,7 +7,8 @@ import { MessageSquare } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { statusPageHref } from '@/lib/status/config';
 
-/** The acceptable use policy lives on the marketing website; the app has no page of its own. */
+/** The acceptable use policy lives on the marketing website; the app has no page of its own.
+ * That website shows prices, so the link is hidden in the Android app (src/lib/pwa/store-app.ts). */
 const ACCEPTABLE_USE_URL = 'https://www.bodhinoxconnect.in/acceptable-use';
 
 export async function MarketingShell({ children }: { children: ReactNode }) {
@@ -44,7 +45,7 @@ export async function MarketingShell({ children }: { children: ReactNode }) {
           <Link href="/help" className="hover:text-foreground">{t('help')}</Link>
           <Link href="/privacy" className="hover:text-foreground">{t('privacy')}</Link>
           <Link href="/terms" className="hover:text-foreground">{t('terms')}</Link>
-          <a href={ACCEPTABLE_USE_URL} className="hover:text-foreground">{t('acceptableUse')}</a>
+          <a href={ACCEPTABLE_USE_URL} data-store-hide="" className="hover:text-foreground">{t('acceptableUse')}</a>
           <Link href="/data-deletion" className="hover:text-foreground">{t('dataDeletion')}</Link>
           <Link href="/contact" className="hover:text-foreground">{t('contact')}</Link>
           {status && <a href={status} className="hover:text-foreground">{t('status')}</a>}

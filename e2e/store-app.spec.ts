@@ -36,6 +36,7 @@ test('inside the Android app no plan can be bought, on any page and after signin
   await expect(page.getByText('Plans and billing cannot be changed in the Android app.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
   await expect(planLinks(page)).toHaveCount(0);
+  await expect(page.locator('a[href*="www.bodhinoxconnect.in"]:visible')).toHaveCount(0);
   await page.goto('/help');
   await expect(page.locator('section#ai')).toBeVisible();
   await expect(page.locator('section#billing')).toBeHidden();
@@ -51,6 +52,10 @@ test('inside the Android app no plan can be bought, on any page and after signin
   await expect(page.getByTestId('usage-meters')).toBeVisible();
   await expect(page.getByTestId('plan-upgrade-hint')).toHaveText('Plans and billing cannot be changed in the Android app.');
   await expect(page.locator('main')).not.toContainText(/upgrade|subscribe|add-on|₹/i);
+
+  await page.goto('/settings?tab=privacy');
+  const links = page.getByTestId('privacy-links');
+  for (const path of ['/privacy', '/terms', '/data-deletion', '/contact']) await expect(links.locator(`a[href="${path}"]`)).toBeVisible();
 
   await page.goto('/settings?tab=api');
   await settled(page);
@@ -84,4 +89,17 @@ test('in Chrome on the same phone everything is as before', async ({ browser }) 
   await settled(page);
   await expect(page.getByTestId('plan-upgrade-hint')).not.toHaveText(/Android app/);
   await page.context().close();
+});
+
+test('the site names the Android app and its signing keys, to anyone, without a redirect', async ({ request }) => {
+  // Android and Chrome read this file without a session; a wrong or redirected answer brings the address bar back.
+  const response = await request.get('/.well-known/assetlinks.json', { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('application/json');
+  const links = await response.json();
+  expect(links).toHaveLength(1);
+  expect(links[0].relation).toEqual(['delegate_permission/common.handle_all_urls']);
+  expect(links[0].target).toMatchObject({ namespace: 'android_app', package_name: 'in.bodhinoxconnect.app' });
+  expect(links[0].target.sha256_cert_fingerprints.length).toBeGreaterThan(0);
+  for (const print of links[0].target.sha256_cert_fingerprints) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });
