@@ -2356,3 +2356,10 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace, send a campaign to two team numbers with a cap of Rs 1 (list price of one Indian marketing message is under Rs 1, of two above it). One message goes out, the campaign shows **Paused at this campaign's cost cap**, Resume is refused; raise the cap, press Resume, and the second one goes out once.
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
+
+### Flow canvas on a phone (v2.2-c), off by default
+
+- **Migrations:** none. No job type, table, dependency, provider call or Meta permission.
+- **One new switch:** `FLOW_PHONE_CANVAS_ENABLED=true` (exactly) on Bodhinox-Web only; read at run time, so a restart is enough. With it off phones (below 768 px) get the Simple builder only, as before.
+- **Check (done when this passes):** on a real phone, create a blank flow, add two steps with **+**, move one by pressing and holding it, link an exit to an existing step, edit a text with the keyboard open, and set the flow live. Reload: the steps are where you left them.
+- **Rollback:** unset the variable. Flows made on a phone are ordinary drafts and stay as they are.

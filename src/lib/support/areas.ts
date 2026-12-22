@@ -178,7 +178,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "automation.flow-builder.header.versions": { crumbs: ["Flow builder", "Top bar", "Versions and publishing"], files: ["src/components/flows/version-bar.tsx", "src/components/flows/flow-builder.tsx"] },
   "automation.flow-builder.settings": { crumbs: ["Flow builder", "Settings"], files: ["src/components/flows/flow-settings.tsx", "src/components/flows/flow-editor-shell.tsx"] },
   "automation.flow-builder.test-run": { crumbs: ["Flow builder", "Test run"], files: ["src/components/flows/dry-run-panel.tsx", "src/components/flows/version-bar.tsx"] },
-  "automation.flow-builder.canvas": { crumbs: ["Flow builder", "Canvas"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/canvas-extras.tsx", "src/components/flows/flow-editor-shell.tsx"] },
+  "automation.flow-builder.canvas": { crumbs: ["Flow builder", "Canvas"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/canvas-extras.tsx", "src/components/flows/flow-editor-shell.tsx", "src/components/flows/phone-canvas-ui.tsx", "src/components/flows/phone-canvas.ts"] },
   "automation.flow-builder.canvas.tools": { crumbs: ["Flow builder", "Canvas", "Tools"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/canvas-extras.tsx"] },
   "automation.flow-builder.canvas-help": { crumbs: ["Flow builder", "Canvas", "Help"], files: ["src/components/flows/flow-canvas.tsx"] },
   "automation.flow-builder.summary-panel": { crumbs: ["Flow builder", "Flow details"], files: ["src/components/flows/flow-canvas.tsx"] },

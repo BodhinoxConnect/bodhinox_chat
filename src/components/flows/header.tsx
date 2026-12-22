@@ -98,7 +98,7 @@ export type EditorView = "canvas" | "list";
 export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle, inHeader = false }: {
   /** Shown inside the app header (desktop): one row that never wraps. */
   inHeader?: boolean;
-  /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
+  /** Canvas or the simple (list) builder; omitted on a phone without the phone canvas (v2.2-c), where only the list exists. */
   view?: EditorView;
   onViewChange?: (view: EditorView) => void;
   previewOpen?: boolean;

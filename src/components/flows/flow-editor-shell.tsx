@@ -32,6 +32,7 @@ import { Settings2 } from "lucide-react";
 import { FlowBuilder, FlowVersionBar } from "./flow-builder";
 import { FlowCanvas } from "./flow-canvas";
 import { FlowEditorProvider } from "./flow-editor-state";
+import { editorView } from "./phone-canvas";
 import { EditorHeader } from "./header";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
@@ -42,10 +43,12 @@ import type { ConversationChannel } from "@/types";
 import { useTranslations } from "next-intl";
 
 /**
- * Below this viewport width we force list view and hide the toggle.
- * Canvas with drag-to-connect on a phone is unusable — handles are
- * ~10px and live finger drags from one node to another aren't a
- * practical workflow. Matches Tailwind's `md` breakpoint.
+ * Below this viewport width the canvas needs its touch layout
+ * (phone-canvas-ui.tsx: bottom sheets, tap to connect, long press to
+ * move), which FLOW_PHONE_CANVAS_ENABLED turns on. Without it we force
+ * list view and hide the toggle: ~10px handles and finger drags from
+ * one node to another aren't a practical workflow. Matches Tailwind's
+ * `md` breakpoint.
  */
 const MOBILE_BREAKPOINT = "(max-width: 767px)";
 
@@ -65,9 +68,11 @@ interface Props {
   section?: ConversationChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
+  /** v2.2-c: the server's FLOW_PHONE_CANVAS_ENABLED. */
+  phoneCanvas?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, phoneCanvas = false }: Props) {
   const t = useTranslations("Flows.builder");
 
   // Read the persisted choice in the useState initializer. Safe even
@@ -85,17 +90,18 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
     return "canvas";
   });
 
-  // Live mobile detection. We don't render canvas under the
-  // breakpoint regardless of `view` — but we keep `view` itself
-  // intact so the user's preference comes back when they widen
-  // again (e.g. rotating a tablet, resizing a window).
+  // Live mobile detection. Without the phone canvas we don't render
+  // canvas under the breakpoint regardless of `view` — but we keep
+  // `view` itself intact so the user's preference comes back when they
+  // widen again (e.g. rotating a tablet, resizing a window).
   const isMobile = useMatchMedia(MOBILE_BREAKPOINT);
   // WhatsApp-style preview beside either view; local only, never sends.
   const [previewOpen, setPreviewOpen] = useState(false);
   // The step the Preview starts at when opened from a card's eye; null starts at the first step.
   const [previewFrom, setPreviewFrom] = useState<string | null>(null);
   const openPreviewAt = useCallback((nodeKey: string) => { setPreviewFrom(nodeKey); setPreviewOpen(true); }, []);
-  const effectiveView: View = isMobile ? "list" : view;
+  const effectiveView: View = editorView(view, isMobile, phoneCanvas);
+  const canSwitchView = !isMobile || phoneCanvas;
   // Desktop: the bar sits in the app header (one bar of chrome); phones and tablets keep it here.
   const editorSlot = useEditorSlot();
   const wide = !useMatchMedia("(max-width: 1023px)");
@@ -114,14 +120,14 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
     <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Stage 5 top bar: the view switch ("Simple builder"), Preview and
-            Settings sit in the header beside Undo / Redo and Set live. Phones
-            only get the list view, so the switch is left out there. */}
+            Settings sit in the header beside Undo / Redo and Set live. Without the
+            phone canvas a phone only gets the list view, so the switch is left out there. */}
         {(() => {
           const bar = (
         <EditorHeader
           inHeader={inHeader}
-          view={isMobile ? undefined : effectiveView}
-          onViewChange={isMobile ? undefined : choose}
+          view={canSwitchView ? effectiveView : undefined}
+          onViewChange={canSwitchView ? choose : undefined}
           previewOpen={previewOpen}
           onTogglePreview={() => { setPreviewFrom(null); setPreviewOpen((open) => !open); }}
           settings={
@@ -145,7 +151,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
             <div className="relative h-full min-w-0 flex-1">
               {effectiveView === "canvas" ? (
                 <PreviewFromContext.Provider value={openPreviewAt}>
-                  <FlowCanvas />
+                  <FlowCanvas phone={phoneCanvas && isMobile} />
                 </PreviewFromContext.Provider>
               ) : (
                 <div className="absolute inset-0 overflow-y-auto">

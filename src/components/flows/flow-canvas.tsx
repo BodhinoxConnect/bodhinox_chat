@@ -45,6 +45,10 @@
  *     Zoom in, Zoom out, Fit. Canvas notes are free text, never run.
  *   - Every edit, drag included, is undoable (flow-editor-state history).
  *
+ * On a phone (v2.2-c, FLOW_PHONE_CANVAS_ENABLED; `phone` below): settings and the
+ * add-step menu are bottom sheets, exits are tapped instead of dragged, and a step
+ * moves by a long press (phone-canvas-ui.tsx). Everything else is the same canvas.
+ *
  * The toggle in `flow-editor-shell.tsx` swaps this in for
  * `<FlowBuilder>` on the same page. Both views share the same
  * `BuilderState` via `useFlowEditor()` — toggling never resets
@@ -81,7 +85,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  ChevronLeft, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, Hand, ListOrdered, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  ChevronLeft, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, Hand, ListOrdered, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Move, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
   Eye, Activity,
 } from 'lucide-react';
 import { useOpenPreviewAt } from './preview-context';
@@ -93,6 +97,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { useMatchMedia } from '@/hooks/use-match-media';
 import { Button } from '@/components/ui/button';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useWorkspaceCapabilities } from './palette';
@@ -163,6 +168,8 @@ import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
 import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { useTagNames } from './forms/use-pickers';
+import { connectTargets, panForSheet, SHEET_FRACTION } from './phone-canvas';
+import { PhoneCanvasContext, PhoneStepSheet, SheetGrabBar, useLongPressDrag, usePhoneCanvas } from './phone-canvas-ui';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
 interface NodeData extends Record<string, unknown> {
@@ -384,7 +391,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   );
 }
 
-/** A step's output port: drag to connect, click to open the next-step menu. */
+/** A step's output port: drag to connect, click to open the next-step menu (on a phone only the tap). */
 function OutputHandle({ source, id, isConnectable, style, className }: {
   source: string;
   id: string;
@@ -393,7 +400,8 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
   className: string;
 }) {
   const click = useOutputClick(source, id, isConnectable);
-  return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} style={style} className={className} {...click} />;
+  const phone = usePhoneCanvas();
+  return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} isConnectableStart={!phone} style={style} className={className} {...click} />;
 }
 
 /**
@@ -404,6 +412,7 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
 function NextStepStub({ source, handle, enabled, className }: { source: string; handle: string; enabled: boolean; className: string }) {
   const t = useTranslations('Flows.builder');
   const click = useOutputClick(source, handle, enabled);
+  const phone = usePhoneCanvas();
   if (!enabled || !click.onClick) return null;
   // Dragging from the + draws a line just as dragging from the dot does: the press is handed to the
   // dot's handle, so React Flow runs its own connect (drop on a step to link it, on empty canvas to add one).
@@ -418,8 +427,8 @@ function NextStepStub({ source, handle, enabled, className }: { source: string; 
   return (
     <span className={cn('nodrag nopan absolute top-1/2 flex -translate-y-1/2 items-center', className)} data-next-stub={handle}>
       <span aria-hidden className="w-4 border-t-2 border-dashed border-[var(--flow-edge)]" />
-      <button type="button" onClick={click.onClick} onMouseDown={startDrag} aria-label={t('nextStep')} title={t('nextStep')}
-        className="flex size-6 items-center justify-center rounded-full border border-dashed border-[var(--flow-edge)] bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+      <button type="button" onClick={click.onClick} onMouseDown={phone ? undefined : startDrag} aria-label={t('nextStep')} title={t('nextStep')}
+        className={cn('flex items-center justify-center rounded-full border border-dashed border-[var(--flow-edge)] bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary', phone ? 'size-9' : 'size-6')}>
         <Plus className="size-3.5" />
       </button>
     </span>
@@ -535,15 +544,21 @@ const EDGE_TYPES = { deletable: DeletableEdge };
  * (notably, the pan-to-flash effect). The split is required because
  * useReactFlow() must be called inside a ReactFlowProvider.
  */
-export function FlowCanvas() {
+export function FlowCanvas({ phone = false }: {
+  /** The phone layout: bottom sheets, tap to connect, long press to move. */
+  phone?: boolean;
+}) {
   return (
     <ReactFlowProvider>
-      <FlowCanvasInner />
+      <FlowCanvasInner phone={phone} />
     </ReactFlowProvider>
   );
 }
 
-function FlowCanvasInner() {
+function FlowCanvasInner({ phone }: { phone: boolean }) {
+  // A finger moves a step by a long press, so a swipe over a card still pans; a mouse in a narrow window drags as ever.
+  const coarse = useMatchMedia('(pointer: coarse)');
+  const touchDrag = phone && coarse;
   const t = useTranslations('Flows.builder');
   const tm = useTranslations('Flows.multiTrigger');
   const tc = useTranslations('Flows.canvas');
@@ -630,8 +645,9 @@ function FlowCanvasInner() {
   const summaryFloats = summaryOpen && selectedNodeKey === null && selectedTrigger === null;
   // The step panel floats over the canvas's right side (PANEL_ROOM px): fitting leaves room for it too.
   const panelShown = selectedNodeKey !== null || selectedTrigger !== null;
-  const fitPadding = useCallback((base: number): NonNullable<FitViewOptions['padding']> => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
-    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base), [summaryFloats, panelShown]);
+  const fitPadding = useCallback((base: number): NonNullable<FitViewOptions['padding']> => (phone ? (panelShown ? { top: base, right: base, left: base, bottom: '70%' as const } : base)
+    : summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
+    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base), [phone, summaryFloats, panelShown]);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickingTrigger, setPickingTrigger] = useState(false);
@@ -819,24 +835,41 @@ function FlowCanvasInner() {
   // already destructures position_x / position_y per migration 010).
   // Writing only on dragStop (not on every position-change tick during
   // the drag) keeps state updates cheap on long drags.
-  const handleNodeDragStop = useCallback<OnNodeDrag<RfNode<NodeData>>>(
-    (_event, node) => {
-      if (node.id === WHEN_NODE_ID) return;
-      if (isNoteNodeId(node.id)) {
-        const id = node.id.slice('note:'.length);
-        setState((s) => ({ ...s, canvas_notes: updateNote(readNotes(s.canvas_notes), id, { x: Math.round(node.position.x), y: Math.round(node.position.y) }) }), { key: null });
+  const commitNodePosition = useCallback(
+    (nodeId: string, x: number, y: number) => {
+      if (nodeId === WHEN_NODE_ID) return;
+      if (isNoteNodeId(nodeId)) {
+        const id = nodeId.slice('note:'.length);
+        setState((s) => ({ ...s, canvas_notes: updateNote(readNotes(s.canvas_notes), id, { x: Math.round(x), y: Math.round(y) }) }), { key: null });
         return;
       }
-      updateNodePosition(node.id, node.position.x, node.position.y);
+      updateNodePosition(nodeId, x, y);
     },
     [updateNodePosition, setState]
   );
+  const handleNodeDragStop = useCallback<OnNodeDrag<RfNode<NodeData>>>(
+    (_event, node) => commitNodePosition(node.id, node.position.x, node.position.y),
+    [commitNodePosition]
+  );
+  // On a phone the same move, by a long press (React Flow's own drag is off there: nodesDraggable below).
+  useLongPressDrag(containerRef, {
+    enabled: touchDrag && !locked,
+    getNodePosition: (id) => reactFlow.getNode(id)?.position,
+    getZoom: () => reactFlow.getZoom(),
+    onMove: (id, x, y) => setRfNodes((nodes) => nodes.map((n) => (n.id === id ? { ...n, position: { x, y } } : n))),
+    // React Flow sets the `dragging` class for its own drags only; studio.css lifts the card by it.
+    onLift: (id) => setRfNodes((nodes) => nodes.map((n) => (n.id === id ? { ...n, className: 'dragging' } : n.className ? { ...n, className: undefined } : n))),
+    onDrop: commitNodePosition,
+  });
 
   // Pan to the flashed node when the validator panel requests one.
   // Animate over 400ms; landing zoom is whatever the user already has
   // (don't force a zoom reset — that would be jarring mid-edit).
+  const flashInSheet = phone && selectedNodeKey === flashKey;
   useEffect(() => {
     if (!flashKey) return;
+    // On a phone the step's sheet is open too: the pan below shows the step above it, the centre would hide it.
+    if (flashInSheet) return;
     const node = builderNodes.find((n) => n.node_key === flashKey);
     if (!node) return;
     const x = (node.position_x ?? 0) + NODE_WIDTH / 2;
@@ -845,7 +878,7 @@ function FlowCanvasInner() {
       zoom: reactFlow.getZoom(),
       duration: 400,
     });
-  }, [flashKey, builderNodes, reactFlow]);
+  }, [flashKey, builderNodes, reactFlow, flashInSheet]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: RfNode<NodeData>) => {
@@ -1081,9 +1114,9 @@ function FlowCanvasInner() {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
     // The middle of what is visible: left of the floating step panel when it is open.
-    const width = panelShown ? Math.max(rect.width - PANEL_ROOM, rect.width / 2) : rect.width;
+    const width = panelShown && !phone ? Math.max(rect.width - PANEL_ROOM, rect.width / 2) : rect.width;
     return reactFlow.screenToFlowPosition({ x: rect.left + width / 2, y: rect.top + rect.height / 2 });
-  }, [reactFlow, panelShown]);
+  }, [reactFlow, panelShown, phone]);
   const addStepAtCenter = useCallback((type: NodeType) => {
     // Beside the selected step when there is one, else the middle of the view; then down to the
     // first spot no card covers, so steps added in a row never stack on each other or the When card.
@@ -1177,6 +1210,16 @@ function FlowCanvasInner() {
       const node = reactFlow.getNode(selectedNodeKey);
       const rect = containerRef.current?.getBoundingClientRect();
       if (!node || !rect) return;
+      if (phone) {
+        // The step's settings cover the lower part of the canvas: show the step above them.
+        const from = reactFlow.flowToScreenPosition(node.position);
+        const to = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y + (node.measured?.height ?? NODE_HEIGHT) });
+        const by = panForSheet({ left: from.x, top: from.y, right: to.x, bottom: to.y }, rect, SHEET_FRACTION);
+        if (!by) return;
+        const at = reactFlow.getViewport();
+        void reactFlow.setViewport({ ...at, x: at.x + by.dx, y: at.y + by.dy }, { duration: 300 });
+        return;
+      }
       // + 40: the output "+" stubs stand just right of the card.
       const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH) + 40, y: node.position.y }).x;
       const limit = rect.right - PANEL_ROOM - 16;
@@ -1185,12 +1228,17 @@ function FlowCanvasInner() {
       void reactFlow.setViewport({ ...view, x: view.x - (right - limit) }, { duration: 300 });
     }); });
     return () => cancelAnimationFrame(frame);
-  }, [selectedNodeKey, reactFlow]);
+  }, [selectedNodeKey, reactFlow, phone]);
+  // Phone: a bottom sheet (settings or the step menu) is up, so the tools under it are put away.
+  const sheetOpen = phone && (panelOpen || !!dropPicker || addMenuOpen);
+  // The side panel is open and takes room from the canvas's right side.
+  const sidePanel = panelOpen && !phone;
   const tools = 'inline-flex size-9 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
   const chip = 'inline-flex size-9 items-center justify-center rounded-full border border-border/70 bg-card/85 text-foreground shadow-sm backdrop-blur-md transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
 
   return (
-    <div className="flow-studio-workspace h-full min-h-0">
+    <PhoneCanvasContext.Provider value={phone}>
+    <div className="flow-studio-workspace h-full min-h-0" data-phone-canvas={phone ? '' : undefined}>
       <div className="flex h-full min-h-0">
       <div data-support-area="automation.flow-builder.canvas" ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
       {/* The selected step's or trigger's editor: a sheet floating over the canvas's right side. */}
@@ -1206,13 +1254,14 @@ function FlowCanvasInner() {
           onDelete={locked ? undefined : handleDeleteSelected}
           onSetEntry={entryIsLocked ? undefined : handleSetEntry}
           readOnly={locked}
+          sheet={phone}
           t={t}
         />
       ) : selectedTrigger !== null && triggers[selectedTrigger] ? (
         // Keyed by trigger, so opening another trigger starts on its summary, not the last one's form.
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
           revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
-          triggerTypes={triggerTypes} readOnly={locked} />
+          triggerTypes={triggerTypes} readOnly={locked} sheet={phone} />
       ) : null}
         {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
         {!selectedNode && !(selectedTrigger !== null && triggers[selectedTrigger]) && summaryOpen && (
@@ -1245,7 +1294,7 @@ function FlowCanvasInner() {
           // hitting Delete (Fn+Backspace) get the same behavior.
           // Locked: nothing is deletable, draggable or connectable.
           deleteKeyCode={locked ? null : ['Backspace', 'Delete']}
-          nodesDraggable={!locked}
+          nodesDraggable={!locked && !touchDrag}
           nodesConnectable={!locked}
           edgesFocusable={!locked}
           elementsSelectable={!locked}
@@ -1278,14 +1327,20 @@ function FlowCanvasInner() {
             maskColor="color-mix(in oklch, var(--background) 70%, transparent)"
             maskStrokeColor="var(--primary)"
             maskStrokeWidth={1.5}
-            className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', panelOpen && '!mr-[392px]')}
+            className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', sidePanel && '!mr-[392px]')}
           />}
           {/* Top right: the one primary action, "+ Add step" (left of the step panel when it is open). */}
-          <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
+          <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', sidePanel ? '!right-[404px]' : '!right-4')}>
             <div className="flex flex-col items-center gap-2">
-              <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
+              {phone ? (
+                // The same menu, as a bottom sheet (PhoneStepSheet below).
+                <button type="button" aria-label={tc('addStep')} title={tc('addStep')} aria-haspopup="dialog" disabled={locked} data-testid="add-step-button" onClick={() => setAddMenuOpen(true)}
+                  className={ADD_STEP_BUTTON}>
+                  <Plus className="size-5" />
+                </button>
+              ) : <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
                 <PopoverTrigger aria-label={tc('addStep')} title={tc('addStep')} disabled={locked} data-testid="add-step-button"
-                  className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
+                  className={ADD_STEP_BUTTON}>
                   <Plus className="size-5" />
                 </PopoverTrigger>
                 <PopoverContent side="left" align="start" className="flex max-h-[75vh] w-[420px] max-w-[calc(100vw-5rem)] flex-col overflow-hidden p-0">
@@ -1294,19 +1349,21 @@ function FlowCanvasInner() {
                     triggerBlockedReason={triggerBlockedReason}
                     onNote={notes.length < CANVAS_NOTE_LIMITS.notes ? addNoteAtCenter : undefined} />
                 </PopoverContent>
-              </Popover>
+              </Popover>}
             </div>
           </Panel>
-          <Panel position="bottom-right" className={cn('!bottom-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
-            <button type="button" className={chip} onClick={() => setHelpOpen(true)} aria-label={tc('help')} title={tc('help')} data-testid="canvas-help">
+          <Panel position="bottom-right" className={cn('!bottom-4 transition-[right] duration-200', sidePanel ? '!right-[404px]' : '!right-4')}>
+            <button type="button" className={cn(chip, sheetOpen && 'hidden')} onClick={() => setHelpOpen(true)} aria-label={tc('help')} title={tc('help')} data-testid="canvas-help">
               <CircleHelp className="size-4" />
             </button>
           </Panel>
         </ReactFlow>
         {/* One glass toolbar at the bottom centre (Figma, Miro): zoom | fit, tidy up, map, lock. */}
         <div data-support-area="automation.flow-builder.canvas.tools" role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
-          style={{ left: panelOpen ? `calc(50% - ${PANEL_ROOM / 2}px)` : '50%' }}
-          className="absolute bottom-4 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-card/85 p-1 shadow-[0_10px_30px_-12px_rgb(15_23_42/0.35)] backdrop-blur-md transition-[left] duration-200">
+          style={{ left: sidePanel ? `calc(50% - ${PANEL_ROOM / 2}px)` : '50%' }}
+          className={cn('absolute bottom-4 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-card/85 p-1 shadow-[0_10px_30px_-12px_rgb(15_23_42/0.35)] backdrop-blur-md transition-[left] duration-200', sheetOpen && 'hidden')}>
+          {/* Fingers pinch instead. */}
+          {!phone && <>
           <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
             <ZoomOut className="size-4" />
           </button>
@@ -1315,6 +1372,7 @@ function FlowCanvasInner() {
             <ZoomIn className="size-4" />
           </button>
           <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+          </>}
           <button type="button" className={tools} onClick={() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })} aria-label={tc('fit')} title={tc('fit')}>
             <Maximize className="size-4" />
           </button>
@@ -1336,13 +1394,30 @@ function FlowCanvasInner() {
         {!panelOpen && !summaryOpen && (
           <button type="button" onClick={() => setSummaryOpen(true)} aria-label={tc('showDetails')} title={tc('showDetails')}
             data-testid="show-flow-summary"
-            className="border-border bg-card text-muted-foreground hover:text-foreground absolute top-1/2 left-3 z-10 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-full border pr-2 pl-3 text-xs font-medium shadow-sm transition-colors">
+            // On a phone it stands in the corner: halfway down it would cover a step.
+            className={cn('border-border bg-card text-muted-foreground hover:text-foreground absolute left-3 z-10 inline-flex h-9 items-center gap-1 rounded-full border pr-2 pl-3 text-xs font-medium shadow-sm transition-colors', phone ? 'top-4' : 'top-1/2 -translate-y-1/2')}>
             {/* A labelled pill, so its purpose reads without hovering. */}
             {tc('showDetailsShort')}
             <ChevronRight className="size-4" />
           </button>
         )}
-        {dropPicker && !locked && (
+        {phone && dropPicker && !locked && (
+          <PhoneStepSheet
+            title={t('addStepHere')}
+            onClose={() => setDropPicker(null)}
+            onPickType={handleDropPick}
+            // A step put into a line is a new one; an exit may also lead to a step that is there already.
+            targets={dropPicker.insertBefore ? [] : connectTargets(builderNodes, dropPicker.source, dropPicker.handle, { whenAllowed: !entryIsLocked || !!foldedStart })}
+            onPickTarget={(target) => {
+              handleConnect({ source: dropPicker.source, sourceHandle: dropPicker.handle, target, targetHandle: null });
+              setDropPicker(null);
+            }}
+          />
+        )}
+        {phone && addMenuOpen && !dropPicker && !locked && (
+          <PhoneStepSheet title={tc('addStep')} onClose={() => setAddMenuOpen(false)} onPickType={addStepAtCenter} targets={[]} />
+        )}
+        {!phone && dropPicker && !locked && (
           <DropStepPicker
             x={dropPicker.x}
             y={dropPicker.y}
@@ -1355,8 +1430,9 @@ function FlowCanvasInner() {
       </div>
       </div>
       <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} scope={channelScope} onPick={pickTrigger} />
-      <CanvasHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <CanvasHelpDialog open={helpOpen} onOpenChange={setHelpOpen} phone={phone} />
     </div>
+    </PhoneCanvasContext.Provider>
   );
 }
 
@@ -1370,6 +1446,9 @@ function FlowCanvasInner() {
 /** Room the floating step panel takes from the canvas's right side (its 380px width + 12px inset + a gap). */
 const PANEL_ROOM = 404;
 const SIDE_PANEL = 'soft-fields absolute top-3 right-3 bottom-3 z-20 flex w-[380px] max-w-[calc(100%-1.5rem)] min-h-0 flex-col overflow-hidden rounded-[20px] border border-border/80 bg-card shadow-[0_24px_60px_-20px_rgb(15_23_42/0.35)]';
+/** The same editors on a phone: a sheet from the bottom, at most SHEET_FRACTION of the canvas. */
+const PHONE_SHEET = 'soft-fields absolute inset-x-0 bottom-0 z-20 flex max-h-[70%] min-h-0 flex-col overflow-hidden rounded-t-[20px] border-t border-border/80 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(15_23_42/0.35)]';
+const ADD_STEP_BUTTON = 'inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50';
 
 /** The zoom level as a percentage; a click goes back to 100%. Its own component, so panning re-renders only it. */
 function ZoomReadout({ onReset, label }: { onReset: () => void; label: string }) {
@@ -1443,8 +1522,8 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
   );
 }
 
-/** "?" on the canvas: how to move around, by mouse or trackpad. */
-function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** "?" on the canvas: how to move around, by mouse or trackpad, or by touch on a phone. */
+function CanvasHelpDialog({ open, onOpenChange, phone }: { open: boolean; onOpenChange: (open: boolean) => void; phone: boolean }) {
   const tc = useTranslations('Flows.canvas');
   const row = (Icon: typeof Hand, title: string, how: string) => (
     <li className="flex items-center gap-4 border-b border-border py-3 last:border-0">
@@ -1468,7 +1547,16 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           <DialogTitle>{tc('helpTitle')}</DialogTitle>
           <DialogDescription>{tc('helpIntro')}</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="mouse">
+        {phone ? (
+          <ul>
+            {row(Hand, tc('helpPan'), tc('helpPanTouch'))}
+            {row(ZoomIn, tc('helpZoom'), tc('helpZoomTouch'))}
+            {row(Move, tc('helpMove'), tc('helpMoveTouch'))}
+            {row(Plus, tc('helpConnect'), tc('helpConnectTouch'))}
+            {row(MousePointerClick, tc('helpSelect'), tc('helpSelectTouch'))}
+            {row(Undo2, tc('helpUndo'), tc('helpUndoHow'))}
+          </ul>
+        ) : <Tabs defaultValue="mouse">
           <TabsList>
             <TabsTrigger value="mouse">{tc('helpMouse')}</TabsTrigger>
             <TabsTrigger value="trackpad">{tc('helpTrackpad')}</TabsTrigger>
@@ -1479,7 +1567,7 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           <TabsContent value="trackpad">
             <ul>{row(Hand, tc('helpPan'), tc('helpPanTrackpad'))}{row(ZoomIn, tc('helpZoom'), tc('helpZoomTrackpad'))}{shared}</ul>
           </TabsContent>
-        </Tabs>
+        </Tabs>}
       </DialogContent>
     </Dialog>
   );
@@ -1496,6 +1584,7 @@ function NodeInspector({
   onDelete,
   onSetEntry,
   readOnly,
+  sheet,
   t,
 }: {
   node: BuilderNode | null;
@@ -1513,6 +1602,8 @@ function NodeInspector({
   onSetEntry?: () => void;
   /** Canvas locked: show the settings but block every edit. */
   readOnly: boolean;
+  /** Phone: a sheet from the bottom instead of the side panel. */
+  sheet: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   if (!node) return null;
@@ -1520,7 +1611,8 @@ function NodeInspector({
   const hasError = issues.some((i) => i.severity === 'error');
   const outlined = revealed && hasError;
   return (
-    <aside data-support-area="automation.flow-builder.step-panel" className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
+    <aside data-support-area="automation.flow-builder.step-panel" className={cn('flow-studio-inspector', sheet ? PHONE_SHEET : SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel" data-sheet={sheet ? 'bottom' : 'side'}>
+        {sheet && <SheetGrabBar />}
         <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
@@ -1586,7 +1678,7 @@ function NodeInspector({
  * trigger forms). The first trigger may change type while it is the only
  * one; a further trigger (Instagram, combinable types only) can be removed.
  */
-function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, revealed = false, issues = [] }: {
+function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sheet, revealed = false, issues = [] }: {
   index: number;
   /** Set live sent the author here: open the settings straight away. */
   revealed?: boolean;
@@ -1596,6 +1688,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   onRemove: (index: number) => void;
   triggerTypes: FlowTriggerType[];
   readOnly: boolean;
+  /** Phone: a sheet from the bottom instead of the side panel. */
+  sheet: boolean;
 }) {
   const t = useTranslations('Flows.builder');
   const tm = useTranslations('Flows.multiTrigger');
@@ -1609,7 +1703,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside data-support-area="automation.flow-builder.trigger-panel" className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
+    <aside data-support-area="automation.flow-builder.trigger-panel" className={sheet ? PHONE_SHEET : SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel" data-sheet={sheet ? 'bottom' : 'side'}>
+      {sheet && <SheetGrabBar />}
       <div className="border-border flex items-center gap-3 border-b px-4 py-4">
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">

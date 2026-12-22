@@ -5682,7 +5682,17 @@
       "messageTileHint": "{count} tipos: texto, botones, multimedia, preguntas, tienda…",
       "insertStep": "Añadir un paso aquí",
       "resetZoom": "Zoom al 100 %",
-      "showDetailsShort": "Detalles"
+      "showDetailsShort": "Detalles",
+      "phoneNewStep": "Paso nuevo",
+      "phoneExistingStep": "Paso existente",
+      "phoneConnectHint": "Conecta esta salida a un paso que ya está en el lienzo.",
+      "helpPanTouch": "Arrastra con un dedo, sobre el lienzo o sobre un paso.",
+      "helpZoomTouch": "Pellizca con dos dedos.",
+      "helpMove": "Mover un paso",
+      "helpMoveTouch": "Mantén pulsado un paso y luego arrástralo.",
+      "helpConnect": "Añadir o conectar el siguiente paso",
+      "helpConnectTouch": "Toca + en la salida de un paso. Toca el punto de la salida para cambiar adónde lleva.",
+      "helpSelectTouch": "Toca un paso para abrir su configuración."
     },
     "goLive": {
       "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",

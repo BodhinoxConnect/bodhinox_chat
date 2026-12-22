@@ -4,6 +4,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
+import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
 import { getT } from '@/lib/i18n/translate';
@@ -79,7 +80,10 @@ function parseTestNumbers(raw: unknown): string[] | null {
 }
 
 /** Deployment switches the builder reads at run time; nothing is added while they are off. */
-const builderSwitches = () => (flowSendFailurePathEnabled() ? { send_failure_path: true } : {});
+const builderSwitches = () => ({
+  ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
+  ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
+});
 
 /**
  * GET   /api/flows/[id]  — fetch one flow with its draft nodes, plus
@@ -106,6 +110,7 @@ const builderSwitches = () => (flowSendFailurePathEnabled() ? { send_failure_pat
  *
  * v1.3-f: GET and PUT add `send_failure_path: true` while
  * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
+ * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
  * soft-GA — the beta gate that previously 404'd non-beta accounts is
