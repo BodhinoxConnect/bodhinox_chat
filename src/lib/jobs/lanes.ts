@@ -104,6 +104,8 @@ export const TIMER_JOB_TYPES = [
   'deals.closing_reminders',
   // v1.4-m: picks the better version of an A/B campaign once its wait is over.
   'broadcast.ab_decide',
+  // v3.2-c: API keys that expire soon (only queued while API_KEY_EXPIRY_ENABLED is on).
+  'api_keys.expiry_reminders',
 ] as const;
 
 /**

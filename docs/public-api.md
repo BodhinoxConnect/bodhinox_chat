@@ -36,6 +36,58 @@ In the dashboard: **Settings → API keys → New API key**. Only
 **Settings → API keys → Revoke.** Revocation is effective on the
 key's next request. Revoked keys stay in the list as an audit trail.
 
+### Key expiry and renewal
+
+Available when the server has `API_KEY_EXPIRY_ENABLED` on. A new key can
+be given an expiry (30, 60, 90 or 180 days, 1 year, or none). Owners and
+admins get an alert 7 days before a key expires. An expired key answers
+`401` and cannot be renewed: create a new one.
+
+**Settings → API keys → Renew** makes a new secret for the same key
+(same id, scopes and limits), shown once. The **old secret keeps working
+for 24 hours**, so you can swap it without downtime, and then stops.
+Renewing again inside those 24 hours replaces only the newest secret; the
+old one keeps its original end time. If a key leaked, **revoke** it
+instead: that stops both secrets and every token at once.
+
+### Short-lived tokens
+
+`POST /api/v1/token` exchanges a key for a token that lasts **15
+minutes**, for code that should not hold the key itself, such as a mobile
+app. Call it from your own server and hand only the token on. Available
+when `API_KEY_EXPIRY_ENABLED` is on (otherwise `404`).
+
+```bash
+curl -X POST https://your-crm.example.com/api/v1/token \
+  -H "Authorization: Bearer wacrm_live_…" \
+  -H "Content-Type: application/json" \
+  -d '{ "scopes": ["contacts:read"] }'
+```
+
+```json
+{
+  "data": {
+    "token": "wacrm_tok_…",
+    "token_type": "Bearer",
+    "expires_at": "2027-03-23T10:15:00.000Z",
+    "expires_in": 900,
+    "scopes": ["contacts:read"]
+  }
+}
+```
+
+- The body is optional (at most 2 KB). Without `scopes` the token gets all
+  the key's scopes; a scope the key does not have is a `403`.
+- Send the token like a key: `Authorization: Bearer wacrm_tok_…`.
+- A token cannot be exchanged for another token (`401`).
+- It dies with its key: revoking or expiring the key ends its tokens on
+  the next request, and a scope removed from the key is gone from them too.
+  It never outlasts the secret's own expiry date or 24-hour limit.
+- Calls with a token count against the **key's** rate limit and follow the
+  key's allowed IP addresses.
+- **Browsers:** `/api/v1` sends no CORS headers, so a web page on another
+  origin cannot call it yet, with a token or a key.
+
 ## Scopes
 
 A key can do only what its scopes allow — independent of who created

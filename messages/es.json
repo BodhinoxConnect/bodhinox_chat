@@ -6616,7 +6616,22 @@
         "empty": "Aún no hay llamadas a la API.",
         "loadMore": "Cargar más",
         "loadFailed": "No se pudo cargar el registro de solicitudes."
-      }
+      },
+      "expiryLabel": "Caduca",
+      "expiryNone": "Sin caducidad",
+      "expiryDays": "{days} días",
+      "expiryYear": "1 año",
+      "expiryOn": "Caduca el {date}",
+      "expiresSoon": "Caduca pronto",
+      "oldSecretUntil": "El secreto anterior funciona hasta el {date}",
+      "renew": "Renovar",
+      "renewTitle": "Renovar \"{name}\"",
+      "renewDesc": "Se crea un secreto nuevo. El anterior sigue funcionando 24 horas y luego deja de funcionar.",
+      "renewDescPending": "Se crea un secreto nuevo. El secreto que recibiste en la última renovación deja de funcionar ahora. El más antiguo sigue funcionando hasta el {date}.",
+      "renewLeakHint": "Si la clave se ha filtrado, revócala en su lugar.",
+      "renewing": "Renovando…",
+      "renewSuccess": "\"{name}\" renovada",
+      "renewFailed": "Error al renovar la clave"
     },
     "deals": {
       "title": "Leads y moneda",
@@ -10244,7 +10259,10 @@
         "nameRequired": "El nombre es obligatorio",
         "nameTooLong": "El nombre debe tener {max} caracteres o menos",
         "scopesInvalid": "Los alcances deben ser una lista de alcances válidos",
-        "createFailed": "Error al crear la clave de API"
+        "createFailed": "Error al crear la clave de API",
+        "expiryInvalid": "La caducidad debe ser nula o un número de días, 1 o más",
+        "notFoundOrInactive": "Clave de API no encontrada, revocada o caducada",
+        "renewFailed": "Error al renovar la clave de API"
       },
       "invitations": {
         "revokeFailed": "Error al revocar la invitación",
@@ -27697,5 +27715,9 @@
   },
   "MoneyInput": {
     "retype": "Vuelve a escribir el importe, por ejemplo {example}."
+  },
+  "ApiKeyAlert": {
+    "title": "La clave de API \"{name}\" caduca pronto",
+    "text": "Deja de funcionar en {days, plural, one {# día} other {# días}}. Renuévala en Ajustes, API y webhooks."
   }
 }

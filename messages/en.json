@@ -6616,7 +6616,22 @@
         "empty": "No API calls yet.",
         "loadMore": "Load more",
         "loadFailed": "Could not load the request log."
-      }
+      },
+      "expiryLabel": "Expires",
+      "expiryNone": "No expiry",
+      "expiryDays": "{days} days",
+      "expiryYear": "1 year",
+      "expiryOn": "Expires on {date}",
+      "expiresSoon": "Expires soon",
+      "oldSecretUntil": "Old secret works until {date}",
+      "renew": "Renew",
+      "renewTitle": "Renew \"{name}\"",
+      "renewDesc": "A new secret is made. The old one keeps working for 24 hours, then stops.",
+      "renewDescPending": "A new secret is made. The secret you got at the last renewal stops now. The older one still works until {date}.",
+      "renewLeakHint": "If the key leaked, revoke it instead.",
+      "renewing": "Renewing…",
+      "renewSuccess": "Renewed \"{name}\"",
+      "renewFailed": "Failed to renew key"
     },
     "deals": {
       "title": "Leads & currency",
@@ -10244,7 +10259,10 @@
         "nameRequired": "'name' is required",
         "nameTooLong": "Name must be {max} characters or fewer",
         "scopesInvalid": "'scopes' must be an array of known scope strings",
-        "createFailed": "Failed to create API key"
+        "createFailed": "Failed to create API key",
+        "expiryInvalid": "'expiresInDays' must be null or a number of days, 1 or more",
+        "notFoundOrInactive": "API key not found, revoked or expired",
+        "renewFailed": "Failed to renew API key"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",
@@ -27697,5 +27715,9 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "ApiKeyAlert": {
+    "title": "API key \"{name}\" expires soon",
+    "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
   }
 }

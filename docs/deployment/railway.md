@@ -2356,3 +2356,12 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace, send a campaign to two team numbers with a cap of Rs 1 (list price of one Indian marketing message is under Rs 1, of two above it). One message goes out, the campaign shows **Paused at this campaign's cost cap**, Resume is refused; raise the cap, press Resume, and the second one goes out once.
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
+
+### API key expiry, renewal and short-lived tokens (v3.2-c), off by default
+
+- **Migrations (additive, two):** `20270323200000_api_key_renewal` adds three nullable columns to `api_keys` (no rewrite, `lock_timeout = '5s'`) and three worker-only functions; `20270323200100_api_keys_previous_hash_idx` builds one index CONCURRENTLY. If the index build is interrupted, drop the invalid index and mark the migration rolled back before running it again (its header has the commands). The existing key lookup function is not changed.
+- **One new switch:** `API_KEY_EXPIRY_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough, no rebuild.
+- **Before turning on:** `ENCRYPTION_KEY` signs the short-lived tokens (through a derived key). Rotating it ends every token at once; clients ask for a new one. Keys are not affected.
+- **Check:** in an internal workspace create a key with a 30-day expiry, call `GET /api/v1/me`, press **Renew**: the old and the new secret both answer 200. `POST /api/v1/token` with the new one gives a token that answers 200 on `/api/v1/me`. Revoke the key: both secrets and the token answer 401. Settings > Audit log shows `api_key.renewed`.
+- **Watch:** `[worker] api key expiry scheduling failed` and failed `api_keys.expiry_reminders` jobs. No log line holds a secret, hash or token.
+- **Rollback:** unset the variable on both services. Old secrets inside their 24 hours and all tokens are refused at once, so clients must already use the new secret; the renewed keys keep working. Leave the migrations in place.

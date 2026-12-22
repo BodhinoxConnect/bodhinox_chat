@@ -6616,7 +6616,22 @@
         "empty": "Nenhuma chamada à API ainda.",
         "loadMore": "Carregar mais",
         "loadFailed": "Não foi possível carregar o registro de solicitações."
-      }
+      },
+      "expiryLabel": "Expira",
+      "expiryNone": "Sem expiração",
+      "expiryDays": "{days} dias",
+      "expiryYear": "1 ano",
+      "expiryOn": "Expira em {date}",
+      "expiresSoon": "Expira em breve",
+      "oldSecretUntil": "O segredo antigo funciona até {date}",
+      "renew": "Renovar",
+      "renewTitle": "Renovar \"{name}\"",
+      "renewDesc": "Um novo segredo é criado. O antigo continua funcionando por 24 horas e depois para.",
+      "renewDescPending": "Um novo segredo é criado. O segredo que você recebeu na última renovação para agora. O mais antigo ainda funciona até {date}.",
+      "renewLeakHint": "Se a chave vazou, revogue-a em vez de renovar.",
+      "renewing": "Renovando…",
+      "renewSuccess": "\"{name}\" renovada",
+      "renewFailed": "Falha ao renovar a chave"
     },
     "deals": {
       "title": "Leads e moeda",
@@ -10244,7 +10259,10 @@
         "nameRequired": "O nome é obrigatório",
         "nameTooLong": "O nome deve ter no máximo {max} caracteres",
         "scopesInvalid": "Os escopos devem ser uma lista de escopos válidos",
-        "createFailed": "Falha ao criar a chave de API"
+        "createFailed": "Falha ao criar a chave de API",
+        "expiryInvalid": "A expiração deve ser nula ou um número de dias, 1 ou mais",
+        "notFoundOrInactive": "Chave de API não encontrada, revogada ou expirada",
+        "renewFailed": "Falha ao renovar a chave de API"
       },
       "invitations": {
         "revokeFailed": "Falha ao revogar o convite",
@@ -27697,5 +27715,9 @@
   },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
+  },
+  "ApiKeyAlert": {
+    "title": "A chave de API \"{name}\" expira em breve",
+    "text": "Ela para de funcionar em {days, plural, one {# dia} other {# dias}}. Renove-a em Configurações, API e webhooks."
   }
 }

@@ -75,6 +75,7 @@ const sensitive = new Set([
   'verify_token_hash',
   'token_hash',
   'key_hash',
+  'previous_key_hash',
   'secret',
   'secret_encrypted',
   'signing_secret',

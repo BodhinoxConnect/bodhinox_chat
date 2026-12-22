@@ -225,6 +225,9 @@ export async function scheduleWork() {
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
+  // v3.2-c: API keys that expire soon, once an hour per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/api-keys/expiry-reminders').then((m) => m.scheduleApiKeyExpiryReminders())
+    .catch(() => console.error('[worker] api key expiry scheduling failed'));
 }
 export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   assertLease();
@@ -959,6 +962,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
       await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'api_keys.expiry_reminders')
+      // v3.2-c: each key's date is stamped and announced in one transaction.
+      await (await import('@/lib/api-keys/expiry-reminders')).runApiKeyExpiryReminders(accountId);
     else throw new Error('Unsupported job type');
   });
 }
