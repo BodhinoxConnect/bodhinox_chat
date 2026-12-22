@@ -166,6 +166,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const errorText = (r: ApiResult<unknown>) => (r.ok ? "" : r.code === "conflict" ? tLife("conflict") : r.status === 403 ? tLife("forbidden")
     : r.code === "shipment_live" ? tLife("shipmentLive") : r.code === "order_refunded" ? tLife("refundedInFull")
+      : r.code === "prepaid_offer_open" ? tLife("prepaidOfferOpen")
       : r.code === "bad_transition" ? tLife("notAllowed")
         : r.code === "external_readonly" && order ? tOrders("store.readOnly", { source: tSource(order.source) }) : tSales("stepFailed"));
 

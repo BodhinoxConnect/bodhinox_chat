@@ -63,12 +63,20 @@ export async function matchingOfferTx(tx: TenantTransaction, accountId: string, 
   } : null;
 }
 
-/** An offer of the order that can still take money, or took it and is not settled yet: no courier may collect cash as well. */
+/** How long after its end an unpaid link still counts as open: time for the payment sweep to read a last-minute payment. */
+const ENDED_LINK_GRACE_HOURS = 6;
+
+/**
+ * An offer of the order that can still take money, or took it and is not settled yet: nobody may collect cash as well. An unpaid link
+ * stops counting some hours after its end even when nobody could read it again (payment provider disconnected), so the order can ship.
+ */
 export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT o.id::text AS id FROM cod_prepaid_offers o
     JOIN payment_links l ON l.account_id=o.account_id AND l.reference_id=o.reference_id
     WHERE o.account_id=${accountId}::uuid AND o.order_id=${orderId}::uuid
-      AND (l.status IN ('creating','created','unknown','partially_paid')
+      AND (l.status='partially_paid'
+        OR (l.status IN ('creating','created','unknown')
+          AND COALESCE(l.expires_at,o.expires_at) > now() - (${ENDED_LINK_GRACE_HOURS}::int * interval '1 hour'))
         OR (l.status='paid' AND NOT EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id
           AND p.status='captured' AND p.settlement<>'pending')))
     LIMIT 1`;

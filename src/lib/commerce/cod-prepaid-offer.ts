@@ -23,7 +23,7 @@ import { CANCEL_LINK_JOB, createPaymentLinkRecord, PaymentLinkError } from '@/li
 import { codToPrepaidEnabled } from '@/lib/payments/nudge-flags';
 import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
-import { checkSendGuard, loadActiveSendGuard, quietHoldUntil, releaseSendGuard, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { checkSendGuard, loadActiveSendGuard, quietHoldUntil, releaseSendGuard, releaseUnsent, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { cartSendContext, dispatchCartMessage, rejectedByProvider, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
@@ -256,7 +256,11 @@ async function runOffer(accountId: string, orderId: string, meta: { attempts: nu
       if (!lastAttempt) throw error;
       return 'outcome_unknown';
     }
-    if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
+    if (!rejectedByProvider(error)) {
+      // Refused before WhatsApp was called (number removed, chat taken over): the slot goes back. The intent decides on the next attempt.
+      if (reserved) await releaseUnsent(accountId, key, error);
+      throw error;
+    }
     if (reserved) await releaseSendGuard(accountId, key);
     const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
     await settleOffer(accountId, orderId, status, reason, now);

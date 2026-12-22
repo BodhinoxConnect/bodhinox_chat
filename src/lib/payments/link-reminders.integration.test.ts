@@ -186,7 +186,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
   });
 
   it('sends nothing once the order was paid another way or cancelled', async () => {
-    for (const change of ['paid_at=now()', "status='cancelled'"]) {
+    for (const change of ['paid_at=now()', 'paid_at=now(), amount_paid_minor=50000', "status='cancelled'"]) {
       const link = await queued();
       const orderId = randomUUID();
       await q(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,total_minor,status) VALUES($1,$2,'manual',$3,'INR',50000,50000,'confirmed')`, [orderId, A, link.contact]);
@@ -195,6 +195,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
       expect(await run(link.reminderId)).toBe('order_closed');
     }
     expect(h.accepted).toEqual([]);
+  });
+
+  it('still reminds of the balance of a paid order that owes more after an edit', async () => {
+    const link = await queued();
+    const orderId = randomUUID();
+    await q(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,total_minor,amount_paid_minor,paid_at,status)
+      VALUES($1,$2,'manual',$3,'INR',90000,90000,40000,now(),'paid')`, [orderId, A, link.contact]);
+    await q('UPDATE payment_links SET order_id=$2 WHERE id=$1', [link.id, orderId]);
+    expect(await run(link.reminderId)).toBe('sent');
+    expect(h.accepted).toHaveLength(1);
   });
 
   it('leaves out links that are not due or not for it', async () => {

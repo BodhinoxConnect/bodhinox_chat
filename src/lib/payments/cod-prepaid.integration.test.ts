@@ -38,6 +38,7 @@ vi.mock('@/lib/automations/meta-send', () => ({ engineSendText: h.text, engineSe
 import { handleCodConfirmReply } from '@/lib/commerce/cart-followup-jobs';
 import { placeOrder } from '@/lib/commerce/checkout';
 import { codPrepaidOfferIntentKey, handleCodPrepaidOfferJob } from '@/lib/commerce/cod-prepaid-offer';
+import { recordDelivery, recordDispatch } from '@/lib/commerce/order-lifecycle';
 import { previewOrderEdit } from '@/lib/commerce/order-edits';
 import { amountDue } from '@/lib/commerce/order-state';
 import { getOrder } from '@/lib/commerce/orders';
@@ -46,6 +47,7 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { requestShipment } from '@/lib/fulfilment/shipments';
 import { withJobScope } from '@/lib/jobs/scope';
+import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { codPrepaidReference } from './cod-prepaid-rules';
@@ -327,6 +329,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(await offerOf(booked)).toBeUndefined();
   });
 
+  it('refuses dispatch and delivery by hand while the offer can be paid, and allows them once it is cancelled', async () => {
+    const orderId = await codOrder();
+    expect(await run(orderId)).toBe('sent');
+    const open = { code: 'prepaid_offer_open', status: 409 };
+    await expect(recordDispatch(asAgent, orderId, { from: 'confirmed' })).rejects.toMatchObject(open);
+    await expect(recordDelivery(asAgent, orderId, { from: 'confirmed' })).rejects.toMatchObject(open);
+    // Paid at the provider but not settled yet: still held.
+    const [link] = await linksOf(orderId);
+    await q("UPDATE payment_links SET status='paid' WHERE id=$1", [link.id]);
+    await expect(recordDispatch(asAgent, orderId)).rejects.toMatchObject(open);
+    await q("UPDATE payment_links SET status='created' WHERE id=$1", [link.id]);
+    expect(await orderRow(orderId)).toMatchObject({ status: 'confirmed', paid: 0 });
+    await withJobScope({ accountId: A, role: 'owner' }, () => cancelPaymentLinkRecord(A, link.id));
+    await recordDispatch(asAgent, orderId, { from: 'confirmed' });
+    await recordDelivery(asAgent, orderId, { from: 'dispatched' });
+    expect((await orderRow(orderId)).status).toBe('fulfilled');
+  });
+
+  it('stops holding the order some hours after the link ended, even when nobody could read it again', async () => {
+    const orderId = await codOrder();
+    expect(await run(orderId)).toBe('sent');
+    const [link] = await linksOf(orderId);
+    await q("UPDATE payment_links SET expires_at=now()-interval '1 hour' WHERE id=$1", [link.id]);
+    await expect(recordDispatch(asAgent, orderId)).rejects.toMatchObject({ code: 'prepaid_offer_open' });
+    await q("UPDATE payment_links SET expires_at=now()-interval '7 hours' WHERE id=$1", [link.id]);
+    await recordDispatch(asAgent, orderId);
+    expect((await orderRow(orderId)).status).toBe('dispatched');
+  });
+
   it('makes no link when a courier is booked between the offer and its link', async () => {
     const orderId = await codOrder();
     h.create.mockResolvedValue({ outcome: 'unknown' });
@@ -409,6 +440,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     const args = h.template.mock.calls[0][0];
     expect(args.templateName).toBe('pay_now');
     expect(args.params).toEqual(['Asha', expect.any(String), expect.stringContaining('50'), expect.stringContaining('950'), expect.stringContaining('https://rzp.io/l/')]);
+  });
+
+  it('gives the weekly slot back when the template was refused before WhatsApp was called', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await settings("cod_prepaid_template_name='pay_now', cod_prepaid_template_language='en'");
+    const orderId = await codOrder({}, await person(new Date(OPEN.getTime() - 3 * 86_400_000)));
+    await q('INSERT INTO send_guard_settings(account_id,weekly_marketing_limit) VALUES($1,2)', [A]);
+    const slots = async () => (await q('SELECT count(*)::int AS n FROM send_guard_ledger WHERE account_id=$1 AND guard_key=$2', [A, codPrepaidOfferIntentKey(orderId)]))[0].n;
+    let during = -1;
+    h.template.mockImplementationOnce(async () => { during = await slots(); throw new NotDispatchedError('refused'); });
+    await expect(run(orderId, meta, OPEN)).rejects.toThrow();
+    expect([during, await slots()]).toEqual([1, 0]);
+    expect(await run(orderId, meta, OPEN)).toBe('provider_rejected');
+    expect(h.template).toHaveBeenCalledTimes(1);
+    await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
   });
 
   it('cancels the link of an offer WhatsApp refused', async () => {

@@ -12044,6 +12044,7 @@
         "shipmentLive": "Cancel the courier shipment before cancelling this order, or use Returns once it was picked up.",
         "codFee": "Cash on delivery fee",
         "refundedInFull": "This order was refunded in full, so it cannot be shipped. Use Cancel and refund to close it.",
+        "prepaidOfferOpen": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order first.",
         "freeShipping": "{name} (free shipping)",
         "storeCreditPaid": "Paid with store credit",
         "pointsPaid": "Paid with {points} points",

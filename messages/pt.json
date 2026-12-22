@@ -12044,6 +12044,7 @@
         "shipmentLive": "Cancele o envio na transportadora antes de cancelar este pedido, ou use Devoluções se já foi coletado.",
         "codFee": "Taxa de pagamento na entrega",
         "refundedInFull": "Este pedido foi reembolsado integralmente, então não pode ser enviado. Use Cancelar e reembolsar para fechá-lo.",
+        "prepaidOfferOpen": "Ainda há uma oferta para pagar agora aberta neste pedido. Espere ela terminar ou cancele-a primeiro no pedido.",
         "freeShipping": "{name} (frete grátis)",
         "storeCreditPaid": "Pago com crédito da loja",
         "pointsPaid": "Pago com {points} pontos",

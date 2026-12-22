@@ -37,7 +37,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export type OrderErrorCode = 'invalid' | 'not_found' | 'bad_transition' | 'conflict' | 'shipment_live' | 'order_refunded'
   | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued'
   /** An order of a connected Shopify or WooCommerce store: only its internal note and tags change here. */
-  | 'external_readonly';
+  | 'external_readonly'
+  /** A pay-now offer of a cash-on-delivery order can still be paid online (ie-f). */
+  | 'prepaid_offer_open';
 export class OrderError extends Error {
   constructor(readonly status: number, readonly code: OrderErrorCode, message: string) {
     super(message);
