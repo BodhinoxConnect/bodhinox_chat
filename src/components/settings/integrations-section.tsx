@@ -24,6 +24,7 @@ import { EmailToolsCard } from './integrations/email-tools-card';
 import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
+import { IndiamartCard } from './integrations/indiamart-card';
 import { PaymentsCard } from './payments-card';
 import { PayuCard } from './payu-card';
 import { WhatsAppPayCard } from './whatsapp-pay-card';
@@ -187,6 +188,8 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
       )}
       {/* v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED; the card hides itself while the server switch is off. */}
       {emailToolsUiEnabled() && <div id="integration-mailchimp" tabIndex={-1} className="scroll-mt-4 outline-none"><EmailToolsCard /></div>}
+      {/* ie-g: IndiaMART enquiries, admins only; the card shows itself only while INDIAMART_ENABLED is on. */}
+      {canEditSettings && <div id="integration-indiamart" tabIndex={-1} className="scroll-mt-4 outline-none"><IndiamartCard /></div>}
     </div>
   );
 }

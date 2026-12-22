@@ -152,6 +152,9 @@ export async function scheduleWork() {
   // Meta ads insights and lead backfill; nothing while META_ADS_ENABLED is off or unconfigured.
   await import('@/lib/meta-ads/schedule').then((m) => m.scheduleMetaAds())
     .catch(() => console.error('[worker] meta ads scheduling failed'));
+  // IndiaMART enquiries (ie-g): the workspaces whose next pull is due; nothing while INDIAMART_ENABLED is off.
+  await import('@/lib/integrations/indiamart/schedule').then((m) => m.scheduleIndiamartPulls())
+    .catch(() => console.error('[worker] indiamart scheduling failed'));
   // Customer payments: every 10 minutes per workspace, reconcile unknown links and refunds (never re-sends).
   await import('@/lib/payments/reconcile-sweep').then((m) => m.scheduleReconcileSweeps())
     .catch(() => console.error('[worker] payment reconcile scheduling failed'));
@@ -922,6 +925,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('indiamart.'))
+      // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
+      await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload);
     else throw new Error('Unsupported job type');
   });
 }

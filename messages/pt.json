@@ -27249,6 +27249,120 @@
       "email_tools_off": "Desativado"
     }
   },
+  "Indiamart": {
+    "card": {
+      "active": "Ativo",
+      "keyRefused": "Chave recusada",
+      "description": "As novas consultas do IndiaMART são buscadas a cada 10 minutos. Cada comprador vira um contato com a etiqueta IndiaMART.",
+      "keyEnding": "Chave com final {last4}",
+      "lastCheck": "Última verificação: {when}",
+      "lastLead": "Última consulta nova: {when}",
+      "never": "nunca",
+      "reconnectHint": "O IndiaMART não aceita mais esta chave, por isso nenhuma consulta é buscada. Gere uma chave nova e cole aqui.",
+      "where": "No painel do vendedor do IndiaMART, abra Lead Manager > Import/Export Leads > Pull API e gere uma chave. Ela é guardada criptografada e nunca mais é mostrada.",
+      "onlyHere": "Não use a mesma chave em outra ferramenta: o IndiaMART só responde a uma chave uma vez a cada 5 minutos.",
+      "apiKey": "Chave da Pull API",
+      "connect": "Conectar",
+      "replace": "Salvar nova chave",
+      "connectedToast": "IndiaMART conectado. As primeiras consultas chegam em alguns minutos.",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "Desconectar o IndiaMART?",
+      "disconnectText": "A chave e a resposta automática são apagadas e nenhuma nova consulta é buscada. Os contatos e as consultas que já estão aqui continuam.",
+      "disconnectedToast": "IndiaMART desconectado",
+      "autoReply": "Resposta automática no WhatsApp",
+      "autoReplyHint": "Consultas diretas, buy-leads e consultas pelo WhatsApp recebem um modelo aprovado, uma vez cada, pelo preço normal do modelo. Ligações e visitas ao catálogo não recebem nada.",
+      "emptyValueHint": "Se faltar um destes valores em uma consulta, nada é enviado a esse comprador.",
+      "consent": "As pessoas que enviam uma consulta no IndiaMART são avisadas, ou concordaram, de que podemos escrever para elas no WhatsApp, e eu conferi isso",
+      "enable": "Enviar esta resposta automática",
+      "enableHint": "Só são respondidas as consultas enviadas depois de você ligar. Contatos bloqueados ou descadastrados nunca a recebem.",
+      "save": "Salvar",
+      "recent": "Consultas recentes",
+      "noEnquiries": "Nenhuma consulta ainda.",
+      "when": "Quando",
+      "type": "Tipo",
+      "buyer": "Comprador",
+      "product": "Produto",
+      "reply": "Resposta automática",
+      "unknown": "Não informado",
+      "noReply": "Nenhuma",
+      "noTemplates": "Ainda não há modelos aprovados. Primeiro crie e envie um modelo.",
+      "template": "Modelo",
+      "chooseTemplate": "Escolha um modelo",
+      "number": "Enviar de",
+      "defaultNumber": "Número padrão",
+      "variables": "Variáveis do modelo",
+      "chooseField": "Escolha o que mostrar",
+      "savedToast": "Resposta automática salva"
+    },
+    "errors": {
+      "generic": "Algo deu errado. Tente de novo.",
+      "invalid_request": "Confira o que você digitou",
+      "invalid_key": "O IndiaMART não aceita esta chave. Copie a chave mais recente da página da Pull API.",
+      "consent_required": "Confirme que os compradores podem receber mensagens no WhatsApp antes de ligar",
+      "template_not_found": "Este modelo não foi encontrado ou não está aprovado",
+      "template_not_on_number": "Este modelo não pertence ao número do WhatsApp escolhido",
+      "template_refused": "Escolha um modelo que precise só de valores de texto",
+      "number_not_found": "Este número do WhatsApp não foi encontrado",
+      "variables_invalid": "Cada variável do modelo precisa de um valor",
+      "not_connected": "O IndiaMART não está conectado",
+      "key_in_use": "Esta chave já é usada por outro espaço de trabalho. Gere uma chave nova para este.",
+      "rate_limited": "O IndiaMART permite uma solicitação a cada 5 minutos. Tente de novo em alguns minutos e não use esta chave em outra ferramenta.",
+      "unreachable": "O IndiaMART não respondeu. Tente mais tarde."
+    },
+    "pullErrors": {
+      "key_invalid": "O IndiaMART recusou a chave",
+      "key_unreadable": "A chave guardada não pode ser lida. Cole de novo.",
+      "rate_limited": "O IndiaMART pediu para esperar. Tentamos de novo sozinhos. Confira se nenhuma outra ferramenta usa esta chave.",
+      "unreachable": "O IndiaMART não respondeu. Tentamos de novo sozinhos.",
+      "unexpected_answer": "O IndiaMART deu uma resposta inesperada. Tentamos de novo sozinhos."
+    },
+    "queryTypes": {
+      "W": "Consulta direta",
+      "B": "Buy-lead",
+      "P": "Ligação",
+      "BIZ": "Visita ao catálogo",
+      "WA": "Consulta pelo WhatsApp",
+      "other": "Outro"
+    },
+    "fields": {
+      "sender_name": "Nome do comprador",
+      "first_name": "Primeiro nome",
+      "company": "Empresa",
+      "product": "Produto",
+      "city": "Cidade"
+    },
+    "followup": {
+      "status": {
+        "queued": "Resposta automática aguardando",
+        "sent": "Resposta automática enviada",
+        "skipped": "Resposta automática não enviada",
+        "failed": "A resposta automática falhou",
+        "unclear": "Resposta automática sem confirmação"
+      },
+      "reason": {
+        "type_not_answered": "este tipo de consulta não recebe resposta automática",
+        "lead_too_old": "a consulta tinha mais de 24 horas",
+        "disabled": "as respostas automáticas estão desligadas",
+        "lead_erased": "a consulta foi excluída",
+        "not_connected": "o IndiaMART não está conectado",
+        "connection_changed": "o IndiaMART foi conectado de novo depois",
+        "rule_disabled": "a resposta automática foi desligada",
+        "no_consent": "o consentimento dos compradores não foi confirmado",
+        "no_phone": "não há um número de telefone válido",
+        "contact_missing": "o contato foi excluído",
+        "contact_blocked": "o contato está bloqueado",
+        "contact_opted_out": "o contato se descadastrou",
+        "recent_followup": "já recebeu uma nas últimas 24 horas",
+        "missing_value": "um valor do modelo estava vazio",
+        "bot_paused": "as mensagens automáticas estão pausadas nesta conversa",
+        "number_unavailable": "o número do WhatsApp não está conectado",
+        "template_not_found": "o modelo não foi encontrado",
+        "template_refused": "este modelo não pode ser enviado automaticamente",
+        "provider_rejected": "o WhatsApp recusou a mensagem",
+        "outcome_unknown": "pode ter chegado; veja Para revisar em Configurações"
+      }
+    }
+  },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
   }

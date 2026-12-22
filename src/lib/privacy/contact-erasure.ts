@@ -173,6 +173,9 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
     c.adLeads = await tx.$executeRaw`UPDATE meta_leads SET status='erased', field_data='[]'::jsonb, contact_id=NULL, ad_name=NULL,
       campaign_name=NULL, lead_created_at=NULL, fetched_at=NULL, fetch_error_code=NULL WHERE ${where}`;
+    // ie-g: the enquiry's id stays as a tombstone, so a later pull never brings the buyer back.
+    c.indiamartLeads = await tx.$executeRaw`UPDATE indiamart_leads SET status='erased', sender_name=NULL, sender_phone=NULL, sender_email=NULL,
+      sender_company=NULL, sender_city=NULL, sender_state=NULL, subject=NULL, product_name=NULL, message=NULL, contact_id=NULL WHERE ${where}`;
     // Mapped values of an incoming webhook post whose send still waits for review (v1.2-d).
     c.incomingHookFields = await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE ${where} AND fields IS NOT NULL`;
     // v1.3-h: tasks about the contact, their chats or their deals go (staff-written titles and notes can name them).

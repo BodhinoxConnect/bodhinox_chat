@@ -27249,6 +27249,120 @@
       "email_tools_off": "꺼져 있음"
     }
   },
+  "Indiamart": {
+    "card": {
+      "active": "사용 중",
+      "keyRefused": "키 거부됨",
+      "description": "IndiaMART의 새 문의를 10분마다 가져옵니다. 구매자는 IndiaMART 태그가 붙은 연락처가 됩니다.",
+      "keyEnding": "{last4}(으)로 끝나는 키",
+      "lastCheck": "마지막 확인: {when}",
+      "lastLead": "마지막 새 문의: {when}",
+      "never": "없음",
+      "reconnectHint": "IndiaMART가 이 키를 더 이상 받지 않아 문의를 가져오지 못합니다. 새 키를 만들어 여기에 붙여 넣으세요.",
+      "where": "IndiaMART 판매자 패널에서 Lead Manager > Import/Export Leads > Pull API를 열고 키를 만드세요. 키는 암호화되어 저장되며 다시 표시되지 않습니다.",
+      "onlyHere": "같은 키를 다른 도구에서 쓰지 마세요. IndiaMART는 키 하나에 5분마다 한 번만 응답합니다.",
+      "apiKey": "Pull API 키",
+      "connect": "연결",
+      "replace": "새 키 저장",
+      "connectedToast": "IndiaMART가 연결되었습니다. 첫 문의가 몇 분 안에 들어옵니다.",
+      "disconnect": "연결 해제",
+      "disconnectTitle": "IndiaMART 연결을 해제할까요?",
+      "disconnectText": "키와 자동 답장이 삭제되고 새 문의를 가져오지 않습니다. 이미 들어온 연락처와 문의는 남습니다.",
+      "disconnectedToast": "IndiaMART 연결이 해제되었습니다",
+      "autoReply": "WhatsApp 자동 답장",
+      "autoReplyHint": "직접 문의, 바이 리드, WhatsApp 문의에 승인된 템플릿을 한 번씩 일반 템플릿 요금으로 보냅니다. 전화와 카탈로그 조회에는 보내지 않습니다.",
+      "emptyValueHint": "문의에 이 값 중 하나가 없으면 그 구매자에게는 아무것도 보내지 않습니다.",
+      "consent": "IndiaMART에서 문의하는 사람은 저희가 WhatsApp 메시지를 보낼 수 있다는 안내를 받았거나 동의했으며, 제가 이를 확인했습니다",
+      "enable": "이 자동 답장 보내기",
+      "enableHint": "켠 뒤에 들어온 문의에만 답장합니다. 차단했거나 수신 거부한 연락처에는 보내지 않습니다.",
+      "save": "저장",
+      "recent": "최근 문의",
+      "noEnquiries": "아직 문의가 없습니다.",
+      "when": "시간",
+      "type": "유형",
+      "buyer": "구매자",
+      "product": "상품",
+      "reply": "자동 답장",
+      "unknown": "정보 없음",
+      "noReply": "없음",
+      "noTemplates": "아직 승인된 템플릿이 없습니다. 먼저 템플릿을 만들어 제출하세요.",
+      "template": "템플릿",
+      "chooseTemplate": "템플릿 선택",
+      "number": "발신 번호",
+      "defaultNumber": "기본 번호",
+      "variables": "템플릿 변수",
+      "chooseField": "표시할 내용 선택",
+      "savedToast": "자동 답장을 저장했습니다"
+    },
+    "errors": {
+      "generic": "문제가 생겼습니다. 다시 시도하세요.",
+      "invalid_request": "입력한 내용을 확인하세요",
+      "invalid_key": "IndiaMART가 이 키를 받지 않습니다. Pull API 페이지에서 최신 키를 복사하세요.",
+      "consent_required": "켜기 전에 구매자에게 WhatsApp 메시지를 보내도 되는지 확인해 주세요",
+      "template_not_found": "템플릿을 찾을 수 없거나 승인되지 않았습니다",
+      "template_not_on_number": "이 템플릿은 선택한 WhatsApp 번호의 것이 아닙니다",
+      "template_refused": "텍스트 값만 필요한 템플릿을 고르세요",
+      "number_not_found": "WhatsApp 번호를 찾을 수 없습니다",
+      "variables_invalid": "모든 템플릿 변수에 값이 필요합니다",
+      "not_connected": "IndiaMART가 연결되어 있지 않습니다",
+      "key_in_use": "다른 워크스페이스에서 이미 쓰는 키입니다. 이 워크스페이스용 키를 새로 만드세요.",
+      "rate_limited": "IndiaMART는 5분에 한 번만 요청을 허용합니다. 몇 분 뒤에 다시 시도하고, 이 키를 다른 도구에서 쓰지 마세요.",
+      "unreachable": "IndiaMART가 응답하지 않았습니다. 나중에 다시 시도하세요."
+    },
+    "pullErrors": {
+      "key_invalid": "IndiaMART가 키를 거부했습니다",
+      "key_unreadable": "저장된 키를 읽을 수 없습니다. 다시 붙여 넣으세요.",
+      "rate_limited": "IndiaMART가 기다려 달라고 했습니다. 자동으로 다시 시도합니다. 다른 도구가 이 키를 쓰지 않는지 확인하세요.",
+      "unreachable": "IndiaMART가 응답하지 않았습니다. 자동으로 다시 시도합니다.",
+      "unexpected_answer": "IndiaMART가 예상과 다른 응답을 했습니다. 자동으로 다시 시도합니다."
+    },
+    "queryTypes": {
+      "W": "직접 문의",
+      "B": "바이 리드",
+      "P": "전화",
+      "BIZ": "카탈로그 조회",
+      "WA": "WhatsApp 문의",
+      "other": "기타"
+    },
+    "fields": {
+      "sender_name": "구매자 이름",
+      "first_name": "이름",
+      "company": "회사",
+      "product": "상품",
+      "city": "도시"
+    },
+    "followup": {
+      "status": {
+        "queued": "자동 답장 대기 중",
+        "sent": "자동 답장 보냄",
+        "skipped": "자동 답장 보내지 않음",
+        "failed": "자동 답장 실패",
+        "unclear": "자동 답장 결과 불명확"
+      },
+      "reason": {
+        "type_not_answered": "이 유형의 문의에는 자동 답장을 보내지 않습니다",
+        "lead_too_old": "문의한 지 24시간이 지났습니다",
+        "disabled": "자동 답장 기능이 꺼져 있습니다",
+        "lead_erased": "문의가 삭제되었습니다",
+        "not_connected": "IndiaMART가 연결되어 있지 않습니다",
+        "connection_changed": "그 뒤 IndiaMART를 다시 연결했습니다",
+        "rule_disabled": "자동 답장이 꺼졌습니다",
+        "no_consent": "구매자의 동의가 확인되지 않았습니다",
+        "no_phone": "사용할 수 있는 전화번호가 없습니다",
+        "contact_missing": "연락처가 삭제되었습니다",
+        "contact_blocked": "차단된 연락처입니다",
+        "contact_opted_out": "수신 거부한 연락처입니다",
+        "recent_followup": "최근 24시간 안에 이미 받았습니다",
+        "missing_value": "템플릿 값이 비어 있었습니다",
+        "bot_paused": "이 채팅의 자동 메시지가 일시중지되었습니다",
+        "number_unavailable": "WhatsApp 번호가 연결되어 있지 않습니다",
+        "template_not_found": "템플릿을 찾을 수 없습니다",
+        "template_refused": "이 템플릿은 자동으로 보낼 수 없습니다",
+        "provider_rejected": "WhatsApp이 메시지를 거부했습니다",
+        "outcome_unknown": "도착했을 수 있습니다. 설정의 검토 필요 목록을 확인하세요"
+      }
+    }
+  },
   "MoneyInput": {
     "retype": "금액을 다시 입력하세요. 예: {example}"
   }

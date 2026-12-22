@@ -6458,3 +6458,70 @@ model instagram_caption_code_bindings {
   bound_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, flow_id, code], map: "instagram_caption_code_bindings_code_key")
 }
+
+/// ie-g: a workspace's IndiaMART Pull API key (encrypted), its pull state and the auto-reply rule. The app role cannot read
+/// credentials_enc or key_fingerprint and writes nothing. A CHECK refuses followup_enabled without the recorded consent.
+model indiamart_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// active | key_invalid
+  status String @default("active")
+  credentials_enc String
+  key_fingerprint String
+  key_last4 String
+  pulled_until DateTime? @db.Timestamptz(6)
+  next_pull_at DateTime @db.Timestamptz(6) @default(now())
+  last_pull_at DateTime? @db.Timestamptz(6)
+  last_lead_at DateTime? @db.Timestamptz(6)
+  failure_count Int @default(0)
+  last_error_code String?
+  followup_enabled Boolean @default(false)
+  template_name String?
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  variable_map Json @db.JsonB @default("{}")
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  followup_enabled_at DateTime? @db.Timestamptz(6)
+  connected_by String? @db.Uuid
+  connected_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id])
+  @@unique([account_id, id])
+  @@unique([key_fingerprint])
+}
+
+/// ie-g: one IndiaMART enquiry, stored once for ever (rows outlive the connection; an erased one keeps only its id).
+/// 20270314200100: (account_id, contact_id) references contacts, ON DELETE SET NULL (contact_id).
+model indiamart_leads {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  unique_query_id String
+  query_type String?
+  query_time DateTime? @db.Timestamptz(6)
+  /// stored | erased
+  status String @default("stored")
+  sender_name String?
+  sender_phone String?
+  sender_email String?
+  sender_company String?
+  sender_city String?
+  sender_state String?
+  country_iso String?
+  subject String?
+  product_name String?
+  message String?
+  contact_id String? @db.Uuid
+  /// queued | sent | skipped | failed | unclear
+  followup_status String?
+  followup_reason String?
+  followup_template String?
+  followup_settled_at DateTime? @db.Timestamptz(6)
+  received_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, unique_query_id])
+  @@unique([account_id, id])
+  @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
+  @@index([account_id, contact_id], map: "indiamart_leads_contact")
+}
