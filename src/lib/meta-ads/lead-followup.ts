@@ -210,7 +210,8 @@ async function claimDailySendTx(tx: TenantTransaction, accountId: string, leadId
     await notifyAdsAlert(tx, accountId, {
       title: "Ad lead auto-replies reached today's limit",
       body: `The daily limit of ${limit} automatic replies to ad leads was reached. Leads that come in for the rest of today are not messaged automatically and will not be messaged later. Answer them from Ads > Leads, or raise the limit in a form's auto-reply settings.`,
-      dedupeKey: `ad-lead-daily-limit:${day}`,
+      // With the limit: a raised limit that is reached again the same day is told again.
+      dedupeKey: `ad-lead-daily-limit:${day}:${limit}`,
     });
     return 'limit';
   }

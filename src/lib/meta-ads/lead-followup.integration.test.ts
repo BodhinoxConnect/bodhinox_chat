@@ -547,18 +547,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
       }
     });
 
-    it('tells the owner and the admins once a day each, with the number only', async () => {
+    it('tells the owner and the admins once a day each per limit, with the number only', async () => {
       await setLimit(1);
       await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [accountA, ownerB]);
       try {
         for (let i = 0; i < 3; i++) await run((await arrive()).id);
+        // Raised and reached again on the same day: told again, once.
+        await setLimit(2);
+        for (let i = 0; i < 3; i++) await run((await arrive()).id);
+        expect(mocks.send).toHaveBeenCalledTimes(2);
       } finally {
         await q('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [accountA, ownerB]);
       }
       const rows = await alerts();
-      expect(rows.map((row) => row.user_id).sort()).toEqual([admin, ownerB].sort());
-      for (const row of rows) expect(row).toMatchObject({ type: 'automation_notice', link: '/ads', body: expect.stringContaining('daily limit of 1 automatic'),
-        dedupe_key: `ad-lead-daily-limit:${localDay(new Date(), 'Asia/Kolkata')}` });
+      expect(rows).toHaveLength(4);
+      for (const limit of [1, 2]) {
+        const told = rows.filter((row) => row.dedupe_key === `ad-lead-daily-limit:${localDay(new Date(), 'Asia/Kolkata')}:${limit}`);
+        expect(told.map((row) => row.user_id).sort()).toEqual([admin, ownerB].sort());
+        for (const row of told) expect(row).toMatchObject({ type: 'automation_notice', link: '/ads', body: expect.stringContaining(`daily limit of ${limit} automatic`) });
+      }
       expect(rows[0].body).not.toMatch(/Asha|Spring|98\d/);
     });
 
