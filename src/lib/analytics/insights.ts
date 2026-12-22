@@ -174,6 +174,11 @@ export function fillRows(keys: string[], rows: GroupRow[]): GroupRow[] {
   return keys.map((key) => byKey.get(key) ?? emptyRow(key));
 }
 
+/** WhatsApp and Instagram always; website chat only when it has figures, so the split adds up to the total. */
+function channelRows(rows: GroupRow[]): GroupRow[] {
+  return fillRows(['whatsapp', 'instagram', ...(rows.some((r) => r.key === 'webchat') ? ['webchat'] : [])], rows);
+}
+
 export function emptyRow(key: string): GroupRow {
   return { key, newC: 0, closed: 0, resolved: 0, frtMedian: null, frtP90: null, frtCount: 0, resMedian: null, msgs: 0, failed: 0, handled: 0 };
 }
@@ -298,7 +303,7 @@ export async function trendReport(tx: TenantTransaction, accountId: string, rang
     bucket,
     points: fillRows(timeKeys(range), r.points),
     hours,
-    channels: fillRows(['whatsapp', 'instagram'], r.channels),
+    channels: channelRows(r.channels),
     labels,
     resolutionSpread: spread,
     totals: r.totals[0] ?? emptyRow('all'),
@@ -499,7 +504,7 @@ export async function memberDetail(tx: TenantTransaction, accountId: string, ran
   return {
     bucket,
     points: fillRows(timeKeys(range), d.points),
-    channels: filters.channel ? fillRows([filters.channel], d.channels) : fillRows(['whatsapp', 'instagram'], d.channels),
+    channels: filters.channel ? fillRows([filters.channel], d.channels) : channelRows(d.channels),
     totals: d.totals[0] ?? emptyRow('all'),
   };
 }

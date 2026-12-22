@@ -59,6 +59,14 @@ describe('MessageLogView', () => {
     for (const locale of ['en', 'hi'] as const) expect(render(view({ messages: rows }), locale).match(/<tr/g)).toHaveLength(rows.length + 1);
   });
 
+  it('labels each value for the phone layout and leaves out the empty ones there', () => {
+    const html = render(view());
+    for (const col of ['time', 'channel', 'number', 'source', 'type'] as const)
+      expect(html).toContain(`data-label="${en.Analytics.messageLog.cols[col]}"`);
+    expect(html.match(/<td[^>]*max-sm:hidden/g)).toHaveLength(2); // no failure reason, no price
+    expect(html).toContain('role="columnheader"');
+  });
+
   it('hides the number search from members who see masked numbers', () => {
     expect(render(view())).toContain('type="tel"');
     expect(render(view({ masked: true }))).not.toContain('type="tel"');

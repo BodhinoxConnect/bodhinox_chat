@@ -20,6 +20,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
 import { Label } from "@/components/ui/label";
+import { OptionSelect } from "@/components/ui/option-select";
 import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -183,8 +184,15 @@ export function SchedulesPanel() {
           </div>
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{t("cadence")}</p>
-            <SegmentedControl aria-label={t("cadence")} value={cadence} onValueChange={setCadence}
-              options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            {/* The three labels are wider than a phone, so there they are a menu. */}
+            <div className="sm:hidden">
+              <OptionSelect aria-label={t("cadence")} value={cadence} onValueChange={(v) => setCadence(v as typeof cadence)}
+                options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            </div>
+            <div className="max-sm:hidden">
+              <SegmentedControl aria-label={t("cadence")} value={cadence} onValueChange={setCadence}
+                options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="schedule-hour">{t("hour")}</Label>

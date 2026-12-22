@@ -11,6 +11,8 @@ export interface SharePart {
   value: number;
   /** A CSS colour that belongs to this part in every chart. */
   color: string;
+  /** Never a button, even with onPick (website chat is not in the channel filter). */
+  fixed?: boolean;
 }
 
 /** What one whole is made of: a single bar, and a list that names every colour with its number and share. */
@@ -52,7 +54,7 @@ export function ShareBar({ label, parts, format, onPick, picked }: {
           const cls = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px]';
           return (
             <li key={p.key} onPointerEnter={() => setOver(p.key)}>
-              {onPick
+              {onPick && !p.fixed
                 ? <button type="button" aria-pressed={picked === p.key} onClick={() => onPick(p.key)}
                     className={cn(cls, 'outline-none transition-colors duration-150 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11', picked === p.key && 'bg-primary-soft')}>{body}</button>
                 : <div className={cls}>{body}</div>}

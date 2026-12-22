@@ -92,6 +92,13 @@ describe('grouped metrics SQL', () => {
 });
 
 describe('trend report', () => {
+  it('adds website chat to the channel split only when it has figures', async () => {
+    respond = () => [{ rows: [], report: { points: [], hours: [], channels: [{ ...emptyRow('webchat'), newC: 2 }], labels: [], spread: [], totals: [], names: [],
+      grid: [], frtSpread: [], sla: { minutes: null, within: 0 } } }];
+    const r = await trendReport(tx, ACCOUNT, week);
+    expect(r.channels.map((c) => [c.key, c.newC])).toEqual([['whatsapp', 0], ['instagram', 0], ['webchat', 2]]);
+  });
+
   it('shapes the hours, resolution spread, labels and channels from one statement', async () => {
     respond = () => [{ report: {
       points: [{ ...emptyRow('2026-11-10'), newC: 3 }],

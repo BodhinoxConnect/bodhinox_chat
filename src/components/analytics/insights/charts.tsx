@@ -19,9 +19,13 @@ export const CHART_COLORS = {
   secondary: 'var(--muted-foreground)',
   whatsapp: 'var(--viz-whatsapp)',
   instagram: 'var(--viz-instagram)',
+  webchat: 'var(--chart-2)',
   bad: 'var(--destructive)',
   soft: 'var(--chart-2)',
 } as const;
+
+/** The channels a split can hold; each keeps its colour in every chart. */
+export type ChannelKey = 'whatsapp' | 'instagram' | 'webchat';
 
 /** Width of an element, kept current with a ResizeObserver. */
 export function useWidth<T extends HTMLElement>() {

@@ -22,7 +22,7 @@ import { Block, PageGrid } from '../kit/block';
 import { MetricStrip, type Metric } from '../kit/metric-strip';
 import { MIN_MEMBER } from '../kit/rules';
 import { ShareBar } from '../kit/share-bar';
-import { BarList, CHART_COLORS, ColorKey, XYChart, type BarRow } from './charts';
+import { BarList, CHART_COLORS, ColorKey, XYChart, type BarRow, type ChannelKey } from './charts';
 import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta, usePercent } from './format';
@@ -226,8 +226,7 @@ function MemberDialog({ member, name, roleName, onClose }: { member: TeamMemberR
               <div>
                 <h3 className="mb-2 text-sm font-semibold">{t('byChannel')}</h3>
                 <ShareBar label={t('byChannel')} format={n} parts={d.channels.map((c) => ({
-                  key: c.key, name: tc(c.key as 'whatsapp' | 'instagram'), value: c.handled,
-                  color: c.key === 'whatsapp' ? CHART_COLORS.whatsapp : CHART_COLORS.instagram,
+                  key: c.key, name: tc(c.key as ChannelKey), value: c.handled, color: CHART_COLORS[c.key as ChannelKey],
                 }))} />
               </div>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 border-t border-border pt-3 text-sm sm:grid-cols-[auto_1fr_auto_auto] sm:[&>dd:nth-of-type(1)]:text-start">

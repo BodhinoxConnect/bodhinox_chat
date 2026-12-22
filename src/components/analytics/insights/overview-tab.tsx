@@ -31,7 +31,7 @@ import { WebchatTile } from '@/components/analytics/webchat/webchat-tile';
 import { DataTable, useDuration, useReport } from '@/components/analytics/shared';
 import { cn } from '@/lib/utils';
 import { BucketSheet } from './bucket-sheet';
-import { CHART_COLORS, Heatmap, XYChart } from './charts';
+import { CHART_COLORS, Heatmap, XYChart, type ChannelKey } from './charts';
 import { useAnalyticsFilters } from './context';
 import { useAxisDuration, useBucketLabels, useDayLabel, useDelta, useHourLabel, usePercent } from './format';
 import { buildHighlights, type Highlight } from './highlights';
@@ -120,7 +120,7 @@ export function OverviewTab() {
   const trendState = { loading: trends.loading, refreshing: trends.refreshing, error: trends.error, onRetry: trends.retry };
 
   const highlights = o && tr ? buildHighlights({ overview: o, trend: tr.trend, compare }) : [];
-  const split = (tr?.trend.channels ?? []).map((c) => ({ key: c.key, name: tc(c.key as 'whatsapp' | 'instagram'), color: c.key === 'whatsapp' ? CHART_COLORS.whatsapp : CHART_COLORS.instagram, value: c.newC }));
+  const split = (tr?.trend.channels ?? []).map((c) => ({ key: c.key, name: tc(c.key as ChannelKey), color: CHART_COLORS[c.key as ChannelKey], value: c.newC, fixed: c.key === 'webchat' }));
   const hours = tr?.trend.hours ?? [];
   const busiest = hours.length ? hours.indexOf(Math.max(...hours)) : 0;
   const week = tr && tr.range.days >= GRID_MIN_DAYS ? tr.trend.weekHours : undefined;

@@ -21,7 +21,7 @@ import { useDuration } from '@/components/analytics/shared';
 import { Button } from '@/components/ui/button';
 import type { GroupRow } from '@/lib/analytics/insights';
 import { BucketSheet } from './bucket-sheet';
-import { BarList, CHART_COLORS, Legend, XYChart, type Series, ColorKey } from './charts';
+import { BarList, CHART_COLORS, Legend, XYChart, type ChannelKey, type Series, ColorKey } from './charts';
 import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useAxisDuration, useBucketLabels, useDayLabel, useDelta, useHourLabel, usePercent } from './format';
@@ -173,7 +173,7 @@ export function ConversationsTab() {
         <Block span={6} title={t('channelTitle')} sub={t('channelSub')} height="h-[200px]" {...trendState}
           tools={!quiet && <ColorKey items={[[t('cols.new'), CHART_COLORS.primary], [t('cols.resolved'), CHART_COLORS.secondary]]} />}>
           {quiet ? empty : tr && (
-            <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as 'whatsapp' | 'instagram'))} format={n}
+            <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as ChannelKey))} format={n}
               series={[
                 { key: 'new', name: t('cols.new'), color: CHART_COLORS.primary, values: perChannel.map((c) => c.newC) },
                 { key: 'resolved', name: t('cols.resolved'), color: CHART_COLORS.secondary, values: perChannel.map((c) => c.resolved) },

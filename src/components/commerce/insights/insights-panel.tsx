@@ -337,7 +337,7 @@ function TaxPanel({ query }: { query: string }) {
 }
 
 /** A long table that starts with its first ten rows. */
-function FoldedTable<R>(props: ComponentProps<typeof SortableTable<R>>) {
+export function FoldedTable<R>(props: ComponentProps<typeof SortableTable<R>>) {
   const t = useTranslations("Analytics.kit.bars");
   const [all, setAll] = useState(false);
   return (
