@@ -45,7 +45,7 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Work | Inbox `/inbox` | One list for WhatsApp and Instagram; one warning banner at a time ("N more" shows the rest) | Open an incoming conversation; assign it to a teammate |
 | Work | Contacts `/contacts` | All contacts, Segments, Lists, Tags (Custom fields, Companies *Preview*) | Add one test contact; narrow the list with **Filters** |
 | Grow | Campaigns `/broadcasts` | All campaigns, Templates, Forms | Add a template and send it for review |
-| Grow | Ads `/ads` | Side menu: Ads, Results, Leads, Forms, Audiences, Conversions, Setup (Campaigns, Rules) | Open **Setup** and follow the steps |
+| Grow | Khaga Ads Manager `/ads` | Side menu: Ads, Results, Leads, Forms, Audiences, Conversions, Setup (Campaigns, Rules) | Open **Setup** and follow the steps |
 | Grow | Automation `/automation` | Automations, Always-on replies, Keywords (Sequences, Rules) | **Add automation**; filter the list with **Filters** |
 | Grow | Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins) | Follow the setup card, then **Add agent** |
 | Sell | Leads `/pipelines` | Pipelines, Appointments, Tasks *Preview* | Add a lead to a pipeline |
@@ -179,7 +179,7 @@ No AI vendor credentials are preconfigured. The model can only answer accurately
 
 ## 9a. Click-to-WhatsApp ads
 
-The **Ads** page (sidebar) collects what happens after someone taps a click-to-WhatsApp ad.
+**Khaga Ads Manager** (sidebar) collects what happens after someone taps a click-to-WhatsApp ad.
 
 1. **Not enabled yet.** Until the platform's Meta app is approved for ads and an administrator turns ads on for the deployment, the Ads page and **Settings → Ads** say so. Nothing on these screens contacts Facebook while they are off. Conversations that customers start from your ads are still recorded from the WhatsApp messages themselves; they show as **Started from an ad** in **Analytics → Overview** under conversations by source.
 2. **Connect (admins).** When ads are enabled, open **Settings → Ads**, choose **Connect with Facebook**, sign in, then pick one ad account and one Facebook Page for the workspace. The card lists any permission you did not grant and which feature it blocks. **Disconnect** stops lead delivery for the Page and removes the stored tokens.

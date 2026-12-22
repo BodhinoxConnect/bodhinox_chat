@@ -16,8 +16,8 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
   test('the Ads page shows the setup checklist, waiting on ads being switched on', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/ads');
-    // The page is named after its own tab, "Ads" (the dashboard header also has an h1, so look in the page content only).
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Ads', exact: true })).toBeVisible();
+    // The page carries the module's name (the dashboard header also has an h1, so look in the page content only).
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Khaga Ads Manager', exact: true })).toBeVisible();
     const setup = page.getByTestId('ads-setup');
     await expect(setup).toBeVisible();
     await expect(setup.getByText('Ads switched on')).toBeVisible();

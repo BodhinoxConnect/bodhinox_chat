@@ -34,7 +34,7 @@ const ROUTE_MODULES: Record<string, string> = {
   appointments: "Appointments",
   tasks: "Sales",
   forms: "Forms",
-  ads: "Ads",
+  ads: "Khaga Ads Manager",
   workspaces: "Workspaces",
   platform: "Platform console",
   support: "Support",
