@@ -20526,7 +20526,9 @@
       "newRuleDescription": "A Meta mantém este público atualizado. Nada é enviado do Bodhinox.",
       "removeTitle": "Remover {name}?",
       "removeBody": "O Bodhinox deixa de atualizá-lo. O público continua na sua conta de anúncios da Meta.",
-      "removeAction": "Remover"
+      "removeAction": "Remover",
+      "needsAttention": "Precisa da sua atenção",
+      "others": "Seus outros públicos"
     },
     "variant": {
       "title": "Nova variante A/B",

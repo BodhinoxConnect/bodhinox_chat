@@ -20526,7 +20526,9 @@
       "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox.",
       "removeTitle": "Remove {name}?",
       "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
-      "removeAction": "Remove"
+      "removeAction": "Remove",
+      "needsAttention": "Needs your attention",
+      "others": "Your other audiences"
     },
     "variant": {
       "title": "Add A/B variant",

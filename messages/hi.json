@@ -16573,7 +16573,9 @@
       "newRuleDescription": "Meta इस ऑडियंस को खुद अप-टू-डेट रखता है। Bodhinox से कुछ अपलोड नहीं होता।",
       "removeTitle": "{name} हटाएँ?",
       "removeBody": "Bodhinox इसे अपडेट करना बंद कर देगा। ऑडियंस आपके Meta विज्ञापन खाते में बनी रहेगी।",
-      "removeAction": "हटाएँ"
+      "removeAction": "हटाएँ",
+      "needsAttention": "आपके ध्यान की ज़रूरत है",
+      "others": "आपकी बाकी ऑडियंस"
     },
     "variant": {
       "title": "नया A/B वेरिएंट",

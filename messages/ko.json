@@ -20526,7 +20526,9 @@
       "newRuleDescription": "Meta가 이 오디언스를 직접 최신 상태로 유지합니다. Bodhinox에서 올리는 정보는 없습니다.",
       "removeTitle": "{name}을(를) 제거할까요?",
       "removeBody": "Bodhinox가 더 이상 업데이트하지 않습니다. 타겟은 Meta 광고 계정에 그대로 남습니다.",
-      "removeAction": "제거"
+      "removeAction": "제거",
+      "needsAttention": "확인이 필요함",
+      "others": "다른 타겟"
     },
     "variant": {
       "title": "새 A/B 변형",

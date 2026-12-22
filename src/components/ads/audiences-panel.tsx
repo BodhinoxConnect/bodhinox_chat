@@ -7,11 +7,13 @@
 // in the Meta ad account). Ads use them from the Create ad dialog.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Loader2, RefreshCw, Trash2, Users } from 'lucide-react';
+import { Camera, ExternalLink, Globe, Loader2, RefreshCw, ThumbsUp, Trash2, UserSearch, Users, type LucideIcon } from 'lucide-react';
 import { AdsList, AdsRow, LoadingRows, type RowAction } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -30,6 +32,15 @@ import { formatNumber } from './ads-shared';
 
 const POLL_MS = 5_000;
 const MAX_POLLS = 60;
+
+// The row's tile: by kind, and for rule audiences by where the people come from.
+const TILES: Record<'customer_list' | 'lookalike' | 'page' | 'instagram' | 'pixel', { icon: LucideIcon; tone: TileTone }> = {
+  customer_list: { icon: Users, tone: 'blue' },
+  lookalike: { icon: UserSearch, tone: 'purple' },
+  page: { icon: ThumbsUp, tone: 'indigo' },
+  instagram: { icon: Camera, tone: 'pink' },
+  pixel: { icon: Globe, tone: 'teal' },
+};
 
 async function post(body: Record<string, unknown>): Promise<{ audience?: AudienceDto }> {
   const res = await authFetch('/api/meta-ads/audiences', {
@@ -156,6 +167,52 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
     return list;
   };
 
+  const row = (a: AudienceDto) => {
+    const matched = size(a);
+    const past = history(a);
+    const from = source(a);
+    // A rule audience is often named after its source; do not say it twice.
+    const line = [from === a.name ? null : from, accounts.length > 1 ? accountName(a.adAccountId) : null].filter(Boolean).join(' · ');
+    const tile = TILES[a.kind === 'customer_list' || a.kind === 'lookalike' ? a.kind : a.ruleSource ?? 'page'];
+    return (
+      <AdsRow
+        key={a.id}
+        leading={<AppIcon icon={tile.icon} tone={tile.tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
+        name={a.name}
+        badge={chip(a)}
+        detail={line || past ? (
+          <>
+            {line && <p>{line}</p>}
+            {past && <p>{past}</p>}
+          </>
+        ) : undefined}
+        note={problem(a)}
+        value={matched === '—' ? undefined : (
+          <span className="flex flex-wrap items-baseline gap-x-1.5 sm:flex-col sm:items-end sm:gap-x-0">
+            <span className="text-[15px] font-semibold text-foreground">{matched}</span>
+            <span className="text-xs">{t('matched')}</span>
+          </span>
+        )}
+        action={canManage && a.status === 'unknown' ? (
+          // An unclear outcome keeps both ways out in sight.
+          <>
+            <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy === a.id} onClick={() => void remove(a)}>{t('removeAction')}</Button>
+          </>
+        ) : undefined}
+        actions={canManage ? menu(a) : undefined}
+        actionsLabel={tAds('actionsFor', { name: a.name })}
+      />
+    );
+  };
+
+  // The same cases problem() explains, plus an unclear outcome.
+  const needsPerson = (a: AudienceDto) => a.status === 'failed' || a.status === 'unknown'
+    || (a.status === 'ready' && a.lastErrorCode === 'empty_segment');
+  const attention = audiences?.filter(needsPerson) ?? [];
+  const rest = audiences?.filter((a) => !needsPerson(a)) ?? [];
+  const unknownHelp = audiences?.some((a) => a.status === 'unknown') && <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>;
+
   return (
     <section data-support-area="ads.audiences" aria-label={t('title')} className="space-y-3" data-testid="ads-audiences">
       <p className="text-sm text-muted-foreground">{t('description')}</p>
@@ -167,39 +224,15 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
           <EmptyState icon={Users} title={t('emptyTitle')} body={t('emptyBody')}
             action={canAdd ? <Button type="button" size="sm" variant="outline" onClick={() => onAddingChange(true)}>{t('new')}</Button> : undefined} />
         </div>
+      ) : attention.length === 0 ? (
+        <AdsList>{rest.map(row)}</AdsList>
       ) : (
-        <AdsList>
-          {audiences.map((a) => {
-            const matched = size(a);
-            const past = history(a);
-            return (
-              <AdsRow
-                key={a.id}
-                name={a.name}
-                badge={chip(a)}
-                detail={(
-                  <>
-                    <p>{source(a)}{accounts.length > 1 && ` · ${accountName(a.adAccountId)}`}</p>
-                    {past && <p>{past}</p>}
-                  </>
-                )}
-                note={problem(a)}
-                value={matched === '—' ? undefined : <><span className="font-medium text-foreground">{matched}</span> {t('matched')}</>}
-                action={canManage && a.status === 'unknown' ? (
-                  // An unclear outcome keeps both ways out in sight.
-                  <>
-                    <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
-                    <Button type="button" size="sm" variant="ghost" disabled={busy === a.id} onClick={() => void remove(a)}>{t('removeAction')}</Button>
-                  </>
-                ) : undefined}
-                actions={canManage ? menu(a) : undefined}
-                actionsLabel={tAds('actionsFor', { name: a.name })}
-              />
-            );
-          })}
-        </AdsList>
+        <>
+          <AdsList title={t('needsAttention')}>{attention.map(row)}</AdsList>
+          {unknownHelp}
+          {rest.length > 0 && <div className="pt-3"><AdsList title={t('others')}>{rest.map(row)}</AdsList></div>}
+        </>
       )}
-      {audiences?.some((a) => a.status === 'unknown') && <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>}
       <p className="text-xs text-muted-foreground">{t('privacy')}</p>
 
       {creating && (
