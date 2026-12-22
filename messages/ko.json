@@ -18571,7 +18571,7 @@
       "evidenceGuestJoined": "Zoom: 게스트가 {time}에 참여함 ({minutes}분)",
       "evidenceNoJoin": "Zoom: 참여 기록 없음",
       "evidenceNote": "Zoom 참석 기록은 참고용 증거일 뿐입니다. 결과는 여전히 직원이 기록합니다.",
-      "externalReadOnly": "{app}에서 만든 예약입니다. 그곳에서 일정을 변경하거나 취소하면 여기에 반영됩니다."
+      "externalReadOnly": "{app}에서 만든 예약입니다. 그곳에서 일정을 변경하거나 취소하면 여기에 반영됩니다. 여기에서 취소하면 {app}에서도 취소하세요."
     },
     "cancelReasons": {
       "customer": "고객 요청",
@@ -19002,8 +19002,8 @@
       "remove": "제거",
       "removeFor": "{name} 제거",
       "removeConfirm": "{name}을(를) 제거할까요?",
-      "removeCalendly": "새 예약이 더 이상 들어오지 않습니다. Calendly는 다음 예약 이후 자동으로 전송을 중단합니다. 이미 저장된 예약은 유지되고 알림도 계속 전송됩니다.",
-      "removeZoho": "새 예약이 더 이상 들어오지 않습니다. Zoho Bookings의 스크립트도 삭제하세요. 이미 저장된 예약은 유지되고 알림도 계속 전송됩니다.",
+      "removeCalendly": "새 예약이 더 이상 들어오지 않습니다. Calendly는 다음 예약 이후 자동으로 전송을 중단합니다. 이미 저장된 예약은 유지되고 알림도 계속 전송되지만 이후 변경 사항은 들어오지 않으므로 여기에서 취소하세요.",
+      "removeZoho": "새 예약이 더 이상 들어오지 않습니다. Zoho Bookings의 스크립트도 삭제하세요. 이미 저장된 예약은 유지되고 알림도 계속 전송되지만 이후 변경 사항은 들어오지 않으므로 여기에서 취소하세요.",
       "addressTitle": "Zoho Bookings에서 마무리하기",
       "addressDesc": "Zoho Bookings에서 이벤트마다 스크립트를 하나씩 사용자 지정 함수로 추가하세요.",
       "urlShownOnce": "이 주소는 비밀이며 한 번만 표시됩니다. 지금 복사하세요.",

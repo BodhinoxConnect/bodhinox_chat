@@ -2,7 +2,8 @@
 // secret address is the credential, and Calendly also signs the raw body, so there is no Origin or CSRF check. The
 // appointment and its jobs are committed before the 200. Never log the token, the address, the body or a mapped value.
 //
-// An address we do not know answers 410 to Calendly, which then deletes its subscription, and 404 to Zoho.
+// A connection that is switched off still receives: bookings it saved before keep moving and cancelling, new ones are
+// not saved. An address we do not know answers 410 to Calendly, which then deletes its subscription, and 404 to Zoho.
 import {
   externalBookingsEnabled, HOUR_MS, LIMIT_PER_IP, LIMIT_PER_MINUTE, MAX_BODY_BYTES, URL_PROVIDER,
 } from '@/lib/integrations/external-bookings/config';
@@ -72,7 +73,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!perMinute.success) return rateLimitResponse(perMinute);
     const perHour = await checkRateLimit(`bookingHookHour:${connectionId}`, { limit: connection.hourlyCap, windowMs: HOUR_MS });
     if (!perHour.success) return rateLimitResponse(perHour);
-    if (!connection.enabled) return answer({ received: true, ignored: true }, 200);
 
     const settings = await loadDeliverySettings(accountId, connectionId);
     if (!settings) return notFound();
@@ -89,8 +89,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       : mapZohoBooking(body, new URL(request.url).searchParams.get('event'), settings);
     if (booking.kind === 'ignore') return answer({ received: true, ignored: true }, 200);
     // Saying no would only make the app send the same booking again: the settings card shows the reason instead.
-    if (booking.kind === 'skip') await recordProblem(accountId, connectionId, booking.reason);
-    else await processExternalBooking({ accountId, connectionId, booking });
+    if (booking.kind === 'skip') {
+      if (connection.enabled) await recordProblem(accountId, connectionId, booking.reason);
+    } else await processExternalBooking({ accountId, connectionId, booking });
     return answer({ received: true }, 200);
   } catch (error) {
     console.error('[external booking] failed', error instanceof Error ? error.name : 'unknown');

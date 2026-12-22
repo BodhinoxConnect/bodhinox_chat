@@ -6,7 +6,9 @@
  *    maps every id the app uses for the booking to its appointment, and appointments has UNIQUE(account_id, source_ref).
  *    A redelivery therefore writes nothing and queues nothing.
  *  - Deliveries come in any order. A cancel that arrives first leaves a ref without an appointment (a tombstone), so
- *    the late create makes nothing. A reschedule that arrives before the booking it replaces claims both ids.
+ *    the late create makes nothing. A reschedule that arrives before the booking it replaces claims both ids; when a
+ *    chain of them arrives backwards, the appointment left at the older time is retired without telling the customer.
+ *  - A connection that is switched off makes no new appointment, but the ones it made still move and cancel.
  *  - A move or cancel bumps the version, so queued reminders of the old version settle as stale_version.
  *  - No slot check: the other app already took the booking, and it never blocks our own slots (availability.ts).
  *  - No Zoom meeting, intake form, attribution, feedback or rebook message.
@@ -27,7 +29,7 @@ const MAX_LENGTH_MS = 8 * 60 * MINUTE;
 
 export interface ExternalBookingInput {
   accountId: string;
-  connection: { id: string; provider: ExternalBookingSource; serviceId: string; locationId: string };
+  connection: { id: string; provider: ExternalBookingSource; serviceId: string; locationId: string; enabled: boolean };
   booking: ExternalBooking;
   /** The customer, or null when there is no usable number: the booking is saved and nobody is messaged. */
   contactId: string | null;
@@ -35,12 +37,31 @@ export interface ExternalBookingInput {
 }
 
 export interface ExternalBookingResult {
-  outcome: 'created' | 'moved' | 'cancelled' | 'duplicate' | 'tombstoned' | 'skipped';
+  outcome: 'created' | 'moved' | 'cancelled' | 'duplicate' | 'tombstoned' | 'skipped' | 'ignored';
   reason?: ExternalBookingProblem;
   appointmentId?: string;
 }
 
 const skipped = (reason: ExternalBookingProblem): ExternalBookingResult => ({ outcome: 'skipped', reason });
+
+/** Where and until when a new booking would be saved, or why it cannot be. Also asked before a contact is made for it. */
+export async function newBookingTarget(tx: TenantTransaction, input: Pick<ExternalBookingInput, 'accountId' | 'connection' | 'booking'>, startAt: Date):
+Promise<{ problem: ExternalBookingProblem } | { name: string; timezone: string; endAt: Date }> {
+  const { accountId, connection, booking } = input;
+  try {
+    await requireFeature(tx, accountId, 'appointments');
+  } catch (error) {
+    if (error instanceof PlanLimitError) return { problem: 'plan_locked' };
+    throw error;
+  }
+  const [target] = await tx.$queryRaw<{ name: string; duration_minutes: number; timezone: string }[]>`
+    SELECT s.name, s.duration_minutes, l.timezone FROM appointment_services s
+    JOIN appointment_locations l ON l.account_id=s.account_id AND l.id=${connection.locationId}::uuid AND l.archived_at IS NULL
+    WHERE s.account_id=${accountId}::uuid AND s.id=${connection.serviceId}::uuid AND s.archived_at IS NULL`;
+  if (!target) return { problem: 'target_missing' };
+  const endAt = booking.endAt ?? new Date(startAt.getTime() + target.duration_minutes * MINUTE);
+  return validLength(startAt, endAt) ? { name: target.name, timezone: target.timezone, endAt } : { problem: 'bad_time' };
+}
 
 export async function upsertExternalBooking(tx: TenantTransaction, input: ExternalBookingInput): Promise<ExternalBookingResult> {
   const { accountId, connection, booking, now } = input;
@@ -60,38 +81,60 @@ export async function upsertExternalBooking(tx: TenantTransaction, input: Extern
     INSERT INTO external_booking_refs(account_id,connection_id,external_id,appointment_id,cancelled_at)
     VALUES(${accountId}::uuid,${connection.id}::uuid,${externalId},${appointmentId}::uuid,${appointmentId ? null : now}::timestamptz)
     ON CONFLICT DO NOTHING`;
-  const cancel = async (row: AppointmentRow): Promise<ExternalBookingResult> => {
+  /** `notify` false: the customer still has the booking, at the time of another appointment here. */
+  const cancel = async (row: AppointmentRow, notify = true): Promise<ExternalBookingResult> => {
     const version = row.version + 1;
     await tx.$executeRaw`UPDATE appointments SET status='cancelled', cancel_reason='other', version=${version}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`;
     await insertEvent(tx, { appointmentId: row.id, version, kind: 'cancelled', actor: 'system', oldStartAt: row.start_at, detail: connection.provider });
     await enqueueEvent(tx, accountId, row.id, version, 'cancelled');
-    if (row.contact_id && row.start_at > now) await enqueueNotice(tx, accountId, row.id, version, 'cancelled');
-    await tx.$executeRaw`UPDATE external_booking_refs SET cancelled_at=${now}
-      WHERE account_id=${accountId}::uuid AND connection_id=${connection.id}::uuid AND external_id=${booking.externalId}`;
+    if (notify && row.contact_id && row.start_at > now) await enqueueNotice(tx, accountId, row.id, version, 'cancelled');
     return { outcome: 'cancelled', appointmentId: row.id };
   };
 
   if (booking.kind === 'cancelled') {
+    // Moved in the app, not cancelled: the new booking's own delivery moves our appointment. No tombstone either, or
+    // the late delivery of this booking would tell the customer that it was cancelled.
+    if (booking.rescheduled) return { outcome: 'duplicate' };
     if (!ref) {
       await saveRef(booking.externalId, null);
       return { outcome: 'tombstoned' };
     }
-    // Moved in the app, not cancelled: the new booking's own delivery moves our appointment.
-    const row = booking.rescheduled ? null : await confirmed(ref.appointment_id);
-    return row ? cancel(row) : { outcome: 'duplicate' };
+    const row = await confirmed(ref.appointment_id);
+    if (!row) return { outcome: 'duplicate' };
+    await tx.$executeRaw`UPDATE external_booking_refs SET cancelled_at=${now}
+      WHERE account_id=${accountId}::uuid AND connection_id=${connection.id}::uuid AND external_id=${booking.externalId}`;
+    return cancel(row);
   }
 
   if (ref && !ref.appointment_id) {
-    // Cancelled before this delivery came. If it replaced a booking we hold, that one is over too.
+    // Cancelled before this delivery came. If it replaced a booking we hold, that one is over too; if that one has not
+    // come yet, it must make nothing either.
+    if (booking.previousExternalId && !previousRef) await saveRef(booking.previousExternalId, null);
     const replaced = await confirmed(previousRef?.appointment_id);
     return replaced ? cancel(replaced) : { outcome: 'duplicate' };
   }
-  // A Calendly booking never changes its time under one id, so this is a (late) redelivery and must not move it back.
-  if (ref && booking.kind === 'booked') return { outcome: 'duplicate', appointmentId: ref.appointment_id as string };
+  // "Booked" never moves a booking: this is a late delivery or a repeat.
+  if (ref && booking.kind === 'booked') {
+    const current = ref.appointment_id as string;
+    if (booking.previousExternalId && !previousRef) {
+      // A later booking of the chain claimed this one; the one before it has not come yet.
+      await saveRef(booking.previousExternalId, current);
+    } else if (previousRef?.appointment_id && previousRef.appointment_id !== current) {
+      // The later booking came first and made its own appointment, so the one at the older time is left over.
+      const leftover = await confirmed(previousRef.appointment_id);
+      if (leftover) {
+        await cancel(leftover, false);
+        await tx.$executeRaw`UPDATE external_booking_refs SET appointment_id=${current}::uuid
+          WHERE account_id=${accountId}::uuid AND connection_id=${connection.id}::uuid AND appointment_id=${leftover.id}::uuid`;
+      }
+    }
+    return { outcome: 'duplicate', appointmentId: current };
+  }
 
   const known = await confirmed(ref ? ref.appointment_id : previousRef?.appointment_id);
   if (ref && !known) return { outcome: 'duplicate' };
+  if (!known && !connection.enabled) return { outcome: 'ignored' };
   const { startAt } = booking;
   if (!startAt) return skipped('no_time');
 
@@ -116,19 +159,9 @@ export async function upsertExternalBooking(tx: TenantTransaction, input: Extern
   }
 
   // A new booking. Moves and cancels above stay open on a locked plan, so a customer already booked is never told a wrong time.
-  try {
-    await requireFeature(tx, accountId, 'appointments');
-  } catch (error) {
-    if (error instanceof PlanLimitError) return skipped('plan_locked');
-    throw error;
-  }
-  const [target] = await tx.$queryRaw<{ name: string; duration_minutes: number; timezone: string }[]>`
-    SELECT s.name, s.duration_minutes, l.timezone FROM appointment_services s
-    JOIN appointment_locations l ON l.account_id=s.account_id AND l.id=${connection.locationId}::uuid AND l.archived_at IS NULL
-    WHERE s.account_id=${accountId}::uuid AND s.id=${connection.serviceId}::uuid AND s.archived_at IS NULL`;
-  if (!target) return skipped('target_missing');
-  const endAt = booking.endAt ?? new Date(startAt.getTime() + target.duration_minutes * MINUTE);
-  if (!validLength(startAt, endAt)) return skipped('bad_time');
+  const target = await newBookingTarget(tx, input, startAt);
+  if ('problem' in target) return skipped(target.problem);
+  const { endAt } = target;
 
   const id = randomUUID();
   const [created] = await tx.$queryRawUnsafe<AppointmentRow[]>(

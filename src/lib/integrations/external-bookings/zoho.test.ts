@@ -12,20 +12,21 @@ const booking = {
 describe('mapZohoBooking', () => {
   it('maps a booking, wrapped, flat, or as JSON text', () => {
     const expected = {
-      kind: 'upsert', externalId: '#SM-00012', previousExternalId: null, rescheduled: false, startAt: new Date('2027-03-20T04:30:00Z'),
+      kind: 'booked', externalId: '#SM-00012', previousExternalId: null, rescheduled: false, startAt: new Date('2027-03-20T04:30:00Z'),
       endAt: new Date('2027-03-20T05:00:00Z'), serviceName: 'Consultation', meetingUrl: 'https://meet.zoho.com/x', phoneDigits: '919876543210',
       phoneGiven: true, name: 'Asha', email: 'asha@example.com',
     };
     expect(mapZohoBooking({ event: 'booked', booking }, null, none)).toEqual(expected);
-    expect(mapZohoBooking({ booking: JSON.stringify(booking) }, 'rescheduled', none)).toEqual(expected);
-    expect(mapZohoBooking(booking, null, none)).toEqual(expected);
+    // Only a move, or a post without an event, may give a known booking a new time.
+    expect(mapZohoBooking({ booking: JSON.stringify(booking) }, 'rescheduled', none)).toEqual({ ...expected, kind: 'upsert' });
+    expect(mapZohoBooking(booking, null, none)).toEqual({ ...expected, kind: 'upsert' });
   });
   it('reads a cancel from the event, else from the status; an event we do not know is skipped', () => {
     const kind = (body: Record<string, unknown>, query: string | null = null) => mapZohoBooking(body, query, none);
     expect(kind({ event: 'Cancelled', booking })).toMatchObject({ kind: 'cancelled' });
     expect(kind({ booking }, 'canceled')).toMatchObject({ kind: 'cancelled' });
     expect(kind({ booking: { ...booking, status: 'cancel' } })).toMatchObject({ kind: 'cancelled' });
-    expect(kind({ event: 'booked', booking: { ...booking, status: 'cancel' } })).toMatchObject({ kind: 'upsert' });
+    expect(kind({ event: 'booked', booking: { ...booking, status: 'cancel' } })).toMatchObject({ kind: 'booked' });
     expect(kind({ event: 'completed', booking })).toEqual({ kind: 'skip', reason: 'unknown_event' });
   });
   it('needs an id, refuses a time without an offset, and uses the chosen question', () => {

@@ -4,7 +4,8 @@
 
 A booking made in Calendly or Zoho Bookings is saved under **Appointments** with the confirmation, change, cancel and
 reminder messages set there. It is read-only here: reschedule or cancel it in the booking app and the change arrives on its
-own. Staff can still mark it completed or no-show.
+own. Staff can still mark it completed or no-show, and can cancel it here when the cancel made in the booking app never
+arrived (for example after the connection was removed). Cancelling here does not cancel it in the booking app.
 
 Before you start: add one service and one location under Appointments, choose the message templates in Appointments >
 Settings (customers who have not written in the last 24 hours only get an approved template), and ask for a phone number
@@ -12,8 +13,8 @@ with country code in the booking form. Without a usable number the booking is sa
 
 ## Calendly
 
-1. Calendly's plan must include webhooks. In Calendly open **Integrations & apps > API & webhooks** and create a personal
-   access token with the scopes `webhooks:write` and `scheduled_events:read`.
+1. Webhooks work on every Calendly plan, including Free. In Calendly open **Integrations & apps > API & webhooks** and create a personal
+   access token with the scopes `webhooks:write`, `scheduled_events:read` and `users:read`.
 2. In Bodhinox open **Appointments > Settings > Booking apps > Connect a booking app**, choose Calendly, the service and the
    location, paste the token and connect. The token is used once and is not saved.
 3. A token of an organization owner or admin brings the bookings of the whole organization. Any other token brings only that
@@ -22,7 +23,8 @@ with country code in the booking form. Without a usable number the booking is sa
 The phone number is taken from Calendly's text reminder number, else from the first answered question that mentions a phone,
 mobile or WhatsApp number. To use one exact question, write its text in **Phone number question**.
 
-Removing the connection stops new bookings at once. Calendly deletes its side by itself after its next delivery.
+Switching a connection off stops new bookings; the ones already saved still move and cancel. Removing it stops both: check
+the saved bookings and cancel here what was cancelled there. Calendly deletes its side by itself after its next delivery.
 
 ## Zoho Bookings
 

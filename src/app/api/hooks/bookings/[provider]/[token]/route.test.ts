@@ -97,12 +97,13 @@ describe('POST /api/hooks/bookings/[provider]/[token]', () => {
     expect(h.problem).not.toHaveBeenCalled();
   });
 
-  it('answers 200 and does nothing for a connection that is switched off', async () => {
+  it('still checks and processes deliveries of a connection that is switched off, but records no problem for it', async () => {
     h.resolve.mockResolvedValue(connection('calendly', { enabled: false }));
-    const res = await calendly();
-    expect([res.status, await res.json()]).toEqual([200, { received: true, ignored: true }]);
-    expect(h.settings).not.toHaveBeenCalled();
-    expect(h.process).not.toHaveBeenCalled();
+    expect((await calendly(CALENDLY, { 'calendly-webhook-signature': sign('{}') })).status).toBe(401);
+    expect((await calendly()).status).toBe(200);
+    expect(h.process).toHaveBeenCalledTimes(1);
+    expect((await calendly(JSON.stringify({ event: 'invitee.created', payload: {} }))).status).toBe(200);
+    expect(h.problem).not.toHaveBeenCalled();
   });
 
   it('takes Zoho posts as JSON or as a form, with the event in the body or the address', async () => {
@@ -111,7 +112,7 @@ describe('POST /api/hooks/bookings/[provider]/[token]', () => {
     expect((await post('zoho', ZOHO)).status).toBe(200);
     const form = new URLSearchParams({ event: 'cancelled', booking: JSON.stringify({ booking_id: 'SM-1' }) }).toString();
     expect((await post('zoho', form, { 'content-type': 'application/x-www-form-urlencoded' })).status).toBe(200);
-    expect(h.process.mock.calls.map(([c]) => c.booking.kind)).toEqual(['upsert', 'cancelled']);
+    expect(h.process.mock.calls.map(([c]) => c.booking.kind)).toEqual(['booked', 'cancelled']);
   });
 
   it('refuses other content types and bodies that are not an object', async () => {

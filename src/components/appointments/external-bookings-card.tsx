@@ -263,7 +263,7 @@ export function ConnectForm({ config, busy, onSubmit }: {
         <div className="space-y-1">
           <Label htmlFor="extbk-token">{t('token')}</Label>
           <Input id="extbk-token" type="password" autoComplete="off" maxLength={2000} value={token} onChange={(e) => setToken(e.target.value)} />
-          <p className="text-[11px] text-muted-foreground">{t('tokenHelp', { scopes: 'webhooks:write, scheduled_events:read' })}</p>
+          <p className="text-[11px] text-muted-foreground">{t('tokenHelp', { scopes: 'webhooks:write, scheduled_events:read, users:read' })}</p>
         </div>
       )}
       <SheetFooter className="flex-row justify-end p-0"><Button type="submit" disabled={!ready || busy}>{t('connect')}</Button></SheetFooter>

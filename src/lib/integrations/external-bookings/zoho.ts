@@ -23,7 +23,8 @@ export function mapZohoBooking(body: Record<string, unknown>, queryEvent: string
   if (!externalId || externalId.length > 200) return { kind: 'skip', reason: 'no_id' };
   const phone = options.phoneField ? objectOrJson(b.customer_more_info)[options.phoneField] : b.customer_contact_no;
   return {
-    kind: cancelled ? 'cancelled' : 'upsert',
+    // Posts carry no order: a late or repeated "booked" must not move the booking back, so only a move moves it.
+    kind: cancelled ? 'cancelled' : event === 'booked' ? 'booked' : 'upsert',
     externalId,
     previousExternalId: null,
     rescheduled: false,

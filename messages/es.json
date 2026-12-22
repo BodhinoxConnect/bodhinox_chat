@@ -18571,7 +18571,7 @@
       "evidenceGuestJoined": "Zoom: un invitado se unió a las {time} ({minutes} min)",
       "evidenceNoJoin": "Zoom: no se registró ninguna conexión",
       "evidenceNote": "La asistencia de Zoom es solo una evidencia. El personal sigue registrando el resultado.",
-      "externalReadOnly": "Hecha en {app}. Reprográmela o cancélela allí y se actualizará aquí."
+      "externalReadOnly": "Hecha en {app}. Reprográmela o cancélela allí y se actualizará aquí. Si la cancela aquí, cancélela también en {app}."
     },
     "cancelReasons": {
       "customer": "Lo pidió el cliente",
@@ -19002,8 +19002,8 @@
       "remove": "Quitar",
       "removeFor": "Quitar {name}",
       "removeConfirm": "¿Quitar {name}?",
-      "removeCalendly": "Dejarán de llegar reservas nuevas. Calendly deja de enviar por sí solo después de la próxima reserva. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando.",
-      "removeZoho": "Dejarán de llegar reservas nuevas. Elimine también los scripts en Zoho Bookings. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando.",
+      "removeCalendly": "Dejarán de llegar reservas nuevas. Calendly deja de enviar por sí solo después de la próxima reserva. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando, pero los cambios posteriores ya no llegan: cancélelas aquí.",
+      "removeZoho": "Dejarán de llegar reservas nuevas. Elimine también los scripts en Zoho Bookings. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando, pero los cambios posteriores ya no llegan: cancélelas aquí.",
       "addressTitle": "Termine en Zoho Bookings",
       "addressDesc": "Agregue un script para cada evento, como función personalizada en Zoho Bookings.",
       "urlShownOnce": "Esta dirección es secreta y se muestra una sola vez. Cópiela ahora.",

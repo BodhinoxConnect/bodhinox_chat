@@ -15,6 +15,7 @@ import { GET as LIST, POST as CREATE } from '@/app/api/appointments/external-con
 import { DELETE, PATCH } from '@/app/api/appointments/external-connections/[id]/route';
 import { PATCH as CHANGE } from '@/app/api/appointments/[id]/route';
 import { POST as HOOK } from '@/app/api/hooks/bookings/[provider]/[token]/route';
+import { cancelAppointment } from '@/lib/appointments/booking';
 import { handleReminderAction, reminderActionId } from '@/lib/appointments/reminder-actions';
 import { handleAppointmentReminderJob } from '@/lib/appointments/reminders';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -32,8 +33,10 @@ const API = 'https://api.calendly.com';
 const phone = () => `+9197${randomInt(10_000_000, 99_999_999)}`;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+/** One base for the whole run: read again in each call, two equal times would differ across a minute boundary. */
+const THIS_MINUTE = Math.floor(Date.now() / 60_000) * 60_000;
 /** A whole-minute moment some days ahead. */
-const ahead = (days: number, hours = 0) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + days * DAY + hours * HOUR);
+const ahead = (days: number, hours = 0) => new Date(THIS_MINUTE + days * DAY + hours * HOUR);
 const calendlyFetch = vi.fn<typeof fetch>();
 const realFetch = globalThis.fetch;
 let a: TenantFixture, b: TenantFixture;
@@ -180,6 +183,44 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       expect(await saved(c)).toEqual([expect.objectContaining({ version: 1, start_at: ahead(7) })]);
     });
 
+    it.each([
+      ['the last one first', ['A', 'C', 'B', '-A', '-B']],
+      ['all backwards', ['C', 'B', 'A', '-B', '-A']],
+      ['cancels first', ['-A', '-B', 'C', 'B', 'A']],
+      ['a cancel before its own booking', ['A', '-B', 'B', 'C', '-A']],
+    ])('ends with one appointment at the last time after two reschedules: %s', async (_n, order) => {
+      const c = await connect('calendly', { name: 'Chain' }, b);
+      const [A, B, C] = [invitee(), invitee(), invitee()];
+      const number = phone();
+      const bodies: Record<string, unknown> = {
+        A: created(A, ahead(3), { text_reminder_number: number }), B: created(B, ahead(5), { old_invitee: A, text_reminder_number: number }),
+        C: created(C, ahead(7), { old_invitee: B, text_reminder_number: number }), '-A': canceled(A, true), '-B': canceled(B, true),
+      };
+      for (const step of [...order, ...order]) await save('calendly', c, bodies[step]);
+      const rows = await saved(c);
+      const open = rows.filter((r) => r.status === 'confirmed');
+      expect(open).toEqual([expect.objectContaining({ start_at: ahead(7) })]);
+      for (const row of rows) {
+        // The customer is never told of a cancel, and a retired appointment has no job left for its current version but its event.
+        expect((await jobs(row.id)).filter((k) => k.endsWith(':cancelled') && k.startsWith('appt-ntf'))).toEqual([]);
+        if (row.status !== 'confirmed') expect((await jobs(row.id)).filter((k) => k.includes(`:v${row.version}:`))).toEqual([`appt-evt:v${row.version}:cancelled`]);
+      }
+      expect(await q('SELECT DISTINCT appointment_id::text AS id FROM external_booking_refs WHERE connection_id=$1', [c.id])).toEqual([{ id: open[0].id }]);
+      await save('calendly', c, canceled(C));
+      expect((await saved(c)).filter((r) => r.status === 'confirmed')).toEqual([]);
+      expect((await api(b.users.owner, DELETE, 'DELETE', c.id)).status).toBe(200);
+    });
+
+    it('makes nothing when a cancelled booking arrives before the one it replaced', async () => {
+      const c = await connect('calendly', { name: 'Late first' }, b);
+      const [first, second] = [invitee(), invitee()];
+      await save('calendly', c, canceled(second));
+      await save('calendly', c, created(second, ahead(6), { old_invitee: first }));
+      await save('calendly', c, created(first, ahead(4)));
+      expect(await saved(c)).toEqual([]);
+      expect((await api(b.users.owner, DELETE, 'DELETE', c.id)).status).toBe(200);
+    });
+
     it('cancels once, and tells the customer', async () => {
       const uri = invitee();
       await save('calendly', calendly, created(uri, ahead(8), { text_reminder_number: phone() }));
@@ -220,6 +261,8 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       await save('zoho', zohoApp, zoho('booked', id, ahead(5)));
       await save('zoho', zohoApp, zoho('rescheduled', id, ahead(6)));
       await save('zoho', zohoApp, zoho('rescheduled', id, ahead(6)));
+      // A repeated "booked" does not move it back.
+      await save('zoho', zohoApp, zoho('booked', id, ahead(5)));
       // Only the end changed: the row follows, and the customer is not told of a new time.
       await save('zoho', zohoApp, zoho('rescheduled', id, ahead(6), { iso_end_time: ahead(6, 1).toISOString() }));
       const moved = (await saved(zohoApp)).find((r) => r.id === first.id)!;
@@ -268,15 +311,16 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       const { id: appointment } = (await saved(zohoApp)).at(-1)!;
       const before = (await saved(zohoApp)).length;
       const find = async () => (await saved(zohoApp)).find((r) => r.id === appointment);
+      const stranger = phone();
       try {
         await setFeature(a, { appointments: false });
-        await save('zoho', zohoApp, zoho('booked', `SM-${randomUUID()}`, ahead(5)));
+        await save('zoho', zohoApp, zoho('booked', `SM-${randomUUID()}`, ahead(5), { customer_contact_no: stranger }));
         expect((await state(zohoApp)).last_problem).toBe('plan_locked');
         await save('zoho', zohoApp, zoho('rescheduled', id, ahead(6)));
         expect(await find()).toMatchObject({ version: 2, start_at: ahead(6) });
         await setFeature(a, { appointments: true });
         await q('UPDATE appointment_services SET archived_at=now() WHERE id=$1', [a.ids.appointment_services]);
-        await save('zoho', zohoApp, zoho('booked', `SM-${randomUUID()}`, ahead(5)));
+        await save('zoho', zohoApp, zoho('booked', `SM-${randomUUID()}`, ahead(5), { customer_contact_no: stranger }));
         expect((await state(zohoApp)).last_problem).toBe('target_missing');
         await save('zoho', zohoApp, zoho('cancelled', id, null));
         expect(await find()).toMatchObject({ status: 'cancelled' });
@@ -285,6 +329,8 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
         await q('UPDATE appointment_services SET archived_at=NULL WHERE id=$1', [a.ids.appointment_services]);
       }
       expect(await saved(zohoApp)).toHaveLength(before);
+      // A booking that is not saved makes no contact either.
+      expect(await q('SELECT 1 FROM contacts WHERE account_id=$1 AND phone_normalized=$2', [a.accountId, stranger.slice(1)])).toEqual([]);
     });
 
     it('saves the booking without its customer when the plan has no room for a contact', async () => {
@@ -300,7 +346,7 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
   });
 
   describe('read-only here', () => {
-    it('refuses to reschedule or cancel, records the outcome, and never offers reminder buttons', async () => {
+    it('refuses to reschedule, refuses a cancel by the customer, records the outcome, and never offers reminder buttons', async () => {
       const uri = invitee();
       await save('calendly', calendly, created(uri, ahead(3), { text_reminder_number: phone() }));
       const row = (await saved(calendly)).at(-1)!;
@@ -308,7 +354,8 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
         const res = await callRoute<{ id: string }>(CHANGE, await signedRequest(a.users.admin, 'PATCH', `https://crm.tenancy.test/api/appointments/${row.id}`, body), { id: row.id });
         return [res.status, (await res.json()).code];
       };
-      expect(await change({ action: 'cancel', reason: 'staff', expected_version: 1 })).toEqual([409, 'external_read_only']);
+      await expect(withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => cancelAppointment(tx, { accountId: a.accountId,
+        appointmentId: row.id, reason: 'customer', expectedVersion: 1, actor: 'customer' }), getWorkerPrisma())).rejects.toMatchObject({ code: 'external_read_only' });
       expect(await change({ action: 'reschedule', start_at: ahead(4).toISOString(), expected_version: 1 })).toEqual([409, 'external_read_only']);
 
       const [{ id: conversationId }] = await q<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id`,
@@ -327,6 +374,21 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       expect((await change({ action: 'outcome', outcome: 'completed', expected_version: 1 }))[0]).toBe(200);
       expect((await jobs(row.id)).filter((k) => /appt-(fbk|rbk)/.test(k))).toEqual([]);
     });
+  });
+
+  it('lets staff cancel a booking whose connection is gone, so its reminders stop', async () => {
+    const c = await connect('zoho_bookings', { name: 'Removed' });
+    const id = `SM-${randomUUID()}`;
+    await save('zoho', c, zoho('booked', id, ahead(5), { customer_contact_no: phone() }));
+    const [row] = await saved(c);
+    expect((await api(a.users.owner, DELETE, 'DELETE', c.id)).status).toBe(200);
+    expect((await deliver('zoho', c, zoho('cancelled', id, null))).status).toBe(404);
+    const res = await callRoute<{ id: string }>(CHANGE, await signedRequest(a.users.admin, 'PATCH', `https://crm.tenancy.test/api/appointments/${row.id}`,
+      { action: 'cancel', reason: 'customer', expected_version: 1 }), { id: row.id });
+    expect(res.status).toBe(200);
+    expect(await saved(c)).toEqual([expect.objectContaining({ status: 'cancelled', version: 2 })]);
+    await handleAppointmentReminderJob(a.accountId, { appointmentId: row.id, version: 1, kind: '24h' });
+    for (const mock of Object.values(sends)) expect(mock).not.toHaveBeenCalled();
   });
 
   describe('settings and tenancy', () => {
@@ -359,12 +421,21 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       expect(await saved(theirs)).toEqual([expect.objectContaining({ status: 'cancelled', account_id: b.accountId })]);
     });
 
-    it('answers 200 and saves nothing while switched off, and 410 or 404 once removed; saved bookings stay', async () => {
+    it('saves nothing new while switched off but still moves and cancels, and answers 410 once removed; saved bookings stay', async () => {
       const c = await connect('calendly', { name: 'Short-lived' });
-      await save('calendly', c, created(invitee(), ahead(5)));
+      const [first, second] = [invitee(), invitee()];
+      const stranger = phone();
+      await save('calendly', c, created(first, ahead(5), { text_reminder_number: phone() }));
       expect((await api(a.users.owner, PATCH, 'PATCH', c.id, { enabled: false })).status).toBe(200);
-      await save('calendly', c, created(invitee(), ahead(5)));
+      await save('calendly', c, created(invitee(), ahead(5), { text_reminder_number: stranger }));
+      expect(await q('SELECT 1 FROM contacts WHERE account_id=$1 AND phone_normalized=$2', [a.accountId, stranger.slice(1)])).toEqual([]);
       expect(await saved(c)).toHaveLength(1);
+      await save('calendly', c, created(second, ahead(6), { old_invitee: first }));
+      expect(await saved(c)).toEqual([expect.objectContaining({ version: 2, start_at: ahead(6) })]);
+      await save('calendly', c, canceled(second));
+      const [row] = await saved(c);
+      expect(row).toMatchObject({ status: 'cancelled', version: 3 });
+      expect((await jobs(row.id)).filter((k) => k.startsWith('appt-rem:v3'))).toEqual([]);
       expect((await api(a.users.owner, DELETE, 'DELETE', c.id)).status).toBe(200);
       expect((await deliver('calendly', c, created(invitee(), ahead(5)))).status).toBe(410);
       expect(await saved(c)).toHaveLength(1);
