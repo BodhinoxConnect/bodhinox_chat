@@ -626,6 +626,10 @@ export function validateWrite(
     // spam-a: a chat enters and leaves Spam only through POST /api/inbox/spam (audited) and the inbound rules.
     if (browser && name === 'conversations' && ['spam_at', 'spam_reason', 'spam_cleared_at'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // v3.0-a: a chat is archived and taken out of the archive only through POST /api/conversations/[id]/archive and the
+    // bulk route (both audited).
+    if (browser && name === 'conversations' && field === 'archived_at')
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')

@@ -10070,7 +10070,9 @@
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
       "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
       "invalid_assignment_method": "Elige cómo se selecciona al próximo agente.",
-      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
+      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan.",
+      "invalid_resolve_handback": "Elige si un chat resuelto vuelve al bot.",
+      "invalid_resolve_summary": "Elige si se escribe una nota de resumen al resolver un chat."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -27749,6 +27751,30 @@
       "tooMany": "Demasiados cambios a la vez. Espera un momento e inténtalo de nuevo.",
       "closed": "Este ticket está cerrado y no se puede cambiar.",
       "failed": "No se pudo guardar el ticket. Revisa los datos e inténtalo de nuevo."
+    }
+  },
+  "InboxResolve": {
+    "view": "Archivadas",
+    "archive": "Archivar",
+    "unarchive": "Desarchivar",
+    "archived": "Conversación archivada",
+    "unarchived": "La conversación ya no está archivada",
+    "archiveFailed": "No funcionó. Inténtalo de nuevo.",
+    "notResolved": "Solo se pueden archivar conversaciones resueltas. Resuélvela primero.",
+    "bulkArchive": "Archivar",
+    "bulkUnarchive": "Desarchivar",
+    "bulkArchiveConfirm": "Solo se archivan las conversaciones resueltas; las abiertas se quedan donde están. Un mensaje nuevo del cliente recupera una conversación archivada.",
+    "handedBack": "Resuelta. El bot responderá al próximo mensaje del cliente.",
+    "summaryNote": {
+      "heading": "Resumen de IA (escrito al resolver el chat)"
+    },
+    "settings": {
+      "title": "Después de resolver un chat",
+      "handback": "Devolver el chat al bot al resolverlo",
+      "handbackHint": "Las respuestas automáticas se reanudan y, si la IA responde en este canal, el chat deja de estar asignado. No se envía nada: el bot responde solo al próximo mensaje del cliente.",
+      "summary": "Escribir una nota con un resumen de IA al resolver un chat",
+      "summaryHint": "Una nota privada para tu equipo, solo para chats con 6 mensajes o más. Cada resumen usa créditos de IA, y los resúmenes de IA deben estar activados en los ajustes de IA.",
+      "saved": "Guardado"
     }
   }
 }

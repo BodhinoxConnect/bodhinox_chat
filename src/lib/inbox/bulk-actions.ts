@@ -1,5 +1,5 @@
-// Bulk inbox actions (batch 7): assign, resolve, label, mark read or mark
-// unread the conversations ticked in the list, or every conversation matching the list's
+// Bulk inbox actions (batch 7): assign, resolve, label, mark read, mark
+// unread, archive or unarchive (v3.0-a, while INBOX_ARCHIVE_ENABLED is on) the conversations ticked in the list, or every conversation matching the list's
 // filter (at most MAX_BULK_CONVERSATIONS). The targets are worked out once,
 // through the member's visibility, then changed in chunks of BULK_CHUNK, each
 // in its own tenant transaction with its own audit row, so one request never
@@ -11,12 +11,14 @@
 import { z } from 'zod';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import {
+  archiveConversations,
   assignConversations,
   labelConversations,
   markConversationsUnread,
-  resolveConversations,
+  resolveWithFollowUps,
 } from './conversation-actions';
 import { matchingConversationIds } from './conversation-list';
+import { inboxArchiveEnabled } from './resolve-flags';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
@@ -38,6 +40,8 @@ const bulkSchema = z.object({
     z.object({ type: z.literal('label'), labelId: uuid }).strict(),
     z.object({ type: z.literal('read') }).strict(),
     z.object({ type: z.literal('unread') }).strict(),
+    z.object({ type: z.literal('archive') }).strict(),
+    z.object({ type: z.literal('unarchive') }).strict(),
   ]),
   target: z.union([
     z.object({ ids: z.array(uuid).min(1).max(MAX_BULK_IDS) }).strict(),
@@ -68,6 +72,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) throw new BulkConversationError('invalid_request');
   const { action, target } = parsed.data;
+  if ((action.type === 'archive' || action.type === 'unarchive') && !inboxArchiveEnabled()) throw new BulkConversationError('invalid_request');
 
   const { ids, refusedIds } = await withTenant(ctx, async (tx) => {
     if ('ids' in target) {
@@ -99,7 +104,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
         case 'resolve':
           // v1.2-c: closing several chats at once sends no conversation.closed webhooks.
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
-          changedIds = await resolveConversations(tx, ctx.accountId, chunk);
+          // v3.0-a: also hands the chats back to the bot (when on); it never queues AI summaries, even for one chat.
+          changedIds = (await resolveWithFollowUps(tx, ctx.accountId, chunk, { bulk: true })).changed;
           break;
         case 'label':
           changedIds = await labelConversations(tx, ctx.accountId, chunk, action.labelId);
@@ -108,6 +114,10 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
         case 'unread':
           if (action.type === 'read') await queueReadReceipts(tx, ctx, chunk);
           changedIds = (await markConversationsUnread(tx, ctx.accountId, chunk, action.type === 'unread')).map((row) => row.id);
+          break;
+        case 'archive':
+        case 'unarchive':
+          changedIds = await archiveConversations(tx, ctx.accountId, chunk, action.type === 'archive');
           break;
       }
       const detail = {

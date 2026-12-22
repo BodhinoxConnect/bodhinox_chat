@@ -10070,7 +10070,9 @@
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
       "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
-      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
+      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas.",
+      "invalid_resolve_handback": "Escolha se um chat resolvido volta para o bot.",
+      "invalid_resolve_summary": "Escolha se uma nota de resumo é escrita quando um chat é resolvido."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -27749,6 +27751,30 @@
       "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
       "closed": "Este ticket está fechado e não pode ser alterado.",
       "failed": "Não foi possível salvar o ticket. Verifique os dados e tente de novo."
+    }
+  },
+  "InboxResolve": {
+    "view": "Arquivadas",
+    "archive": "Arquivar",
+    "unarchive": "Desarquivar",
+    "archived": "Conversa arquivada",
+    "unarchived": "A conversa não está mais arquivada",
+    "archiveFailed": "Não funcionou. Tente de novo.",
+    "notResolved": "Só conversas resolvidas podem ser arquivadas. Resolva-a primeiro.",
+    "bulkArchive": "Arquivar",
+    "bulkUnarchive": "Desarquivar",
+    "bulkArchiveConfirm": "Só as conversas resolvidas são arquivadas; as abertas ficam onde estão. Uma nova mensagem do cliente traz de volta uma conversa arquivada.",
+    "handedBack": "Resolvida. O bot responderá à próxima mensagem do cliente.",
+    "summaryNote": {
+      "heading": "Resumo de IA (escrito quando o chat foi resolvido)"
+    },
+    "settings": {
+      "title": "Depois de resolver um chat",
+      "handback": "Devolver o chat ao bot quando for resolvido",
+      "handbackHint": "As respostas automáticas voltam e, onde a IA responde neste canal, o chat deixa de estar atribuído. Nada é enviado: o bot responde só à próxima mensagem do cliente.",
+      "summary": "Escrever uma nota com resumo de IA quando um chat for resolvido",
+      "summaryHint": "Uma nota privada para a sua equipe, só para chats com 6 mensagens ou mais. Cada resumo usa créditos de IA, e os resumos de IA precisam estar ativados nas configurações de IA.",
+      "saved": "Salvo"
     }
   }
 }

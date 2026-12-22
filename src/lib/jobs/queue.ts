@@ -89,7 +89,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
-  'email_tools.push']);
+  'email_tools.push',
+  // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
+  'inbox.resolve_summary']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

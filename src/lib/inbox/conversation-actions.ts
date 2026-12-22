@@ -1,5 +1,6 @@
 // Conversation-level inbox actions behind fixed routes: mark conversations
-// read or unread, assign, resolve and label them (one, or many from the bulk
+// read or unread, assign, resolve (v3.0-a: with its follow-ups, the handback to
+// the bot and the AI summary note), archive and label them (one, or many from the bulk
 // route), and export a conversation's messages as CSV. Each looks conversations
 // up through the member's visibility (Stage 5), inside the caller's tenant
 // transaction, so another workspace's id, or one the member cannot see, is
@@ -11,6 +12,9 @@ import { csvCell } from '@/lib/audience/csv-cell';
 import { loadPhoneMask, type PhoneMaskContext } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { handBackOnResolve } from '@/lib/inbox/automation-pause';
+import { archivedSql, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { queueResolveSummary } from '@/lib/inbox/resolve-summary-queue';
 import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { eligibleMembers } from '@/lib/inbox/routing';
@@ -18,7 +22,7 @@ import { toZonedIso } from '@/lib/time/workspace-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
 
 export class ConversationActionError extends Error {
-  constructor(readonly code: 'not_found' | 'invalid_request', readonly status: number) {
+  constructor(readonly code: 'not_found' | 'invalid_request' | 'not_resolved', readonly status: number) {
     super(code);
     this.name = 'ConversationActionError';
   }
@@ -119,6 +123,60 @@ export async function resolveConversations(tx: TenantTransaction, accountId: str
     WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND status <> 'closed'
       AND ${conversationVisible('conversations')}
     RETURNING id::text AS id`;
+  return rows.map((row) => row.id);
+}
+
+export interface ResolveOutcome {
+  changed: string[];
+  /** Of those, the chats given back to the bot. */
+  handedBack: string[];
+  summaryQueued: number;
+}
+
+/**
+ * v3.0-a: a member's resolve. Closes the chats exactly as resolveConversations, then, for the ones that just closed and
+ * as far as the switches and the workspace's settings allow, gives them back to the bot (handBackOnResolve) and, for a
+ * single resolve only, queues the AI summary note (a bulk resolve of thousands would spend credits on each).
+ * The close and the release are two statements on purpose: the handling log's trigger stores the assignee of the row that
+ * closes as the person who held the chat.
+ */
+export async function resolveWithFollowUps(
+  tx: TenantTransaction,
+  accountId: string,
+  ids: readonly string[],
+  opts: { bulk: boolean },
+): Promise<ResolveOutcome> {
+  const changed = await resolveConversations(tx, accountId, ids);
+  const handback = resolveHandbackEnabled();
+  const summary = resolveSummaryEnabled() && !opts.bulk;
+  if (!changed.length || (!handback && !summary)) return { changed, handedBack: [], summaryQueued: 0 };
+  const [settings] = await tx.$queryRaw<{ resolve_handback_enabled: boolean; resolve_summary_enabled: boolean }[]>`
+    SELECT resolve_handback_enabled, resolve_summary_enabled FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
+  const handedBack = handback && settings?.resolve_handback_enabled !== false ? await handBackOnResolve(tx, accountId, changed) : [];
+  let summaryQueued = 0;
+  if (summary && settings?.resolve_summary_enabled === true)
+    for (const id of changed) if (await queueResolveSummary(tx, accountId, id)) summaryQueued += 1;
+  return { changed, handedBack, summaryQueued };
+}
+
+/**
+ * v3.0-a: archive resolved chats (an open one is left alone; the chat also counts as read), or take them out of the
+ * archive. Status, assignee and pause stay as they are. Returns the ids it changed.
+ */
+export async function archiveConversations(tx: TenantTransaction, accountId: string, ids: readonly string[], archived: boolean): Promise<string[]> {
+  const wanted = checkedIds(ids);
+  if (!wanted.length) return [];
+  const rows = archived
+    ? await tx.$queryRaw<{ id: string }[]>`
+      UPDATE conversations SET archived_at = now(), unread_count = 0, updated_at = now()
+      WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND status = 'closed'
+        AND NOT ${archivedSql('conversations')} AND ${conversationVisible('conversations')}
+      RETURNING id::text AS id`
+    : await tx.$queryRaw<{ id: string }[]>`
+      UPDATE conversations SET archived_at = NULL, updated_at = now()
+      WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND archived_at IS NOT NULL
+        AND ${conversationVisible('conversations')}
+      RETURNING id::text AS id`;
   return rows.map((row) => row.id);
 }
 

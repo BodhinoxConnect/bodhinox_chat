@@ -28,6 +28,7 @@ import {
   parseInboxFilter,
   type InboxFilter,
   type InboxListQuery,
+  isArchived,
 } from '@/lib/inbox/inbox-filters';
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
@@ -123,6 +124,8 @@ import {
   TriangleAlert,
   Zap,
   Eye,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -251,7 +254,7 @@ interface ConversationListProps {
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
 
@@ -261,7 +264,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', ...TAB_VIEWS];
 
 // The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
 const TAG_COLOURS = [
@@ -305,6 +308,7 @@ export function ConversationList({
   const tci = useTranslations('Inbox.channelInbox');
   // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
   const tCalls = useTranslations('Calls');
+  const tResolve = useTranslations('InboxResolve');
   const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
@@ -811,9 +815,9 @@ export function ConversationList({
       setBulkBusy(false);
     }
   }, [allMatching, queryKey, selected, t, folders, clearSelection]);
-  // Every matching conversation, and resolving, ask first; a few ticked rows act at once.
+  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
   const askBulk = (action: BulkAction, label: string) => {
-    if (allMatching || action.type === 'resolve') setConfirmAction({ action, label });
+    if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
     else void runBulk(action);
   };
   const loadedIds = filtered.map((c) => c.id);
@@ -1292,7 +1296,9 @@ export function ConversationList({
   const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
   // ie-d: chats that came from an ad; WhatsApp only, and only while the switch is on.
   const adViews = features?.ad_chats && scope !== 'instagram' ? [{ value: 'from-ads' as const, label: tFolders('fromAds') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews];
+  // v3.0-a: resolved chats a member archived, on every channel, only while the switch is on.
+  const archiveViews = features?.archive ? [{ value: 'archived' as const, label: tResolve('view') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews, ...archiveViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1359,7 +1365,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {[...favouriteViews, ...adViews, ...spamViews].map((view) => (
+          {[...favouriteViews, ...adViews, ...spamViews, ...archiveViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1368,7 +1374,7 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : <Star />}
+              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : view.value === 'archived' ? <Archive /> : <Star />}
               <span className="flex-1">{view.label}</span>
               {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
@@ -2047,13 +2053,16 @@ export function ConversationList({
           labels={labels ?? []}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
+          archive={features?.archive ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
         />
       )}
       <ConfirmDialog
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
         title={t('bulkConfirmTitle', { action: confirmAction?.label ?? '', count: selectedCount })}
-        body={allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
+        body={confirmAction?.action.type === 'archive'
+          ? [allMatching ? t('bulkConfirmMatching') : '', tResolve('bulkArchiveConfirm')].filter(Boolean).join(' ')
+          : allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
         confirmLabel={confirmAction?.label}
         destructive={allMatching}
         onConfirm={async () => {
@@ -2066,6 +2075,7 @@ export function ConversationList({
           y={rowMenu.y}
           conversation={rowMenu.conversation}
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
+          archiveOn={features?.archive === true}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2090,11 +2100,12 @@ export function ConversationList({
  * reopen. Opens at the pointer (or the row, from the keyboard), keeps inside
  * the window, takes focus, and closes on Escape, a click elsewhere or scroll.
  */
-function RowContextMenu({
+export function RowContextMenu({
   x,
   y,
   conversation,
   pinned,
+  archiveOn = false,
   onClose,
   onAction,
 }: {
@@ -2103,10 +2114,13 @@ function RowContextMenu({
   conversation: Conversation;
   /** Pinned to the front of the avatar strip (stored for this member). */
   pinned: boolean;
+  /** v3.0-a: chats can be archived here (features.archive). */
+  archiveOn?: boolean;
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
+  const tResolve = useTranslations('InboxResolve');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => {
@@ -2137,6 +2151,9 @@ function RowContextMenu({
     { action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> },
     { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
     { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
+    ...(!archiveOn || !closed ? [] : isArchived(conversation)
+      ? [{ action: 'unarchive' as const, label: tResolve('unarchive'), icon: <ArchiveRestore className="size-4" /> }]
+      : [{ action: 'archive' as const, label: tResolve('archive'), icon: <Archive className="size-4" /> }]),
   ];
   const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
@@ -2181,7 +2198,7 @@ function RowContextMenu({
  * and how many are ticked, "Select all N" when every loaded row is ticked and
  * more match, then Assign, Resolve, Label and Mark (read or unread) as 44px toolbar items.
  */
-function BulkBar({
+export function BulkBar({
   count,
   busy,
   canSelectAll,
@@ -2190,6 +2207,7 @@ function BulkBar({
   labels,
   onSelectAll,
   onAction,
+  archive = null,
 }: {
   count: number;
   busy: boolean;
@@ -2199,8 +2217,11 @@ function BulkBar({
   labels: ConversationLabel[];
   onSelectAll: () => void;
   onAction: (action: BulkAction, label: string) => void;
+  /** v3.0-a: the archive button to offer; null while the switch is off. */
+  archive?: 'archive' | 'unarchive' | null;
 }) {
   const t = useTranslations('Inbox.conversationList');
+  const tResolve = useTranslations('InboxResolve');
   const ta = useTranslations('Inbox.agentFilter');
   const item = 'text-primary hover:bg-muted inline-flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium disabled:text-muted-foreground disabled:opacity-60';
   const off = busy || count === 0;
@@ -2249,6 +2270,18 @@ function BulkBar({
           <Check className="size-5" aria-hidden />
           {t('bulkResolve')}
         </button>
+        {archive === 'archive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'archive' }, tResolve('bulkArchive'))} data-bulk-archive>
+            <Archive className="size-5" aria-hidden />
+            {tResolve('bulkArchive')}
+          </button>
+        )}
+        {archive === 'unarchive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'unarchive' }, tResolve('bulkUnarchive'))} data-bulk-unarchive>
+            <ArchiveRestore className="size-5" aria-hidden />
+            {tResolve('bulkUnarchive')}
+          </button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger className={item} disabled={off || labels.length === 0} data-bulk-label>
             <TagIcon className="size-5" aria-hidden />

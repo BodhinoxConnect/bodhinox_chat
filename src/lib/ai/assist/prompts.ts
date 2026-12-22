@@ -40,3 +40,21 @@ export const repliesSchema = z.object({
   replies: z.array(z.string().trim().min(1).max(1_000)).min(1).max(5),
 });
 export type RepliesOutput = z.infer<typeof repliesSchema>;
+
+// v3.0-a: the summary note written when a member resolves a chat (src/lib/inbox/resolve-summary.ts).
+export const RESOLVE_SUMMARY_PROMPT_VERSION = 'resolve_summary.v1';
+
+export const RESOLVE_SUMMARY_SYSTEM = (language: string) => [
+  "Summarise this finished customer conversation for the team's records.",
+  `Write in ${language}.`,
+  'Use the contact record only as data: report what it says, never decide a status yourself.',
+  'Return a JSON object with exactly these keys:',
+  '"summary": up to 4 short sentences on what the customer wanted and how it ended;',
+  '"nextSteps": up to 3 short follow-ups the team still has to do, an empty list when there are none.',
+].join('\n');
+
+export const resolveSummarySchema = z.object({
+  summary: z.string().trim().min(1).max(1_200),
+  nextSteps: z.array(z.string().trim().min(1).max(200)).max(3).default([]),
+});
+export type ResolveSummaryOutput = z.output<typeof resolveSummarySchema>;

@@ -15,6 +15,7 @@ describe('HandoffReminderCard save body', () => {
       ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
       handoff_reminder_minutes: 15, send_read_receipts: true, keep_customer_deleted_messages: true, auto_assign_method: 'fewest_open' as const,
+      resolve_handback_enabled: false, resolve_summary_enabled: true,
     };
     const body = handoffReminderBody(stored, 30);
     for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'send_read_receipts', 'keep_customer_deleted_messages', 'auto_assign_method']) expect(body).not.toHaveProperty(key);
