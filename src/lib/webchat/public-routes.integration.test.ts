@@ -181,6 +181,11 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
       delete process.env.GEO_COUNTRY_HEADER;
       const unset = await opened({ 'cf-ipcountry': 'IN' });
       expect(await rows(unset)).toMatchObject([{ country: null }]);
+      // left-c: the device's time zone gives the country, and is itself never stored.
+      const zoned = (await (await session(req(`${keyA}/session`, 'POST', { page_url: 'https://shop.example.com/', time_zone: 'Asia/Calcutta' }), params(keyA))).json()).visitor_token as string;
+      const zonedRows = await rows(zoned);
+      expect(zonedRows).toMatchObject([{ country: 'IN' }]);
+      expect(JSON.stringify(zonedRows)).not.toMatch(/Calcutta|Kolkata/);
       const count = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM web_chat_sessions WHERE account_id=$1', [a.accountId]))[0].n;
       const before = await count();
       process.env.WEBCHAT_ENABLED = 'false';

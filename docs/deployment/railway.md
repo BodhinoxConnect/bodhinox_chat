@@ -2164,3 +2164,12 @@ No repeated alert emails, and pending sign-ins kept on return pages (fix-c, wave
 - **Check after deploy:** the worker logs show no repeated `mail server check failed` (`[notifications] digest`, `[notifications] instant` or `[auth] device alert`). Its `code` says why: `EAUTH` is a wrong SMTP sign-in and does not recover on its own; `ETIMEDOUT`, `ESOCKET` or `ECONNECTION` is an outage.
 - **Review unclear emails (owner role; counts only):** `SELECT account_id, count(*) FROM notification_email_queue WHERE send_unclear_at > now() - interval '7 days' GROUP BY 1;` and `SELECT count(*) FROM auth_known_devices WHERE alert_unclear_at > now() - interval '7 days';`. No Health page shows these yet. They may have arrived, so nothing sends them again; many at once point to a problem with the mail provider.
 - **Rollback:** redeploy the previous release and leave the migrations in place (the old code ignores the columns, and counts a lost connection as not delivered again).
+
+### Small gaps of earlier features (left-c)
+
+- **Migrations (additive):** `20270311300000_inbox_keep_deleted_messages` and `20270311300100_woocommerce_cod_on_hold` add one column each (default false); `20270311300200_flow_wording_stats` adds one counter table (forced row security). No new variable, no new job type, nothing to run by hand.
+- **What changes with today's switches:** nothing for a feature that is off. Where website chat is on, new visits get a country estimated from the device time zone when `GEO_COUNTRY_HEADER` gives none; older visits stay Unknown.
+- **When turning on `WHATSAPP_MESSAGE_DELETE_ENABLED`:** every workspace still erases what its customers delete. An admin who chooses to keep these messages stores content the customer removed; check that the workspace's privacy text covers it.
+- **When turning on `IG_SHARE_TRIGGER_ENABLED`:** in the live capture, compare `ig_post_media_id` and `reel_video_id` with the ids in the post picker. If a reel's id differs, a trigger with a chosen reel never starts (any post still works).
+- **When turning on `EMAIL_TOOLS_ENABLED`:** test one Instagram flow: tap the consent button and check that Mailchimp sends one confirmation email; typing the same words must send none.
+- **Rollback:** redeploy the previous release and leave the migrations in place. A shared-post trigger limited to chosen posts would then start on any post, so pause such flows first.

@@ -23,7 +23,7 @@ export interface WebFormItem {
   email_tool_email_field?: string | null;
   email_tool_consent_field?: string | null;
 }
-export interface WebFormSummary extends WebFormItem { finished_count: number; open_count: number }
+export interface WebFormSummary extends WebFormItem { finished_count: number; open_count: number; /** Its public address (left-c). */ url?: string }
 export interface WebForm extends WebFormItem { definition: FormDefinition }
 
 export interface WebFormDraftRow {

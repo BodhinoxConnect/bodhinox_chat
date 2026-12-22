@@ -1210,14 +1210,16 @@ export interface IgShareToStoryTriggerConfig {
 }
 
 /**
- * v2.4-b: someone shares any post or reel into an Instagram DM (master plan
- * 10.1: any shared post, no chosen post). Exists only while
+ * v2.4-b: someone shares a post or reel into an Instagram DM: any one, or
+ * (left-c) one of media_ids. Exists only while
  * IG_SHARE_TRIGGER_ENABLED (and INSTAGRAM_ENABLED) is on; Meta's ig_post /
  * ig_reel payloads need live capture before it is turned on.
  * reply_delay_seconds (0..600) holds the first step like a comment trigger.
  */
 export interface IgSharedPostTriggerConfig {
   instagram_account_id?: string;
+  /** Chosen posts, at most IG_TRIGGER_LIMITS.mediaIds; absent = any post. */
+  media_ids?: string[];
   frequency: TriggerFrequency;
   reply_delay_seconds?: number;
 }

@@ -780,7 +780,8 @@
         "sending": "Enviando…",
         "sent": "Enviado",
         "seen": "Visto"
-      }
+      },
+      "deletedByCustomerKept": "Eliminado por el cliente"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Añade hasta 4 redacciones más. Cada envío usa la siguiente por turno, para que los DM repetidos se parezcan menos. Las mismas variables que el primer texto.",
         "wordingN": "Redacción {n}",
         "addWording": "Añadir una redacción",
-        "removeWording": "Quitar redacción"
+        "removeWording": "Quitar redacción",
+        "wordingStat": "Texto {n}: {sends, number} envíos, {replies, number} respuestas ({rate})",
+        "wordingStatsHint": "Las respuestas son las primeras en llegar en 24 horas. El recuento es de la posición, así que continúa si editas o quitas un texto."
       },
       "categories": {
         "messaging": "Mensajería",
@@ -5151,7 +5154,8 @@
         "replyHelp": "Un toque continúa el flujo por el camino de ese botón.",
         "badLink": "Cada botón de enlace necesita un texto de menos de {max} caracteres y un enlace https.",
         "textTooLong": "Con botones de enlace, el mensaje debe tener menos de {max} caracteres.",
-        "linkOnlyInstagram": "Los botones de enlace solo funcionan en Instagram."
+        "linkOnlyInstagram": "Los botones de enlace solo funcionan en Instagram.",
+        "insertWebForm": "Insertar un formulario web"
       },
       "igProfile": {
         "onlyInstagram": "Las comprobaciones del perfil de Instagram solo funcionan en flujos de Instagram.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "Botón de consentimiento",
         "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails",
         "emailListButtonNotUnique": "El botón de consentimiento está en más de un paso: dale un id de respuesta que ningún otro botón o fila de lista de este flujo use",
-        "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón."
+        "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón.",
+        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables"
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -9971,7 +9976,8 @@
       "invalid_assignment": "Elige cómo se asignan las conversaciones nuevas: desactivado, de forma equitativa o según tus reglas.",
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
-      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas."
+      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
+      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10687,6 +10693,14 @@
       "blockedWordsInvalid": "Usa hasta {max} palabras o frases, cada una de 2 a {length} caracteres.",
       "save": "Guardar",
       "saved": "Protección contra spam guardada"
+    },
+    "deletedMessages": {
+      "title": "Mensajes que elimina un cliente",
+      "description": "Qué ocurre cuando un cliente elimina un mensaje de WhatsApp. Si lo conservas, guardas texto y archivos que el cliente quitó. Los mensajes anulados en Instagram siempre se borran.",
+      "erase": "Borrar el mensaje",
+      "keep": "Conservar el mensaje y marcarlo como eliminado",
+      "save": "Guardar",
+      "saved": "Ajuste de mensajes eliminados guardado"
     }
   },
   "Plan": {
@@ -15222,7 +15236,9 @@
         "pluginNote": "Para guardar la respuesta en WooCommerce, la tienda necesita la última versión de nuestro plugin.",
         "pluginLink": "Descargar plugin",
         "saved": "Ajustes de contra reembolso guardados",
-        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso"
+        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso",
+        "onHold": "Preguntar también cuando la tienda deja el pedido en espera",
+        "onHoldHelp": "Para tiendas donde los pedidos contra reembolso empiezan en espera. Un pedido confirmado sigue en espera en WooCommerce; tu equipo lo avanza."
       }
     },
     "commerceRules": {
@@ -17128,7 +17144,8 @@
         "visits": "Visitas",
         "chats": "Chats iniciados",
         "leads": "Clientes potenciales"
-      }
+      },
+      "countryNote": "Cuando la red no indica el país, se estima por la zona horaria del dispositivo del visitante."
     },
     "messageLog": {
       "title": "Mensajes enviados",
@@ -21917,7 +21934,8 @@
     },
     "sharedPost": {
       "help": "Empieza cuando alguien te envía una publicación o un reel por mensaje directo. Cada persona puede iniciarlo cada vez o una vez al día, y puedes esperar hasta 10 minutos antes de la primera respuesta.",
-      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active."
+      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active.",
+      "reelsNote": "Es posible que los reels no se reconozcan hasta que esto se confirme en una cuenta real."
     },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",

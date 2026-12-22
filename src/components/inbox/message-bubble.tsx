@@ -3,7 +3,7 @@
 import { templateMessageView } from '@/lib/whatsapp/template-message-view';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message, MessageReaction, MessageTemplate } from '@/types';
-import { isDeletedMessage } from '@/lib/inbox/deleted-message';
+import { hasKeptContent, isDeletedMessage } from '@/lib/inbox/deleted-message';
 import {
   Ban,
   Clock,
@@ -256,7 +256,21 @@ function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnTyp
   }
 }
 
-function MessageContent({
+/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+function MessageContent(props: Parameters<typeof MessageBody>[0]) {
+  if (!hasKeptContent(props.message)) return <MessageBody {...props} />;
+  return (
+    <div data-message-deleted-kept className="flex flex-col gap-0.5">
+      <span className="inline-flex items-center gap-1 text-[11px] italic opacity-80">
+        <Ban className="size-3 shrink-0" aria-hidden />
+        {props.t('deletedByCustomerKept')}
+      </span>
+      <MessageBody {...props} />
+    </div>
+  );
+}
+
+function MessageBody({
   message,
   template,
   t,
@@ -276,7 +290,7 @@ function MessageContent({
   channel?: ConversationChannel;
 }) {
   // v1.1-r: deleted for everyone; the content is gone. Takes the bubble's own text colour.
-  if (isDeletedMessage(message)) {
+  if (isDeletedMessage(message) && !hasKeptContent(message)) {
     return (
       <span data-message-deleted className="inline-flex items-center gap-1 italic opacity-80">
         <Ban className="size-3.5 shrink-0" aria-hidden />

@@ -2,7 +2,8 @@
 // puts in a request header. GEO_COUNTRY_HEADER names that header (for example cf-ipcountry); unset, the
 // country is unknown (null). Railway's own edge sends no such header. Set it only when the edge always
 // overwrites the header, else a visitor can type their own country: use it for reports, never for access.
-// Pure: never reads, returns or logs an IP address. A GeoIP file (GEOIP_DB_PATH) would be added here.
+// Pure: never reads, returns or logs an IP address. Where it is unknown, the website chat report falls back to the
+// country of the visitor's device time zone (time-zone-country.ts, left-c); there is no GeoIP file.
 
 type Env = Record<string, string | undefined>;
 

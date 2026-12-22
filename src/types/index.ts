@@ -291,6 +291,8 @@ export interface InboxBehaviourSettings {
   handoff_reminder_minutes: number;
   /** v1.3-q: opening an unread WhatsApp chat shows the customer blue ticks (acts only while READ_RECEIPTS_ENABLED is on). */
   send_read_receipts: boolean;
+  /** left-c: a WhatsApp message the customer deleted keeps its content, with a label (acts only while WHATSAPP_MESSAGE_DELETE_ENABLED is on). */
+  keep_customer_deleted_messages: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -299,11 +301,13 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_visibility: 'all',
   handoff_reminder_minutes: 15,
   send_read_receipts: false,
+  keep_customer_deleted_messages: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
+  'keep_customer_deleted_messages',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */

@@ -32,7 +32,7 @@ import { authFetch } from '@/lib/auth/client';
 import { WooCommerceCard } from './woocommerce-card';
 
 const store = { id: 's-1', store_url: 'https://shop.example.com', consent_meta_key: null, connected_at: '', delivery_url: 'https://x.example/w',
-  cod_confirm_enabled: true, cod_declined_status: null };
+  cod_confirm_enabled: true, cod_declined_status: null, cod_confirm_on_hold: false };
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const render = () => {
   h.next = 0;
