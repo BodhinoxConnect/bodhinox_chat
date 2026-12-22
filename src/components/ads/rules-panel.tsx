@@ -6,10 +6,12 @@
 // admins create, switch and delete them. Pausing needs ad management.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Trash2, Zap } from 'lucide-react';
+import { Bell, Loader2, Pause, Trash2, Zap, type LucideIcon } from 'lucide-react';
 import { AdsList, AdsRow, LoadingRows } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -26,6 +28,11 @@ import type { AdRuleActionDto, AdRuleDto } from '@/lib/meta-ads/rules';
 const LEVELS = ['campaign', 'adset', 'ad'] as const;
 const METRICS = ['cost_per_result', 'spend', 'ctr', 'cpm'] as const;
 const WINDOWS = [1, 3, 7] as const;
+/** A row's tile says what the rule does. */
+const TILES: Record<AdRuleDto['action'], { icon: LucideIcon; tone: TileTone }> = {
+  pause: { icon: Pause, tone: 'orange' },
+  notify: { icon: Bell, tone: 'red' },
+};
 
 async function post(body: Record<string, unknown>) {
   const res = await authFetch('/api/meta-ads/rules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -102,6 +109,7 @@ export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
           {data.rules.map((r) => (
             <AdsRow
               key={r.id}
+              leading={<AppIcon {...TILES[r.action]} className="size-10 rounded-[11px] [&_svg]:size-5" />}
               name={r.name}
               detail={sentence(r)}
               action={canManage ? (
@@ -124,6 +132,7 @@ export function RulesPanel({ canManage, canPause, adding, onAddingChange }: {
           {data.actions.map((a) => (
             <AdsRow
               key={a.id}
+              leading={<AppIcon {...TILES[a.action]} className="size-10 rounded-[11px] [&_svg]:size-5" />}
               name={a.objectName ?? a.objectId}
               detail={data.rules.find((r) => r.id === a.ruleId)?.name}
               value={(
