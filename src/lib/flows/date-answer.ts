@@ -8,7 +8,7 @@
  * "today" is the business's today, not the server's or the customer's.
  */
 
-import { WEEKDAYS, type Weekday, type WorkingHours } from "@/lib/inbox/working-hours";
+import { isHoliday, WEEKDAYS, type Holiday, type Weekday, type WorkingHours } from "@/lib/inbox/working-hours";
 import { parseDateInput } from "./input-formats";
 
 export type DateQuick = "today" | "tomorrow";
@@ -259,7 +259,9 @@ function noSchedule(hours: WorkingHours | null | undefined): boolean {
   return !hours || WEEKDAYS.every((day) => (hours[day]?.length ?? 0) === 0);
 }
 
-function isClosed(day: string, hours: WorkingHours | null | undefined): boolean {
+/** No open hours that weekday, or a holiday (v3.0-c), which closes the day also when no week is set. */
+function isClosed(day: string, hours: WorkingHours | null | undefined, holidays?: readonly Holiday[]): boolean {
+  if (isHoliday(holidays, day)) return true;
   if (noSchedule(hours)) return false;
   return (hours![SUNDAY_FIRST[weekdayIndex(day)]]?.length ?? 0) === 0;
 }
@@ -269,19 +271,21 @@ function lastDay(answer: DateAnswer, today: string): string | null {
   return answer.maxDays ? addDays(today, answer.maxDays - 1) : null;
 }
 
-function accepted(day: string, answer: DateAnswer, today: string, hours: WorkingHours | null | undefined): DateRefusal | null {
+function accepted(day: string, answer: DateAnswer, today: string, hours: WorkingHours | null | undefined,
+  holidays?: readonly Holiday[]): DateRefusal | null {
   if (answer.window === "future" && day < today) return "past";
   const last = lastDay(answer, today);
   if (last && day > last) return "too_far";
-  if (answer.skipClosed && isClosed(day, hours)) return "closed";
+  if (answer.skipClosed && isClosed(day, hours, holidays)) return "closed";
   return null;
 }
 
 /** The first accepted day on or after `from`, within the step's reach, or null. */
-export function nextAllowedDay(from: string, answer: DateAnswer, today: string, hours?: WorkingHours | null): string | null {
+export function nextAllowedDay(from: string, answer: DateAnswer, today: string, hours?: WorkingHours | null,
+  holidays?: readonly Holiday[]): string | null {
   let day = answer.window === "future" && from < today ? today : from;
   for (let i = 0; i < 400; i++, day = addDays(day, 1)) {
-    const refusal = accepted(day, answer, today, hours);
+    const refusal = accepted(day, answer, today, hours, holidays);
     if (!refusal) return day;
     if (refusal === "too_far") return null;
   }
@@ -289,12 +293,13 @@ export function nextAllowedDay(from: string, answer: DateAnswer, today: string, 
 }
 
 /** Whether the step accepts the day, and if not why and the next day it would accept. */
-export function checkDateAnswer(day: string, answer: DateAnswer, today: string, hours?: WorkingHours | null): DateCheck {
-  const reason = accepted(day, answer, today, hours);
+export function checkDateAnswer(day: string, answer: DateAnswer, today: string, hours?: WorkingHours | null,
+  holidays?: readonly Holiday[]): DateCheck {
+  const reason = accepted(day, answer, today, hours, holidays);
   if (!reason) return { ok: true };
   if (reason === "too_far") return { ok: false, reason, next: null };
   // A past day: the next open day from today. A closed day: the next open day after it.
-  return { ok: false, reason, next: nextAllowedDay(reason === "past" ? today : addDays(day, 1), answer, today, hours) };
+  return { ok: false, reason, next: nextAllowedDay(reason === "past" ? today : addDays(day, 1), answer, today, hours, holidays) };
 }
 
 /** The calendar's first and last pickable day (YYYY-MM-DD), or undefined for no bound. */
@@ -405,6 +410,7 @@ export function decideDateReply(
   today: string,
   hours?: WorkingHours | null,
   lang: DateLanguage = appDateLanguage(),
+  holidays?: readonly Holiday[],
 ): DateReply {
   let parsed: ParsedDate | null = null;
   if (input.tap !== undefined) {
@@ -420,7 +426,7 @@ export function decideDateReply(
   }
   if (!parsed) return { kind: "invalid" };
   const language = parsed.lang ?? lang;
-  const check = checkDateAnswer(parsed.day, answer, today, hours);
+  const check = checkDateAnswer(parsed.day, answer, today, hours, holidays);
   if (!check.ok) return { kind: "refused", text: refusalText(check, parsed.day, answer, language) };
   return { kind: "answer", day: parsed.day, text: formatDateText(parsed.day, language) };
 }

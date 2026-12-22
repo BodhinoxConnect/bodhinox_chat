@@ -19,7 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import {
-  AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, INBOX_BEHAVIOUR_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
+  AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, OTHER_CARD_INBOX_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
 } from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
@@ -27,7 +27,7 @@ import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-r
 /**
  * The PUT body that changes one Stage 5 setting: the loaded core settings
  * (the route requires them) with every other Stage 5 setting left out, so the
- * stored values of the pause, assignment and visibility cards are kept.
+ * stored values of the pause, assignment, visibility and working hours cards are kept.
  */
 export function behaviourBody<K extends keyof InboxBehaviourSettings>(
   settings: WorkspaceInboxSettings,
@@ -35,7 +35,7 @@ export function behaviourBody<K extends keyof InboxBehaviourSettings>(
   value: InboxBehaviourSettings[K],
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { ...settings };
-  for (const other of INBOX_BEHAVIOUR_KEYS) delete body[other];
+  for (const other of OTHER_CARD_INBOX_KEYS) delete body[other];
   body[key] = value;
   return body;
 }
