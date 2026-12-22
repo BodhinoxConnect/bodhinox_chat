@@ -1,8 +1,9 @@
 'use client';
 
 // Stage 5 (5E): Settings › Inbox › Automatic assignment. The mode (off, an even
-// spread over online agents, or the routing rules, the default) is saved through
-// PUT /api/inbox/settings; each agent's limit on open conversations through
+// spread over online agents, or the routing rules, the default) and, while
+// ROUTING_WORKLOAD_ENABLED is on (ie-c), who gets the next chat (in turn, or the
+// fewest open chats) are saved through PUT /api/inbox/settings; each agent's limit on open conversations through
 // PUT /api/account/members/:userId/capacity. Every member reads the mode; admins
 // and owners change both (the routes check the role again).
 import { useEffect, useState } from 'react';
@@ -15,7 +16,9 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { AUTO_ASSIGN_MODES, INBOX_BEHAVIOUR_KEYS, type AccountMember, type AutoAssignMode, type InboxBehaviourSettings } from '@/types';
+import {
+  AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, INBOX_BEHAVIOUR_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
+} from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -60,6 +63,32 @@ export function parseCapacityField(value: string): number | null | undefined {
   return n >= 1 && n <= 1000 ? n : undefined;
 }
 
+/** ie-c: who gets the next chat. Nothing while the server reports the switch off, or while assignment is off. */
+export function AssignmentMethodGroup({ settings, available, disabled, onChange }: {
+  settings: WorkspaceInboxSettings; available: boolean; disabled: boolean; onChange: (method: AutoAssignMethod) => void;
+}) {
+  const t = useTranslations('inboxSettings.assignment');
+  if (!available || settings.auto_assign_mode === 'off') return null;
+  return (
+    <SettingsGroup title={t('methodTitle')} footer={t('methodHelp')}>
+      <RadioGroup
+        className="gap-0"
+        value={settings.auto_assign_method}
+        onValueChange={(value) => onChange(value as AutoAssignMethod)}
+        disabled={disabled}
+        aria-label={t('methodTitle')}
+      >
+        {AUTO_ASSIGN_METHODS.map((method) => (
+          <Label key={method} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-sm font-normal has-disabled:cursor-default')}>
+            <span className="min-w-0 flex-1">{t(`method_${method}`)}</span>
+            <RadioGroupItem value={method} />
+          </Label>
+        ))}
+      </RadioGroup>
+    </SettingsGroup>
+  );
+}
+
 interface CapacityRow {
   member: AccountMember;
   max: number | null;
@@ -70,6 +99,7 @@ interface CapacityRow {
 export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('inboxSettings.assignment');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
+  const [methodAvailable, setMethodAvailable] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<CapacityRow[]>([]);
@@ -78,7 +108,11 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings }) => { if (live) setSettings(json.settings); })
+      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean }) => {
+        if (!live) return;
+        setSettings(json.settings);
+        setMethodAvailable(json.workload_routing_available === true);
+      })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
   }, []);
@@ -107,11 +141,11 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     return () => { live = false; };
   }, [canEdit]);
 
-  const changeMode = async (mode: AutoAssignMode) => {
-    if (!settings || mode === settings.auto_assign_mode) return;
+  const change = async <K extends 'auto_assign_mode' | 'auto_assign_method'>(key: K, value: InboxBehaviourSettings[K]) => {
+    if (!settings || value === settings[key]) return;
     setSaving(true);
     try {
-      setSettings(await saveBehaviour(settings, 'auto_assign_mode', mode));
+      setSettings(await saveBehaviour(settings, key, value));
       toast.success(t('saved'));
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : t('saveFailed'));
@@ -160,7 +194,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
           <RadioGroup
             className="gap-0"
             value={settings.auto_assign_mode}
-            onValueChange={(value) => void changeMode(value as AutoAssignMode)}
+            onValueChange={(value) => void change('auto_assign_mode', value as AutoAssignMode)}
             disabled={!canEdit || saving}
             aria-label={t('title')}
           >
@@ -173,6 +207,10 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
           </RadioGroup>
         )}
       </SettingsGroup>
+      {settings && (
+        <AssignmentMethodGroup settings={settings} available={methodAvailable} disabled={!canEdit || saving}
+          onChange={(method) => void change('auto_assign_method', method)} />
+      )}
       {settings && canEdit && rows.length > 0 && (
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>
           {rows.map((row) => {

@@ -1498,7 +1498,13 @@
       "cancel": "Cancelar",
       "start": "Iniciar conversación",
       "whatsappUser": "Usuario de WhatsApp",
-      "noChatYet": "Todavía no hay un chat con este número."
+      "noChatYet": "Todavía no hay un chat con este número.",
+      "newNumberTitle": "Escribir a {number}",
+      "newNumberSub": "Número nuevo. El chat empieza con una plantilla aprobada.",
+      "hintNewNumber": "Envía una plantilla aprobada a {to} y guarda el número como contacto.",
+      "newNumberNeedsPlus": "Para escribir a un número nuevo, escríbelo con + y el código de país, por ejemplo +91 98765 43210.",
+      "maybeSent": "Es posible que la plantilla se haya enviado, pero no pudimos confirmarlo. Revisa la bandeja de entrada antes de enviar otra.",
+      "savedAs": "Este número ya está guardado como {number}. Vuelve a iniciar para escribir a ese contacto."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -9984,6 +9990,7 @@
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
       "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
+      "invalid_assignment_method": "Elige cómo se selecciona al próximo agente.",
       "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
     },
     "routingRules": {
@@ -10590,6 +10597,12 @@
       "unsupported_media": "El chat web admite fotos (PNG, JPEG, WEBP, GIF de hasta 5 MB) y PDF (hasta 16 MB) de este espacio de trabajo.",
       "channel_not_supported": "Este tipo de mensaje no se puede enviar en un chat web.",
       "invalid_request": "Revisa el mensaje: el texto debe tener de 1 a 4.000 caracteres y el pie de foto como máximo 1.024."
+    },
+    "newNumber": {
+      "phone_masked": "Tu rol no permite escribir a un número que no está guardado.",
+      "invalid_phone": "Escribe el número completo con + y el código de país.",
+      "contact_blocked": "Este número está bloqueado.",
+      "not_available": "Esto no está disponible."
     }
   },
   "PageSearch": {
@@ -10670,7 +10683,11 @@
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar la configuración de asignación.",
       "openNow": "{count, plural, =1 {# abierta ahora} other {# abiertas ahora}}",
-      "noLimit": "Sin límite"
+      "noLimit": "Sin límite",
+      "methodTitle": "Quién recibe el próximo chat",
+      "methodHelp": "Se usa cuando los chats se reparten de forma equitativa y en las reglas que reparten chats entre varios agentes o un equipo.",
+      "method_round_robin": "Por turnos",
+      "method_fewest_open": "El agente con menos chats abiertos"
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",

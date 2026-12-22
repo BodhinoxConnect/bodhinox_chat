@@ -975,6 +975,28 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(await open(await phoneOf(a))).toContain(a.conversationId);
   }, 30000);
 
+  it('POST /api/inbox/new-number (ie-c): tenant B\'s number gives tenant A a contact of its own, never B\'s; 404 while the switch is off', async () => {
+    const mod = (await routeModules['/src/app/api/inbox/new-number/route.ts']()) as { POST: (r: Request) => Promise<Response> };
+    const pool = fixtureOwnerPool();
+    const theirs = (await pool.query<{ phone: string }>('SELECT phone_normalized AS phone FROM contacts WHERE id=$1::uuid', [b.contactId])).rows[0].phone;
+    const ask = async () => callRoute(mod.POST, await signedRequest(a.users.owner, 'POST', '/api/inbox/new-number', { phone: `+${theirs}` }));
+    const saved = process.env.INBOX_NEW_NUMBER_ENABLED;
+    try {
+      delete process.env.INBOX_NEW_NUMBER_ENABLED;
+      expect((await ask()).status).toBe(404);
+      process.env.INBOX_NEW_NUMBER_ENABLED = 'true';
+      const response = await ask();
+      expect(response.status).toBe(200);
+      const { contact_id } = (await response.json()) as { contact_id: string };
+      expect(contact_id).not.toBe(b.contactId);
+      expect((await pool.query('SELECT account_id::text AS account FROM contacts WHERE id=$1::uuid', [contact_id])).rows).toEqual([{ account: a.accountId }]);
+      await pool.query('DELETE FROM contacts WHERE id=$1::uuid', [contact_id]);
+    } finally {
+      if (saved === undefined) delete process.env.INBOX_NEW_NUMBER_ENABLED;
+      else process.env.INBOX_NEW_NUMBER_ENABLED = saved;
+    }
+  }, 30000);
+
   it('list routes return no tenant B ids to tenant A', async () => {
     const lists: [string, string, string?][] = [['lists', 'GET'], ['segments', 'GET'], ['teams', 'GET'], ['account/webhooks', 'GET'],
       ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],

@@ -1498,7 +1498,13 @@
       "cancel": "Cancel",
       "start": "Start conversation",
       "whatsappUser": "WhatsApp user",
-      "noChatYet": "No chat yet with this number."
+      "noChatYet": "No chat yet with this number.",
+      "newNumberTitle": "Message {number}",
+      "newNumberSub": "New number. The chat starts with an approved template.",
+      "hintNewNumber": "Sends an approved template to {to} and saves the number as a contact.",
+      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210.",
+      "maybeSent": "The template may have been sent, but we could not confirm it. Check the inbox before you send another one.",
+      "savedAs": "This number is already saved as {number}. Start again to message that contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -9984,6 +9990,7 @@
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_assignment_method": "Choose how the next agent is picked.",
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
@@ -10590,6 +10597,12 @@
       "unsupported_media": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB) from this workspace.",
       "channel_not_supported": "This kind of message cannot be sent in a website chat.",
       "invalid_request": "Check the message: text must be 1 to 4,000 characters and a caption at most 1,024."
+    },
+    "newNumber": {
+      "phone_masked": "Your role cannot message a number that is not saved.",
+      "invalid_phone": "Type the full number with + and the country code.",
+      "contact_blocked": "This number is blocked.",
+      "not_available": "This is not available."
     }
   },
   "PageSearch": {
@@ -10670,7 +10683,11 @@
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the assignment settings.",
       "openNow": "{count, plural, =1 {# open now} other {# open now}}",
-      "noLimit": "No limit"
+      "noLimit": "No limit",
+      "methodTitle": "Who gets the next chat",
+      "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
+      "method_round_robin": "In turn",
+      "method_fewest_open": "The agent with the fewest open chats"
     },
     "visibility": {
       "title": "What agents can see",

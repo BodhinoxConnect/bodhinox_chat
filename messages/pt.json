@@ -1498,7 +1498,13 @@
       "cancel": "Cancelar",
       "start": "Iniciar conversa",
       "whatsappUser": "Usuário do WhatsApp",
-      "noChatYet": "Ainda não há chat com este número."
+      "noChatYet": "Ainda não há chat com este número.",
+      "newNumberTitle": "Enviar mensagem para {number}",
+      "newNumberSub": "Número novo. A conversa começa com um modelo aprovado.",
+      "hintNewNumber": "Envia um modelo aprovado para {to} e salva o número como contato.",
+      "newNumberNeedsPlus": "Para enviar mensagem a um número novo, digite-o com + e o código do país, por exemplo +91 98765 43210.",
+      "maybeSent": "O modelo pode ter sido enviado, mas não foi possível confirmar. Verifique a caixa de entrada antes de enviar outro.",
+      "savedAs": "Este número já está salvo como {number}. Inicie novamente para enviar mensagem a esse contato."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -9984,6 +9990,7 @@
       "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
+      "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
       "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
     },
     "routingRules": {
@@ -10590,6 +10597,12 @@
       "unsupported_media": "O chat do site aceita fotos (PNG, JPEG, WEBP, GIF até 5 MB) e PDF (até 16 MB) deste espaço de trabalho.",
       "channel_not_supported": "Este tipo de mensagem não pode ser enviado em um chat do site.",
       "invalid_request": "Confira a mensagem: o texto deve ter de 1 a 4.000 caracteres e a legenda no máximo 1.024."
+    },
+    "newNumber": {
+      "phone_masked": "Sua função não permite enviar mensagem a um número que não está salvo.",
+      "invalid_phone": "Digite o número completo com + e o código do país.",
+      "contact_blocked": "Este número está bloqueado.",
+      "not_available": "Isto não está disponível."
     }
   },
   "PageSearch": {
@@ -10670,7 +10683,11 @@
       "saveFailed": "Não foi possível salvar. Tente novamente.",
       "loadFailed": "Não foi possível carregar as configurações de atribuição.",
       "openNow": "{count, plural, =1 {# aberta agora} other {# abertas agora}}",
-      "noLimit": "Sem limite"
+      "noLimit": "Sem limite",
+      "methodTitle": "Quem recebe a próxima conversa",
+      "methodHelp": "Usado quando as conversas são distribuídas igualmente e nas regras que dividem conversas entre vários agentes ou uma equipe.",
+      "method_round_robin": "Em rodízio",
+      "method_fewest_open": "O agente com menos conversas abertas"
     },
     "visibility": {
       "title": "O que os agentes podem ver",
