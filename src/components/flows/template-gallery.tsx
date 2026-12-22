@@ -338,7 +338,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
         </div>
       </div>
       {/* The phone on a drawing-board grid, as the customer would first see the flow. */}
-      <div className="template-phone-stage flex justify-center rounded-xl p-5" data-testid="template-phone">
+      <div className="template-phone-stage flex items-center justify-center rounded-xl p-5" data-testid="template-phone">
         <PhoneFrame channel={channel} title={tPreview("phoneBusiness")} subtitle={channel === "instagram" ? tPreview("phoneSubtitleInstagram") : tPreview("phoneSubtitleWhatsapp")}
           className="w-[252px]">
           {(template.preview ?? []).length === 0

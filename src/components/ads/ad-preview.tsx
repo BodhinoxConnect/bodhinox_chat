@@ -43,7 +43,7 @@ export function AdPreview({ pageName, primaryText, headline, description, imageU
   return (
     <figure className="flex flex-col gap-3 lg:h-full" data-testid="ad-preview" aria-label={t('title')}>
       <figcaption className="sr-only">{t('title')}</figcaption>
-      <div role="radiogroup" aria-label={t('shape')} className="mx-auto flex w-full max-w-[280px] gap-0.5 rounded-lg bg-muted p-0.5 lg:mx-0 lg:w-auto lg:me-7">
+      <div role="radiogroup" aria-label={t('shape')} className="mx-auto flex w-full max-w-[280px] gap-0.5 rounded-lg bg-muted p-0.5 lg:mx-0 lg:w-auto lg:me-7 lg:pointer-coarse:me-11">
         {shapes.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={current === s} onClick={() => setShape(s)}
             className={cn('min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
