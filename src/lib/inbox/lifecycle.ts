@@ -10,6 +10,7 @@ import { parseResubscribeButtonId, readWhatsAppConsentSettings, whatsappConsentS
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
+import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign } from './routing';
 import { spamProtectionEnabled } from './spam/config';
@@ -209,7 +210,10 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       instagramAccountId: row.instagram_account_id,
       webWidgetId: row.web_widget_id,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
-      withinWorkingHours: isWithinWorkingHours(settings, handled[0]?.received_at ?? now),
+      // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
+      withinWorkingHours: workingHoursV2Enabled()
+        ? await isOpen(tx, accountId, { kind: 'conversation', conversationId }, handled[0]?.received_at ?? now)
+        : isWithinWorkingHours(settings, handled[0]?.received_at ?? now),
     };
     // Per-channel team access: an admin can remove the chosen member's access between the
     // pick and the write, and the assignee trigger then refuses (42501). The pick and the

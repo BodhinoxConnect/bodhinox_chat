@@ -7225,7 +7225,11 @@
         "label": "Enviar a mensagem de ausência no Instagram",
         "help": "Usa a mesma mensagem de ausência. Só é enviada até 24 horas após a mensagem do cliente.",
         "needsMessage": "Escreva uma mensagem de ausência primeiro."
-      }
+      },
+      "awayMode": "Quando estiver fechado",
+      "awayModeCustomer": "Enviar a resposta de ausência ao cliente",
+      "awayModeNote": "Escrever como nota privada na conversa (o cliente não recebe nada)",
+      "awayModeHint": "Para conversas do WhatsApp e do Instagram, uma vez por período fechado."
     },
     "routingRules": {
       "title": "Regras de distribuição",
@@ -8001,6 +8005,33 @@
       "copyFailed": "Não foi possível copiar o ID do modelo.",
       "noMatches": "Nenhum modelo corresponde.",
       "showing": "Mostrando {shown} de {total}. Pesquise para filtrar a lista."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "Feriados",
+      "holidaysHelp": "Dias inteiros em que o espaço de trabalho fica fechado, no fuso horário dele. Também fecham todos os números e equipes.",
+      "noHolidays": "Nenhum feriado ainda.",
+      "everyYear": "Todo ano",
+      "holidayName": "Nome do feriado",
+      "holidayDate": "Data do feriado",
+      "removeHoliday": "Remover {name}",
+      "add": "Adicionar",
+      "scopeTitle": "Horário de um número ou de uma equipe",
+      "scopeHelp": "Uma conversa segue o horário do seu número do WhatsApp, se houver; senão, o da equipe do agente responsável; senão, o do espaço de trabalho. Os feriados fecham todos.",
+      "scopePick": "Escolha um número ou uma equipe",
+      "numbers": "Números do WhatsApp",
+      "teams": "Equipes",
+      "hasOwnHours": "{name} · horário próprio",
+      "usesWorkspace": "Agora usa o horário do espaço de trabalho. Defina dias aqui para dar um horário próprio.",
+      "useWorkspace": "Usar o horário do espaço de trabalho",
+      "shiftsTitle": "Turnos",
+      "shiftsHelp": "Se o fim for antes do início, o turno termina no dia seguinte. Um membro sem turnos está sempre em turno.",
+      "memberPick": "Escolha um membro",
+      "hasShifts": "{name} · tem turnos",
+      "alwaysOnShift": "Sem turnos: sempre em turno.",
+      "clearShifts": "Remover todos os turnos",
+      "save": "Salvar",
+      "saved": "Horário salvo",
+      "saveFailed": "Não foi possível salvar o horário"
     }
   },
   "SignupPage": {
@@ -10070,7 +10101,8 @@
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
       "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
-      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
+      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas.",
+      "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10216,6 +10248,16 @@
     },
     "spam": {
       "invalid_settings": "Verifique as regras de spam: até 100 palavras ou frases bloqueadas, cada uma com 2 a 40 caracteres."
+    },
+    "inboxHours": {
+      "invalid_holiday": "Dê ao feriado um nome com até 80 caracteres e uma data válida.",
+      "duplicate_holiday": "Essa data já é um feriado.",
+      "holiday_limit": "Um espaço de trabalho pode ter no máximo 100 feriados.",
+      "invalid_scope": "Escolha um número do WhatsApp ou uma equipe.",
+      "invalid_week": "Defina pelo menos um dia aberto, com cada fechamento depois da abertura.",
+      "invalid_shifts": "Verifique os turnos: até 4 por dia, cada um com um início diferente e um fim diferente do início.",
+      "unknown_member": "Essa pessoa não é membro deste espaço de trabalho.",
+      "not_found": "Esse item não existe mais. Recarregue a página."
     }
   },
   "Api": {
@@ -27720,5 +27762,8 @@
   },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
+  },
+  "InboxAwayNote": {
+    "body": "Nota automática: o cliente escreveu fora do horário. Resposta de ausência (não enviada ao cliente): {text}"
   }
 }

@@ -7,6 +7,11 @@
  * clock "HH:MM"; end is exclusive and may be "24:00". A day that is missing or
  * has no ranges is closed. A schedule with no ranges at all means working hours
  * are not configured, which counts as always open (no away message is sent).
+ *
+ * v3.0-c: a schedule may carry holidays (whole local days, single or yearly), which
+ * close the day even when no week is configured; without holidays every answer is
+ * as before. Shifts (a member's week, whose ranges may end the next day) are read
+ * here too. Which week and holidays apply to a chat is decided in ./hours.ts.
  */
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 
@@ -36,6 +41,16 @@ export const DEFAULT_INBOX_SETTINGS: InboxSettings = {
 };
 
 export const MAX_RANGES_PER_DAY = 4;
+
+/** v3.0-c: a whole local day off; yearly = the same month and day every year. */
+export interface Holiday { date: string /* YYYY-MM-DD */; yearly: boolean }
+/** v3.0-c: who gets the away reply: the customer, or the team as a private note. */
+export const AWAY_REPLY_MODES = ['customer', 'note'] as const;
+export type AwayReplyMode = (typeof AWAY_REPLY_MODES)[number];
+export type HoursSchedule = Pick<InboxSettings, 'timezone' | 'working_hours'> & { holidays?: readonly Holiday[] };
+
+/** How far the holiday-aware walks look: over a year, so a yearly holiday is always passed. */
+const HOLIDAY_WALK_DAYS = 400;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$|^24:00$/;
 const SUNDAY_FIRST: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -111,17 +126,23 @@ function zoneOf(settings: Pick<InboxSettings, 'timezone'>): string {
   return isValidTimeZone(settings.timezone) ? settings.timezone : DEFAULT_TIME_ZONE;
 }
 
+/** Whether a local date is a holiday. A yearly 29 February only exists in leap years. */
+export function isHoliday(holidays: readonly Holiday[] | undefined, localDate: string): boolean {
+  return (holidays ?? []).some((h) => (h.yearly ? h.date.slice(5) === localDate.slice(5) : h.date === localDate));
+}
+
 /**
- * Whether `date` falls inside the workspace's working hours. An unconfigured
- * schedule is always open; an invalid time zone falls back to India time.
+ * Whether `date` falls inside the workspace's working hours. A holiday is
+ * closed all day; otherwise an unconfigured schedule is always open. An invalid
+ * time zone falls back to India time.
  */
-export function isWithinWorkingHours(
-  settings: Pick<InboxSettings, 'timezone' | 'working_hours'>,
-  date: Date = new Date(),
-): boolean {
+export function isWithinWorkingHours(settings: HoursSchedule, date: Date = new Date()): boolean {
   const hours = parseWorkingHours(settings.working_hours) ?? {};
-  if (!hasSchedule(hours)) return true;
+  const configured = hasSchedule(hours);
+  if (!configured && !settings.holidays?.length) return true;
   const now = localTime(date, zoneOf(settings));
+  if (isHoliday(settings.holidays, now.date)) return false;
+  if (!configured) return true;
   return (hours[SUNDAY_FIRST[now.weekdayIndex]] ?? [])
     .some((r) => minutes(r.start) <= now.minute && now.minute < minutes(r.end));
 }
@@ -131,21 +152,82 @@ export function isWithinWorkingHours(
  * (one away message per conversation per window). Every moment of one closed
  * stretch maps to the same key: the local wall time at which the workspace
  * next opens, e.g. "open:2026-11-03T09:00". Returns null when `date` is inside
- * working hours (or none are configured). Keys are at most 22 chars; the
- * "closed:<local date>" fallback is defensive (a schedule always reopens).
+ * working hours (or none are configured). Holidays are skipped; with no week
+ * configured the next opening is the start of the next day that is not one.
+ * Keys are at most 22 chars; the "closed:<local date>" fallback is defensive (a
+ * schedule always reopens).
  */
-export function nextWindowKey(
-  settings: Pick<InboxSettings, 'timezone' | 'working_hours'>,
-  date: Date = new Date(),
-): string | null {
+export function nextWindowKey(settings: HoursSchedule, date: Date = new Date()): string | null {
   if (isWithinWorkingHours(settings, date)) return null;
   const hours = parseWorkingHours(settings.working_hours) ?? {};
+  const configured = hasSchedule(hours);
   const now = localTime(date, zoneOf(settings));
-  for (let offset = 0; offset <= 7; offset++) {
+  const lookAhead = settings.holidays?.length ? HOLIDAY_WALK_DAYS : 7;
+  for (let offset = 0; offset <= lookAhead; offset++) {
     const day = offset === 0 ? { date: now.date, weekdayIndex: now.weekdayIndex } : addDays(now.date, offset);
+    if (isHoliday(settings.holidays, day.date)) continue;
+    if (!configured) return `open:${day.date}T00:00`;
     const opening = (hours[SUNDAY_FIRST[day.weekdayIndex]] ?? [])
       .find((r) => offset > 0 || minutes(r.start) > now.minute);
     if (opening) return `open:${day.date}T${opening.start}`;
   }
   return `closed:${now.date}`;
+}
+
+/**
+ * The local wall time ("YYYY-MM-DDTHH:MM") at which the closed stretch that
+ * `date` is in began: the last closing time before it, with holidays passed
+ * over. Null when open. Unlike the window key it does not move when a holiday is
+ * added ahead, so it tells whether an away reply already went out in this stretch.
+ */
+export function closedSince(settings: HoursSchedule, date: Date): string | null {
+  if (isWithinWorkingHours(settings, date)) return null;
+  const hours = parseWorkingHours(settings.working_hours) ?? {};
+  const configured = hasSchedule(hours);
+  const now = localTime(date, zoneOf(settings));
+  for (let back = 0; back <= HOLIDAY_WALK_DAYS; back++) {
+    const day = back === 0 ? { date: now.date, weekdayIndex: now.weekdayIndex } : addDays(now.date, -back);
+    if (isHoliday(settings.holidays, day.date)) continue;
+    if (!configured) return `${addDays(day.date, 1).date}T00:00`;
+    const closing = (hours[SUNDAY_FIRST[day.weekdayIndex]] ?? []).findLast((r) => back > 0 || minutes(r.end) <= now.minute);
+    if (closing) return closing.end === '24:00' ? `${addDays(day.date, 1).date}T00:00` : `${day.date}T${closing.end}`;
+  }
+  return `${addDays(now.date, -HOLIDAY_WALK_DAYS).date}T00:00`;
+}
+
+/** v3.0-c: a member's shifts by the day they start on; an end at or before the start is on the next day. */
+export type ShiftWeek = Partial<Record<Weekday, TimeRange[]>>;
+
+/**
+ * Validate and normalise a shift week. Like parseWorkingHours, except that a
+ * range may end the next day ("22:00" to "06:00"; an end of "00:00" becomes
+ * "24:00") and ranges may overlap. Two shifts of a day cannot start together.
+ */
+export function parseShiftWeek(value: unknown): ShiftWeek | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out: ShiftWeek = {};
+  for (const [day, ranges] of Object.entries(value as Record<string, unknown>)) {
+    if (!(WEEKDAYS as readonly string[]).includes(day) || !Array.isArray(ranges) || ranges.length > MAX_RANGES_PER_DAY) return null;
+    const parsed: TimeRange[] = [];
+    for (const range of ranges) {
+      if (!range || typeof range !== 'object') return null;
+      const { start, end } = range as Record<string, unknown>;
+      if (typeof start !== 'string' || typeof end !== 'string' || !TIME.test(start) || !TIME.test(end)) return null;
+      if (start === '24:00' || start === end || parsed.some((r) => r.start === start)) return null;
+      parsed.push({ start, end: end === '00:00' ? '24:00' : end });
+    }
+    parsed.sort((a, b) => minutes(a.start) - minutes(b.start));
+    if (parsed.length) out[day as Weekday] = parsed;
+  }
+  return out;
+}
+
+/** Whether a member with these shifts is on shift at `date`. No shifts at all means always on shift. */
+export function isOnShift(week: ShiftWeek, timeZone: string, date: Date): boolean {
+  if (!hasSchedule(week)) return true;
+  const { weekdayIndex, minute } = localTime(date, zoneOf({ timezone: timeZone }));
+  const today = week[SUNDAY_FIRST[weekdayIndex]] ?? [];
+  const yesterday = week[SUNDAY_FIRST[(weekdayIndex + 6) % 7]] ?? [];
+  return today.some((r) => minutes(r.start) <= minute && (minutes(r.end) < minutes(r.start) || minute < minutes(r.end)))
+    || yesterday.some((r) => minutes(r.end) < minutes(r.start) && minute < minutes(r.end));
 }

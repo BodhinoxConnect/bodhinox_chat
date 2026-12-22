@@ -7225,7 +7225,11 @@
         "label": "Instagram에서 부재 메시지 보내기",
         "help": "같은 부재 메시지를 사용합니다. 고객 메시지 후 24시간 이내에만 보냅니다.",
         "needsMessage": "먼저 부재 메시지를 작성하세요."
-      }
+      },
+      "awayMode": "운영 시간이 아닐 때",
+      "awayModeCustomer": "고객에게 부재 답장 보내기",
+      "awayModeNote": "채팅에 비공개 메모로 남기기(고객에게는 아무것도 보내지 않음)",
+      "awayModeHint": "WhatsApp 및 Instagram 채팅에 휴무 구간마다 한 번 적용됩니다."
     },
     "routingRules": {
       "title": "배정 규칙",
@@ -8001,6 +8005,33 @@
       "copyFailed": "모델 ID를 복사하지 못했습니다.",
       "noMatches": "일치하는 모델이 없습니다.",
       "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "휴일",
+      "holidaysHelp": "워크스페이스 시간대 기준으로 하루 종일 쉬는 날입니다. 모든 번호와 팀도 함께 쉽니다.",
+      "noHolidays": "아직 휴일이 없습니다.",
+      "everyYear": "매년",
+      "holidayName": "휴일 이름",
+      "holidayDate": "휴일 날짜",
+      "removeHoliday": "{name} 삭제",
+      "add": "추가",
+      "scopeTitle": "번호 또는 팀별 운영 시간",
+      "scopeHelp": "채팅은 WhatsApp 번호의 운영 시간이 있으면 그것을, 없으면 담당자 팀의 운영 시간을, 그것도 없으면 워크스페이스 운영 시간을 따릅니다. 휴일에는 모두 쉽니다.",
+      "scopePick": "번호 또는 팀 선택",
+      "numbers": "WhatsApp 번호",
+      "teams": "팀",
+      "hasOwnHours": "{name} · 별도 운영 시간",
+      "usesWorkspace": "지금은 워크스페이스 운영 시간을 사용합니다. 여기에서 요일을 설정하면 별도 운영 시간이 적용됩니다.",
+      "useWorkspace": "워크스페이스 운영 시간 사용",
+      "shiftsTitle": "근무 시간",
+      "shiftsHelp": "종료 시간이 시작 시간보다 이르면 다음 날 끝나는 근무입니다. 근무 시간이 없는 멤버는 항상 근무 중으로 봅니다.",
+      "memberPick": "멤버 선택",
+      "hasShifts": "{name} · 근무 시간 있음",
+      "alwaysOnShift": "근무 시간 없음: 항상 근무 중입니다.",
+      "clearShifts": "근무 시간 모두 삭제",
+      "save": "저장",
+      "saved": "시간을 저장했습니다",
+      "saveFailed": "시간을 저장하지 못했습니다"
     }
   },
   "SignupPage": {
@@ -10070,7 +10101,8 @@
       "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다.",
       "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다.",
       "invalid_assignment_method": "다음 상담원을 정하는 방식을 선택하세요.",
-      "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요."
+      "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요.",
+      "invalid_away_mode": "부재 답장을 고객에게 보낼지 비공개 메모로 남길지 선택하세요."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10216,6 +10248,16 @@
     },
     "spam": {
       "invalid_settings": "스팸 규칙을 확인하세요. 차단된 단어나 문구는 최대 100개, 각각 2~40자입니다."
+    },
+    "inboxHours": {
+      "invalid_holiday": "휴일 이름은 80자 이내로, 날짜는 올바르게 입력하세요.",
+      "duplicate_holiday": "이미 휴일로 등록된 날짜입니다.",
+      "holiday_limit": "워크스페이스에는 휴일을 최대 100개까지 등록할 수 있습니다.",
+      "invalid_scope": "WhatsApp 번호 또는 팀을 선택하세요.",
+      "invalid_week": "운영하는 요일을 하나 이상 설정하고, 종료 시간은 시작 시간보다 늦게 입력하세요.",
+      "invalid_shifts": "근무 시간을 확인하세요. 하루 최대 4개이며, 시작 시간은 서로 달라야 하고 종료 시간은 시작 시간과 달라야 합니다.",
+      "unknown_member": "이 워크스페이스의 멤버가 아닙니다.",
+      "not_found": "해당 항목이 더 이상 존재하지 않습니다. 페이지를 새로고침하세요."
     }
   },
   "Api": {
@@ -27720,5 +27762,8 @@
   },
   "MoneyInput": {
     "retype": "금액을 다시 입력하세요. 예: {example}"
+  },
+  "InboxAwayNote": {
+    "body": "자동 메모: 고객이 운영 시간 외에 메시지를 보냈습니다. 부재 답장(고객에게 보내지 않음): {text}"
   }
 }

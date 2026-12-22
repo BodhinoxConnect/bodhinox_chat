@@ -10,8 +10,7 @@ import { assertFeature, getEntitlements, PlanLimitError } from '@/lib/billing/en
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { readInboxSettings } from '@/lib/inbox/inbox-settings';
-import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
+import { isOpen } from '@/lib/inbox/hours';
 import { parseAppearance, pickLocale, publicAppearance, type WidgetAppearance } from './appearance';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { aiDisplayName, type AgentRule } from './agent-rules';
@@ -94,7 +93,7 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
           settings->>'ai_avatar' AS ai_avatar FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
       if (!row) return null;
-      const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
+      const away = !(await isOpen(tx, widget.accountId, { kind: 'workspace' }));
       const aiReplies = webchatAiEnabled() && row.ai_replies === true;
       const avatar = aiReplies && typeof row.ai_avatar === 'string' && UUID.test(row.ai_avatar) ? row.ai_avatar.toLowerCase() : null;
       const ai = { aiReplies, aiName: aiReplies ? aiDisplayName(row.ai_display_name) : null, aiAvatar: avatar,

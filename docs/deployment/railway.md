@@ -2357,6 +2357,15 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
 
+### Holidays, hours per number and team, shifts, away reply as a note (v3.0-c), off by default
+
+- **Migrations (additive):** `20270319200000_working_hours_v2_tables` creates `workspace_holidays`, `working_hours_overrides` and `agent_shifts` (members read, admins write, the worker reads; row security forced); `20270319200100_away_reply_mode` adds `workspace_inbox_settings.away_reply_mode text NOT NULL DEFAULT 'customer'` (no rewrite) with a check NOT VALID; `20270319200200_away_reply_mode_validate` validates it. Each runs in one transaction with `lock_timeout = '5s'`; if one aborts: `prisma migrate resolve --rolled-back <name>`, then the job again.
+- **Deploy order:** the migrations must be in before web **and** worker (both read the new column with the other inbox settings, even with the switch off).
+- **One new switch:** `WORKING_HOURS_V2_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, wait until it is live, then on Bodhinox-Web. Read at run time: a restart is enough. With web only, admins could save holidays that the worker does not follow yet. No job type, dependency or Meta permission.
+- **Behaviour change with the variable unset:** none a person can see. `GET` and `PUT /api/inbox/settings` carry `away_reply_mode` (`customer`) and `working_hours_v2_available` (false); Settings > Inbox makes one extra request that answers 404.
+- **Check:** in an internal workspace with an away message, add today as a holiday and write from a test phone: one away reply arrives, a second message gets none. Remove the holiday, choose **Write it as a private note**, and write from another test phone outside working hours: the chat shows the note and the phone gets nothing.
+- **Rollback:** unset the variable on web and worker. Everything returns to the one workspace schedule and away replies go to customers again; a customer may get one extra away reply on the day it is turned off. Stored holidays, hours and shifts are kept and ignored. Leave the migrations in place.
+
 ### Business-hours reply times, Excel reports and chart pictures (v3.0-e), off by default
 
 - **Migrations (additive, seven):** `20270320300000_reply_open_times` creates `analytics_reply_time_settings` (admins and owners write, members read, worker moves its cursor) and `first_reply_open_times` (worker writes, members read), both with forced row-level security, and the worker's discovery function. `20270320300100` to `20270320300600` add `xlsx` to the format checks of `report_runs`, `report_schedules` and `analytics_saved_reports` (superset checks, NOT VALID, each validated in its own migration). Run after v3.0-c's migrations.
