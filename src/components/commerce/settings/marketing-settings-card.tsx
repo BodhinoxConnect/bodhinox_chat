@@ -17,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import type { MarketingSettings } from "@/lib/commerce/marketing-settings";
 import { useReportDirty } from "./section-dirty";
 
@@ -35,7 +35,7 @@ export function MarketingSettingsCard({ canEdit, currency, onChanged }: { canEdi
       .then(async (res) => {
         if (!res.ok) return;
         const s = ((await res.json()) as { settings: MarketingSettings }).settings;
-        const r = minorToDecimalString(s.referral_reward_minor, currency);
+        const r = moneyInputText(s.referral_reward_minor, currency);
         setSettings(s);
         setReward(r);
         setSaved(JSON.stringify({ settings: s, reward: r }));
@@ -48,7 +48,7 @@ export function MarketingSettingsCard({ canEdit, currency, onChanged }: { canEdi
 
   const save = async () => {
     let rewardMinor: number;
-    try { rewardMinor = parseMoney(reward || "0", currency); } catch { toast.error(te("invalid")); return; }
+    try { rewardMinor = parseMoneyInput(reward || "0", currency); } catch { toast.error(te("invalid")); return; }
     setBusy(true);
     const res = await authFetch("/api/commerce/marketing-settings", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...settings, referral_reward_minor: rewardMinor }),
@@ -59,7 +59,7 @@ export function MarketingSettingsCard({ canEdit, currency, onChanged }: { canEdi
       toast.error(data.code && te.has(data.code as never) ? te(data.code as never) : te("invalid"));
       return;
     }
-    const savedReward = minorToDecimalString(data.settings.referral_reward_minor, currency);
+    const savedReward = moneyInputText(data.settings.referral_reward_minor, currency);
     setSettings(data.settings);
     setReward(savedReward);
     setSaved(JSON.stringify({ settings: data.settings, reward: savedReward }));

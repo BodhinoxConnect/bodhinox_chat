@@ -28,7 +28,11 @@ vi.mock('@/lib/payments/razorpay', async (orig) => ({
   listRefunds: h.listRefunds,
 }));
 
+const auth = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock('@/lib/auth/account', async (orig) => ({ ...(await orig<typeof import('@/lib/auth/account')>()), requireRole: async () => auth.ctx }));
+
 import { reserveTx, commitTx } from '@/lib/commerce/stock';
+import { POST as refundRoute } from '@/app/api/payments/customer-payments/[id]/refund/route';
 import { recordDispatch } from '@/lib/commerce/order-lifecycle';
 import { POST as webhook } from '@/app/api/payments/razorpay/webhook/[accountId]/route';
 import { savePaymentProvider } from './providers';
@@ -138,6 +142,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Customer refunds on Postgre
     const first = await ask(other, 1000, { clientRequestId: requestId });
     expect((await ask(other, 1000, { clientRequestId: requestId })).refundId).toBe(first.refundId);
     expect(await count('SELECT count(*) AS n FROM customer_refunds WHERE payment_id=$1', [other])).toBe(1);
+  });
+
+  it('refuses an amount with a decimal comma and writes nothing; another workspace still finds no payment', async () => {
+    const { payment } = await paidOrder();
+    const send = async (ctx: unknown, amount: string) => {
+      auth.ctx = ctx;
+      const res = await refundRoute(new Request('http://localhost/', {
+        method: 'POST', body: JSON.stringify({ amount, reason: 'customer_request', client_request_id: randomUUID() }),
+      }), { params: Promise.resolve({ id: payment }) });
+      return [res.status, ((await res.json()) as { code?: string }).code];
+    };
+    const rows = () => count('SELECT count(*) AS n FROM customer_refunds WHERE payment_id=$1 AND account_id=$2', [payment, accountA]);
+    expect(await send(asAdmin, '50,00')).toEqual([400, 'invalid_amount']);
+    expect(await send({ ...asAdmin, accountId: randomUUID() }, '50,00')).toEqual([404, 'not_found']);
+    expect(await send({ ...asAdmin, accountId: randomUUID() }, '50.00')).toEqual([404, 'not_found']);
+    expect(await rows()).toBe(0);
+    expect(await send(asAdmin, '50.00')).toEqual([202, undefined]);
+    expect(await rows()).toBe(1);
   });
 
   it('applies a processed refund once: amounts, refund state, one restock and one credit note', async () => {

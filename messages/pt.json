@@ -27132,5 +27132,8 @@
       "not_connected": "Não conectado",
       "email_tools_off": "Desativado"
     }
+  },
+  "MoneyInput": {
+    "retype": "Digite o valor novamente, por exemplo {example}."
   }
 }

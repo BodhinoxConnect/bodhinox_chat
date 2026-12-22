@@ -27132,5 +27132,8 @@
       "not_connected": "연결되지 않음",
       "email_tools_off": "꺼져 있음"
     }
+  },
+  "MoneyInput": {
+    "retype": "금액을 다시 입력하세요. 예: {example}"
   }
 }

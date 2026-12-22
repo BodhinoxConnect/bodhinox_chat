@@ -50,6 +50,13 @@ describe('offline payment against an order already paid online (C10)', () => {
     expect(h.credit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ amountMinor: 10_000, late: false }));
   });
 
+  it('refuses an amount whose commas are not a grouping, before cancelling or crediting anything', async () => {
+    h.links = [{ id: 'l1', status: 'created', unsettled: false }];
+    await expect(recordOfflinePayment(ctx, ORDER_ID, { ...input(3), amount: '100,00' })).rejects.toMatchObject({ code: 'invalid_amount' });
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.credit).not.toHaveBeenCalled();
+  });
+
   it('keeps refusing links whose outcome is unclear', () => {
     for (const status of ['creating', 'unknown', 'partially_paid'])
       expect(() => refuseLiveLinks([{ id: 'l', status, unsettled: false }])).toThrow(expect.objectContaining({ code: 'link_pending' }));

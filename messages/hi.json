@@ -25449,5 +25449,8 @@
       "not_connected": "जुड़ा नहीं",
       "email_tools_off": "बंद है"
     }
+  },
+  "MoneyInput": {
+    "retype": "रकम फिर से लिखें, जैसे {example}।"
   }
 }

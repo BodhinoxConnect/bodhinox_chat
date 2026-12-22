@@ -9,7 +9,7 @@
  * is" on an update and "not set" on a create, so a file can never wipe a field.
  * Errors name the row, the column and a code, never the cell contents.
  */
-import { currencyExponent, minorToDecimalString, MoneyError, parseMoney } from '../money';
+import { currencyExponent, minorToDecimalString, MoneyError, parseAmountField } from '../money';
 import { CatalogueError, MAX_IMAGES, parseOptionValues, parseTags, PRODUCT_STATUSES, SKU, type ProductStatus } from './products';
 
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -207,7 +207,7 @@ export function validateRow(raw: RawRow, currency: string | null): { row: Import
   for (const [column, key] of [['price', 'priceMinor'], ['compare_at_price', 'compareAtMinor']] as const) {
     if (!present(column)) continue;
     if (!currency) { fail(column, 'store_not_configured'); continue; }
-    try { out[key] = parseMoney(c[column]!, currency); } catch (e) { if (e instanceof MoneyError) fail(column, 'invalid'); else throw e; }
+    try { out[key] = parseAmountField(c[column]!, currency); } catch (e) { if (e instanceof MoneyError) fail(column, 'invalid'); else throw e; }
   }
   if (present('stock')) {
     if (/^\d{1,7}$/.test(c.stock!) && Number(c.stock) <= 1_000_000) out.stock = Number(c.stock); else fail('stock', 'invalid');
