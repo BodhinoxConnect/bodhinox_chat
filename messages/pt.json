@@ -18903,7 +18903,24 @@
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:",
       "payInChatMessage": "Obrigado pelo pedido {reference}. Revise e pague aqui no chat:",
-      "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:"
+      "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:",
+      "aiConfirmIntro": "Confira seu pedido:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(brinde)",
+      "aiConfirmShipping": "Frete: {amount}",
+      "aiConfirmShippingFree": "Frete: grátis",
+      "aiConfirmTotal": "Total a pagar, com frete e impostos: {amount}",
+      "aiConfirmAddress": "Entregar para: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Toque no botão para fazer este pedido. Depois você recebe um link para pagar.",
+      "aiConfirmYes": "Sim, confirmar",
+      "aiConfirmChange": "Mudar algo",
+      "aiOrderPlaced": "Seu pedido {reference} está reservado. Pague com segurança aqui para concluir:",
+      "aiOrderAlready": "Seu pedido {reference} já está aguardando pagamento. Pague com segurança aqui:",
+      "aiOrderDone": "Seu pedido {reference} já foi feito. Obrigado.",
+      "aiOrderExpired": "Este resumo do pedido não é mais válido. Diga o que você gostaria e faremos um novo.",
+      "aiOrderOther": "Você já tem um pedido aguardando pagamento neste chat. Conclua esse primeiro ou diga o que quer mudar.",
+      "aiOrderFinishHere": "Algo no seu pedido mudou. Confira e conclua aqui:",
+      "aiOrderNotSent": "Não conseguimos mandar o link do seu pedido. Responda aqui e vamos ajudar."
     },
     "orderStatus": {
       "new": "Recebido",
@@ -23488,6 +23505,10 @@
         "route": {
           "name": "Encaminhar para a equipe",
           "desc": "Envia perguntas de saúde e outros assuntos delicados para uma pessoa em vez de respondê-las, em todas as conversas."
+        },
+        "goodsOrders": {
+          "name": "Pedidos da IA com entrega",
+          "desc": "Permite que o agente de IA faça um pedido de produtos que precisam de entrega, depois que o cliente confirma o total com frete tocando em um botão. Precisa de um endereço de entrega salvo ou compartilhado e de uma tarifa de frete para ele; caso contrário, o cliente recebe o link do carrinho."
         },
         "insights": {
           "name": "Insights do negócio",

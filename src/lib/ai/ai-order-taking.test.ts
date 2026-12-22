@@ -50,6 +50,7 @@ describe('richReplyRule and order taking', () => {
     expect(on).toContain('"type":"payment_link"')
     expect(on).toMatch(/clearly said they want to buy these items now/)
     expect(on).toMatch(/never say that the order is paid or confirmed/)
+    expect(on).toMatch(/never state a total or shipping cost yourself/)
     expect(richReplyRule({ channel: 'instagram', assets: [], items, orderTaking: true })).not.toContain('payment_link')
     expect(richReplyRule({ channel: 'whatsapp', assets: [], items: [], orderTaking: true })).not.toContain('payment_link')
   })

@@ -3536,6 +3536,8 @@ model ai_workspace_settings {
   rewrite_brand_tone String?
   /// 20270223400020_ai_settings_transcripts: write out customer voice notes (VOICE_TRANSCRIPTS_ENABLED).
   transcripts_enabled Boolean @default(false)
+  /// 20270311400000_ai_goods_orders_setting (left-d): the AI may take orders for goods that ship (AI_ORDER_TAKING_ENABLED).
+  goods_orders_enabled Boolean @default(false)
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).

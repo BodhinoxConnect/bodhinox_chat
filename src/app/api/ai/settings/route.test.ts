@@ -49,8 +49,9 @@ describe('GET /api/ai/settings', () => {
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'admin' }, 'ai.settings')
     const settings: Partial<typeof DEFAULT_AI_SETTINGS> = { ...DEFAULT_AI_SETTINGS }
     delete settings.transcripts_enabled
+    delete settings.goods_orders_enabled
     expect(await response.json()).toEqual({ settings, deployment_enabled: true, configured: false,
-      holding_message_default: 'Standard holding text', rewrite_available: false })
+      holding_message_default: 'Standard holding text', rewrite_available: false, goods_orders_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
   })
 
@@ -75,6 +76,19 @@ describe('GET /api/ai/settings', () => {
     expect(await (await put({ transcripts_enabled: true })).json()).toMatchObject({ transcripts_available: true, settings: { transcripts_enabled: true } })
     vi.stubEnv('AI_TRANSCRIBE_API_KEY', '')
     expect((await (await GET()).json()).transcripts_available).toBe(false)
+  })
+
+  it('offers AI orders for goods that ship only while AI_ORDER_TAKING_ENABLED is on (left-d)', async () => {
+    for (const off of [await (await GET()).json(), await (await put({ summaries_enabled: true, goods_orders_enabled: true })).json()]) {
+      expect(off.goods_orders_available).toBe(false)
+      expect(off.settings).not.toHaveProperty('goods_orders_enabled')
+    }
+    expect(h.writeAiSettings.mock.calls.at(-1)?.[2]).toEqual({ summaries_enabled: true })
+    expect(parseSettingsPatch({ goods_orders_enabled: true })).toBeNull()
+    for (const name of ['AI_RICH_REPLIES_ENABLED', 'AI_SELLING_ENABLED', 'AI_ORDER_TAKING_ENABLED']) vi.stubEnv(name, 'true')
+    expect(await (await put({ goods_orders_enabled: true })).json()).toMatchObject({ goods_orders_available: true, settings: { goods_orders_enabled: true } })
+    expect((await (await GET()).json()).settings.goods_orders_enabled).toBe(false)
+    expect((await put({ goods_orders_enabled: 'yes' })).status).toBe(400)
   })
 
   it('refuses a member below admin and a restricted admin', async () => {

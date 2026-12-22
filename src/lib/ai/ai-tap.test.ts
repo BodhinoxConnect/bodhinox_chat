@@ -32,6 +32,7 @@ it('is false without a read while the switch is off, for typed text and for a wo
 it("knows the AI's own ids without a read", async () => {
   expect(await tap('ai:b1')).toBe(true)
   expect(await tap('ai:r10')).toBe(true)
+  expect(await tap('ai:order:11111111-1111-4111-8111-111111111111:49900')).toBe(true)
   expect(filters).toEqual([])
 })
 it('asks who sent the tapped message for any other id, inside this workspace and chat', async () => {

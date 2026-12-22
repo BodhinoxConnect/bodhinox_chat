@@ -26,14 +26,19 @@ beforeEach(() => { h.authFetch.mockReset(); });
 
 describe('visibleFeatures', () => {
   it('shows Polish after Translation only while the deployment offers it', () => {
-    const base = FEATURES.filter((f) => f.key !== 'rewrite' && f.key !== 'transcribe');
-    expect(visibleFeatures(false, false)).toEqual(base);
-    const keys = visibleFeatures(true, false).map((f) => f.key);
+    const base = FEATURES.filter((f) => f.key !== 'rewrite' && f.key !== 'transcribe' && f.key !== 'goodsOrders');
+    expect(visibleFeatures(false, false, false)).toEqual(base);
+    const keys = visibleFeatures(true, false, false).map((f) => f.key);
     expect(keys[keys.indexOf('translate') + 1]).toBe('rewrite');
     expect(keys).not.toContain('transcribe');
   });
   it('shows voice note transcripts only while the deployment offers them', () => {
-    expect(visibleFeatures(false, true).map((f) => f.key)).toEqual(['suggest', 'summary', 'assess', 'label', 'translate', 'transcribe', 'route', 'insights']);
+    expect(visibleFeatures(false, true, false).map((f) => f.key)).toEqual(['suggest', 'summary', 'assess', 'label', 'translate', 'transcribe', 'route', 'insights']);
+  });
+  it('shows AI orders for goods that ship only while the deployment offers them (left-d)', () => {
+    expect(visibleFeatures(true, true, false).map((f) => f.key)).not.toContain('goodsOrders');
+    const keys = visibleFeatures(false, false, true).map((f) => f.key);
+    expect(keys[keys.indexOf('route') + 1]).toBe('goodsOrders');
   });
 });
 

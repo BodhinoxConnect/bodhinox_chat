@@ -41,6 +41,7 @@ import { PHOTO_TYPES, productPhotoLive, type ProductPhoto, type SellItem } from 
 import { logAiEvent } from './log'
 import { richReplyRule, type ReplyAction } from './reply-actions'
 import type { CommerceMessage } from '@/lib/commerce/catalog-send'
+import type { StorefrontAddress } from '@/lib/commerce/storefront'
 import { chosenItems, isCommerceAction, planCommerceReply } from './reply-commerce'
 import { aiMediaRepliesEnabled, aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { checkOutputClaims } from './safety/claims'
@@ -368,8 +369,9 @@ export interface RichContext {
   /**
    * Set only when this reply may take the order with a payment link (v1.5-g): the switch is on, the agent sells and has a
    * limit, and the channel is WhatsApp. `maxMinor`: the agent's limit in the store currency; `followupText`: its one follow-up.
+   * `goods` (left-d): the workspace lets the AI take orders for goods that ship, after a confirm tap (goods-order.ts).
    */
-  orderTaking?: { maxMinor: number; followupText: string | null; agentId: string }
+  orderTaking?: { maxMinor: number; followupText: string | null; agentId: string; goods?: boolean }
 }
 
 /**
@@ -398,7 +400,13 @@ export async function loadRichContext(ctx: TenantContext,
   // Instagram and (v1.5-i) website chat: buttons only; no templates, files, photos, selling or order taking.
   if (channel === 'instagram' || channel === 'webchat') return { channel, agentId: agent.id, assets: [] }
   try {
-    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id, true), db)
+    const maxMinor = agent.selling === true && aiOrderTakingEnabled() && typeof agent.order_max_minor === 'number' && agent.order_max_minor > 0
+      ? agent.order_max_minor : null
+    const { rows, goods } = await withTenant(ctx, async (tx) => ({
+      rows: await selectAssets(tx, ctx.accountId, agent.id, true),
+      goods: maxMinor !== null && (await tx.$queryRaw<{ goods_orders_enabled: boolean }[]>`
+        SELECT goods_orders_enabled FROM ai_workspace_settings WHERE account_id=${ctx.accountId}::uuid`)[0]?.goods_orders_enabled === true,
+    }), db)
     let usable = rows.filter((r) => !assetProblem(r))
     if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
       usable = usable.filter((r) => r.kind !== 'template')
@@ -407,8 +415,7 @@ export async function loadRichContext(ctx: TenantContext,
       channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })),
       ...(aiMediaRepliesEnabled() ? { media: true as const } : {}),
       ...(agent.selling === true && aiSellingEnabled() ? { selling: true as const } : {}),
-      ...(agent.selling === true && aiOrderTakingEnabled() && typeof agent.order_max_minor === 'number' && agent.order_max_minor > 0
-        ? { orderTaking: { maxMinor: agent.order_max_minor, followupText: agent.sales_followup_text ?? null, agentId: agent.id } } : {}),
+      ...(maxMinor !== null ? { orderTaking: { maxMinor, followupText: agent.sales_followup_text ?? null, agentId: agent.id, goods } } : {}),
     }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
@@ -470,7 +477,8 @@ export type RichPlan = {
   /** What the AI activity log stores. */
   visible: string
 } & (
-  | { kind: 'interactive'; payload: InteractiveMessagePayload }
+  /** left-d: `goodsOrder` is set on the order summary with the confirm button; its session is opened just before the send. */
+  | { kind: 'interactive'; payload: InteractiveMessagePayload; goodsOrder?: AiGoodsOrder }
   | { kind: 'template'; name: string; language: string }
   | { kind: 'instagram'; titles: string[] }
   /** v1.5-i: website chat chips (the visitor's tap is an ordinary visitor message). */
@@ -499,6 +507,24 @@ export interface AiCart {
   lines: { variantId: string; qty: number }[]
   /** Meta's id of the customer message: the reply's intent key, read by the 'ai.cart_activate' safety net. */
   inboundMessageId: string
+}
+
+/**
+ * left-d: the order the customer is asked to confirm. Kept as a storefront session with this cart and address (no order,
+ * no stock held) that goods-order.ts opens just before the summary goes out; only the button tap places it.
+ */
+export interface AiGoodsOrder {
+  sessionId: string
+  contactId: string
+  conversationId: string
+  whatsappConfigId: string | null
+  lines: { variantId: string; qty: number }[]
+  address: StorefrontAddress
+  /** The total the summary shows, shipping included (checkout's own quote). */
+  totalMinor: number
+  inboundMessageId: string
+  /** The reply's text with the product links: what goes when the summary certainly cannot. */
+  fallbackText: string
 }
 
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })

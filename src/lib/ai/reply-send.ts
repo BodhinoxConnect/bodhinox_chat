@@ -12,6 +12,9 @@
 // the product links once instead. A link plan is text with server-made links, sent inside the same intent. A cart link's
 // session is made only after the last check passed (openAiCart); it replaces the contact's other shop links and queues
 // its reminder only once Meta accepted (activateAiCart). A refused cart sends the product links instead.
+//
+// left-d: an order summary with a confirm button (plan.goodsOrder) works the same way: the session holding its cart and
+// address is written after the last check (goods-order.ts openAiGoodsOrder), and a refusal sends the product links instead.
 
 import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from '@/lib/flows/meta-send'
 import { dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch'
@@ -62,7 +65,8 @@ export async function sendWhatsAppReply(args: {
     if (await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
   }
   // A products or link plan falls back to its own text with the product links, never to the item names alone.
-  const fallback = plan && (plan.kind === 'products' || plan.kind === 'link') ? plan.fallbackText : null
+  const fallback = plan && (plan.kind === 'products' || plan.kind === 'link') ? plan.fallbackText
+    : plan?.kind === 'interactive' ? plan.goodsOrder?.fallbackText ?? null : null
   const sendText = async () => {
     if (args.textFromFile && fallback === null) throw new FileNotSentError()
     const out = fallback ?? text
@@ -88,6 +92,7 @@ export async function sendWhatsAppReply(args: {
       if (plan.kind === 'template' && await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
       // The cart is made only now, after every check and just before the provider call (a replay finds it made).
       if (cart) await (await import('./reply-commerce')).openAiCart(accountId, cart)
+      if (plan.kind === 'interactive' && plan.goodsOrder) await (await import('./goods-order')).openAiGoodsOrder(accountId, plan.goodsOrder)
       state.reached = true
     },
     onSent: () => { state.accepted = true; args.onSent(plan.visible) },
