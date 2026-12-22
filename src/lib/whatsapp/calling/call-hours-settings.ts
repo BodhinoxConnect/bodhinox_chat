@@ -1,7 +1,9 @@
 /**
  * Saves a number's calling hours and missed-call message (left-a). Runs as the signed-in admin through the app role
  * (RLS: admin writes); touches only its own six columns, so calling itself and the call permission settings stay as
- * they are. The audit row holds the mode, the switch and the template's name, never the message text.
+ * they are. The template itself is checked only when the message is switched on or its template changes: one that stopped
+ * being valid must never keep an admin from switching the message off or changing the hours, and every send checks it
+ * again. The audit row holds the mode, the switch and the template's name, never the message text.
  */
 import { withTenant } from '@/lib/db/tenant';
 import { getNumberConfig } from '../numbers';
@@ -17,7 +19,11 @@ export async function setCallHoursSettings(member: CallMember, configId: string,
   const week = values.week ? JSON.stringify(values.week) : null;
   return withTenant(member, async (tx) => {
     const number = await getNumberConfig(tx, member.accountId, configId);
-    if (values.templateName && values.templateLanguage) {
+    const [saved] = await tx.$queryRaw<{ enabled: boolean; name: string | null; language: string | null }[]>`
+      SELECT missed_call_message_enabled AS enabled, missed_call_template_name AS name, missed_call_template_language AS language
+      FROM whatsapp_call_settings WHERE account_id = ${member.accountId}::uuid AND whatsapp_config_id = ${number.id}::uuid`;
+    const unchanged = !!saved?.enabled && saved.name === values.templateName && saved.language === values.templateLanguage;
+    if (values.enabled && !unchanged && values.templateName && values.templateLanguage) {
       const template = await loadMissedCallTemplate(tx, member.accountId, values.templateName, values.templateLanguage);
       if (missedCallTemplateRefusal(template, number.waba_id)) throw new CallHoursError('invalid_template');
     }

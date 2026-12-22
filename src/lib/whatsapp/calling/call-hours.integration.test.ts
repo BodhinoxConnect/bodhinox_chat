@@ -8,8 +8,15 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '../meta-api';
 import { processWebhook } from '../process-webhook';
+import { loadCallHours } from './call-hours';
 import { HOURS_REJECT_JOB, runHoursReject } from './hours-reject';
 import { MISSED_CALL_MESSAGE_JOB } from './missed-call-message';
+
+// The real module; test (7) makes one read fail.
+vi.mock('./call-hours', async (original) => {
+  const actual = await original<typeof import('./call-hours')>();
+  return { ...actual, loadCallHours: vi.fn(actual.loadCallHours) };
+});
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -165,5 +172,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('calling hours on PostgreSQL
     expect(await runHoursReject(A, unclear, { callAction })).toBe('skipped');
     expect(callAction).not.toHaveBeenCalled();
     expect(await intent(old)).toBeUndefined();
+  });
+
+  it('(7) hours that cannot be read count as open: the call rings, and the log holds the number id and error name only', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.mocked(loadCallHours).mockRejectedValueOnce(new TypeError('private detail'));
+      await processWebhook(connect('wacid.h7'));
+      expect(log.mock.calls).toEqual([['[calls] calling hours not read', { number: cfg, error: 'TypeError' }]]);
+    } finally {
+      log.mockRestore();
+    }
+    const row = await callRow('wacid.h7');
+    expect(row).toMatchObject({ status: 'ringing', sdp_offer: SDP, outside_hours: false });
+    expect(await alerts(row.id)).toEqual(['incoming_call']);
+    expect(await jobs(row.id)).toEqual([]);
   });
 });

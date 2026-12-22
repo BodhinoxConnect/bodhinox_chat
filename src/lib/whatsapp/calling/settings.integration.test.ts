@@ -187,6 +187,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling switch on 
       expect(await settings()).toEqual(before);
     });
 
+    it('a saved template that stopped being valid blocks neither the off switch nor a change of hours', async () => {
+      await setCallHoursSettings(asAdmin, cfg, input());
+      await owner.query("UPDATE message_templates SET category='Marketing' WHERE account_id=$1 AND name='call_back'", [A]);
+      try {
+        // Still on, same template: the hours change and the state says the template cannot be sent.
+        expect(await setCallHoursSettings(asAdmin, cfg, { ...input(), mode: 'workspace' }))
+          .toMatchObject({ call_hours: { mode: 'workspace' }, missed_call: { enabled: true, template_usable: false } });
+        expect(await setCallHoursSettings(asAdmin, cfg, { ...input({ enabled: false }), mode: 'always' }))
+          .toMatchObject({ call_hours: { mode: 'always' }, missed_call: { enabled: false, template_name: 'call_back' } });
+        // Switching it on again with that template is refused.
+        await expect(setCallHoursSettings(asAdmin, cfg, input())).rejects.toMatchObject({ code: 'invalid_template' });
+        expect(await settings()).toMatchObject({ missed_call_message_enabled: false, call_hours_mode: 'always' });
+      } finally {
+        await owner.query("UPDATE message_templates SET category='Utility' WHERE account_id=$1 AND name='call_back'", [A]);
+      }
+    });
+
     it('keeps an agent (RLS) and another workspace out', async () => {
       const before = await settings();
       await expect(setCallHoursSettings({ accountId: A, userId: agentA, role: 'agent' }, cfg, { ...input(), mode: 'always' })).rejects.toThrow();

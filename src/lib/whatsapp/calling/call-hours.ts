@@ -116,7 +116,7 @@ export function missedCallTemplateRefusal(
   if (templateSendRefusal(template, 'automation')) return 'needs_values';
   const needs = templateSendNeeds(template);
   return needs.kind !== 'standard' || needs.bodyVars.length > 0 || needs.headerVarCount > 0 || needs.urlButtons.length > 0
-    || needs.location || needs.authCode ? 'needs_values' : null;
+    || needs.couponButtons.length > 0 || needs.location || needs.authCode ? 'needs_values' : null;
 }
 
 export const templateApproved = (template: MissedCallTemplate | null): boolean => (template?.status ?? '').toUpperCase() === 'APPROVED';

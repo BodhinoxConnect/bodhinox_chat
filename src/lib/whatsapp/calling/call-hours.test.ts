@@ -89,7 +89,8 @@ describe('missedCallTemplateRefusal', () => {
   it('refuses one that needs a value at send time', () => {
     for (const extra of [
       { body_text: 'Hi {{1}}' }, { body_text: 'Hi {{first_name}}' }, { header_type: 'text', header_content: 'Hi {{1}}' }, { header_type: 'location' },
-      { buttons: [{ type: 'URL', text: 'Open', url: 'https://shop.example/{{1}}' }] }, { template_kind: 'carousel', cards: [] },
+      { buttons: [{ type: 'URL', text: 'Open', url: 'https://shop.example/{{1}}' }] },
+      { buttons: [{ type: 'COPY_CODE', text: 'Copy code', example: 'SAMPLE10' }] }, { template_kind: 'carousel', cards: [] },
       { template_kind: 'authentication' },
     ] as Partial<MissedCallTemplate>[]) expect(missedCallTemplateRefusal(template(extra))).toBe('needs_values');
   });
