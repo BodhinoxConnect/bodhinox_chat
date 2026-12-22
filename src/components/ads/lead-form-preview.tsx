@@ -79,8 +79,8 @@ export function LeadFormPreview({ step, pageName, questions, custom, intro, high
               </p>
             ) : (
               <div className="flex flex-1 flex-col items-center gap-2 text-center">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                  <Check className="size-5" aria-hidden />
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  <Check className="size-6" aria-hidden />
                 </span>
                 <span className="text-base font-semibold">{thankYouTitle.trim() || t('thankYouTitlePlaceholder')}</span>
                 <span className="text-muted-foreground">{thankYou.trim() || t('thankYouPlaceholder')}</span>
