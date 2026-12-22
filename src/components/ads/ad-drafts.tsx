@@ -5,7 +5,7 @@
 // while one is still being made. An 'unknown' one (Meta's answer was unclear)
 // can be re-checked (a read at Meta) or discarded; a failed one discarded.
 // A created one can be duplicated (a paused copy) or get an A/B variant (a
-// second ad in its ad set).
+// second ad in its ad set). Edit and A/B need an image ad: they carry one image.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, ExternalLink, FlaskConical, Loader2, Pencil } from 'lucide-react';
@@ -85,11 +85,11 @@ export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refres
     if (d.status !== 'created') return [];
     const actions: RowAction[] = [];
     if (canManage) {
-      if (d.adsetId && d.adId) {
+      if (d.adsetId && d.adId && d.format === 'image') {
         actions.push({ label: t('edit'), icon: <Pencil className="size-3.5" />, onSelect: () => setVariantOf({ draft: d, replace: true }) });
       }
       actions.push({ label: t('duplicate'), icon: <Copy className="size-3.5" />, disabled: busy === d.id, onSelect: () => void act(d, 'duplicate') });
-      if (d.adsetId) {
+      if (d.adsetId && d.format === 'image') {
         actions.push({ label: t('variant'), icon: <FlaskConical className="size-3.5" />, onSelect: () => setVariantOf({ draft: d, replace: false }) });
       }
     }

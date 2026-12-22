@@ -309,6 +309,8 @@ export interface AdDraftDto {
   /** The Meta ad this one replaces (paused once this one exists). */
   replacesAdId: string | null;
   pageId: string;
+  /** Only an image ad can be edited or get an A/B variant. */
+  format: AdFormat;
 }
 
 interface DraftRow {
@@ -328,7 +330,7 @@ const draftDto = (r: DraftRow): AdDraftDto => ({
   publish: r.publish, status: r.status, step: r.step, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
   lastErrorCode: r.last_error_code, imageUrl: r.image_url, createdAt: r.created_at.toISOString(),
   completedAt: r.completed_at?.toISOString() ?? null, variantOf: r.variant_of,
-  replacesAdId: r.replaces_ad_id, pageId: r.page_id,
+  replacesAdId: r.replaces_ad_id, pageId: r.page_id, format: r.format,
 });
 
 const DRAFT_COLUMNS = `id::text AS id, ad_account_id, page_id, kind, name, daily_budget_minor, currency, start_time, end_time,
@@ -824,7 +826,7 @@ const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string
 
 /**
  * A paused copy of a draft as a new campaign, ad set and ad (same goal,
- * audience, budget and creative). A start in the past starts now; an end less
+ * audience, budget, cost cap and creative). A start in the past starts now; an end less
  * than a day away is dropped. The workspace budget cap still applies.
  */
 export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): Promise<AdDraftDto> {
@@ -842,12 +844,12 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
         greatest(start_time, now()), CASE WHEN end_time > greatest(start_time, now()) + interval '1 day' THEN end_time END,
         countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id, cta_type, image_hash,
         image_url, whatsapp_number, welcome_message, false, ${actor.userId}::uuid, audience_ids, excluded_audience_ids, format,
-        video_id, cards, placements, interests, places, locales
+        video_id, cards, placements, interests, places, locales, bid_cap_minor
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);
@@ -886,7 +888,8 @@ export function parseAdVariantInput(body: unknown): AdVariantInput | null {
 /**
  * An A/B variant: a second ad with its own image and text in the ad set of an
  * ad already made from Bodhinox. Meta shares the ad set's budget between the
- * ads and favours the better one. It starts at the creative step.
+ * ads and favours the better one. It starts at the creative step. Only from an
+ * image ad: the copy carries one image, so a video or carousel would be lost.
  */
 export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInput): Promise<AdDraftDto> {
   requireCreator(actor);
@@ -896,6 +899,7 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
       WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
     if (source.status !== 'created' || !source.campaign_id || !source.adset_id) throw new MetaAdsError('invalid_choice');
+    if (source.format !== 'image') throw new MetaAdsError('invalid_choice');
     if (input.replace && !source.ad_id) throw new MetaAdsError('invalid_choice');
     // An unclear create is looked up by name inside the ad set, so a variant never shares the source's name.
     let name = (input.name ?? `${source.name} · B`).slice(0, 200);

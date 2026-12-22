@@ -161,6 +161,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
       .toBe('invalid_choice');
   });
 
+  it('keeps the cost cap on a copy, and never turns a video ad into an image one', async () => {
+    const capped = await requestAdCreate(asA, input({ bidCapMinor: 1000 }));
+    const copy = await duplicateAdDraft(asA, capped.id);
+    const cap = async (id: string) => String((await owner.query('SELECT bid_cap_minor FROM meta_ad_drafts WHERE id=$1', [id])).rows[0].bid_cap_minor);
+    expect(await cap(copy.id)).toBe('1000');
+    const video = await requestAdCreate(asA, input({ format: 'video', videoId: ID.video }));
+    await owner.query("UPDATE meta_ad_drafts SET status='created', step='done', campaign_id=$2, adset_id=$3, ad_id=$4 WHERE id=$1", [video.id, ID.camp, ID.set, ID.ad]);
+    expect(await failure(requestAdVariant(asA, { sourceId: video.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: true })))
+      .toBe('invalid_choice');
+  });
+
   const object = (over: Record<string, unknown> = {}) => ({
     level: 'ad', id: ID.ad, campaignId: ID.camp, adsetId: ID.set, name: 'Lamp offer', status: 'ACTIVE', effectiveStatus: 'ACTIVE',
     objective: null, dailyBudgetMinor: null, lifetimeBudgetMinor: null, startTime: null, endTime: null, destinationType: null,
