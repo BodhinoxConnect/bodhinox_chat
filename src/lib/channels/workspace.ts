@@ -18,6 +18,7 @@ import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
 import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
@@ -61,6 +62,8 @@ export interface WorkspaceChannels {
   };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
+  /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */
+  tickets?: true;
   /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
   automationHealth?: true;
   /** v2.1-h: present only while a CRM is switched on here; the chat panel and the contact page then ask for CRM details. */
@@ -167,6 +170,7 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
   const facts = await readChannelFacts(tx, accountId, env);
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
+    ...(customerTicketsEnabled(env) ? { tickets: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
     ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
   if (!webchatEnabled(env)) return state;

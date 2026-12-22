@@ -27697,5 +27697,58 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "CustomerTickets": {
+    "title": "Tickets",
+    "add": "New ticket",
+    "edit": "Ticket #{number}",
+    "createFromMessage": "Create ticket",
+    "created": "Ticket created",
+    "empty": "No tickets.",
+    "openCount": "{count, plural, one {# open ticket} other {# open tickets}}",
+    "statuses": {
+      "open": "Open",
+      "pending": "Pending",
+      "solved": "Solved",
+      "closed": "Closed"
+    },
+    "priorities": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "form": {
+      "subject": "Subject",
+      "description": "Description",
+      "priority": "Priority",
+      "status": "Status",
+      "due": "Due date",
+      "assignee": "Assigned to",
+      "unassigned": "Unassigned",
+      "team": "Team",
+      "noTeam": "No team",
+      "save": "Save"
+    },
+    "history": {
+      "title": "History",
+      "created": "Ticket created",
+      "status": "Status changed from {from} to {to}",
+      "priority": "Priority changed from {from} to {to}",
+      "assignee": "Assigned to changed from {from} to {to}",
+      "team": "Team changed from {from} to {to}",
+      "due": "Due date changed from {from} to {to}",
+      "subject": "Subject edited",
+      "description": "Description edited",
+      "none": "none"
+    },
+    "closedNote": "A closed ticket cannot be changed or reopened.",
+    "errors": {
+      "gone": "This ticket is no longer available.",
+      "readOnly": "You can view tickets but not change them.",
+      "tooMany": "Too many changes at once. Wait a moment and try again.",
+      "closed": "This ticket is closed and cannot be changed.",
+      "failed": "Could not save the ticket. Check the details and try again."
+    }
   }
 }
