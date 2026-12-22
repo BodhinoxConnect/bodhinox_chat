@@ -1602,6 +1602,10 @@
       "hidden": "메시지를 팀에서 숨겼습니다",
       "shown": "메시지가 다시 팀에 표시됩니다",
       "failed": "이 메시지를 변경할 수 없습니다. 다시 시도하세요."
+    },
+    "productInquiry": {
+      "label": "이 상품에 대해 문의함",
+      "notFound": "상품을 찾을 수 없음"
     }
   },
   "Contacts": {
@@ -9968,7 +9972,8 @@
       "sectionCount": "상품 목록에는 섹션이 1~{max}개 필요합니다.",
       "productCount": "상품 목록에는 상품이 총 1~{max}개 필요하며, 각 섹션에 하나 이상 있어야 합니다.",
       "sectionTitleRequired": "섹션이 두 개 이상이면 모든 섹션에 제목을 입력하세요.",
-      "sectionTitleTooLong": "섹션 제목은 최대 {max}자까지 입력할 수 있습니다."
+      "sectionTitleTooLong": "섹션 제목은 최대 {max}자까지 입력할 수 있습니다.",
+      "carouselCount": "상품 캐러셀에는 서로 다른 상품이 {min}~{max}개 필요합니다."
     },
     "payments": {
       "not_connected": "먼저 설정 → 결제에서 Razorpay를 연결하세요.",
@@ -11850,7 +11855,8 @@
         "kinds": {
           "product": "상품 하나",
           "product_list": "상품 목록",
-          "catalog": "카탈로그"
+          "catalog": "카탈로그",
+          "product_carousel": "캐러셀"
         },
         "header": "머리글(최대 {max}자)",
         "body": "메시지(최대 {max}자)",
@@ -11865,7 +11871,8 @@
         "windowHelp": "상품은 고객의 마지막 메시지 후 24시간 이내에만 보낼 수 있습니다.",
         "send": "보내기",
         "sent": "보냈습니다.",
-        "failed": "메시지를 보낼 수 없습니다."
+        "failed": "메시지를 보낼 수 없습니다.",
+        "carouselProducts": "상품({min}~{max}개)"
       },
       "manager": {
         "title": "카탈로그",

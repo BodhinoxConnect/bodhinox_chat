@@ -4,6 +4,7 @@ import {
   getWabaCatalogs,
   MetaApiError,
   sendCatalogMessage,
+  sendProductCarouselMessage,
   sendProductListMessage,
   sendProductMessage,
   setCommerceSettings,
@@ -113,6 +114,27 @@ it('sends a product list within Meta limits', async () => {
   await expect(sendProductListMessage({ ...ok, sections: [{ title: '', productRetailerIds: ['A'] }, { title: 'B', productRetailerIds: ['B'] }] })).rejects.toThrow();
   await expect(sendProductListMessage({ ...ok, headerText: '', sections: [{ title: 'A', productRetailerIds: ['A'] }] })).rejects.toThrow();
   await expect(sendProductListMessage({ ...ok, sections: [] })).rejects.toThrow();
+  // Nothing invalid reached Meta.
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('sends a product carousel exactly as Meta documents it (v3.0-h)', async () => {
+  const fetch = vi.fn(async () => json(sent));
+  vi.stubGlobal('fetch', fetch);
+  const ok = { ...base, catalogId: '555', bodyText: 'Swipe', productRetailerIds: ['A', 'B'] };
+  expect(await sendProductCarouselMessage(ok)).toEqual({ messageId: 'wamid.X' });
+  expect(bodyOf(fetch)).toEqual({
+    messaging_product: 'whatsapp', recipient_type: 'individual', to: '919800000000', type: 'interactive',
+    interactive: { type: 'carousel', body: { text: 'Swipe' }, action: { cards: [
+      { card_index: 0, type: 'product', action: { product_retailer_id: 'A', catalog_id: '555' } },
+      { card_index: 1, type: 'product', action: { product_retailer_id: 'B', catalog_id: '555' } },
+    ] } },
+  });
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `S${i}`);
+  for (const bad of [
+    { productRetailerIds: ['A'] }, { productRetailerIds: ids(11) }, { productRetailerIds: ['A', ' A '] },
+    { catalogId: '../me' }, { bodyText: '' }, { bodyText: '  ' },
+  ]) await expect(sendProductCarouselMessage({ ...ok, ...bad })).rejects.toThrow();
   // Nothing invalid reached Meta.
   expect(fetch).toHaveBeenCalledTimes(1);
 });

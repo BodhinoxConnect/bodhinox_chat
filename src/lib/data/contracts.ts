@@ -190,6 +190,8 @@ const immutable = new Set([
   // Written only by message-hide.ts (v2.4-j)
   'hidden_at',
   'hidden_by',
+  // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
+  'referred_product_retailer_id',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
