@@ -50,6 +50,7 @@ import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
+import { guardWakeAt } from '@/lib/send-guard/guard';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -404,15 +405,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             }
           );
-        // ie-a: people held for quiet hours get one pass when the first of them may be sent to. One per scope, so
-        // a held "Retry failed" is not lost behind the pending people's pass. The retry itself is already applied.
+        // ie-a: people held for quiet hours get one pass when the first of them may be sent to. Named
+        // after this job: it may itself be the wake-up, run early by a slow clock, and its own key would queue nothing.
+        // Extra passes are harmless (delivery lock, one intent per person). The retry itself is already applied.
         if (result.guardHeldUntil) {
           const { retryId: _done, ...held } = job.payload;
           void _done;
           await enqueueJob('broadcast.dispatch', { ...held, scope, throttles: 0 }, {
             tenantId: accountId,
-            runAt: result.guardHeldUntil,
-            dedupeKey: `broadcast:${broadcastId}:guard:${scope}:${result.guardHeldUntil.getTime()}`,
+            runAt: guardWakeAt(result.guardHeldUntil),
+            dedupeKey: `broadcast:${broadcastId}:guard:${scope}:${result.guardHeldUntil.getTime()}:${job.id}`,
           });
         }
       } catch (error) {
@@ -622,7 +624,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     }
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
-      await handleCommerceEventJob(accountId, job.payload);
+      await handleCommerceEventJob(accountId, job.payload, job.id);
     else if (job.type === 'tasks.reminders_due')
       // v1.3-h: each due reminder is stamped and notified in one transaction.
       await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);

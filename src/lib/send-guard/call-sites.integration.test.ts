@@ -17,7 +17,7 @@ import { runAutomationsForTrigger } from '@/lib/automations/engine';
 import { handleCommerceEventJob, recordCommerceEvent } from '@/lib/commerce/event-rules';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { handleFlowTimer } from '@/lib/flows/engine';
+import { dispatchInboundToFlows, handleFlowTimer } from '@/lib/flows/engine';
 import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
 import { addMessage, createSequence } from '@/lib/sequences/store';
@@ -152,6 +152,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(await ledger(unclear.p)).toEqual(['sequence']);
     });
 
+    it('frees the slot of a step that ends without a send', async () => {
+      await limit(1);
+      const { p, sends, state } = await subscribed(promo);
+      await runDueSequences(A, OPEN);
+      expect(await ledger(p)).toEqual(['sequence']);
+      // As if the worker had died before the send, on its last attempt: no intent exists.
+      await q("DELETE FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%sequence%'", [A]);
+      await q("UPDATE sequence_message_sends SET status='starting', attempts=99, channel_message_id=NULL WHERE contact_id=$1", [p.id]);
+      await q("UPDATE sequence_subscriptions SET status='sending', next_position=0, claimed_at=$2 WHERE contact_id=$1", [p.id, new Date(OPEN.getTime() - 86_400_000)]);
+      await runDueSequences(A, OPEN);
+      expect(await sends()).toEqual([{ status: 'failed', reason: 'start_failed' }]);
+      expect(await state()).toMatchObject({ next_position: 1 });
+      expect(await ledger(p)).toEqual([]);
+      expect(h.template).toHaveBeenCalledOnce();
+    });
+
     it('sends a text inside the open chat at night, and everything with the switch off', async () => {
       const text = await subscribed({ text: 'Hi' });
       await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status,created_at)
@@ -203,6 +219,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(await intents(`flow:${f.run}:%`)).toEqual(['accepted']);
       expect(await ledger(f.p)).toEqual(['flow']);
       expect(await f.row()).toMatchObject({ status: 'completed' });
+    });
+
+    it('does not swallow what the customer writes while the template waits', async () => {
+      at(NIGHT);
+      const f = await waiting('promo');
+      await f.fire(1);
+      const held = await f.row();
+      const answer = await withJobScope({ accountId: A, role: 'owner' }, () => dispatchInboundToFlows({
+        accountId: A, userId: user, contactId: f.p.id, conversationId: f.p.conversation, isFirstInboundMessage: false,
+        message: { kind: 'text', text: 'Are you open?', meta_message_id: `wamid.${randomUUID()}` },
+      }));
+      expect(answer).toMatchObject({ consumed: false, flow_run_id: f.run });
+      expect(await f.row()).toEqual(held);
+      at(OPEN);
+      await f.fire(held.transition_seq);
+      await f.fire(held.transition_seq);
+      expect(h.template).toHaveBeenCalledOnce();
+      expect(await f.row()).toMatchObject({ status: 'completed' });
+    });
+
+    it('answers a customer who just wrote, at night and over the limit, without counting it', async () => {
+      at(NIGHT);
+      const wrote = async (minutes: number) => {
+        const f = await waiting('promo');
+        await full(f.p);
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status,created_at)
+          VALUES($1,$2,'customer','text','offer',$3,'delivered',$4)`, [A, f.p.conversation, `wamid.in.${randomUUID()}`, new Date(NIGHT.getTime() - minutes * 60_000)]);
+        await f.fire(1);
+        return f;
+      };
+      const reply = await wrote(14);
+      expect(h.template).toHaveBeenCalledOnce();
+      expect(await reply.row()).toMatchObject({ status: 'completed' });
+      expect(await ledger(reply.p)).toEqual(['campaign']);
+      const later = await wrote(16);
+      expect(h.template).toHaveBeenCalledOnce();
+      expect(await later.limits()).toEqual(['quiet_hours']);
     });
 
     it('a worker that died after the send runs the step again at night: answered by its own intent, never sent twice', async () => {
@@ -342,6 +395,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(h.template).toHaveBeenCalledOnce();
       expect(await row(id)).toMatchObject({ status: 'sent', reason: null });
       expect(await ledger(p)).toEqual(['store_rule']);
+    });
+
+    it('queues another job when the wake-up itself runs before the opening time (a slow worker clock)', async () => {
+      const id = await event('woocommerce', await person());
+      const jobs = () => q('SELECT id, payload, run_at FROM jobs WHERE tenant_id=$1 AND dedupe_key LIKE $2 ORDER BY run_at, id', [A, `commerce:${id}:%:guard:%`]);
+      at(NIGHT);
+      await handleCommerceEventJob(A, { eventId: id }, randomUUID());
+      const [first] = await jobs();
+      const early = new Date(OPEN.getTime() - 2_000);
+      at(early);
+      await handleCommerceEventJob(A, first.payload, first.id);
+      expect((await jobs()).filter((j) => j.id !== first.id)).toEqual([{ id: expect.any(String), payload: { eventId: id }, run_at: new Date(early.getTime() + 5_000) }]);
     });
 
     it('skips over the limit, frees a refused slot and keeps an unclear one', async () => {

@@ -32,7 +32,7 @@ const check = (contactId: string, key: string, accountId = A) =>
   checkSendGuard({ accountId, contactId, category: 'MARKETING', key: `${contactId}:${key}`, source: 'flow' });
 const limit = (weeklyMarketingLimit: number | null) =>
   saveSendGuardSettings(asAdmin, { ...SEND_GUARD_DEFAULTS, quietHoursEnabled: false, weeklyMarketingLimit });
-const ALLOWED = { kind: 'allow', reserved: true }, SKIPPED = { kind: 'skip', reason: 'marketing_limit' };
+const ALLOWED = expect.objectContaining({ kind: 'allow', reserved: true }), SKIPPED = { kind: 'skip', reason: 'marketing_limit' };
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard on PostgreSQL (ie-a)', { timeout: 120_000 }, () => {
   beforeAll(async () => {

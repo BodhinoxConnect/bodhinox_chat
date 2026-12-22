@@ -42,7 +42,7 @@ describe('quietHoldUntil', () => {
 
 describe('checkSendGuard without the database', () => {
   const send = (category: string | null | undefined) => checkSendGuard({
-    accountId: 'a', contactId: 'c', phone: INDIA, category, key: 'k', source: 'flow', now: new Date('2027-03-13T20:00:00Z'),
+    accountId: 'a', contactId: 'c', phone: INDIA, category, key: 'k', source: 'campaign', now: new Date('2027-03-13T20:00:00Z'),
     guard: guard('Asia/Kolkata', { weeklyMarketingLimit: 1 }),
   });
   beforeEach(() => { vi.stubEnv('SEND_GUARD_ENABLED', 'true'); h.withTenant.mockClear(); });

@@ -531,8 +531,9 @@ export async function advanceFromNodeKey(
       const guard = await flowTemplateGuard(db, run, node);
       if (guard.kind === "hold") {
         await logEvent(db, run.id, "limit_reached", node.node_key, { reason: "quiet_hours" });
-        // The timer runs this same step again when quiet hours end.
-        const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)));
+        // The timer runs this same step again when quiet hours end. A limit wait, not a delay: what the customer writes
+        // meanwhile is still answered by the rules and the AI.
+        const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)), true);
         return { outcome: scheduled === "failed" ? "completed" : "advanced" };
       }
       if (guard.kind === "skip") {
@@ -1197,8 +1198,8 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
 
-  // Waiting only for a free comment DM slot (igp-b): the DM was never sent, so this message answers nothing in the
-  // run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
+  // Waiting only for a free comment DM slot (igp-b) or for quiet hours to end (ie-a): nothing was sent, so this message
+  // answers nothing in the run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
   if (isLimitWait(run)) return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
 
   // A reply during a delay is recorded but changes nothing: the run

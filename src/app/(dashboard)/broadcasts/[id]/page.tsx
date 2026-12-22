@@ -40,7 +40,6 @@ import {
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
@@ -237,8 +236,8 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [fetchData]);
 
-  // Only a marketing template waits, so the template's category is read while quiet hours are on now.
-  const guardedTemplate = sendGuard?.quiet_now && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
+  // Only a marketing template waits, so the template's category is read while quiet hours are switched on.
+  const guardedTemplate = sendGuard?.settings.quiet_hours_enabled && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
   useEffect(() => {
     if (!guardedTemplate) return;
     let live = true;
@@ -420,6 +419,8 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // People wait by their own number's time zone, so the hint names no time and also follows the stalled text by day.
+  const mayWaitForQuietHours = isStalled && marketing && sendGuard?.settings.quiet_hours_enabled === true;
   const waitsForQuietHours = isStalled && marketing && sendGuard?.quiet_now === true;
   // Held back people are not sent to yet either (v1.4-m); they wait on purpose, so they never read as stalled.
   const unsentCount = pendingCount + (statusCounts.held ?? 0);
@@ -567,10 +568,11 @@ export default function BroadcastDetailPage() {
             </p>
             <p className="mt-0.5 text-muted-foreground">
               {waitsForQuietHours
-                ? t('quietWaitHint', { until: `${sendGuard.settings.quiet_end} (${timeZoneShortLabel(sendGuard.time_zone)})` })
+                ? t('quietWaitHint')
                 : isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
                 : t('resumeHint', { count: retryableCount })}
+              {mayWaitForQuietHours && !waitsForQuietHours && ` ${t('quietWaitHint')}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

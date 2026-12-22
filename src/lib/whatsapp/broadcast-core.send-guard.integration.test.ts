@@ -12,10 +12,11 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import { MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
+import { broadcastGuardKey, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { createBroadcast } from './broadcast-core';
+import { createBroadcast, deliverBroadcast } from './broadcast-core';
+import { planBroadcastResume } from './broadcast-resume';
 
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
@@ -82,12 +83,12 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     await disconnectDatabases();
   });
 
-  it('holds everyone at night with one wake-up job, then sends to each once', async () => {
+  it('holds everyone at night with a wake-up job, then sends to each once', async () => {
     await limit(1);
     const c = await campaign('promo', [india(), india()]);
     at(NIGHT);
     await pass(c.id);
-    // A second pass meanwhile (Resume) adds no second wake-up.
+    // A second pass meanwhile (Resume) queues its own wake-up; the extra pass sends nothing twice.
     await pass(c.id);
     expect(meta.send).not.toHaveBeenCalled();
     expect((await people(c.id)).map((r) => r.status)).toEqual(['pending', 'pending']);
@@ -95,7 +96,8 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     expect(await ledger(c.contacts)).toBe(0);
     expect((await q('SELECT status, delivery_locked_at FROM broadcasts WHERE id=$1', [c.id]))[0]).toEqual({ status: 'sending', delivery_locked_at: null });
     const jobs = await queued(c.id);
-    expect(jobs).toEqual([{ payload: { broadcastId: c.id, scope: 'pending', throttles: 0 }, run_at: OPEN }]);
+    const wakeUp = { payload: { broadcastId: c.id, scope: 'pending', throttles: 0 }, run_at: OPEN };
+    expect(jobs).toEqual([wakeUp, wakeUp]);
     at(OPEN);
     await pass(c.id, jobs[0].payload);
     await pass(c.id, jobs[0].payload);
@@ -103,6 +105,61 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     expect((await people(c.id)).map((r) => r.status)).toEqual(['sent', 'sent']);
     expect(await intents(c.id)).toEqual(['accepted', 'accepted']);
     expect(await ledger(c.contacts)).toBe(2);
+  });
+
+  it('queues another wake-up when the wake-up itself runs before the opening time (a slow worker clock)', async () => {
+    const c = await campaign('promo', [india()]);
+    at(NIGHT);
+    await pass(c.id);
+    const [first] = await q("SELECT id, payload FROM jobs WHERE dedupe_key LIKE $1", [`broadcast:${c.id}:guard:%`]);
+    const early = new Date(OPEN.getTime() - 2_000);
+    at(early);
+    await handleJob({ id: first.id, type: 'broadcast.dispatch', tenant_id: accountId, payload: first.payload, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+    const later = await q("SELECT status, payload, run_at FROM jobs WHERE dedupe_key LIKE $1 AND id<>$2", [`broadcast:${c.id}:guard:%`, first.id]);
+    expect(later).toEqual([{ status: 'pending', payload: first.payload, run_at: new Date(early.getTime() + 5_000) }]);
+    at(OPEN);
+    await pass(c.id, later[0].payload);
+    expect((await people(c.id))[0].status).toBe('sent');
+  });
+
+  it('leaves people over the limit alone once a member pauses or cancels', async () => {
+    const start = async () => {
+      const c = await campaign('promo', [india(), india()]);
+      for (const id of c.contacts) await q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source,created_at) VALUES($1,$2,$3,'flow',$4)", [accountId, id, randomUUID(), NIGHT]);
+      const plan = await planBroadcastResume(createAdminClient({ accountId, role: 'owner' }), accountId, c.id, 'pending');
+      return { c, plan: plan.plan };
+    };
+    const deliver = (plan: Awaited<ReturnType<typeof start>>['plan'], shouldStop: () => Promise<boolean>) =>
+      deliverBroadcast(createAdminClient({ accountId, role: 'owner' }), plan, { accountId, assertLease: () => {}, attemptId: randomUUID(), shouldStop });
+    await limit(1);
+    at(OPEN);
+    const paused = await start();
+    let checks = 0;
+    expect(await deliver(paused.plan, async () => ++checks > 1)).toMatchObject({ stopped: true, sent: 0 });
+    expect((await people(paused.c.id)).map((r) => r.status).sort()).toEqual(['failed', 'pending']);
+    // Cancelled between the check and the update: the row keeps its state.
+    const cancelled = await start();
+    await deliver(cancelled.plan, async () => {
+      await q("UPDATE broadcast_recipients SET status='cancelled' WHERE broadcast_id=$1", [cancelled.c.id]);
+      return false;
+    });
+    expect((await people(cancelled.c.id)).map((r) => r.status)).toEqual(['cancelled', 'cancelled']);
+    expect(meta.send).not.toHaveBeenCalled();
+  });
+
+  it('gives back a slot taken just before the campaign stopped, but not one of an earlier attempt', async () => {
+    await limit(1);
+    at(OPEN);
+    const db = createAdminClient({ accountId, role: 'owner' });
+    const c = await campaign('promo', [india()]);
+    const { plan } = await planBroadcastResume(db, accountId, c.id, 'pending');
+    const stop = () => deliverBroadcast(db, plan, { accountId, assertLease: () => {}, attemptId: randomUUID(), shouldStop: async () => true });
+    expect(await stop()).toMatchObject({ stopped: true });
+    expect(await ledger(c.contacts)).toBe(0);
+    await q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source,created_at) VALUES($1,$2,$3,'campaign',$4)",
+      [accountId, c.contacts[0], broadcastGuardKey(c.id, plan.planned[0].recipientRowId), OPEN]);
+    expect(await stop()).toMatchObject({ stopped: true });
+    expect(await ledger(c.contacts)).toBe(1);
   });
 
   it('sends to people whose own evening it still is and holds the rest', async () => {

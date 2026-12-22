@@ -43,6 +43,7 @@ import { engineSendMedia } from '@/lib/flows/meta-send';
 import { customPlaceholderIds, fillPlaceholders, type PlaceholderContact } from '@/lib/flows/placeholders';
 import { instagramConfig } from '@/lib/instagram/config';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { sendGuardEnabled } from '@/lib/send-guard/flag';
 import { checkSendGuard, releaseSendGuard, sequenceGuardKey } from '@/lib/send-guard/guard';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -396,6 +397,10 @@ async function claimNext(accountId: string, now: Date, instagramOn: boolean): Pr
       if (whatsapp) {
         // An earlier claim may have sent it: its outbound intent decides, and nothing is sent twice.
         const outcome = await intentOutcome(tx, accountId, existing.id);
+        // ie-a: that claim sent nothing, so its weekly slot is free again; a claim that goes on to send takes it anew.
+        if (sendGuardEnabled() && (outcome === 'none' || ('reason' in outcome && outcome.reason === 'provider_rejected')))
+          await tx.$executeRaw`DELETE FROM send_guard_ledger WHERE account_id = ${accountId}::uuid
+            AND guard_key = ${sequenceGuardKey(due.id, message.id, due.subscribed_at)}`;
         if (outcome !== 'none') {
           await finishWhatsAppSend(tx, accountId, existing.id, outcome);
           await advance(tx, accountId, due.id, due.sequence_id, message.position, now);
