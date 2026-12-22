@@ -17375,7 +17375,8 @@
           "template_not_found": "the template was not found",
           "template_refused": "this template cannot be sent automatically",
           "provider_rejected": "WhatsApp refused the message",
-          "outcome_unknown": "it may have arrived; check Needs review in Settings"
+          "outcome_unknown": "it may have arrived; check Needs review in Settings",
+          "error": "something went wrong on our side; nothing was sent"
         }
       }
     },

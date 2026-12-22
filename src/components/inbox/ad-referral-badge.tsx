@@ -79,21 +79,25 @@ export function AdReferralBadgeView({ referral }: { referral: AdReferralView }) 
   );
 }
 
+/** Whether a new message may still be the first answer that opens the free window (not once the 24 hours are over). */
+export const awaitsFirstReply = (referral: AdReferralView | null, now: number): boolean =>
+  adFreeWindow(referral?.free_window?.referral_at, referral?.free_window?.first_reply_at, now).state === 'awaiting_reply';
+
 export function AdReferralBadge({ conversationId, lastMessageAt }: { conversationId: string; lastMessageAt?: string | null }) {
-  const [state, setState] = useState<{ id: string; referral: AdReferralView | null } | null>(null);
+  const [state, setState] = useState<{ id: string; referral: AdReferralView | null; waiting: boolean } | null>(null);
   // Until the first answer is known, a new message may be that answer: look again.
-  const freeWindow = state?.id === conversationId ? state.referral?.free_window : undefined;
-  const refreshKey = freeWindow && !freeWindow.first_reply_at ? lastMessageAt : null;
+  const refreshKey = state?.id === conversationId && state.waiting ? lastMessageAt : null;
 
   useEffect(() => {
     let current = true;
     authFetch(`/api/conversations/${encodeURIComponent(conversationId)}/ad-referral`)
       .then(async (res) => {
         const body = res.ok ? ((await res.json().catch(() => null)) as { referral?: AdReferralView | null } | null) : null;
-        if (current) setState({ id: conversationId, referral: body?.referral ?? null });
+        const referral = body?.referral ?? null;
+        if (current) setState({ id: conversationId, referral, waiting: awaitsFirstReply(referral, Date.now()) });
       })
       .catch(() => {
-        if (current) setState({ id: conversationId, referral: null });
+        if (current) setState({ id: conversationId, referral: null, waiting: false });
       });
     return () => {
       current = false;

@@ -17375,7 +17375,8 @@
           "template_not_found": "no se encontró la plantilla",
           "template_refused": "esta plantilla no se puede enviar automáticamente",
           "provider_rejected": "WhatsApp rechazó el mensaje",
-          "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes"
+          "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes",
+          "error": "hubo un error de nuestro lado; no se envió nada"
         }
       }
     },

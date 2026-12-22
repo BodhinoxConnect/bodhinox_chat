@@ -50,7 +50,7 @@ export async function handleMetaAdsJob(accountId: string, type: string, payload:
     case 'meta.leadgen_fetch':
       return (await import('./leads')).handleLeadgenFetchJob(accountId, payload);
     case 'meta.lead_followup':
-      return (await import('./lead-followup')).handleLeadFollowupJob(accountId, payload);
+      return (await import('./lead-followup')).handleLeadFollowupJob(accountId, payload, attempt);
     case 'meta.leads_sync':
       return (await import('./leads')).handleLeadsSyncJob(accountId, payload);
     case 'meta.insights_sync':
