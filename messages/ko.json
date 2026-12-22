@@ -27273,5 +27273,14 @@
   },
   "MoneyInput": {
     "retype": "금액을 다시 입력하세요. 예: {example}"
+  },
+  "StoreApp": {
+    "notIncluded": "현재 요금제에 포함되어 있지 않습니다.",
+    "limitReached": "현재 요금제의 한도에 도달했습니다.",
+    "refused": "현재 요금제에서는 사용할 수 없습니다.",
+    "billing": "Android 앱에서는 요금제와 결제를 변경할 수 없습니다.",
+    "trialEnded": "{plan} 체험이 끝났습니다.",
+    "trialPaused": "{plan} 체험이 끝났습니다. 발송이 일시 중지되었습니다.",
+    "deletionCancelled": "삭제 요청이 취소되었습니다. 발송을 다시 시작할 수 있습니다."
   }
 }

@@ -27273,5 +27273,14 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "StoreApp": {
+    "notIncluded": "Not included in your current plan.",
+    "limitReached": "Your current plan's limit is reached.",
+    "refused": "Not available on your current plan.",
+    "billing": "Plans and billing cannot be changed in the Android app.",
+    "trialEnded": "Your {plan} trial has ended.",
+    "trialPaused": "Your {plan} trial has ended. Sending is paused.",
+    "deletionCancelled": "The deletion request was cancelled. Sending can resume."
   }
 }

@@ -43,6 +43,7 @@ import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
 import { MetaAdsCard } from '@/components/settings/meta-ads-card';
 import { FeatureLocked } from '@/components/billing/feature-locked';
+import { useStoreApp } from '@/components/pwa/use-store-app';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
 import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
@@ -92,6 +93,7 @@ function SettingsPageInner() {
   const searchParams = useSearchParams();
   const { accountId, defaultCurrency, canEditSettings, canManageMembers } = useAuth();
   const plan = usePlan();
+  const storeApp = useStoreApp();
   const unsaved = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
@@ -269,9 +271,9 @@ function SettingsPageInner() {
     plan: (
       <div className="space-y-10" data-support-area="settings.plan">
         <PlanPanel />
-        <BillingSection key={accountId} />
+        {!storeApp && <div data-store-hide=""><BillingSection key={accountId} /></div>}
         <RateCardEditor />
-        <HelpLink section="billing" />
+        {!storeApp && <HelpLink section="billing" />}
       </div>
     ),
   };

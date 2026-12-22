@@ -28,7 +28,7 @@ export default async function HelpPage() {
         <p className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t('contents')}</p>
         <ul className="space-y-1.5 text-sm">
           {sections.map(({ id, source }) => (
-            <li key={id}>
+            <li key={id} data-store-hide={id === 'billing' ? '' : undefined}>
               <a href={`#${id}`} className="text-muted-foreground hover:text-foreground">{titleOf(source)}</a>
             </li>
           ))}
@@ -38,7 +38,7 @@ export default async function HelpPage() {
         <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
         {note && <p role="note" data-testid="english-only" className="text-sm text-muted-foreground">{note}</p>}
         {sections.map(({ id, source }) => (
-          <section key={id} id={id} className="scroll-mt-6">
+          <section key={id} id={id} data-store-hide={id === 'billing' ? '' : undefined} className="scroll-mt-6">
             <Markdown source={source} idPrefix={`${id}-`} />
           </section>
         ))}

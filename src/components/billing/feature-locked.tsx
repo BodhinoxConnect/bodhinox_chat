@@ -38,7 +38,7 @@ export function FeatureLockedView({ feature, notice = false, planId, canUpgrade 
   const body = [included, t(notice ? 'lockedNoticeBody' : 'lockedBody')].filter(Boolean).join(' ');
   const action = canUpgrade
     ? <Link href="/settings?tab=plan" className={buttonVariants({ size: 'sm', variant: notice ? 'outline' : 'default' })}>{t('lockedCta')}</Link>
-    : <p className="text-sm text-muted-foreground">{t('lockedAskAdmin')}</p>;
+    : <p data-store-hide="" className="text-sm text-muted-foreground">{t('lockedAskAdmin')}</p>;
 
   if (notice) {
     return (

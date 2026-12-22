@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { authFetch } from '@/lib/auth/client';
+import { inStoreApp } from '@/lib/pwa/store-app';
 import type { BillingOverview, SubscriptionView } from './types';
 
 const DAY_MS = 86_400_000;
@@ -31,7 +32,8 @@ export function useTrialText() {
   const t = useTranslations('Billing.trial');
   return (state: TrialState, plan: string, extension: BillingOverview['trialExtension'] = null) => {
     const text = state.kind === 'left' ? t('daysLeft', { plan, days: state.days }) : t(state.kind, { plan });
-    return extension ? `${text} ${t('extend', { days: extension.days })}` : text;
+    // The Android app cannot ask for a payment method; this text is only rendered after a request, never on the server.
+    return extension && !inStoreApp() ? `${text} ${t('extend', { days: extension.days })}` : text;
   };
 }
 

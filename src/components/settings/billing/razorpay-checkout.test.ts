@@ -15,3 +15,12 @@ it('returns the hosted page instead of opening a tab when the Checkout script ca
   expect(open).not.toHaveBeenCalled();
   await expect(openCheckout({ ...session, short_url: 'http://rzp.io/x' }, { name: 'n', description: 'd' })).rejects.toThrow('Checkout unavailable');
 });
+
+it('sells nothing inside the Android app', async () => {
+  const createElement = vi.fn();
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('document', { documentElement: { dataset: { storeApp: '1' } }, createElement });
+  const session = { subscription_id: 'sub_1', short_url: 'https://rzp.io/i/abc', key_id: 'rzp_test', prefill: { name: '', email: '' } };
+  await expect(openCheckout(session, { name: 'n', description: 'd' })).resolves.toBe('dismissed');
+  expect(createElement).not.toHaveBeenCalled();
+});

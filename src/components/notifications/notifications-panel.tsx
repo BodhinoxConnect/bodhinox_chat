@@ -214,7 +214,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                                   : format.relativeTime(new Date(n.created_at), { now, style: "narrow" })}
                               </span>
                             </span>
-                            {n.body && <span className="customer-text text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{stripBidi(n.body)}</span>}
+                            {n.body && <span data-store-hide={n.link?.startsWith("/settings?tab=plan") ? "" : undefined} className="customer-text text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{stripBidi(n.body)}</span>}
                           </span>
                           {unread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
                         </button>
