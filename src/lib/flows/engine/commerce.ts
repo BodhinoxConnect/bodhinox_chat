@@ -2,7 +2,7 @@
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
-import { minorFromDb, parseMoney } from "@/lib/commerce/money";
+import { minorFromDb, parseAmountField } from "@/lib/commerce/money";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { createPaymentLinkRecord, findLinkByReference, flowOutcomeFor, flowPaymentReference, paymentLinkMessageText, PaymentLinkError } from "@/lib/payments/links";
@@ -149,7 +149,7 @@ export async function startPaymentLinkNode(
     order = due;
   } else {
     try {
-      amountMinor = parseMoney(interpolateVars(String(cfg.amount ?? ""), run.vars, ws), cfg.currency);
+      amountMinor = parseAmountField(interpolateVars(String(cfg.amount ?? ""), run.vars, ws), cfg.currency);
     } catch {
       return fail("payment_link_invalid_amount");
     }

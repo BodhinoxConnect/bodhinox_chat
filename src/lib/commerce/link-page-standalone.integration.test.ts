@@ -197,6 +197,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
   });
 
+  it.each(['password', 'coming_soon'])('a %s shop keeps its link page hidden after an unpublish and a plan lapse', async (mode) => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    // An address claimed for the page alone is open.
+    expect(await loadStandaloneLinkPage(handle)).toMatchObject({ standalone: true });
+    await q('UPDATE shop_storefronts SET published=true, access_mode=$2 WHERE account_id=$1', [account, mode]);
+    const hidden = async () => {
+      expect(await loadStandaloneLinkPage(handle)).toBeNull();
+      expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
+      expect(await getLinkPage(asAdmin)).toMatchObject({ url: null });
+    };
+    await plan({ storefront: false, link_page: true });
+    await hidden();
+    await plan({ storefront: true, link_page: true });
+    await q('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [account]);
+    await hidden();
+    await q("UPDATE shop_storefronts SET access_mode='open' WHERE account_id=$1", [account]);
+    expect(await loadStandaloneLinkPage(handle)).toMatchObject({ standalone: true });
+  });
+
   it('switch off: nothing new is read, written or shown', async () => {
     switchOff();
     const view = await saveLinkPage(asAdmin, input({ handle }));

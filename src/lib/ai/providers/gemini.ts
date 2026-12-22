@@ -32,7 +32,7 @@ async function geminiHttpError(res: Response): Promise<AiError> {
   // Do not return the provider's raw error text: it may contain submitted
   // prompt content. These categories are enough for settings and logs.
   if (res.status === 401 || res.status === 403 || reasons.includes('API_KEY_INVALID')) {
-    return new AiError('Gemini rejected GEMINI_API_KEY.', { code: 'invalid_key', status: 401 })
+    return new AiError('Gemini is not available right now. Contact Bodhinox support, or choose another provider.', { code: 'invalid_key', status: 401 })
   }
   if (res.status === 404 || /model.*(not found|not supported)/i.test(message)) {
     return new AiError('This Gemini model is unavailable. Choose a supported model.', {
@@ -59,7 +59,7 @@ async function geminiHttpError(res: Response): Promise<AiError> {
 export async function generateGemini(args: ProviderArgs): Promise<ProviderResult> {
   const { apiKey, model, systemPrompt, messages, timeoutMs } = args
   if (!apiKey) {
-    throw new AiError('GEMINI_API_KEY is not configured on the server.', {
+    throw new AiError('Gemini is not available right now. Contact Bodhinox support, or choose another provider.', {
       code: 'key_not_configured', status: 400,
     })
   }

@@ -37,7 +37,7 @@ Salesforce's search can lag a few seconds behind. A person added in Salesforce m
 
 ## Details beside the chat
 
-The contact panel shows the linked lead or contact as described in `docs/integrations/hubspot.md`. **Fields to show** offers only fields that leads and contacts both have, since a linked person can be either. A **converted lead** is read on the contact it became; its status and company stay empty there.
+The contact panel shows the linked lead or contact as described in `docs/integrations/hubspot.md`. **Fields to show** offers only fields that leads and contacts both have, since a linked person can be either. Record ids and lookup fields (such as Owner ID) are not offered. A **converted lead** is read on the contact it became; its status and company stay empty there.
 
 ## What is not sent
 

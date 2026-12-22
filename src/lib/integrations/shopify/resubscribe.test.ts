@@ -37,13 +37,29 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('scheduleShopifyResubscribe', () => {
-  it('queries and queues nothing while store orders or Shopify are off', async () => {
+  it('queries and queues nothing while store orders are off', async () => {
     vi.stubEnv('EXTERNAL_ORDERS_ENABLED', '');
     expect(await scheduleShopifyResubscribe(1_000, true)).toBe(0);
-    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
-    vi.stubEnv('SHOPIFY_API_SECRET', '');
-    expect(await scheduleShopifyResubscribe(1_000, true)).toBe(0);
     expect([h.listed, h.queued.length]).toEqual([0, 0]);
+  });
+
+  it('without the Shopify key or secret it queues nothing and says once an hour how many stores wait', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.stubEnv('SHOPIFY_API_SECRET', '');
+      expect(await scheduleShopifyResubscribe(1_000)).toBe(0);
+      expect(await scheduleShopifyResubscribe(2_000)).toBe(0);
+      expect(warn.mock.calls).toEqual([['[shopify] 1 connected store(s) get no refund notices: the worker is missing SHOPIFY_API_SECRET']]);
+      vi.stubEnv('SHOPIFY_API_KEY', '');
+      await scheduleShopifyResubscribe(1_000 + 60 * 60_000);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls[1][0]).toContain('SHOPIFY_API_KEY, SHOPIFY_API_SECRET');
+      // No store waits: no line.
+      h.stores = [];
+      await scheduleShopifyResubscribe(1_000, true);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(h.queued).toEqual([]);
+    } finally { warn.mockRestore(); }
   });
 
   it('queues one job per listed store, at most once an hour', async () => {

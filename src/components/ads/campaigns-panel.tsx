@@ -25,8 +25,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatSpend } from '@/components/ads/ads-table';
 import { authFetch } from '@/lib/auth/client';
-import { isCurrencyCode, minorToDecimalString, parseMoney } from '@/lib/commerce/money';
+import { isCurrencyCode } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
+import { moneyInputExample, moneyInputText, parseMoneyInput } from '@/lib/format/money-input';
 import type { AdChangeDto, AdChangeField, AdManageView, AdObjectDto } from '@/lib/meta-ads/manage';
 import { cn } from '@/lib/utils';
 
@@ -44,9 +45,9 @@ const POLL_LIMIT = 30;
 const money = (minor: number | null, currency: string | null) =>
   minor === null ? '-' : currency && isCurrencyCode(currency) ? formatMoney(minor, currency, { locale: 'en' }) : minor.toLocaleString();
 
-/** What a budget field starts with: plain digits parseMoney reads back, never the region's format ("1.234,50" would save 100 times too much). */
+/** What a budget field starts with: the region's own decimal mark, without grouping; parseMoneyInput reads it back. */
 export const amountDraft = (minor: number | null | undefined, currency: string | null | undefined) =>
-  minor != null && currency && isCurrencyCode(currency) ? minorToDecimalString(minor, currency) : '';
+  minor != null && currency && isCurrencyCode(currency) ? moneyInputText(minor, currency) : '';
 
 /** A datetime-local value (YYYY-MM-DDTHH:mm) in the workspace zone for an ISO time (default: a week from now). */
 const localInput = (iso: string | null, timeZone: string) =>
@@ -54,6 +55,7 @@ const localInput = (iso: string | null, timeZone: string) =>
 
 export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: boolean; adAccountId?: string | null }) {
   const t = useTranslations('Ads.manage');
+  const tm = useTranslations('MoneyInput');
   const { formatWith, timeZone } = useWorkspaceTime();
   const when = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const tAds = useTranslations('Ads');
@@ -148,7 +150,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     }
     if (!currency || !isCurrencyCode(currency)) return null;
     try {
-      return parseMoney(draft, currency);
+      return parseMoneyInput(draft, currency);
     } catch {
       return null;
     }
@@ -159,7 +161,9 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     if (edit.kind === 'cap' && draft.trim() === '') return saveCap(null);
     const value = valueOf(edit);
     if (value === null || value === 0) {
-      toast.error(t('invalidValue'));
+      const isMoney = edit.kind === 'cap' || edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget';
+      const unread = value === null && isMoney && draft.trim() !== '' && currency && isCurrencyCode(currency);
+      toast.error(unread ? tm('retype', { example: moneyInputExample(currency) }) : t('invalidValue'));
       return;
     }
     if (edit.kind === 'cap') return saveCap(value as number);

@@ -27,13 +27,14 @@ import {
 import { apiLogsEnabled } from '@/lib/api/logs-config';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
-import { normalizeScopes } from '@/lib/api-keys/scopes';
+import { CALL_SCOPES, normalizeScopes } from '@/lib/api-keys/scopes';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 
 const t = getT('Api');
 
@@ -108,7 +109,8 @@ export async function POST(request: Request) {
     // Scopes default to none if omitted — that yields a key that can
     // only call the scope-free endpoints (e.g. GET /api/v1/me).
     const scopes = normalizeScopes(body?.scopes ?? []);
-    if (scopes === null) {
+    // Calling off: a new key cannot take the call scopes. Keys that already have them are untouched.
+    if (scopes === null || (!callingEnabled() && scopes.some((s) => CALL_SCOPES.includes(s)))) {
       return NextResponse.json(
         { error: t('account.apiKeys.scopesInvalid') },
         { status: 400 }

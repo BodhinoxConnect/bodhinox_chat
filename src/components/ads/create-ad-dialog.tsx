@@ -30,7 +30,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
-import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
+import { isCurrencyCode } from '@/lib/commerce/money';
+import { parseMoneyInput } from '@/lib/format/money-input';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
@@ -267,7 +268,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const bidCapMinor = useMemo(() => {
     if (!bidCap.trim() || !currency || !isCurrencyCode(currency)) return null;
     try {
-      const minor = parseMoney(bidCap, currency);
+      const minor = parseMoneyInput(bidCap, currency);
       return minor > 0 ? minor : null;
     } catch {
       return null;
@@ -276,7 +277,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const budgetMinor = useMemo(() => {
     if (!budget.trim() || !currency || !isCurrencyCode(currency)) return null;
     try {
-      const minor = parseMoney(budget, currency);
+      const minor = parseMoneyInput(budget, currency);
       return minor > 0 ? minor : null;
     } catch {
       return null;

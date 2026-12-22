@@ -6542,13 +6542,13 @@
     },
     "aiConfig": {
       "title": "Configuração do agente",
-      "description": "Escolha OpenAI, Anthropic, uma API compatível com OpenAI ou Google Gemini. O Gemini usa GEMINI_API_KEY do servidor; os outros provedores usam a chave criptografada da conta. Isso alimenta rascunhos, respostas automáticas e o Playground.",
+      "description": "Escolha como a IA responde: Bodhinox AI, incluída no seu plano, ou um provedor que você escolher. Isso alimenta rascunhos, respostas automáticas e o Playground.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
       "providerAndKey": "Provedor e chave",
       "encryptionNotice": "Sua chave é criptografada em repouso (AES-256-GCM) e nunca é exibida novamente depois de salva.",
-      "geminiSecurityNotice": "O Gemini usa GEMINI_API_KEY do servidor; a chave não é enviada a esta página nem salva no banco de dados da conta.",
-      "geminiEnvHint": "Configure GEMINI_API_KEY no servidor e teste a conexão. A chave é gerenciada lá, não neste formulário.",
+      "geminiSecurityNotice": "O Gemini funciona com uma chave que o Bodhinox guarda em seus servidores. Ela nunca é enviada a esta página nem salva com a sua conta.",
+      "geminiEnvHint": "Não há chave para informar no Gemini. Escolha um modelo e teste a conexão.",
       "testConnection": "Testar conexão",
       "provider": "Provedor",
       "model": "Modelo",
@@ -7653,6 +7653,7 @@
         "meetings": "Reuniões",
         "courier": "Transportadora",
         "razorpay": "Pagamentos Razorpay",
+        "payu": "Pagamentos PayU",
         "crm": "CRM"
       },
       "states": {
@@ -10185,6 +10186,8 @@
       "baseUrlInvalid": "base_url deve ser uma URL http(s) válida",
       "modelRequired": "O modelo é obrigatório",
       "handoffNotMember": "O agente de transferência (handoff_agent_id) deve ser membro desta conta",
+      "geminiUnavailable": "O Gemini não está disponível no momento. Fale com o suporte do Bodhinox ou escolha outro provedor.",
+      "geminiNoKey": "O Gemini não usa chave. Remova a chave e tente de novo.",
       "storedKeyReenter": "Não foi possível descriptografar a chave de API salva — informe sua chave novamente.",
       "apiKeyRequired": "A chave de API é obrigatória",
       "validateWithProviderFailed": "Não foi possível validar a chave de API com o provedor.",
@@ -13947,11 +13950,12 @@
     },
     "checkoutLinkFailed": {
       "title": "Falha no link de pagamento do checkout",
-      "body": "O pedido {reference} foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
-      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
+      "body": "O pedido {reference} foi fechado porque não foi possível criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
+      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque não foi possível criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
       "reasons": {
         "not_connected": "O Razorpay não está conectado",
         "provider_auth": "O Razorpay não aceitou as chaves salvas",
+        "currency_unsupported": "nenhum provedor de pagamento conectado aceita esta moeda",
         "other": "O Razorpay recusou a solicitação"
       }
     },
@@ -20747,6 +20751,19 @@
         "manual": "Definido manualmente",
         "openrouter": "Do OpenRouter"
       },
+      "holds": {
+        "title": "Aguardando aprovação",
+        "help": "O preço do OpenRouter para estes modelos mudou mais da metade em relação ao preço atual ou ao último preço que uma pessoa definiu ou aprovou. O preço atual continua em uso até você aprovar o novo.",
+        "change": "Agora {fromIn} entrada / {fromOut} saída. OpenRouter: {toIn} entrada / {toOut} saída.",
+        "review": "Revisar",
+        "reviewTitle": "Revisar mudança de preço",
+        "lastChecked": "Última verificação:",
+        "approve": "Usar o novo preço",
+        "dismiss": "Manter o preço atual",
+        "approved": "Novo preço em uso.",
+        "dismissed": "Preço atual mantido.",
+        "working": "Salvando…"
+      },
       "missing": {
         "title": "Preço ausente",
         "help": "Estes modelos foram usados nos últimos 30 dias sem preço, então o custo não foi registrado. Defina um preço para contar as novas chamadas.",
@@ -20755,7 +20772,8 @@
       "setPrice": "Definir preço",
       "table": {
         "title": "Preços em vigor",
-        "help": "Por milhão de tokens."
+        "help": "Por milhão de tokens.",
+        "followNote": "Os preços dos modelos do OpenRouter são comparados com a lista do OpenRouter uma vez por dia. Mudanças pequenas são aplicadas; as grandes aguardam aprovação."
       },
       "columns": {
         "model": "Modelo",
@@ -20767,7 +20785,7 @@
       "edit": "Editar",
       "editor": {
         "title": "Definir um preço",
-        "help": "Use o provedor e o nome do modelo exatamente como aparecem no uso. O preço vale a partir de agora."
+        "help": "Use o provedor e o nome do modelo exatamente como aparecem no uso. O preço vale a partir de agora. Em um modelo de chat do OpenRouter, a próxima verificação diária o substitui pelo preço do OpenRouter, a menos que a diferença seja de mais da metade."
       },
       "fields": {
         "provider": "Provedor",
@@ -20788,7 +20806,10 @@
         "invalid": "Confira o provedor, o modelo, os preços e o motivo.",
         "invalid_ai_price": "Confira o provedor, o modelo e os preços.",
         "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
-        "rate_limited": "Alterações demais. Tente de novo em instantes."
+        "rate_limited": "Alterações demais. Tente de novo em instantes.",
+        "ai_price_hold_not_open": "Esta mudança já foi tratada. A lista foi atualizada.",
+        "ai_price_hold_changed": "O preço do OpenRouter mudou de novo. Confira os novos números.",
+        "ai_price_hold_stale": "O preço do OpenRouter para este modelo foi verificado há mais de dois dias e pode estar desatualizado. Espere a próxima verificação diária ou mantenha o preço atual."
       }
     },
     "nearLimits": {
@@ -25884,7 +25905,11 @@
       "loadFailed": "Não foi possível carregar os colegas. Tente de novo.",
       "ringingFor": "Tocando para {name}",
       "takeOver": "Assumir",
-      "targetUnavailable": "Esse colega não pode atender esta chamada agora"
+      "targetUnavailable": "Esse colega não pode atender esta chamada agora",
+      "close": "Fechar",
+      "watchingCount": "{count, plural, one {# chamada tocando para um colega} other {# chamadas tocando para colegas}}",
+      "show": "Ver chamadas",
+      "hide": "Ocultar chamadas"
     },
     "bridge": {
       "addTeammate": "Adicionar colega",
@@ -25909,7 +25934,8 @@
       "declined": "Seu colega recusou o convite",
       "failed": "Não foi possível conectar o colega. A chamada continua.",
       "micDenied": "Permita o acesso ao microfone no navegador para entrar na chamada",
-      "busy": "Um de vocês já está em outra chamada"
+      "busy": "Um de vocês já está em outra chamada",
+      "recordingNotice": "Esta chamada está sendo gravada"
     }
   },
   "Pwa": {
@@ -27140,5 +27166,8 @@
       "not_connected": "Não conectado",
       "email_tools_off": "Desativado"
     }
+  },
+  "MoneyInput": {
+    "retype": "Digite o valor novamente, por exemplo {example}."
   }
 }

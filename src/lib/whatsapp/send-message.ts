@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getT } from '@/lib/i18n/translate';
-import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnceOrUncertain, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { assertInteractiveTargets, bindInteractiveActions } from './interactive-actions';
 import { createInteractiveDelivery } from './interactive-delivery';
@@ -647,7 +647,7 @@ export async function sendMessageToConversation(
     if (route?.marketing) {
       resolvedParams = await templateSendParams();
       // One intent for the whole send: an unclear answer is listed under Needs review, never sent again.
-      sent = await dispatchOnce(accountId, `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}`, runVariants);
+      sent = await dispatchOnceOrUncertain(accountId, `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}`, runVariants);
     } else {
       sent = await runVariants();
     }

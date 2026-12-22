@@ -19,6 +19,8 @@ connected CRM card in Settings > Integrations. Both start off for every connecti
   - Text only. Photos, files, voice notes and other media appear as a `[type]` marker, never as a link.
   - Staff replies all show as "Team". Internal notes are never read.
   - At most 200 messages and 12,000 characters; the oldest lines go first, and the note then starts with "(earlier messages left out)".
+    A shortened note never starts between messages of the same second: the rest of that second is left out too, so Try again on an
+    earlier failed note sends exactly the lines that are missing.
   - Labels in the note are fixed English.
 - **Send AI hand-over summaries:** when the AI hands a chat to the team, one note with its summary (at most 12,000 characters) and the link.
   The chat keeps only its newest summary and jobs hold ids only, so when the chat was handed over again before an older summary job ran,
@@ -38,7 +40,7 @@ Each note is one row in the CRM sync log (kinds "Chat log" and "AI summary"). Th
 
 - **Not linked:** the contact was not linked when the job ran. Link the contact, then use **Try again**.
 - **Nothing new:** there was no text to send (or the summary was cleared), or a later note of the same chat already holds these lines
-  (Try again on an older failed row then sends nothing).
+  (Try again on an older failed row then sends nothing, or only its lines that the later note left out for length).
 - **Unclear outcome** (a timeout or a 5xx): the note may have arrived. Nothing is re-sent on its own. In Needs review choose
   **It was sent** (the row becomes done) or **Send again** (exactly one more note); **Try again** in the log does the same.
 - **Refused** (a 4xx): the row fails with its reason and **Try again** sends once more. Rate limits and outages are retried a few times first.

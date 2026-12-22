@@ -14,7 +14,8 @@ import { shopifyConfig } from './config';
  * queues one shopify.resubscribe job per install and UTC day while webhook_topics_version is below ours, so a store whose
  * job ran out of attempts is tried again the next day. The job registers only the topic added since (one already
  * subscribed counts as done), so a wrong APP_URL on the worker cannot subscribe the order topics twice.
- * Nothing runs while Shopify or EXTERNAL_ORDERS_ENABLED is off. No token, domain or Shopify text is logged.
+ * Nothing runs while EXTERNAL_ORDERS_ENABLED is off. With it on but the Shopify key or secret missing on the worker, nothing is
+ * queued and one line an hour says how many stores wait for them. No token, domain or Shopify text is logged.
  */
 
 export const SHOPIFY_RESUBSCRIBE_JOB = 'shopify.resubscribe';
@@ -28,9 +29,9 @@ let lastSchedule = Number.NEGATIVE_INFINITY;
 
 const enabled = () => Boolean(shopifyConfig()) && externalOrdersEnabled();
 
-/** Queues one job per store still on an older topic list; returns how many stores were listed (0 while off). */
+/** Queues one job per store still on an older topic list; returns how many stores were queued (0 while off or not configured). */
 export async function scheduleShopifyResubscribe(now: number = Date.now(), force = false): Promise<number> {
-  if (!enabled()) return 0;
+  if (!externalOrdersEnabled()) return 0;
   if (!force && now - lastSchedule < SCHEDULE_INTERVAL_MS) return 0;
   lastSchedule = now;
   let stores: { account_id: string; store_id: string; install: string }[];
@@ -42,6 +43,11 @@ export async function scheduleShopifyResubscribe(now: number = Date.now(), force
     // The worker started before the migration.
     if (/crm_shopify_stores_for_resubscribe|42883/.test(error instanceof Error ? error.message : '')) return 0;
     throw error;
+  }
+  if (!shopifyConfig()) {
+    const missing = ['SHOPIFY_API_KEY', 'SHOPIFY_API_SECRET'].filter((name) => !process.env[name]?.trim());
+    if (stores.length) console.warn(`[shopify] ${stores.length} connected store(s) get no refund notices: the worker is missing ${missing.join(', ')}`);
+    return 0;
   }
   const day = new Date(now).toISOString().slice(0, 10);
   for (const { account_id, store_id, install } of stores) {

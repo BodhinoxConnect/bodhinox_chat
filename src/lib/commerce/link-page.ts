@@ -68,7 +68,7 @@ const readRowTx = async (tx: TenantTransaction, accountId: string): Promise<Row 
 export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
   return withTenant(ctx, async (tx) => {
     const row = await readRowTx(tx, ctx.accountId);
-    const [shop] = await tx.$queryRaw<{ handle: string; published: boolean }[]>`SELECT handle, published FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
+    const [shop] = await tx.$queryRaw<{ handle: string; published: boolean; access_mode: string }[]>`SELECT handle, published, access_mode FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
     const plus = await linkPagePlusTx(tx, ctx.accountId);
     const view: LinkPageView = {
       enabled: row?.enabled ?? false, bio: row?.bio ?? null, links: readStoredLinks(row?.links, maxLinksFor(plus)), featured_product_ids: ids(row?.featured_product_ids),
@@ -77,7 +77,7 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
     if (!linkPageV2Enabled()) return view;
     const { features } = await getEntitlements(tx, ctx.accountId);
     const shopOpen = shop?.published === true && features.storefront === true;
-    const alone = !shopOpen && row?.enabled === true && row.published && features.link_page === true;
+    const alone = !shopOpen && shop?.access_mode === 'open' && row?.enabled === true && row.published && features.link_page === true;
     const [account] = shop ? [] : await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${ctx.accountId}::uuid`;
     return {
       ...view, max_links: maxLinksFor(plus),
@@ -186,7 +186,9 @@ export function loadPublicLinkPage(handle: string, extras?: LoadExtras): Promise
 /**
  * fix-h: tenant work for a visitor of a link page shown without a shop; null when it is not public that way. All of these hold:
  * the switch is on, this address may show the handle, the page is on and published, the plan has link_page, the workspace is
- * not suspended, and there is no published shop on a plan with the online store (that shop, or its lock screen, owns the page).
+ * not suspended, there is no published shop on a plan with the online store (that shop, or its lock screen, owns the page), and
+ * the shop is not set to password or coming soon: unpublishing it, or losing the plan, must not open what its lock hid. An
+ * address claimed for this page alone has the default, open.
  */
 export async function withStandaloneLinkPage<T>(handle: string, work: (tx: TenantTransaction, accountId: string, row: Row) => Promise<T>): Promise<T | null> {
   if (!linkPageV2Enabled() || !isShopHandleFormat(handle) || !(await shopShownHere(handle))) return null;
@@ -200,8 +202,8 @@ export async function withStandaloneLinkPage<T>(handle: string, work: (tx: Tenan
       await requireSendingAllowed(tx, accountId);
       const row = await readRowTx(tx, accountId);
       if (!row?.enabled || !row.published) return null;
-      const [shop] = await tx.$queryRaw<{ published: boolean }[]>`SELECT published FROM shop_storefronts WHERE account_id=${accountId}::uuid AND handle=${handle}`;
-      if (!shop || (shop.published && features.storefront === true)) return null;
+      const [shop] = await tx.$queryRaw<{ published: boolean; access_mode: string }[]>`SELECT published, access_mode FROM shop_storefronts WHERE account_id=${accountId}::uuid AND handle=${handle}`;
+      if (!shop || shop.access_mode !== 'open' || (shop.published && features.storefront === true)) return null;
       return work(tx, accountId, row);
     }, getWorkerPrisma());
   } catch (error) {

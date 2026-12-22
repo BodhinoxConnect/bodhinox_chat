@@ -1,7 +1,7 @@
 // Pure helpers for the AI page's Agents tab (unit-tested; no React, no fetch).
 
 import { optionsError, optionsFromRules, optionsToPatch, type HandoffFallbackRules, type HandoffOptions } from '@/lib/ai/handoff-options'
-import { minorToDecimalString, parseMoney } from '@/lib/commerce/money'
+import { moneyInputText, parseMoneyInput } from '@/lib/format/money-input'
 
 export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
@@ -105,7 +105,7 @@ export function quickRepliesFrom(slots: readonly string[]): string[] | null {
 /** The limit as the input shows it, in the store currency; empty when off or the currency is unknown. */
 function orderMaxText(minor: number | null | undefined, currency: string | null | undefined): string {
   if (minor === null || minor === undefined || !currency) return ''
-  try { return minorToDecimalString(minor, currency) } catch { return '' }
+  try { return moneyInputText(minor, currency) } catch { return '' }
 }
 
 /** `currency`: the store currency (GET /api/ai/agents `store_currency`), for the payment link limit. */
@@ -164,7 +164,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
   if (opts.orderTaking && form.orderMax.trim()) {
     try {
       if (!opts.orderTaking.currency) throw new Error('no currency')
-      orderMax = parseMoney(form.orderMax, opts.orderTaking.currency)
+      orderMax = parseMoneyInput(form.orderMax, opts.orderTaking.currency)
       if (orderMax <= 0 || orderMax > ORDER_MAX_MINOR) errors.orderMax = true
     } catch {
       errors.orderMax = true

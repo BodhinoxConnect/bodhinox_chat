@@ -6542,13 +6542,13 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Choose OpenAI, Anthropic, an OpenAI-compatible API, or Google Gemini. Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key. This powers AI drafts, auto-replies, and the Playground.",
+      "description": "Choose how AI answers: Bodhinox AI, included in your plan, or a provider you choose yourself. This powers AI drafts, auto-replies and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
       "encryptionNotice": "Your key is encrypted at rest (AES-256-GCM) and never shown again after saving.",
-      "geminiSecurityNotice": "Gemini uses the server's GEMINI_API_KEY; the key is never sent to this page or stored in the account database.",
-      "geminiEnvHint": "Set GEMINI_API_KEY in the server environment, then test the connection. The key is managed by the operator, not entered here.",
+      "geminiSecurityNotice": "Gemini runs on a key that Bodhinox keeps on its servers. It is never sent to this page or stored with your account.",
+      "geminiEnvHint": "There is no key to enter for Gemini. Choose a model, then test the connection.",
       "testConnection": "Test connection",
       "provider": "Provider",
       "model": "Model",
@@ -7653,6 +7653,7 @@
         "meetings": "Meetings",
         "courier": "Courier",
         "razorpay": "Razorpay payments",
+        "payu": "PayU payments",
         "crm": "CRM"
       },
       "states": {
@@ -10185,6 +10186,8 @@
       "baseUrlInvalid": "base_url must be a valid http(s) URL",
       "modelRequired": "model is required",
       "handoffNotMember": "handoff_agent_id must be a member of this account",
+      "geminiUnavailable": "Gemini is not available right now. Contact Bodhinox support, or choose another provider.",
+      "geminiNoKey": "Gemini does not take a key. Remove the key and try again.",
       "storedKeyReenter": "Stored API key could not be decrypted — re-enter your key.",
       "apiKeyRequired": "api_key is required",
       "validateWithProviderFailed": "Could not validate the API key with the provider.",
@@ -13947,11 +13950,12 @@
     },
     "checkoutLinkFailed": {
       "title": "Checkout payment link failed",
-      "body": "Order {reference} was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
-      "aiBody": "Order {reference}, taken by the AI agent, was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
+      "body": "Order {reference} was closed because its payment link could not be created ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
+      "aiBody": "Order {reference}, taken by the AI agent, was closed because its payment link could not be created ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
       "reasons": {
         "not_connected": "Razorpay is not connected",
         "provider_auth": "Razorpay did not accept the saved keys",
+        "currency_unsupported": "no connected payment provider accepts this currency",
         "other": "Razorpay refused the request"
       }
     },
@@ -20747,6 +20751,19 @@
         "manual": "Set by hand",
         "openrouter": "From OpenRouter"
       },
+      "holds": {
+        "title": "Waiting for approval",
+        "help": "OpenRouter's price for these models moved by more than half since the current price, or since the last price a person set or approved. The current price stays in use until you approve the new one.",
+        "change": "Now {fromIn} in / {fromOut} out. OpenRouter: {toIn} in / {toOut} out.",
+        "review": "Review",
+        "reviewTitle": "Review price change",
+        "lastChecked": "Last checked",
+        "approve": "Use the new price",
+        "dismiss": "Keep the current price",
+        "approved": "New price in use.",
+        "dismissed": "Current price kept.",
+        "working": "Saving…"
+      },
       "missing": {
         "title": "Price missing",
         "help": "These models were used in the last 30 days without a price, so their cost was not recorded. Set a price so new calls are counted.",
@@ -20755,7 +20772,8 @@
       "setPrice": "Set price",
       "table": {
         "title": "Prices in effect",
-        "help": "Per million tokens."
+        "help": "Per million tokens.",
+        "followNote": "Prices of OpenRouter models are checked against OpenRouter's list once a day. Small changes are applied; big ones wait for approval."
       },
       "columns": {
         "model": "Model",
@@ -20767,7 +20785,7 @@
       "edit": "Edit",
       "editor": {
         "title": "Set a price",
-        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on."
+        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on. For an OpenRouter chat model, the next daily check replaces it with OpenRouter's price unless that is more than half away."
       },
       "fields": {
         "provider": "Provider",
@@ -20788,7 +20806,10 @@
         "invalid": "Check the provider, model, prices and reason.",
         "invalid_ai_price": "Check the provider, model and prices.",
         "reason_required": "Write a reason of at least 10 characters.",
-        "rate_limited": "Too many changes. Try again shortly."
+        "rate_limited": "Too many changes. Try again shortly.",
+        "ai_price_hold_not_open": "This change was already handled. The list has been refreshed.",
+        "ai_price_hold_changed": "OpenRouter's price changed again. Check the new numbers.",
+        "ai_price_hold_stale": "OpenRouter's price for this model was last checked more than two days ago, so it may be out of date. Wait for the next daily check, or keep the current price."
       }
     },
     "nearLimits": {
@@ -25884,7 +25905,11 @@
       "loadFailed": "Teammates could not be loaded. Try again.",
       "ringingFor": "Ringing for {name}",
       "takeOver": "Take over",
-      "targetUnavailable": "That teammate cannot take this call right now"
+      "targetUnavailable": "That teammate cannot take this call right now",
+      "close": "Close",
+      "watchingCount": "{count, plural, one {# call is ringing for a teammate} other {# calls are ringing for teammates}}",
+      "show": "Show calls",
+      "hide": "Hide calls"
     },
     "bridge": {
       "addTeammate": "Add teammate",
@@ -25909,7 +25934,8 @@
       "declined": "Your teammate declined",
       "failed": "The teammate could not be connected. The call goes on.",
       "micDenied": "Allow microphone access in your browser to join the call",
-      "busy": "One of you is already on another call"
+      "busy": "One of you is already on another call",
+      "recordingNotice": "This call is being recorded"
     }
   },
   "Pwa": {
@@ -27140,5 +27166,8 @@
       "not_connected": "Not connected",
       "email_tools_off": "Switched off"
     }
+  },
+  "MoneyInput": {
+    "retype": "Type the amount again, for example {example}."
   }
 }

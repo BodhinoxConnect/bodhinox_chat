@@ -258,9 +258,10 @@ export function NewMessageDialog({
           ...(fromNumber ? { whatsapp_config_id: fromNumber } : {}),
         }),
       });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
       if (!res.ok) {
-        toast.error(t("sendFailed", { reason: payload.error || `HTTP ${res.status}` }));
+        // It may have been sent: the server's text says so, without "could not send" around it.
+        toast.error(payload.code === "send_uncertain" && payload.error ? payload.error : t("sendFailed", { reason: payload.error || `HTTP ${res.status}` }));
         return;
       }
       const created = await findConversation(picked.id, "whatsapp");

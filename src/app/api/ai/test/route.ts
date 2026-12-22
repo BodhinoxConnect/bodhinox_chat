@@ -58,7 +58,7 @@ export async function POST(request: Request) {
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     if (provider === 'gemini' && rawKey) {
-      return NextResponse.json({ error: 'Gemini uses the server-side GEMINI_API_KEY.' }, { status: 400 })
+      return NextResponse.json({ error: t('ai.geminiNoKey') }, { status: 400 })
     }
     let apiKeyPlain = provider === 'gemini' ? geminiApiKey() : rawKey
     if (provider !== 'gemini' && (!apiKeyPlain || provider === 'openai_compatible')) {
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     }
     if (!apiKeyPlain) {
       if (provider === 'gemini') {
-        return NextResponse.json({ error: 'GEMINI_API_KEY is not configured on the server.' }, { status: 400 })
+        return NextResponse.json({ error: t('ai.geminiUnavailable') }, { status: 400 })
       }
       if (!existing?.api_key || existing.provider !== provider) {
         return NextResponse.json(

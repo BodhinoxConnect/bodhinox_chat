@@ -89,11 +89,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign test sends on the 
   it('a lost answer is that number\'s error after one request, and the other number is still sent', async () => {
     fetchMock.mockImplementationOnce(() => Promise.reject(new DOMException('timed out', 'TimeoutError')));
     expect(await run('test_promo')).toEqual([
-      { phone: one1, ok: false, error: getT('Validation.templateSend')('uncertain') }, { phone: two2, ok: true },
+      { phone: one1, ok: false, error: getT('Validation.templateSend')('uncertain'), uncertain: true }, { phone: two2, ok: true },
     ]);
     expect(paths()).toEqual(['marketing_messages', 'marketing_messages']);
     expect((await intents()).map((r) => r.status).sort()).toEqual(['accepted', 'unknown']);
     expect((await listNeedsReview(asA)).items).toMatchObject([{ kind: 'other', contact: null, conversation_id: null, can_send_again: false }]);
+  });
+
+  it('a sent message whose intent cannot be saved is unclear, without the database text', async () => {
+    await db.query(`CREATE OR REPLACE FUNCTION test_send_settle_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'database text'; END $$;
+      CREATE TRIGGER test_send_settle_fails BEFORE UPDATE ON outbound_intents FOR EACH ROW WHEN (NEW.account_id='${A}') EXECUTE FUNCTION test_send_settle_fails()`);
+    try {
+      expect(await run('test_promo', [one1])).toEqual([{ phone: one1, ok: false, error: getT('Validation.templateSend')('uncertain'), uncertain: true }]);
+      expect(paths()).toEqual(['marketing_messages']);
+    } finally {
+      await db.query('DROP TRIGGER test_send_settle_fails ON outbound_intents; DROP FUNCTION test_send_settle_fails()');
+    }
   });
 
   it('a missing value is its own error, not an unclear send: no request and no intent', async () => {

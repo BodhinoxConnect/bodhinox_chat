@@ -270,6 +270,14 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
       expect(await scheduleShopifyResubscribe(Date.now(), true)).toBe(0);
       expect(await resubJobs()).toBe(0);
       vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+      // On, but the worker has no Shopify secret: one line with a count, no store name, no job.
+      const secret = process.env.SHOPIFY_API_SECRET, warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.stubEnv('SHOPIFY_API_SECRET', '');
+      expect(await scheduleShopifyResubscribe(Date.now(), true)).toBe(0);
+      expect(warn.mock.calls).toEqual([[expect.stringMatching(/^\[shopify\] \d+ connected store\(s\) get no refund notices: the worker is missing SHOPIFY_API_SECRET$/)]]);
+      warn.mockRestore();
+      vi.stubEnv('SHOPIFY_API_SECRET', secret);
+      expect(await resubJobs()).toBe(0);
       await scheduleShopifyResubscribe(Date.now(), true);
       expect(await resubJobs()).toBe(2);
       await scheduleShopifyResubscribe(Date.now(), true);
