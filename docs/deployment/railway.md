@@ -2364,5 +2364,6 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Deploy order:** the migrations must be in before web **and** worker: contact erasure (worker) deletes from `tickets` even while the variable is unset.
 - **One new variable:** `CUSTOMER_TICKETS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. The worker does not read it. No new job, dependency or Meta permission.
 - **While it is off:** `/api/tickets` answers 404 and nothing shows in the inbox.
+- **Decide before turning it on:** deleting a contact the ordinary way (not a contact erasure) also deletes its chats, so its tickets stay with no link. Their subject and description remain, no screen lists them until v2.2-e, and a later contact erasure cannot find them. Either accept this until v2.2-e, or have tickets deleted with their contact first.
 - **Check after turning it on:** open a chat, use **Create ticket** on a message, save; the contact panel's **Tickets** shows #1. Change its status: the history in the ticket shows the change. The customer receives nothing.
 - **Rollback:** unset the variable; stored tickets wait. Leave the migrations in place. A release older than this one does not delete tickets when a contact is erased, so before redeploying one with tickets stored, hold back erasure requests.

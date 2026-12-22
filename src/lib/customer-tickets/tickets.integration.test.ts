@@ -195,6 +195,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets on Postgre
     expect(history.at(-1)).toMatchObject({ kind: 'status', from_value: 'solved', to_value: 'closed' });
   });
 
+  it('a very long history keeps its newest changes, and one save lists its fields in a fixed order', async () => {
+    const { id } = await create(agent, { conversation_id: (await newChat()).id });
+    await owner.query(`INSERT INTO ticket_events(account_id,ticket_id,kind,created_at)
+      SELECT $1,$2,'subject',now() - interval '1 day' + n * interval '1 second' FROM generate_series(1,205) n`, [A, id]);
+    await patch(agent, id, { status: 'closed', priority: 'high', assigned_to: agentA, team_id: teamA });
+    const { events: history } = await read(agent, id);
+    expect(history).toHaveLength(200);
+    expect(history.slice(-5).map((e) => e.kind)).toEqual(['created', 'assignee', 'priority', 'status', 'team']);
+    const times = history.map((e) => e.created_at.getTime());
+    expect(times).toEqual([...times].sort((x, y) => x - y));
+  });
+
   it('combining two contacts moves their tickets, also to the combined chat', async () => {
     const keep = await contact(), merged = await contact();
     await owner.query("UPDATE contacts SET phone='' WHERE id=$1", [merged]);
