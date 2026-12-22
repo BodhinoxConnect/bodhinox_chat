@@ -11,7 +11,10 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
-import { Download, Inbox, Loader2, Megaphone, Trash2, UserRound } from 'lucide-react';
+import { Clock, Download, Inbox, Loader2, type LucideIcon, Megaphone, Trash2, TriangleAlert, UserRound } from 'lucide-react';
+
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import type { TileTone } from '@/components/settings/settings-sections';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,6 +70,12 @@ export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (is
     .filter(Boolean)
     .join(' · ');
 }
+
+const LEAD_TILES: Record<LeadDto['status'], { icon: LucideIcon; tone: TileTone }> = {
+  fetched: { icon: UserRound, tone: 'blue' },
+  pending: { icon: Clock, tone: 'gray' },
+  failed: { icon: TriangleAlert, tone: 'orange' },
+};
 
 const NAME_FIELDS = ['full_name', 'first_name', 'last_name'];
 
@@ -293,6 +302,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
                 <AdsRow
                   key={lead.id}
                   data-testid="lead-row"
+                  leading={<AppIcon icon={LEAD_TILES[lead.status].icon} tone={LEAD_TILES[lead.status].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
                   name={name}
                   detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
                   value={

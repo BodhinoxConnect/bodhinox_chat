@@ -6,7 +6,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { AlertTriangle, Send } from 'lucide-react';
+import { Ban, CircleHelp, Clock, type LucideIcon, Send, TriangleAlert } from 'lucide-react';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OptionSelect } from '@/components/ui/option-select';
 
@@ -26,6 +28,19 @@ const FILTERS: CapiListFilter[] = ['queued', 'sent', 'failed', 'unknown', 'skipp
 const STATUS_VARIANT: Record<ConversionEventDto['status'], 'default' | 'secondary' | 'destructive' | 'outline'> = {
   queued: 'secondary', sent: 'default', failed: 'destructive', unknown: 'outline', skipped: 'secondary',
 };
+
+const STATUS_TILES: Record<ConversionEventDto['status'], { icon: LucideIcon; tone: TileTone }> = {
+  queued: { icon: Clock, tone: 'gray' },
+  sent: { icon: Send, tone: 'teal' },
+  failed: { icon: TriangleAlert, tone: 'red' },
+  unknown: { icon: CircleHelp, tone: 'orange' },
+  skipped: { icon: Ban, tone: 'gray' },
+};
+
+function StatusTile({ status }: { status: ConversionEventDto['status'] }) {
+  const tile = STATUS_TILES[status];
+  return <AppIcon icon={tile.icon} tone={tile.tone} className="size-10 rounded-[11px] [&_svg]:size-5" />;
+}
 
 export interface ConversionsPage {
   events: ConversionEventDto[];
@@ -148,34 +163,31 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
   return (
     <div className="space-y-4">
       {review.length > 0 ? (
-        <section className="rounded-group border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="capi-review-title">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-            <div className="min-w-0">
-              <h2 id="capi-review-title" className="text-sm font-semibold">{t('reviewTitle')}</h2>
-              <p className="text-xs text-muted-foreground">{t('reviewHelp')}</p>
-            </div>
+        <section className="space-y-2" aria-labelledby="capi-review-title">
+          <div className="px-4">
+            <h2 id="capi-review-title" className="text-[15px] font-semibold text-foreground">{t('reviewTitle')}</h2>
+            <p className="text-xs text-muted-foreground">{t('reviewHelp')}</p>
           </div>
-          <ul className="mt-3 divide-y">
+          <AdsList>
             {review.map((e) => (
-              <li key={e.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 text-sm">
-                  <p className="font-medium">{eventLabel(e.eventName)} · {t(`sources.${e.source}`)}{amount(e) ? ` · ${amount(e)}` : ''}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {[e.contactName ?? t('unknownContact'), when(e.createdAt)].join(' · ')}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => void resolve(e, 'confirmed_sent')}>
-                    {t('resolve.sent')}
-                  </Button>
-                  <Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => void resolve(e, 'confirmed_not_sent')}>
-                    {t('resolve.notSent')}
-                  </Button>
-                </div>
-              </li>
+              <AdsRow
+                key={e.id}
+                leading={<StatusTile status="unknown" />}
+                name={`${eventLabel(e.eventName)} · ${t(`sources.${e.source}`)}${amount(e) ? ` · ${amount(e)}` : ''}`}
+                detail={[e.contactName ?? t('unknownContact'), when(e.createdAt)].join(' · ')}
+                action={
+                  <>
+                    <Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => void resolve(e, 'confirmed_sent')}>
+                      {t('resolve.sent')}
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => void resolve(e, 'confirmed_not_sent')}>
+                      {t('resolve.notSent')}
+                    </Button>
+                  </>
+                }
+              />
             ))}
-          </ul>
+          </AdsList>
         </section>
       ) : null}
 
@@ -202,6 +214,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
           {events.map((e) => (
             <AdsRow
               key={e.id}
+              leading={<StatusTile status={e.status} />}
               name={eventLabel(e.eventName)}
               badge={e.status !== 'sent' ? <Badge variant={STATUS_VARIANT[e.status]}>{t(`status.${e.status}`)}</Badge> : undefined}
               detail={`${t(`sources.${e.source}`)} · ${e.contactName ?? t('unknownContact')}`}

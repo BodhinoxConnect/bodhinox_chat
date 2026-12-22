@@ -8,11 +8,14 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Check, Circle, Lock, X } from 'lucide-react';
+import {
+  Check, CreditCard, Flag, Link2, type LucideIcon, MessageCircle, PencilLine, Power, ShieldCheck, X,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { Button } from '@/components/ui/button';
-import { InfoHint } from '@/components/ui/info-hint';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import { cn } from '@/lib/utils';
 
@@ -58,6 +61,16 @@ export function setupSteps(input: SetupInput): SetupStep[] {
   ];
 }
 
+const STEP_TILES: Record<SetupStepKey, { icon: LucideIcon; tone: TileTone }> = {
+  enable: { icon: Power, tone: 'gray' },
+  whatsapp: { icon: MessageCircle, tone: 'green' },
+  connect: { icon: Link2, tone: 'blue' },
+  adAccount: { icon: CreditCard, tone: 'orange' },
+  page: { icon: Flag, tone: 'indigo' },
+  manage: { icon: PencilLine, tone: 'purple' },
+  permissions: { icon: ShieldCheck, tone: 'teal' },
+};
+
 const HIDE_KEY = 'bodhinox.ads.setup.hidden';
 
 export interface AdsSetupChecklistProps {
@@ -83,6 +96,8 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
     setHidden(true);
     try { window.localStorage.setItem(HIDE_KEY, '1'); } catch { /* storage blocked: hidden for this view only */ }
   };
+  // Only the first step an admin can act on gets the blue button.
+  const next = canFix ? steps.find((s) => !s.done && !s.blocked && s.href) : undefined;
   const hint = (key: SetupStepKey) => (key === 'enable' && disabledReason ? t(`steps.enable.${disabledReason}`) : t(`steps.${key}.hint`));
 
   return (
@@ -99,7 +114,7 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
           </button>
         )}
       </div>
-      <div className="mx-4 mt-3 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+      <div className="mx-4 mt-3 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <ol className="mt-3">
@@ -107,25 +122,37 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
           const status = s.done ? 'done' : s.blocked ? 'blocked' : 'todo';
           return (
             <li key={s.key} data-testid={`ads-setup-${s.key}`} data-status={status}
-              className="relative flex min-h-12 items-center gap-3 px-4 py-2.5 before:absolute before:top-0 before:right-0 before:left-11 before:h-px before:bg-separator">
-              {s.done
-                ? <Check className="size-4 shrink-0 text-primary" aria-label={t('done')} />
-                : s.blocked
-                  ? <Lock className="size-4 shrink-0 text-muted-foreground/70" aria-label={t('blocked')} />
-                  : <Circle className="size-4 shrink-0 text-muted-foreground" aria-label={t('todo')} />}
-              <span className="flex min-w-0 flex-1 items-center gap-0.5">
-                <span className={cn('text-sm font-medium', s.done || s.blocked ? 'text-muted-foreground' : 'text-foreground')}>
-                  {t(`steps.${s.key}.title`)}
-                </span>
-                {!s.done && <InfoHint text={hint(s.key)} />}
-              </span>
-              {!s.done && !s.blocked && (canFix && s.href ? (
-                <Button size="sm" variant="outline" render={<Link href={s.href} />} nativeButton={false}>
-                  {t(`steps.${s.key}.action`)}
-                </Button>
-              ) : (
-                <span className="shrink-0 text-xs text-muted-foreground">{s.href ? t('askAdmin') : t('waiting')}</span>
-              ))}
+              className="relative flex min-h-14 min-w-0 items-center gap-3 px-4 py-2.5 before:absolute before:start-17 before:end-0 before:top-0 before:h-px before:bg-separator">
+              <AppIcon icon={STEP_TILES[s.key].icon} tone={STEP_TILES[s.key].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className={cn('text-[15px] font-semibold wrap-break-word', s.done || s.blocked ? 'text-muted-foreground' : 'text-foreground')}>
+                    {t(`steps.${s.key}.title`)}
+                  </p>
+                  {!s.done && <p className="text-[13px] wrap-break-word text-muted-foreground">{hint(s.key)}</p>}
+                </div>
+                {s.done ? (
+                  <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                    {t('done')}
+                    <span aria-hidden className="grid size-5 place-items-center rounded-full text-white" style={{ background: 'var(--tile-green)' }}>
+                      <Check className="size-3.5" strokeWidth={3} />
+                    </span>
+                  </span>
+                ) : s.blocked ? (
+                  <span className="text-xs text-muted-foreground">{t('blocked')}</span>
+                ) : (
+                  <span className="flex items-center">
+                    <span className="sr-only">{t('todo')}</span>
+                    {canFix && s.href ? (
+                      <Button size="sm" variant={s === next ? 'default' : 'outline'} render={<Link href={s.href} />} nativeButton={false}>
+                        {t(`steps.${s.key}.action`)}
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{s.href ? t('askAdmin') : t('waiting')}</span>
+                    )}
+                  </span>
+                )}
+              </div>
             </li>
           );
         })}
