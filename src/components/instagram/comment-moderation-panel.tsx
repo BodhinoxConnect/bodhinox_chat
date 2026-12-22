@@ -37,7 +37,7 @@ import { INSTAGRAM_LIMITS, validCommentReply } from '@/lib/instagram/graph-limit
 interface Post { id: string; caption: string | null; previewUrl: string | null; permalink: string | null; timestamp: string | null }
 
 const ERROR_CODES = ['action_in_progress', 'disabled', 'account_unavailable', 'permission_missing', 'token_invalid', 'rate_limited',
-  'meta_rejected', 'invalid', 'staging_refused'] as const;
+  'meta_rejected', 'invalid', 'staging_refused', 'hourly_limit'] as const;
 type ErrorKey = (typeof ERROR_CODES)[number] | 'generic';
 export const errorKey = (code: unknown): ErrorKey =>
   (ERROR_CODES as readonly unknown[]).includes(code) ? code as ErrorKey : 'generic';

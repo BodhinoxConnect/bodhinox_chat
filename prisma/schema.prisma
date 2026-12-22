@@ -3284,6 +3284,8 @@ model instagram_accounts {
   auto_hide_links Boolean @default(false)
   auto_hide_words String[] @default([])
   auto_hide_ai_spam Boolean @default(false)
+  /// 20270308400000 (fix-d): automatic hides per hour, 1 to 1000
+  auto_hide_hourly_limit Int @default(200)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3425,7 +3427,8 @@ model instagram_ai_comment_queue {
 /// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
 /// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
 /// (one queued action per comment or post) and the guard trigger; 20270220200200 (igp-e): the partial unique index
-/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once).
+/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once); 20270308400200 (fix-d): the
+/// partial index instagram_comment_actions_auto_hour_idx (automatic hides of an account in the last hour).
 model instagram_comment_actions {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

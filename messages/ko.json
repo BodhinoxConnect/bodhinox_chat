@@ -22232,6 +22232,7 @@
         "meta_rejected": "Instagram이 거부했습니다. 댓글이나 게시물이 삭제되었을 수 있습니다.",
         "invalid": "Instagram이 이 요청을 처리할 수 없습니다.",
         "staging_refused": "테스트 사이트에서는 Instagram 댓글을 변경할 수 없습니다.",
+        "hourly_limit": "자동 숨기기의 시간당 한도에 도달했습니다. 필요하면 직접 숨기세요.",
         "generic": "문제가 발생했습니다. 다시 시도하세요."
       },
       "autoHidden": {
@@ -22269,6 +22270,10 @@
       "autoHideLinksHelp": "example.com 같은 웹 주소입니다. 멘션과 해시태그는 해당하지 않습니다.",
       "autoHideAiSpam": "AI가 스팸으로 분류한 댓글 숨기기",
       "autoHideAiSpamHelp": "AI 댓글 답글이 켜져 있을 때 작동합니다.",
+      "autoHideHourlyLimit": "시간당 자동 숨기기 수",
+      "autoHideHourlyLimitHelp": "이 수를 넘으면 규칙에 걸린 댓글도 계속 표시되며 자동화를 시작하지 않습니다. “댓글 관리”에 표시되므로 직접 숨길 수 있습니다.",
+      "autoHideHourlyLimitInvalid": "{min}에서 {max} 사이의 정수를 입력하세요.",
+      "autoHiddenLastHour": "{count, plural, other {지난 1시간 동안 #개 숨김}}",
       "autoHideWords": "차단 단어",
       "autoHideWordsHelp": "한 줄에 단어나 문구 하나씩, 최대 {max}개입니다. 대소문자는 구분하지 않으며 단어 전체가 일치해야 합니다.",
       "autoHideWordsInvalid": "한 줄에 {min}~{max}자, 최대 {count}줄까지 입력하세요.",
