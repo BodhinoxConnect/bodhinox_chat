@@ -116,6 +116,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
       .toEqual([{ n: 0 }]);
   });
 
+  it('records form.submitted and tells the owners once, with the finish, ids only', async () => {
+    const { id, publicKey } = await form(A);
+    const f = await live(publicKey);
+    const who = await contact(A, ownerA);
+    const ref = signFormRef({ formId: id, ...who });
+    await open(f, { ref });
+    await save(f, { ref }, 0, { name: 'Asha' });
+    await save(f, { ref }, 1, { email: 'asha.event@example.com' }, true);
+    await code(save(f, { ref }, 1, { email: 'asha.event@example.com' }, true));
+    const [{ id: draftId }] = await q<{ id: string }>('SELECT id::text AS id FROM web_form_drafts WHERE form_id=$1', [id]);
+    expect(await q('SELECT account_id::text AS account_id, type, subject_kind, contact_id::text AS contact_id, data FROM domain_events WHERE subject_id=$1', [draftId]))
+      .toEqual([{ account_id: A, type: 'form.submitted', subject_kind: 'form_response', contact_id: who.contactId,
+        data: { form_id: id, response_id: draftId, conversation_id: who.conversationId } }]);
+    expect(await q('SELECT account_id::text AS account_id, user_id::text AS user_id, type, link FROM notifications WHERE dedupe_key=$1', [`web-form:${draftId}`]))
+      .toEqual([{ account_id: A, user_id: ownerA, type: 'automation_notice', link: `/forms/web/${id}?tab=responses` }]);
+  });
+
   it('answers 410 for an expired draft and never opens a draft of another form by its token', async () => {
     const one = await live((await form(A)).publicKey);
     const two = await live((await form(A)).publicKey);
@@ -153,6 +170,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     // Opening the link again after finishing starts a fresh draft, with no second save_to job.
     expect(await open(f, { ref })).toMatchObject({ linked: true, created: true, step: 0 });
     expect(await q("SELECT count(*)::int AS n FROM jobs WHERE type='web_forms.save_to' AND payload->>'draftId'=$1", [draftId])).toEqual([{ n: 1 }]);
+  });
+
+  it('records an anonymous finish with no contact, and tells only that workspace', async () => {
+    const { publicKey } = await form(A);
+    const f = await live(publicKey);
+    const token = (await open(f, {}))!.token!;
+    await save(f, { token }, 0, { name: 'Asha' });
+    await save(f, { token }, 1, { email: 'asha.anon@example.com' }, true);
+    const [{ id: draftId }] = await q<{ id: string }>('SELECT id::text AS id FROM web_form_drafts WHERE form_id=$1', [f.formId]);
+    expect(await q('SELECT account_id::text AS account_id, contact_id, data FROM domain_events WHERE subject_id=$1', [draftId]))
+      .toEqual([{ account_id: A, contact_id: null, data: { form_id: f.formId, response_id: draftId, conversation_id: null } }]);
+    expect(await q('SELECT account_id::text AS account_id, user_id::text AS user_id FROM notifications WHERE dedupe_key=$1', [`web-form:${draftId}`]))
+      .toEqual([{ account_id: A, user_id: ownerA }]);
   });
 
   it('opens an anonymous draft for a ref it does not accept, and that token saves', async () => {

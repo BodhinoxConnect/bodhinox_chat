@@ -85,7 +85,7 @@ export function readShopKey(key: unknown): { id: string } | { slug: string } | n
 export const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 export const SLUG_PART = '[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?';
 /** Paths inside the shop a link may point at ("" is the home page). A page's path only has to have the right shape: the page can come later. "#name" is a section on the home page or on a page of the shop's own. */
-export const SHOP_PATH = new RegExp(`^/(?:all|cart|blog(?:/${SLUG_PART})?|c/${UUID_PART}|p/${UUID_PART}|collections(?:/${SLUG_PART})?|pages/${SLUG_PART}(?:#${SLUG_PART})?|#${SLUG_PART})?$`);
+export const SHOP_PATH = new RegExp(`^/(?:all|cart|wishlist|blog(?:/${SLUG_PART})?|c/${UUID_PART}|p/${UUID_PART}|collections(?:/${SLUG_PART})?|pages/${SLUG_PART}(?:#${SLUG_PART})?|#${SLUG_PART})?$`);
 
 // ---------------------------------------------------------------------------------------------------------------- JSON-LD
 

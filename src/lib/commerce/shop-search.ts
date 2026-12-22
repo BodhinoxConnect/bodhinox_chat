@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { minorFromDb } from './money';
 import { likeContains, likePrefix, searchTerms, SEARCH_RESULTS, SEARCH_SUGGESTIONS, type SearchWords } from './shop-insights-rules';
-import { facetsFor, loadListSetup, picksFilter, withPublicShop, withPublicShopData, type PublicProduct } from './public-shop';
+import { facetsFor, loadListSetup, picksFilter, rareView, withPublicShop, withPublicShopData, type PublicProduct } from './public-shop';
 import { shopImageUrl } from './shop-images';
 import { allowedPicks, readPagesShown, readPicks, type ListFacets, type ListPicks, type ListPicksQuery } from './shop-list-filter';
 import type { ListPage } from './shop-sections';
@@ -27,12 +27,12 @@ export interface Suggestions { suggestions: Suggestion[]; categories: SuggestedP
 /** The most categories and collections suggested beside the products. */
 const SUGGESTED_PLACES = 3;
 
-async function matchProducts(tx: TenantTransaction, accountId: string, handle: string, terms: string[], synonyms: SearchWords | undefined): Promise<Suggestion[]> {
+async function matchProducts(tx: TenantTransaction, accountId: string, handle: string, terms: string[], synonyms: SearchWords | undefined, tagWords: boolean): Promise<Suggestion[]> {
   const rows = await tx.$queryRaw<{ id: string; slug: string | null; name: string; category: string | null; low: bigint; varied: boolean; image_id: string | null }[]>(Prisma.sql`
     SELECT p.id::text AS id, p.slug, p.name, c.name AS category, lp.low,
       EXISTS (SELECT 1 FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor > lp.low) AS varied,
       (SELECT i.id::text FROM shop_product_images i WHERE i.account_id=p.account_id AND i.product_id=p.id ORDER BY i.position LIMIT 1) AS image_id
-    ${listFrom(accountId, { sort: 'relevance', terms, synonyms })}
+    ${listFrom(accountId, { sort: 'relevance', terms, synonyms, tagWords })}
     ORDER BY (p.name ILIKE ${likePrefix(terms[0])} ESCAPE '\\') DESC, p.name, p.id
     LIMIT ${SEARCH_SUGGESTIONS}`);
   return rows.map((r) => ({
@@ -60,9 +60,9 @@ export function searchSuggestions(handle: string, query: unknown): Promise<Sugge
   const terms = searchTerms(query);
   return withPublicShop(handle, async (tx, accountId) => {
     if (!terms.length) return { suggestions: [], categories: [], collections: [], currency: null };
-    const { words } = await loadListSetup(tx, accountId);
+    const { words, list } = await loadListSetup(tx, accountId);
     return {
-      suggestions: await matchProducts(tx, accountId, handle, terms, words),
+      suggestions: await matchProducts(tx, accountId, handle, terms, words, !!list?.tags),
       ...await matchPlaces(tx, accountId, terms),
       currency: (await loadPricingSettings(tx, accountId))?.currency ?? null,
     };
@@ -90,7 +90,7 @@ async function searchTx(tx: TenantTransaction, accountId: string, handle: string
   if (!terms.length) return { query: '', products: [], sort: wantedSort, total: 0, next: null };
   const { list, words } = await loadListSetup(tx, accountId);
   const sort = listOff(list).includes('sort') ? 'relevance' : wantedSort;
-  const every: ListFilter = { sort: 'featured', terms, synonyms: words };
+  const every: ListFilter = { sort: 'featured', terms, synonyms: words, tagWords: !!list?.tags };
   // Decided by the words alone, so the filters and the next page look through the same products.
   const similar = terms.length > 1 && !(await countProducts(tx, accountId, every));
   const scope: ListFilter = { ...every, ...(similar && { anyTerm: true }) };
@@ -111,5 +111,6 @@ async function searchTx(tx: TenantTransaction, accountId: string, handle: string
 export function searchShop(handle: string, query: unknown, options: ListPicksQuery & { sort?: unknown; after?: unknown; more?: unknown } = {}): Promise<SearchPage | null> {
   const sort = (SEARCH_SORTS as readonly unknown[]).includes(options.sort) ? options.sort as SearchSort : 'relevance';
   const after = typeof options.after === 'string' && options.after.length <= 500 ? options.after : null;
-  return withPublicShopData(handle, 'search', searchTx, searchTerms(query), sort, after, readPicks(options), readPagesShown(options.more));
+  const picks = readPicks(options), shown = readPagesShown(options.more);
+  return withPublicShopData(handle, rareView(picks, after, shown) ? null : 'search', searchTx, searchTerms(query), sort, after, picks, shown);
 }

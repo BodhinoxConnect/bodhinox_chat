@@ -54,7 +54,7 @@ export async function loadPackingSlips(ctx: TenantContext, ids: string[]): Promi
       LEFT JOIN LATERAL (
         SELECT p.url, m.bucket, m.object_key FROM shop_product_images p
         LEFT JOIN media_objects m ON m.account_id=p.account_id AND m.id=p.media_id AND m.deleted_at IS NULL
-        WHERE p.account_id=i.account_id AND p.product_id=v.product_id ORDER BY p.position LIMIT 1
+        WHERE p.account_id=i.account_id AND p.product_id=v.product_id ORDER BY (p.id = v.image_id) DESC NULLS LAST, p.position LIMIT 1
       ) img ON true
       WHERE i.account_id=${ctx.accountId}::uuid AND i.order_id = ANY(${ids}::uuid[])
       ORDER BY i.id`;

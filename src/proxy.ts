@@ -146,8 +146,13 @@ export async function proxy(request: NextRequest) {
     // The shop's not-found page gets no params from Next, so the handle goes along as a header; one sent by the client is overwritten.
     const headers = new Headers(request.headers);
     headers.set('x-shop-handle', pathname.split('/')[2].slice(0, 64));
+    // Only a shop's own address may name itself (shop-host-proxy.ts).
+    headers.delete('x-shop-domain');
     const page = NextResponse.next({ request: { headers } });
-    page.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) page.headers.set(name, value);
+    }
     return page;
   }
   // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. One address can be a whole edge of

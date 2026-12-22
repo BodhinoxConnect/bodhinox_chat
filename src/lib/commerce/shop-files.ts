@@ -18,6 +18,8 @@ async function selectUses(tx: TenantTransaction, accountId: string, id: string):
   return tx.$queryRaw<FileUse[]>`
     SELECT 'design' AS kind, '' AS name WHERE EXISTS (SELECT 1 FROM shop_storefronts WHERE account_id=${accountId}::uuid
       AND (document::text LIKE ${like} OR theme::text LIKE ${like}))
+      -- An older version can be brought back.
+      OR EXISTS (SELECT 1 FROM shop_theme_versions WHERE account_id=${accountId}::uuid AND (document::text LIKE ${like} OR theme::text LIKE ${like}))
     UNION ALL SELECT 'draft', '' WHERE EXISTS (SELECT 1 FROM shop_storefronts WHERE account_id=${accountId}::uuid AND draft::text LIKE ${like})
       OR EXISTS (SELECT 1 FROM shop_theme_drafts WHERE account_id=${accountId}::uuid AND document::text LIKE ${like})
       OR EXISTS (SELECT 1 FROM shop_publish_plans WHERE account_id=${accountId}::uuid AND status IN ('waiting','live')

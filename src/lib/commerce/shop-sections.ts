@@ -11,6 +11,7 @@
  * paths or https URLs, and unknown keys are dropped. Client-safe.
  */
 import { readSearchWords, type SearchWords } from './shop-insights-rules';
+import { readShopLanguages, type ShopLocale } from './shop-languages';
 import { resolveColor, type Palette } from './shop-color-value';
 import { parseOwnCss, tidyCss } from './shop-css';
 import {
@@ -479,7 +480,7 @@ export type SectionGroup = keyof typeof SECTION_GROUPS;
 export const SECTION_STYLE_OPTIONS = {
   scheme: SHOP_SCHEMES,
   space: ['normal', 'none', 'small', 'large'],
-  width: ['page', 'full'],
+  width: ['page', 'full', 'narrow'],
   show: ['all', 'phone', 'desktop'],
   /** Space on phones, when it differs from wide screens. */
   phoneSpace: ['same', 'none', 'small', 'normal', 'large'],
@@ -558,7 +559,7 @@ export interface SectionStyle {
 
 /** Whether a picture in a section can run to the screen's edge: not out of a panel or the box own CSS is kept in, or from content that was made narrower. */
 export const reachesEdge = (style: SectionStyle | undefined): boolean => !style
-  || (!style.roomLeft && !style.roomRight && (style.width === 'full' || (!style.scheme && !style.back && !style.inner && !style.border && !style.shadow && !style.css)));
+  || (!style.roomLeft && !style.roomRight && (style.width === 'full' || (!style.width && !style.scheme && !style.back && !style.inner && !style.border && !style.shadow && !style.css)));
 
 // ---------------------------------------------------------------------------
 // Modules: parts of the shop that are not a section of the home page (a chat
@@ -568,7 +569,7 @@ export const reachesEdge = (style: SectionStyle | undefined): boolean => !style
 export const SHOP_MODULE_IDS = [
   'chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'buy_notes', 'size_guide', 'share_buttons', 'back_to_top', 'age_check',
   'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together',
-  'side_cart', 'buy_now', 'photo_zoom', 'color_circles', 'offers', 'cod',
+  'side_cart', 'buy_now', 'photo_zoom', 'color_circles', 'offers', 'cod', 'missing_page', 'lock_screen',
 ] as const;
 export type ShopModuleId = (typeof SHOP_MODULE_IDS)[number];
 export const isModuleId = (value: unknown): value is ShopModuleId => typeof value === 'string' && (SHOP_MODULE_IDS as readonly string[]).includes(value);
@@ -605,6 +606,9 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   /** The automatic discounts that run (shop-offers.ts), and codes the owner types here: the shop's stored coupons are never told. */
   offers: { fields: [line('heading', 80)], items: { fields: [line('code', 30), line('text', 120)], min: 0, max: 3 } },
   cod: { fields: [] },
+  /** The owner's own words, picture and button for "page not found" and for the locked shop (shop-screen-words.ts). Off: the usual words. */
+  missing_page: { fields: [line('heading', 80), line('text', 200), image, ...button] },
+  lock_screen: { fields: [line('heading', 80), line('text', 200), image, ...button] },
 };
 
 export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
@@ -615,7 +619,7 @@ const MODULES_ON_BY_DEFAULT: ReadonlySet<ShopModuleId> = new Set(['chat_button',
 
 /** The modules in the builder's two lists: the whole shop, and the product page. */
 export const MODULE_GROUPS = {
-  shop: ['chat_button', 'side_cart', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
+  shop: ['chat_button', 'side_cart', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check', 'missing_page', 'lock_screen'],
   product: ['buy_now', 'photo_zoom', 'color_circles', 'offers', 'buy_notes', 'size_guide', 'pincode_check', 'cod', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
 } as const satisfies Record<string, readonly ShopModuleId[]>;
 
@@ -953,8 +957,11 @@ export interface ShopPages {
   faq: { title: string | null; items: Array<{ question: string; answer: string }> };
 }
 
-/** Pages with their own main content that can have sections over and under it. `missing`: what an address with nothing behind it shows. */
-export const DESIGNED_PAGES = ['product', 'catalogue', 'cart', 'search', 'account', 'missing'] as const;
+/**
+ * Pages with their own main content that can have sections over and under it. `missing`: what an address with nothing behind it shows.
+ * The store pages (About, Contact, FAQ and the policies) are here by their slugs, and `track` is the buyer's order status page.
+ */
+export const DESIGNED_PAGES = ['product', 'catalogue', 'cart', 'search', 'account', 'missing', ...SHOP_PAGE_SLUGS, 'track'] as const;
 /** Whether the chat button stands at the left, where it stands at all. */
 export function chatOnLeft(modules: ShopModules | undefined): boolean {
   const { on, settings } = moduleOf(modules, 'chat_button');
@@ -1087,6 +1094,8 @@ export interface ShopContent {
   seo?: ShopSeo;
   /** Groups of words that mean the same to the shop's search. */
   searchWords?: SearchWords;
+  /** The languages of the shop's own words, the first one its own; left out: as the app is set. */
+  languages?: ShopLocale[];
   saved?: SavedSection[];
 }
 
@@ -1304,11 +1313,19 @@ export function parseShopContent(input: unknown, sized = true): ShopContent {
   if (hasSeo(seo)) content.seo = seo;
   const words = parseSearchWords(input.searchWords);
   if (words) content.searchWords = words;
+  const languages = parseLanguages(input.languages);
+  if (languages) content.languages = languages;
   const saved = parseSaved(input.saved);
   if (saved) content.saved = saved;
   dropLoneLinks(allSections(content));
   if (sized && storedBytes(content) > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
   return content;
+}
+
+function parseLanguages(raw: unknown): ShopLocale[] | undefined {
+  const languages = readShopLanguages(raw);
+  if (!languages) throw new ShopThemeError('languages');
+  return languages.length ? languages : undefined;
 }
 
 function parseSearchWords(raw: unknown): SearchWords | undefined {
@@ -1392,6 +1409,7 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
   if (stored.listPage !== undefined) attempt('listPage', () => parseListPage(stored.listPage, 'listPage', true));
   if (Array.isArray(stored.designs)) attempt('designs', () => parseDesigns((stored.designs as unknown[]).filter((design) => { try { return !!parseDesign(design, 'd'); } catch { return false; } })));
   if (stored.seo !== undefined) attempt('seo', () => parseSeo(stored.seo, 'seo'));
+  if (stored.languages !== undefined) attempt('languages', () => parseLanguages(stored.languages));
   if (stored.searchWords !== undefined) attempt('searchWords', () => parseSearchWords(stored.searchWords));
   if (stored.saved !== undefined) attempt('saved', () => parseSaved(stored.saved));
   return out;
@@ -1414,7 +1432,7 @@ export const contentOf = (doc: ShopDocument): ShopContent =>
   ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies,
     ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }),
     ...(doc.customPages && { customPages: doc.customPages }), ...(doc.productPage && { productPage: doc.productPage }), ...(doc.listPage && { listPage: doc.listPage }), ...(doc.designs && { designs: doc.designs }),
-    ...(doc.seo && { seo: doc.seo }), ...(doc.searchWords && { searchWords: doc.searchWords }), ...(doc.saved && { saved: doc.saved }) });
+    ...(doc.seo && { seo: doc.seo }), ...(doc.searchWords && { searchWords: doc.searchWords }), ...(doc.languages && { languages: doc.languages }), ...(doc.saved && { saved: doc.saved }) });
 
 /** Every section of the shop, whatever page it is on. */
 export const allSections = (content: ShopContent): ShopSection[] =>

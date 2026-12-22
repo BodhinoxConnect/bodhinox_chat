@@ -165,6 +165,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('drafts, preview links and p
     expect((await getPlans(admin)).find((p) => p.id === next.id)).toMatchObject({ status: 'done', problem: 'changed' });
   });
 
+  it('tells an open editor of a planned change, notes what the worker did, and ends one plan before the next begins', async () => {
+    const schedule = async (from: number, to: number, name: string) => (await runPlanAction(admin, parsePlanAction({
+      action: 'schedule', name, publishAt: inMinutes(from), revertAt: inMinutes(to), expectedDraftVersion: await version(),
+    }))).find((p) => p.name === name)!;
+    await write('First');
+    const first = await schedule(60, 120, 'First');
+    await write('Second');
+    const second = await schedule(180, 240, 'Second');
+    const usual = await headingLive();
+    // An editor open on the shop without a draft must not save the old design over the planned one.
+    await runThemeAction(admin, parseThemeAction({ action: 'discard', expectedDraftVersion: await version() }));
+    const seen = await version();
+    await handleThemePlanJob(account, { planId: first.id, step: 'publish' });
+    await expect(saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: seen, document: doc('Stale') }))).rejects.toMatchObject({ code: 'conflict' });
+    expect(await headingLive()).toBe('First');
+    // The way back of the first one is late: the second one still finds the usual design, not the first one's.
+    await handleThemePlanJob(account, { planId: second.id, step: 'publish' }, new Date(Date.now() + 200 * 60_000));
+    expect(await headingLive()).toBe('Second');
+    await handleThemePlanJob(account, { planId: first.id, step: 'revert' });
+    await handleThemePlanJob(account, { planId: second.id, step: 'revert' });
+    expect(await headingLive()).toBe(usual);
+    const noted = await db.query("SELECT action FROM audit_logs WHERE account_id=$1 AND user_id IS NULL AND metadata->>'plan_id' = ANY($2) ORDER BY action", [account, [first.id, second.id]]);
+    expect(noted.rows.map((r) => r.action)).toEqual(['back', 'back', 'live', 'live'].map((e) => `commerce.shop_publish_plan_${e}`));
+  });
+
   it('does nothing for a plan that was cancelled or is over, and lets only admins plan', async () => {
     await write('Never');
     const body = { action: 'schedule', name: 'Off', publishAt: inMinutes(60), revertAt: inMinutes(120), expectedDraftVersion: await version() };
@@ -186,6 +211,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('drafts, preview links and p
     await db.query("UPDATE shop_storefronts SET draft=NULL, document='{}' WHERE account_id=$1", [account]);
     await db.query('DELETE FROM shop_theme_drafts WHERE account_id=$1', [account]);
     expect(await used()).toEqual([]);
+    // A version that can be brought back still needs it.
+    await db.query("INSERT INTO shop_theme_versions(account_id,number,template,theme,document) VALUES($1,9999,'beauty','{}',$2)", [account, JSON.stringify(doc('Older', picture))]);
+    expect(await used()).toEqual(['product']);
+    await db.query('DELETE FROM shop_theme_versions WHERE account_id=$1 AND number=9999', [account]);
     await db.query("INSERT INTO shop_theme_drafts(account_id,name,document) VALUES($1,'Parked',$2)", [account, JSON.stringify(doc('Parked', picture))]);
     expect(await used()).toEqual(['product']);
     await db.query('DELETE FROM shop_theme_drafts WHERE account_id=$1', [account]);

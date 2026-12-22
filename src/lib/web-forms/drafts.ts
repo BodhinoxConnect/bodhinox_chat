@@ -9,11 +9,14 @@
 //     queued with the draft in the same transaction, and only the contact's first draft of that form: once a draft
 //     was finished or had a reminder, a new one gets none. Finishing it queues a web_forms.save_to job in the same
 //     transaction, which applies the form's save_to fields to the contact (retried by the queue, idempotent writes).
+// Finishing any draft records the form.submitted event (ids only) and tells the owners and admins, in that same transaction.
+// Only a linked draft has a contact, so only it can start a rule or a flow.
 // Logs carry ids and codes only: never the key, token, ref or answers.
 import { createAdminClient } from '@/lib/data/admin';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { emitDomainEvent } from '@/lib/events/emit';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
 import { applyFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
@@ -24,6 +27,7 @@ import {
   DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, WEB_FORM_SAVE_TO_JOB, webFormReminderKey,
   webFormSaveToKey, webFormsEnabled,
 } from './config';
+import { notifyWebFormFilledTx } from './notice';
 import { DRAFT_TOKEN, draftToken, draftTokenHash, verifyFormRef } from './ref';
 
 export class PublicFormError extends Error {
@@ -78,7 +82,11 @@ export interface DraftCredential { token?: unknown; ref?: unknown }
 /** `linked` is true when a valid personal link opened the draft; otherwise `token` is the credential to use from now on. */
 export interface OpenedDraft { token?: string; linked: boolean; step: number; answers: FormAnswers; finished: false; created: boolean }
 
-interface DraftRow { id: string; step: number; answers: FormAnswers; status: 'open' | 'finished'; expires_at: Date; contact_id: string | null }
+interface DraftRow {
+  id: string; step: number; answers: FormAnswers; status: 'open' | 'finished'; expires_at: Date; contact_id: string | null;
+  /** Read by saveStep only. */
+  conversation_id?: string | null;
+}
 
 const expired = (row: { expires_at: Date }, now: Date) => new Date(row.expires_at).getTime() <= now.getTime();
 
@@ -186,11 +194,11 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   if (linked) {
     // The contact's open draft of this form (as openDraft picks it); with none, the newest finished one answers 409,
     // not 410. A finished draft moved here by a contact merge never hides the open one.
-    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
+    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id, conversation_id::text AS conversation_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND contact_id=${linked.contactId}::uuid ORDER BY (status='open') DESC, created_at DESC, id DESC LIMIT 1 FOR UPDATE`;
   } else if (typeof credential.token === 'string' && DRAFT_TOKEN.test(credential.token)) {
-    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
+    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id, conversation_id::text AS conversation_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND token_hash=${draftTokenHash(credential.token)} FOR UPDATE`;
   }
@@ -218,6 +226,11 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(all.answers)}::jsonb, step=${step}, status='finished',
       finished_at=${now}, expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
       WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
+    await emitDomainEvent(tx, {
+      accountId: form.accountId, type: 'form.submitted', subject: { kind: 'form_response', id: row.id }, contactId: row.contact_id,
+      data: { form_id: form.formId, response_id: row.id, conversation_id: row.conversation_id ?? null }, dedupeKey: `web-form:${row.id}`,
+    });
+    await notifyWebFormFilledTx(tx, form.accountId, { formId: form.formId, formName: form.name, draftId: row.id });
     // The contact fields are written by a queued job, committed with the finish (never lost after the 200).
     if (row.contact_id) {
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)

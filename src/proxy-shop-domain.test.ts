@@ -57,6 +57,12 @@ describe('on a shop’s own address', () => {
     }
   });
 
+  it('names the shop for its pages, and never takes that name from the visitor', async () => {
+    const named = (response: Response) => response.headers.get('x-middleware-request-x-shop-handle');
+    expect(named(await open(SHOP, '/no/such/page', { 'x-shop-handle': 'other' }))).toBe('ayur');
+    expect(named(await open(APP, '/s/plain/all', { 'x-shop-handle': 'other' }))).toBe('plain');
+  });
+
   it('leaves /f to the seller\'s redirects, except a web form address while WEB_FORMS_ENABLED is on (v2.4-f)', async () => {
     for (const path of ['/f', '/f/old-promo', '/f/abcdefghijkl']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
     vi.stubEnv('WEB_FORMS_ENABLED', 'true');

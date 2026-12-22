@@ -71,7 +71,8 @@ export async function bulkEditProducts(tx: TenantTransaction, accountId: string,
     const before = minorFromDb(v.price_minor), compareBefore = minorFromDb(v.compare_at_minor);
     const made = change.price ? bulkPrice(before, change.price, exponent, MAX_MINOR) : before;
     const price = made ?? before;
-    const compare = bulkCompare(before, compareBefore, change.compare);
+    // "The old price" is one only where the price changes: another price keeps the compare-at price it has.
+    const compare = change.compare?.mode === 'old' && price === before ? compareBefore : bulkCompare(before, compareBefore, change.compare);
     if (price === before && compare === compareBefore) continue;
     writes.push({ id: v.id, price, compare });
     changed.add(v.product_id);

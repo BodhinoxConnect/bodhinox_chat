@@ -221,7 +221,14 @@ export interface ShopThemeSettings {
   style?: Partial<ShopStyle>;
   /** The shop's own design of cards, buttons, letters, header, windows and more (shop-design.ts). Absent when there is none. */
   design?: ShopDesign;
+  /** Up to six colors of the owner's own, offered wherever a color is picked. Picking one takes its value. Absent when there are none. */
+  ownColors?: OwnColor[];
 }
+
+/** The most colors of the owner's own, and the longest name of one. */
+export const OWN_COLORS = 6;
+export const OWN_COLOR_NAME = 24;
+export interface OwnColor { name: string; color: string }
 
 /** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, the currency's letters after its prices, and the old price before the new one, stars without the number of reviews or of another look, and the filters in use as links. `together` is for the block of suggested products, which is given the layout alone. */
 export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true; oldFirst?: true; noCount?: true; stars?: DesignOf<'stars'>['look']; chips?: true; together?: DesignOf<'together'> }
@@ -346,6 +353,15 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
     const color = parseColor(rawColors[key], `colors.${key}`, true);
     if (color) colors[key] = color;
   }
+  const given = raw.ownColors ?? [];
+  if (!Array.isArray(given) || given.length > OWN_COLORS) throw new ShopThemeError('ownColors');
+  // A name may still be empty: it is typed in the builder.
+  const ownColors = given.map((entry, i): OwnColor => {
+    const { name, color } = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const plain = plainColor(color);
+    if (!plain) throw new ShopThemeError(`ownColors.${i}.color`);
+    return { name: plainText(name, OWN_COLOR_NAME, `ownColors.${i}.name`) ?? '', color: plain };
+  });
   const rawFont = raw.font && typeof raw.font === 'object' ? raw.font as Record<string, unknown> : {};
   const font: ShopThemeSettings['font'] = {};
   for (const key of ['heading', 'body', 'sub', 'accent'] as const) {
@@ -367,7 +383,7 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   const style = parseOptions<ShopStyle>(raw.style, SHOP_STYLE_OPTIONS, 'style');
   const design = readDesign(raw.design, (path) => { throw new ShopThemeError(path); });
   return {
-    ...(layout && { layout }), ...(style && { style }), ...(design && { design }),
+    ...(layout && { layout }), ...(style && { style }), ...(design && { design }), ...(ownColors.length && { ownColors }),
     colors, font, social,
     logo: parseImageRef(raw.logo, 'logo'),
     banner: parseImageRef(raw.banner, 'banner'),

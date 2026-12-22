@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanShopPath, isPageKey, likeContains, likePrefix, LIVE_TOP_PAGES, LIVE_WINDOW_MINUTES, minuteBucket, pageKeyOf, redirectIssue, REDIRECT_LIMIT,
-  resolveRedirectChain, readSearchWords, SEARCH_WORD_GROUPS, searchTerms, SEARCH_MAX_LENGTH, termAlternatives, summarizeLive, type RedirectRule,
+  resolveRedirectChain, readSearchWords, SEARCH_WORD_GROUPS, searchAlternatives, searchTerms, SEARCH_MAX_LENGTH, termAlternatives, summarizeLive, type RedirectRule,
 } from './shop-insights-rules';
 
 const ID = '3f2b8c1e-9d4a-4e6b-8a1c-0d5e7f9a2b34';
@@ -81,6 +81,13 @@ describe('words that mean the same', () => {
     expect(termAlternatives('Couch', words)).toEqual(['couch', 'sofa', 'settee']);
     expect(termAlternatives('lamp', words)).toEqual(['lamp']);
     expect(termAlternatives('lamp')).toEqual(['lamp']);
+  });
+
+  it('takes an entry of several words as one', () => {
+    const words = [['sofa set', 'couch']];
+    expect(searchAlternatives(['Red', 'Sofa', 'set'], words)).toEqual([['red'], ['sofa set', 'couch']]);
+    expect(searchAlternatives(['couch'], words)).toEqual([['couch', 'sofa set']]);
+    expect(searchAlternatives(['set', 'sofa'], words)).toEqual([['set'], ['sofa']]);
   });
 });
 

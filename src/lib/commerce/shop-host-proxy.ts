@@ -42,7 +42,7 @@ const isAppPath = (pathname: string) => {
   return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
 };
 
-const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|blog|collections|sitemap\.xml)?|(?:c|p|blog|collections|pages|checkout|account|track|preview)\/.+)$/;
+const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|wishlist|links|blog|collections|sitemap\.xml)?|(?:c|p|blog|collections|pages|checkout|account|track|preview)\/.+)$/;
 const ACCOUNT_API = /^\/account\/api(?:\/|$)/;
 /** Browser crash reports of the shop's pages: anonymous, without cookies, checked and limited by the route itself. */
 const CRASH_API = '/api/ops/client-error';
@@ -60,13 +60,16 @@ const text = (body: string | null, status: number, headers: Record<string, strin
 const missing = () => text('Not found', 404);
 
 /** The request's headers with the marker set by us (a client-sent one never survives). */
-function forwarded(request: NextRequest, host: string | null): Headers {
+function forwarded(request: NextRequest, host: string | null, handle?: string): Headers {
   const headers = new Headers(request.headers);
   headers.delete(SHOP_DOMAIN_HEADER);
   if (host) headers.set(SHOP_DOMAIN_HEADER, host);
+  // The shop of the page: its not-found page and its language are read by it (src/proxy.ts does the same without own addresses).
+  headers.delete('x-shop-handle');
+  if (handle) headers.set('x-shop-handle', handle.slice(0, 64));
   return headers;
 }
-const pass = (request: NextRequest, host: string | null) => finish(NextResponse.next({ request: { headers: forwarded(request, host) } }));
+const pass = (request: NextRequest, host: string | null, handle?: string) => finish(NextResponse.next({ request: { headers: forwarded(request, host, handle) } }));
 
 function overLimit(request: NextRequest): NextResponse | null {
   if (checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success) return null;
@@ -101,7 +104,7 @@ async function onAppHost(request: NextRequest): Promise<NextResponse | null> {
     const hostname = await handleDomain(handle).catch(() => null);
     if (hostname) return moved(new URL(`${shopDomainOrigin(hostname)}${shortShopPath(pathname, handle)}${search}`));
   }
-  return pass(request, null);
+  return pass(request, null, handle);
 }
 
 function onShopHost(request: NextRequest, host: string, { handle }: DomainShop): NextResponse {
@@ -127,7 +130,7 @@ function onShopHost(request: NextRequest, host: string, { handle }: DomainShop):
   if (limited) return limited;
   const target = request.nextUrl.clone();
   target.pathname = `/s/${handle}${pathname === '/' ? '' : pathname}`;
-  return finish(NextResponse.rewrite(target, { request: { headers: forwarded(request, host) } }));
+  return finish(NextResponse.rewrite(target, { request: { headers: forwarded(request, host, handle) } }));
 }
 
 /** The answer for this request, or null when the proxy goes on as it always did. */

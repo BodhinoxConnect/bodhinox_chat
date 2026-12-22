@@ -97,13 +97,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop list filters on Postgr
     expect(names(await loadShopCollection(handle, 'picks', { brand: 'Acme' }))).toEqual(['Alpha shirt', 'Aardvark gone']);
   });
 
-  it('finds by brand, tag and the owner\'s words, and falls back to any word', async () => {
-    expect(names(await searchShop(handle, 'summer'))).toEqual(['Alpha shirt']);
+  it('finds by brand and the owner\'s words, and falls back to any word', async () => {
+    expect(names(await searchShop(handle, 'acme shirt'))).toEqual(['Alpha shirt']);
     expect(names(await searchShop(handle, 'tee'))).toEqual(['Alpha shirt']);
     const similar = await searchShop(handle, 'alpha umbrella');
     expect(similar).toMatchObject({ similar: true, total: 1 });
     expect((await searchShop(handle, 'alpha shirt'))?.similar).toBeUndefined();
     expect(await searchShop(handle, 'foreign')).toMatchObject({ total: 0 });
+  });
+
+  it('finds a product by its tag only where the shop shows tags', async () => {
+    const [{ document }] = (await db.query('SELECT document FROM shop_storefronts WHERE account_id=$1', [account])).rows;
+    expect((await searchShop(handle, 'summer'))?.total).toBe(0);
+    expect((await searchSuggestions(handle, 'summer'))?.suggestions).toEqual([]);
+    await db.query('UPDATE shop_storefronts SET document=$2 WHERE account_id=$1', [account, JSON.stringify({ ...document, listPage: { ...document.listPage, tags: true } })]);
+    expect(names(await searchShop(handle, 'summer'))).toEqual(['Alpha shirt']);
+    expect((await searchSuggestions(handle, 'summer'))?.suggestions).toHaveLength(1);
+    await db.query('UPDATE shop_storefronts SET document=$2 WHERE account_id=$1', [account, JSON.stringify(document)]);
   });
 
   it('suggests products with their price, and categories and collections by name', async () => {

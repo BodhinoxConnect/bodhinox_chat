@@ -5,7 +5,7 @@
  * The job is queued in the transaction that stores the plan (at-least-once); it carries only the plan's id and step, locks the
  * plan and the shop and looks at the plan again, so a repeat, a cancelled plan or one of another shop does nothing. The way back
  * is taken only while the plan's own version is still the live one: a design the owner has published since stays.
- * The worker cannot drop the shop's cached pages: visitors see a change within SHOP_CACHE_SECONDS.
+ * The worker cannot drop the shop's cached pages, and need not: they are kept under the shop's version, which going live counts up.
  */
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -88,13 +88,30 @@ async function lockPlan(tx: TenantTransaction, accountId: string, planId: string
 const endPlan = (tx: TenantTransaction, accountId: string, planId: string, status: PlanStatus, problem: string | null = null) =>
   tx.$executeRaw`UPDATE shop_publish_plans SET status=${status}, problem=${problem}, before=NULL WHERE account_id=${accountId}::uuid AND id=${planId}::uuid`;
 
+/** What the worker did, for the activity log: nobody pressed a button then. */
+const planAudit = (tx: TenantTransaction, accountId: string, planId: string, event: 'live' | 'back' | 'failed', more: Record<string, unknown> = {}) =>
+  tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    VALUES(${accountId}::uuid,NULL,${`commerce.shop_publish_plan_${event}`},${accountId},${JSON.stringify({ plan_id: planId, ...more })}::jsonb)`;
+
+/** The live design, changed by a plan. An editor open on it without a draft would otherwise save the design from before over it. */
+async function putPlanned(tx: TenantTransaction, accountId: string, design: Parameters<typeof putLive>[2], by: string | null): Promise<number> {
+  const number = await putLive(tx, accountId, design, by);
+  await tx.$executeRaw`UPDATE shop_storefronts SET draft_version=draft_version+1 WHERE account_id=${accountId}::uuid AND draft IS NULL`;
+  return number;
+}
+
 /** Puts back what was live before the plan, unless something else has been published since. */
 async function goBack(tx: TenantTransaction, accountId: string, plan: PlanRow, by: string | null): Promise<void> {
   const [{ latest }] = await tx.$queryRaw<{ latest: number }[]>`SELECT COALESCE(MAX(number),0) AS latest FROM shop_theme_versions WHERE account_id=${accountId}::uuid`;
-  if (!plan.before || latest !== plan.version_number) { await endPlan(tx, accountId, plan.id, 'done', 'changed'); return; }
+  if (!plan.before || latest !== plan.version_number) {
+    await endPlan(tx, accountId, plan.id, 'done', 'changed');
+    if (!by) await planAudit(tx, accountId, plan.id, 'back', { problem: 'changed' });
+    return;
+  }
   const { template, theme, document } = plan.before;
-  await putLive(tx, accountId, { template, theme, content: document }, by);
+  const number = await putPlanned(tx, accountId, { template, theme, content: document }, by);
   await endPlan(tx, accountId, plan.id, 'done');
+  if (!by) await planAudit(tx, accountId, plan.id, 'back', { number });
 }
 
 /** Schedules, cancels, ends early or clears a plan (admins). */
@@ -145,23 +162,34 @@ export async function handleThemePlanJob(accountId: string, { planId, step }: { 
     if (!plan || plan.status !== (step === 'publish' ? 'waiting' : 'live')) return;
     if (step === 'revert') { await goBack(tx, accountId, plan, null); return; }
     // Its time was over before the worker came to it.
-    if (plan.revert_at && plan.revert_at <= now) { await endPlan(tx, accountId, plan.id, 'failed', 'too_late'); return; }
+    if (plan.revert_at && plan.revert_at <= now) {
+      await endPlan(tx, accountId, plan.id, 'failed', 'too_late');
+      await planAudit(tx, accountId, plan.id, 'failed', { problem: 'too_late' });
+      return;
+    }
     let doc: ReturnType<typeof checkedDocument>;
     try {
       await requireFeature(tx, accountId, 'storefront');
       doc = checkedDocument(plan.document);
     } catch (error) {
       if (!(error instanceof PlanLimitError) && !(error instanceof StoreError)) throw error;
-      await endPlan(tx, accountId, plan.id, 'failed', error instanceof StoreError ? 'invalid' : 'feature');
+      const problem = error instanceof StoreError ? 'invalid' : 'feature';
+      await endPlan(tx, accountId, plan.id, 'failed', problem);
+      await planAudit(tx, accountId, plan.id, 'failed', { problem });
       return;
     }
+    // One whose time is over but whose way back is still to run goes back first: its design must not be taken for the usual one.
+    const over = await tx.$queryRaw<PlanRow[]>`SELECT id::text AS id, document, revert_at, status, version_number, before FROM shop_publish_plans
+      WHERE account_id=${accountId}::uuid AND status='live' AND revert_at <= ${now} ORDER BY revert_at FOR UPDATE`;
+    for (const old of over) await goBack(tx, accountId, old, null);
     const [live] = await tx.$queryRaw<{ template: string; theme: unknown; document: unknown }[]>`
       SELECT template, theme, document FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
-    const number = await putLive(tx, accountId, { template: doc.template, theme: doc.theme, content: contentOf(doc) }, null);
+    const number = await putPlanned(tx, accountId, { template: doc.template, theme: doc.theme, content: contentOf(doc) }, null);
     // Without a way back there is nothing to keep.
     const back = plan.revert_at;
     await tx.$executeRaw`UPDATE shop_publish_plans SET status=${back ? 'live' : 'done'}, version_number=${number}, problem=NULL,
       before=${back ? JSON.stringify(live) : null}::jsonb WHERE account_id=${accountId}::uuid AND id=${plan.id}::uuid`;
+    await planAudit(tx, accountId, plan.id, 'live', { number });
     if (back) await queueStep(tx, accountId, plan.id, 'revert', back);
   }, getWorkerPrisma());
 }

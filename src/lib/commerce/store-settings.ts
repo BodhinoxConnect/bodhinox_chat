@@ -174,7 +174,7 @@ export async function onlinePaymentReady(tx: TenantTransaction, accountId: strin
 
 export async function currencyInUse(tx: TenantTransaction, accountId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ used: boolean }[]>`SELECT
-      EXISTS (SELECT 1 FROM shop_variants WHERE account_id=${accountId}::uuid AND price_minor IS NOT NULL)
+      EXISTS (SELECT 1 FROM shop_variants WHERE account_id=${accountId}::uuid AND (price_minor IS NOT NULL OR cost_minor IS NOT NULL))
       OR EXISTS (SELECT 1 FROM shipping_rates WHERE account_id=${accountId}::uuid)
       OR EXISTS (SELECT 1 FROM coupons WHERE account_id=${accountId}::uuid
         AND (kind='fixed' OR min_subtotal_minor > 0 OR max_discount_minor IS NOT NULL))

@@ -61,6 +61,7 @@ import { resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templa
 import { allSections, contentOf, designFor, drawnContent, isCustomPageSlug, listOff, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { loadSectionForms, loadSectionPosts, type SectionForm, type SectionPost } from './shop-section-data';
+import type { ShopLocale } from './shop-languages';
 import { allowedPicks, hasPicks, optionGroups, readPagesShown, readPicks, type ListFacets, type ListPicks, type ListPicksQuery } from './shop-list-filter';
 import type { SearchWords } from './shop-insights-rules';
 import { shopBaseUrlTx } from './shop-base-url';
@@ -163,6 +164,8 @@ export interface PublicShop {
   stockOff?: true;
   /** The campaign words that sections for some visitors ask for, in small letters; left out when every section is for everyone. */
   visitorWords?: string[];
+  /** The languages a visitor can have the shop's own words in, the shop's first; left out: as the app is set. */
+  languages?: ShopLocale[];
   /** v1.4-g: no Bodhinox name on this shop's pages. Present only when true. */
   unbranded?: boolean;
   /** A preview link's draft: nothing can be ordered or sent, and nothing is counted. Present only when true. */
@@ -224,6 +227,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     timeZone: await workspaceTimezone(tx, accountId),
     ...(theme.style.headerOver === 'first' && { leads: firstOnes(content.sections) }),
     ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),
+    ...(content.languages && { languages: content.languages }),
     ...(content.productPage?.off?.includes('stock') && { stockOff: true as const }),
     ...(aimed.length && { visitorWords: [...new Set(aimed.flatMap(({ words = [] }) => words.map((word) => word.toLowerCase())))] }),
     ...(await shopUnbrandedTx(tx, accountId) ? { unbranded: true } : {}),
@@ -243,18 +247,23 @@ function loadProducts(tx: TenantTransaction, accountId: string, handle: string, 
 /**
  * A visitor page's data: the gate first (every request, never cached), then `load` through the shop's data cache (shop-cache.ts:
  * keyed by name, account, handle and every argument; tag shop:<accountId>; about SHOP_CACHE_SECONDS). `load` must read only what
- * its arguments name and return plain JSON. null when the shop is not open to this visitor.
+ * its arguments name and return plain JSON. null when the shop is not open to this visitor. Without a name nothing is kept: for views
+ * that a visitor puts together, which are too many to keep (rareView).
  */
-export async function withPublicShopData<A extends unknown[], R>(handle: string, name: string,
+export async function withPublicShopData<A extends unknown[], R>(handle: string, name: string | null,
   load: (tx: TenantTransaction, accountId: string, handle: string, ...args: A) => Promise<R>, ...args: A): Promise<R | null> {
-  const accountId = await visitorShop(handle);
-  if (!accountId) return null;
+  const gate = await gateState(handle);
+  if (!gate?.open) return null;
+  const { accountId } = gate;
   const visit = await previewVisit(handle);
   // A draft never goes through the cache that other visitors read.
   if (visit) return inPreview(visit, (tx) => load(tx, accountId, handle, ...args));
-  return shopCached(name, accountId, handle, (...a: A) =>
-    withTenant({ accountId, role: 'owner' }, (tx) => load(tx, accountId, handle, ...a), getWorkerPrisma()), ...args);
+  const read = (...a: A) => withTenant({ accountId, role: 'owner' }, (tx) => load(tx, accountId, handle, ...a), getWorkerPrisma());
+  return name === null ? read(...args) : shopCached(`${name}@${gate.version}`, accountId, handle, read, ...args);
 }
+
+/** A list narrowed by the visitor, or further down than its first page. */
+export const rareView = (picks: ListPicks, after: string | null, shown: number): boolean => hasPicks(picks) || after !== null || shown > 1;
 
 /**
  * Run read-only `work` for the shop this visitor sees: the published one, or the draft of their preview link (also of a shop that is
@@ -271,8 +280,8 @@ export const inPreview = <R>({ accountId, document }: PreviewVisit, work: (tx: T
   withTenant({ accountId, role: 'owner' }, (tx) => { drawPreview(tx, document); return work(tx); }, getWorkerPrisma());
 
 /** The shop row alone (the layout's header and theme, the lock screen), cached. */
-function cachedShop(accountId: string, handle: string): Promise<PublicShop | null> {
-  return shopCached('shop', accountId, handle, () => withTenant({ accountId, role: 'owner' }, (tx) => loadPublicShopTx(tx, accountId), getWorkerPrisma()));
+function cachedShop(accountId: string, handle: string, version: number): Promise<PublicShop | null> {
+  return shopCached(`shop@${version}`, accountId, handle, () => withTenant({ accountId, role: 'owner' }, (tx) => loadPublicShopTx(tx, accountId), getWorkerPrisma()));
 }
 
 /** What the home page's sections draw from: the published content, the products its sections show and the categories. */
@@ -720,7 +729,8 @@ export function loadShopCategory(handle: string, key: string, query: CategoryQue
   // Store Batch 6: `key` is the slug or the old id link (the page answers an id with a 308); both only inside this account.
   const by = readShopKey(key);
   if (!by) return Promise.resolve(null);
-  return withPublicShopData(handle, 'category', categoryTx, { by, ...listArgs(query) });
+  const q = listArgs(query);
+  return withPublicShopData(handle, rareView(q.picks, q.after, q.shown) ? null : 'category', categoryTx, { by, ...q });
 }
 
 // ---------------------------------------------------------------------------
@@ -806,7 +816,8 @@ export function loadShopCollection(handle: string, slug: string, query: ListPick
   if (typeof slug !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 60) return Promise.resolve(null);
   const sort = COLLECTION_SORTS.includes(query.sort as CollectionSort) ? query.sort as CollectionSort : null;
   const page = Math.min(COLLECTION_MAX_PAGE, Math.max(1, wholeNumber(query.page) ?? 1));
-  return withPublicShopData(handle, 'collection', collectionTx, slug, sort, page, readPicks(query), readPagesShown(query.more));
+  const picks = readPicks(query), shown = readPagesShown(query.more);
+  return withPublicShopData(handle, page > 1 || rareView(picks, null, shown) ? null : 'collection', collectionTx, slug, sort, page, picks, shown);
 }
 
 export interface ShopAllPage {
@@ -830,7 +841,8 @@ async function allTx(tx: TenantTransaction, accountId: string, handle: string, q
 
 /** The "all products" page: the catalogue order, 24 a page with a keyset cursor (?after=); sorted and filtered like a category where the shop asked for it. */
 export function loadShopAll(handle: string, query: CategoryQuery = {}): Promise<ShopAllPage | null> {
-  return withPublicShopData(handle, 'all', allTx, listArgs(query));
+  const q = listArgs(query);
+  return withPublicShopData(handle, rareView(q.picks, q.after, q.shown) ? null : 'all', allTx, q);
 }
 
 // ---------------------------------------------------------------------------
@@ -1441,7 +1453,8 @@ export type ShopGate =
   | { state: 'open'; shop: PublicShop; accountId: string }
   | { state: 'password' | 'coming_soon'; shop: PublicShop; accountId: string; message: string | null };
 
-type GateState = { accountId: string } & ({ open: true } | { open: false; mode: 'password' | 'coming_soon'; message: string | null });
+/** `version`: how often the shop's design went live, so a design the worker put there is not hidden by pages kept from before. */
+type GateState = { accountId: string; version: number } & ({ open: true } | { open: false; mode: 'password' | 'coming_soon'; message: string | null });
 
 /**
  * The gate, on every request (never cached): the handle resolves (resolve_public_shop), the plan feature and the suspension check
@@ -1452,26 +1465,21 @@ const gateState = cache(async (handle: string): Promise<GateState | null> => {
   if (!(await shopShownHere(handle))) return null;
   // A preview link opens the shop also before it is published, and while it is locked.
   const visit = await previewVisit(handle);
-  if (visit) return { accountId: visit.accountId, open: true };
+  if (visit) return { accountId: visit.accountId, version: 0, open: true };
   const accountId = await resolvePublicShop(handle);
   if (!accountId) return null;
   try {
     return await inShopTenant(accountId, async (tx): Promise<GateState> => {
-      if (await visitorMayEnterTx(tx, accountId)) return { accountId, open: true };
+      const [{ version }] = await tx.$queryRaw<{ version: number }[]>`SELECT version FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
+      if (await visitorMayEnterTx(tx, accountId)) return { accountId, version, open: true };
       const row = await loadShopAccessTx(tx, accountId);
-      return { accountId, open: false, mode: row?.mode === 'password' ? 'password' : 'coming_soon', message: row?.message ?? null };
+      return { accountId, version, open: false, mode: row?.mode === 'password' ? 'password' : 'coming_soon', message: row?.message ?? null };
     }, 'none');
   } catch (error) {
     if (isShopHidden(error)) return null;
     throw error;
   }
 });
-
-/** The account of a shop this visitor may enter now, or null. */
-async function visitorShop(handle: string): Promise<string | null> {
-  const gate = await gateState(handle);
-  return gate?.open ? gate.accountId : null;
-}
 
 /**
  * What the shop layout shows: the shop itself, or its lock screen (a password form, or "coming soon" with the owner's message).
@@ -1481,7 +1489,7 @@ export async function loadShopGate(handle: string): Promise<ShopGate | null> {
   const gate = await gateState(handle);
   if (!gate) return null;
   const visit = await previewVisit(handle);
-  const shop = visit ? await inPreview(visit, (tx) => loadPublicShopTx(tx, visit.accountId)) : await cachedShop(gate.accountId, handle);
+  const shop = visit ? await inPreview(visit, (tx) => loadPublicShopTx(tx, visit.accountId)) : await cachedShop(gate.accountId, handle, gate.version);
   if (!shop) return null;
   return gate.open ? { state: 'open', shop, accountId: gate.accountId } : { state: gate.mode, shop, accountId: gate.accountId, message: gate.message };
 }

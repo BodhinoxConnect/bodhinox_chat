@@ -19,7 +19,7 @@ import { minorFromDb } from './money';
 import { facetKey, type ListFacets } from './shop-list-filter';
 import { loadRatingSummaries } from './review-data';
 import type { RatingSummary } from './reviews';
-import { likeContains, likePrefix, termAlternatives, type SearchWords } from './shop-insights-rules';
+import { likeContains, likePrefix, searchAlternatives, type SearchWords } from './shop-insights-rules';
 import { isUuid } from './store-settings';
 
 export interface PublicVariant {
@@ -183,6 +183,8 @@ export interface ListFilter {
    */
   terms?: string[];
   synonyms?: SearchWords;
+  /** Tags are searched only where the shop shows them: they may be the seller's own notes. */
+  tagWords?: boolean;
   anyTerm?: boolean;
   /** Only the products of this collection. */
   collection?: CollectionDef;
@@ -229,7 +231,7 @@ function sortKey(filter: ListFilter): { key: Prisma.Sql; desc: boolean } {
     case 'relevance': {
       if (filter.anyTerm && filter.terms?.length) {
         return { key: Prisma.sql`(SELECT count(*) FROM jsonb_array_elements(${termPatterns(filter)}::jsonb) AS g(alts)
-          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.alts) AS w(pattern) WHERE ${WORD_MATCH}))::bigint`, desc: true };
+          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.alts) AS w(pattern) WHERE ${wordMatch(filter.tagWords)}))::bigint`, desc: true };
       }
       const first = filter.terms?.[0];
       // Products whose name starts with the first word come first.
@@ -244,16 +246,16 @@ function sortKey(filter: ListFilter): { key: Prisma.Sql; desc: boolean } {
 const BUYABLE = Prisma.sql`COALESCE(shop_variant_availability(v.account_id, v.id), 1) > 0`;
 
 /** One search word against everything a product is found by. `w.pattern` comes from the query around it. */
-const WORD_MATCH = Prisma.sql`(p.name ILIKE w.pattern ESCAPE '\\' OR COALESCE(c.name, '') ILIKE w.pattern ESCAPE '\\'
+const wordMatch = (tagWords: boolean | undefined) => Prisma.sql`(p.name ILIKE w.pattern ESCAPE '\\' OR COALESCE(c.name, '') ILIKE w.pattern ESCAPE '\\'
   OR COALESCE(p.brand, '') ILIKE w.pattern ESCAPE '\\' OR COALESCE(p.product_type, '') ILIKE w.pattern ESCAPE '\\'
-  OR EXISTS (SELECT 1 FROM unnest(p.tags) AS t(tag) WHERE t.tag ILIKE w.pattern ESCAPE '\\')
+  ${tagWords ? Prisma.sql`OR EXISTS (SELECT 1 FROM unnest(p.tags) AS t(tag) WHERE t.tag ILIKE w.pattern ESCAPE '\\')` : Prisma.empty}
   OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.details)='array' THEN p.details ELSE '[]'::jsonb END) AS d(line)
     WHERE d.line->>'value' ILIKE w.pattern ESCAPE '\\')
   OR EXISTS (SELECT 1 FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.sku ILIKE w.pattern ESCAPE '\\'))`;
 
 /** Each typed word with the words that mean the same, as ILIKE patterns: one JSON parameter. */
 const termPatterns = (filter: ListFilter): string =>
-  JSON.stringify((filter.terms ?? []).map((term) => termAlternatives(term, filter.synonyms).map(likeContains)));
+  JSON.stringify(searchAlternatives(filter.terms ?? [], filter.synonyms).map((words) => words.map(likeContains)));
 
 /** FROM and WHERE of a list: the account's live, priced products narrowed by the filter. Values are bound parameters. */
 export function listFrom(accountId: string, filter: ListFilter): Prisma.Sql {
@@ -286,7 +288,7 @@ export function listFrom(accountId: string, filter: ListFilter): Prisma.Sql {
   }
   if (filter.terms?.length) {
     const groups = Prisma.sql`jsonb_array_elements(${termPatterns(filter)}::jsonb) AS g(alts)`;
-    const matched = Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.alts) AS w(pattern) WHERE ${WORD_MATCH})`;
+    const matched = Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.alts) AS w(pattern) WHERE ${wordMatch(filter.tagWords)})`;
     where.push(filter.anyTerm
       ? Prisma.sql`EXISTS (SELECT 1 FROM ${groups} WHERE ${matched})`
       : Prisma.sql`NOT EXISTS (SELECT 1 FROM ${groups} WHERE NOT ${matched})`);

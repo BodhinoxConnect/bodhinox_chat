@@ -30,7 +30,7 @@ export const WEBHOOK_EVENTS = [
   'order.delivered', // an order was delivered
   'order.returned', // a returned parcel was received back
   'payment.received', // a customer payment was captured (link, checkout or recorded offline)
-  'form.submitted', // a WhatsApp form was answered (ids only, never the answers)
+  'form.submitted', // a WhatsApp or web form was answered (ids only, never the answers)
   'deal.stage_changed', // a deal moved to another stage
   'cart.abandoned', // a shop cart was left without checking out
   // WhatsApp calls (v2.0-g): recorded by database triggers, delivered by events.dispatch while calling is on.
@@ -99,7 +99,7 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'order.delivered': 'An order was delivered',
   'order.returned': 'A returned order was received back',
   'payment.received': 'A customer payment was received',
-  'form.submitted': 'A WhatsApp form was submitted (ids only, never the answers)',
+  'form.submitted': 'A WhatsApp or web form was submitted (ids only, never the answers)',
   'deal.stage_changed': 'A deal moved to another stage',
   'cart.abandoned': 'A shop cart was abandoned before checkout',
   'call.ringing': 'A WhatsApp call started ringing, or a call to a customer started dialing',

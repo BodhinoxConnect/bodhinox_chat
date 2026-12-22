@@ -118,6 +118,18 @@ export function termAlternatives(term: string, words: SearchWords = []): string[
   return [...new Set([typed, ...words.filter((group) => group.includes(typed)).flat()])];
 }
 
+/** For each typed word, what may stand for it. Words next to each other that are one entry of a group ("sofa set") count as one. */
+export function searchAlternatives(terms: readonly string[], words: SearchWords = []): string[][] {
+  const out: string[][] = [];
+  for (let at = 0; at < terms.length;) {
+    let end = terms.length;
+    while (end > at + 1 && !words.some((group) => group.includes(terms.slice(at, end).join(' ').toLowerCase()))) end--;
+    out.push(termAlternatives(terms.slice(at, end).join(' '), words));
+    at = end;
+  }
+  return out;
+}
+
 /** An ILIKE pattern for one word: the LIKE wildcards in it are escaped (the query uses ESCAPE '\'). */
 export const likeContains = (term: string): string => `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 export const likePrefix = (term: string): string => `${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

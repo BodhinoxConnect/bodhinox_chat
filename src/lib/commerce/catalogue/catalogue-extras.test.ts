@@ -20,6 +20,14 @@ describe('bulk price rules', () => {
     expect(bulkPrice(null, { mode: 'set', value: 12_000, round: 'nine' }, 2, MAX)).toBe(12_900);
     expect(bulkPrice(null, { mode: 'set', value: 12_900, round: 'nine' }, 2, MAX)).toBe(12_900);
   });
+  it('never turns a cut into a rise by rounding, or a rise into a cut', () => {
+    expect(bulkPrice(9500, { mode: 'percent', value: -200, round: 'nine' }, 2, MAX)).toBe(8900);
+    expect(bulkPrice(49_900, { mode: 'percent', value: -100, round: 'nine' }, 2, MAX)).toBe(48_900);
+    expect(bulkPrice(1000, { mode: 'percent', value: -500, round: 'nine' }, 2, MAX)).toBe(900);
+    expect(bulkPrice(500, { mode: 'percent', value: -500, round: 'nine' }, 2, MAX)).toBeNull();
+    expect(bulkPrice(9960, { mode: 'amount', value: -5, round: 'whole' }, 2, MAX)).toBeNull();
+    expect(bulkPrice(10_040, { mode: 'amount', value: 5, round: 'whole' }, 2, MAX)).toBeNull();
+  });
   it('leaves alone what it cannot work out', () => {
     expect(bulkPrice(null, { mode: 'percent', value: 500, round: 'none' }, 2, MAX)).toBeNull();
     expect(bulkPrice(100, { mode: 'amount', value: -100, round: 'none' }, 2, MAX)).toBeNull();

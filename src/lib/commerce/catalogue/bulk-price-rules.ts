@@ -25,7 +25,12 @@ export function bulkPrice(current: number | null, rule: BulkPriceRule, exponent:
   const raw = rule.mode === 'set' ? rule.value
     : rule.mode === 'percent' ? Math.round((current! * (10_000 + rule.value)) / 10_000) : current! + rule.value;
   if (raw <= 0) return null;
-  const next = rounded(raw, rule.round, exponent);
+  let next = rounded(raw, rule.round, exponent);
+  const way = rule.mode === 'set' ? 0 : Math.sign(raw - current!);
+  // A lower price that would round up to today's or above takes the ending in 9 below it.
+  if (rule.round === 'nine' && way < 0 && next >= current!) next -= 10 * 10 ** exponent;
+  // Rounding never turns a cut into a rise, or a rise into a cut.
+  if (way * (next - (current ?? next)) < 0) return null;
   return next > 0 && next <= max ? next : null;
 }
 
