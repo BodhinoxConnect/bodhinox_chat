@@ -19,15 +19,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PricingPage() {
   const t = await getTranslations('Marketing.pricing');
-  const tApp = await getTranslations('StoreApp');
   const format = await getFormatter();
   const plans = await loadPublicPlans();
   const money = (minor: number, currency: string) =>
     format.number(minor / 100, { style: 'currency', currency, maximumFractionDigits: minor % 100 === 0 ? 0 : 2 });
   return (
-    <>
-    <p data-store-only="" className="mx-auto max-w-5xl px-4 py-16 text-muted-foreground">{tApp('billing')}</p>
-    <div data-store-hide="" className="mx-auto max-w-5xl px-4 py-16">
+    <div className="mx-auto max-w-5xl px-4 py-16">
       <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
       <p className="mt-3 text-muted-foreground">{t('subtitle')}</p>
       {plans.length === 0 ? (
@@ -77,6 +74,5 @@ export default async function PricingPage() {
         {t.rich('limitsNote', { link: (chunks) => <Link href="/help#billing" className="text-primary underline">{chunks}</Link> })}
       </p>
     </div>
-    </>
   );
 }

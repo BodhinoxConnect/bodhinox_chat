@@ -1,20 +1,21 @@
 # Play Store submission pack: Bodhinox Connect for Android
 
-Date: 2026-12-22. Written by Fable 5.2 for the owner. It goes with the plan `docs/superpowers/plans/2026-12-22-android-app-waves.md` (waves 4 to 6).
+Date: 2026-12-22. Written by Fable 5.2 for the owner. Corrected the same day: the app is now a separate Flutter app, not the website in a wrapper. That app is still a trial, so everything said here about what the app does must be checked against the version you submit.
 
 This is a ready-to-copy pack for the Play Console forms. Google's pages were read on 2026-12-22; Google changes them, so read the linked page again on the day you submit. Nobody can promise approval or how fast it comes. This repository is public: never put the reviewer's login, passwords or keys in it. Type them only into Play Console.
 
-Three kinds of marks are used below:
+Four kinds of marks are used below:
 - **[owner]** only the owner can confirm this.
 - **[switch]** true only if a production switch is on (`docs/release/feature-flags.md`).
 - **[unverified]** Google's page did not answer it.
+- **[app]** check it in the Flutter app version you submit.
 
 ## 1. Before you open the forms
 
 | Check | Why |
 |---|---|
-| Pull request 255 is merged and live | Until then the live site sells plans inside the app, which Google forbids |
-| `https://app.bodhinoxconnect.in/.well-known/assetlinks.json` opens | Without it the app shows an address bar |
+| The app shows no Bodhinox prices, plan purchase or link to a page that sells a plan **[app]** | Google does not allow a plan to be sold in the app outside its own billing |
+| `https://app.bodhinoxconnect.in/.well-known/assetlinks.json` opens | It proves that the app and the site belong together. Without it, links to the site open in the browser and not in the app |
 | `WORKSPACE_PURGE_ENABLED` is `true` on the production worker **[owner]** | The deletion answers below promise that deleted workspaces are erased after 30 days. With the switch off they are only counted, never erased |
 | `TERMS_VERSION` is set in production **[owner]** | It shows the "I accept the terms" box at sign-up, which Google's user content rule asks for |
 | The legal name on the D-U-N-S record is the name in the privacy policy ("Bodhinox") **[owner]** | Google requires an exact match, and the store name must appear in the policy |
@@ -33,7 +34,7 @@ Team inbox for WhatsApp and Instagram customer chats, contacts and campaigns
 
 **Category:** Business. **Tags:** choose from Play Console's list (business, productivity, communication).
 
-**Full description (about 1,900 characters).** Features marked **[switch]** in section 9 must be on in production, or the sentence must be removed.
+**Full description (about 1,900 characters).** Features marked **[switch]** in section 9 must be on in production, and every feature named must be in the submitted app **[app]**; otherwise remove the sentence.
 
 ```
 Bodhinox Connect is a shared customer inbox and CRM for businesses. Your whole team answers customer chats from one place, on the phone and on the web, with the same account.
@@ -82,7 +83,7 @@ Delete your account or data: https://app.bodhinoxconnect.in/data-deletion
 
 | Asset | Exact requirement |
 |---|---|
-| App icon | 512 x 512 px, 32-bit PNG with alpha, at most 1024 KB. Use `integrations/android/store_icon.png` after checking it by eye |
+| App icon | 512 x 512 px, 32-bit PNG with alpha, at most 1024 KB. Use the Flutter app's own icon at this size, after checking it by eye **[app]** |
 | Feature graphic | 1024 x 500 px, JPEG or 24-bit PNG without alpha. Logo, name and one line; no other brands |
 | Phone screenshots | 2 to 8. PNG or JPEG, up to 8 MB each. Each side 320 to 3,840 px, longest side at most 2.3 times the shortest, 9:16 or 16:9 |
 | Tablet screenshots | Optional (at least 4 if added) |
@@ -96,7 +97,7 @@ Delete your account or data: https://app.bodhinoxconnect.in/data-deletion
 5. Flow builder or the automation list.
 6. Reports.
 
-In every screenshot: made-up names and numbers only, no price, no "Upgrade", no lock screen, no trial banner, no address bar, no large Meta logo.
+In every screenshot: made-up names and numbers only, no price, no "Upgrade", no lock screen, no trial banner, no large Meta logo.
 
 ## 3. App access (the reviewer's login)
 
@@ -104,7 +105,7 @@ Google's rule: the login must work at any time, be reusable, work from any count
 
 In Play Console choose "All or some functionality is restricted" and give:
 - A username (email) and password for a member of the demo workspace. **Type them into Play Console only.**
-- These instructions: "Open the app, tap Sign in, enter the email and password. No verification code is needed. The app opens the inbox. This app is the mobile client of a paid business service; plans are bought on the web and cannot be bought or changed in the app. Account deletion: Settings > Privacy & access > Delete my account."
+- These instructions, after trying each step in the app **[app]**: "Open the app, tap Sign in, enter the email and password. No verification code is needed. The app opens the inbox. This app is the mobile client of a paid business service; plans are bought on the web and cannot be bought or changed in the app. Account deletion: Settings > Privacy & access > Delete my account."
 
 Demo workspace checklist **[owner]**:
 - [ ] The reviewer's member has role admin, signs in with a password, has two-step verification off.
@@ -123,7 +124,7 @@ Top questions:
 - Does the app collect or share any of the required user data types? **Yes.**
 - Is all of the user data collected encrypted in transit? **Yes** (HTTPS only).
 - Do you provide a way for users to request that their data is deleted? **Yes.** Link: `https://app.bodhinoxconnect.in/data-deletion`
-- Account creation: the app lets people create an account with a username and password, and with Google sign-in **[switch: Google sign-in]**.
+- Account creation: the service lets people create an account with a username and password, and with Google sign-in **[switch: Google sign-in]**. Tick only what the app itself offers **[app]**.
 - Account deletion link: `https://app.bodhinoxconnect.in/data-deletion`
 - Independent security review: **No** (optional).
 
@@ -154,20 +155,20 @@ For every "collected" row: processed ephemerally **No**.
 
 Not collected: health and fitness, calendar, web browsing history, SMS or MMS, emails, installed apps, music files, race, beliefs, sexual orientation, credit score.
 
-Why data inside the website counts: Google counts data collected in a web view the app controls. Its page does not mention this kind of app (a Trusted Web Activity) **[unverified]**, so the form is filled as if everything the website collects is the app's.
+The table is filled on the careful side, as if the app collects everything the website does. Before submitting, compare it with what the app and every package in it really collect (for example alerts and crash reports) **[app]**.
 
 ## 5. Declarations in Play Console
 
 | Form | Answer | Note |
 |---|---|---|
 | Privacy policy | `https://app.bodhinoxconnect.in/privacy` | It names the app and "Bodhinox", has a contact, the data kinds, who receives data, retention and deletion |
-| Ads | No, the app has no ads | No ad or tracking code was found in the website |
+| Ads | No, the app has no ads | No ad or tracking code was found in the website. Check the app's packages too **[app]** |
 | Target audience and content | 18 and over only | The terms require users to be 18 or older. Minors will not find the app |
 | Financial features | Required from every app. Expected: "My app doesn't provide any financial features" **[owner]** | Read Google's list once. The app is not a bank, lender, wallet or investment app. Businesses send payment links to their own customers through their own payment provider; Google's page does not speak about that **[unverified]** |
 | Health apps | Required from every app. "My app doesn't provide any health features" | |
 | Government apps | No | |
 | News apps | No | Google's page for this did not open **[unverified]** |
-| Sensitive permissions (SMS, call log, photos and videos, location, foreground service) | Nothing to declare | The app asks Android for one permission only: notifications |
+| Sensitive permissions (SMS, call log, photos and videos, location, foreground service) | Depends on the app **[app]** | Read the permissions in the finished app's merged Android manifest. Photos, location, microphone, camera and calls may each add one; packages can add more |
 | Data safety | Section 4 | |
 | App access | Section 3 | |
 | Content rating | Section 6 | |
@@ -180,12 +181,12 @@ Category: a utility, productivity or communication app (not a game, not a social
 - Users can share their location with others: **yes**, when a member chooses to send one.
 - Users can buy digital goods in the app: **no**.
 - Violence, sexual content, gambling, drugs, strong language made by the developer: **none**. Content comes from the business and its customers.
-- Unrestricted web access: **no**. The app opens only our own site; other links open in the browser.
-- Moderation facts, if asked: members can block a contact and mark a chat as spam; the terms forbid unlawful and abusive content; Settings > Privacy & access has "Report a problem or abuse".
+- Unrestricted web access: **no**, as long as the app has no general browser and other links open in the phone's browser **[app]**.
+- Moderation facts, if asked: members can block a contact and mark a chat as spam; the terms forbid unlawful and abusive content; on the web, Settings > Privacy & access has "Report a problem or abuse"; the app needs the same link **[app]**.
 
 ## 7. Payments: what to say if Google asks
 
-- The app is "consumption-only": people sign in and use a plan bought on the web. Nothing can be bought, upgraded or priced in the app, and no link leads to a page that sells a plan.
+- The app must be "consumption-only" **[app]**: people sign in and use a plan bought on the web. Nothing can be bought, upgraded or priced in the app, and no link leads to a page that sells a plan.
 - Payments between a business and its own customers (orders, bookings, payment links) are for physical goods and services, which must not use Google Play billing.
 - One known grey area: a business that sells a digital download through its shop. Buyers do not use this app **[unverified]**.
 
@@ -195,13 +196,15 @@ Category: a utility, productivity or communication app (not a game, not a social
 - Public on the store: legal name, address, D-U-N-S number, developer email and phone.
 - The 12-tester, 14-day test is written for personal accounts. Google's page does not say that organisations are free of it **[unverified]**.
 - Review: Google says some accounts take "up to seven days or longer". Allow one to two weeks. A first release cannot use managed publishing.
-- New apps are enrolled in Play App Signing. Copy the "App signing key" SHA-256 from Play Console and send it to Claude for the proof file (merge 2).
+- New apps are enrolled in Play App Signing. Copy the "App signing key" SHA-256 from Play Console and add it to `public/.well-known/assetlinks.json`, beside the upload key's. It goes live when merged to `main`.
 - The package name `in.bodhinoxconnect.app` can never be changed or reused. The version code must go up with every upload.
 
-## 9. Features named in the description, checked in the code
+## 9. Features named in the description, checked in the website's code
+
+This shows that the service has them, not that the Flutter app does **[app]**.
 
 - No switch needed: WhatsApp inbox, assignment and notes (`src/app/(dashboard)/inbox`); photos, files, voice notes, location (`src/components/inbox/message-composer.tsx`, `location-dialog.tsx`); contacts, tags, opt-in status, pipelines (`contacts`, `pipelines`); campaigns and templates (`broadcasts`, `templates`); flows, rules, forms (`flows`, `automations`, `forms`); shop, orders, payment links (`commerce`); appointments (`appointments`); reports (`analytics`, `reports`); four roles (`src/lib/auth/roles.ts`), two-step verification, audit log; 17 languages (`messages/`).
-- Needs a switch **[owner]**: Instagram conversations (`INSTAGRAM_ENABLED`); AI replies (`AI_ENABLED`, allowed by default); phone alerts (`PWA_INSTALL_ENABLED`, on: the live manifest answers).
+- Needs a switch **[owner]**: Instagram conversations (`INSTAGRAM_ENABLED`); AI replies (`AI_ENABLED`, allowed by default); phone alerts: the website's browser alerts do not reach a Flutter app, so the app needs its own **[app]**.
 - Left out on purpose because they are off by default: calls, call recording, website chat, AI voice replies. Add a line only for those that are on in production.
 
 ## 10. Sources
@@ -221,5 +224,5 @@ All under `https://support.google.com/googleplay/android-developer/answer/` foll
 - Whether processor terms are signed with each provider.
 - Whether an organisation account must run the 12-tester test, and whether a proprietorship can be an organisation account.
 - The content rating questions, the news and government declaration page, and the length limit of the app access instructions.
-- Whether Google treats this kind of app as a "web view" for the Data safety form; the form is filled on the careful side.
+- Everything marked **[app]**: the Flutter app was not finished when this was written.
 - The Data safety page was read in full only for its first part; the list of data types and purposes above comes from that part.

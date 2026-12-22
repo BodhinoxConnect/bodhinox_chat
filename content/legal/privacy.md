@@ -42,12 +42,12 @@ When a workspace connects another service, we receive what that service sends fo
 
 **The Android app and your device**
 
-The Bodhinox Connect app for Android shows the same web application, so everything in this policy applies to it. On a phone or a computer we use the following only when you choose to:
+The Bodhinox Connect app for Android uses the same account and the same service as the web application, so everything in this policy applies to it. On a phone or a computer we use the following only when you choose to:
 
 - **Microphone:** to record a voice note you send, or to talk on a call.
 - **Camera, photos and files:** only the pictures and files you take or pick to send or upload.
 - **Location:** only when you ask to use your current place while sending a location in a chat.
-- **Alerts:** when you turn on push alerts, we store the address your browser gives us for sending alerts to that device, and use it only for that. Your browser's push service (for Chrome, Google) delivers them. If you turn on message previews, the contact's name and message are encrypted to your device, so the push service cannot read them.
+- **Alerts:** when you turn on push alerts, we store the address your browser or phone gives us for sending alerts to that device, and use it only for that. Your browser's or phone's push service (for Chrome and Android, Google) delivers them. If you turn on message previews in a browser, the contact's name and message are encrypted to your device, so the push service cannot read them.
 
 You can withdraw any of these in your phone's or browser's settings. If your workspace uses WhatsApp calling, we also keep a record of its calls, and recordings only if call recording is turned on.
 

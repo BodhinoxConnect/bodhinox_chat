@@ -4,8 +4,6 @@
 // an admin subscribes. Its success callback changes nothing on our side: the
 // plan changes when the provider's signed webhook confirms the authorisation.
 
-import { inStoreApp } from '@/lib/pwa/store-app';
-
 const SCRIPT = 'https://checkout.razorpay.com/v1/checkout.js';
 
 interface RazorpayOptions {
@@ -57,8 +55,6 @@ export type CheckoutOutcome = 'authorised' | 'dismissed' | { redirect: string };
  * tab here, after awaited requests, would be stopped by popup blockers.
  */
 export async function openCheckout(session: CheckoutSession, text: { name: string; description: string }): Promise<CheckoutOutcome> {
-  // The billing screen is not shown in the Android app; should a call get here anyway, nothing is sold.
-  if (inStoreApp()) return 'dismissed';
   let Razorpay: RazorpayCtor;
   try {
     Razorpay = await loadScript();

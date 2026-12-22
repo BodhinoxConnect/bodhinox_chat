@@ -1,7 +1,4 @@
 'use client';
-import browserMessages from '@/i18n/browser-messages';
-import { inStoreApp } from '@/lib/pwa/store-app';
-import { messageAt, neutralRefusal } from '@/lib/pwa/store-app-wording';
 import type { AccountRole } from './roles';
 
 export interface User {
@@ -117,10 +114,6 @@ async function refresh(): Promise<boolean> {
   });
   return refreshPromise;
 }
-/** The answer as the screen may show it: the Android app has no "Upgrade to ..." texts. */
-function shown(response: Response): Response | Promise<Response> {
-  return inStoreApp() ? neutralRefusal(response, messageAt(browserMessages, 'StoreApp.refused')) : response;
-}
 /** Cookie credentials never leave this origin. A retry happens only after a rejected auth request. */
 export async function authFetch(
   input: RequestInfo | URL,
@@ -167,9 +160,9 @@ export async function authFetch(
       ) &&
       (await refresh())
     )
-      return shown(await fetch(await makeRequest()));
+      return fetch(await makeRequest());
   }
-  return shown(first);
+  return first;
 }
 async function authRequest(
   action: string,

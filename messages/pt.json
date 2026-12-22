@@ -27311,14 +27311,5 @@
   },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
-  },
-  "StoreApp": {
-    "notIncluded": "Não está incluído no seu plano atual.",
-    "limitReached": "O limite do seu plano atual foi atingido.",
-    "refused": "Não está disponível no seu plano atual.",
-    "billing": "Os planos e a cobrança não podem ser alterados no app para Android.",
-    "trialEnded": "Seu teste do {plan} terminou.",
-    "trialPaused": "Seu teste do {plan} terminou. Os envios estão pausados.",
-    "deletionCancelled": "A solicitação de exclusão foi cancelada. Os envios podem ser retomados."
   }
 }

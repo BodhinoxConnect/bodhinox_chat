@@ -4,7 +4,7 @@
 // support access (owners and admins), delete workspace (owner; members see a
 // pending request), leave workspace (non-owners), create another workspace and
 // delete my account (everyone). The links to the policies and to report a problem are
-// here because Google Play wants them inside the Android app (v2.2-a).
+// here so that every member can find them after signing in.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';

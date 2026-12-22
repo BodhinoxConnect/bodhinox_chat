@@ -13,7 +13,6 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { baseLocale, LOCALE_META, localeDir, type AppLocale } from "@/lib/i18n/locales";
-import { STORE_APP_BOOT_SCRIPT } from "@/lib/pwa/store-app";
 import { publicBaseUrl } from "@/lib/public-base-url";
 import { AppDirection } from "@/components/app-direction";
 import { ThemedToaster } from "@/components/themed-toaster";
@@ -168,11 +167,6 @@ export default async function RootLayout({
           id="theme-boot"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
-        />
-        <Script
-          id="store-app-boot"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{ __html: STORE_APP_BOOT_SCRIPT }}
         />
       </head>
       <body className="min-h-full bg-background text-foreground font-sans">

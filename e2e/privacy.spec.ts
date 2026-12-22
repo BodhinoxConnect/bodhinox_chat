@@ -22,6 +22,13 @@ test.describe('[SEC-01] workspace export and deletion', () => {
     await expect(page.getByRole('button', { name: 'Request export' })).toHaveCount(0);
   });
 
+  test('the policies and the way to report a problem are linked', async ({ page }) => {
+    await login(page, workspace.owner);
+    await page.goto('/settings?tab=privacy');
+    const links = page.getByTestId('privacy-links');
+    for (const path of ['/privacy', '/terms', '/data-deletion', '/contact']) await expect(links.locator(`a[href="${path}"]`)).toBeVisible();
+  });
+
   test('the owner requests deletion with a 30-day grace period and cancels it', async ({ page }) => {
     await login(page, workspace.owner);
     await page.goto('/settings?tab=privacy');

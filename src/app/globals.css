@@ -429,10 +429,3 @@ html[data-theme="rose"] {
 @media (prefers-reduced-motion: reduce) {
   .shop-a11y *, .shop-a11y *::before, .shop-a11y *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
-
-/* Inside the Android app from Google Play (src/lib/pwa/store-app.ts) no plan can be bought: links to the plan page and to
-   the prices, "Upgrade" pills and anything marked data-store-hide disappear; data-store-only shows only there. */
-html[data-store-app] :is([data-store-hide], [data-nav-upgrade], a[href^="/settings?tab=plan"], a[href^="/pricing"]),
-html:not([data-store-app]) [data-store-only] {
-  display: none !important;
-}
