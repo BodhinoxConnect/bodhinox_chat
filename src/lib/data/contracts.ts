@@ -586,6 +586,11 @@ export function validateWrite(
         'utm_source',
         'utm_medium',
         'utm_campaign',
+        // The cost cap (ie-e) goes through its own routes; what was counted is written by the worker.
+        'cost_cap_minor',
+        'cost_cap_hit',
+        'cost_unpriced_allowed',
+        'cost_claimed_minor',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle

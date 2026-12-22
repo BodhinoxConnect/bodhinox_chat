@@ -23,6 +23,8 @@ import { templateApprovalAutosendEnabled } from './template-autosend-flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
+import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
+import { inrPriceExists } from './cost-cap';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -33,6 +35,8 @@ export const CAMPAIGN_LIMITS={bodyBytes:5*1024*1024,recipients:50_000,csvRows:10
 /** "Skip people messaged in the last X days" goes up to a year (matches the column check). */
 export const MAX_SKIP_RECENT_DAYS=365;
 /** Quiet hours as minutes after local midnight; the time zone is the workspace's, read on the server. */
+/** The campaign's cost cap in paise (lib/broadcasts/cost-cap); refused while its switch is off. */
+export const costCapSchema=z.object({capMinor:z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor)}).strict();
 /** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
 export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
@@ -100,6 +104,8 @@ const inputSchema=z.object({
   sendWindow:sendWindowSchema.nullish(),
   /** Tag contacts whose message fails (CAMPAIGN_FAILURE_TAG_ENABLED). */
   failedTag:failedTagSchema.nullish(),
+  /** Pause the campaign before its estimated cost passes this (CAMPAIGN_COST_CAP_ENABLED). */
+  costCap:costCapSchema.nullish(),
   /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
   whenApproved:z.boolean().optional(),
   /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
@@ -363,6 +369,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   // Refused, never ignored: ignoring it would send version A to everyone.
   if(abTest&&!campaignAbTestEnabled())invalid('A/B tests are not available');
   if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
+  // Refused, never ignored: ignoring it would send without the cap the member set.
+  if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   if(Object.keys(input.variables).length>CAMPAIGN_LIMITS.variables||Object.keys(abTest?.variables??{}).length>CAMPAIGN_LIMITS.variables)invalid('Too many template variables');
   if(input.audience.type!=='csv'&&mappings.some(v=>v.type==='csv_column'))invalid('CSV columns can only be used with a CSV audience');
@@ -393,6 +401,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const awaiting=template.status==='PENDING'&&input.whenApproved===true&&templateApprovalAutosendEnabled();
     if(template.status!=='APPROVED'&&!awaiting)invalid('Choose an approved template');
     if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
+    if(input.costCap&&!(await inrPriceExists(tx,template.category)))invalid('A cost cap cannot be set: no message price is available for this template category');
     // A campaign never carries a per-person one-time code.
     const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
@@ -466,11 +475,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint)
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);

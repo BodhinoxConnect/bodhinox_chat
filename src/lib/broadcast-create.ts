@@ -34,6 +34,8 @@ export interface BroadcastCreationInput {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** Pause the campaign before its estimated cost passes this many paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
