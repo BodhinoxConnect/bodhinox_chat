@@ -10,20 +10,37 @@
 export const APP_LOCALES = ['en', 'es', 'ko', 'pt'] as const;
 export type CoreLocale = (typeof APP_LOCALES)[number];
 
-/** Every language code the database accepts. */
-export const ALL_LOCALES = [...APP_LOCALES, 'hi', 'ar', 'de', 'fr', 'zh'] as const;
+/** Every language code the database accepts, in picker order. */
+export const ALL_LOCALES = [...APP_LOCALES, 'hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'ar', 'de', 'fr', 'zh'] as const;
 export type AppLocale = (typeof ALL_LOCALES)[number];
 
 /** Extra languages with a catalogue file in messages/ (and an import in email-locale.ts). */
 const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'ar', 'de', 'fr', 'zh'] satisfies AppLocale[];
 
+/** Indian languages filled by scripts/i18n-fill.ts: the whole catalogue (as Hindi), and the daily screens only. */
+export const FULL_INDIC = ['te', 'ta', 'kn', 'ml'] as const satisfies readonly AppLocale[];
+export const DAILY_INDIC = ['mr', 'bn', 'gu', 'pa'] as const satisfies readonly AppLocale[];
+/** Languages that cover the daily screens only: the language menus say that some screens are still in English. */
+export const DAILY_ONLY_LOCALES: readonly AppLocale[] = [...DAILY_INDIC, 'ar', 'de', 'fr', 'zh'];
+
 /** Writing direction (see localeDir) and the font group the root layout loads. */
-export const LOCALE_META: Record<AppLocale, { dir: 'ltr' | 'rtl'; font: 'latin' | 'devanagari' | 'arabic' | 'cjk' }> = {
+export const LOCALE_META: Record<AppLocale, {
+  dir: 'ltr' | 'rtl';
+  font: 'latin' | 'devanagari' | 'telugu' | 'tamil' | 'kannada' | 'malayalam' | 'bengali' | 'gujarati' | 'gurmukhi' | 'arabic' | 'cjk';
+}> = {
   en: { dir: 'ltr', font: 'latin' },
   es: { dir: 'ltr', font: 'latin' },
   ko: { dir: 'ltr', font: 'latin' },
   pt: { dir: 'ltr', font: 'latin' },
   hi: { dir: 'ltr', font: 'devanagari' },
+  te: { dir: 'ltr', font: 'telugu' },
+  ta: { dir: 'ltr', font: 'tamil' },
+  kn: { dir: 'ltr', font: 'kannada' },
+  ml: { dir: 'ltr', font: 'malayalam' },
+  mr: { dir: 'ltr', font: 'devanagari' },
+  bn: { dir: 'ltr', font: 'bengali' },
+  gu: { dir: 'ltr', font: 'gujarati' },
+  pa: { dir: 'ltr', font: 'gurmukhi' },
   ar: { dir: 'rtl', font: 'arabic' },
   de: { dir: 'ltr', font: 'latin' },
   fr: { dir: 'ltr', font: 'latin' },
@@ -33,6 +50,19 @@ export const LOCALE_META: Record<AppLocale, { dir: 'ltr' | 'rtl'; font: 'latin' 
 /** `<html dir>` for a language; anything unknown reads left to right. */
 export function localeDir(locale: string): 'ltr' | 'rtl' {
   return LOCALE_META[locale as AppLocale]?.dir ?? 'ltr';
+}
+
+/**
+ * The tag to give Intl and next-intl. Intl writes Marathi and Bengali numbers in their own digits; the app shows
+ * Latin digits in every language. Turn the tag back with baseLocale() before comparing, storing or sending it.
+ */
+export function intlLocale(locale: string): string {
+  return locale === 'mr' || locale === 'bn' ? `${locale}-u-nu-latn` : locale;
+}
+
+/** The language code of a tag: 'mr-u-nu-latn' gives 'mr'. */
+export function baseLocale(tag: string): string {
+  return tag.split('-', 1)[0];
 }
 
 export const LOCALE_COOKIE = 'bodhinox_locale';
