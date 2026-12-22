@@ -35,6 +35,7 @@ import {
 import { useDuration } from '@/components/analytics/shared';
 import { saveBlob } from '@/components/analytics/insights/csv';
 import { cn } from '@/lib/utils';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 interface ScheduleView {
@@ -399,8 +400,8 @@ function BuilderDialog({ report, taken, onClose, onSaved }: {
           </div>
           {preset === 'custom' && (
             <div className="grid gap-3 min-[480px]:grid-cols-2">
-              <label className={field}>{tr('from')}<Input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} aria-invalid={Boolean(errors.dates)} /></label>
-              <label className={field}>{tr('to')}<Input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} aria-invalid={Boolean(errors.dates)} /></label>
+              <label className={field}>{tr('from')}<DatePicker label={tr('from')} value={from} onChange={(v) => setFrom(v)} max={to || today} invalid={Boolean(errors.dates)} variant="field" /></label>
+              <label className={field}>{tr('to')}<DatePicker label={tr('to')} value={to} onChange={(v) => setTo(v)} min={from || undefined} max={today} invalid={Boolean(errors.dates)} variant="field" /></label>
               {errors.dates && <span role="alert" className="text-xs font-medium text-destructive min-[480px]:col-span-2">{errors.dates}</span>}
             </div>
           )}
@@ -567,7 +568,7 @@ function ScheduleDialog({ report, onClose, onSaved }: { report: SavedReportView;
                 options={CADENCES.map((c) => ({ value: c, label: t(`freq.${c}`) }))} />
             </div>
             <label className={field}>{t('time')}
-              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-invalid={Boolean(errors.time)} required />
+              <TimePicker label={t('time')} value={time} onChange={(v) => setTime(v)} invalid={Boolean(errors.time)} variant="field" />
               {errors.time && <span role="alert" className="text-xs font-medium text-destructive">{errors.time}</span>}
             </label>
           </div>

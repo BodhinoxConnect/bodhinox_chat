@@ -116,11 +116,10 @@
 
   .mobile-tab-bar { width: calc(100% - 32px); transition: width 460ms var(--ios), height 460ms var(--ios); }
   .mobile-tab-bar li { transition: flex-grow 460ms var(--ios), opacity 200ms ease; }
-  .mobile-tab-name { max-height: 14px; transition: max-height 300ms var(--ios), opacity 160ms ease; }
+  /* The tabs show icons only; each name stays for screen readers (sr-only in mobile-tab-bar.tsx). */
   .mobile-tab-lozenge { transition: inset-inline-start 460ms var(--spring), opacity 160ms ease; }
   .studio-shell[data-tucked] .mobile-tab-bar { width: 54px; height: 54px; }
   .studio-shell[data-tucked] .mobile-tab-bar li:not([data-selected]) { flex-grow: .0001; opacity: 0; pointer-events: none; }
-  .studio-shell[data-tucked] .mobile-tab-name { max-height: 0; opacity: 0; }
   .studio-shell[data-tucked] .mobile-tab-lozenge { opacity: 0; }
 
   /* The install offer sits above the bar. */

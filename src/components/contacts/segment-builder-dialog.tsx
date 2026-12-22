@@ -33,6 +33,7 @@ import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/aud
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import type { CustomField, Tag } from '@/types';
+import { DatePicker } from '@/components/ui/date-picker';
 
 type Field = AudienceCondition['field'];
 const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
@@ -410,8 +411,7 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as 'before' | 'after' })}
                       options={[{ value: 'after', label: t('ops.after') }, { value: 'before', label: t('ops.before') }]} />
-                    <Input aria-label={t('valueLabel')} type="date" className="w-40" value={c.value}
-                      onChange={(e) => update(index, { ...c, value: e.target.value })} />
+                    <DatePicker label={t('valueLabel')} value={c.value} onChange={(v) => update(index, { ...c, value: v })} className="w-40" />
                   </>
                 )}
 
@@ -492,8 +492,7 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as 'before' | 'after' })}
                       options={[{ value: 'after', label: t('ops.after') }, { value: 'before', label: t('ops.before') }]} />
-                    <Input aria-label={t('valueLabel')} type="date" className="w-40" value={c.value}
-                      onChange={(e) => update(index, { ...c, value: e.target.value })} />
+                    <DatePicker label={t('valueLabel')} value={c.value} onChange={(v) => update(index, { ...c, value: v })} className="w-40" />
                   </>
                 )}
 

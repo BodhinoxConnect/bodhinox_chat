@@ -20,7 +20,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -30,6 +29,7 @@ import { REPORT_FORMATS, REPORT_KINDS, requestableKinds, isShareableKind, type R
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
 import { SchedulesPanel } from "./schedules-panel";
 import { SharePanel } from "./share-panel";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export const REPORT_KIND_OPTIONS = REPORT_KINDS;
 type Kind = (typeof REPORT_KIND_OPTIONS)[number];
@@ -177,11 +177,11 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor="report-from">{t("from")}</Label>
-                  <Input id="report-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-muted" />
+                  <DatePicker id="report-from" label={t("from")} value={from} onChange={(v) => setFrom(v)} variant="field" />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="report-to">{t("to")}</Label>
-                  <Input id="report-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-muted" />
+                  <DatePicker id="report-to" label={t("to")} value={to} onChange={(v) => setTo(v)} variant="field" />
                 </div>
               </>
             )}

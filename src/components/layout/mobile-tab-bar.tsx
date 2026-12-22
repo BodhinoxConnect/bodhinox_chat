@@ -64,7 +64,7 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
                     </span>
                   )}
                 </span>
-                <span className="mobile-tab-name max-w-full truncate">{t(section.labelKey)}</span>
+                <span className="mobile-tab-name sr-only">{t(section.labelKey)}</span>
               </Link>
             </li>
           );
@@ -72,7 +72,7 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
         <li data-selected={selected === tabs.length || undefined} className="min-w-0 flex-1">
           <button type="button" aria-label={tHeader('openMenu')} aria-expanded={menuOpen} onClick={onOpenMenu} className={cn(ITEM, tint(tabs.length))}>
             <Ellipsis aria-hidden strokeWidth={2.4} className="size-6" />
-            <span className="mobile-tab-name max-w-full truncate">{t('more')}</span>
+            <span className="mobile-tab-name sr-only">{t('more')}</span>
           </button>
         </li>
       </ul>

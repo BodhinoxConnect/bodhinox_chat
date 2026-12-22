@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { formatSpend } from '@/components/ads/ads-table';
 import { authFetch } from '@/lib/auth/client';
@@ -448,10 +449,13 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
                 {edit.kind === 'cap' || edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget'
                   ? t('amountIn', { currency: currency ?? '' }) : edit.kind === 'end_time' ? t('fields.end_time') : t('fields.name')}
               </Label>
-              <Input id="ad-edit-value" value={draft} onChange={(e) => setDraft(e.target.value)}
-                type={edit.kind === 'end_time' ? 'datetime-local' : 'text'}
-                inputMode={edit.kind === 'name' || edit.kind === 'end_time' ? undefined : 'decimal'}
-                maxLength={edit.kind === 'name' ? 400 : 40} autoFocus />
+              {edit.kind === 'end_time' ? (
+                <DatePicker id="ad-edit-value" time variant="field" label={t('fields.end_time')} value={draft} onChange={setDraft} />
+              ) : (
+                <Input id="ad-edit-value" value={draft} onChange={(e) => setDraft(e.target.value)}
+                  inputMode={edit.kind === 'name' ? undefined : 'decimal'}
+                  maxLength={edit.kind === 'name' ? 400 : 40} autoFocus />
+              )}
               {(edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget') && (
                 <p className="text-xs text-muted-foreground">
                   {t('currentValue', { amount: money(edit.kind === 'daily_budget' ? edit.object.dailyBudget : edit.object.lifetimeBudget, currency) })}

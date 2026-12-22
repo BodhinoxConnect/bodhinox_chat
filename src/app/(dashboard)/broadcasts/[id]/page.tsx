@@ -52,6 +52,7 @@ import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
+import { DatePicker } from "@/components/ui/date-picker";
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -514,13 +515,7 @@ export default function BroadcastDetailPage() {
             {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="datetime-local"
-              aria-label={t('newTime')}
-              value={newTime}
-              onChange={(e) => setNewTime(e.target.value)}
-              className="h-8 rounded-md border border-border bg-muted px-2 text-sm text-foreground"
-            />
+            <DatePicker time label={t('newTime')} value={newTime} onChange={(v) => setNewTime(v)} />
             <Button variant="outline" size="sm" disabled={!newTime || scheduleBusy} onClick={() => changeSchedule('PATCH')}>
               {t('reschedule')}
             </Button>

@@ -32,6 +32,7 @@ import {
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
 import { TimeZonePicker } from "../time-zone-picker";
+import { TimePicker } from "@/components/ui/date-picker";
 
 const MAX_AWAY = 1024;
 const DEFAULT_RANGE: TimeRange = { start: "09:00", end: "18:00" };
@@ -175,23 +176,9 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
               <div className="min-w-0 space-y-1.5 @2xl:col-span-2 @2xl:col-start-2">
                 {ranges.map((range, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
-                    <Input
-                      type="time"
-                      aria-label={t("opensAt", { day: tDay(day) })}
-                      value={range.start}
-                      disabled={!editable}
-                      onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: e.target.value } : r)))}
-                      className="bg-muted w-32"
-                    />
+                    <TimePicker label={t("opensAt", { day: tDay(day) })} value={range.start} onChange={(v) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: v } : r)))} disabled={!editable} className="min-w-0 flex-1 sm:w-32 sm:flex-none" />
                     <span className="text-xs text-muted-foreground">{t("to")}</span>
-                    <Input
-                      type="time"
-                      aria-label={t("closesAt", { day: tDay(day) })}
-                      value={range.end === "24:00" ? "23:59" : range.end}
-                      disabled={!editable}
-                      onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: e.target.value === "23:59" ? "24:00" : e.target.value } : r)))}
-                      className="bg-muted w-32"
-                    />
+                    <TimePicker label={t("closesAt", { day: tDay(day) })} value={range.end === "24:00" ? "23:59" : range.end} onChange={(v) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: v === "23:59" ? "24:00" : v } : r)))} disabled={!editable} className="min-w-0 flex-1 sm:w-32 sm:flex-none" />
                     {editable && (
                       <Button type="button" variant="ghost" size="icon" className="size-11 text-destructive sm:size-9" aria-label={t("removeRange")}
                         onClick={() => setDay(day, ranges.filter((_, j) => j !== i))}>

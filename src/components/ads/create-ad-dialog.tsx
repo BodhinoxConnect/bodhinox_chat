@@ -573,11 +573,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             </div>
             <div className="space-y-1">
               <Label htmlFor="create-ad-start">{t('start')}</Label>
-              <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} className="h-9 w-full rounded-lg border border-input bg-transparent hover:bg-foreground/[0.04] dark:bg-input/30" />
+              <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} variant="field" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="create-ad-end">{t('end')}</Label>
-              <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} className="h-9 w-full rounded-lg border border-input bg-transparent hover:bg-foreground/[0.04] dark:bg-input/30" />
+              <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
               <p className="text-xs text-muted-foreground">{t('endHint')}</p>
             </div>
             <div className="space-y-1">

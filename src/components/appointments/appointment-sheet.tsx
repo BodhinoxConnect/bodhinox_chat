@@ -31,6 +31,7 @@ import { SlotSelector } from './slot-selector';
 import {
   apiRequest, canBook, dueAtFromDay, formatDateTime, formatTime, useFailureText, type Abilities, type AppointmentConfig, type ApiFailure,
 } from './shared';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export interface AppointmentDetailDto {
   appointment: {
@@ -393,7 +394,7 @@ export function AppointmentSheet({
                   <div className="flex flex-wrap items-end gap-2">
                     <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="flex-1"
                       value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-                    <Input aria-label={t('tasks.due')} type="date" className="w-36" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+                    <DatePicker label={t('tasks.due')} value={taskDue} onChange={(v) => setTaskDue(v)} className="w-36" />
                     <Button type="button" size="sm" variant="outline" disabled={busy || !taskTitle.trim()} onClick={() => void addTask()}>{t('sheet.createTask')}</Button>
                   </div>
                 )}

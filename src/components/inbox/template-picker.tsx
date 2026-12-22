@@ -50,6 +50,7 @@ import {
   type SendTimeParams,
 } from "@/lib/whatsapp/template-send-builder";
 import { useTranslations } from "next-intl";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** Everything the picker collected; sent as `template_message_params`. */
 export type TemplateSendValues = SendTimeParams & { body: string[] };
@@ -483,14 +484,7 @@ export function TemplatePicker({
                 <Label htmlFor="tpl-offer-ends" className={labelClass}>
                   {t("offerEndsLabel")}
                 </Label>
-                <Input
-                  id="tpl-offer-ends"
-                  type="datetime-local"
-                  value={offerEnds}
-                  onChange={(e) => setOfferEnds(e.target.value)}
-                  aria-invalid={offerInPast}
-                  className={inputClass}
-                />
+                <DatePicker id="tpl-offer-ends" time label={t("offerEndsLabel")} value={offerEnds} onChange={(v) => setOfferEnds(v)} invalid={offerInPast} variant="field" />
                 {offerInPast && (
                   <p className="text-[10px] text-destructive">{t("offerEndsPast")}</p>
                 )}

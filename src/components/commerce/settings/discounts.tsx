@@ -22,6 +22,7 @@ import { storeApi, type AutoDiscountView, type CouponView } from "./settings-api
 import { OptionSelect } from "@/components/ui/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type CouponDraft = { code: string; kind: "percent" | "fixed"; value: string; min: string; maxDiscount: string; startsAt: string; endsAt: string;
   maxRedemptions: string; perContact: string };
@@ -118,8 +119,8 @@ export function Coupons({ currency, canEdit }: { currency: string; canEdit: bool
             <Field id="cp-maxd" label={t("maxDiscount", { currency })}><Input id="cp-maxd" inputMode="decimal" value={draft.maxDiscount} onChange={(e) => setDraft({ ...draft, maxDiscount: e.target.value })} /></Field>
             <Field id="cp-maxr" label={t("maxRedemptions")}><Input id="cp-maxr" type="number" min={1} value={draft.maxRedemptions} onChange={(e) => setDraft({ ...draft, maxRedemptions: e.target.value })} /></Field>
             <Field id="cp-per" label={t("perContactLimit")}><Input id="cp-per" type="number" min={1} value={draft.perContact} onChange={(e) => setDraft({ ...draft, perContact: e.target.value })} /></Field>
-            <Field id="cp-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="cp-start" type="datetime-local" value={draft.startsAt} onChange={(e) => setDraft({ ...draft, startsAt: e.target.value })} /></Field>
-            <Field id="cp-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="cp-end" type="datetime-local" value={draft.endsAt} onChange={(e) => setDraft({ ...draft, endsAt: e.target.value })} /></Field>
+            <Field id="cp-start" label={`${t("startsAt")} (${zoneShort})`}><DatePicker id="cp-start" time label={`${t("startsAt")} (${zoneShort})`} value={draft.startsAt} onChange={(v) => setDraft({ ...draft, startsAt: v })} variant="field" /></Field>
+            <Field id="cp-end" label={`${t("endsAt")} (${zoneShort})`}><DatePicker id="cp-end" time label={`${t("endsAt")} (${zoneShort})`} value={draft.endsAt} onChange={(v) => setDraft({ ...draft, endsAt: v })} variant="field" /></Field>
             {error && <p className="text-sm text-destructive sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-2 sm:col-span-2">
               <Button size="sm" onClick={create} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />} {t("save")}</Button>
@@ -294,8 +295,8 @@ export function AutoDiscounts({ currency, canEdit }: { currency: string; canEdit
               </>
             )}
             <Field id="ad-min" label={t("minSubtotal", { currency })}><Input id="ad-min" inputMode="decimal" value={draft.min} onChange={(e) => set({ min: e.target.value })} /></Field>
-            <Field id="ad-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="ad-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
-            <Field id="ad-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="ad-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
+            <Field id="ad-start" label={`${t("startsAt")} (${zoneShort})`}><DatePicker id="ad-start" time label={`${t("startsAt")} (${zoneShort})`} value={draft.startsAt} onChange={(v) => set({ startsAt: v })} variant="field" /></Field>
+            <Field id="ad-end" label={`${t("endsAt")} (${zoneShort})`}><DatePicker id="ad-end" time label={`${t("endsAt")} (${zoneShort})`} value={draft.endsAt} onChange={(v) => set({ endsAt: v })} variant="field" /></Field>
             {draft.kind === "buy_x_get_y" && (
               <fieldset className="space-y-1 sm:col-span-2">
                 <legend className="text-sm font-medium">{t("autoProducts")}</legend>

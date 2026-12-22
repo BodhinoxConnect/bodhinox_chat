@@ -67,7 +67,7 @@ function Column({ label, items, index, onPick }: { label: string; items: string[
 
 export function TimeWheel({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const locale = useLocale()
-  const [hour, minute] = value.split(":").map(Number)
+  const [hour, minute] = (/^\d{2}:\d{2}/.test(value) ? value : "09:00").split(":").map(Number)
   const words = useMemo(() => {
     const names = new Intl.DisplayNames(locale, { type: "dateTimeField" })
     const format = new Intl.DateTimeFormat(locale, { hour: "numeric", hour12: true })

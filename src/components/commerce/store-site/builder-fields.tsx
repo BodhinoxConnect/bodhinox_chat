@@ -27,6 +27,7 @@ import { TRUST_ICON } from "./builder-icons";
 import { freeAnchor } from "./builder-pages";
 import { rememberColor } from "./builder-recent-colors";
 import { RichInput } from "./builder-rich";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** A setting and its name: above each other, or side by side (`row`) for a small control. */
 export function Field({ id, label, hint, row, children }: { id?: string; label: string; hint?: string; row?: boolean; children: ReactNode }) {
@@ -443,12 +444,11 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
     }
     case "datetime": return (
       <Field id={id} label={`${label} (${zoneShort})`} hint={field.key === "endsAt" ? t("endsAtHint") : hint}>
-        <Input id={id} type="datetime-local" disabled={!canEdit} value={isoToZonedInput(value as string | null, timeZone)}
-          onChange={(e) => {
+        <DatePicker id={id} time label={label} value={isoToZonedInput(value as string | null, timeZone)} onChange={(v) => {
             // A time that does not exist in the zone (a DST gap) keeps the previous value.
-            const next = zonedInputToIso(e.target.value, timeZone);
+            const next = zonedInputToIso(v, timeZone);
             if (next !== undefined) set(next);
-          }} />
+          }} disabled={!canEdit} variant="field" />
       </Field>
     );
     case "number": return (

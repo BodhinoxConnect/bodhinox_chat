@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 import { SettingsPanelHead } from "../settings-panel-head";
+import { DatePicker } from "@/components/ui/date-picker";
 
 interface Entry {
   id: string;
@@ -244,11 +245,11 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="audit-from">{t("from")}</Label>
-                <Input id="audit-from" type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} className="bg-muted" />
+                <DatePicker id="audit-from" label={t("from")} value={filters.from} onChange={(v) => set("from", v)} variant="field" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="audit-to">{t("to")}</Label>
-                <Input id="audit-to" type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} className="bg-muted" />
+                <DatePicker id="audit-to" label={t("to")} value={filters.to} onChange={(v) => set("to", v)} variant="field" />
               </div>
             </div>
           </details>

@@ -45,6 +45,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { DeliveryOptionsCard } from './preview/campaign-preview';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -404,14 +405,7 @@ export function Step4ScheduleSend({
         {later && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="datetime-local"
-                aria-label={t('scheduleSend.scheduleAt')}
-                aria-describedby="broadcast-schedule-zone"
-                value={scheduleAt}
-                onChange={(e) => setScheduleAt(e.target.value)}
-                className="w-60 border-border bg-muted text-foreground"
-              />
+              <DatePicker time label={t('scheduleSend.scheduleAt')} value={scheduleAt} onChange={(v) => setScheduleAt(v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
                 {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
@@ -439,21 +433,9 @@ export function Step4ScheduleSend({
         </label>
         {sendWindow && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <Input
-              type="time"
-              aria-label={tc('windowFrom')}
-              value={formatClock(sendWindow.start)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowFrom')} value={formatClock(sendWindow.start)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <Input
-              type="time"
-              aria-label={tc('windowUntil')}
-              value={formatClock(sendWindow.end)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowUntil')} value={formatClock(sendWindow.end)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }} className="w-32" />
             <p className="w-full text-xs text-muted-foreground">
               {sendWindow.start === sendWindow.end ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? 'UTC' })}
             </p>

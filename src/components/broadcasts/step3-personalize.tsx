@@ -25,6 +25,7 @@ import {
   templateSendNeeds,
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
+import { DatePicker } from '@/components/ui/date-picker';
 
 type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
 
@@ -303,7 +304,7 @@ export function Step3Personalize({
           {needs.offerExpiration && (
             <div>
               <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')} ({zoneShort})</label>
-              <Input id="campaign-offer-ends" type="datetime-local" value={offerEnds} onChange={(e) => changeOfferEnds(e.target.value)} className="border-border bg-muted text-foreground" />
+              <DatePicker id="campaign-offer-ends" time label={t('personalize.offerEnds')} value={offerEnds} onChange={(v) => changeOfferEnds(v)} variant="field" />
               <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.offerEndsDesc')}</p>
               {offerError && (
                 <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">

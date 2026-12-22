@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { PreviewCard, ToggleRow } from "@/components/preview/preview-kit";
 import { PREVIEW_FIELD } from "@/components/settings/integrations/preview-website-cards";
 import { cn } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type Holiday = { date: string; name: string };
 
@@ -67,7 +68,7 @@ export function HolidayDatesPreviewCard() {
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Input type="date" aria-label={t("holidays.date")} value={date} onChange={(e) => setDate(e.target.value)} className={cn(PREVIEW_FIELD, "w-full sm:w-44")} />
+            <DatePicker label={t("holidays.date")} value={date} onChange={(v) => setDate(v)} className="w-full sm:w-44" />
             <Input aria-label={t("holidays.name")} placeholder={t("holidays.namePlaceholder")} value={name} maxLength={60}
               onChange={(e) => setName(e.target.value)} className={cn(PREVIEW_FIELD, "min-w-0 flex-1 basis-40")} />
             <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-full sm:min-h-8" disabled={!date} onClick={add}>

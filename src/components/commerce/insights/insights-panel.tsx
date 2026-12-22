@@ -10,7 +10,6 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Download, Loader2, Users } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DataTable, Panel, ReportState, reportQuery, useReport } from "@/components/analytics/shared";
 import { formatMoney } from "@/lib/format/money";
@@ -20,6 +19,7 @@ import { LIVE_WINDOW_MINUTES } from "@/lib/commerce/shop-insights-rules";
 import { OptionSelect } from "@/components/ui/option-select";
 import { PageHeader } from "@/components/ui/page-header";
 import { AutomationsPanel } from "./automations-panel";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const PRESETS = ["7d", "30d", "90d", "this_month", "last_month", "custom"] as const;
 type Preset = (typeof PRESETS)[number];
@@ -54,8 +54,8 @@ export function InsightsPanel({ automations = false }: { automations?: boolean }
         </div>
         {custom && (
           <>
-            <div className="space-y-1.5"><Label htmlFor="insights-from">{t("range.from")}</Label><Input id="insights-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="insights-to">{t("range.to")}</Label><Input id="insights-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="insights-from">{t("range.from")}</Label><DatePicker id="insights-from" label={t("range.from")} value={from} onChange={(v) => setFrom(v)} variant="field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="insights-to">{t("range.to")}</Label><DatePicker id="insights-to" label={t("range.to")} value={to} onChange={(v) => setTo(v)} variant="field" /></div>
           </>
         )}
         <p className="text-xs text-muted-foreground">{t("range.cap")}</p>

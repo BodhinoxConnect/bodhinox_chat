@@ -30,6 +30,7 @@ import { storeApi } from "./settings-api";
 import { useReportDirty } from "./section-dirty";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type Result<T> = { ok: true; value: T } | { ok: false; code?: string; error?: string };
 type Option = { id: string; name: string };
@@ -462,8 +463,8 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
             <Field id="dr-value" label={draft.kind === "percent" ? t("kindPercent") : t("kindFixed", { currency })}>
               <Input id="dr-value" inputMode="decimal" value={draft.value} onChange={(e) => set({ value: e.target.value })} />
             </Field>
-            <Field id="dr-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="dr-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
-            <Field id="dr-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="dr-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
+            <Field id="dr-start" label={`${t("startsAt")} (${zoneShort})`}><DatePicker id="dr-start" time label={`${t("startsAt")} (${zoneShort})`} value={draft.startsAt} onChange={(v) => set({ startsAt: v })} variant="field" /></Field>
+            <Field id="dr-end" label={`${t("endsAt")} (${zoneShort})`}><DatePicker id="dr-end" time label={`${t("endsAt")} (${zoneShort})`} value={draft.endsAt} onChange={(v) => set({ endsAt: v })} variant="field" /></Field>
             <div className="space-y-1 sm:col-span-2">
               <label className="flex items-center gap-2 text-sm"><Switch checked={draft.combinable} onCheckedChange={(combinable) => set({ combinable })} /> {t("combinable")}</label>
               <p className="text-xs text-muted-foreground">{t("combinableHelp")}</p>

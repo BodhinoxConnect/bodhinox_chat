@@ -13,12 +13,12 @@ import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney } from "@/lib/format/money";
 import { fetchReconciliation, type ReconciliationReport as Report } from "./customer-payments-api";
 import { PageLoading } from "@/components/ui/page-loading";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export function ReconciliationReport() {
   const t = useTranslations("Payments.reconciliation");
@@ -52,11 +52,11 @@ export function ReconciliationReport() {
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor="recon-from" className="mb-1 block text-xs text-muted-foreground">{t("from")}</Label>
-          <Input id="recon-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+          <DatePicker id="recon-from" label={t("from")} value={from} onChange={(v) => setFrom(v)} className="w-40" />
         </div>
         <div>
           <Label htmlFor="recon-to" className="mb-1 block text-xs text-muted-foreground">{t("to")}</Label>
-          <Input id="recon-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+          <DatePicker id="recon-to" label={t("to")} value={to} onChange={(v) => setTo(v)} className="w-40" />
         </div>
         <Button variant="outline" onClick={() => void load({ from, to })} disabled={loading || !from || !to}>{t("apply")}</Button>
       </div>

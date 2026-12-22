@@ -9,7 +9,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import { TimeWheel } from "@/components/ui/time-wheel"
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -28,7 +28,21 @@ type Props = {
   time?: boolean
   /** The first day that can be picked (a date, or a date and time). */
   min?: string
+  /** The last day that can be picked. */
+  max?: string
+  disabled?: boolean
+  /** "pill": the grey capsule of a toolbar; "field": a full-width box like the other fields of a form. */
+  variant?: "pill" | "field"
+  "aria-describedby"?: string
 }
+
+/** The look of the box that opens a picker, shared with the time picker. */
+export const pickerTrigger = (variant: "pill" | "field") => cn(
+  "inline-flex items-center gap-2 text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive/40 pointer-coarse:h-11",
+  variant === "pill"
+    ? "h-9 min-w-36 rounded-[10px] bg-foreground/[0.07] px-3 hover:bg-foreground/[0.1] data-[popup-open]:bg-foreground/[0.1]"
+    : "h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 hover:bg-foreground/[0.04] data-[popup-open]:border-ring dark:bg-input/30",
+)
 
 const pad = (n: number) => String(n).padStart(2, "0")
 const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -48,12 +62,14 @@ function monthGrid(year: number, month: number): Date[] {
   return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - lead + i))
 }
 
-export function DatePicker({ value, onChange, label, placeholder, invalid, className, id, time = false, min }: Props) {
+export function DatePicker({ value, onChange, label, placeholder, invalid, className, id, time = false, min, max, disabled, variant = "pill", "aria-describedby": describedBy }: Props) {
   const t = useTranslations("DatePicker")
   const locale = useLocale()
   const selected = fromIso(value.slice(0, 10))
   const clock = /T(\d{2}:\d{2})/.exec(value)?.[1] ?? /T(\d{2}:\d{2})/.exec(min ?? "")?.[1] ?? "09:00"
   const minDay = min?.slice(0, 10) ?? ""
+  const maxDay = max?.slice(0, 10) ?? ""
+  const outside = (iso: string) => (!!minDay && iso < minDay) || (!!maxDay && iso > maxDay)
   const [wheel, setWheel] = useState(false)
   const today = new Date()
   const [open, setOpen] = useState(false)
@@ -89,7 +105,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
     return { year: d.getFullYear(), month: d.getMonth() }
   })
   const pick = (d: Date) => {
-    if (minDay && toIso(d) < minDay) return
+    if (outside(toIso(d))) return
     if (time) { onChange(`${toIso(d)}T${clock}`); setFocusDay(d); setView({ year: d.getFullYear(), month: d.getMonth() }) }
     else { onChange(toIso(d)); setOpen(false) }
   }
@@ -113,10 +129,12 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
     <Popover open={open} onOpenChange={openAt}>
       <PopoverTrigger
         id={id}
+        disabled={disabled}
+        aria-describedby={describedBy}
         aria-label={selected ? `${label}: ${fmt.full.format(selected)}${time ? `, ${clockText}` : ""}` : `${label}: ${placeholder ?? t("choose")}`}
         aria-invalid={invalid || undefined}
         className={cn(
-          "inline-flex h-9 min-w-36 items-center gap-2 rounded-[10px] bg-foreground/[0.07] px-3 text-sm whitespace-nowrap transition-colors outline-none hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 data-[popup-open]:bg-foreground/[0.1] pointer-coarse:h-11 aria-invalid:ring-2 aria-invalid:ring-destructive/40",
+          pickerTrigger(variant),
           selected ? "text-foreground" : "text-muted-foreground",
           className,
         )}
@@ -163,7 +181,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
                       tabIndex={isFocus ? 0 : -1}
                       aria-label={fmt.full.format(d)}
                       aria-current={isToday ? "date" : undefined}
-                      disabled={!!minDay && toIso(d) < minDay}
+                      disabled={outside(toIso(d))}
                       onClick={() => pick(d)}
                       className={cn(
                         "inline-flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35",
@@ -217,6 +235,37 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
               {t("done")}
             </button>
           )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * A time field in the same style: the time in the person's own format ("9:30 AM" or "09:30"), opening the iOS wheel.
+ * The value is "HH:mm", as <input type="time">.
+ */
+export function TimePicker({ value, onChange, label, placeholder, invalid, className, id, disabled, variant = "pill" }: Omit<Props, "time" | "min" | "max">) {
+  const t = useTranslations("DatePicker")
+  const locale = useLocale()
+  const [open, setOpen] = useState(false)
+  const set = /^\d{2}:\d{2}/.test(value)
+  const text = set ? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(2026, 0, 1, Number(value.slice(0, 2)), Number(value.slice(3, 5)))) : placeholder ?? t("choose")
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger id={id} disabled={disabled} aria-label={`${label}: ${text}`} aria-invalid={invalid || undefined}
+        className={cn(pickerTrigger(variant), variant === "pill" && "min-w-28", set ? "text-foreground" : "text-muted-foreground", className)}>
+        <Clock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate tabular-nums">{text}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-60 gap-1 rounded-[14px] p-3">
+        <p className="ps-1.5 text-sm font-semibold text-foreground">{label}</p>
+        <TimeWheel value={set ? value.slice(0, 5) : "09:00"} onChange={onChange} />
+        <div className="mt-1 flex justify-end border-t border-separator pt-2">
+          <button type="button" onClick={() => { if (!set) onChange("09:00"); setOpen(false) }}
+            className="rounded-md px-1.5 py-1 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
+            {t("done")}
+          </button>
         </div>
       </PopoverContent>
     </Popover>

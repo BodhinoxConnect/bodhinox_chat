@@ -26,6 +26,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { LeadDto } from '@/lib/meta-ads/leads';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export interface LeadsTableProps {
   /** Admins may export and delete leads. */
@@ -213,10 +214,10 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
           </FilterField>
           <div className="grid gap-2 min-[360px]:grid-cols-2">
             <FilterField label={t('leads.from')}>
-              <Input aria-label={t('leads.from')} type="date" value={filters.from} onChange={(e) => set('from')(e.target.value)} />
+              <DatePicker label={t('leads.from')} value={filters.from} onChange={(v) => set('from')(v)} variant="field" />
             </FilterField>
             <FilterField label={t('leads.to')}>
-              <Input aria-label={t('leads.to')} type="date" value={filters.to} onChange={(e) => set('to')(e.target.value)} />
+              <DatePicker label={t('leads.to')} value={filters.to} onChange={(v) => set('to')(v)} variant="field" />
             </FilterField>
           </div>
         </FiltersPanel>

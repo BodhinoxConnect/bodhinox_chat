@@ -26,6 +26,7 @@ import { SearchListingFields } from "./search-listing-fields";
 import { tagList, type FormErrors, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** What every section gets: the shared form state, a patch function and read-only context. */
 export interface SectionProps {
@@ -223,11 +224,11 @@ function ScheduleSection({ form, update, ctx }: SectionProps) {
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1">
         <Label htmlFor="pf-publish">{t("publishAt")} ({zoneShort})</Label>
-        <Input id="pf-publish" type="datetime-local" value={form.publishAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ publishAt: e.target.value }))} />
+        <DatePicker id="pf-publish" time label={t("publishAt")} value={form.publishAt} onChange={(v) => update(() => ({ publishAt: v }))} disabled={ctx.readOnly} variant="field" />
       </div>
       <div className="space-y-1">
         <Label htmlFor="pf-hide">{t("hideAt")} ({zoneShort})</Label>
-        <Input id="pf-hide" type="datetime-local" value={form.hideAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ hideAt: e.target.value }))} />
+        <DatePicker id="pf-hide" time label={t("hideAt")} value={form.hideAt} onChange={(v) => update(() => ({ hideAt: v }))} disabled={ctx.readOnly} variant="field" />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">{t("scheduleHint")}</p>
       {ctx.errors.schedule && <p className="text-xs text-destructive sm:col-span-2" role="alert">{t("invalid.scheduleOrder")}</p>}

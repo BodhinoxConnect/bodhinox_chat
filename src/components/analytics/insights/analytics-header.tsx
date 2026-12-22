@@ -13,7 +13,6 @@ import { usePathname } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent } from '@/components/ui/popover';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -21,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { NONE, NumberFilter, filterTrigger, type Preset } from '@/components/analytics/range-picker';
 import { customRangeIssue } from '@/lib/analytics/saved-report-shape';
 import { useAnalyticsFilters } from './context';
+import { DatePicker } from '@/components/ui/date-picker';
 
 const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
@@ -78,11 +78,11 @@ export function CustomRangePopover({ anchor, open, onOpenChange, initial, today,
           <div className="grid gap-3 min-[480px]:grid-cols-2">
             <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               {tr('from')}
-              <Input type="date" value={from} max={today} onChange={(e) => { setFrom(e.target.value); setError(null); }} aria-invalid={Boolean(error)} />
+              <DatePicker label={tr('from')} value={from} onChange={(v) => { setFrom(v); setError(null); }} max={today} invalid={Boolean(error)} variant="field" />
             </label>
             <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               {tr('to')}
-              <Input type="date" value={to} max={today} onChange={(e) => { setTo(e.target.value); setError(null); }} aria-invalid={Boolean(error)} />
+              <DatePicker label={tr('to')} value={to} onChange={(v) => { setTo(v); setError(null); }} max={today} invalid={Boolean(error)} variant="field" />
             </label>
           </div>
           {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}

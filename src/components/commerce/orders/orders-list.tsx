@@ -46,6 +46,7 @@ import { ReturnsQueue } from "./returns-queue";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GroupedList, GroupedListRow } from "@/components/ui/grouped-list";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const CASH_DUE = "cash_due";
 const EMPTY: ReadonlySet<string> = new Set();
@@ -275,10 +276,8 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                 options={DATE_PRESETS.map((p) => ({ value: p, label: tl(`date.${p}`) }))} />
               {datePreset === "custom" && (
                 <div className="grid grid-cols-2 gap-2">
-                  <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
-                    aria-label={tl("dateFrom")} className="min-h-11 sm:min-h-9" />
-                  <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
-                    aria-label={tl("dateTo")} className="min-h-11 sm:min-h-9" />
+                  <DatePicker label={tl("dateFrom")} value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} className="w-full" />
+                  <DatePicker label={tl("dateTo")} value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} className="w-full" />
                 </div>
               )}
             </FilterField>

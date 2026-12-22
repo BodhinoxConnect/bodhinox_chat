@@ -22,6 +22,7 @@ import {
 } from "@/lib/commerce/catalogue/variant-matrix";
 import { freshRow, imageKey, type FormImage, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type Patch = (fn: (f: ProductFormState) => Partial<ProductFormState>) => void;
 
@@ -281,7 +282,7 @@ export function PreorderFields({ row, readOnly, errors, onChange }: {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label className="text-xs">{t("preorderShipDate")}</Label>
-            <Input type="date" value={row.shipDate} readOnly={readOnly} onChange={(e) => onChange({ shipDate: e.target.value })} />
+            <DatePicker label={t("preorderShipDate")} value={row.shipDate} onChange={(v) => onChange({ shipDate: v })} disabled={readOnly} variant="field" />
             {errors.has("preorderShipDate") && <p className="text-xs text-destructive">{t("invalid.preorderShipDate")}</p>}
           </div>
           <div className="space-y-1">

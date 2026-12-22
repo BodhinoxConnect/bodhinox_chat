@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { localParts, minutesOf } from '@/lib/appointments/time';
 import type { TaskKind, TaskStatus } from '@/lib/appointments/types';
 import { dueDay } from './grouping';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 /** A task of GET /api/tasks as the browser receives it. */
 export interface LeadTaskDto {
@@ -108,17 +109,16 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="task-due">{t('form.due')}</Label>
-            <Input id="task-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            <DatePicker id="task-due" label={t('form.due')} value={due} onChange={(v) => setDue(v)} variant="field" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="task-remind-day">{t('form.remindDate')}</Label>
-              <Input id="task-remind-day" type="date" value={remindDay} onChange={(e) => setRemindDay(e.target.value)} />
+              <DatePicker id="task-remind-day" label={t('form.remindDate')} value={remindDay} onChange={(v) => setRemindDay(v)} variant="field" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="task-remind-time">{t('form.remindTime')}</Label>
-              <Input id="task-remind-time" type="time" required={!!remindDay} disabled={!remindDay} value={remindTime}
-                onChange={(e) => setRemindTime(e.target.value)} />
+              <TimePicker id="task-remind-time" label={t('form.remindTime')} value={remindTime} onChange={(v) => setRemindTime(v)} disabled={!remindDay} variant="field" />
             </div>
           </div>
           <div className="space-y-1.5">

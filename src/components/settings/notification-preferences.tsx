@@ -13,7 +13,6 @@ import { QUIET_HOURS_EVENT } from '@/lib/notifications/quiet-hours-store';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BrowserNotificationRows } from './browser-notifications-card';
@@ -22,6 +21,7 @@ import { InstantAlertsCard } from './instant-alerts-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
+import { TimePicker } from '@/components/ui/date-picker';
 
 const ENDPOINT = '/api/notifications/preferences';
 type Channel = 'in_app' | 'email' | 'push';
@@ -364,12 +364,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Input type="time" className="w-32 bg-muted" aria-label={tr('quietStart')} value={draft.quiet.start} disabled={saving}
-                          onChange={(e) => setQuiet({ start: e.target.value })} />
+                        <TimePicker label={tr('quietStart')} value={draft.quiet.start} onChange={(v) => setQuiet({ start: v })} disabled={saving} className="w-32" />
                         <span className="text-xs text-muted-foreground">{tr('and')}</span>
-                        <Input type="time" className="w-32 bg-muted" aria-label={tr('quietEnd')} value={draft.quiet.end} disabled={saving}
-                          aria-invalid={Boolean(quietErr)} aria-describedby={quietErr ? 'quiet-error' : undefined}
-                          onChange={(e) => setQuiet({ end: e.target.value })} />
+                        <TimePicker label={tr('quietEnd')} value={draft.quiet.end} onChange={(v) => setQuiet({ end: v })} disabled={saving} invalid={Boolean(quietErr)} className="w-32" />
                       </div>
                       {quietErr && <p id="quiet-error" role="alert" className="mt-1.5 text-xs text-destructive">{tr('sameTimes')}</p>}
                     </div>

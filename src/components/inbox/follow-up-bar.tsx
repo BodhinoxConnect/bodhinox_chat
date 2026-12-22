@@ -11,7 +11,6 @@ import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { addDays } from "@/lib/analytics/range";
 import { dayInZone, fromZonedInput, toZonedInput, wallTimeToUtc } from "@/lib/time/workspace-time";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "./panel-icon";
@@ -32,6 +31,7 @@ import {
   type ConversationReminderKind,
   type ScheduledReply,
 } from "@/types";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** Fired when the member's snoozes change, so the inbox list can hide or show the conversation. */
 export const SNOOZES_CHANGED_EVENT = "inbox:snoozes-changed";
@@ -263,7 +263,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
             </label>
             <label className="block text-xs font-medium">
               {ts("sendAt")}
-              <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
+              <DatePicker time label={ts("sendAt")} value={when} onChange={(v) => setWhen(v)} variant="field" className="mt-1" />
               <span className="text-muted-foreground mt-1 block font-normal">{tZone("inZone", { zone: zoneShort })}</span>
             </label>
             <p className="text-muted-foreground text-xs">{channel === "instagram" ? ts("hintInstagram") : ts("hintWhatsapp")}</p>

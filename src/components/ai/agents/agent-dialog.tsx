@@ -33,6 +33,7 @@ import {
 } from './agent-view';
 import { AgentAssets } from './agent-assets';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
+import { TimePicker } from '@/components/ui/date-picker';
 
 /** A row's own field: no box, its text at the end of the row like iOS. */
 const inlineField = cn(groupedControl, 'min-w-0 flex-1 px-2 text-end');
@@ -248,10 +249,10 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                   {form.mode !== 'always' && (
                     <>
                       <GroupedListField label={t('editor.from')} htmlFor="agent-from">
-                        <Input id="agent-from" type="time" className="w-32" value={form.from} onChange={(e) => set('from', e.target.value)} />
+                        <TimePicker id="agent-from" label={t('editor.from')} value={form.from} onChange={(v) => set('from', v)} className="w-32" />
                       </GroupedListField>
                       <GroupedListField label={t('editor.to')} htmlFor="agent-to" error={errorText('hours', t('editor.errors.hours'))}>
-                        <Input id="agent-to" type="time" className="w-32" value={form.to} onChange={(e) => set('to', e.target.value)} />
+                        <TimePicker id="agent-to" label={t('editor.to')} value={form.to} onChange={(v) => set('to', v)} className="w-32" />
                       </GroupedListField>
                     </>
                   )}

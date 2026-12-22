@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import type { TaskKind, TaskStatus } from '@/lib/appointments/types';
 import { TASK_STATUSES } from '@/lib/appointments/types';
 import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useFailureText, useMembers } from './shared';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export interface TaskDto {
   id: string; kind: TaskKind; title: string; due_at: string | null; assigned_to: string | null; status: TaskStatus;
@@ -93,7 +94,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
       {canManage && (
         <div className="flex flex-wrap items-end gap-2">
           <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="flex-1" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <Input aria-label={t('tasks.due')} type="date" className="w-40" value={due} onChange={(e) => setDue(e.target.value)} />
+          <DatePicker label={t('tasks.due')} value={due} onChange={(v) => setDue(v)} className="w-40" />
           <OptionSelect aria-label={t('tasks.assignee')} className="w-44" value={assignee} onValueChange={setAssignee}
             options={[{ value: '', label: t('tasks.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
           <Button type="button" variant="outline" disabled={busy || !title.trim()} onClick={() => void add()}>{t('tasks.add')}</Button>

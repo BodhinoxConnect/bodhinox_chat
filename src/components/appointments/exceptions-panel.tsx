@@ -25,6 +25,7 @@ import { localDay } from '@/lib/appointments/time';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { RangesEditor } from './hours-editor';
 import { apiRequest, formatDay, useFailureText, type AppointmentConfig } from './shared';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export function ExceptionsPanel({ config, canEdit }: { config: AppointmentConfig; canEdit: boolean }) {
   const t = useTranslations('Appointments');
@@ -128,11 +129,11 @@ export function ExceptionsPanel({ config, canEdit }: { config: AppointmentConfig
             </div>
             <div className="space-y-1">
               <Label htmlFor="exc-from">{t('exceptions.from')}</Label>
-              <Input id="exc-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DatePicker id="exc-from" label={t('exceptions.from')} value={from} onChange={(v) => setFrom(v)} variant="field" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="exc-to">{t('exceptions.to')}</Label>
-              <Input id="exc-to" type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+              <DatePicker id="exc-to" label={t('exceptions.to')} value={to} onChange={(v) => setTo(v)} min={from} variant="field" />
             </div>
             <div className="sm:col-span-2">
               <SegmentedControl<'closed' | 'custom'> aria-label={t('exceptions.customHours')} value={closed ? 'closed' : 'custom'}
