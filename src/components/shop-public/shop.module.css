@@ -112,6 +112,8 @@
   padding-inline: var(--inset);
   border-radius: 0;
 }
+/* A section narrower than the page, in its middle. */
+.slim { width: 100%; max-width: 42rem; margin-inline: auto; }
 /* Pictures that run to the screen's edges; what is written on them stays at page width (.inset). */
 .bleed { padding: 0; }
 .bleed .round { border-radius: 0; }

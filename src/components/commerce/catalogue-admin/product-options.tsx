@@ -177,7 +177,7 @@ export function VariantMatrix({ form, update, currency, readOnly, errors, physic
                     ) : <span className="text-xs text-muted-foreground">{t("madeToOrder")}</span>}
                   </td>
                   <td className="px-3 py-2">
-                    <Input aria-label={t("skuFor", { variant: rowLabel(r) })} aria-invalid={bad.has("sku")} className="h-9 w-36 font-mono" maxLength={64}
+                    <Input aria-label={t("skuFor", { variant: rowLabel(r) })} aria-invalid={bad.has("sku")} className="h-9 w-full min-w-44 font-mono" maxLength={64}
                       value={r.sku} placeholder={t("skuAuto")} readOnly={readOnly} onChange={(e) => setRow(r.key, { sku: e.target.value })} />
                   </td>
                   <td className="px-1 py-2">

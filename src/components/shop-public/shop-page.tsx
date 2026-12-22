@@ -48,7 +48,7 @@ export function ShopPageView({ slug, base, content, facts, shopName, t, locale, 
     : slug === 'faq' ? content.pages.faq.title : null;
   const contact = content.footer.contact;
   return (
-    <article className="mx-auto flex max-w-3xl flex-col gap-4 leading-relaxed">
+    <article className="mx-auto flex w-full max-w-3xl flex-col gap-4 leading-relaxed">
       <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{title ?? t(`pages.${slug}`)}</h1>
       {slug === 'about' && (
         <>

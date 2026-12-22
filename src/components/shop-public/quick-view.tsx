@@ -15,7 +15,7 @@ import { isColorOption } from '@/lib/commerce/shop-colors';
 import { addToCart, cartRoom } from './cart-store';
 import { useDesignExtras } from './design-context';
 import { priceText } from './price-text';
-import { ProductGallery } from './product-gallery';
+import { ProductGallery, ProductMedia } from './product-gallery';
 import { clampQty, photosOfColor, qtyCap, variantFor } from './product-options';
 import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
 import { str } from './section-kit';
@@ -23,7 +23,7 @@ import { ShopDialog } from './shop-dialog';
 import css from './shop.module.css';
 
 /** What the window needs of a product; a list sends this for each of its cards. */
-export type QuickProduct = Pick<PublicProduct, 'name' | 'images' | 'variants' | 'digital'>;
+export type QuickProduct = Pick<PublicProduct, 'name' | 'images' | 'variants' | 'digital' | 'imageAlts'>;
 
 interface Shown { handle: string; product: QuickProduct; currency: string | null; /** The product's own page. */ href: string; portrait: boolean }
 
@@ -90,7 +90,9 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
     <div data-product-layout="quick" className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:gap-6 md:p-6 [overflow-wrap:anywhere]">
       {/* On phones the photo leaves room for what is chosen. */}
       <div className={`mx-auto w-full md:max-w-none ${portrait ? 'max-w-[30dvh]' : 'max-w-[38dvh]'}`}>
-        <ProductGallery images={shownPhotos.map((i) => product.images[i])} name={product.name} index={Math.max(0, shownPhotos.indexOf(image))} onIndex={(i) => setImage(shownPhotos[i])} show="none" portrait={portrait} sizes="(min-width: 768px) 28rem, 100vw" />
+        <ProductMedia alts={Object.fromEntries(product.images.flatMap((url, i) => (product.imageAlts?.[i] ? [[url, product.imageAlts[i]]] : [])))}>
+          <ProductGallery images={shownPhotos.map((i) => product.images[i])} name={product.name} index={Math.max(0, shownPhotos.indexOf(image))} onIndex={(i) => setImage(shownPhotos[i])} show="none" portrait={portrait} sizes="(min-width: 768px) 28rem, 100vw" />
+        </ProductMedia>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div>

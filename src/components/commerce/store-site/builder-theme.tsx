@@ -3,14 +3,14 @@
 /** The builder's Theme workspace: colors, fonts, page, products and banner of the whole shop, and the layout pickers. */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Info, RotateCcw } from "lucide-react";
+import { Info, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import {
-  contrastRatio, SHOP_COLOR_KEYS, SHOP_FONT_IDS, SHOP_FONTS, SHOP_LAYOUT_OPTIONS, SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, SHOP_TEXT_LIMITS,
+  contrastRatio, OWN_COLOR_NAME, OWN_COLORS, SHOP_COLOR_KEYS, SHOP_FONT_IDS, SHOP_FONTS, SHOP_LAYOUT_OPTIONS, SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, SHOP_TEXT_LIMITS,
   type ShopLayout, type ShopStyle, type ShopThemeSettings,
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
@@ -121,6 +121,37 @@ function ColorSets() {
   );
 }
 
+/** Colors of the owner's own beside the five: offered wherever a color is picked. */
+function OwnColorList() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, theme, setTheme, canEdit } = useBuilder();
+  const list = doc.theme.ownColors ?? [];
+  const keep = (next: typeof list, key?: string) => setTheme({ ownColors: next.length ? next : undefined }, key);
+  const change = (at: number, patch: Partial<(typeof list)[number]>, key: string) => keep(list.map((c, i) => (i === at ? { ...c, ...patch } : c)), key);
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] font-medium">{t("myColors.title")}</p>
+      <p className="pb-1 text-xs text-muted-foreground">{t("myColors.hint")}</p>
+      {list.map((own, i) => (
+        <div key={i} className="space-y-2 rounded-xl border border-border p-2">
+          <div className="flex items-center gap-2">
+            <Input className="min-w-0 flex-1" aria-label={t("myColors.name", { n: i + 1 })} placeholder={t("myColors.name", { n: i + 1 })} maxLength={OWN_COLOR_NAME} disabled={!canEdit}
+              value={own.name} onChange={(e) => change(i, { name: e.target.value }, `own-color-name-${i}`)} />
+            {canEdit && (
+              <Button type="button" size="icon-sm" variant="ghost" className="shrink-0" aria-label={t("myColors.remove", { n: i + 1 })} title={t("myColors.remove", { n: i + 1 })}
+                onClick={() => keep(list.filter((_, j) => j !== i))}><Trash2 /></Button>
+            )}
+          </div>
+          <ColorInput label={t("colorCode")} value={own.color} onChange={(color) => change(i, { color }, `own-color-${i}`)} />
+        </div>
+      ))}
+      {canEdit && list.length < OWN_COLORS && (
+        <Button type="button" size="sm" variant="outline" onClick={() => keep([...list, { name: "", color: theme.colors.primary }])}><Plus />{t("myColors.add")}</Button>
+      )}
+    </div>
+  );
+}
+
 export function ThemePanel({ themeName, onBrowse, group }: { themeName: string; onBrowse: () => void; /** Opened and brought into view: asked for by "Find". */ group?: string }) {
   const groups = useRef<HTMLDivElement>(null);
   // After the panel has its height.
@@ -154,6 +185,7 @@ export function ThemePanel({ themeName, onBrowse, group }: { themeName: string; 
             {Object.keys(doc.theme.colors).length > 0 && (
               <Button type="button" variant="ghost" size="sm" disabled={!canEdit} onClick={() => setTheme({ colors: {} })}><RotateCcw />{t("resetColors")}</Button>
             )}
+            <OwnColorList />
           </Group>
           <Group id="type">
             {(["heading", "body"] as const).map((key) => <FontChoice key={key} name={key} auto={ts("templateFont", { font: ts(`fonts.${base.font[key]}`) })} />)}

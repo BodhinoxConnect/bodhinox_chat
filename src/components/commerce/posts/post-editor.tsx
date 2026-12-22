@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One article: title, picture, the marked text with its preview, short text, author, tags, products, when it goes live and how it shows
+ * One article: title, picture, the text, short text, author, tags, products, when it goes live and how it shows
  * in search. A save names the version it was read at, so a change made elsewhere meanwhile is never overwritten.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -25,6 +25,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { isoToZonedInput, timeZoneShortLabel, zonedInputToIso } from "@/lib/time/workspace-time";
 import type { PostPublish, PostView } from "@/lib/commerce/shop-posts";
+import { RichField } from "@/components/commerce/store-site/builder-rich";
 import { PostProducts } from "./post-products";
 
 // The server's bounds (POST_BOUNDS in shop-posts.ts, which the browser cannot import: it reads the database).
@@ -97,7 +98,7 @@ export function PostEditor({ id, handle, canEdit, onClose }: { id: string | null
     </button>
   );
   if (failed || !form) return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
       {backButton}
       {failed && id ? <InlineError message={tp("loadError")} onRetry={() => { setFailed(false); void load(id); }} /> : <PageLoading rows={4} />}
     </div>
@@ -143,7 +144,7 @@ export function PostEditor({ id, handle, canEdit, onClose }: { id: string | null
 
   const off = !canEdit || busy;
   return (
-    <form className="mx-auto w-full max-w-3xl space-y-5" data-support-area="commerce.store" onSubmit={(e) => { e.preventDefault(); if (valid && canEdit) void save(); }}>
+    <form className="mx-auto w-full max-w-6xl space-y-5" data-support-area="commerce.store" onSubmit={(e) => { e.preventDefault(); if (valid && canEdit) void save(); }}>
       {backButton}
       <PageHeader className="mb-0" title={post ? t("editTitle") : tp("add")} primaryAction={(
         <>
@@ -161,83 +162,80 @@ export function PostEditor({ id, handle, canEdit, onClose }: { id: string | null
       )} />
       {!canEdit && <p className="text-sm text-muted-foreground">{tp("readOnly")}</p>}
 
-      <Group>
-        <div className="space-y-1.5">
-          <Label htmlFor="post-title">{t("title")}</Label>
-          <Input id="post-title" value={form.title} maxLength={MAX.title} readOnly={off} required onChange={(e) => set({ title: e.target.value })} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="post-picture">{t("picture")}</Label>
-          {form.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element -- the shop's own picture
-            <img src={form.imageUrl} alt="" className="aspect-[3/2] w-full max-w-sm rounded-lg border border-border object-cover" />
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button id="post-picture" type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={off} onClick={() => setPicking(true)}>
-              <ImagePlus className="size-4" aria-hidden />{t(form.image ? "changePicture" : "choosePicture")}
-            </Button>
-            {form.image && <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" disabled={off} onClick={() => set({ image: null, imageUrl: null })}>{t("removePicture")}</Button>}
-          </div>
-        </div>
-        {form.image && (
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <Group>
           <div className="space-y-1.5">
-            <Label htmlFor="post-alt">{t("pictureAlt")}</Label>
-            <Input id="post-alt" value={form.imageAlt} maxLength={MAX.imageAlt} readOnly={off} onChange={(e) => set({ imageAlt: e.target.value })} />
+            <Label htmlFor="post-title">{t("title")}</Label>
+            <Input id="post-title" value={form.title} maxLength={MAX.title} readOnly={off} required onChange={(e) => set({ title: e.target.value })} />
           </div>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor="post-body">{t("text")}</Label>
-          <Textarea id="post-body" rows={12} className="max-h-[60vh]" value={form.body} maxLength={MAX.body} readOnly={off} aria-describedby="post-body-hint"
-            onChange={(e) => set({ body: e.target.value })} />
-          <p id="post-body-hint" className="text-xs text-muted-foreground">{t("textHint")}</p>
-        </div>
-        {form.body.trim() && (
           <div className="space-y-1.5">
-            <p className="text-sm font-medium">{t("preview")}</p>
-            {/* The preview's links lead nowhere from here. */}
-            <div inert className="break-words rounded-lg border border-border p-3 text-sm"><RichText text={form.body} base={`/s/${handle}`} /></div>
+            <p className="text-sm font-medium">{t("text")}</p>
+            {!canEdit ? <div inert className="break-words rounded-lg border border-border p-3 text-sm"><RichText text={form.body} base={`/s/${handle}`} /></div>
+              : <div inert={busy}><RichField id="post-body" label={t("text")} value={form.body} max={MAX.body} rows={18} canEdit plainLink className="max-h-[70vh] px-3.5 py-3 leading-relaxed" onChange={(value) => set({ body: value ?? "" })} /></div>}
           </div>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor="post-excerpt">{t("excerpt")}</Label>
-          <Textarea id="post-excerpt" rows={3} value={form.excerpt} maxLength={MAX.excerpt} readOnly={off} aria-describedby="post-excerpt-hint" onChange={(e) => set({ excerpt: e.target.value })} />
-          <p id="post-excerpt-hint" className="text-xs text-muted-foreground">{t("excerptHint")}</p>
-        </div>
-      </Group>
+          <div className="space-y-1.5">
+            <Label htmlFor="post-excerpt">{t("excerpt")}</Label>
+            <Textarea id="post-excerpt" rows={3} value={form.excerpt} maxLength={MAX.excerpt} readOnly={off} aria-describedby="post-excerpt-hint" onChange={(e) => set({ excerpt: e.target.value })} />
+            <p id="post-excerpt-hint" className="text-xs text-muted-foreground">{t("excerptHint")}</p>
+          </div>
+        </Group>
 
-      <Group>
-        <div className="space-y-1.5">
-          <Label htmlFor="post-author">{t("author")}</Label>
-          <Input id="post-author" value={form.author} maxLength={MAX.author} readOnly={off} onChange={(e) => set({ author: e.target.value })} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="post-tags">{t("tags")}</Label>
-          <Input id="post-tags" value={form.tags} readOnly={off} aria-invalid={tagsBad} aria-describedby="post-tags-hint" onChange={(e) => set({ tags: e.target.value })} />
-          <p id="post-tags-hint" className={`text-xs ${tagsBad ? "text-destructive" : "text-muted-foreground"}`}>{t("tagsHint", { max: MAX.tags, length: MAX.tag })}</p>
-        </div>
-        <PostProducts value={form.products} max={MAX.products} readOnly={off} onChange={(products) => set({ products })} />
-      </Group>
-
-      <Group>
-        <div className="space-y-2">
-          <p className="text-sm font-medium">{t("visibility")}</p>
-          <SegmentedControl aria-label={t("visibility")} value={form.publish} onValueChange={(publish) => set({ publish })}
-            options={(["draft", "now", "at"] as const).map((value) => ({ value, label: t(value === "now" && live ? "publish.live" : `publish.${value}`), disabled: off }))} />
-          {form.publish === "at" && (
-            <div className="space-y-1.5">
-              <DatePicker time variant="field" className="sm:w-64" label={t("publishAt")} value={form.at} disabled={off} invalid={!!form.at && !at}
-                onChange={(value) => set({ at: value })} aria-describedby="post-zone" />
-              <p id="post-zone" className="text-xs text-muted-foreground">{timeZone.replace(/_/g, " ")} ({timeZoneShortLabel(timeZone, locale)})</p>
+        <div className="space-y-5 lg:row-span-2">
+          <Group>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t("visibility")}</p>
+              <SegmentedControl aria-label={t("visibility")} value={form.publish} onValueChange={(publish) => set({ publish })}
+                options={(["draft", "now", "at"] as const).map((value) => ({ value, label: t(value === "now" && live ? "publish.live" : `publish.${value}`), disabled: off }))} />
+              {form.publish === "at" && (
+                <div className="space-y-1.5">
+                  <DatePicker time variant="field" className="sm:w-64 lg:w-full" label={t("publishAt")} value={form.at} disabled={off} invalid={!!form.at && !at}
+                    onChange={(value) => set({ at: value })} aria-describedby="post-zone" />
+                  <p id="post-zone" className="text-xs text-muted-foreground">{timeZone.replace(/_/g, " ")} ({timeZoneShortLabel(timeZone, locale)})</p>
+                </div>
+              )}
             </div>
-          )}
+          </Group>
+          <Group>
+            <div className="space-y-1.5">
+              <Label htmlFor="post-picture">{t("picture")}</Label>
+              {form.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- the shop's own picture
+                <img src={form.imageUrl} alt="" className="aspect-[3/2] w-full max-w-sm lg:max-w-none rounded-lg border border-border object-cover" />
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button id="post-picture" type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={off} onClick={() => setPicking(true)}>
+                  <ImagePlus className="size-4" aria-hidden />{t(form.image ? "changePicture" : "choosePicture")}
+                </Button>
+                {form.image && <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" disabled={off} onClick={() => set({ image: null, imageUrl: null })}>{t("removePicture")}</Button>}
+              </div>
+            </div>
+            {form.image && (
+              <div className="space-y-1.5">
+                <Label htmlFor="post-alt">{t("pictureAlt")}</Label>
+                <Input id="post-alt" value={form.imageAlt} maxLength={MAX.imageAlt} readOnly={off} onChange={(e) => set({ imageAlt: e.target.value })} />
+              </div>
+            )}
+          </Group>
+          <Group>
+            <div className="space-y-1.5">
+              <Label htmlFor="post-author">{t("author")}</Label>
+              <Input id="post-author" value={form.author} maxLength={MAX.author} readOnly={off} onChange={(e) => set({ author: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="post-tags">{t("tags")}</Label>
+              <Input id="post-tags" value={form.tags} readOnly={off} aria-invalid={tagsBad} aria-describedby="post-tags-hint" onChange={(e) => set({ tags: e.target.value })} />
+              <p id="post-tags-hint" className={`text-xs ${tagsBad ? "text-destructive" : "text-muted-foreground"}`}>{t("tagsHint", { max: MAX.tags, length: MAX.tag })}</p>
+            </div>
+            <PostProducts value={form.products} max={MAX.products} readOnly={off} onChange={(products) => set({ products })} />
+          </Group>
         </div>
-      </Group>
 
-      <Group>
-        <h2 className="text-base font-semibold">{t("listing")}</h2>
-        <SearchListingFields value={form.listing} onChange={(listing) => set({ listing })} images={[]} readOnly={off}
-          hint={t("listingHint")} addressHint={t("addressHint")} />
-      </Group>
+        <Group>
+          <h2 className="text-base font-semibold">{t("listing")}</h2>
+          <SearchListingFields value={form.listing} onChange={(listing) => set({ listing })} images={[]} readOnly={off}
+            hint={t("listingHint")} addressHint={t("addressHint")} />
+        </Group>
+      </div>
 
       {canEdit && post && (
         <Button type="button" variant="ghost" className="min-h-11 text-destructive hover:text-destructive sm:min-h-9" disabled={busy} onClick={() => void remove()}>{t("delete")}</Button>

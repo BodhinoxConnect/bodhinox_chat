@@ -196,8 +196,8 @@ describe("the settings of the product lists", () => {
   });
 });
 
-describe("the search, account and not-found pages", () => {
-  it.each(["search", "account", "missing"] as const)("%s has a main part and sections of its own", (page) => {
+describe("the search, account, not-found, store and order status pages", () => {
+  it.each(["search", "account", "missing", "about", "faq", "terms", "track"] as const)("%s has a main part and sections of its own", (page) => {
     expect(mainPageOf(start(), page)).toBe(page);
     expect(placesOf(start(), page)).toEqual([MAIN]);
     const doc = withSections(start(), page, [newSection("text", "txt104")]);

@@ -205,3 +205,23 @@ describe("words that are hard to read", () => {
     expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "@text" }]))).toEqual([]);
   });
 });
+
+describe("a planned, form or articles section", () => {
+  const section = (type: string, settings: Record<string, unknown> = {}, more = {}) => ({ id: "new001", type, settings, items: [], ...more });
+  const told = { ...known, forms: { [ID]: { key: "k", name: "Ask us" } }, posts: { "3 ": [] } } as typeof known;
+  const why = (s: object, facts = told) => look({ sections: [s] }, facts).map((f) => (f.why ? `${f.group} ${f.why}` : f.group));
+  it("is worth a look when it ends before it starts", () => {
+    const style = { from: "2027-01-02T00:00:00.000Z", until: "2027-01-01T00:00:00.000Z" };
+    expect(why(text("Hi", { style }))).toEqual(["unfinished dates"]);
+    expect(why(text("Hi", { style: { from: style.until, until: style.from } }))).toEqual([]);
+  });
+  it("needs a form that is live", () => {
+    expect(why(section("form"))).toEqual(["empty noForm"]);
+    expect(why(section("form", { form: UNKNOWN }))).toEqual(["empty noForm"]);
+    expect(why(section("form", { form: ID }))).toEqual([]);
+  });
+  it("needs an article, where the builder knows", () => {
+    expect(why(section("blog_posts"))).toEqual(["empty noArticle"]);
+    expect(why(section("blog_posts", { tag: "care" }))).toEqual([]);
+  });
+});

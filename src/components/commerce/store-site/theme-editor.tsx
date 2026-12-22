@@ -32,6 +32,7 @@ import { currentTheme } from "@/lib/commerce/shop-theme-library";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
 import { Canvas } from "./builder-canvas";
+import { AiProposal } from "./builder-ai-change";
 import { checkDraft, type Finding, type Waits } from "./builder-check";
 import { CheckPanel } from "./builder-check-panel";
 import { Inspector } from "./builder-inspector";
@@ -299,6 +300,7 @@ function Builder() {
         nav={phone ? null : nav} onOpen={openWorkspace} onPublish={askPublish} walking={walking} onWalk={walk} board={board} onBoard={showBoard}
         onFind={() => setFinding(true)} onShortcuts={() => setKeys(true)} example={example} onExample={setExample} />
       <SaveNotice />
+      <AiProposal />
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         {phone && nav}
         <div style={phone ? undefined : { width: panelWidth }} className={cn("min-h-0 w-full flex-1 flex-col bg-card lg:flex-none", full ? "lg:hidden" : "lg:flex", previewing ? "hidden" : "flex")}>

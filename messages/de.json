@@ -4343,6 +4343,9 @@
           "curve": "Bogen",
           "slant": "Nach rechts ansteigend",
           "slant_back": "Nach links ansteigend"
+        },
+        "width": {
+          "narrow": "Schmal"
         }
       },
       "items": {
@@ -4369,6 +4372,95 @@
         "wordsHint": "Eine Gruppe pro Zeile, Wörter mit Komma getrennt. Die Suche nach einem findet auch die anderen.",
         "wordsPlaceholder": "Pullover, Sweater",
         "wordsWrong": "Höchstens {groups} Zeilen mit je höchstens {words} kurzen Wörtern."
+      },
+      "languages": {
+        "title": "Sprachen",
+        "main": "Shop-Sprache",
+        "hint": "Für Schaltflächen, Beschriftungen und Meldungen. Deine Texte bleiben wie geschrieben, und diese Vorschau bleibt in deiner Sprache.",
+        "asApp": "Automatisch",
+        "more": "Käufer können auch wählen"
+      },
+      "myColors": {
+        "title": "Eigene Farben",
+        "hint": "Bis zu sechs. Sie erscheinen überall, wo du eine Farbe wählst.",
+        "name": "Farbe {n}",
+        "remove": "Farbe {n} entfernen",
+        "add": "Farbe hinzufügen"
+      },
+      "create": {
+        "product": "Produkt erstellen",
+        "collection": "Kollektion erstellen",
+        "name": "Name",
+        "price": "Preis",
+        "priceIn": "Preis ({currency})",
+        "live": "Jetzt im Shop zeigen",
+        "save": "Erstellen",
+        "cancel": "Abbrechen",
+        "failed": "Das hat nicht geklappt. Versuche es erneut.",
+        "badPrice": "Gib einen Preis ein, etwa 499.",
+        "draftName": "{name} (Entwurf)",
+        "savedDraft": "Als Entwurf gespeichert. Käufer sehen es, sobald du es veröffentlichst."
+      },
+      "check": {
+        "why": {
+          "dates": "Der Abschnitt endet vor dem Beginn, Käufer sehen ihn nie",
+          "noForm": "Kein aktives Formular gewählt",
+          "noArticle": "Kein veröffentlichter Artikel zum Zeigen"
+        }
+      },
+      "aiChange": {
+        "open": "Mit KI ändern",
+        "title": "Seite ändern",
+        "description": "Sagen Sie, was anders sein soll. Sie sehen die Änderungen auf der Seite, bevor etwas gespeichert wird.",
+        "idea": "Was soll sich ändern?",
+        "placeholder": "Banner niedriger machen und darunter eine Zeile zum Sale einfügen",
+        "hint": "Verbraucht eine KI-Nachricht. Ihr Live-Shop ändert sich erst, wenn Sie veröffentlichen.",
+        "write": "Änderungen vorschlagen",
+        "writing": "Wird bearbeitet…",
+        "failed": "Diese Änderungen waren nicht möglich. Versuchen Sie es erneut oder formulieren Sie es anders.",
+        "unfinished": "Ein Feld auf dieser Seite ist unfertig. Bitte zuerst korrigieren.",
+        "proposed": "Vorgeschlagene Änderungen",
+        "notSaved": "Noch nicht gespeichert. Ihr Live-Shop ist unverändert.",
+        "keep": "Behalten",
+        "did": {
+          "edit": "{name}: {fields} ändern",
+          "add": "{name} hinzufügen",
+          "remove": "{name} entfernen",
+          "move": "{name} verschieben",
+          "hide": "{name} ausblenden",
+          "show": "{name} einblenden",
+          "change": "{name} ändern"
+        }
+      },
+      "mainPart": {
+        "about": "Seitentext",
+        "track": "Bestellstatus",
+        "contact": "Seitentext",
+        "faq": "Seitentext",
+        "shipping": "Seitentext",
+        "refund": "Seitentext",
+        "privacy": "Seitentext",
+        "terms": "Seitentext"
+      },
+      "pageNames": {
+        "track": "Sendungsverfolgung",
+        "about": "Über uns",
+        "contact": "Kontakt",
+        "faq": "Häufige Fragen",
+        "shipping": "Versandbedingungen",
+        "refund": "Rückgabe und Erstattung",
+        "privacy": "Datenschutz",
+        "terms": "Nutzungsbedingungen"
+      },
+      "modules": {
+        "missing_page": {
+          "name": "Seite nicht gefunden",
+          "hint": "Eigene Worte, Bild und Schaltfläche für eine falsche Adresse. Zum Verwenden einschalten."
+        },
+        "lock_screen": {
+          "name": "Sperrbildschirm",
+          "hint": "Eigene Worte, Bild und Schaltfläche, solange der Shop geschlossen ist oder ein Passwort hat. Zum Verwenden einschalten. Die Schaltfläche öffnet nur Webadressen."
+        }
       }
     },
     "posts": {
@@ -4400,8 +4492,6 @@
         "removePicture": "Bild entfernen",
         "pictureAlt": "Bildbeschreibung",
         "text": "Text",
-        "textHint": "**fett**, _kursiv_, [Wörter](https://example.com). Zeilen mit \"- \" oder \"1. \" beginnen für eine Liste.",
-        "preview": "Vorschau",
         "excerpt": "Kurztext",
         "excerptHint": "Wird auf der Blogseite unter dem Titel angezeigt.",
         "author": "Autor",
@@ -4450,7 +4540,6 @@
     },
     "discountsPage": {
       "title": "Rabatte",
-      "subtitle": "Codes, automatische Rabatte, Preisregeln und Gratisgeschenke.",
       "new": "Neuer Rabatt",
       "loading": "Rabatte werden geladen",
       "loadError": "Die Rabatte konnten nicht geladen werden.",
@@ -4499,7 +4588,6 @@
     },
     "abandoned": {
       "title": "Abgebrochene Warenkörbe",
-      "subtitle": "Warenkörbe ohne Bestellung und durch Erinnerung zurückgewonnene.",
       "loading": "Warenkörbe werden geladen",
       "loadError": "Die Warenkörbe konnten nicht geladen werden.",
       "empty": "Keine abgebrochenen Warenkörbe.",
@@ -4521,7 +4609,6 @@
     },
     "shopCustomers": {
       "title": "Kunden",
-      "subtitle": "Alle, die bei dir bestellt haben.",
       "loading": "Kunden werden geladen",
       "loadError": "Die Kunden konnten nicht geladen werden.",
       "search": "Name oder Nummer suchen",
@@ -4705,6 +4792,48 @@
       "replySaved": "Antwort gespeichert",
       "cancel": "Abbrechen",
       "noMatch": "Keine Bewertung passt."
+    },
+    "storeReady": {
+      "festive": {
+        "title": "Festliche Looks",
+        "button": "Jetzt shoppen",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Frohes Diwali",
+          "text": "Wir wünschen dir Licht und Freude. Sieh, was wir für das Fest ausgesucht haben.",
+          "shelf": "Für Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Frohes Holi",
+          "text": "Einen bunten Tag. Sieh, was wir für das Fest ausgesucht haben.",
+          "shelf": "Für Holi"
+        },
+        "eid": {
+          "name": "Eid",
+          "heading": "Eid Mubarak",
+          "text": "Alles Gute für dich und deine Familie. Sieh, was wir für Eid ausgesucht haben.",
+          "shelf": "Für Eid"
+        },
+        "christmas": {
+          "name": "Weihnachten",
+          "heading": "Frohe Weihnachten",
+          "text": "Schöne Feiertage. Sieh, was wir für Weihnachten ausgesucht haben.",
+          "shelf": "Für Weihnachten"
+        },
+        "newYear": {
+          "name": "Neujahr",
+          "heading": "Frohes neues Jahr",
+          "text": "Ein gutes neues Jahr. Starte es mit einem Blick in den Shop.",
+          "shelf": "Zum Jahresstart"
+        },
+        "summerSale": {
+          "name": "Sommerschlussverkauf",
+          "heading": "Sommerschlussverkauf",
+          "text": "Sieh, was wir für den Sommer ausgesucht haben.",
+          "shelf": "Für den Sommer"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -4776,6 +4905,22 @@
     "watchOnVimeo": "Auf Vimeo ansehen",
     "reviews": {
       "reply": "Antwort des Shops"
+    },
+    "language": "Sprache",
+    "buy": {
+      "askTextQty": "Hallo, ich habe eine Frage zu {product}, Menge {quantity}: {url}"
+    },
+    "wishlist": {
+      "title": "Gemerkte Artikel",
+      "view": "Gemerkte Artikel ansehen",
+      "empty": "Auf diesem Gerät ist noch nichts gemerkt.",
+      "retry": "Erneut versuchen"
+    }
+  },
+  "WebForms": {
+    "notice": {
+      "title": "Das Formular \"{form}\" wurde ausgefüllt",
+      "body": "Öffnen Sie die Antworten, um sie zu sehen."
     }
   }
 }

@@ -9,7 +9,7 @@ import { ready, useBuilder } from "./builder-context";
 import { DESIGN_FILE_MAX, designFile, readDesignFile } from "./builder-design-file";
 
 /** The parts a draft may be without: named, so an import takes away those the file does not have. */
-const NONE: Partial<ShopDocument> = { modules: undefined, pageSections: undefined, customPages: undefined, productPage: undefined, listPage: undefined, designs: undefined, seo: undefined, saved: undefined };
+const NONE: Partial<ShopDocument> = { modules: undefined, pageSections: undefined, customPages: undefined, productPage: undefined, listPage: undefined, designs: undefined, seo: undefined, searchWords: undefined, languages: undefined };
 
 export function useDesignFile() {
   const t = useTranslations("Commerce.storeEditor");
@@ -34,7 +34,10 @@ export function useDesignFile() {
       const read = file.size <= DESIGN_FILE_MAX ? readDesignFile(await file.text(), view.accountId) : null;
       if (!read) { toast.error(t("designFile.bad")); return; }
       if (!(await confirm({ title: t("designFile.replaceTitle"), body: t("designFile.replaceBody"), confirmLabel: t("designFile.replace"), destructive: true }))) return;
-      if (!update({ ...NONE, ...read.doc })) return;
+      // The kept sections are the owner's own list, not part of the design: they stay.
+      const design = { ...read.doc };
+      delete design.saved;
+      if (!update({ ...NONE, ...design })) return;
       select(null);
       setPage("home");
       toast.success(read.dropped ? t("designFile.doneWithout", { count: read.dropped }) : t("designFile.done"));

@@ -66,7 +66,8 @@ export function FilesLibrary() {
     setBusy("more");
     try {
       const next = await load(q, kind, page.next_cursor);
-      setAnswer({ key, page: { ...next, items: [...page.items, ...next.items] } });
+      // Not over the answer to a newer search.
+      setAnswer((now) => (now?.key === key ? { key, page: { ...next, items: [...page.items, ...next.items] } } : now));
     } catch {
       toast.error(t("loadError"));
     } finally {

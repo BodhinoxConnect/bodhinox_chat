@@ -7,6 +7,7 @@ import { SHOP_DESIGN, type DesignGroup } from "@/lib/commerce/shop-design";
 import { isSeeThrough, solidOn } from "@/lib/commerce/shop-color-value";
 import { ownCssColors } from "@/lib/commerce/shop-css";
 import { parseRichText } from "@/lib/commerce/shop-rich-text";
+import { postsKey } from "@/lib/commerce/shop-section-data";
 import {
   contentOf, drawnSection, groupsOver, isHidden, isPageSlug, MODULE_SPECS, moduleOf, pagesOn, partFields, SHOP_MODULE_IDS, TAB_COUNT, takesOwnCss, fieldsOf,
   type FieldValues, type ShopDocument, type ShopField, type ShopMenuLink, type ShopSection,
@@ -25,7 +26,7 @@ import { designOf, ownPageOf, sectionsOf } from "./builder-pages";
 
 export const CHECK_GROUPS = ["unfinished", "link", "hidden", "empty", "missing", "contrast", "picture"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
-export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "someVisitors" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "popupLabel" | "popupWords" | "cssColor" | "cssOff";
+export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "someVisitors" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "popupLabel" | "popupWords" | "cssColor" | "cssOff" | "dates" | "noForm" | "noArticle";
 export interface Finding {
   group: CheckGroup;
   why?: CheckWhy;
@@ -38,7 +39,7 @@ export interface Finding {
   section?: ShopSection;
   design?: DesignGroup;
 }
-type Known = Pick<ThemeEditorView["preview"], "products" | "gone" | "tree" | "collections" | "whatsappPhone" | "facts" | "name" | "reviews">;
+type Known = Pick<ThemeEditorView["preview"], "products" | "gone" | "tree" | "collections" | "whatsappPhone" | "facts" | "name" | "reviews" | "forms" | "posts">;
 
 /** A product buyers cannot open: it was looked for and not found, and was not picked since. */
 const isGone = (id: string, known: Known): boolean => known.gone.includes(id) && !known.products.some((p) => p.id === id);
@@ -118,6 +119,12 @@ const hasList = (item: FieldValues, ctx: SectionContext): boolean => item.kind =
 
 /** Reviews that were looked for and are not there. Those of a scope that was picked since the draft was saved are not known. */
 const noReviews = (values: FieldValues, ctx: SectionContext): boolean => reviewsOf(values, ctx)?.latest.length === 0;
+
+/** A form or articles section with nothing live to show. What the builder was not told about is never called wrong. */
+function nothingLive({ type, settings }: ShopSection, known: Known): "noForm" | "noArticle" | null {
+  if (type === "form") return !settings.form || (known.forms && !known.forms[settings.form as string]) ? "noForm" : null;
+  return type === "blog_posts" && known.posts?.[postsKey(settings)]?.length === 0 ? "noArticle" : null;
+}
 
 /** Whether buyers see nothing of a section, which is there in the builder only. */
 export function isEmptySection(section: ShopSection, ctx: SectionContext): boolean {
@@ -245,7 +252,12 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
         if (weakCss(section, theme)) add(undefined, { group: "contrast", why: "cssColor" }, "design");
       }
       section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfWritten(item); if (half) add(i, { group: "unfinished", why: half }); });
-      if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
+      // Buyers would never see it: its time is over before it begins.
+      const { from, until } = section.style ?? {};
+      if (from && until && Date.parse(until) <= Date.parse(from)) add(undefined, { group: "unfinished", why: "dates" }, "design");
+      const bare = nothingLive(section, known);
+      if (bare) add(undefined, { group: "empty", why: bare });
+      else if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
       // A setting that does nothing now, like the second button of a banner that is one link, has nothing wrong.
       for (const trouble of partTroubles(usedFields(section, theme), section.settings, doc, known)) add(undefined, trouble);
       section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), section.settings.press === "all" ? { ...item, press: "all" } : item, doc, known)) add(i, trouble); });

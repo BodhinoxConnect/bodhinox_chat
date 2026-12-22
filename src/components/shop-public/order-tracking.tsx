@@ -1,16 +1,17 @@
 /**
  * The buyer's order tracking page body (store plan Phase 5): code, status,
- * timeline, items, totals, courier. Server-rendered; the data
- * (loadOrderTracking) holds no phone number, street address or internal id.
+ * timeline, items, totals, courier. Drawn by the server for buyers and by the
+ * builder's canvas with a sample order; the data (loadOrderTracking) holds no
+ * phone number, street address or internal id.
  */
-import { getTranslations } from 'next-intl/server';
+import { useTranslations } from 'next-intl';
 import { Check, Circle, X } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';
 import type { OrderTrackingView } from '@/lib/commerce/order-tracking';
 import css from './shop.module.css';
 
-export async function OrderTracking({ view, locale, timeZone }: { view: OrderTrackingView; locale: string; timeZone: string }) {
-  const t = await getTranslations('ShopPublic');
+export function OrderTracking({ view, locale, timeZone }: { view: OrderTrackingView; locale: string; timeZone: string }) {
+  const t = useTranslations('ShopPublic');
   const money = (minor: number | null) => {
     if (minor === null) return '';
     return formatMoney(minor, view.currency, { locale });

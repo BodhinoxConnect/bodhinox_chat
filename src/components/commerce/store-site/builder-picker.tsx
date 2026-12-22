@@ -17,6 +17,7 @@ import { READY_SECTIONS, readySection, type ReadyT } from "@/lib/commerce/shop-r
 import { readSectionCode, sectionCode } from "@/lib/commerce/shop-section-code";
 import { newSection, SECTION_GROUPS, type SavedSection, type SectionGroup, type ShopSection, type ShopSectionType } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
+import { FestiveLooks, useFestiveLooks } from "./builder-festive";
 import { needsNumber } from "./builder-inspector";
 import { newId } from "./builder-pages";
 import { PanelHeader } from "./builder-panels";
@@ -49,6 +50,7 @@ export function SectionPicker({ at, above, onClose }: { at: number; /** Over the
   const made = wanted || shelf === "ready"
     ? GROUPS.map((id) => ({ id, entries: ready.filter((e) => e.group === id && has(`${tr(`names.${e.id}`)} ${t(`sectionGroups.${id}`)}`)) })).filter((g) => g.entries.length) : [];
   const saved = wanted || shelf === "saved" ? (doc.saved ?? []).filter((s) => has(`${s.name} ${t(`sections.${s.section.type}`)}`)) : [];
+  const festive = useFestiveLooks(!!wanted || shelf === "ready", has);
 
   return (
     <>
@@ -91,6 +93,7 @@ export function SectionPicker({ at, above, onClose }: { at: number; /** Over the
             </ul>
           </section>
         ))}
+        <FestiveLooks looks={festive} preview={preview} at={at} above={above} onClose={onClose} />
 
         {!wanted && shelf === "saved" && <div className="pt-3"><ImportSection preview={preview} /></div>}
         {wanted && saved.length > 0 && <Title>{t("library.saved")}</Title>}
@@ -107,7 +110,7 @@ export function SectionPicker({ at, above, onClose }: { at: number; /** Over the
             <p className="mt-1 text-xs text-muted-foreground">{t("library.emptyHint")}</p>
           </div>
         )}
-        {wanted && !basic.length && !made.length && !saved.length && <p className="pt-6 text-center text-[13px] text-muted-foreground">{t("noSectionFound")}</p>}
+        {wanted && !basic.length && !made.length && !festive.length && !saved.length && <p className="pt-6 text-center text-[13px] text-muted-foreground">{t("noSectionFound")}</p>}
       </div>
     </>
   );

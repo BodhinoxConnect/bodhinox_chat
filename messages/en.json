@@ -15646,6 +15646,14 @@
         "cod": {
           "name": "Cash on delivery",
           "hint": "Says if the product can be paid on delivery, the fee, and what paying online saves."
+        },
+        "missing_page": {
+          "name": "Page not found",
+          "hint": "Your own words, picture and button for a wrong address. Switch on to use them."
+        },
+        "lock_screen": {
+          "name": "Lock screen",
+          "hint": "Your own words, picture and button while the shop is closed or has a password. Switch on to use them. The button opens web addresses only."
         }
       },
       "pagesPanelHint": "Write your store pages and set your menus.",
@@ -15827,7 +15835,8 @@
         "width": {
           "label": "Width",
           "page": "Page width",
-          "full": "Full width"
+          "full": "Full width",
+          "narrow": "Narrow"
         },
         "show": {
           "label": "Show on",
@@ -15972,7 +15981,15 @@
         "cart": "Cart",
         "search": "Search results",
         "account": "Customer account",
-        "missing": "Page not found"
+        "missing": "Page not found",
+        "track": "Order tracking",
+        "about": "About us",
+        "contact": "Contact us",
+        "faq": "FAQ",
+        "shipping": "Shipping policy",
+        "refund": "Returns and refunds",
+        "privacy": "Privacy policy",
+        "terms": "Terms of service"
       },
       "mainPart": {
         "product": "Product details",
@@ -15980,7 +15997,15 @@
         "cart": "Cart and checkout",
         "search": "Search results",
         "account": "Sign in and orders",
-        "missing": "Not found message"
+        "missing": "Not found message",
+        "about": "Page text",
+        "track": "Order status",
+        "contact": "Page text",
+        "faq": "Page text",
+        "shipping": "Page text",
+        "refund": "Page text",
+        "privacy": "Page text",
+        "terms": "Page text"
       },
       "noPageSections": "Add sections here, then drag them above or below this part.",
       "moduleGroups": {
@@ -16763,7 +16788,10 @@
           "cssOff": "The own CSS is not used in this section",
           "someVisitors": "Only some visitors see the section",
           "popupLabel": "A window has content but no button text, so buyers do not see it",
-          "popupWords": "A window has a button but nothing in it, so buyers do not see it"
+          "popupWords": "A window has a button but nothing in it, so buyers do not see it",
+          "dates": "The section ends before it starts, so buyers never see it",
+          "noForm": "No live form is chosen",
+          "noArticle": "No published article to show"
         }
       },
       "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion. The website the video is on can see who visits your shop.",
@@ -16899,7 +16927,59 @@
         "doneWithout": "{count, plural, one {Design imported. # picture from another store was left out.} other {Design imported. # pictures from another store were left out.}}"
       },
       "noForm": "No form",
-      "formHint": "Only published forms are listed. Make one under Web forms."
+      "formHint": "Only published forms are listed. Make one under Web forms.",
+      "languages": {
+        "title": "Languages",
+        "main": "Shop language",
+        "hint": "For buttons, labels and messages. Your own texts stay as you wrote them, and this preview stays in your language.",
+        "asApp": "Automatic",
+        "more": "Buyers can also choose"
+      },
+      "myColors": {
+        "title": "Your own colors",
+        "hint": "Add up to six. They appear wherever you pick a color.",
+        "name": "Color {n}",
+        "remove": "Remove color {n}",
+        "add": "Add color"
+      },
+      "create": {
+        "product": "Create product",
+        "collection": "Create collection",
+        "name": "Name",
+        "price": "Price",
+        "priceIn": "Price ({currency})",
+        "live": "Show in the shop now",
+        "save": "Create",
+        "cancel": "Cancel",
+        "failed": "That did not work. Try again.",
+        "badPrice": "Enter a price, like 499.",
+        "draftName": "{name} (draft)",
+        "savedDraft": "Saved as a draft. Buyers see it once you publish it."
+      },
+      "aiChange": {
+        "open": "Change with AI",
+        "title": "Change your page",
+        "description": "Say what should be different. You see the changes on the page before anything is saved.",
+        "idea": "What should change?",
+        "placeholder": "Make the banner shorter and add a sale line under it",
+        "hint": "Uses one AI message. Your live shop does not change until you publish.",
+        "write": "Suggest changes",
+        "writing": "Working…",
+        "failed": "Could not make these changes. Try again, or say it another way.",
+        "unfinished": "A field on this page is not finished. Fix it first.",
+        "proposed": "Proposed changes",
+        "notSaved": "Not saved yet. Your live shop has not changed.",
+        "keep": "Keep",
+        "did": {
+          "edit": "{name}: change {fields}",
+          "add": "Add {name}",
+          "remove": "Remove {name}",
+          "move": "Move {name}",
+          "hide": "Hide {name}",
+          "show": "Show {name}",
+          "change": "Change {name}"
+        }
+      }
     },
     "reviews": {
       "title": "Reviews",
@@ -17452,7 +17532,47 @@
       "chatButton": "Send a message",
       "follow": "Stay in touch",
       "followText": "Get our news in your chat.",
-      "followButton": "Sign me up"
+      "followButton": "Sign me up",
+      "festive": {
+        "title": "Festival looks",
+        "button": "Shop now",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Happy Diwali",
+          "text": "Wishing you light and joy. Have a look at what we picked for the festival.",
+          "shelf": "Picks for Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Happy Holi",
+          "text": "Wishing you a colorful day. Have a look at what we picked for the festival.",
+          "shelf": "Picks for Holi"
+        },
+        "eid": {
+          "name": "Eid",
+          "heading": "Eid Mubarak",
+          "text": "Warm wishes to you and your family. Have a look at what we picked for Eid.",
+          "shelf": "Picks for Eid"
+        },
+        "christmas": {
+          "name": "Christmas",
+          "heading": "Merry Christmas",
+          "text": "Warm wishes for the season. Have a look at what we picked for Christmas.",
+          "shelf": "Picks for Christmas"
+        },
+        "newYear": {
+          "name": "New Year",
+          "heading": "Happy New Year",
+          "text": "Wishing you a good year ahead. Start it with a look around.",
+          "shelf": "Start the year"
+        },
+        "summerSale": {
+          "name": "Summer sale",
+          "heading": "Summer sale",
+          "text": "Have a look at what we picked for summer.",
+          "shelf": "Picks for summer"
+        }
+      }
     },
     "storeThemes": {
       "themes": {
@@ -17768,8 +17888,6 @@
         "removePicture": "Remove picture",
         "pictureAlt": "Picture description",
         "text": "Text",
-        "textHint": "**bold**, _italic_, [words](https://example.com). Start lines with \"- \" or \"1. \" for a list.",
-        "preview": "Preview",
         "excerpt": "Short text",
         "excerptHint": "Shown on the blog page under the title.",
         "author": "Author",
@@ -17818,7 +17936,6 @@
     },
     "discountsPage": {
       "title": "Discounts",
-      "subtitle": "Codes, automatic discounts, price rules and free gifts.",
       "new": "New discount",
       "loading": "Loading discounts",
       "loadError": "Could not load your discounts.",
@@ -17867,7 +17984,6 @@
     },
     "abandoned": {
       "title": "Abandoned carts",
-      "subtitle": "Carts with no order, and those a reminder brought back.",
       "loading": "Loading carts",
       "loadError": "Could not load the carts.",
       "empty": "No abandoned carts.",
@@ -17889,7 +18005,6 @@
     },
     "shopCustomers": {
       "title": "Customers",
-      "subtitle": "Everyone who has ordered from you.",
       "loading": "Loading customers",
       "loadError": "Could not load customers.",
       "search": "Search name or number",
@@ -28443,7 +28558,8 @@
       "goneOption": "{value}, not available",
       "noMoreAdded": "No more can be added.",
       "optionMoved": "{name} is now {value}.",
-      "taxLater": "Tax, if any, is added at checkout."
+      "taxLater": "Tax, if any, is added at checkout.",
+      "askTextQty": "Hi, I have a question about {product}, quantity {quantity}: {url}"
     },
     "home": "Home",
     "allProducts": "All products",
@@ -28648,7 +28764,11 @@
     "wishlist": {
       "save": "Save for later",
       "saved": "Saved",
-      "hint": "Saved on this device. It joins your wishlist when you check out with your number."
+      "hint": "Saved on this device. It joins your wishlist when you check out with your number.",
+      "title": "Saved items",
+      "view": "View saved items",
+      "empty": "Nothing is saved on this device yet.",
+      "retry": "Try again"
     },
     "linkPage": {
       "title": "Links",
@@ -28975,7 +29095,8 @@
     },
     "noCollections": "There are no collections yet.",
     "playVideo": "Play video",
-    "watchOnVimeo": "Watch on Vimeo"
+    "watchOnVimeo": "Watch on Vimeo",
+    "language": "Language"
   },
   "ShopMarketing": {
     "email": {
@@ -32338,6 +32459,10 @@
       "emailField": "Email field",
       "consentField": "Consent field",
       "none": "Don't send"
+    },
+    "notice": {
+      "title": "The form \"{form}\" was filled in",
+      "body": "Open the responses to see the answers."
     }
   },
   "EmailTools": {

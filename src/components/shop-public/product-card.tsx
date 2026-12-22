@@ -126,7 +126,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const press = (round: boolean, note?: 'left' | 'right' | 'before') => (quick
     ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} note={note} />
     : pick && (own.view ? (
-      <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital }} currency={currency}
+      <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital, imageAlts: product.imageAlts }} currency={currency}
         href={href} portrait={layout.image === 'portrait'} label={pick} round={round} />
     ) : (
       <CardLink tracked={tracked} href={href} aria-label={`${pick}: ${product.name}`} className={round

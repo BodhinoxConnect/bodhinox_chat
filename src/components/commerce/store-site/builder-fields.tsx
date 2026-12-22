@@ -3,10 +3,11 @@
 /** The builder's form controls: one look for every field of a section, a module, the theme and the store pages. */
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Ban, ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Smartphone, Trash2 } from "lucide-react";
+import { Ban, Check, ChevronDown, ImageIcon, Link2, Loader2, Plus, RotateCcw, Search, Smartphone, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { colorParts, resolveColor } from "@/lib/commerce/shop-color-value";
+import { colorParts, resolveColor, withOpacity } from "@/lib/commerce/shop-color-value";
+import { readableOn } from "@/lib/commerce/shop-templates";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { allSections, BLOCK_SPLITS, MORE_ROOM, SHOP_PAGE_SLUGS, videoFile, youtubeId, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
+import { CreateDialog, useDraftName } from "./builder-create";
 import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
 import { keepUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
 import { useBuilder, useSectionName } from "./builder-context";
@@ -164,6 +166,8 @@ export function ProductInput({ id, value, onChange, viewing = false, none, clear
   const picked = known.find((p) => p.id === value) ?? null;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const draft = useDraftName(picked ? null : value);
   const words = useDeferredValue(query.trim());
   const [found, setFound] = useState<{ words: string; products: PublicProduct[]; failed?: boolean } | null>(null);
   useEffect(() => {
@@ -189,7 +193,7 @@ export function ProductInput({ id, value, onChange, viewing = false, none, clear
     <div className="space-y-2">
       <button id={id} type="button" disabled={!canEdit && !viewing} aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex min-h-10 w-full items-center gap-2.5 rounded-lg border border-input px-2.5 py-1 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-11">
-        {picked ? name(picked) : <span className="min-w-0 flex-1 truncate text-muted-foreground">{value ? t("productGone") : none ?? t("noProduct")}</span>}
+        {picked ? name(picked) : <span className="min-w-0 flex-1 truncate text-muted-foreground">{draft ? t("create.draftName", { name: draft }) : value ? t("productGone") : none ?? t("noProduct")}</span>}
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
@@ -208,9 +212,27 @@ export function ProductInput({ id, value, onChange, viewing = false, none, clear
                 </button>
               ))}
           </div>
+          {canEdit && !viewing && <Button type="button" size="sm" variant="ghost" className="mt-1 w-full" onClick={() => setCreating(true)}><Plus />{t("create.product")}</Button>}
           {value && <Button type="button" size="sm" variant="ghost" className="mt-1 w-full" onClick={() => { onChange(null); setOpen(false); }}><Trash2 />{clear ?? t("removeItem")}</Button>}
         </div>
       )}
+      {creating && <CreateDialog kind="product" onClose={() => setCreating(false)} onMade={(made) => { onChange(made); setCreating(false); setOpen(false); }} />}
+    </div>
+  );
+}
+
+/** One collection of the shop, or none; admins can make a new one here. */
+function CollectionInput({ id, value, onChange }: { id: string; value: string | null; onChange: (id: string | null) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { view, canEdit } = useBuilder();
+  const [creating, setCreating] = useState(false);
+  return (
+    <div className="space-y-1">
+      <OptionSelect id={id} value={value ?? ""} onValueChange={(v) => onChange(v || null)} disabled={!canEdit}
+        options={[{ value: "", label: t("noCollection") },
+          ...view.preview.collections.map((c) => ({ value: c.id, label: c.published ? c.title : `${c.title} (${t("unpublished")})` }))]} />
+      {canEdit && <Button type="button" size="sm" variant="ghost" onClick={() => setCreating(true)}><Plus />{t("create.collection")}</Button>}
+      {creating && <CreateDialog kind="collection" onClose={() => setCreating(false)} onMade={(made) => { onChange(made); setCreating(false); }} />}
     </div>
   );
 }
@@ -304,6 +326,7 @@ export function ColorRow({ label, value, auto = false, plain = false, onChange }
         {/* It moves over its swatch rather than out of the window; only a window lower than the picker makes it scroll. */}
         <PopoverContent aria-label={t("pickColor", { name: label })} align="start" collisionAvoidance={{ side: "shift", align: "shift" }} className="max-h-(--available-height) w-auto overflow-y-auto p-3">
           <ColorPicker value={value} plain={plain} onChange={onChange} />
+          <OwnSwatches value={value} plain={plain} onChange={onChange} />
         </PopoverContent>
       </Popover>
       <div className="min-w-0 flex-1 text-[13px]">
@@ -314,6 +337,33 @@ export function ColorRow({ label, value, auto = false, plain = false, onChange }
       {auto && value && canEdit && (
         <Button type="button" size="icon-sm" variant="ghost" className="-ml-1 shrink-0" aria-label={t("backToAuto", { name: label })} title={t("backToAuto", { name: label })} onClick={() => onChange(null)}><RotateCcw /></Button>
       )}
+    </div>
+  );
+}
+
+/** The owner's own colors under the picker. Picking one takes its value, as see-through as the one before it. */
+function OwnSwatches({ value, plain, onChange }: { value: string | null; plain: boolean; onChange: (v: string) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc } = useBuilder();
+  const list = doc.theme.ownColors ?? [];
+  if (!list.length) return null;
+  const { base, opacity } = colorParts(value ?? "#000000");
+  return (
+    <div className="mt-3 w-[216px] space-y-1.5 pointer-coarse:w-[236px]">
+      <p aria-hidden className="text-xs text-muted-foreground">{t("myColors.title")}</p>
+      <div role="group" aria-label={t("myColors.title")} className="flex flex-wrap gap-2 pointer-coarse:gap-1">
+        {list.map((own, i) => {
+          const name = own.name.trim() || t("myColors.name", { n: i + 1 });
+          const on = !!value && base === own.color;
+          return (
+            <button key={i} type="button" aria-label={name} title={name} aria-pressed={on} onClick={() => onChange(plain ? own.color : withOpacity(own.color, opacity))}
+              style={{ ...swatchStyle(own.color), color: readableOn(own.color) }}
+              className="grid size-7 place-items-center rounded-full border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover pointer-coarse:size-11">
+              {on && <Check className="size-4" aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -419,9 +469,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
     );
     case "collection": return (
       <Field id={id} label={label} hint={"category" in values ? t("collectionHint") : undefined}>
-        <OptionSelect id={id} value={(value as string) ?? ""} onValueChange={(v) => set(v || null)} disabled={!canEdit}
-          options={[{ value: "", label: t("noCollection") },
-            ...view.preview.collections.map((c) => ({ value: c.id, label: c.published ? c.title : `${c.title} (${t("unpublished")})` }))]} />
+        <CollectionInput id={id} value={value as string | null} onChange={set} />
       </Field>
     );
     case "form": return (

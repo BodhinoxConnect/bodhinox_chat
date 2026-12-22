@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, User, Users, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Truck, User, Users, X, type LucideIcon,
 } from "lucide-react";
 import { AiSparkles } from "@/components/ui/ai-sparkles";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -19,9 +19,10 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import {
-  contentOf, MODULE_GROUPS, moduleOf, pagesOn, POLICY_SLUGS, SHOP_CONTENT_LIMITS,
+  contentOf, isPageSlug, MODULE_GROUPS, moduleOf, pagesOn, POLICY_SLUGS, SHOP_CONTENT_LIMITS,
   type DesignedPage, type SectionStyle, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
+import { AiChangeDialog } from "./builder-ai-change";
 import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, Row, ROW_TOOL, SectionNameInput, useDragWords, useSectionBlocks } from "./builder-block-list";
 import { partText } from "./builder-block-menu";
@@ -132,7 +133,10 @@ const Gap = () => <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11"
 /** Which sections of the outline were opened or closed by hand; the others are open while they are selected. */
 export type OpenSections = Record<string, boolean>;
 
-const MAIN_ICON: Record<DesignedPage, LucideIcon> = { product: Package, catalogue: LayoutGrid, cart: ShoppingBag, search: Search, account: User, missing: SearchX };
+const MAIN_ICON: Record<DesignedPage, LucideIcon> = {
+  product: Package, catalogue: LayoutGrid, cart: ShoppingBag, search: Search, account: User, missing: SearchX,
+  about: FileText, contact: Phone, faq: CircleHelp, shipping: ShieldCheck, refund: ShieldCheck, privacy: ShieldCheck, terms: ShieldCheck, track: Truck,
+};
 
 /** The main part of a page (the product, the list, the cart...) among its sections: they can be put over it or under it. */
 function MainRow({ page }: { page: DesignedPage }) {
@@ -141,10 +145,12 @@ function MainRow({ page }: { page: DesignedPage }) {
   const name = t(`mainPart.${page}`);
   const open = () => {
     setPage(sectionPage);
-    select(hasMainSettings(page) ? { kind: "main" } : null);
+    // The words of a store page are written in its own settings.
+    select(hasMainSettings(page) ? { kind: "main" } : isPageSlug(page) ? { kind: "page", slug: page } : null);
     if (page === "cart") setWorkspace("theme");
   };
-  return <Draggable id={MAIN} name={name}>{(handle) => <Row icon={MAIN_ICON[page]} label={name} lead={<Gap />} active={selection?.kind === "main"} onClick={open}>{handle}{(hasMainSettings(page) || page === "cart") && <Chevron />}</Row>}</Draggable>;
+  const active = selection?.kind === "main" || (selection?.kind === "page" && selection.slug === page);
+  return <Draggable id={MAIN} name={name}>{(handle) => <Row icon={MAIN_ICON[page]} label={name} lead={<Gap />} active={active} onClick={open}>{handle}{(hasMainSettings(page) || page === "cart" || isPageSlug(page)) && <Chevron />}</Row>}</Draggable>;
 }
 
 export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: number) => void; onWrite: () => void; open: OpenSections; onOpen: (open: OpenSections) => void }) {
@@ -154,6 +160,7 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
   const places = placesOf(doc, sectionPage);
   const datesOf = useDates();
   const [held, setHeld] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const hold = () => {
@@ -191,6 +198,8 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
             <AddRow onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>{t("addSection")}</AddRow>
             {copied && <AddRow icon={ClipboardPaste} onClick={() => pasteSection(sections.length)}>{t("pasteSection")}</AddRow>}
             {sectionPage === "home" && <AddRow icon={AiSparkles} onClick={onWrite}>{t("writer.open")}</AddRow>}
+            <AddRow icon={AiSparkles} onClick={() => setChanging(true)}>{t("aiChange.open")}</AddRow>
+            <AiChangeDialog open={changing} onOpenChange={setChanging} />
           </div>
         )}
         <GroupTitle>{t("footer")}</GroupTitle>

@@ -10,6 +10,7 @@ import { loadPublicExtrasTx } from '@/lib/commerce/link-page-grid';
 import { goPath, linkKey, productKey, SHOP_KEY } from '@/lib/commerce/link-page-keys';
 import { foreignPageHost } from '@/lib/commerce/shop-page-host';
 import { webFormUrl } from '@/lib/web-forms/service';
+import { previewVisit } from '@/lib/commerce/shop-preview-visit';
 import { buttonLabels, ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import type { ShopT } from '@/components/shop-public/shop-link';
 import css from '@/components/shop-public/shop.module.css';
@@ -43,6 +44,8 @@ export default async function ShopLinksPage({ params }: Props) {
   const linkClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
   const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
   const onShopHost = extras?.formKey ? (await foreignPageHost()) !== null : false;
+  // Through a preview link everything is looked at and nothing is sent.
+  const looking = extras?.formKey ? (await previewVisit(handle)) !== null : false;
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 py-4 text-center">
       {shop.logoUrl
@@ -95,7 +98,7 @@ export default async function ShopLinksPage({ params }: Props) {
           </ProductGrid>
         </section>
       )}
-      {extras?.formKey && (
+      {extras?.formKey && !looking && (
         <section className="w-full text-left" aria-label={t('formHeading')}>
           {onShopHost
             ? <a href={webFormUrl(extras.formKey)} target="_blank" rel="noopener noreferrer" className={shopClass}>{t('formOpen')}</a>

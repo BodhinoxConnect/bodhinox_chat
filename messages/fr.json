@@ -4343,6 +4343,9 @@
           "curve": "Courbe",
           "slant": "Pente montant à droite",
           "slant_back": "Pente montant à gauche"
+        },
+        "width": {
+          "narrow": "Étroit"
         }
       },
       "items": {
@@ -4369,6 +4372,95 @@
         "wordsHint": "Un groupe par ligne, avec des virgules entre les mots. Chercher l’un trouve aussi les autres.",
         "wordsPlaceholder": "pull, chandail",
         "wordsWrong": "Jusqu’à {groups} lignes, avec {words} mots courts au plus sur chacune."
+      },
+      "languages": {
+        "title": "Langues",
+        "main": "Langue de la boutique",
+        "hint": "Pour les boutons, libellés et messages. Vos textes restent tels quels, et cet aperçu reste dans votre langue.",
+        "asApp": "Automatique",
+        "more": "Les acheteurs peuvent aussi choisir"
+      },
+      "myColors": {
+        "title": "Vos couleurs",
+        "hint": "Ajoutez-en jusqu’à six. Elles apparaissent partout où vous choisissez une couleur.",
+        "name": "Couleur {n}",
+        "remove": "Retirer la couleur {n}",
+        "add": "Ajouter une couleur"
+      },
+      "create": {
+        "product": "Créer un produit",
+        "collection": "Créer une collection",
+        "name": "Nom",
+        "price": "Prix",
+        "priceIn": "Prix ({currency})",
+        "live": "Afficher dans la boutique maintenant",
+        "save": "Créer",
+        "cancel": "Annuler",
+        "failed": "Cela n’a pas fonctionné. Réessayez.",
+        "badPrice": "Saisissez un prix, par exemple 499.",
+        "draftName": "{name} (brouillon)",
+        "savedDraft": "Enregistré comme brouillon. Les acheteurs le verront après publication."
+      },
+      "check": {
+        "why": {
+          "dates": "La section se termine avant de commencer, les acheteurs ne la voient jamais",
+          "noForm": "Aucun formulaire actif choisi",
+          "noArticle": "Aucun article publié à afficher"
+        }
+      },
+      "aiChange": {
+        "open": "Modifier avec l’IA",
+        "title": "Modifier votre page",
+        "description": "Dites ce qui doit être différent. Vous voyez les changements sur la page avant tout enregistrement.",
+        "idea": "Que faut-il changer ?",
+        "placeholder": "Réduire la hauteur de la bannière et ajouter dessous une ligne sur les soldes",
+        "hint": "Utilise un message IA. Votre boutique en ligne ne change pas avant la publication.",
+        "write": "Proposer des changements",
+        "writing": "En cours…",
+        "failed": "Impossible de faire ces changements. Réessayez ou formulez autrement.",
+        "unfinished": "Un champ de cette page est incomplet. Corrigez-le d’abord.",
+        "proposed": "Changements proposés",
+        "notSaved": "Pas encore enregistré. Votre boutique en ligne n’a pas changé.",
+        "keep": "Garder",
+        "did": {
+          "edit": "{name} : modifier {fields}",
+          "add": "Ajouter {name}",
+          "remove": "Retirer {name}",
+          "move": "Déplacer {name}",
+          "hide": "Masquer {name}",
+          "show": "Afficher {name}",
+          "change": "Modifier {name}"
+        }
+      },
+      "mainPart": {
+        "about": "Texte de la page",
+        "track": "État de la commande",
+        "contact": "Texte de la page",
+        "faq": "Texte de la page",
+        "shipping": "Texte de la page",
+        "refund": "Texte de la page",
+        "privacy": "Texte de la page",
+        "terms": "Texte de la page"
+      },
+      "pageNames": {
+        "track": "Suivi de commande",
+        "about": "À propos",
+        "contact": "Nous contacter",
+        "faq": "Questions fréquentes",
+        "shipping": "Politique de livraison",
+        "refund": "Retours et remboursements",
+        "privacy": "Politique de confidentialité",
+        "terms": "Conditions d’utilisation"
+      },
+      "modules": {
+        "missing_page": {
+          "name": "Page introuvable",
+          "hint": "Vos propres mots, image et bouton pour une mauvaise adresse. Activez pour les utiliser."
+        },
+        "lock_screen": {
+          "name": "Écran de verrouillage",
+          "hint": "Vos propres mots, image et bouton tant que la boutique est fermée ou protégée par mot de passe. Activez pour les utiliser. Le bouton ouvre uniquement des adresses web."
+        }
       }
     },
     "posts": {
@@ -4400,8 +4492,6 @@
         "removePicture": "Retirer l’image",
         "pictureAlt": "Description de l’image",
         "text": "Texte",
-        "textHint": "**gras**, _italique_, [mots](https://example.com). Commencez les lignes par \"- \" ou \"1. \" pour une liste.",
-        "preview": "Aperçu",
         "excerpt": "Texte court",
         "excerptHint": "Affiché sur la page blog sous le titre.",
         "author": "Auteur",
@@ -4450,7 +4540,6 @@
     },
     "discountsPage": {
       "title": "Remises",
-      "subtitle": "Codes, remises automatiques, règles de prix et cadeaux.",
       "new": "Nouvelle remise",
       "loading": "Chargement des remises",
       "loadError": "Impossible de charger les remises.",
@@ -4499,7 +4588,6 @@
     },
     "abandoned": {
       "title": "Paniers abandonnés",
-      "subtitle": "Paniers sans commande et ceux récupérés par un rappel.",
       "loading": "Chargement des paniers",
       "loadError": "Impossible de charger les paniers.",
       "empty": "Aucun panier abandonné.",
@@ -4521,7 +4609,6 @@
     },
     "shopCustomers": {
       "title": "Clients",
-      "subtitle": "Toutes les personnes qui ont commandé.",
       "loading": "Chargement des clients",
       "loadError": "Impossible de charger les clients.",
       "search": "Rechercher un nom ou un numéro",
@@ -4705,6 +4792,48 @@
       "replySaved": "Réponse enregistrée",
       "cancel": "Annuler",
       "noMatch": "Aucun avis ne correspond."
+    },
+    "storeReady": {
+      "festive": {
+        "title": "Styles de fête",
+        "button": "Acheter",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Joyeux Diwali",
+          "text": "Nous vous souhaitons lumière et joie. Découvrez notre sélection pour la fête.",
+          "shelf": "Pour Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Joyeux Holi",
+          "text": "Une journée pleine de couleurs. Découvrez notre sélection pour la fête.",
+          "shelf": "Pour Holi"
+        },
+        "eid": {
+          "name": "Aïd",
+          "heading": "Aïd Moubarak",
+          "text": "Nos meilleurs vœux à vous et à votre famille. Découvrez notre sélection pour l’Aïd.",
+          "shelf": "Pour l’Aïd"
+        },
+        "christmas": {
+          "name": "Noël",
+          "heading": "Joyeux Noël",
+          "text": "Joyeuses fêtes. Découvrez notre sélection pour Noël.",
+          "shelf": "Pour Noël"
+        },
+        "newYear": {
+          "name": "Nouvel An",
+          "heading": "Bonne année",
+          "text": "Une belle année à vous. Commencez-la par une petite visite.",
+          "shelf": "Pour bien commencer l’année"
+        },
+        "summerSale": {
+          "name": "Soldes d’été",
+          "heading": "Soldes d’été",
+          "text": "Découvrez notre sélection pour l’été.",
+          "shelf": "Pour l’été"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -4776,6 +4905,22 @@
     "watchOnVimeo": "Regarder sur Vimeo",
     "reviews": {
       "reply": "Réponse de la boutique"
+    },
+    "language": "Langue",
+    "buy": {
+      "askTextQty": "Bonjour, j’ai une question sur {product}, quantité {quantity} : {url}"
+    },
+    "wishlist": {
+      "title": "Articles enregistrés",
+      "view": "Voir les articles enregistrés",
+      "empty": "Rien n’est encore enregistré sur cet appareil.",
+      "retry": "Réessayer"
+    }
+  },
+  "WebForms": {
+    "notice": {
+      "title": "Le formulaire \"{form}\" a été rempli",
+      "body": "Ouvrez les réponses pour les consulter."
     }
   }
 }

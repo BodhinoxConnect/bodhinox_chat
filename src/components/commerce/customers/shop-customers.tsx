@@ -62,7 +62,8 @@ export function ShopCustomers() {
     setMore(true);
     try {
       const next = await load(q, sort, page.next_cursor);
-      setAnswer({ key, page: { ...next, customers: [...page.customers, ...next.customers] } });
+      // Not over the answer to a newer search.
+      setAnswer((now) => (now?.key === key ? { key, page: { ...next, customers: [...page.customers, ...next.customers] } } : now));
     } catch {
       toast.error(t("loadError"));
     } finally {

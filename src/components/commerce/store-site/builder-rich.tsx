@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cutRich, parseRichText, writeRichText, type RichBlock, type RichPiece } from "@/lib/commerce/shop-rich-text";
 import { parseLink } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
@@ -89,8 +90,11 @@ const linkAt = (root: HTMLElement): HTMLAnchorElement | null => {
   return a && root.contains(a) ? a : null;
 };
 
-/** Bold, italic, lists and links for the element being typed in. `data-rich-tools` keeps the typing open while they are used. */
-export function RichTools({ target, className }: { target: RefObject<HTMLElement | null>; className?: string }) {
+/**
+ * Bold, italic, lists and links for the element being typed in. `data-rich-tools` keeps the typing open while they are used.
+ * `plainLink`: outside the builder, where the pages of the draft are not at hand to choose from.
+ */
+export function RichTools({ target, className, plainLink = false }: { target: RefObject<HTMLElement | null>; className?: string; plainLink?: boolean }) {
   const t = useTranslations("Commerce.storeEditor");
   const [on, setOn] = useState<Record<string, boolean>>({});
   const [link, setLink] = useState<{ value: string | null; refused?: boolean } | null>(null);
@@ -159,19 +163,29 @@ export function RichTools({ target, className }: { target: RefObject<HTMLElement
         ))}
       </div>
       {link && (
-        <div className="mt-1.5 min-w-52 space-y-1.5 border-t border-border px-1 pb-1 pt-2">
-          <LinkInput id="rich-link" label={t("fields.link")} value={link.value} onChange={(value) => setLink({ value })} />
-          {link.refused && <p role="alert" className="text-xs text-destructive">{t("linkRefused")}</p>}
-          <Button type="button" size="sm" variant="outline" className="w-full" onClick={applyLink}>{t("done")}</Button>
+        <div className={cn("mt-1.5 min-w-52 border-t border-border px-1 pb-1 pt-2", plainLink ? "flex flex-wrap items-center gap-1.5" : "space-y-1.5")}>
+          {plainLink ? (
+            <Input className="min-w-0 flex-1" aria-label={t("fields.link")} type="url" inputMode="url" placeholder="https://" value={link.value ?? ""} autoFocus onChange={(e) => setLink({ value: e.target.value || null })}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyLink(); } }} />
+          ) : <LinkInput id="rich-link" label={t("fields.link")} value={link.value} onChange={(value) => setLink({ value })} />}
+          {link.refused && <p role="alert" className={cn("text-xs text-destructive", plainLink && "order-last w-full")}>{t("linkRefused")}</p>}
+          <Button type="button" size="sm" variant="outline" className={plainLink ? "pointer-coarse:min-h-11" : "w-full"} onClick={applyLink}>{t("done")}</Button>
         </div>
       )}
     </div>
   );
 }
 
+interface RichFieldProps { id: string; label: string; value: string | null; max: number; rows?: number; onChange: (v: string | null) => void }
+
 /** The settings panel's field for a marked text. */
-export function RichInput({ id, label, value, max, rows = 4, onChange }: { id: string; label: string; value: string | null; max: number; rows?: number; onChange: (v: string | null) => void }) {
+export function RichInput(props: RichFieldProps) {
   const { canEdit } = useBuilder();
+  return <RichField {...props} canEdit={canEdit} />;
+}
+
+/** A field for a marked text anywhere: `className` is for the part that is typed in. */
+export function RichField({ id, label, value, max, rows = 4, onChange, canEdit, plainLink, className }: RichFieldProps & { canEdit: boolean; plainLink?: boolean; className?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const known = useRef<string | null>(null);
   // Drawn again only when the text changed elsewhere (undo, typing on the page), so the cursor stays where it is.
@@ -199,10 +213,10 @@ export function RichInput({ id, label, value, max, rows = 4, onChange }: { id: s
   };
   return (
     <div className="rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-      {canEdit && <RichTools target={el} className="border-b border-border p-1" />}
+      {canEdit && <RichTools target={el} plainLink={plainLink} className="border-b border-border p-1" />}
       <div ref={el} id={id} role="textbox" aria-multiline aria-label={label} contentEditable={canEdit} suppressContentEditableWarning onInput={read} onBlur={read} onPaste={pastePlain}
         onDrop={(e) => e.preventDefault()} style={{ minHeight: `${rows * 1.45 + 1}rem` }}
-        className="max-h-80 overflow-y-auto px-2.5 py-2 text-base outline-none md:text-sm [&_a]:underline [&_a]:underline-offset-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&>*+*]:mt-2" />
+        className={cn("max-h-80 overflow-y-auto px-2.5 py-2 text-base outline-none md:text-sm [&_a]:underline [&_a]:underline-offset-2 [&_ol]:list-decimal [&_ol]:ps-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2", className)} />
     </div>
   );
 }

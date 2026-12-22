@@ -28,15 +28,17 @@ export type ExtraContext = SectionContext & {
   forms?: Record<string, SectionForm & { url?: string }>;
   /** The shop's articles, by postsKey(). */
   posts?: Record<string, SectionPost[]>;
+  /** A visit through a preview link: the draft is looked at, nothing is sent. */
+  previewVisit?: boolean;
 };
 
 // ---------------------------------------------------------------------------
 // Web form
 
-/** A web form in the shop's colors. The builder shows its shape and never sends anything. */
+/** A web form in the shop's colors. The builder and a preview visit show its shape and never send anything. */
 export function FormCard({ id, ctx }: { id: string | null; ctx: ExtraContext }) {
   const form = id ? ctx.forms?.[id] : undefined;
-  if (ctx.preview) {
+  if (ctx.preview || (ctx.previewVisit && form)) {
     return (
       <div aria-hidden className="flex w-full max-w-lg flex-col gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 text-[var(--shop-text)] ring-1 ring-black/5">
         <p className="font-semibold">{form?.name ?? ctx.t('sectionForm.preview')}</p>

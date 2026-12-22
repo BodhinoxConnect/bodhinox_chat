@@ -185,19 +185,25 @@ function SearchWordsField() {
   const [wrong, setWrong] = useState(false);
   // An undo, or another draft.
   if (kept !== seen) { setSeen(kept); setText(kept); setWrong(false); }
-  const save = () => {
-    const words = readSearchWords(text.split("\n").filter((line) => line.trim()).map((line) => line.split(",")));
-    setWrong(!words);
-    if (!words) return;
+  // Kept while typing, so a save from the keyboard has the last word too; tidied when the field is left.
+  const read = (value: string) => readSearchWords(value.split("\n").filter((line) => line.trim()).map((line) => line.split(",")));
+  const keep = (value: string): string | null => {
+    const words = read(value);
+    if (!words) return null;
     const next = words.map((group) => group.join(", ")).join("\n");
-    setText(next);
-    if (next !== kept) { setSeen(next); update({ searchWords: words.length ? words : undefined }); }
+    if (next !== kept) { setSeen(next); update({ searchWords: words.length ? words : undefined }, "search-words"); }
+    return next;
+  };
+  const leave = () => {
+    const next = keep(text);
+    setWrong(next === null);
+    if (next !== null) setText(next);
   };
   return (
     <FieldGroup title={t("list.search")}>
       <Field id="search-words" label={t("list.words")} hint={t("list.wordsHint")}>
         <Textarea id="search-words" value={text} rows={4} dir="auto" disabled={!canEdit} aria-invalid={wrong || undefined} placeholder={t("list.wordsPlaceholder")}
-          onChange={(e) => { setText(e.target.value); setWrong(false); }} onBlur={save} />
+          onChange={(e) => { setText(e.target.value); setWrong(false); keep(e.target.value); }} onBlur={leave} />
       </Field>
       {wrong && <p role="alert" className="text-xs text-destructive">{t("list.wordsWrong", { groups: SEARCH_WORD_GROUPS, words: SEARCH_GROUP_WORDS })}</p>}
     </FieldGroup>

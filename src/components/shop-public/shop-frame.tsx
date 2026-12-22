@@ -18,10 +18,11 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import Link from '@/components/shop-public/shop-nav';
 import { getTranslations } from 'next-intl/server';
-import { ChevronDown, Menu, Search, User } from 'lucide-react';
+import { ChevronDown, Heart, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { opensMenu, showsPicture } from '@/lib/commerce/shop-menu';
+import type { ShopLocale } from '@/lib/commerce/shop-languages';
 import { moduleOf, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
 import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
@@ -45,6 +46,7 @@ import css from './shop.module.css';
 import frame from './shop-frame.module.css';
 
 export interface FrameShop {
+  languages?: ShopLocale[];
   handle: string;
   name: string;
   theme: ResolvedShopTheme;
@@ -252,6 +254,11 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <Link href={`${base}/account`} aria-label={t('account.link')} className={`size-11 place-items-center rounded-full hover:bg-black/5 ${accountInMenu ? 'hidden @sm:grid' : 'grid'}${toolBox}`}>
         <User className={toolIcon} aria-hidden />{toolWords(t('account.link'))}
       </Link>
+      {moduleOf(shop.modules, 'save_button').on && (
+        <Link href={`${base}/wishlist`} prefetch={false} aria-label={t('wishlist.title')} className={`hidden size-11 place-items-center rounded-full hover:bg-black/5 @lg:grid${toolBox}`}>
+          <Heart className={toolIcon} aria-hidden />{toolWords(t('wishlist.title'))}
+        </Link>
+      )}
       <CartButton handle={shop.handle} label={t('cart')} words={worded ? toolBox.trim() : undefined} dot={own.cartCount === 'dot'} paint={own.countFill || (own.countText && own.cartCount !== 'dot') ? frame.count : undefined} />
       {menuLast && <nav aria-label={t('menu')} className={`text-sm${searchFirst ? '' : ' @3xl:hidden'}`}>{menuFolded(searchFirst)}</nav>}
     </div>
@@ -356,7 +363,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <main id="shop-main" tabIndex={-1}
         className={`mx-auto max-w-[var(--shop-width)] px-4 pb-24 pt-4 outline-none [--shop-tail:-6rem] @2xl:pt-6 ${searchFirst || !searchBar
           ? '[--shop-lead:-1rem] @2xl:[--shop-lead:-1.5rem]' : '@2xl:[--shop-lead:-0.75rem]'}`}><SecondPictures on={cardHover === 'second'}>{children}</SecondPictures></main>
-      <ShopFooterView shop={shop} base={base} t={t} />
+      <ShopFooterView shop={shop} base={base} t={t} preview={preview} />
       <ModuleFloats modules={shop.modules} handle={shop.handle} whatsappPhone={shop.whatsappPhone} t={t} preview={preview} />
       <ModuleWindows modules={shop.modules} handle={shop.handle} image={imageOf} t={t} preview={preview} openModule={openModule} />
     </div>

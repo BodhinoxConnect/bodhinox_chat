@@ -695,7 +695,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
     // The header lies over a page's first [data-section] (shop-frame.module.css), which one for some visitors never is. The builder needs the id.
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.visitors && !ctx.preview ? undefined : s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={shaped ? { ...look.style, ...shaped } : look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', style?.titles === 'center' && finer.centered, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, style?.width === 'narrow' && css.slim, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', style?.titles === 'center' && finer.centered, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
         own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
       {look.pictured && (

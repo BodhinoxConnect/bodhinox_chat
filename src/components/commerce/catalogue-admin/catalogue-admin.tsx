@@ -27,7 +27,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -484,7 +484,7 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void runBulk("hidden")}><EyeOff className="h-4 w-4" /> {tl("bulkHidden")}</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setEditOpen(true)}>{tl("bulkEdit")}</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger disabled={bulkBusy} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm hover:bg-muted">
+            <DropdownMenuTrigger disabled={bulkBusy} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <Tag className="h-4 w-4" /> {tl("bulkCategory")}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 w-56 overflow-y-auto">
@@ -496,7 +496,7 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
           </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tl("moreBulk")} disabled={bulkBusy}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
+              className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">

@@ -18,7 +18,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { useShopPath } from '@/components/shop-public/shop-nav';
+import Link, { useShopPath } from '@/components/shop-public/shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
@@ -130,6 +130,11 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     if (button && marks.length > 1) button.parentElement?.scrollTo({ left: button.offsetLeft, behavior: 'instant' });
   };
   const pageUrl = () => `${window.location.origin}${window.location.pathname}`;
+  // The message names what is chosen: "Name (Red, L)" and how many.
+  const askText = () => {
+    const choice = optionNames.map((name) => picked[name]).filter(Boolean).join(', ');
+    return t('buy.askTextQty', { product: choice ? `${product.name} (${choice})` : product.name, quantity: qty, url: pageUrl() });
+  };
   const share = async () => {
     if (preview) return;
     const url = pageUrl();
@@ -236,7 +241,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       )}
       {on('ask_button') && whatsappPhone && (
         <a data-module="ask_button" href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer"
-          onClick={(e) => { if (preview) { e.preventDefault(); return; } e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(t('buy.askText', { product: product.name, url: pageUrl() }))}`; }}
+          onClick={(e) => { if (preview) { e.preventDefault(); return; } e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(askText())}`; }}
           className="flex min-h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
           <MessageCircle className="size-4" aria-hidden />{t('buy.ask')}
         </a>
@@ -251,6 +256,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           <Heart className={`size-5 ${saved ? 'fill-current text-[var(--shop-primary)]' : ''}`} aria-hidden />{t(saved ? 'wishlist.saved' : 'wishlist.save')}
         </button>
         {saved && <p className="text-xs opacity-70">{t('wishlist.hint')}</p>}
+        {saved && <Link href={`/s/${handle}/wishlist`} prefetch={false} className="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4">{t('wishlist.view')}</Link>}
       </div>
     ),
     alert: on('stock_alert') && canNotify && variant && !variant.inStock && (
@@ -330,10 +336,19 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
             <p className="truncate text-sm">{product.name}</p>
             <p className="font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</p>
           </div>
-          <button type="button" disabled={!canAdd} onClick={add}
-            className="min-h-11 max-w-[58%] shrink-0 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-on-primary)] disabled:opacity-40">
-            {canAdd ? t('addToCart') : t('soldOut')}
-          </button>
+          {/* With "Buy now" the two buttons take a row of their own on phones. */}
+          <div className={buyNow.on && canAdd ? 'flex w-full gap-2 md:w-auto' : 'flex max-w-[58%] shrink-0'}>
+            <button type="button" disabled={!canAdd} onClick={add}
+              className="min-h-11 min-w-0 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-on-primary)] disabled:opacity-40">
+              {canAdd ? t('addToCart') : t('soldOut')}
+            </button>
+            {buyNow.on && canAdd && (
+              <button type="button" onClick={goBuy} data-module="buy_now"
+                className="min-h-11 min-w-0 flex-1 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-primary)]">
+                {str(buyNow.settings, 'buttonLabel') ?? t('buy.buyNow')}
+              </button>
+            )}
+          </div>
         </div>
       )}
       {zoomed && <PhotoZoom images={images} index={at} onIndex={showPhoto} name={product.name} onClose={closeZoom} />}

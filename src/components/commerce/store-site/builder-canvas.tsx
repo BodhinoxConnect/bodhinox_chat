@@ -23,6 +23,10 @@ import { leadAttributes, ShopFrameView, type FrameShop } from "@/components/shop
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopMissingView } from "@/components/shop-public/shop-missing";
 import { ShopPageView } from "@/components/shop-public/shop-page";
+import { OrderTracking } from "@/components/shop-public/order-tracking";
+import { ShopLockView } from "@/components/shop-public/shop-lock-view";
+import { screenWords } from "@/components/shop-public/screen-words";
+import type { OrderTrackingView } from "@/lib/commerce/order-tracking";
 import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView } from "@/components/shop-public/shop-sections";
 import type { ExtraContext } from "@/components/shop-public/shop-sections-new";
@@ -444,6 +448,19 @@ function optionsOf(products: PublicProduct[]): Record<string, string[]> {
   return Object.fromEntries([...found].map(([name, values]) => [name, [...values]]));
 }
 
+/** The order status page is shown with an order made up for the canvas, in the shop's money and with its own products. */
+const sampleOrder = (currency: string | null, products: PublicProduct[]): OrderTrackingView => {
+  const at = "2026-01-15T10:00:00.000Z";
+  const lines = products.flatMap((p) => p.variants.slice(0, 1).map((v) => ({ name: p.name, price: v.priceMinor }))).slice(0, 2);
+  const total = lines.reduce((sum, line) => sum + line.price, 0);
+  return {
+    reference: "1A2B3C4D", status: "confirmed", currency: currency ?? "INR", placedAt: at,
+    timeline: [{ key: "placed", state: "done", at }, { key: "confirmed", state: "current", at }, { key: "shipped", state: "upcoming", at: null }, { key: "delivered", state: "upcoming", at: null }],
+    items: lines.map((line) => ({ name: line.name, quantity: 1 })), subtotalMinor: total, discountMinor: 0, shippingMinor: 0, codFeeMinor: 0, taxMinor: 0, totalMinor: total,
+    paymentMethod: "online", deliveryTo: null, shipment: null,
+  };
+};
+
 /** A shop page drawn from the draft: the one on the canvas, or `on`, a page of the page board. */
 export function PagePreview({ on: other, example }: { on?: PreviewPage; example?: Chosen }) {
   const tShop = useTranslations("ShopPublic") as unknown as ShopT;
@@ -458,7 +475,7 @@ export function PagePreview({ on: other, example }: { on?: PreviewPage; example?
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content),
+    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content), languages: doc.languages,
     // A popup or a bar would cover a small picture of a page.
     modules: other ? undefined : doc.modules,
     lead: page === "home" ? underHeader(sections).find((s) => !s.hidden) : null,
@@ -472,6 +489,16 @@ export function PagePreview({ on: other, example }: { on?: PreviewPage; example?
   const kind = mainPageOf(doc, page);
   const ownPage = ownPageOf(doc, page);
   const { contact } = doc.footer;
+  // The locked shop and "page not found" are on the canvas while their words are being written.
+  const opened = !other && selection?.kind === "module" ? selection.id : null;
+  const missingView = () => <div data-module="missing_page" className="w-full"><ShopMissingView base={ctx.base} t={tShop} own={screenWords(doc.modules, "missing_page", image)} /></div>;
+  if (opened === "lock_screen") return (
+    <div data-module="lock_screen">
+      <ShopLockView preview theme={theme} name={preview.name} logoUrl={image(theme.logo)} own={screenWords(doc.modules, "lock_screen", image)} lines
+        heading={tShop("lock.comingSoonTitle")} text={tShop("lock.comingSoonDefault")} />
+    </div>
+  );
+  if (opened === "missing_page" && kind !== "missing") return <ShopFrameView shop={shop} t={tShop} preview image={image} openModule={null}>{missingView()}</ShopFrameView>;
   let body: React.ReactNode;
   if (page === "home") body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
   else if (ownPage?.frame) body = <LandingPage frame={ownPage.frame} shop={shop} t={tShop} preview><ShopSectionsView key={page} sections={sections} ctx={ctx} /></LandingPage>;
@@ -502,7 +529,10 @@ export function PagePreview({ on: other, example }: { on?: PreviewPage; example?
             </div>
           )}
         </div>
-      ) : kind === "missing" ? <ShopMissingView base={ctx.base} t={tShop} />
+      ) : kind === "missing" ? missingView()
+      : isPageSlug(kind) ? <ShopPageView slug={kind} base={ctx.base} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
+          facts={preview.facts} shopName={preview.name} t={tShop} locale={locale} contactDetails={!!(contact.phone || contact.email || contact.address || contact.hours)} />
+      : kind === "track" ? <OrderTracking view={sampleOrder(preview.currency, preview.products)} locale={locale} timeZone={timeZone} />
       : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} />
       : kind === "catalogue" || kind === "search" ? (
         <div className="flex flex-col gap-5">
@@ -530,9 +560,6 @@ export function PagePreview({ on: other, example }: { on?: PreviewPage; example?
         {under.length > 0 && <div className="[--shop-lead:0px]"><ShopSectionsView sections={under} ctx={ctx} under /></div>}
       </div>
     );
-  } else if (isPageSlug(page)) {
-    body = <ShopPageView slug={page} base={ctx.base} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
-      facts={preview.facts} shopName={preview.name} t={tShop} locale={locale} contactDetails={!!(contact.phone || contact.email || contact.address || contact.hours)} />;
   }
   return <ShopFrameView shop={shop} t={tShop} preview image={image} openModule={!other && selection?.kind === "module" ? selection.id : null}>{body}</ShopFrameView>;
 }

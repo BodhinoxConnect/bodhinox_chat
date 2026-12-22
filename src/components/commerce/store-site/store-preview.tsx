@@ -123,7 +123,7 @@ export function useShopPreview(view: ThemeEditorView) {
         const { theme } = ctx;
         const shop: FrameShop = {
           handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-          menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(contentOf(doc)),
+          menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(contentOf(doc)), languages: doc.languages,
           // Popups and bars would cover the picture; the chat button shows only in a large one, if the shop has it on.
           modules: { chat_button: { ...moduleOf(doc.modules, "chat_button"), ...(small && { on: false }) } },
         };

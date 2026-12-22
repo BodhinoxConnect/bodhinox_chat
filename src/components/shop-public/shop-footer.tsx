@@ -6,15 +6,18 @@ import { Fragment, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { footerOrder, type FooterPart } from '@/lib/commerce/shop-menu';
 import { POLICY_SLUGS, type ShopFooter, type ShopMenuLink } from '@/lib/commerce/shop-sections';
+import type { ShopLocale } from '@/lib/commerce/shop-languages';
 import { SOCIAL_KEYS, socialName, type ResolvedShopTheme } from '@/lib/commerce/shop-templates';
+import { LanguagePicker } from './language-picker';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
 import frame from './shop-frame.module.css';
 
 const linkClass = 'inline-flex min-h-11 items-center hover:underline @2xl:min-h-9';
 
-export function ShopFooterView({ shop, base, t }: {
-  shop: { name: string; theme: ResolvedShopTheme; footer: ShopFooter; pages: Record<'about' | 'contact' | 'faq', boolean> }; base: string; t: ShopT;
+export function ShopFooterView({ shop, base, t, preview }: {
+  preview?: boolean;
+  shop: { languages?: ShopLocale[]; name: string; theme: ResolvedShopTheme; footer: ShopFooter; pages: Record<'about' | 'contact' | 'faq', boolean> }; base: string; t: ShopT;
 }) {
   const { footer, theme: { layout, social: accounts, design } } = shop;
   const { fold, smallSize } = design?.footer ?? {}, small = smallSize ? frame.footSmall : undefined;
@@ -96,14 +99,16 @@ export function ShopFooterView({ shop, base, t }: {
   const drawn = order.map((part) => <Fragment key={part}>{parts[part]}</Fragment>);
   const payLine = pay && <p className={`[overflow-wrap:anywhere] ${centered ? '' : '@2xl:col-span-full'}${small ? ` ${small}` : ''}`}><span className="opacity-80">{pay}</span></p>;
 
+  const language = (shop.languages?.length ?? 0) > 1 && <div className={centered ? '' : '@2xl:col-span-full'}><LanguagePicker languages={shop.languages!} base={base} label={t('language')} preview={preview} /></div>;
+
   return centered ? (
     <footer data-part="footer" className="border-t border-black/5">
-      <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-10 text-center text-sm">{drawn}{payLine}</div>
+      <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-10 text-center text-sm">{drawn}{language}{payLine}</div>
     </footer>
   ) : (
     // columns, or the dark band (page text color as the background: the template's text/background pair keeps its contrast).
     <footer data-part="footer" className={layout.footer === 'dark' ? 'bg-[var(--shop-text)] text-[var(--shop-bg)]' : 'border-t border-black/5 bg-[var(--shop-surface)]'}>
-      <div className="mx-auto grid max-w-[var(--shop-width)] gap-6 px-4 py-8 text-sm @2xl:grid-cols-2 @5xl:grid-cols-4">{drawn}{payLine}</div>
+      <div className="mx-auto grid max-w-[var(--shop-width)] gap-6 px-4 py-8 text-sm @2xl:grid-cols-2 @5xl:grid-cols-4">{drawn}{language}{payLine}</div>
     </footer>
   );
 }

@@ -7,6 +7,7 @@ import { Copy, Ellipsis, Link2, MousePointerClick, Paintbrush, PaintRoller, Pane
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
@@ -14,6 +15,7 @@ import {
   allSections, childrenOf, fieldsOf, groupsOver, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
   type BlockKind, type FieldValues, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
+import { isShopLocale, SHOP_LOCALE_NAMES, SHOP_LOCALES, type ShopLocale } from "@/lib/commerce/shop-languages";
 import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/shop-templates";
 import { groupLink } from "@/components/shop-public/shop-section-blocks";
 import { BlockMenuItems, heldBy, putBlocks, useBlockName, type Blocks } from "./builder-block-menu";
@@ -21,7 +23,7 @@ import { defaultOf, isDesign, pasteLook, usedFields, withoutDefaults } from "./b
 import { useBuilder, usePageName, useSectionName } from "./builder-context";
 import { AddToGroup, BlockNameInput, BlockOutline, SectionNameInput, useSectionBlocks } from "./builder-block-list";
 import { HeaderDesign } from "./builder-design";
-import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
+import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields, SwitchRow } from "./builder-fields";
 import { duplicateItem, removeItem, sideOfGroup } from "./builder-groups";
 import { MODULE_ICON } from "./builder-icons";
 import { isMac, keyText } from "./builder-keys";
@@ -262,6 +264,30 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
 /** The accounts most shops have; the others are behind "More options" until they are filled in. */
 const FIRST_SOCIAL = 3;
 
+/** The languages of the shop's own words: the one it opens in, and those its buyers can change to. */
+function ShopLanguages() {
+  const t = useTranslations("Commerce.storeEditor.languages");
+  const { doc, update, canEdit } = useBuilder();
+  const chosen = doc.languages ?? [], [main] = chosen;
+  const set = (languages: ShopLocale[]) => update({ languages: languages.length ? languages : undefined });
+  return (
+    <FieldGroup title={t("title")}>
+      <Field id="shop-language" label={t("main")} hint={t("hint")}>
+        <OptionSelect id="shop-language" value={main ?? ""} disabled={!canEdit} options={[{ value: "", label: t("asApp") }, ...SHOP_LOCALES.map((code) => ({ value: code, label: SHOP_LOCALE_NAMES[code] }))]}
+          onValueChange={(value) => set(isShopLocale(value) ? [value, ...chosen.filter((code) => code !== value && code !== main)] : [])} />
+      </Field>
+      {main && (
+        <div role="group" aria-label={t("more")} className="space-y-1">
+          <p className="text-xs text-muted-foreground">{t("more")}</p>
+          {SHOP_LOCALES.filter((code) => code !== main).map((code) => (
+            <SwitchRow key={code} label={SHOP_LOCALE_NAMES[code]} checked={chosen.includes(code)} onChange={(on) => set(on ? [...chosen, code] : chosen.filter((c) => c !== code))} />
+          ))}
+        </div>
+      )}
+    </FieldGroup>
+  );
+}
+
 function FooterInspector({ onBack }: { onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const ts = useTranslations("Commerce.storeSite");
@@ -292,6 +318,7 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
         <MenuLinks links={footer.links} max={SHOP_CONTENT_LIMITS.footerLinks} idPrefix="footer" onChange={(links, key) => update({ footer: { ...footer, links } }, key)} />
       </FieldGroup>
       <FooterMore />
+      <ShopLanguages />
       <FieldGroup title={t("contactTitle")}>
         {(["phone", "email", "hours"] as const).map((key) => (
           <Field key={key} id={`contact-${key}`} label={t(`contact.${key}`)}>

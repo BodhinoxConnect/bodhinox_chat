@@ -24,6 +24,7 @@ export async function sectionContext(home: ShopHome): Promise<ExtraContext> {
     ...(home.forms && { forms: await formsHere(home.forms) }),
     ...(home.posts && { posts: home.posts }),
     ...(shop.visitorWords && { visitorWords: shop.visitorWords }),
+    ...(shop.preview && { previewVisit: true }),
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
     products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, reviews: home.reviews, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,

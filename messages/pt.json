@@ -15646,6 +15646,14 @@
         "cod": {
           "name": "Pagamento na entrega",
           "hint": "Diz se o produto pode ser pago na entrega, a taxa e quanto se economiza pagando on-line."
+        },
+        "missing_page": {
+          "name": "Página não encontrada",
+          "hint": "Suas próprias palavras, imagem e botão para um endereço errado. Ative para usar."
+        },
+        "lock_screen": {
+          "name": "Tela de bloqueio",
+          "hint": "Suas próprias palavras, imagem e botão enquanto a loja está fechada ou tem senha. Ative para usar. O botão abre apenas endereços da web."
         }
       },
       "pagesPanelHint": "Escreva as páginas da loja e configure os menus.",
@@ -15827,7 +15835,8 @@
         "width": {
           "label": "Largura",
           "page": "Como a página",
-          "full": "Completa"
+          "full": "Completa",
+          "narrow": "Estreito"
         },
         "show": {
           "label": "Mostrar em",
@@ -15972,7 +15981,15 @@
         "cart": "Carrinho",
         "search": "Resultados da pesquisa",
         "account": "Conta do cliente",
-        "missing": "Página não encontrada"
+        "missing": "Página não encontrada",
+        "track": "Acompanhamento do pedido",
+        "about": "Sobre nós",
+        "contact": "Contato",
+        "faq": "Perguntas frequentes",
+        "shipping": "Política de entrega",
+        "refund": "Trocas e reembolsos",
+        "privacy": "Política de privacidade",
+        "terms": "Termos de serviço"
       },
       "mainPart": {
         "product": "Detalhes do produto",
@@ -15980,7 +15997,15 @@
         "cart": "Carrinho e pagamento",
         "search": "Resultados da pesquisa",
         "account": "Login e pedidos",
-        "missing": "Mensagem de página não encontrada"
+        "missing": "Mensagem de página não encontrada",
+        "about": "Texto da página",
+        "track": "Status do pedido",
+        "contact": "Texto da página",
+        "faq": "Texto da página",
+        "shipping": "Texto da página",
+        "refund": "Texto da página",
+        "privacy": "Texto da página",
+        "terms": "Texto da página"
       },
       "noPageSections": "Adicione seções aqui e arraste-as para cima ou para baixo desta parte.",
       "moduleGroups": {
@@ -16763,7 +16788,10 @@
           "cssOff": "O CSS próprio não é usado nesta seção",
           "someVisitors": "Só alguns visitantes veem a seção",
           "popupLabel": "Uma janela tem conteúdo, mas o botão não tem texto, então os compradores não a veem",
-          "popupWords": "Uma janela tem botão, mas está vazia, então os compradores não a veem"
+          "popupWords": "Uma janela tem botão, mas está vazia, então os compradores não a veem",
+          "dates": "A seção termina antes de começar, então os compradores nunca a veem",
+          "noForm": "Nenhum formulário ativo foi escolhido",
+          "noArticle": "Não há artigo publicado para mostrar"
         }
       },
       "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento. O site onde o vídeo está pode ver quem visita a sua loja.",
@@ -16899,7 +16927,59 @@
         "doneWithout": "{count, plural, one {Design importado. # imagem de outra loja ficou de fora.} other {Design importado. # imagens de outra loja ficaram de fora.}}"
       },
       "noForm": "Nenhum formulário",
-      "formHint": "Só aparecem formulários publicados. Crie um em Formulários web."
+      "formHint": "Só aparecem formulários publicados. Crie um em Formulários web.",
+      "languages": {
+        "title": "Idiomas",
+        "main": "Idioma da loja",
+        "hint": "Para botões, rótulos e mensagens. Seus textos ficam como você escreveu, e esta prévia continua no seu idioma.",
+        "asApp": "Automático",
+        "more": "Os compradores também podem escolher"
+      },
+      "myColors": {
+        "title": "Suas cores",
+        "hint": "Adicione até seis. Elas aparecem onde você escolher uma cor.",
+        "name": "Cor {n}",
+        "remove": "Remover a cor {n}",
+        "add": "Adicionar cor"
+      },
+      "create": {
+        "product": "Criar produto",
+        "collection": "Criar coleção",
+        "name": "Nome",
+        "price": "Preço",
+        "priceIn": "Preço ({currency})",
+        "live": "Mostrar na loja agora",
+        "save": "Criar",
+        "cancel": "Cancelar",
+        "failed": "Não deu certo. Tente de novo.",
+        "badPrice": "Digite um preço, como 499.",
+        "draftName": "{name} (rascunho)",
+        "savedDraft": "Salvo como rascunho. Os compradores verão quando você publicar."
+      },
+      "aiChange": {
+        "open": "Alterar com IA",
+        "title": "Altere sua página",
+        "description": "Diga o que deve ser diferente. Você vê as mudanças na página antes de algo ser salvo.",
+        "idea": "O que deve mudar?",
+        "placeholder": "Deixe o banner mais baixo e adicione uma linha de promoção abaixo dele",
+        "hint": "Usa uma mensagem de IA. Sua loja no ar não muda até você publicar.",
+        "write": "Sugerir mudanças",
+        "writing": "Trabalhando…",
+        "failed": "Não foi possível fazer essas mudanças. Tente de novo ou diga de outro jeito.",
+        "unfinished": "Um campo desta página está incompleto. Corrija-o primeiro.",
+        "proposed": "Mudanças sugeridas",
+        "notSaved": "Ainda não salvo. Sua loja no ar não mudou.",
+        "keep": "Manter",
+        "did": {
+          "edit": "{name}: alterar {fields}",
+          "add": "Adicionar {name}",
+          "remove": "Remover {name}",
+          "move": "Mover {name}",
+          "hide": "Ocultar {name}",
+          "show": "Mostrar {name}",
+          "change": "Alterar {name}"
+        }
+      }
     },
     "reviews": {
       "title": "Avaliações",
@@ -17452,7 +17532,47 @@
       "chatButton": "Enviar mensagem",
       "follow": "Vamos manter contato",
       "followText": "Receba nossas novidades na sua conversa.",
-      "followButton": "Quero receber"
+      "followButton": "Quero receber",
+      "festive": {
+        "title": "Visuais de festa",
+        "button": "Comprar agora",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Feliz Diwali",
+          "text": "Desejamos luz e alegria. Veja o que escolhemos para a festa.",
+          "shelf": "Escolhas para o Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Feliz Holi",
+          "text": "Um dia cheio de cores para você. Veja o que escolhemos para a festa.",
+          "shelf": "Escolhas para o Holi"
+        },
+        "eid": {
+          "name": "Eid",
+          "heading": "Eid Mubarak",
+          "text": "Os melhores votos para você e sua família. Veja o que escolhemos para o Eid.",
+          "shelf": "Escolhas para o Eid"
+        },
+        "christmas": {
+          "name": "Natal",
+          "heading": "Feliz Natal",
+          "text": "Boas festas. Veja o que escolhemos para o Natal.",
+          "shelf": "Escolhas para o Natal"
+        },
+        "newYear": {
+          "name": "Ano Novo",
+          "heading": "Feliz Ano Novo",
+          "text": "Um ótimo ano para você. Comece dando uma olhada.",
+          "shelf": "Para começar o ano"
+        },
+        "summerSale": {
+          "name": "Liquidação de verão",
+          "heading": "Liquidação de verão",
+          "text": "Veja o que escolhemos para o verão.",
+          "shelf": "Escolhas de verão"
+        }
+      }
     },
     "storeThemes": {
       "themes": {
@@ -17768,8 +17888,6 @@
         "removePicture": "Remover imagem",
         "pictureAlt": "Descrição da imagem",
         "text": "Texto",
-        "textHint": "**negrito**, _itálico_, [texto](https://example.com). Comece as linhas com \"- \" ou \"1. \" para uma lista.",
-        "preview": "Pré-visualização",
         "excerpt": "Texto curto",
         "excerptHint": "Aparece na página do blog, abaixo do título.",
         "author": "Autor",
@@ -17818,7 +17936,6 @@
     },
     "discountsPage": {
       "title": "Descontos",
-      "subtitle": "Códigos, descontos automáticos, regras de preço e brindes.",
       "new": "Novo desconto",
       "loading": "Carregando descontos",
       "loadError": "Não foi possível carregar os descontos.",
@@ -17867,7 +17984,6 @@
     },
     "abandoned": {
       "title": "Carrinhos abandonados",
-      "subtitle": "Carrinhos sem pedido e os recuperados por um lembrete.",
       "loading": "Carregando carrinhos",
       "loadError": "Não foi possível carregar os carrinhos.",
       "empty": "Nenhum carrinho abandonado.",
@@ -17889,7 +18005,6 @@
     },
     "shopCustomers": {
       "title": "Clientes",
-      "subtitle": "Todos que já compraram de você.",
       "loading": "Carregando clientes",
       "loadError": "Não foi possível carregar os clientes.",
       "search": "Buscar nome ou número",
@@ -28443,7 +28558,8 @@
       "goneOption": "{value}, não disponível",
       "noMoreAdded": "Não é possível adicionar mais.",
       "optionMoved": "{name}: agora {value}.",
-      "taxLater": "Impostos, se houver, entram no checkout."
+      "taxLater": "Impostos, se houver, entram no checkout.",
+      "askTextQty": "Olá, tenho uma pergunta sobre {product}, quantidade {quantity}: {url}"
     },
     "home": "Início",
     "allProducts": "Todos os produtos",
@@ -28648,7 +28764,11 @@
     "wishlist": {
       "save": "Salvar para depois",
       "saved": "Salvo",
-      "hint": "Salvo neste dispositivo. Entra na sua lista de desejos quando você finalizar a compra com o seu número."
+      "hint": "Salvo neste dispositivo. Entra na sua lista de desejos quando você finalizar a compra com o seu número.",
+      "title": "Itens salvos",
+      "view": "Ver itens salvos",
+      "empty": "Ainda não há nada salvo neste dispositivo.",
+      "retry": "Tentar novamente"
     },
     "linkPage": {
       "title": "Links",
@@ -28975,7 +29095,8 @@
     },
     "noCollections": "Ainda não há coleções.",
     "playVideo": "Reproduzir vídeo",
-    "watchOnVimeo": "Ver no Vimeo"
+    "watchOnVimeo": "Ver no Vimeo",
+    "language": "Idioma"
   },
   "ShopMarketing": {
     "email": {
@@ -32338,6 +32459,10 @@
       "emailField": "Campo de email",
       "consentField": "Campo de consentimento",
       "none": "Não enviar"
+    },
+    "notice": {
+      "title": "O formulário \"{form}\" foi preenchido",
+      "body": "Abra as respostas para vê-las."
     }
   },
   "EmailTools": {

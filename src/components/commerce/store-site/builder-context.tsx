@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import { useMatchMedia } from "@/hooks/use-match-media";
+import type { ShopChange } from "@/lib/ai/shop-changer-limits";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection, withoutBlock } from "@/lib/commerce/shop-sections";
@@ -190,6 +191,15 @@ export interface Builder {
   keepSection: (id: string, name: string) => void;
   /** Adds a section to the saved ones. False, with the reason in a message, when it cannot be kept. */
   addSaved: (name: string, section: ShopSection) => boolean;
+  /** What was last asked of "Change with AI", kept while its window is closed. */
+  aiIdea: string;
+  setAiIdea: (idea: string) => void;
+  /** What an AI proposal changed, while the draft is as it left it; null once it is kept, undone or edited. Until then it is not saved by itself. */
+  proposal: ShopChange[] | null;
+  /** Puts a proposal into the draft as one step. False when it was not made. */
+  propose: (patch: Partial<ShopDocument>, changes: ShopChange[]) => boolean;
+  keepProposal: () => void;
+  dropProposal: () => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -231,6 +241,8 @@ export interface Builder {
   addMedia: (id: string, url: string) => void;
   /** Products found by the picker, for the preview. */
   addProducts: (products: PublicProduct[]) => void;
+  /** A collection made from a picker, so it can be picked and drawn at once. */
+  addCollections: (collections: ThemeEditorView["preview"]["collections"]) => void;
 }
 
 const Context = createContext<Builder | null>(null);
@@ -329,6 +341,16 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   }, [canEdit, mark, refusesLink, setSteps]);
 
   const update = useCallback((patch: Partial<ShopDocument>, key?: string) => commit({ ...latest.current, ...patch }, key), [commit]);
+  const [aiIdea, setAiIdea] = useState("");
+  const [pending, drawPending] = useState<{ after: ShopDocument; changes: ShopChange[] } | null>(null);
+  // Read by the quiet save, which runs from timers and page events.
+  const proposed = useRef(pending);
+  const setPending = useCallback((next: { after: ShopDocument; changes: ShopChange[] } | null) => { proposed.current = next; drawPending(next); }, []);
+  const propose = useCallback((patch: Partial<ShopDocument>, changes: ShopChange[]): boolean => {
+    if (!update(patch)) return false;
+    setPending({ after: latest.current, changes });
+    return true;
+  }, [setPending, update]);
   const setTheme = useCallback((patch: Partial<ShopThemeSettings>, key?: string) => { commit({ ...latest.current, theme: { ...latest.current.theme, ...patch } }, key); }, [commit]);
   const sectionPage = sectionPageOf(doc, page);
   const setSections = useCallback((sections: ShopSection[], key?: string) => commit(withSections(latest.current, sectionPage, sections), key), [commit, sectionPage]);
@@ -494,7 +516,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   /** The quiet save: no message, and nothing on screen moves but the words in the bar. */
   const autoSave = useCallback(async () => {
     const k = keeper.current;
-    if (!canEdit || !k.unsaved || k.busy || k.running || k.conflict || k.old.held || k.left) return;
+    // A proposal the owner has not answered is not saved for them.
+    if (!canEdit || !k.unsaved || k.busy || k.running || k.conflict || k.old.held || k.left || proposed.current?.after === latest.current) return;
     const sent = latest.current;
     // What would be refused waits for the next change.
     const wait = (text: string) => { k.refused = sent; setTrouble({ kind: "refused", doc: sent, text }); };
@@ -516,7 +539,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   useEffect(() => {
     const k = keeper.current;
-    if (!canEdit || !dirty || busy || saving || held || trouble?.kind === "conflict" || trouble?.kind === "other" || k.refused === doc) return;
+    if (!canEdit || !dirty || busy || saving || held || trouble?.kind === "conflict" || trouble?.kind === "other" || k.refused === doc || pending?.after === doc) return;
     const due = saveDue(k);
     if (due === null) return;
     let timer = 0;
@@ -527,7 +550,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     };
     timer = window.setTimeout(run, Math.max(0, due - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [autoSave, busy, canEdit, dirty, doc, held, saving, trouble]);
+  }, [autoSave, busy, canEdit, dirty, doc, held, pending, saving, trouble]);
 
   const keepCopy = useCallback(() => {
     const k = keeper.current;
@@ -600,6 +623,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   const save = async () => {
     const k = keeper.current;
+    setPending(null);
     setBusy("save");
     await k.running;
     setBusy(null);
@@ -617,6 +641,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   };
   const publish = async () => {
     const k = keeper.current;
+    setPending(null);
     setBusy("publish");
     await k.running;
     let sent = latest.current;
@@ -682,6 +707,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       leaveUnsaved: () => { keeper.current.left = true; forgetOwn(); },
       update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, linkSection, removeSection, copied, copySection, pasteSection, copiedPart, copyPart, moveToSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
+      aiIdea, setAiIdea, proposal: pending?.after === doc ? pending.changes : null, propose, keepProposal: () => setPending(null),
+      dropProposal: () => { if (pending?.after === latest.current) step("past"); setPending(null); },
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish, settle, reopen,
       versionNamed: (number, name) => setView((v) => ({ ...v, versions: v.versions.map((x) => (x.number === number ? { ...x, name } : x)) })),
@@ -690,6 +717,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       selection: picked, select, workspace, setWorkspace, device, setDevice, phoneView: device === "phone" && canSwitch, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
       pickImage: (target) => setPicking(() => target), picking, closePicker: () => setPicking(null),
       addMedia: (id, url) => setMediaUrls((m) => ({ ...m, [id]: url })),
+      addCollections: (made) => setView((v) => ({ ...v, preview: { ...v.preview, collections: [...v.preview.collections.filter((c) => !made.some((m) => m.id === c.id)), ...made] } })),
       addProducts: (found) => setView((v) => {
         const fresh = found.filter((p) => !v.preview.products.some((q) => q.id === p.id));
         return fresh.length ? { ...v, preview: { ...v.preview, products: [...v.preview.products, ...fresh] } } : v;

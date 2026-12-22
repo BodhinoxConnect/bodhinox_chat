@@ -14,5 +14,6 @@ export function usePageList(): { value: PreviewPage; label: string }[] {
     ...(doc.designs ?? []).map((d) => ({ value: `design:${d.id}` as const, label: d.name || t(d.page === "product" ? "designs.newProduct" : "designs.newList") })),
     ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}` as const, label: p.title || t("newPageName") })),
     ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),
+    { value: "track", label: t("pageNames.track") },
   ];
 }

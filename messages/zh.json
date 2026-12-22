@@ -4343,6 +4343,9 @@
           "curve": "弧形",
           "slant": "向右上倾斜",
           "slant_back": "向左上倾斜"
+        },
+        "width": {
+          "narrow": "窄"
         }
       },
       "items": {
@@ -4369,6 +4372,95 @@
         "wordsHint": "每行一组，词之间用逗号分隔。搜索其中一个，也会找到其他的。",
         "wordsPlaceholder": "T恤, 短袖",
         "wordsWrong": "最多 {groups} 行，每行最多 {words} 个短词。"
+      },
+      "languages": {
+        "title": "语言",
+        "main": "商店语言",
+        "hint": "用于按钮、标签和消息。您写的内容保持不变，此预览仍使用您的语言。",
+        "asApp": "自动",
+        "more": "买家还可以选择"
+      },
+      "myColors": {
+        "title": "自定义颜色",
+        "hint": "最多添加六种。选择颜色时都会显示。",
+        "name": "颜色 {n}",
+        "remove": "删除颜色 {n}",
+        "add": "添加颜色"
+      },
+      "create": {
+        "product": "新建商品",
+        "collection": "新建商品系列",
+        "name": "名称",
+        "price": "价格",
+        "priceIn": "价格（{currency}）",
+        "live": "立即在店铺中显示",
+        "save": "创建",
+        "cancel": "取消",
+        "failed": "操作失败，请重试。",
+        "badPrice": "请输入价格，例如 499。",
+        "draftName": "{name}（草稿）",
+        "savedDraft": "已存为草稿。发布后买家才能看到。"
+      },
+      "check": {
+        "why": {
+          "dates": "该版块的结束时间早于开始时间，买家永远看不到",
+          "noForm": "未选择已上线的表单",
+          "noArticle": "没有可显示的已发布文章"
+        }
+      },
+      "aiChange": {
+        "open": "用 AI 修改",
+        "title": "修改页面",
+        "description": "说明哪里需要改变。保存之前，您会先在页面上看到改动。",
+        "idea": "需要改什么？",
+        "placeholder": "把横幅调矮一些，并在下面加一行促销文字",
+        "hint": "消耗一条 AI 消息。发布之前，线上店铺不会改变。",
+        "write": "给出修改建议",
+        "writing": "处理中…",
+        "failed": "未能完成这些修改。请重试，或换一种说法。",
+        "unfinished": "本页有一个字段尚未填完，请先修改。",
+        "proposed": "建议的修改",
+        "notSaved": "尚未保存。线上店铺没有变化。",
+        "keep": "保留",
+        "did": {
+          "edit": "{name}：修改{fields}",
+          "add": "添加{name}",
+          "remove": "删除{name}",
+          "move": "移动{name}",
+          "hide": "隐藏{name}",
+          "show": "显示{name}",
+          "change": "修改{name}"
+        }
+      },
+      "mainPart": {
+        "about": "页面正文",
+        "track": "订单状态",
+        "contact": "页面正文",
+        "faq": "页面正文",
+        "shipping": "页面正文",
+        "refund": "页面正文",
+        "privacy": "页面正文",
+        "terms": "页面正文"
+      },
+      "pageNames": {
+        "track": "订单跟踪",
+        "about": "关于我们",
+        "contact": "联系我们",
+        "faq": "常见问题",
+        "shipping": "配送政策",
+        "refund": "退货与退款",
+        "privacy": "隐私政策",
+        "terms": "服务条款"
+      },
+      "modules": {
+        "missing_page": {
+          "name": "页面未找到",
+          "hint": "网址有误时显示您自己的文字、图片和按钮。打开后生效。"
+        },
+        "lock_screen": {
+          "name": "锁定页面",
+          "hint": "商店关闭或设有密码时显示您自己的文字、图片和按钮。打开后生效。按钮只能打开网址。"
+        }
       }
     },
     "posts": {
@@ -4400,8 +4492,6 @@
         "removePicture": "移除图片",
         "pictureAlt": "图片说明",
         "text": "正文",
-        "textHint": "**粗体**、_斜体_、[文字](https://example.com)。行首输入 \"- \" 或 \"1. \" 可生成列表。",
-        "preview": "预览",
         "excerpt": "摘要",
         "excerptHint": "显示在博客页面的标题下方。",
         "author": "作者",
@@ -4450,7 +4540,6 @@
     },
     "discountsPage": {
       "title": "折扣",
-      "subtitle": "优惠码、自动折扣、价格规则和赠品。",
       "new": "新建折扣",
       "loading": "正在加载折扣",
       "loadError": "无法加载折扣。",
@@ -4499,7 +4588,6 @@
     },
     "abandoned": {
       "title": "弃购购物车",
-      "subtitle": "未下单的购物车，以及经提醒挽回的购物车。",
       "loading": "正在加载购物车",
       "loadError": "无法加载购物车。",
       "empty": "没有弃购购物车。",
@@ -4521,7 +4609,6 @@
     },
     "shopCustomers": {
       "title": "客户",
-      "subtitle": "所有下过单的人。",
       "loading": "正在加载客户",
       "loadError": "无法加载客户。",
       "search": "搜索姓名或号码",
@@ -4705,6 +4792,48 @@
       "replySaved": "回复已保存",
       "cancel": "取消",
       "noMatch": "没有匹配的评价。"
+    },
+    "storeReady": {
+      "festive": {
+        "title": "节日版式",
+        "button": "立即选购",
+        "diwali": {
+          "name": "排灯节",
+          "heading": "排灯节快乐",
+          "text": "愿您光明喜乐。看看我们为节日挑选的商品。",
+          "shelf": "排灯节精选"
+        },
+        "holi": {
+          "name": "洒红节",
+          "heading": "洒红节快乐",
+          "text": "祝您度过多彩的一天。看看我们为节日挑选的商品。",
+          "shelf": "洒红节精选"
+        },
+        "eid": {
+          "name": "开斋节",
+          "heading": "开斋节快乐",
+          "text": "祝您和家人节日安康。看看我们为开斋节挑选的商品。",
+          "shelf": "开斋节精选"
+        },
+        "christmas": {
+          "name": "圣诞节",
+          "heading": "圣诞快乐",
+          "text": "节日愉快。看看我们为圣诞节挑选的商品。",
+          "shelf": "圣诞精选"
+        },
+        "newYear": {
+          "name": "新年",
+          "heading": "新年快乐",
+          "text": "祝您新的一年顺利。来逛逛，开启新年。",
+          "shelf": "新年精选"
+        },
+        "summerSale": {
+          "name": "夏季特卖",
+          "heading": "夏季特卖",
+          "text": "看看我们为夏天挑选的商品。",
+          "shelf": "夏日精选"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -4776,6 +4905,22 @@
     "watchOnVimeo": "在 Vimeo 上观看",
     "reviews": {
       "reply": "店铺回复"
+    },
+    "language": "语言",
+    "buy": {
+      "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
+    },
+    "wishlist": {
+      "title": "已收藏的商品",
+      "view": "查看已收藏的商品",
+      "empty": "此设备上还没有收藏任何商品。",
+      "retry": "重试"
+    }
+  },
+  "WebForms": {
+    "notice": {
+      "title": "表单“{form}”已填写",
+      "body": "打开回复即可查看答案。"
     }
   }
 }
