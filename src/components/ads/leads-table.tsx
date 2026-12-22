@@ -13,7 +13,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Download, Inbox, Loader2, Megaphone, Trash2, UserRound } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -344,9 +344,9 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
                 ]} />
                 {/* Notes, chats and a template message all start from the contact. */}
                 {open.contactId && (
-                  <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/contacts?contact=${open.contactId}`} />}>
+                  <Link href={`/contacts?contact=${open.contactId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                     <UserRound className="size-4" /> {t('leads.openContact')}
-                  </Button>
+                  </Link>
                 )}
               </div>
             </>

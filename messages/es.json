@@ -19854,9 +19854,9 @@
       "search": "Buscar por nombre",
       "searchEmpty": "Nada coincide con esta búsqueda.",
       "costPerClick": "Coste por clic",
-      "autoReply": "Respuesta automática",
+      "autoReply": "Respuesta por WhatsApp",
       "autoReplyName": "Respuesta al anuncio: {ad}",
-      "autoReplyFailed": "No se pudo crear la respuesta automática. Inténtalo de nuevo."
+      "autoReplyFailed": "No se pudo crear la respuesta por WhatsApp. Inténtalo de nuevo."
     },
     "leads": {
       "empty": "Aún no hay clientes potenciales.",

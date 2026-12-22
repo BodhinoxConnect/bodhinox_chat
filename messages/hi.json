@@ -15901,9 +15901,9 @@
       "search": "नाम से खोजें",
       "searchEmpty": "इस खोज से कुछ नहीं मिला।",
       "costPerClick": "प्रति क्लिक लागत",
-      "autoReply": "ऑटो रिप्लाई",
+      "autoReply": "WhatsApp जवाब",
       "autoReplyName": "विज्ञापन का जवाब: {ad}",
-      "autoReplyFailed": "ऑटो रिप्लाई नहीं बन सका। फिर से कोशिश करें।"
+      "autoReplyFailed": "WhatsApp जवाब नहीं बन सका। फिर से कोशिश करें।"
     },
     "leads": {
       "empty": "अभी कोई लीड नहीं।",

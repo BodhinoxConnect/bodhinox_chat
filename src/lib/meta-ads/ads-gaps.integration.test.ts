@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-9);
 const ID = { adAccount: `51${seed}`, page: `53${seed}`, camp: `54${seed}`, set: `55${seed}`, ad: `56${seed}`, video: `57${seed}` };
 const graph = vi.hoisted(() => ({
-  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(),
+  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(), reach: vi.fn(),
 }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
@@ -26,12 +26,13 @@ vi.mock('./graph', async (original) => ({
   createCreative: graph.createCreative,
   createAd: graph.createAd,
   getVideoStatus: graph.video,
+  getReachEstimate: graph.reach,
   findCreatedByName: vi.fn(async () => []),
 }));
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { finishConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
-import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, requestAdVariant } from './create';
+import { duplicateAdDraft, estimateAdReach, handleAdCreateJob, parseAdCreateInput, parseAdReachInput, requestAdCreate, requestAdVariant } from './create';
 import { handleAdObjectsSyncJob } from './manage';
 import { createAdRule, deleteAdRule, handleAdRulesJob, listAdRules, setAdRuleEnabled } from './rules';
 
@@ -261,6 +262,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect((await listAdsWithInsights(viewer, { level: 'ad', ...range })).rows.find((r) => r.id === ID.ad)?.revenue).toBeNull();
     expect((await getAdsOverview(viewer, range)).revenueByCurrency).toEqual([]);
     expect((await getAdsOverview(asB, range)).revenueByCurrency).toEqual([]);
+  });
+
+  it("sizes an audience for admins of the linked ad account only, and never with another workspace's audience", async () => {
+    graph.reach.mockResolvedValue({ low: 1000, high: 2000 });
+    const who = (over: Record<string, unknown> = {}) => parseAdReachInput({ adAccountId: ID.adAccount, countries: ['IN'], ...over })!;
+    const audienceFor = async (accountId: string, userId: string, name: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$1 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, ID.adAccount, name, metaId, userId])).rows[0].id as string;
+    expect(await failure(estimateAdReach(asB, who()))).toBe('not_connected');
+    await startConnection(asB, 'login-token');
+    const [own, foreign] = [await audienceFor(accountA, adminA, 'Reach A', nextId()), await audienceFor(accountB, adminB, 'Reach B', nextId())];
+
+    expect(await failure(estimateAdReach(viewer, who()))).toBe('forbidden');
+    expect(await failure(estimateAdReach(asA, who({ adAccountId: '999' })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ audienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ excludedAudienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(graph.reach).not.toHaveBeenCalled();
+
+    expect(await estimateAdReach(asA, who({ audienceIds: [own] }))).toEqual({ low: 1000, high: 2000 });
+    expect(graph.reach).toHaveBeenCalledTimes(1);
+    expect(graph.reach.mock.calls[0][0]).toBe(ID.adAccount);
+    expect(graph.reach.mock.calls[0][2].audienceIds).toEqual([expect.stringMatching(/^\d+$/)]);
   });
 
   it('the app role cannot write rules or their actions', async () => {

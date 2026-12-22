@@ -246,7 +246,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setSection(['goal']);
     setMoreOpen(false);
     setAccount(adAccountId ?? accounts.find((a) => a.isPrimary)?.adAccountId ?? accounts[0]?.adAccountId ?? '');
-  }, [open, adAccountId, accounts]);
+    // A start left in the past becomes now, as on the server, so the run and its total are not overstated.
+    setStart((current) => {
+      const at = fromZonedInput(current, timeZone);
+      return at && at.getTime() > Date.now() ? current : toZonedInput(new Date(), timeZone);
+    });
+  }, [open, adAccountId, accounts, timeZone]);
 
   useEffect(() => {
     if (!open || kind !== 'lead_form' || forms) return;

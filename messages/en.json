@@ -19854,9 +19854,9 @@
       "search": "Search by name",
       "searchEmpty": "Nothing matches this search.",
       "costPerClick": "Cost per click",
-      "autoReply": "Auto reply",
+      "autoReply": "WhatsApp reply",
       "autoReplyName": "Reply to ad: {ad}",
-      "autoReplyFailed": "Could not create the auto reply. Try again."
+      "autoReplyFailed": "Could not create the WhatsApp reply. Try again."
     },
     "leads": {
       "empty": "No leads yet.",

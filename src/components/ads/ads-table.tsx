@@ -8,7 +8,7 @@
 // results, cost per result, revenue); Columns adds the rest, and the CSV always
 // holds every one. Reads stored insights only (GET /api/meta-ads/ads); "Sync now"
 // (admins, under "...") queues a refresh. "Retarget" on an ad row opens the segment builder
-// prefilled with "clicked this ad"; "Auto reply" makes a WhatsApp automation (off)
+// prefilled with "clicked this ad"; "WhatsApp reply" makes a WhatsApp automation (off)
 // that starts when someone writes in from that ad, and opens it to be finished.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -52,6 +52,9 @@ export function resultOf(row: AdRow): { value: number | null; kind: ReturnType<t
   const value = kind === 'leads' ? row.leads : kind === 'link_clicks' ? row.linkClicks : kind === 'purchases' ? row.metaPurchases : row.conversationsStarted;
   return { value, kind };
 }
+
+/** Only ads bought for chats can start one; a website or lead form ad never sends the click an auto reply waits for. */
+const startsChats = (row: AdRow) => resultOf(row).kind === 'conversations';
 
 /** An ad's creative thumbnail, or a dashed placeholder when Meta has none. */
 function AdThumb({ url, className }: { url: string | null; className: string }) {
@@ -269,7 +272,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                       <RowMoreMenu actions={[
                         { label: t('openDetails', { name: row.name ?? row.id }), icon: <BarChart3 className="size-4" />, onSelect: open },
                         { label: tAds('retarget'), icon: <Target className="size-4" />, onSelect: () => setRetarget([{ field: 'ad', op: 'clicked_any', adIds: [row.id] }]) },
-                        { label: t('autoReply'), icon: <MessageCircleReply className="size-4" />, disabled: replying, onSelect: () => void autoReply(row) },
+                        ...(startsChats(row) ? [{ label: t('autoReply'), icon: <MessageCircleReply className="size-4" />, disabled: replying, onSelect: () => void autoReply(row) }] : []),
                       ]} />
                     )}
                   </span>
@@ -298,7 +301,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                 {show('purchases') && <th className={`${th} text-end!`}>{t('purchases')}</th>}
                 {show('revenue') && <th className={`${th} text-end!`}>{t('revenue')}</th>}
                 {show('roas') && <th className={`${th} text-end!`}><MetricHeader label={t('roas')} help={t('help.roas')} /></th>}
-                {level === 'ad' && canSegment && <th className="px-3 py-2"><span className="sr-only">{tAds('retarget')}</span></th>}
+                {level === 'ad' && canSegment && <th className="px-3 py-2"><span className="sr-only">{tAds('moreActions')}</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -344,9 +347,11 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     {show('roas') && <td className={num}>{row.revenue !== null && row.spend ? t('roasValue', { value: (row.revenue / row.spend).toFixed(2) }) : '-'}</td>}
                     {level === 'ad' && canSegment && (
                       <td className="px-4 py-3 text-end whitespace-nowrap">
-                        <Button type="button" variant="ghost" size="sm" disabled={replying} onClick={() => void autoReply(row)}>
-                          <MessageCircleReply className="size-3.5" /> {t('autoReply')}
-                        </Button>
+                        {startsChats(row) && (
+                          <Button type="button" variant="ghost" size="sm" disabled={replying} onClick={() => void autoReply(row)}>
+                            <MessageCircleReply className="size-3.5" /> {t('autoReply')}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="ghost"
