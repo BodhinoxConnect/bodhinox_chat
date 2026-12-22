@@ -2301,7 +2301,7 @@ Lead form auto-reply, "From ads" view and leads per ad (ie-d, wave 34, `feat/ie-
 - **Never sent:** leads created before the rule was switched on, leads older than 24 hours, a second lead of the same person within 24 hours, leads whose number has no country code (no contact is matched).
 - **Unclear sends** (the connection to Meta was lost) are listed in Settings → Needs review under Other, with the contact's name, and are never sent again by themselves. "Send again" there sends even when the lead is older than 24 hours by then.
 - **Failed with reason `error`:** our side failed on all 3 attempts before anything was sent (the job is in the failed list); queueing that job again sends it if the lead is still under 24 hours old.
-- **No daily limit yet:** every distinct number typed into the form gets one paid template (at most one per contact in 24 hours), so watch the counts above on a form that attracts fake leads.
+- **No daily limit yet:** every distinct number typed into the form gets one paid template (at most one per contact in 24 hours), so watch the counts above on a form that attracts fake leads. Quiet hours and the weekly limit (`SEND_GUARD_ENABLED`, ie-a) do not cover this auto-reply.
 - **The free 72 hours are an estimate:** counted from the first reply we stored within 24 hours of the ad chat, not from Meta's delivery time; chats started on a computer do not qualify at Meta. A lead form is not such a chat: its template is charged as usual.
 - **Rollback:** unset the variable on both services. Queued jobs settle as `disabled` and send nothing; rules and results stay stored. A rule that was on is on again when the variable returns, but only for leads less than 24 hours old. Leave the migrations in place.
 
