@@ -98,12 +98,14 @@ export async function listTickets(tx: TenantTransaction, accountId: string, filt
     accountId, status, ...ids.map((value) => value ?? null));
 }
 
-/** One ticket with its history, oldest change first. */
+/** One ticket with its newest MAX_EVENTS changes, oldest first. Changes saved together share a time, so kind orders them. */
 export async function getTicket(tx: TenantTransaction, accountId: string, id: string): Promise<{ ticket: TicketRow; events: TicketEventRow[] }> {
   const [ticket] = await listTickets(tx, accountId, { id });
   if (!ticket) throw new AppointmentError('not_found');
-  const events = await tx.$queryRaw<TicketEventRow[]>`SELECT id, actor_id, kind, from_value, to_value, created_at FROM ticket_events
-    WHERE account_id=${accountId}::uuid AND ticket_id=${ticket.id}::uuid ORDER BY created_at, id LIMIT ${MAX_EVENTS}`;
+  const events = await tx.$queryRaw<TicketEventRow[]>`SELECT * FROM (
+      SELECT id, actor_id, kind, from_value, to_value, created_at FROM ticket_events
+      WHERE account_id=${accountId}::uuid AND ticket_id=${ticket.id}::uuid ORDER BY created_at DESC, kind DESC LIMIT ${MAX_EVENTS}
+    ) e ORDER BY created_at, kind`;
   return { ticket, events };
 }
 
