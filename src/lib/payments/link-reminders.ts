@@ -1,0 +1,259 @@
+/**
+ * ie-f: payments.link_reminder. One or two WhatsApp reminders for a payment link that was sent in a chat and is still unpaid.
+ * Behind PAYMENT_REMINDERS_ENABLED and the workspace's own setting (payment_nudge_settings), both off by default.
+ *
+ * The payment sweep (reconcile-sweep.ts, every 10 minutes) finds the links that are due and writes one payment_link_reminders row per
+ * link and slot, with its job, in one transaction. Only links made after the reminders were turned on, whose address was really
+ * written in the chat; never the link of a pay-now offer (cod-prepaid-offer.ts), which is marketing and ends by itself.
+ *
+ * The job checks everything again, and reads the link once more directly before the provider call, so a link paid, cancelled or expired
+ * in the meantime gets nothing. One send through dispatchOnce per row: an unclear one is recorded for staff and never repeated.
+ * It is a message about a payment the customer was asked for: an agent's takeover does not hold it, a block or an opt-out does, and it
+ * waits for quiet hours (ie-a) but does not count against the weekly marketing limit. Logs carry ids and codes only.
+ */
+import { createAdminClient } from '@/lib/data/admin';
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
+import { resolveAuditUserId } from '@/lib/api/v1/contacts';
+import { isSuspended } from '@/lib/billing/suspension';
+import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from '@/lib/commerce/cart-followup-jobs';
+import { minorFromDb } from '@/lib/commerce/money';
+import { consentRefusal, followupBodyValues, loadTemplate, orderReference, orderTemplateOutcome, worker, type TemplateRow } from '@/lib/commerce/order-followup';
+import { formatMoney } from '@/lib/format/money';
+import { getT } from '@/lib/i18n/translate';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
+import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
+import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { paymentRemindersEnabled } from './nudge-flags';
+import { workerPaymentNudgesTx } from './nudge-settings';
+
+export const LINK_REMINDER_JOB = 'payments.link_reminder';
+/** Links found per workspace, slot and sweep; the rest follow in the next one. */
+const BATCH = 100;
+/** A link older than this is left alone, also right after a long outage. */
+const MAX_LINK_AGE_DAYS = 30;
+/** A link must still be payable for this long when its reminder goes out. */
+const MIN_LEFT_MS = 5 * 60_000;
+
+export const linkReminderIntentKey = (linkId: string, slot: number) => `payment_reminder:${linkId}:${slot}`;
+
+async function enqueueTx(tx: TenantTransaction, accountId: string, reminderId: string, dedupeKey: string, runAt: Date): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES(${LINK_REMINDER_JOB},${accountId}::uuid,${JSON.stringify({ reminderId })}::jsonb,${dedupeKey},${runAt}) ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/** Find this workspace's links that are due a reminder and queue one job each. Returns how many were queued. */
+export async function schedulePaymentReminders(accountId: string, now = new Date()): Promise<number> {
+  if (!paymentRemindersEnabled()) return 0;
+  return worker(accountId, async (tx) => {
+    const settings = (await workerPaymentNudgesTx(tx, accountId))?.reminders;
+    if (!settings?.enabled || !settings.enabledAt) return 0;
+    type Due = { id: string; payment_link_id: string; slot: number };
+    const oldest = new Date(now.getTime() - MAX_LINK_AGE_DAYS * 86_400_000);
+    const stillOpen = new Date(now.getTime() + 2 * MIN_LEFT_MS);
+    const first = await tx.$queryRaw<Due[]>`
+      INSERT INTO payment_link_reminders(account_id,payment_link_id,slot,due_at)
+      SELECT l.account_id, l.id, 1, ${now} FROM payment_links l
+      JOIN conversations c ON c.account_id=l.account_id AND c.id=l.conversation_id
+      WHERE l.account_id=${accountId}::uuid AND l.status='created' AND l.short_url IS NOT NULL AND l.contact_id IS NOT NULL
+        AND c.channel='whatsapp' AND l.created_at > ${settings.enabledAt} AND l.created_at > ${oldest}
+        AND l.created_at <= ${new Date(now.getTime() - settings.gap1Minutes * 60_000)}
+        AND (l.expires_at IS NULL OR l.expires_at > ${stillOpen})
+        AND NOT EXISTS (SELECT 1 FROM payment_link_reminders r WHERE r.account_id=l.account_id AND r.payment_link_id=l.id AND r.slot=1)
+        AND NOT EXISTS (SELECT 1 FROM cod_prepaid_offers o WHERE o.account_id=l.account_id AND o.reference_id=l.reference_id)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=l.account_id AND m.conversation_id=l.conversation_id
+          AND m.sender_type<>'customer' AND m.created_at >= l.created_at AND position(l.short_url in m.content_text) > 0)
+      ORDER BY l.created_at LIMIT ${BATCH}
+      ON CONFLICT (account_id,payment_link_id,slot) DO NOTHING
+      RETURNING id::text AS id, payment_link_id::text AS payment_link_id, slot::int AS slot`;
+    const second = settings.gap2Minutes === null ? [] : await tx.$queryRaw<Due[]>`
+      INSERT INTO payment_link_reminders(account_id,payment_link_id,slot,due_at)
+      SELECT l.account_id, l.id, 2, ${now} FROM payment_link_reminders f
+      JOIN payment_links l ON l.account_id=f.account_id AND l.id=f.payment_link_id
+      WHERE f.account_id=${accountId}::uuid AND f.slot=1 AND f.status='sent' AND f.sent_at <= ${new Date(now.getTime() - settings.gap2Minutes * 60_000)}
+        AND l.status='created' AND l.created_at > ${settings.enabledAt} AND l.created_at > ${oldest}
+        AND (l.expires_at IS NULL OR l.expires_at > ${stillOpen})
+        AND NOT EXISTS (SELECT 1 FROM payment_link_reminders r WHERE r.account_id=l.account_id AND r.payment_link_id=l.id AND r.slot=2)
+      ORDER BY f.sent_at LIMIT ${BATCH}
+      ON CONFLICT (account_id,payment_link_id,slot) DO NOTHING
+      RETURNING id::text AS id, payment_link_id::text AS payment_link_id, slot::int AS slot`;
+    const due = [...first, ...second];
+    for (const row of due) await enqueueTx(tx, accountId, row.id, `payrem:${row.payment_link_id}:${row.slot}`, now);
+    return due.length;
+  });
+}
+
+type ReminderStatus = 'sent' | 'skipped' | 'blocked' | 'failed' | 'outcome_unknown';
+interface LinkRow {
+  id: string; status: string; short_url: string | null; amount_minor: bigint; currency: string; description: string | null; expires_at: Date | null;
+  contact_id: string | null; conversation_id: string | null; order_id: string | null; order_external_id: string | null;
+  /** The order or appointment it pays was paid another way, or is off. */
+  subject_closed: boolean;
+}
+type Plan =
+  | { kind: 'done'; code: string }
+  | { kind: 'uncertain' }
+  | { kind: 'send'; link: LinkRow; slot: number; contactId: string; conversationId: string; name: string; template: TemplateRow | null };
+
+async function readLinkTx(tx: TenantTransaction, accountId: string, linkId: string): Promise<LinkRow | null> {
+  const [row] = await tx.$queryRaw<LinkRow[]>`
+    SELECT l.id::text AS id, l.status, l.short_url, l.amount_minor, l.currency, l.description, l.expires_at, l.contact_id::text AS contact_id,
+      l.conversation_id::text AS conversation_id, l.order_id::text AS order_id, o.external_id AS order_external_id,
+      COALESCE(o.paid_at IS NOT NULL OR o.status='cancelled', false) OR COALESCE(a.payment_status='paid' OR a.status='cancelled', false) AS subject_closed
+    FROM payment_links l
+    LEFT JOIN orders o ON o.account_id=l.account_id AND o.id=l.order_id
+    LEFT JOIN appointments a ON a.account_id=l.account_id AND a.id=l.appointment_id
+    WHERE l.account_id=${accountId}::uuid AND l.id=${linkId}::uuid`;
+  return row ?? null;
+}
+
+/** Why the link needs no reminder any more, or null. */
+function linkClosed(link: LinkRow | null, now: Date): string | null {
+  if (!link || link.status !== 'created' || !link.short_url) return 'link_closed';
+  if (link.expires_at && link.expires_at.getTime() <= now.getTime() + MIN_LEFT_MS) return 'link_expired';
+  return link.subject_closed ? 'order_closed' : null;
+}
+
+async function settleTx(tx: TenantTransaction, accountId: string, reminderId: string, status: ReminderStatus, reason: string | null, now: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE payment_link_reminders SET status=${status}, reason=${reason},
+      sent_at=CASE WHEN ${status}='sent' THEN ${now}::timestamptz ELSE sent_at END
+    WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid AND (status='queued' OR (status='outcome_unknown' AND ${status}='sent'))`;
+}
+
+async function planReminder(accountId: string, reminderId: string, guard: ActiveSendGuard | null, now: Date): Promise<Plan> {
+  return worker(accountId, async (tx): Promise<Plan> => {
+    const [row] = await tx.$queryRaw<{ payment_link_id: string; slot: number; status: string }[]>`
+      SELECT payment_link_id::text AS payment_link_id, slot::int AS slot, status FROM payment_link_reminders
+      WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid FOR UPDATE`;
+    if (!row) return { kind: 'done', code: 'missing' };
+    const settle = async (status: ReminderStatus, reason: string | null): Promise<Plan> => {
+      await settleTx(tx, accountId, reminderId, status, reason, now);
+      return { kind: 'done', code: reason ?? status };
+    };
+    const key = `${accountId}:${linkReminderIntentKey(row.payment_link_id, row.slot)}`;
+    const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${key}`;
+    if (row.status !== 'queued') {
+      // Settled. Only an unclear send can change, after an admin answered it under Needs review (see cod-prepaid-offer.ts).
+      if (row.status !== 'outcome_unknown') return { kind: 'done', code: 'already_settled' };
+      if (!intent) {
+        const cleared = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents
+          WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${key}#reviewed:`}) LIMIT 1`;
+        if (!cleared[0]) return { kind: 'done', code: 'already_settled' };
+        await tx.$executeRaw`UPDATE payment_link_reminders SET status='queued', reason=NULL WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid`;
+      } else if (intent.status !== 'accepted') return { kind: 'done', code: 'already_settled' };
+    }
+    // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
+    if (intent?.status === 'accepted') return settle('sent', null);
+    if (intent?.status === 'failed') return settle('failed', 'provider_rejected');
+    if (intent) {
+      await settle('outcome_unknown', 'uncertain');
+      return { kind: 'uncertain' };
+    }
+
+    const settings = paymentRemindersEnabled() ? (await workerPaymentNudgesTx(tx, accountId))?.reminders : null;
+    if (!settings?.enabled) return settle('skipped', 'disabled');
+    const link = await readLinkTx(tx, accountId, row.payment_link_id);
+    const closed = linkClosed(link, now);
+    if (closed || !link) return settle('skipped', closed ?? 'link_closed');
+    if (!link.contact_id || !link.conversation_id) return settle('skipped', 'channel');
+    const [contact] = await tx.$queryRaw<ContactRow[]>`SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
+      WHERE account_id=${accountId}::uuid AND id=${link.contact_id}::uuid`;
+    if (!contact) return settle('skipped', 'channel');
+    const consent = consentRefusal(contact, new Date(0));
+    if (consent) return settle('skipped', consent);
+    if (await isSuspended(tx, accountId)) return settle('blocked', 'workspace_suspended');
+    if (!resolveContactSendTarget(contact)) return settle('blocked', 'no_address');
+    const conversation = await pickConversation(tx, accountId, contact.id, link.conversation_id, true);
+    // The chat the link was sent in, on WhatsApp; never another one.
+    if (!conversation || conversation.id !== link.conversation_id || conversation.channel !== 'whatsapp') return settle('skipped', 'channel');
+    let config;
+    try {
+      assertWhatsAppConversation(conversation);
+      config = await getNumberConfig(tx, accountId, conversation.whatsapp_config_id);
+    } catch (error) {
+      if (error instanceof NoNumberError) return settle('blocked', 'number_unavailable');
+      throw error;
+    }
+    if (isNumberDisconnected(config)) return settle('blocked', 'number_unavailable');
+    let template: TemplateRow | null = null;
+    if (!windowOpen(conversation, now)) {
+      if (!settings.template) return settle('blocked', 'no_template');
+      template = await loadTemplate(tx, accountId, settings.template.name, settings.template.language);
+      const refusal = orderTemplateOutcome(template, config, 'UTILITY');
+      if (refusal) return settle('blocked', refusal.reason);
+    }
+    const until = guard ? quietHoldUntil(guard, contact.phone, now) : null;
+    if (until) {
+      if (link.expires_at && until.getTime() >= link.expires_at.getTime() - MIN_LEFT_MS) return settle('skipped', 'quiet_hours');
+      await tx.$executeRaw`UPDATE payment_link_reminders SET due_at=${until} WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid`;
+      await enqueueTx(tx, accountId, reminderId, `payrem:${link.id}:${row.slot}:guard:${until.getTime()}`, until);
+      return { kind: 'done', code: 'held_quiet_hours' };
+    }
+    return { kind: 'send', link, slot: row.slot, contactId: contact.id, conversationId: conversation.id, name: contact.name || '-', template };
+  });
+}
+
+/** Runs one reminder job. Returns the code of what happened (tests and the log line). */
+export async function handleLinkReminderJob(accountId: string, payload: { reminderId: string }, meta: { attempts: number; maxAttempts: number }, now = new Date()): Promise<string> {
+  const { reminderId } = payload;
+  const code = await runReminder(accountId, reminderId, meta, now);
+  if (code !== 'sent') console.info('[payment-reminder] not sent', { reminderId, code });
+  return code;
+}
+
+async function runReminder(accountId: string, reminderId: string, meta: { attempts: number; maxAttempts: number }, now: Date): Promise<string> {
+  const lastAttempt = meta.attempts >= meta.maxAttempts;
+  const settle = (status: ReminderStatus, reason: string | null) => worker(accountId, (tx) => settleTx(tx, accountId, reminderId, status, reason, now));
+  const plan = await planReminder(accountId, reminderId, await loadActiveSendGuard(accountId), now);
+  if (plan.kind === 'uncertain') {
+    if (!lastAttempt) throw new UncertainDispatchError();
+    return 'outcome_unknown';
+  }
+  if (plan.kind === 'done') return plan.code;
+  const { link, template } = plan;
+  const amount = formatMoney(minorFromDb(link.amount_minor), link.currency);
+  const url = link.short_url!;
+  /** The last look, directly before the provider call: a link paid or closed since the checks gets no reminder. */
+  const beforeSend = async () => {
+    const closed = await worker(accountId, async (tx) => linkClosed(await readLinkTx(tx, accountId, link.id), now))
+      .catch(() => 'check_failed'); // nothing was sent: not an unclear send
+    if (closed) throw new NotDispatchedError(closed);
+  };
+  const db = createAdminClient({ accountId, role: 'owner' });
+  const userId = await resolveAuditUserId(db, accountId);
+  const base = { accountId, userId, conversationId: plan.conversationId, contactId: plan.contactId, serviceMessage: true as const, beforeSend };
+  try {
+    await dispatchOnce(accountId, linkReminderIntentKey(link.id, plan.slot), () => {
+      if (!template) return engineSendText({ ...base, text: getT('OrderNotices')('paymentReminder', { amount, url }) });
+      // {{1}} customer name, {{2}} what it is for, {{3}} the amount, {{4}} the payment link.
+      const about = link.description || (link.order_id ? orderReference({ id: link.order_id, external_id: link.order_external_id }) : '-');
+      const body = followupBodyValues(template, [plan.name, about, amount, url]);
+      const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
+      return engineSendTemplate({
+        ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
+        messageParams: { body, ...(headerVar ? { headerText: plan.name.slice(0, 60) } : {}) },
+      });
+    });
+  } catch (error) {
+    if (error instanceof UncertainDispatchError) {
+      await settle('outcome_unknown', 'uncertain');
+      if (!lastAttempt) throw error;
+      return 'outcome_unknown';
+    }
+    if (error instanceof NotDispatchedError) {
+      const failed = error.message === 'check_failed';
+      await settle(failed ? 'failed' : 'skipped', error.message);
+      return error.message;
+    }
+    if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
+    const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
+    await settle(status, reason);
+    return reason;
+  }
+  await settle('sent', null);
+  return 'sent';
+}

@@ -66,4 +66,20 @@ describe('OrderView', () => {
     for (const text of [...PANELS, 'aria-haspopup']) expect(html, text).toContain(text);
     expect(html).not.toContain('This order comes from');
   });
+
+  it('shows a pay-now offer while it is open, and the discount once it was paid', () => {
+    const shop = { source: 'storefront', external_id: null, external_number: null, priced_at: '2026-12-16T10:00:00Z', read_only: false, store_url: null, payment_method: 'cod' };
+    const offer = { status: 'sent', discount_minor: 2500, amount_minor: 47500, expires_at: '2026-12-16T16:00:00Z', settled: false, link_id: 'l1', link_status: 'created' };
+    const open = render({ ...shop, status: 'confirmed', paid_at: null, amount_paid_minor: 0, prepaid_offer: offer, prepaid_discount_minor: 0 });
+    expect(open).toContain('Pay-now offer of');
+    expect(open).toContain('Cancel offer');
+    expect(open).not.toContain('Pay-now discount');
+    const paid = render({ ...shop, amount_paid_minor: 47500, prepaid_offer: { ...offer, settled: true, link_status: 'paid' }, prepaid_discount_minor: 2500 });
+    expect(paid).toContain('Pay-now discount');
+    expect(paid).toContain('Paid online (was cash on delivery)');
+    expect(paid).not.toContain('Cancel offer');
+    expect(paid).not.toContain(en.Commerce.orders.view.due);
+    const ended = render({ ...shop, status: 'confirmed', paid_at: null, amount_paid_minor: 0, prepaid_offer: { ...offer, link_status: 'expired' }, prepaid_discount_minor: 0 });
+    expect(ended).not.toContain('Pay-now');
+  });
 });

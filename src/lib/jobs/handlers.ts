@@ -743,6 +743,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,
         { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.cod_prepaid_offer')
+      // ie-f: the pay-now offer for a cash-on-delivery order; its row, link and intent make a retry safe.
+      await (await import('@/lib/commerce/cod-prepaid-offer')).handleCodPrepaidOfferJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.store_cod_answer')
       // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
       await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
@@ -824,6 +828,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One refund send, claimed requested -> sending first; an ambiguous outcome is reconciled, never re-sent.
       await (await import('@/lib/payments/refunds')).handleRefundJob(accountId,
         { refundId: uuid(job.payload.refundId), attempt: counter(job.payload.attempt) });
+    else if (job.type === 'payments.link_reminder')
+      // ie-f: a reminder for an unpaid payment link; the link is read again directly before the send.
+      await (await import('@/lib/payments/link-reminders')).handleLinkReminderJob(accountId,
+        { reminderId: uuid(job.payload.reminderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
     else if (job.type === 'payments.whatsapp_pay_event')

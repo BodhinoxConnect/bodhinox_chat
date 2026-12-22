@@ -8,7 +8,7 @@
 //        lines this parcel carries (without it: everything not yet in a live shipment), and weight_grams may be null to
 //        take the weight of those items from the catalogue. 202 { shipmentId } (the job creates it); 409 shipment_exists
 //        (nothing left to ship) | over_shipped (more than remains of a line) | order_not_paid | refund_in_flight |
-//        address_incomplete; 503 not_connected | not_configured; 402 plan.
+//        address_incomplete | prepaid_offer_open (a pay-now offer can still be paid online); 503 not_connected | not_configured; 402 plan.
 // DELETE /api/commerce/orders/[id]/shipment[?shipment_id=] — cancels the shipment (the newest live one, or the one
 //        named) before pickup (commerce.shipments); the order stays as it is and the parcel's quantities are free
 //        again. 200 { ok }; 409 conflict (picked up, or still being created).

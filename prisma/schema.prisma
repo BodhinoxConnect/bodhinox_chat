@@ -3932,6 +3932,63 @@ model consent_settings {
   policy_version String?
 }
 
+/// ie-f: "pay now instead of cash on delivery" and payment link reminders; no row = both off.
+model payment_nudge_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  cod_prepaid_enabled Boolean @default(false)
+  cod_prepaid_percent_bps Int @default(500)
+  cod_prepaid_valid_hours Int @default(6) @db.SmallInt
+  cod_prepaid_template_name String?
+  cod_prepaid_template_language String?
+  reminders_enabled Boolean @default(false)
+  reminders_enabled_at DateTime? @db.Timestamptz(6)
+  reminder_gap1_minutes Int @default(180)
+  reminder_gap2_minutes Int?
+  reminder_template_name String?
+  reminder_template_language String?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// ie-f: the worker's proof that a cash-on-delivery order may be paid online for less; one per order, ever.
+model cod_prepaid_offers {
+  id String @id @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  order_id String @db.Uuid
+  reference_id String @unique
+  payment_link_id String? @db.Uuid
+  currency String
+  order_due_minor BigInt
+  percent_bps Int
+  discount_minor BigInt
+  amount_minor BigInt
+  expires_at DateTime @db.Timestamptz(6)
+  status String @default("pending")
+  reason String?
+  sent_at DateTime? @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  payment_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, order_id])
+}
+
+/// ie-f: one row per payment link and reminder (slot 1 or 2).
+model payment_link_reminders {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  payment_link_id String @db.Uuid
+  slot Int @db.SmallInt
+  due_at DateTime @db.Timestamptz(6)
+  status String @default("queued")
+  reason String?
+  sent_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, payment_link_id, slot])
+}
+
 /// ie-a: quiet hours and the weekly marketing limit for automated sends; no row = the defaults.
 model send_guard_settings {
   account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

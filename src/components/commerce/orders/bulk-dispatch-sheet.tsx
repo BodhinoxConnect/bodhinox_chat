@@ -13,7 +13,7 @@ export interface BulkOrder { id: string; ref: string }
 const SHIPMENT_CODES = new Set([
   "not_connected", "not_configured", "auth", "provider_unreachable", "order_not_paid", "shipment_exists", "refund_in_flight",
   "order_refunded", "address_incomplete", "not_found", "conflict", "invalid", "throttled", "feature_unavailable", "over_shipped", "pickup_order",
-  "external_readonly",
+  "external_readonly", "prepaid_offer_open",
 ]);
 
 /**

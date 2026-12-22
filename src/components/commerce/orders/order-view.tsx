@@ -35,6 +35,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { OfflinePaymentDialog } from "@/components/commerce/payments/offline-payment-dialog";
 import { OrderPaymentsPanel } from "@/components/commerce/payments/customer-payments-table";
+import { paymentLinkAction } from "@/components/commerce/payments/payment-api";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_LIMITS, type OrderStatus } from "@/lib/commerce/order-format";
 import {
@@ -225,6 +226,21 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
     }
   }
 
+  /** Ends the pay-now offer (ie-f): its link can no longer be paid, and the courier can be booked. */
+  async function cancelPrepaidOffer(linkId: string) {
+    if (!(await confirm({ title: t("prepaid.cancelConfirm"), confirmLabel: t("prepaid.cancel"), destructive: true }))) return;
+    setBusy("cancel_prepaid");
+    try {
+      await paymentLinkAction(linkId, "cancel", t("prepaid.cancelFailed"));
+      toast.success(t("prepaid.cancelled"));
+      await reload();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : t("prepaid.cancelFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveNote(o: OrderDetail) {
     const r = await run("note", () => updateOrder(o.id, { note: note.trim() || null }), tOrders("detail.noteSaved"));
     if (r && !r.ok) setNote(o.note ?? "");
@@ -304,6 +320,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const ref = orderRef(order);
   const total = order.total_minor ?? order.subtotal_minor;
   const due = amountDue(order);
+  const prepaid = order.prepaid_offer ?? null;
+  const prepaidOpen = prepaid !== null && !prepaid.settled && prepaid.link_status === "created" ? prepaid : null;
   const refundable = amountRefundable(order);
   const allowed = allowedActions(order, { canAct, canAdmin });
   const step = nextStep(order);
@@ -434,6 +452,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <Section title={t("payment")} sectionRef={paymentRef}>
         <dl className="space-y-1.5 text-sm">
           <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
+          {prepaid?.settled && <Row label={t("prepaid.discount")} value={`−${money(prepaid.discount_minor, order.currency)}`} />}
           {order.amount_paid_minor > 0 && <Row label={t("paid")} value={money(order.amount_paid_minor, order.currency)} />}
           {order.amount_refunded_minor > 0 && <Row label={t("refunded")} value={money(order.amount_refunded_minor, order.currency)} />}
           {due > 0 && order.status !== "cancelled" && order.status !== "expired" && <Row label={t("due")} value={money(due, order.currency)} />}
@@ -441,6 +460,22 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         </dl>
         {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
           <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
+        )}
+        {prepaid?.settled && <p className="text-sm text-muted-foreground">{t("prepaid.paidOnline")}</p>}
+        {prepaidOpen && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-muted-foreground">
+              {t("prepaid.open", {
+                amount: money(prepaidOpen.amount_minor, order.currency),
+                time: format.dateTime(new Date(prepaidOpen.expires_at), { dateStyle: "medium", timeStyle: "short" }),
+              })}
+            </p>
+            {canAct && prepaidOpen.link_id && (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void cancelPrepaidOffer(prepaidOpen.link_id!)}>
+                {busy === "cancel_prepaid" && <Loader2 className="h-4 w-4 animate-spin" />} {t("prepaid.cancel")}
+              </Button>
+            )}
+          </div>
         )}
         {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
       </Section>

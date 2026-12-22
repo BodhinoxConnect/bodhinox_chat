@@ -90,6 +90,8 @@ export interface OrderFacts {
   paid_at?: When;
   refund_state?: RefundState | null;
   amount_paid_minor?: number;
+  /** The pay-now discount of a cash-on-delivery order paid online (ie-f): the total still holds it. */
+  prepaid_discount_minor?: number;
   total_minor?: number | null;
   subtotal_minor?: number;
   conversation_id?: string | null;
@@ -108,9 +110,9 @@ export const isUnpaidCodOrder = (o: Pick<OrderFacts, 'priced_at' | 'payment_meth
 export const transitionOpts = (o: Pick<OrderFacts, 'priced_at' | 'payment_method' | 'paid_at'>): TransitionOpts =>
   ({ priced: !!o.priced_at, unpaidCod: isUnpaidCodOrder(o) });
 
-/** What the order still owes: total (or subtotal for a legacy cart) less what was paid. */
-export const amountDue = (o: Pick<OrderFacts, 'total_minor' | 'subtotal_minor' | 'amount_paid_minor'>): number =>
-  (o.total_minor ?? o.subtotal_minor ?? 0) - (o.amount_paid_minor ?? 0);
+/** What the order still owes: total (or subtotal for a legacy cart) less what was paid and a pay-now discount. */
+export const amountDue = (o: Pick<OrderFacts, 'total_minor' | 'subtotal_minor' | 'amount_paid_minor' | 'prepaid_discount_minor'>): number =>
+  (o.total_minor ?? o.subtotal_minor ?? 0) - (o.prepaid_discount_minor ?? 0) - (o.amount_paid_minor ?? 0);
 
 /** What a refund could still give back. */
 export const amountRefundable = (o: { amount_paid_minor?: number; amount_refunded_minor?: number }): number =>

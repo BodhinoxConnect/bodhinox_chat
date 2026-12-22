@@ -163,6 +163,12 @@ describe('selectableStatuses', () => {
 });
 
 describe('payment rules', () => {
+  it('takes the pay-now discount of a cash-on-delivery order off what is due', () => {
+    expect(amountDue({ ...money, amount_paid_minor: 9_500, prepaid_discount_minor: 500 })).toBe(0);
+    expect(amountDue({ ...money, prepaid_discount_minor: 0 })).toBe(10_000);
+    expect(amountDue(money)).toBe(10_000);
+  });
+
   it('offers a link or a plain cancel only while nothing is paid', () => {
     expect(canTakeLinkPayment(online('confirmed'))).toBe(true);
     expect(canTakeLinkPayment(cod('confirmed'))).toBe(false);

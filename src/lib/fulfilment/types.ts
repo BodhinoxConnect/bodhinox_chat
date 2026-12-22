@@ -61,7 +61,7 @@ export interface ShipmentDims {
 export const SHIPMENT_ERROR_CODES = [
   'not_connected', 'not_configured', 'auth', 'provider_unreachable', 'order_not_paid', 'shipment_exists',
   'refund_in_flight', 'order_refunded', 'shipment_live', 'address_incomplete', 'wrong_category', 'not_found', 'conflict', 'invalid',
-  'throttled', 'feature_unavailable', 'not_implemented', 'over_shipped', 'pickup_order', 'external_readonly',
+  'throttled', 'feature_unavailable', 'not_implemented', 'over_shipped', 'pickup_order', 'external_readonly', 'prepaid_offer_open',
 ] as const;
 export type ShipmentErrorCode = (typeof SHIPMENT_ERROR_CODES)[number];
 
@@ -86,6 +86,7 @@ const STATUS: Record<ShipmentErrorCode, number> = {
   over_shipped: 409,
   pickup_order: 409,
   external_readonly: 409,
+  prepaid_offer_open: 409,
 };
 
 export class ShipmentError extends Error {

@@ -71,6 +71,9 @@ export interface OrderDetail extends OrderListItem {
   reservation_expires_at: string | null;
   paid_at: string | null;
   amount_paid_minor: number;
+  /** The offer to pay online instead of cash on delivery, and its discount once paid that way; absent from older responses. */
+  prepaid_offer?: { status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null } | null;
+  prepaid_discount_minor?: number;
   amount_refunded_minor: number;
   refund_state: RefundState;
   dispatched_at: string | null;

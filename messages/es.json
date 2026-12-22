@@ -10146,7 +10146,8 @@
       "order_refunded": "Este pedido se reembolsó por completo, así que no se puede enviar.",
       "pickup_order": "Este pedido se recoge en la tienda, así que no tiene envío por mensajería.",
       "over_shipped": "Es más de lo que queda por enviar de este artículo.",
-      "external_readonly": "Este pedido se gestiona en su tienda Shopify o WooCommerce. Cámbialo allí."
+      "external_readonly": "Este pedido se gestiona en su tienda Shopify o WooCommerce. Cámbialo allí.",
+      "prepaid_offer_open": "Todavía hay una oferta de pago inmediato abierta para este pedido. Espera a que termine o cancélala en el pedido."
     },
     "demo": {
       "noConnect": "Este es el espacio de demostración, así que no se puede conectar ningún número de WhatsApp, cuenta de Instagram ni cuenta de Meta Ads.",
@@ -12079,7 +12080,8 @@
           "buyer_tax_updated": "Cambiaron los datos GST del comprador",
           "order_edited": "Pedido editado",
           "store_answer_saved": "Respuesta guardada en WooCommerce",
-          "store_answer_failed": "No se pudo guardar la respuesta en WooCommerce. Actualiza el pedido allí."
+          "store_answer_failed": "No se pudo guardar la respuesta en WooCommerce. Actualiza el pedido allí.",
+          "cod_prepaid_paid": "Pagado en línea con el descuento por pagar ahora"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12438,7 +12440,16 @@
         "waitingForPayment": "Esperando el pago",
         "cancelAmount": "Total del pedido: {amount}. No se ha pagado nada.",
         "refundTitle": "¿Cancelar y reembolsar {ref}?",
-        "refundAmount": "Se devuelven {amount} al cliente y luego se cancela el pedido. El stock vuelve cuando se procesa el reembolso."
+        "refundAmount": "Se devuelven {amount} al cliente y luego se cancela el pedido. El stock vuelve cuando se procesa el reembolso.",
+        "prepaid": {
+          "discount": "Descuento por pagar ahora",
+          "paidOnline": "Pagado en línea (era contra reembolso)",
+          "open": "Oferta de pago inmediato de {amount} enviada, termina {time}. Hasta entonces no se puede reservar el mensajero.",
+          "cancel": "Cancelar oferta",
+          "cancelConfirm": "¿Cancelar esta oferta? El comprador ya no podrá pagar menos en línea.",
+          "cancelled": "Oferta cancelada",
+          "cancelFailed": "No se pudo cancelar la oferta. Inténtalo de nuevo."
+        }
       },
       "store": {
         "readOnly": "Este pedido viene de {source}. Cámbialo, envíalo o reembólsalo en {source}.",
@@ -13716,6 +13727,38 @@
           "postLabel": "Publicación de Instagram",
           "removed": "Enlace o producto eliminado",
           "empty": "Aún no hay clics en este periodo."
+        },
+        "paymentNudges": {
+          "title": "Ofertas y recordatorios de pago",
+          "help": "Ambos se envían como mensajes de WhatsApp. Necesitan Razorpay o PayU conectado.",
+          "noProvider": "No hay ningún proveedor de pagos conectado, así que no se puede crear un enlace de pago y no se envía nada.",
+          "noTemplate": "Sin plantilla",
+          "offer": {
+            "title": "Pagar ahora en lugar de contra reembolso",
+            "help": "Después de un pedido contra reembolso, ofrece al comprador un pequeño descuento por pagar en línea ahora. Cada pedido recibe una sola oferta.",
+            "percent": "Descuento (%)",
+            "validHours": "Oferta válida durante (horas)",
+            "template": "Plantilla cuando la ventana de chat está cerrada (marketing)",
+            "variables": "Variables de la plantilla: {name} nombre del cliente, {order} número de pedido, {save} lo que ahorra, {amount} lo que paga ahora, {link} enlace de pago.",
+            "courier": "No se puede reservar el mensajero mientras una oferta esté abierta. Los compradores que se dieron de baja no reciben ofertas."
+          },
+          "reminders": {
+            "title": "Recordatorios de pago",
+            "help": "Recuerda a un cliente un enlace de pago que enviaste por WhatsApp y que sigue sin pagarse.",
+            "gap1": "Primer recordatorio después de (horas)",
+            "gap2": "Segundo recordatorio después de (horas, vacío = ninguno)",
+            "template": "Plantilla cuando la ventana de chat está cerrada (utilidad)",
+            "variables": "Variables de la plantilla: {name} nombre del cliente, {about} concepto del pago, {amount} importe, {link} enlace de pago.",
+            "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio."
+          },
+          "save": "Guardar",
+          "saved": "Ajustes de pago guardados",
+          "errors": {
+            "invalid": "Revisa los ajustes: todos los números deben estar dentro del rango.",
+            "template": "Esta plantilla no existe en este espacio de trabajo.",
+            "wrongCategory": "Elige una plantilla de marketing para la oferta y una de utilidad para los recordatorios.",
+            "unavailable": "Este ajuste no está disponible."
+          }
         }
       },
       "states": "Estados",
@@ -19139,7 +19182,9 @@
     "reviewLabel1": "Muy malo",
     "reviewThanks": "¡Gracias! Añade unas palabras al respecto, o simplemente omite este paso.",
     "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}",
-    "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas."
+    "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas.",
+    "codPrepaidOffer": "Tu pedido {ref} es contra reembolso. Paga ahora y ahorra {save}: {amount} en lugar de {total}. Paga aquí: {url}\nPara pagar en la entrega no tienes que hacer nada.",
+    "paymentReminder": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar aquí: {url}"
   },
   "AiSettings": {
     "features": {
