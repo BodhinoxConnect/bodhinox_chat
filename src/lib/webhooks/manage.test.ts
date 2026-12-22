@@ -86,6 +86,36 @@ describe('website chat webhook channel (v1.2-w2)', () => {
   });
 });
 
+describe('call events (fix-j)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'call.ringing'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('calling off: cannot be subscribed to, without writing', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    storedEvents = ['message.received'];
+    await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: body.events })).rejects.toBeInstanceOf(WebhookInputError);
+    storedEvents = undefined;
+    await expect(updateWebhook(db, 'acct', 'w1', { events: body.events })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('calling off: an endpoint keeps the ones it has on any edit, but gains none', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    storedEvents = ['message.received', 'call.ringing'];
+    await updateWebhook(db, 'acct', 'w1', { events: ['call.ringing', 'order.paid'], url: 'https://hooks.example.com/y' });
+    await updateWebhook(db, 'acct', 'w1', { events: ['message.received'] });
+    expect(writes.map((write) => write.values.events)).toEqual([expect.arrayContaining(['call.ringing', 'order.paid']), ['message.received']]);
+    writes.length = 0;
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['call.ringing', 'call.missed'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('calling on: both writes pass', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    await createWebhook(db, 'acct', 'user', body);
+    await updateWebhook(db, 'acct', 'w1', { events: ['call.missed'] });
+    expect(writes.map((write) => write.values.events)).toEqual([expect.arrayContaining(body.events), ['call.missed']]);
+  });
+});
+
 describe('CRM events (v1.2-c)', () => {
   const body = { url: 'https://hooks.example.com/x', events: ['contact.created'] };
   afterEach(() => vi.unstubAllEnvs());

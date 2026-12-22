@@ -20,6 +20,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { isDryRun } from '@/lib/runtime/dry-run-guard';
 import { TRANSIENT_REFUSAL_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { applyCallPatch } from '@/lib/whatsapp/calling/call-webhook';
@@ -28,7 +29,7 @@ import { CALL_STATUS_RANK, nextCallState, RING_TIMEOUT_SECONDS, type CallStatus 
 import { callBridgeEnabled } from './bridge-flag';
 import { listBridgeState, type BridgeInfo, type BridgeInvite } from './bridge-list';
 import { CallError } from './errors';
-import { ACCEPT_SETTLE_SECONDS, CLAIM_TTL_SECONDS } from './limits';
+import { ACCEPT_SETTLE_SECONDS, CLAIM_TTL_SECONDS, RING_ACK_TOUCH_SECONDS } from './limits';
 import { assigneeReadySql, redirectReadySql, ringsFor } from './ring-targets';
 
 export interface Member {
@@ -351,7 +352,8 @@ const ACTIVE_LIMIT = 20;
 
 /** Ringing calls this member should hear and the member's own calls. Never returns SDP or Meta's call id. */
 export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
-  return asWorker(member, async (tx) => {
+  let acknowledges = false;
+  const active = await asWorker(member, async (tx): Promise<ActiveCalls> => {
     const enabled = await tx.$queryRaw<{ enabled: boolean }[]>(Prisma.sql`
       SELECT (${mayCallSql(member)} AND EXISTS (SELECT 1 FROM whatsapp_call_settings s
         WHERE s.account_id = ${member.accountId}::uuid AND s.calling_enabled
@@ -418,9 +420,29 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
         continue;
       }
       ringing.push(shape(row));
+      acknowledges ||= row.assignee_id === member.userId || (row.ring_user_ids ?? []).includes(member.userId);
     }
     const bridging = callBridgeEnabled();
     const { invites, bridges } = bridging ? await listBridgeState(tx, member, shape) : { invites: [], bridges: [] };
     return { enabled: true, ringing, mine, watching, bridge_enabled: bridging, invites, bridges };
   });
+  if (acknowledges) await acknowledgeRing(member);
+  return active;
+}
+
+/**
+ * fix-j: this member's browser has a call that rings for them, so it keeps ringing for them alone (ring-targets.ts).
+ * Only renews the presence of a member who is online: never creates it, never ends an away. Best effort: the poll
+ * answers either way.
+ */
+async function acknowledgeRing(member: Member): Promise<void> {
+  if (isDryRun()) return;
+  try {
+    await asWorker(member, (tx) => tx.$executeRaw`
+      UPDATE member_presence SET last_seen_at = now()
+      WHERE account_id = ${member.accountId}::uuid AND user_id = ${member.userId}::uuid AND status = 'online'
+        AND last_seen_at < now() - make_interval(secs => ${RING_ACK_TOUCH_SECONDS}::int)`);
+  } catch {
+    console.warn('[calls] ring ack', { outcome: 'failed' });
+  }
 }
