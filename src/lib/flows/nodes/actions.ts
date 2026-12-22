@@ -284,7 +284,9 @@ export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowR
 /**
  * left-c: the same proof on Instagram, where a tap names no message it answers (and its payload is the bare reply id). True only when the
  * customer's newest message carries this reply id and one of these button titles, is under CONSENT_TAP_MINUTES old, and came after this
- * run last sent the step that asks. Typed text has no reply id; no title or no such event is no proof.
+ * run last sent the step that asks. Typed text has no reply id; no title or no such event is no proof. Nor is a tap when a different
+ * question with the same reply id and title went out in this chat in the 24 hours before it (another flow's old "Yes"): the tap may
+ * answer that one. The same question asked twice, word for word, is one question.
  */
 export async function customerTappedInRunInstagram(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>,
   replyId: string, askNodeKey: string, titles: readonly string[]): Promise<boolean> {
@@ -294,7 +296,15 @@ export async function customerTappedInRunInstagram(tx: TenantTransaction, run: P
     SELECT m.interactive_reply_id = ${replyId} AND btrim(m.content_text) = ANY(${plain}::text[])
       AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
       AND m.created_at >= (SELECT max(e.created_at) FROM flow_run_events e WHERE e.account_id=m.account_id AND e.flow_run_id=${run.id}::uuid
-        AND e.event_type='message_sent' AND e.node_key=${askNodeKey}) AS tapped
+        AND e.event_type='message_sent' AND e.node_key=${askNodeKey})
+      AND NOT EXISTS (SELECT 1 FROM messages o WHERE o.account_id=m.account_id AND o.conversation_id=m.conversation_id AND o.sender_type<>'customer'
+        AND o.created_at > m.created_at - interval '24 hours' AND o.created_at <= m.created_at
+        AND EXISTS (SELECT 1 FROM jsonb_path_query(o.interactive_payload, '$.**.buttons[*]') b WHERE b->>'id' = ${replyId}
+          AND btrim(left(btrim(b->>'title'), ${INSTAGRAM_LIMITS.buttonTitleChars}::int)) = btrim(m.content_text))
+        AND o.content_text IS DISTINCT FROM (SELECT asked.content_text FROM flow_run_events e JOIN messages asked ON asked.account_id=e.account_id
+            AND asked.conversation_id=m.conversation_id AND asked.message_id = e.payload->>'whatsapp_message_id'
+          WHERE e.account_id=m.account_id AND e.flow_run_id=${run.id}::uuid AND e.event_type='message_sent' AND e.node_key=${askNodeKey}
+          ORDER BY e.created_at DESC LIMIT 1)) AS tapped
     FROM messages m
     WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
     ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);

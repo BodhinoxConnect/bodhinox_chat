@@ -13588,6 +13588,7 @@
           "standaloneHint": "This page is public even without a published shop. Products and the shop button appear once your shop is published.",
           "standaloneSave": "This page is not public yet. Save it to make it public, even without a published shop.",
           "standaloneStays": "Once saved, this page stays public even if you unpublish your shop. To hide it, turn it off here.",
+          "standaloneClosed": "This page stays closed while your shop is locked with a password or marked coming soon.",
           "standaloneLocked": "Your plan does not include a link page without a shop."
         },
         "cartSeries": {
@@ -26849,7 +26850,7 @@
       "pushChanges": "Send later changes",
       "pushChangesText": "When a linked contact changes here, the change is sent to {provider}.",
       "pushChangesConfirmTitle": "Send later changes to {provider}?",
-      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. The name is written only on records Bodhinox added. Clearing a value here changes nothing there.",
+      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. The name is written only on records Bodhinox added. Clearing a value here changes nothing there. For a contact linked earlier to a record {provider} already had, the first change is kept as the starting point and is not sent.",
       "pushChangesReconnect": "{provider} was connected without the access to change a record. Allow it first under Choose fields."
     },
     "errors": {
@@ -26970,6 +26971,7 @@
       "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
       "not_linked": "Not linked to a record",
       "nothing_new": "Nothing new to send",
+      "starting_point": "First change kept as the starting point, not sent",
       "opted_out": "Contact opted out",
       "link_written": "Chat link written",
       "other": "Unknown reason",

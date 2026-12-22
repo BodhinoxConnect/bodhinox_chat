@@ -13588,6 +13588,7 @@
           "standaloneHint": "Esta página es pública aunque no tengas una tienda publicada. Los productos y el botón de la tienda aparecen cuando publicas tu tienda.",
           "standaloneSave": "Esta página aún no es pública. Guárdala para hacerla pública, incluso sin una tienda publicada.",
           "standaloneStays": "Una vez guardada, esta página seguirá siendo pública aunque dejes de publicar tu tienda. Para ocultarla, desactívala aquí.",
+          "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
           "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda."
         },
         "cartSeries": {
@@ -26849,7 +26850,7 @@
       "pushChanges": "Enviar cambios posteriores",
       "pushChangesText": "Cuando un contacto vinculado cambia aquí, el cambio se envía a {provider}.",
       "pushChangesConfirmTitle": "¿Enviar los cambios posteriores a {provider}?",
-      "pushChangesConfirmText": "Cuando cambian aquí el nombre, el teléfono, el correo, la empresa o la ciudad de un contacto vinculado, Bodhinox escribe lo que cambió, y los campos elegidos que hayan cambiado, sobre los mismos campos de {provider}. El nombre solo se escribe en los registros que añadió Bodhinox. Borrar un valor aquí no cambia nada allí.",
+      "pushChangesConfirmText": "Cuando cambian aquí el nombre, el teléfono, el correo, la empresa o la ciudad de un contacto vinculado, Bodhinox escribe lo que cambió, y los campos elegidos que hayan cambiado, sobre los mismos campos de {provider}. El nombre solo se escribe en los registros que añadió Bodhinox. Borrar un valor aquí no cambia nada allí. En un contacto vinculado antes a un registro que {provider} ya tenía, el primer cambio se guarda como punto de partida y no se envía.",
       "pushChangesReconnect": "{provider} se conectó sin acceso para cambiar registros. Permítelo primero en Elegir campos."
     },
     "errors": {
@@ -26970,6 +26971,7 @@
       "field_not_found": "El CRM no tiene uno de los campos elegidos o lo oculta. Revisa Elegir campos",
       "not_linked": "Sin vincular a un registro",
       "nothing_new": "Nada nuevo que enviar",
+      "starting_point": "Primer cambio guardado como punto de partida, no enviado",
       "opted_out": "El contacto se dio de baja",
       "link_written": "Enlace al chat escrito",
       "other": "Motivo desconocido",

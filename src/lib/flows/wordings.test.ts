@@ -4,12 +4,12 @@ const withTenant = vi.fn();
 vi.mock("@/lib/db/tenant", () => ({ withTenant: (...args: unknown[]) => withTenant(...args) }));
 vi.mock("@/lib/db/prisma", () => ({ getWorkerPrisma: vi.fn() }));
 
-import { nodeWordings, pickWording, wordingIssues } from "./wordings";
+import { nodeWordings, pickWording, recordWordingReply, wordingIssues } from "./wordings";
 
 const ON = { DM_VARIATIONS_ENABLED: "true" };
 const OFF = {};
 
-beforeEach(() => withTenant.mockReset());
+beforeEach(() => { withTenant.mockReset(); });
 
 describe("nodeWordings", () => {
   it("returns only the first text with the switch off, even with alt_texts", () => {
@@ -28,6 +28,23 @@ describe("pickWording", () => {
     await expect(pickWording({ accountId: "a", flowId: "f", nodeKey: "n", intentKey: "k", wordings: ["Only"] }))
       .resolves.toEqual({ text: "Only", index: null });
     expect(withTenant).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordWordingReply", () => {
+  const reply = async (cursors: unknown[]) => {
+    const tx = { $queryRaw: vi.fn(async () => cursors), $executeRaw: vi.fn(async () => 0) };
+    withTenant.mockImplementation((_ctx: unknown, fn: (t: typeof tx) => unknown) => fn(tx));
+    await recordWordingReply({ accountId: "a", contactId: "c", conversationId: "v", messageId: "m" });
+    return tx;
+  };
+  it("looks at the runs only in a workspace that has sent a step with several wordings", async () => {
+    vi.stubEnv("DM_VARIATIONS_ENABLED", "true");
+    const never = await reply([]);
+    expect(never.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(never.$executeRaw).not.toHaveBeenCalled();
+    expect((await reply([{ found: 1 }])).$executeRaw).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 });
 

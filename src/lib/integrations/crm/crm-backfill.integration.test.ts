@@ -29,8 +29,8 @@ const reply = (status: number, body: unknown): Reply => ({ ok: true, status, bod
 /** The stand-in for HubSpot. */
 const hub = {
   people: [] as { id: string; phone?: string }[], creates: 0, updates: [] as { id: string; properties: Record<string, string> }[],
-  onUpdate: null as null | (() => Reply),
-  reset() { Object.assign(this, { people: [], creates: 0, updates: [], onUpdate: null }); },
+  onUpdate: null as null | (() => Reply), onCreate: null as null | (() => Promise<unknown>),
+  reset() { Object.assign(this, { people: [], creates: 0, updates: [], onUpdate: null, onCreate: null }); },
 };
 async function answer(url: string, init: { method?: string; body?: string }): Promise<Reply> {
   const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : {};
@@ -47,6 +47,7 @@ async function answer(url: string, init: { method?: string; body?: string }): Pr
   if (path.endsWith('/contacts')) {
     const id = String(9000 + hub.creates++);
     hub.people.push({ id, phone: body.properties.phone });
+    await hub.onCreate?.();
     return reply(201, { id });
   }
   return reply(500, {});
@@ -393,12 +394,36 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM backfill and later changes (real da
       await q("UPDATE crm_record_links SET pushed_hashes=NULL, origin='found' WHERE contact_id=$1", [contact.id]);
       await direct(id, contact.id);
       expect(hub.updates).toEqual([]);
-      expect(await log(contact.id, 'contact_update')).toMatchObject({ status: 'skipped', code: 'nothing_new' });
+      expect(await log(contact.id, 'contact_update')).toMatchObject({ status: 'skipped', code: 'starting_point' });
       expect((await state(contact.id)).pushed_hashes).toHaveProperty('email');
       await q("UPDATE crm_record_links SET pushed_hashes=NULL, origin='created' WHERE contact_id=$1", [contact.id]);
       await direct(id, contact.id);
       await direct(id, contact.id);
       expect(hub.updates.map((u) => u.properties)).toEqual([{ firstname: 'Asha', lastname: 'Secretname', phone: contact.phone, email: 'a@shop.example' }]);
+    });
+
+    it('a contact edited while its first push is on its way: the edit goes out as a normal change, once, and only when changes are sent', async () => {
+      for (const changes of [true, false]) {
+        await q('DELETE FROM crm_connections WHERE account_id=$1', [pair.a.accountId]);
+        hub.reset();
+        const id = await connection(pair.a, changes);
+        const [contact] = await existing(pair.a, 1, { email: 'old@shop.example' });
+        hub.onCreate = () => setEmail(contact.id, 'new@shop.example');
+        await handleCrmSyncJob(pair.a.accountId, { connectionId: id, kind: 'contact_push', subjectId: contact.id, manual: true }, { attempts: 1, maxAttempts: 5 });
+        const queued = await jobs(pair.a, 'contact_update');
+        expect(queued).toHaveLength(changes ? 1 : 0);
+        if (!changes) continue;
+        expect(queued[0].payload).toEqual({ connectionId: id, kind: 'contact_update', subjectId: contact.id });
+        expect(queued[0].dedupe_key).toMatch(new RegExp(`^crm:${id}:contact_update:${contact.id}:\\d+$`));
+        await run(pair.a, queued[0]);
+        expect(hub.updates.map((u) => u.properties)).toEqual([{ email: 'new@shop.example' }]);
+        await q("DELETE FROM jobs WHERE tenant_id=$1 AND type='crm.sync'", [pair.a.accountId]);
+        // Nothing edited: nothing queued.
+        const [quiet] = await existing(pair.a, 1);
+        hub.onCreate = null;
+        await handleCrmSyncJob(pair.a.accountId, { connectionId: id, kind: 'contact_push', subjectId: quiet.id, manual: true }, { attempts: 1, maxAttempts: 5 });
+        expect(await jobs(pair.a, 'contact_update')).toEqual([]);
+      }
     });
 
     it('stopped between the update and remembering it: settled first, then the newer value goes out', async () => {

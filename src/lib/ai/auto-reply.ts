@@ -502,12 +502,13 @@ export async function dispatchInboundToAiReply(
     // AI credit. A failed read throws (recorded below), so the model never answers a confirm tap by accident.
     if (whatsapp && inboundMessageId && aiOrderTakingEnabled()) {
       const { data: rows, error: tapError } = await db.from('messages')
-        .select('message_id, sender_type, interactive_reply_id, created_at, deleted_by_customer_at')
+        .select('message_id, sender_type, interactive_reply_id, content_type, content_text, created_at, deleted_by_customer_at')
         .eq('account_id', accountId).eq('conversation_id', conversationId)
         .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false }).limit(20)
       if (tapError) throw new Error('AI order tap lookup failed')
       const goodsOrder = await import('./goods-order')
       // Also a tap just before the words this reply answers ("Yes, confirm", then "ok"): the tap's own reply stood down for them.
+      // Any other words ("no, cancel") are not a tap: the model reads them below.
       const tap = goodsOrder.findGoodsOrderTap((rows ?? []) as TapRow[], inboundMessageId)
       const orderTaking = tap
         ? (await loadRichContext({ accountId, role: 'owner' }, agent, channel, getWorkerPrisma(), contactId))?.orderTaking : undefined

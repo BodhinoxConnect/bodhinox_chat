@@ -5,7 +5,7 @@ import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
 import { parseAddress } from '@/lib/commerce/storefront'
 import { isOwnAiReplyId } from './ai-tap'
-import { addressFromMetaForm, findGoodsOrderTap, goodsOrderTapId, parseGoodsOrderTapId, type TapRow } from './goods-order'
+import { addressFromMetaForm, findGoodsOrderTap, goodsOrderTapId, isPlainYes, parseGoodsOrderTapId, type TapRow } from './goods-order'
 
 // left-d without a database (ai-goods-orders.integration.test.ts has the orders themselves).
 const SESSION = '11111111-1111-4111-8111-111111111111'
@@ -31,9 +31,11 @@ describe('the confirm button id', () => {
 describe('the tap a reply answers', () => {
   const now = Date.now()
   const row = (message_id: string, reply: string | null = null, minutesAgo = 0, over: Partial<TapRow> = {}): TapRow =>
-    ({ message_id, sender_type: 'customer', interactive_reply_id: reply, created_at: new Date(now - minutesAgo * 60_000), ...over })
+    ({ message_id, sender_type: 'customer', interactive_reply_id: reply, content_type: reply ? 'interactive' : 'text', content_text: reply ? 'Yes, confirm' : 'ok',
+      created_at: new Date(now - minutesAgo * 60_000), ...over })
+  const said = (content_text: string | null, minutesAgo = 0, content_type = 'text') => row(`t${minutesAgo}`, null, minutesAgo, { content_text, content_type })
   const YES = goodsOrderTapId(SESSION, 100), tap = { sessionId: SESSION, totalMinor: 100 }
-  it('is the message itself, or a tap just before the words, also with a photo or more words between', () => {
+  it('is the message itself, or a tap just before plain yes words, also several of them', () => {
     expect(findGoodsOrderTap([row('m1', YES)], 'm1')).toEqual(tap)
     expect(findGoodsOrderTap([row('m3'), row('m2'), row('m1', YES, 1), row('s', null, 2, { sender_type: 'bot' })], 'm3')).toEqual(tap)
     // Something the shop sent after the words does not hide them.
@@ -48,8 +50,27 @@ describe('the tap a reply answers', () => {
     ['a deleted tap', [row('m2'), row('m1', YES, 1, { deleted_by_customer_at: new Date(now) })]],
     ['a tap newer than the message', [row('m3', YES), row('m2')]],
     ['no such message', [row('m1', YES)]],
+    ['a tap whose next message was deleted', [row('m2', null, 0, { deleted_by_customer_at: new Date(now) }), row('m1', YES, 1)]],
   ])('is not %s', (_name, rows) => {
     expect(findGoodsOrderTap(rows, 'm2')).toBeNull()
+  })
+  it.each<[string, TapRow[]]>([
+    ['no, cancel', [said('no, cancel')]],
+    ['make it 1 not 2', [said('make it 1 not 2')]],
+    ['a change hidden before a later ok', [said('ok'), said('make it 1 not 2', 1), said('thanks', 2)]],
+    ['a change after an ok', [said('no, cancel'), said('ok', 1)]],
+    ['a photo', [said(null, 0, 'image')]],
+    ['a photo with ok as its caption', [said('ok', 0, 'image')]],
+    ['a photo before the ok', [said('ok'), said(null, 1, 'image')]],
+    ['an empty text', [said(null)]],
+  ])('is not one followed by %s', (_name, after) => {
+    expect(findGoodsOrderTap([...after, row('m1', YES, 5)], 't0')).toBeNull()
+  })
+  it.each(['ok', 'OK.', 'Okay!', 'yes', 'Haan ji', 'ha', 'thanks', 'Ok, thank you!', 'done', '👍', '👍🏽👍', 'ok👍', '🙏', 'theek hai', 'हाँ', 'जी हां', 'ठीक है।', 'धन्यवाद'])('%s is a plain yes', (text) => {
+    expect(isPlainYes(text)).toBe(true)
+  })
+  it.each(['', ' ', '.', null, 'no', 'no thanks', 'ok?', 'yes but 1', 'ok cancel', 'nahi', 'not ok', 'thank', 'hai', 'ok 2', 'नहीं', '👎', 'ok👎', 'don’t', 'haan par kal'])('%j is for the AI to read', (text) => {
+    expect(isPlainYes(text)).toBe(false)
   })
 })
 

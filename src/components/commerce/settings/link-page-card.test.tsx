@@ -42,13 +42,16 @@ describe("link page card", () => {
 
   it.each(["en", "es", "ko", "pt", "hi"])("says who can see the page (%s)", (locale) => {
     const texts = messages(locale).Commerce.settings.marketing.linkPage as Record<string, string>;
-    const notes = ["standaloneLocked", "standaloneStays", "standaloneHint", "standaloneSave"];
+    const notes = ["standaloneLocked", "standaloneClosed", "standaloneStays", "standaloneHint", "standaloneSave"];
     const shown = (page: LinkPageView) => { const html = form(page, locale); return notes.filter((key) => html.includes(texts[key])); };
     const claimed = { ...fresh, enabled: true, handle: "tea" };
     expect(shown({ ...fresh, standalone_allowed: false })).toEqual(["standaloneLocked"]);
     expect(shown({ ...claimed, shop_published: true, url: "https://x.test/s/tea/links" })).toEqual(["standaloneStays"]);
     expect(shown({ ...claimed, url: "https://x.test/s/tea/links" })).toEqual(["standaloneHint"]);
     expect(shown(claimed)).toEqual(["standaloneSave"]);
+    // A password or coming-soon shop keeps the page closed, published or not.
+    expect(shown({ ...claimed, shop_locked: true })).toEqual(["standaloneClosed"]);
+    expect(shown({ ...claimed, shop_locked: true, shop_published: true, url: "https://x.test/s/tea/links" })).toEqual(["standaloneClosed"]);
     for (const page of [fresh, { ...claimed, enabled: false }, { ...claimed, shop_published: true, standalone_allowed: false }, { ...off, enabled: true }]) expect(shown(page)).toEqual([]);
   });
 });

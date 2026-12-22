@@ -66,9 +66,10 @@ Behind `CRM_BACKFILL_ENABLED` (web and worker, off by default); the same for all
 
 - Only the core details and the fields chosen under **Choose fields** are written, and only the ones that changed since they were last sent. To tell, Bodhinox keeps a short salted hash per field with the link, never the value.
 - The name is written only on records Bodhinox added: names here also come from WhatsApp and Instagram profiles. A name that is just the phone number is not sent, and neither is one whose last name was removed (HubSpot would show the new first name with the old last name).
+- A contact edited while it is being sent for the first time: the edit follows as a normal change a few seconds later.
 - A value cleared in Bodhinox clears nothing in HubSpot. Nothing is read back from HubSpot into the contact.
 - A changed custom field alone sends nothing: it goes out with the next change of a core detail. Imports, bulk actions and merges send no changes.
-- A record that was already in HubSpot and was linked before this option existed: its first change only sets the starting point, and later ones are sent.
+- A record that was already in HubSpot and was linked before this option existed: its first change only sets the starting point (the log says "First change kept as the starting point, not sent"), and later ones are sent.
 - An unclear outcome waits under **Needs review**, and later changes of that contact wait with it. After either answer there, the contact's current values go out.
 - When HubSpot refuses one value (an email that belongs to another contact), the whole change is refused and stays in the log as failed. Correct the value, then use **Try again**.
 - No new HubSpot scope: `crm.objects.contacts.write` covers it.

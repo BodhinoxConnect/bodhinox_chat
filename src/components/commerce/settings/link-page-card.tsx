@@ -5,7 +5,7 @@
  * bio, up to 12 links (plain http or https addresses, in the order shown) and up to 6 featured products. Admins edit; agents read.
  * The page follows the shop's theme and its password or coming-soon lock.
  * fix-h, only when the GET carries it (same switch): a workspace without an address claims one here with the first save that turns the
- * page on (never renamed here), and a page public without a shop, not yet, or still public once the shop is unpublished, says so.
+ * page on (never renamed here), and a page public without a shop, not yet, still public once the shop is unpublished, or closed with a locked shop, says so.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
 import { useEffect, useState } from "react";
@@ -81,6 +81,7 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, 
   // Absent (switch off) shows nothing.
   const note = page.standalone_allowed === false ? (page.shop_published ? null : "standaloneLocked")
     : !page.handle || !page.enabled ? null
+    : page.shop_locked ? "standaloneClosed"
     : page.shop_published ? "standaloneStays" : page.url ? "standaloneHint" : "standaloneSave";
 
   return (

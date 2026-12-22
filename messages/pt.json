@@ -13588,6 +13588,7 @@
           "standaloneHint": "Esta página é pública mesmo sem uma loja publicada. Os produtos e o botão da loja aparecem quando você publica a loja.",
           "standaloneSave": "Esta página ainda não é pública. Salve para torná-la pública, mesmo sem uma loja publicada.",
           "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
+          "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
           "standaloneLocked": "Seu plano não inclui uma página de links sem loja."
         },
         "cartSeries": {
@@ -26849,7 +26850,7 @@
       "pushChanges": "Enviar alterações posteriores",
       "pushChangesText": "Quando um contato vinculado muda aqui, a alteração é enviada ao {provider}.",
       "pushChangesConfirmTitle": "Enviar alterações posteriores ao {provider}?",
-      "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. O nome só é gravado em registros que o Bodhinox adicionou. Apagar um valor aqui não muda nada lá.",
+      "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. O nome só é gravado em registros que o Bodhinox adicionou. Apagar um valor aqui não muda nada lá. Em um contato vinculado antes a um registro que o {provider} já tinha, a primeira alteração é guardada como ponto de partida e não é enviada.",
       "pushChangesReconnect": "O {provider} foi conectado sem acesso para alterar registros. Permita primeiro em Escolher campos."
     },
     "errors": {
@@ -26970,6 +26971,7 @@
       "field_not_found": "O CRM não tem um dos campos escolhidos ou o oculta. Confira Escolher campos",
       "not_linked": "Não vinculado a um registro",
       "nothing_new": "Nada novo para enviar",
+      "starting_point": "Primeira alteração guardada como ponto de partida, não enviada",
       "opted_out": "O contato cancelou o recebimento",
       "link_written": "Link do chat gravado",
       "other": "Motivo desconhecido",

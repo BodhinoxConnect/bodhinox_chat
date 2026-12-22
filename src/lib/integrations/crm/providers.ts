@@ -35,7 +35,7 @@ export const CRM_LOG_CODES = [
   // v2.1-k.
   'link_written',
   // left-b.
-  'updated',
+  'updated', 'starting_point',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 

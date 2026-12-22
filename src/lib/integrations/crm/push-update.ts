@@ -88,7 +88,7 @@ export async function pushContactUpdate(input: {
   if (!link.pushed_hashes && link.origin === 'found') {
     await crmWorkerTx(accountId, (tx) => tx.$executeRaw`UPDATE crm_record_links SET pushed_hashes=${JSON.stringify(hashes)}::jsonb
       WHERE account_id=${accountId}::uuid AND id=${link.id}::uuid AND pushed_hashes IS NULL`);
-    return writeCrmLog(ref, 'skipped', 'nothing_new');
+    return writeCrmLog(ref, 'skipped', 'starting_point');
   }
   const changed = diffCrmValues(values, hashes, link.pushed_hashes);
   if (!Object.keys(changed).length) return writeCrmLog(ref, 'done', 'nothing_new', link.external_id);
