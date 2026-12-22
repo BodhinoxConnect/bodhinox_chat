@@ -1,0 +1,24 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-22",
+  "docsUrl": "https://shopify.dev/docs/api/admin-graphql/latest/objects/Order",
+  "note": "An order this token cannot read: another shop's, or older than the read_orders window.",
+  "request": {
+    "method": "POST",
+    "path": "https://{shop}/admin/api/2025-10/graphql.json",
+    "body": {
+      "query": "query OrderRefund($id: ID!) { order(id: $id) { id currencyCode displayFinancialStatus totalRefundedSet { shopMoney { amount currencyCode } } } }",
+      "variables": {
+        "id": "gid://shopify/Order/450789469"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "order": null
+      }
+    }
+  }
+}
