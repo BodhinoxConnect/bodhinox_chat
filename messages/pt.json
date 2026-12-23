@@ -12233,7 +12233,7 @@
         "shipmentLive": "Cancele o envio na transportadora antes de cancelar este pedido, ou use Devoluções se já foi coletado.",
         "codFee": "Taxa de pagamento na entrega",
         "refundedInFull": "Este pedido foi reembolsado integralmente, então não pode ser enviado. Use Cancelar e reembolsar para fechá-lo.",
-        "freeShipping": "{name} (frete grátis)",
+        "freeShipping": "Grátis",
         "storeCreditPaid": "Pago com crédito da loja",
         "pointsPaid": "Pago com {points} pontos",
         "freeGift": "Brinde"

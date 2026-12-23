@@ -322,7 +322,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
   const readOnly = order.read_only === true;
-  const breakdown: Array<[string, number]> = order.priced_at || readOnly ? [
+  const breakdown: Array<[string, number | null]> = order.priced_at || readOnly ? [
     [tLife("subtotal"), order.subtotal_minor],
     ...discountRows(order, tLife),
     ...(order.shipping_minor ? [[tLife("shipping"), order.shipping_minor] as [string, number]] : []),
@@ -426,7 +426,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         ))}
         {breakdown.length > 0 && <hr className="border-border/60" />}
         {breakdown.map(([label, minor]) => (
-          <Row key={label} label={label} value={minor < 0 ? `−${money(-minor, order.currency)}` : money(minor, order.currency)} muted />
+          <Row key={label} label={label} value={minor === null ? tLife("freeShipping") : minor < 0 ? `−${money(-minor, order.currency)}` : money(minor, order.currency)} muted />
         ))}
         <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
         {tenderRows(order, tLife).map(([label, minor]) => (
@@ -451,7 +451,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
         <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
       )}
-      {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
+      {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
     </Section>
   );
   const shipState = fulfilmentState(order.status);

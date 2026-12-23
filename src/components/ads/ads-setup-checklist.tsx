@@ -114,7 +114,7 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
         )}
       </div>
       <div className="mx-4 mt-3 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-primary origin-left transition-transform rtl:origin-right" style={{ transform: `scaleX(${done / steps.length})` }} />
       </div>
       <ol className="mt-3">
         {steps.map((s) => {

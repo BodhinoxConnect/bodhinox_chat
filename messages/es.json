@@ -12233,7 +12233,7 @@
         "shipmentLive": "Cancela el envío con el transportista antes de cancelar este pedido, o usa Devoluciones si ya se recogió.",
         "codFee": "Cargo por pago contra entrega",
         "refundedInFull": "Este pedido se reembolsó por completo, así que no se puede enviar. Usa Cancelar y reembolsar para cerrarlo.",
-        "freeShipping": "{name} (envío gratis)",
+        "freeShipping": "Gratis",
         "storeCreditPaid": "Pagado con crédito de tienda",
         "pointsPaid": "Pagado con {points} puntos",
         "freeGift": "Regalo"

@@ -150,7 +150,7 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
   // status pill, the date on the right), upcoming first under a small heading.
   const panelRows = (kind: 'upcoming' | 'past', state: ListState): ReactNode => state.items.length === 0 ? null : (
     <div>
-      <p className="text-muted-foreground pb-1 text-[11px] font-semibold tracking-wide uppercase">{t(kind)}</p>
+      <p className="text-muted-foreground pb-1 text-[13px] font-semibold">{t(kind)}</p>
       <PanelCard>
         {state.items.map((b) => {
           const waiting = b.payment_status === 'pending' && b.status === 'held';

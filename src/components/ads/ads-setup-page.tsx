@@ -109,7 +109,7 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
           <h2 id="ads-setup-title" className="text-[15px] font-semibold text-foreground">{t(done === counted.length ? 'allDone' : 'title')}</h2>
           <div className="flex items-center gap-3">
             <div className="h-1 w-28 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${(done / counted.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-primary origin-left transition-transform rtl:origin-right motion-reduce:transition-none" style={{ transform: `scaleX(${done / counted.length})` }} />
             </div>
             <p className="text-[13px] text-muted-foreground tabular-nums">{t('progress', { done, total: counted.length })}</p>
           </div>

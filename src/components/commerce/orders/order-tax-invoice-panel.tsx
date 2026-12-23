@@ -90,7 +90,7 @@ export function OrderTaxInvoicePanel({ order, canAct, onChanged }: { order: Orde
             {busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("save")}
           </Button>
-          <Button size="sm" disabled={!canAct || busy !== null || !state.buyer_gstin || changed || !state.seller_gstin_configured}
+          <Button size="sm" variant="outline" disabled={!canAct || busy !== null || !state.buyer_gstin || changed || !state.seller_gstin_configured}
             onClick={() => run("issue", () => issueOrderTaxInvoice(order.id), t("issued"))}>
             {busy === "issue" && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("issue")}

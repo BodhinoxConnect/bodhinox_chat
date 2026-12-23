@@ -28,7 +28,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 const SETTLEMENT_TONE = { settled: "ok", pending: "neutral", exception: "bad", unattached: "warn" } as const;
 const REFUND_TONE = { processed: "ok", pending: "neutral", requested: "neutral", sending: "neutral", unknown: "bad", failed: "bad" } as const;
 
-export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { orderId?: string; restockByDefault?: boolean }) {
+export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidMinor }: { orderId?: string; restockByDefault?: boolean; /** What the order already says was paid. */ paidMinor?: number }) {
   const t = useTranslations("Payments.customer");
   const tr = useTranslations("Payments.refunds");
   const confirm = useConfirm();
@@ -112,7 +112,8 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
             {payments.map((p) => (
               <li key={p.id} className={phoneRow}>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="truncate text-sm">
+                  {/* One payment of the whole amount: the order's Paid line already says how much. */}
+                  <p className={cn("truncate text-sm", payments.length === 1 && p.amount_minor === paidMinor && p.refunded_minor === 0 && "sr-only")}>
                     <span className="font-semibold tabular-nums text-foreground">{formatMoney(p.amount_minor, p.currency, { locale })}</span>
                     {p.refunded_minor > 0 && <span className="text-muted-foreground"> · {t("refunded", { amount: formatMoney(p.refunded_minor, p.currency, { locale }) })}</span>}
                   </p>
@@ -236,6 +237,6 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
 }
 
 /** The order detail's payments and refunds panel (mounted by the order page). */
-export function OrderPaymentsPanel({ orderId, dispatched }: { orderId: string; dispatched: boolean }) {
-  return <CustomerPaymentsTable orderId={orderId} restockByDefault={!dispatched} />;
+export function OrderPaymentsPanel({ orderId, dispatched, paidMinor }: { orderId: string; dispatched: boolean; paidMinor: number }) {
+  return <CustomerPaymentsTable orderId={orderId} restockByDefault={!dispatched} paidMinor={paidMinor} />;
 }

@@ -180,7 +180,7 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
           {kind === "product_list" && (
             <div className="space-y-2">
               <div className="flex items-baseline justify-between gap-2 px-1">
-                <span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{t("sections")}</span>
+                <span className="text-muted-foreground text-[13px] font-semibold">{t("sections")}</span>
                 <span className={cn("text-[11px] tabular-nums", total >= L.maxProducts ? "text-amber-600" : "text-muted-foreground")}>
                   {total} / {L.maxProducts}
                 </span>
