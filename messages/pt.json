@@ -19060,6 +19060,7 @@
         "calendly_token_invalid": "O Calendly não aceitou este token. Crie outro e tente novamente.",
         "calendly_not_allowed": "Este token não pode criar webhooks. Verifique as permissões e sua função no Calendly.",
         "calendly_exists": "O Calendly já envia agendamentos para este endereço. Tente novamente.",
+        "calendly_connected": "Outra conexão daqui já recebe estes agendamentos do Calendly, e cada um seria salvo duas vezes. Remova essa conexão primeiro e conecte novamente.",
         "calendly_url_refused": "O Calendly recusou nosso endereço. Fale com o suporte.",
         "calendly_unavailable": "O Calendly não respondeu. Tente novamente em alguns minutos."
       }
