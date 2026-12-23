@@ -20552,7 +20552,7 @@
         "allSources": "Enviado por cualquiera",
         "status": "Estado",
         "allStatuses": "Cualquier estado",
-        "phone": "Teléfono del cliente",
+        "phone": "Número de teléfono",
         "phoneHint": "Escribe el número completo con el código de país.",
         "search": "Buscar"
       },

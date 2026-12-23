@@ -20552,7 +20552,7 @@
         "allSources": "모든 주체",
         "status": "상태",
         "allStatuses": "모든 상태",
-        "phone": "고객 전화번호",
+        "phone": "전화번호",
         "phoneHint": "국가 코드를 포함한 전체 번호를 입력하세요.",
         "search": "검색"
       },
