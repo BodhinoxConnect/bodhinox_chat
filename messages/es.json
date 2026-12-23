@@ -3875,7 +3875,7 @@
     "logs": {
       "title": "Ejecuciones",
       "description": "Las 50 ejecuciones más recientes de este flujo. Expande una ejecución para ver cada paso que siguió.",
-      "emptyState": "Aún no hay ejecuciones. Activa el flujo desde un número personal de WhatsApp para verlo aparecer aquí.",
+      "emptyState": "Aún no hay ejecuciones",
       "loadError": "No se pudieron cargar las ejecuciones.",
       "unknownContact": "Contacto desconocido",
       "atNode": "Esperando en {node}",
@@ -3921,7 +3921,8 @@
         "reason": "Motivo: {reason}",
         "next": "Siguiente: {step}",
         "limit_reached": "Límite de envío alcanzado"
-      }
+      },
+      "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
     "builder": {
       "basic": {
@@ -12157,7 +12158,6 @@
       },
       "settings": {
         "open": "Mensaje de confirmación",
-        "title": "Confirmación de pedido",
         "description": "Responde automáticamente, si quieres, cuando un cliente envía un carrito. Se envía una vez por pedido.",
         "loadError": "No se pudo cargar la configuración",
         "modeLabel": "Cuando llega un carrito",
@@ -12440,7 +12440,7 @@
           }
         },
         "dialogTitle": "Editar pedido",
-        "dialogHelp": "Cambia cantidades, añade o quita artículos. Los precios los fija el servidor. No se guarda nada hasta que confirmes.",
+        "dialogHelp": "Cambia cantidades, añade o quita artículos. Los precios vienen de tu catálogo. No se guarda nada hasta que confirmes.",
         "items": "Artículos",
         "shipped": "{count} ya enviados",
         "added": "nuevo",
@@ -19570,7 +19570,7 @@
       "estimatedCostUnpriced": "Estimación a precios de lista; quedan fuera {tokens} tokens de modelos sin precio"
     },
     "reports": {
-      "title": "Informes",
+      "title": "Descargar un informe",
       "description": "Descarga informes CSV de un rango de fechas. Los informes solo contienen recuentos y nombres, nunca el contenido de los mensajes, y se conservan durante 30 días.",
       "adminsOnly": "Solo los administradores y propietarios pueden crear y descargar informes.",
       "kind": "Informe",
@@ -20183,7 +20183,6 @@
       },
       "saved": {
         "pageTitle": "Informes",
-        "pageDescription": "Informes guardados que puedes previsualizar, exportar o enviar por correo, y archivos de informe generados en segundo plano.",
         "title": "Informes guardados",
         "description": "Elige las métricas una vez y luego exporta el informe o envíalo por correo con una programación.",
         "build": "Crear informe",
@@ -22531,7 +22530,6 @@
       "service": "Servicio",
       "practitioner": "Profesional",
       "location": "Ubicación",
-      "when": "Cuándo",
       "contact": "Contacto",
       "openInbox": "Abrir conversación",
       "status": "Estado",
@@ -22902,7 +22900,6 @@
       "newBooking": "Agregar cita",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -26060,7 +26057,8 @@
       "tooLarge": "Los enlaces son demasiado largos en total. Acorta algunos enlaces o quita elementos.",
       "adminOnly": "Solo los administradores pueden cambiar el menú.",
       "notSynced": "Aún no publicado.",
-      "lastSynced": "Publicado {time}"
+      "lastSynced": "Publicado {time}",
+      "replacesExisting": "Al guardar se reemplaza el menú configurado en otra app para esta cuenta."
     },
     "aiComments": {
       "tab": "Respuestas con IA",
@@ -26286,7 +26284,6 @@
       "openRate": "Tasa de apertura",
       "ctr": "CTR",
       "empty": "Aún no hay secuencias.",
-      "addMessage": "Mensaje",
       "createNew": "Crear nuevo",
       "selectExisting": "Elegir existente",
       "after": "Después de {amount} {unit}",
@@ -29844,11 +29841,9 @@
     "sales": {
       "tasks": {
         "pageTitle": "Tasks",
-        "pageSubtitle": "Follow-ups on contacts, leads and chats, with reminders when they are due.",
         "show": "Show",
         "mine": "My tasks",
         "all": "Everyone's",
-        "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
         "new": "Add task",
         "markDone": "Mark as done",
         "due": {

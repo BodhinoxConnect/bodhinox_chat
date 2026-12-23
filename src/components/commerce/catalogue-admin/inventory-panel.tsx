@@ -92,7 +92,7 @@ export function InventoryPanel({ canManage }: { canManage: boolean }) {
             const label = [row.product_name, optionsText(row.option_values)].filter(Boolean).join(" · ");
             return (
               <li key={row.variant_id} className="space-y-2 px-3.5 py-3">
-                <p className="truncate text-sm font-medium text-foreground" title={label}>{label}</p>
+                <p className="wrap-anywhere text-sm font-medium text-foreground" title={label}>{label}</p>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <span className="tabular-nums">{t("colAvailable")} <b className="font-semibold text-foreground">{row.available}</b></span>
                   {row.low && <span className={row.available === 0 ? "text-xs font-medium text-destructive" : "text-xs font-medium text-amber-700 dark:text-amber-300"}>{row.available === 0 ? t("out") : t("low")}</span>}
@@ -127,7 +127,7 @@ export function InventoryPanel({ canManage }: { canManage: boolean }) {
                 return (
                   <TableRow key={row.variant_id}>
                     <TableCell className="max-w-[18rem]">
-                      <span className="block truncate font-medium text-foreground" title={label}>{label}</span>
+                      <span className="block whitespace-normal wrap-anywhere font-medium text-foreground" title={label}>{label}</span>
                       <span className="block truncate text-xs text-muted-foreground">{row.sku}</span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{row.on_hand}</TableCell>

@@ -51,7 +51,7 @@ export function VariantPicker({ onPick, label }: { onPick: (row: InventoryRow) =
         {rows.map((row) => (
           <li key={row.variant_id}>
             <button type="button" className="flex w-full justify-between gap-3 min-h-11 items-center px-3 py-1.5 text-start hover:bg-muted sm:min-h-9" onClick={() => onPick(row)}>
-              <span className="truncate">{variantLabel(row)}</span>
+              <span className="wrap-anywhere">{variantLabel(row)}</span>
               <span className="tabular-nums text-muted-foreground">{row.on_hand}</span>
             </button>
           </li>

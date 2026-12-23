@@ -251,8 +251,8 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
                 <dd className="font-mono">{shipment.awb}</dd>
                 {shipment.provider && shipment.provider !== "shiprocket" && (<><dt className="text-muted-foreground">{t("bookedWith")}</dt><dd>{shipment.provider === "delhivery" ? "Delhivery" : "Shipway"}</dd></>)}
                 {shipment.courier_name && (<><dt className="text-muted-foreground">{t("courier")}</dt><dd>{shipment.courier_name}</dd></>)}
-                <dt className="text-muted-foreground">{t("status")}</dt>
-                <dd>{statusLabel(shipment)}</dd>
+                {/* A live shipment's badge above already says this. */}
+                {!(live && shipment.awb_state === "assigned") && (<><dt className="text-muted-foreground">{t("status")}</dt><dd>{statusLabel(shipment)}</dd></>)}
               </dl>
             )}
             {shipment.awb_state === "assigned" && shipment.last_error_code === "pickup_failed" && (

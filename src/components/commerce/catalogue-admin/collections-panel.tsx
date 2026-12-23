@@ -116,7 +116,7 @@ export function CollectionsPanel({ canManage, head }: { canManage: boolean; head
                 <img src={c.image_url} alt="" className="size-9 shrink-0 rounded-lg object-cover" referrerPolicy="no-referrer" />
               ) : <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden><Layers className="size-4" /></span>}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">{c.title}</span>
+                <span className="block wrap-anywhere text-sm font-medium text-foreground">{c.title}</span>
                 <span className="block truncate text-xs text-muted-foreground max-sm:hidden">{t(`kinds.${c.kind}`)} · /collections/{c.slug}</span>
                 <span className="block truncate text-xs text-muted-foreground sm:hidden">{[!c.published && t("draft"), t("products", { count: c.product_count })].filter(Boolean).join(" · ")}</span>
               </span>

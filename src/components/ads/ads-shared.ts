@@ -3,6 +3,8 @@
 // in the browser (a zero denominator gives "-", never a fake 0), and the
 // platform order and colours of the split.
 
+import { activeRegion } from '@/lib/format/region';
+
 export type RangePreset = 'last_7d' | 'last_30d' | 'last_90d' | 'custom';
 
 export interface AdsRange {
@@ -59,7 +61,8 @@ export function formatMoneyValue(value: number | null, currency: string | null):
   if (value === null) return '-';
   if (currency && /^[A-Z]{3}$/.test(currency)) {
     try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value);
+      // Rupees are grouped in lakhs, like everywhere else in the app.
+      return new Intl.NumberFormat(activeRegion() ?? (currency === 'INR' ? 'en-IN' : undefined), { style: 'currency', currency }).format(value);
     } catch {
       // Unknown currency code: fall through to a plain number.
     }

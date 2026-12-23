@@ -282,8 +282,6 @@
     },
     "conversationsChart": {
       "title": "对话趋势",
-      "days": "{count} 天",
-      "rangeLabel": "日期范围",
       "noActivity": "此时间段内没有消息活动",
       "incoming": "收到",
       "outgoing": "发出"
@@ -300,8 +298,6 @@
     },
     "operations": {
       "title": "运营",
-      "range": "时间段",
-      "days": "最近 {count} 天",
       "error": "无法刷新运营数据。之前加载的数据可能已过时。",
       "retry": "重试",
       "loading": "正在加载运营数据…",
@@ -355,12 +351,9 @@
         "disconnected": "已断开",
         "unavailable": "状态不可用",
         "loading": "正在检查连接…",
-        "quality": "质量：{value}",
-        "limit": "消息发送上限：{value}",
         "perDay": "{count} / 天",
         "unlimited": "无限制",
         "unknown": "未知",
-        "settings": "连接设置",
         "retry": "重试",
         "ratings": {
           "GREEN": "良好",
@@ -371,7 +364,6 @@
       }
     },
     "onboarding": {
-      "title": "开始使用",
       "progress": "已完成 {done}/{total}",
       "dismiss": "隐藏清单",
       "steps": {
@@ -2573,7 +2565,6 @@
       "overview": "概览",
       "profile": "您的个人资料",
       "security": "登录与安全",
-      "appearance": "外观",
       "whatsapp": "WhatsApp",
       "templates": "模板",
       "quick-replies": "快捷回复",
@@ -2630,7 +2621,7 @@
       "emailChangeFailed": "邮箱更改失败：{message}",
       "profileSavedEmailCheck": "个人资料已保存，请查看邮件以确认邮箱更改",
       "passwordTitle": "密码",
-      "passwordDesc": "请至少使用 {min} 个字符。更改后您在此设备上仍保持登录。",
+      "passwordDesc": "更改后，您需要重新登录。",
       "currentPassword": "当前密码",
       "newPassword": "新密码",
       "confirmPassword": "确认新密码",
@@ -2665,15 +2656,9 @@
       }
     },
     "appearance": {
-      "title": "外观",
-      "description": "设置应用的模式和强调色。保存在此设备上，更改会立即生效。",
-      "mode": "模式",
-      "colorMode": "颜色模式",
-      "useMode": "使用{mode}模式",
       "active": "使用中",
       "accentColor": "强调色",
-      "useTheme": "使用{name}主题",
-      "themeId": "主题 ID：{id}"
+      "useTheme": "使用{name}主题"
     },
     "security": {
       "title": "登录与安全",
@@ -3075,7 +3060,6 @@
     }
   },
   "inboxSettings": {
-    "title": "收件箱",
     "description": "设置工作区的回复目标，用于等待队列和运营报告。",
     "loading": "正在加载收件箱设置…",
     "error": "无法加载或保存收件箱设置。请重试。",
@@ -3137,16 +3121,7 @@
       "saveFailed": "无法保存。请重试。",
       "loadFailed": "无法加载可见性设置。"
     },
-    "pageDescription": "工作时间、离开回复、回复时间以及对话由谁处理。",
     "targetTitle": "回复时间",
-    "jump": {
-      "label": "收件箱设置",
-      "hours": "工作时间",
-      "away": "离开回复",
-      "replyTime": "回复时间",
-      "routing": "分配规则",
-      "assignment": "分配"
-    },
     "spamProtection": {
       "title": "垃圾消息防护",
       "description": "这些规则会自动将 WhatsApp 聊天移至垃圾消息。它们绝不会移动您添加或导入的联系人、团队回复过的联系人，或有订单、交易、预约或付款的联系人。不会删除任何内容，STOP 和 START 始终有效。",
@@ -3297,7 +3272,6 @@
     "loadFailed": "无法加载您的通知偏好设置。",
     "retry": "重试",
     "saveFailed": "无法保存该更改。请重试。",
-    "event": "事件",
     "inAppFor": "{event}的应用内通知",
     "emailFor": "{event}的邮件摘要",
     "emailUnavailable": "邮件摘要不可用，因为此工作区尚未设置邮件发送。",
@@ -3413,9 +3387,7 @@
       },
       "link": "工作区链接",
       "linkHint": "引导您的团队登录并进入此工作区",
-      "linkNote": "更改链接名称后，旧链接将失效。",
-      "copyLink": "复制链接",
-      "linkCopied": "链接已复制"
+      "linkNote": "更改链接名称后，旧链接将失效。"
     },
     "notifications": {
       "checkFields": "请检查标记的字段",
@@ -3683,7 +3655,6 @@
     "label": "搜索设置",
     "placeholder": "搜索设置",
     "noResults": "没有匹配的设置。",
-    "related": "相关",
     "entries": {
       "overview": "概览",
       "profile": "您的个人资料",
@@ -3693,12 +3664,10 @@
       "two-factor": "双重身份验证",
       "notifications": "通知",
       "quiet-hours": "免打扰时段",
-      "appearance": "外观",
       "privacy": "隐私与访问",
       "workspace": "工作区",
       "workspace-language": "默认语言",
       "time-zone": "时区",
-      "channels": "渠道",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "电话号码",
       "instagram": "Instagram",
@@ -3706,7 +3675,6 @@
       "members": "团队成员",
       "invite": "邀请同事",
       "inbox": "收件箱",
-      "working-hours": "工作时间",
       "away-message": "离开消息",
       "reply-target": "回复时间目标",
       "routing": "分配规则",
@@ -4694,9 +4662,6 @@
         "choose": "选择图片",
         "remove": "移除图片",
         "imageOnly": "请选择图片文件。"
-      },
-      "categories": {
-        "detailsHint": "这些内容会显示在分类页面和搜索结果中。"
       },
       "form": {
         "margin": "利润 {amount}（{percent}%）",

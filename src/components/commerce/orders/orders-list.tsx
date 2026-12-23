@@ -92,7 +92,9 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
         titleInBar
         title={t("title")}
         moreActions={[
-          ...(canAct ? [{ label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
+          ...(canAct ? [tab === "quotes"
+            ? { label: ts("newOrder"), icon: Plus, onSelect: () => setCreating("order") }
+            : { label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
           ...(canAdmin ? [
             { label: t("counter.open"), icon: ShoppingBag, href: "/commerce/orders/counter" },
             { label: t("exportCsv"), icon: exporting ? Loader2 : Download, disabled: exporting, onSelect: () => void runExport() },
@@ -100,9 +102,9 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
           ...(canAct ? [{ label: t("settings.open"), icon: Settings2, onSelect: () => setSettingsOpen(true) }] : []),
         ]}
         primaryAction={canAct ? (
-          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating("order")}>
+          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(tab === "quotes" ? "quote" : "order")}>
             <Plus className="h-4 w-4" />
-            {ts("newOrder")}
+            {tab === "quotes" ? t("quote.open") : ts("newOrder")}
           </Button>
         ) : undefined}
       >
@@ -110,7 +112,7 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
           options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
       </PageHeader>
 
-      {banners}
+      {tab !== "quotes" && banners}
 
       {tab === "orders" && (
         <OrdersTab reloadKey={reloadKey} aiSource={aiSource} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />

@@ -70,7 +70,7 @@ export function ReturnsQueue({ onOpenOrder, reloadKey }: { onOpenOrder: (orderId
                 onClick={() => onOpenOrder(r.order_id)}
                 title={<><span className="font-medium">{r.order_ref}</span><span className="text-muted-foreground"> · {r.contact_name || t("unknownCustomer")}</span></>}
                 subtitle={
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="flex flex-wrap items-center gap-1.5 whitespace-normal">
                     <StateBadge tone={r.pending_approval ? "warn" : TONE[r.status]}>
                       {r.pending_approval ? t("returns.waitingApproval") : tr(`statuses.${r.status}`)}
                     </StateBadge>

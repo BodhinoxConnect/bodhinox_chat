@@ -29,6 +29,8 @@ const render = (channel: Channel) =>
       <ChannelEnableRow channel={channel} />
     </NextIntlClientProvider>,
   );
+// The attribute, not the switch's `disabled:` classes.
+const LOCKED = /aria-disabled="true"|\sdisabled=""|data-disabled=""/;
 const switchOf = (html: string) => html.match(/role="switch"[^>]*>/)?.[0] ?? '';
 
 beforeEach(() => {
@@ -68,14 +70,14 @@ describe('ChannelEnableRow', () => {
     expect(html).toContain('data-testid="channel-enable-instagram"');
     expect(html).toContain('Channels.settings.useChannel');
     expect(html).toContain('Channels.settings.useChannelHint');
-    expect(switchOf(html)).not.toMatch(/disabled/);
+    expect(switchOf(html)).not.toMatch(LOCKED);
   });
 
   it('locks the last channel on with its note', () => {
     h.data = effectiveChannels(facts());
     const html = render('whatsapp');
     expect(html).toContain('Channels.settings.lastChannel');
-    expect(switchOf(html)).toMatch(/disabled|aria-disabled="true"/);
+    expect(switchOf(html)).toMatch(LOCKED);
   });
 
   it('shows the plan note with an Upgrade link', () => {
@@ -83,7 +85,7 @@ describe('ChannelEnableRow', () => {
     const html = render('instagram');
     expect(html).toContain('Channels.settings.notIncluded');
     expect(html).toContain('href="/settings?tab=plan"');
-    expect(switchOf(html)).toMatch(/disabled|aria-disabled="true"/);
+    expect(switchOf(html)).toMatch(LOCKED);
   });
 
   it('is read-only for members, and hidden for them once the channel is on', () => {
@@ -91,7 +93,7 @@ describe('ChannelEnableRow', () => {
     h.data = effectiveChannels(facts());
     const off = render('instagram');
     expect(off).toContain('Channels.settings.adminOnly');
-    expect(switchOf(off)).toMatch(/disabled|aria-disabled="true"/);
+    expect(switchOf(off)).toMatch(LOCKED);
     expect(render('whatsapp')).toBe('');
   });
 });

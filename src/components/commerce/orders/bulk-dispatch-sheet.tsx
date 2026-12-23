@@ -72,7 +72,7 @@ export function BulkDispatchSheet({ action, orders, onOpenChange, onDone }: {
             {(results ?? orders.map((o) => ({ order_id: o.id, pending: true as const }))).map((r) => (
               <li key={r.order_id} className="flex min-h-11 items-start gap-3 px-3 py-2.5 text-sm">
                 {"pending" in r ? (
-                  busy ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : <span className="mt-0.5 h-4 w-4 shrink-0" />
+                  busy ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : null
                 ) : r.ok ? (
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 ) : (

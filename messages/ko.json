@@ -3875,7 +3875,7 @@
     "logs": {
       "title": "실행 기록",
       "description": "이 플로우가 실행된 가장 최근 50건입니다. 실행을 펼치면 거친 단계를 모두 볼 수 있습니다.",
-      "emptyState": "아직 실행 기록이 없습니다. 개인 WhatsApp 번호로 플로우를 실행시켜 여기서 확인해보세요.",
+      "emptyState": "아직 실행 기록이 없습니다",
       "loadError": "실행 기록을 불러올 수 없습니다.",
       "unknownContact": "알 수 없는 연락처",
       "atNode": "{node}에서 대기 중",
@@ -3921,7 +3921,8 @@
         "reason": "사유: {reason}",
         "next": "다음: {step}",
         "limit_reached": "발송 한도 도달"
-      }
+      },
+      "emptyHint": "누군가 이 플로우를 시작할 때마다 실행 기록이 여기에 표시됩니다."
     },
     "builder": {
       "basic": {
@@ -12157,7 +12158,6 @@
       },
       "settings": {
         "open": "확인 메시지",
-        "title": "주문 확인",
         "description": "고객이 장바구니를 보내면 자동으로 답장할 수 있습니다. 주문마다 한 번만 보냅니다.",
         "loadError": "설정을 불러오지 못했습니다",
         "modeLabel": "장바구니가 도착하면",
@@ -12440,7 +12440,7 @@
           }
         },
         "dialogTitle": "주문 수정",
-        "dialogHelp": "수량을 바꾸거나 상품을 추가하고 삭제하세요. 가격은 서버가 정합니다. 확인하기 전에는 아무것도 저장되지 않습니다.",
+        "dialogHelp": "수량을 바꾸거나 상품을 추가하고 삭제하세요. 가격은 카탈로그에서 가져옵니다. 확인하기 전에는 아무것도 저장되지 않습니다.",
         "items": "상품",
         "shipped": "{count}개 이미 배송됨",
         "added": "신규",
@@ -19570,7 +19570,7 @@
       "estimatedCostUnpriced": "정가 기준 추정, 가격이 없는 모델의 토큰 {tokens}개 제외"
     },
     "reports": {
-      "title": "보고서",
+      "title": "보고서 다운로드",
       "description": "기간별 CSV 보고서를 다운로드합니다. 보고서에는 메시지 내용 없이 집계와 이름만 포함되며 30일 동안 보관됩니다.",
       "adminsOnly": "관리자와 소유자만 보고서를 만들고 다운로드할 수 있습니다.",
       "kind": "보고서",
@@ -20183,7 +20183,6 @@
       },
       "saved": {
         "pageTitle": "보고서",
-        "pageDescription": "미리 보고 내보내거나 이메일로 보낼 수 있는 저장된 보고서와, 백그라운드에서 만든 보고서 파일입니다.",
         "title": "저장된 보고서",
         "description": "지표를 한 번 고른 뒤 보고서를 내보내거나 일정에 맞춰 이메일로 보내세요.",
         "build": "보고서 만들기",
@@ -22531,7 +22530,6 @@
       "service": "서비스",
       "practitioner": "담당자",
       "location": "장소",
-      "when": "일시",
       "contact": "연락처",
       "openInbox": "대화 열기",
       "status": "상태",
@@ -22902,7 +22900,6 @@
       "newBooking": "예약 추가",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -26060,7 +26057,8 @@
       "tooLarge": "링크의 전체 길이가 너무 깁니다. 일부 링크를 줄이거나 항목을 삭제하세요.",
       "adminOnly": "관리자만 메뉴를 변경할 수 있습니다.",
       "notSynced": "아직 게시되지 않았습니다.",
-      "lastSynced": "{time}에 게시됨"
+      "lastSynced": "{time}에 게시됨",
+      "replacesExisting": "저장하면 다른 앱에서 이 계정에 설정한 메뉴가 대체됩니다."
     },
     "aiComments": {
       "tab": "AI 답글",
@@ -26286,7 +26284,6 @@
       "openRate": "열람률",
       "ctr": "CTR",
       "empty": "아직 시퀀스가 없습니다.",
-      "addMessage": "메시지",
       "createNew": "새로 만들기",
       "selectExisting": "기존 항목 선택",
       "after": "{amount} {unit} 후",
@@ -29844,11 +29841,9 @@
     "sales": {
       "tasks": {
         "pageTitle": "Tasks",
-        "pageSubtitle": "Follow-ups on contacts, leads and chats, with reminders when they are due.",
         "show": "Show",
         "mine": "My tasks",
         "all": "Everyone's",
-        "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
         "new": "Add task",
         "markDone": "Mark as done",
         "due": {

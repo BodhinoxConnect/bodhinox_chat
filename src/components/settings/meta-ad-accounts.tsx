@@ -127,7 +127,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
                 }]}
               />
             )}
-          className="py-1.5"
+          className="py-1.5 [&_.truncate]:whitespace-normal"
         />
       ))}
       {canEdit && available !== null && available.length === 0 && (

@@ -3875,7 +3875,7 @@
     "logs": {
       "title": "Execuções",
       "description": "As 50 execuções mais recentes deste fluxo. Expanda uma execução para ver cada passo que ela seguiu.",
-      "emptyState": "Nenhuma execução ainda. Acione o fluxo a partir de um número pessoal de WhatsApp para vê-lo aparecer aqui.",
+      "emptyState": "Nenhuma execução ainda",
       "loadError": "Não foi possível carregar as execuções.",
       "unknownContact": "Contato desconhecido",
       "atNode": "Aguardando em {node}",
@@ -3921,7 +3921,8 @@
         "reason": "Motivo: {reason}",
         "next": "Próximo: {step}",
         "limit_reached": "Limite de envio atingido"
-      }
+      },
+      "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
     "builder": {
       "basic": {
@@ -12157,7 +12158,6 @@
       },
       "settings": {
         "open": "Mensagem de confirmação",
-        "title": "Confirmação do pedido",
         "description": "Responda automaticamente, se quiser, quando um cliente enviar um carrinho. É enviada uma vez por pedido.",
         "loadError": "Não foi possível carregar a configuração",
         "modeLabel": "Quando chega um carrinho",
@@ -12440,7 +12440,7 @@
           }
         },
         "dialogTitle": "Editar pedido",
-        "dialogHelp": "Altere quantidades, adicione ou remova itens. Os preços são definidos pelo servidor. Nada é salvo até você confirmar.",
+        "dialogHelp": "Altere quantidades, adicione ou remova itens. Os preços vêm do seu catálogo. Nada é salvo até você confirmar.",
         "items": "Itens",
         "shipped": "{count} já enviados",
         "added": "novo",
@@ -19570,7 +19570,7 @@
       "estimatedCostUnpriced": "Estimativa a preços de tabela; {tokens} tokens de modelos sem preço ficaram de fora"
     },
     "reports": {
-      "title": "Relatórios",
+      "title": "Baixar um relatório",
       "description": "Baixe relatórios CSV de um período. Os relatórios contêm apenas contagens e nomes, nunca o conteúdo das mensagens, e ficam disponíveis por 30 dias.",
       "adminsOnly": "Somente administradores e proprietários podem criar e baixar relatórios.",
       "kind": "Relatório",
@@ -20183,7 +20183,6 @@
       },
       "saved": {
         "pageTitle": "Relatórios",
-        "pageDescription": "Relatórios salvos que você pode visualizar, exportar ou enviar por e-mail, e arquivos de relatório gerados em segundo plano.",
         "title": "Relatórios salvos",
         "description": "Escolha as métricas uma vez e depois exporte o relatório ou envie-o por e-mail com uma programação.",
         "build": "Criar relatório",
@@ -22531,7 +22530,6 @@
       "service": "Serviço",
       "practitioner": "Profissional",
       "location": "Local",
-      "when": "Quando",
       "contact": "Contato",
       "openInbox": "Abrir conversa",
       "status": "Status",
@@ -22902,7 +22900,6 @@
       "newBooking": "Adicionar agendamento",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -26060,7 +26057,8 @@
       "tooLarge": "Os links somam um tamanho grande demais. Encurte alguns links ou remova itens.",
       "adminOnly": "Só administradores podem alterar o menu.",
       "notSynced": "Ainda não publicado.",
-      "lastSynced": "Publicado {time}"
+      "lastSynced": "Publicado {time}",
+      "replacesExisting": "Salvar substitui o menu configurado em outro app para esta conta."
     },
     "aiComments": {
       "tab": "Respostas com IA",
@@ -26286,7 +26284,6 @@
       "openRate": "Taxa de abertura",
       "ctr": "CTR",
       "empty": "Ainda não há sequências.",
-      "addMessage": "Mensagem",
       "createNew": "Criar nova",
       "selectExisting": "Escolher existente",
       "after": "Após {amount} {unit}",
@@ -29844,11 +29841,9 @@
     "sales": {
       "tasks": {
         "pageTitle": "Tasks",
-        "pageSubtitle": "Follow-ups on contacts, leads and chats, with reminders when they are due.",
         "show": "Show",
         "mine": "My tasks",
         "all": "Everyone's",
-        "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
         "new": "Add task",
         "markDone": "Mark as done",
         "due": {

@@ -89,8 +89,8 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
             )}
             <div className="min-w-0 flex-1">
               {task.appointment_id
-                ? <button type="button" className="block max-w-full truncate text-start font-medium hover:underline" onClick={() => onOpenAppointment(task.appointment_id as string)}>{task.title}</button>
-                : <p className="truncate font-medium">{task.title}</p>}
+                ? <button type="button" className="block max-w-full wrap-anywhere text-start font-medium hover:underline" onClick={() => onOpenAppointment(task.appointment_id as string)}>{task.title}</button>
+                : <p className="wrap-anywhere font-medium">{task.title}</p>}
               <p className="text-xs text-muted-foreground">
                 {[task.kind !== 'manual' && t(`tasks.kinds.${task.kind}`), task.due_at && formatDueDate(task.due_at, locale), name(task.assigned_to)].filter(Boolean).join(' · ')}
               </p>

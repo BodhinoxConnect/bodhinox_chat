@@ -3875,7 +3875,7 @@
     "logs": {
       "title": "Runs",
       "description": "The 50 most recent times this flow ran. Expand a run to see each step it went through.",
-      "emptyState": "No runs yet. Trigger the flow from a personal WhatsApp number to see it appear here.",
+      "emptyState": "No runs yet",
       "loadError": "Couldn't load runs.",
       "unknownContact": "Unknown contact",
       "atNode": "Waiting at {node}",
@@ -3921,7 +3921,8 @@
         "reason": "Reason: {reason}",
         "next": "Next: {step}",
         "limit_reached": "Sending limit reached"
-      }
+      },
+      "emptyHint": "A run appears here each time someone starts this flow."
     },
     "builder": {
       "basic": {
@@ -12157,7 +12158,6 @@
       },
       "settings": {
         "open": "Confirmation message",
-        "title": "Order confirmation",
         "description": "Optionally reply automatically when a customer sends a cart. It is sent once per order.",
         "loadError": "Couldn’t load the setting",
         "modeLabel": "When a cart arrives",
@@ -12440,7 +12440,7 @@
           }
         },
         "dialogTitle": "Edit order",
-        "dialogHelp": "Change quantities, add or remove items. Prices are set by the server. Nothing is saved until you confirm.",
+        "dialogHelp": "Change quantities, add or remove items. Prices come from your catalogue. Nothing is saved until you confirm.",
         "items": "Items",
         "shipped": "{count} already shipped",
         "added": "new",
@@ -19570,7 +19570,7 @@
       "estimatedCostUnpriced": "Estimate at list prices; {tokens} tokens of unpriced models left out"
     },
     "reports": {
-      "title": "Reports",
+      "title": "Download a report",
       "description": "Download CSV reports for a date range. Reports contain counts and names only, never message content, and are kept for 30 days.",
       "adminsOnly": "Only admins and owners can create and download reports.",
       "kind": "Report",
@@ -20183,7 +20183,6 @@
       },
       "saved": {
         "pageTitle": "Reports",
-        "pageDescription": "Saved reports you can preview, export or send by email, and report files built in the background.",
         "title": "Saved reports",
         "description": "Pick the metrics once, then export the report or email it on a schedule.",
         "build": "Build report",
@@ -22531,7 +22530,6 @@
       "service": "Service",
       "practitioner": "Practitioner",
       "location": "Location",
-      "when": "When",
       "contact": "Contact",
       "openInbox": "Open conversation",
       "status": "Status",
@@ -22902,7 +22900,6 @@
       "newBooking": "Add appointment",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -26060,7 +26057,8 @@
       "tooLarge": "The links are too long in total. Shorten some links or remove items.",
       "adminOnly": "Only admins can change the menu.",
       "notSynced": "Not published yet.",
-      "lastSynced": "Published {time}"
+      "lastSynced": "Published {time}",
+      "replacesExisting": "Saving replaces any menu set up in another app for this account."
     },
     "aiComments": {
       "tab": "AI replies",
@@ -26286,7 +26284,6 @@
       "openRate": "Open rate",
       "ctr": "CTR",
       "empty": "No sequences yet.",
-      "addMessage": "Message",
       "createNew": "Create new",
       "selectExisting": "Select existing",
       "after": "After {amount} {unit}",
@@ -29844,11 +29841,9 @@
     "sales": {
       "tasks": {
         "pageTitle": "Tasks",
-        "pageSubtitle": "Follow-ups on contacts, leads and chats, with reminders when they are due.",
         "show": "Show",
         "mine": "My tasks",
         "all": "Everyone's",
-        "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
         "new": "Add task",
         "markDone": "Mark as done",
         "due": {

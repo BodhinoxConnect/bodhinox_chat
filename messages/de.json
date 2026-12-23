@@ -282,8 +282,6 @@
     },
     "conversationsChart": {
       "title": "Unterhaltungen im Zeitverlauf",
-      "days": "{count} Tage",
-      "rangeLabel": "Zeitraum",
       "noActivity": "Keine Nachrichten in diesem Zeitraum",
       "incoming": "Eingehend",
       "outgoing": "Ausgehend"
@@ -300,8 +298,6 @@
     },
     "operations": {
       "title": "Betrieb",
-      "range": "Zeitraum",
-      "days": "Letzte {count} Tage",
       "error": "Die Betriebsdaten konnten nicht aktualisiert werden. Bereits geladene Daten sind möglicherweise veraltet.",
       "retry": "Erneut versuchen",
       "loading": "Betriebsdaten werden geladen…",
@@ -355,12 +351,9 @@
         "disconnected": "Getrennt",
         "unavailable": "Status nicht verfügbar",
         "loading": "Verbindung wird geprüft…",
-        "quality": "Qualität: {value}",
-        "limit": "Nachrichtenlimit: {value}",
         "perDay": "{count} / Tag",
         "unlimited": "Unbegrenzt",
         "unknown": "Unbekannt",
-        "settings": "Verbindungseinstellungen",
         "retry": "Erneut versuchen",
         "ratings": {
           "GREEN": "Gut",
@@ -371,7 +364,6 @@
       }
     },
     "onboarding": {
-      "title": "Erste Schritte",
       "progress": "{done} von {total} erledigt",
       "dismiss": "Checkliste ausblenden",
       "steps": {
@@ -2573,7 +2565,6 @@
       "overview": "Übersicht",
       "profile": "Ihr Profil",
       "security": "Anmeldung & Sicherheit",
-      "appearance": "Darstellung",
       "whatsapp": "WhatsApp",
       "templates": "Vorlagen",
       "quick-replies": "Schnellantworten",
@@ -2630,7 +2621,7 @@
       "emailChangeFailed": "Änderung der E-Mail-Adresse fehlgeschlagen: {message}",
       "profileSavedEmailCheck": "Profil gespeichert. Bestätigen Sie die neue Adresse über Ihre E-Mail",
       "passwordTitle": "Passwort",
-      "passwordDesc": "Verwenden Sie mindestens {min} Zeichen. Nach der Änderung bleiben Sie auf diesem Gerät angemeldet.",
+      "passwordDesc": "Nach der Änderung müssen Sie sich erneut anmelden.",
       "currentPassword": "Aktuelles Passwort",
       "newPassword": "Neues Passwort",
       "confirmPassword": "Neues Passwort bestätigen",
@@ -2665,15 +2656,9 @@
       }
     },
     "appearance": {
-      "title": "Darstellung",
-      "description": "Legen Sie Modus und Akzentfarbe der App fest. Wird auf diesem Gerät gespeichert und ist sofort sichtbar.",
-      "mode": "Modus",
-      "colorMode": "Farbmodus",
-      "useMode": "Modus „{mode}“ verwenden",
       "active": "Aktiv",
       "accentColor": "Akzentfarbe",
-      "useTheme": "Design „{name}“ verwenden",
-      "themeId": "Design-ID: {id}"
+      "useTheme": "Design „{name}“ verwenden"
     },
     "security": {
       "title": "Anmeldung & Sicherheit",
@@ -3075,7 +3060,6 @@
     }
   },
   "inboxSettings": {
-    "title": "Posteingang",
     "description": "Legen Sie das Antwortziel des Workspace fest, das Warteschlangen und Betriebsberichte verwenden.",
     "loading": "Posteingangseinstellungen werden geladen…",
     "error": "Die Posteingangseinstellungen konnten nicht geladen oder gespeichert werden. Bitte versuchen Sie es erneut.",
@@ -3137,16 +3121,7 @@
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
       "loadFailed": "Die Sichtbarkeitseinstellung konnte nicht geladen werden."
     },
-    "pageDescription": "Arbeitszeiten, Abwesenheitsantwort, Antwortzeit und wer welchen Chat bekommt.",
     "targetTitle": "Antwortzeit",
-    "jump": {
-      "label": "Posteingangseinstellungen",
-      "hours": "Zeiten",
-      "away": "Abwesenheitsantwort",
-      "replyTime": "Antwortzeit",
-      "routing": "Routing",
-      "assignment": "Zuweisung"
-    },
     "spamProtection": {
       "title": "Spamschutz",
       "description": "Diese Regeln verschieben einen WhatsApp-Chat automatisch in Spam. Sie verschieben nie einen Kontakt, den Sie hinzugefügt oder importiert haben, dem Ihr Team geantwortet hat oder der eine Bestellung, einen Deal, einen Termin oder eine Zahlung hat. Nichts wird gelöscht, und STOP und START funktionieren immer.",
@@ -3297,7 +3272,6 @@
     "loadFailed": "Ihre Benachrichtigungseinstellungen konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "saveFailed": "Diese Änderung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
-    "event": "Ereignis",
     "inAppFor": "Benachrichtigungen in der App für {event}",
     "emailFor": "E-Mail-Übersicht für {event}",
     "emailUnavailable": "E-Mail-Übersichten sind nicht verfügbar, weil für diesen Workspace kein E-Mail-Versand eingerichtet ist.",
@@ -3413,9 +3387,7 @@
       },
       "link": "Workspace-Link",
       "linkHint": "Führt Ihr Team zur Anmeldung und dann in diesen Workspace",
-      "linkNote": "Wenn Sie den Linknamen ändern, funktioniert der alte Link nicht mehr.",
-      "copyLink": "Link kopieren",
-      "linkCopied": "Link kopiert"
+      "linkNote": "Wenn Sie den Linknamen ändern, funktioniert der alte Link nicht mehr."
     },
     "notifications": {
       "checkFields": "Prüfen Sie die markierten Felder",
@@ -3683,7 +3655,6 @@
     "label": "Einstellungen durchsuchen",
     "placeholder": "Einstellungen durchsuchen",
     "noResults": "Keine passenden Einstellungen.",
-    "related": "Ähnlich",
     "entries": {
       "overview": "Übersicht",
       "profile": "Ihr Profil",
@@ -3693,12 +3664,10 @@
       "two-factor": "Zwei-Faktor-Authentifizierung",
       "notifications": "Benachrichtigungen",
       "quiet-hours": "Ruhezeiten",
-      "appearance": "Darstellung",
       "privacy": "Datenschutz & Zugriff",
       "workspace": "Workspace",
       "workspace-language": "Standardsprache",
       "time-zone": "Zeitzone",
-      "channels": "Kanäle",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Telefonnummern",
       "instagram": "Instagram",
@@ -3706,7 +3675,6 @@
       "members": "Teammitglieder",
       "invite": "Teammitglied einladen",
       "inbox": "Posteingang",
-      "working-hours": "Arbeitszeiten",
       "away-message": "Abwesenheitsnachricht",
       "reply-target": "Antwortzeitziel",
       "routing": "Routing-Regeln",
@@ -4694,9 +4662,6 @@
         "choose": "Bild auswählen",
         "remove": "Bild entfernen",
         "imageOnly": "Wählen Sie eine Bilddatei."
-      },
-      "categories": {
-        "detailsHint": "Sie erscheinen auf der Kategorieseite und in Suchergebnissen."
       },
       "form": {
         "margin": "Marge {amount} ({percent} %)",

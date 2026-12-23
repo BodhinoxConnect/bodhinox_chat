@@ -233,15 +233,15 @@ export function ScheduleView({
   const started = (a: ScheduleItem) => new Date(a.start_at).getTime() <= loadedAt;
 
   const row = (a: ScheduleItem, quick: boolean) => (
-    <GroupedListRow key={a.id} onClick={() => onOpen(a.id)} chevron={!quick} className="[&>[data-slot=grouped-row-leading]]:w-auto"
+    <GroupedListRow key={a.id} onClick={() => onOpen(a.id)} chevron={!quick} className="[&>[data-slot=grouped-row-leading]]:w-auto max-sm:[&>[data-slot=grouped-row-leading]]:hidden max-sm:[&_.truncate]:whitespace-normal"
       leading={(
         <span className="w-20 shrink-0 font-semibold whitespace-nowrap tabular-nums">
           {formatTime(a.start_at, a.timezone, locale)}
           <span className="block text-xs font-normal text-muted-foreground">{zoneLabel(new Date(a.start_at), a.timezone, locale)}</span>
         </span>
       )}
-      title={`${who(a)} · ${a.service_name}`}
-      subtitle={where(a)}
+      title={<>{who(a)}<span className="max-sm:hidden"> · {a.service_name}</span></>}
+      subtitle={<><span className="block sm:hidden">{formatTime(a.start_at, a.timezone, locale)} · {a.service_name}</span>{where(a)}</>}
       // Rows that wait for an outcome are all confirmed: on a phone the name gets that room.
       trailing={<span className={quick ? 'max-sm:hidden' : undefined}><AppointmentStatusBadge status={a.status} /></span>}
       actions={quick && abilities.manage && a.status === 'confirmed' && started(a) && (

@@ -330,8 +330,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId, onSeeLeads
             return (
               <GroupedListRow
                 key={row.id}
-                title={row.name ?? row.id}
-                subtitle={metrics}
+                title={<span className="whitespace-normal wrap-anywhere">{row.name ?? row.id}</span>}
+                subtitle={<span className="whitespace-normal">{metrics}</span>}
                 leading={level === 'ad' ? <AdThumb url={row.thumbnailUrl} className="size-7" /> : undefined}
                 onClick={retargetRow ? undefined : open}
                 chevron={!retargetRow}

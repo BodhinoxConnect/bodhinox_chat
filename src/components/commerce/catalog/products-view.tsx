@@ -144,7 +144,7 @@ export function ProductsView() {
                             <span className="h-10 w-10 shrink-0 rounded-lg bg-muted" aria-hidden />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{p.name}</p>
+                            <p className="whitespace-normal wrap-anywhere font-medium text-foreground">{p.name}</p>
                             {p.is_hidden && <Badge variant="secondary">{t("hidden")}</Badge>}
                           </div>
                         </div>

@@ -282,8 +282,6 @@
     },
     "conversationsChart": {
       "title": "Conversations au fil du temps",
-      "days": "{count} jours",
-      "rangeLabel": "Période",
       "noActivity": "Aucun message sur cette période",
       "incoming": "Entrants",
       "outgoing": "Sortants"
@@ -300,8 +298,6 @@
     },
     "operations": {
       "title": "Opérations",
-      "range": "Période",
-      "days": "{count} derniers jours",
       "error": "Impossible d’actualiser les opérations. Les données déjà chargées peuvent être obsolètes.",
       "retry": "Réessayer",
       "loading": "Chargement des opérations…",
@@ -355,12 +351,9 @@
         "disconnected": "Déconnecté",
         "unavailable": "État indisponible",
         "loading": "Vérification de la connexion…",
-        "quality": "Qualité : {value}",
-        "limit": "Limite de messages : {value}",
         "perDay": "{count} / jour",
         "unlimited": "Illimité",
         "unknown": "Inconnu",
-        "settings": "Paramètres de connexion",
         "retry": "Réessayer",
         "ratings": {
           "GREEN": "Bonne",
@@ -371,7 +364,6 @@
       }
     },
     "onboarding": {
-      "title": "Premiers pas",
       "progress": "{done} sur {total} terminés",
       "dismiss": "Masquer la liste",
       "steps": {
@@ -2573,7 +2565,6 @@
       "overview": "Vue d’ensemble",
       "profile": "Votre profil",
       "security": "Connexion et sécurité",
-      "appearance": "Apparence",
       "whatsapp": "WhatsApp",
       "templates": "Modèles",
       "quick-replies": "Réponses rapides",
@@ -2630,7 +2621,7 @@
       "emailChangeFailed": "Échec du changement d’e-mail : {message}",
       "profileSavedEmailCheck": "Profil enregistré : consultez vos e-mails pour confirmer le changement d’adresse",
       "passwordTitle": "Mot de passe",
-      "passwordDesc": "Utilisez au moins {min} caractères. Vous resterez connecté sur cet appareil après le changement.",
+      "passwordDesc": "Vous devrez vous reconnecter après le changement.",
       "currentPassword": "Mot de passe actuel",
       "newPassword": "Nouveau mot de passe",
       "confirmPassword": "Confirmer le nouveau mot de passe",
@@ -2665,15 +2656,9 @@
       }
     },
     "appearance": {
-      "title": "Apparence",
-      "description": "Choisissez le mode et la couleur d’accentuation de l’application. Enregistré sur cet appareil ; le changement est immédiat.",
-      "mode": "Mode",
-      "colorMode": "Mode de couleur",
-      "useMode": "Utiliser le mode {mode}",
       "active": "Actif",
       "accentColor": "Couleur d’accentuation",
-      "useTheme": "Utiliser le thème {name}",
-      "themeId": "ID du thème : {id}"
+      "useTheme": "Utiliser le thème {name}"
     },
     "security": {
       "title": "Connexion et sécurité",
@@ -3075,7 +3060,6 @@
     }
   },
   "inboxSettings": {
-    "title": "Boîte de réception",
     "description": "Définissez l’objectif de réponse de l’espace de travail, utilisé par les files d’attente et les rapports opérationnels.",
     "loading": "Chargement des paramètres de la boîte de réception…",
     "error": "Impossible de charger ou d’enregistrer les paramètres de la boîte de réception. Veuillez réessayer.",
@@ -3137,16 +3121,7 @@
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
       "loadFailed": "Impossible de charger le paramètre de visibilité."
     },
-    "pageDescription": "Horaires, réponse d’absence, délai de réponse et attribution des discussions.",
     "targetTitle": "Délai de réponse",
-    "jump": {
-      "label": "Paramètres de la boîte de réception",
-      "hours": "Horaires",
-      "away": "Réponse d’absence",
-      "replyTime": "Délai de réponse",
-      "routing": "Routage",
-      "assignment": "Attribution"
-    },
     "spamProtection": {
       "title": "Protection contre le spam",
       "description": "Ces règles déplacent automatiquement une discussion WhatsApp dans Spam. Elles ne déplacent jamais un contact que vous avez ajouté ou importé, auquel votre équipe a répondu, ou qui a une commande, une affaire, un rendez-vous ou un paiement. Rien n’est supprimé, et STOP et START fonctionnent toujours.",
@@ -3297,7 +3272,6 @@
     "loadFailed": "Impossible de charger vos préférences de notification.",
     "retry": "Réessayer",
     "saveFailed": "Impossible d’enregistrer cette modification. Veuillez réessayer.",
-    "event": "Événement",
     "inAppFor": "Notifications dans l’application pour {event}",
     "emailFor": "Récapitulatif par e-mail pour {event}",
     "emailUnavailable": "Les récapitulatifs par e-mail ne sont pas disponibles, car l’envoi d’e-mails n’est pas configuré pour cet espace de travail.",
@@ -3413,9 +3387,7 @@
       },
       "link": "Lien de l’espace de travail",
       "linkHint": "Amène votre équipe à la connexion, puis dans cet espace de travail",
-      "linkNote": "Si vous changez le nom du lien, l’ancien lien ne fonctionnera plus.",
-      "copyLink": "Copier le lien",
-      "linkCopied": "Lien copié"
+      "linkNote": "Si vous changez le nom du lien, l’ancien lien ne fonctionnera plus."
     },
     "notifications": {
       "checkFields": "Vérifiez les champs signalés",
@@ -3683,7 +3655,6 @@
     "label": "Rechercher dans les paramètres",
     "placeholder": "Rechercher dans les paramètres",
     "noResults": "Aucun paramètre ne correspond.",
-    "related": "Associés",
     "entries": {
       "overview": "Vue d’ensemble",
       "profile": "Votre profil",
@@ -3693,12 +3664,10 @@
       "two-factor": "Authentification à deux facteurs",
       "notifications": "Notifications",
       "quiet-hours": "Heures calmes",
-      "appearance": "Apparence",
       "privacy": "Confidentialité et accès",
       "workspace": "Espace de travail",
       "workspace-language": "Langue par défaut",
       "time-zone": "Fuseau horaire",
-      "channels": "Canaux",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Numéros de téléphone",
       "instagram": "Instagram",
@@ -3706,7 +3675,6 @@
       "members": "Membres de l’équipe",
       "invite": "Inviter un collègue",
       "inbox": "Boîte de réception",
-      "working-hours": "Horaires de travail",
       "away-message": "Message d’absence",
       "reply-target": "Objectif de délai de réponse",
       "routing": "Règles de routage",
@@ -4694,9 +4662,6 @@
         "choose": "Choisir une image",
         "remove": "Retirer l’image",
         "imageOnly": "Choisissez un fichier image."
-      },
-      "categories": {
-        "detailsHint": "Ils apparaissent sur la page de la catégorie et dans les résultats de recherche."
       },
       "form": {
         "margin": "Marge {amount} ({percent} %)",

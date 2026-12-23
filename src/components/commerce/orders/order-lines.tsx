@@ -93,7 +93,7 @@ export function OrderLines({ lines, onLines, onCurrency, money, id, autoFocus, i
               <button type="button" disabled={roomFor(v) <= 0} onClick={() => take(v)}
                 className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-start outline-none transition-colors duration-150 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:opacity-50">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">{v.name}</span>
+                  <span className="block text-sm font-medium text-foreground">{v.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{stock(v)} · {v.sku}</span>
                 </span>
                 <span className="shrink-0 text-sm tabular-nums text-foreground">{money(v.price_minor)}</span>
