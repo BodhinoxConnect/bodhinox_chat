@@ -193,13 +193,12 @@
 @media (max-width: 639px) {
   /* ---- Page title and its buttons on one line ---- */
   .studio-main [data-slot="page-header"] { gap: 14px 8px; margin-bottom: 16px !important; }
-  /* The title never breaks: buttons that do not fit beside it take the next line. A line under it does not widen it. */
+  /* Buttons that do not fit beside the title take the next line; only a title wider than the screen itself wraps. A line under it does not widen it. */
   .studio-main [data-slot="page-header"] > div:first-child { align-items: center; row-gap: 10px; }
-  .studio-main [data-slot="page-header"] > div:first-child > div:first-child { flex: 1 1 auto; min-width: min-content; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child { flex: 1 1 auto; min-width: 0; }
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child > div + div { width: 0; min-width: 100%; }
-  .studio-main [data-slot="page-header"] h1 { white-space: nowrap; }
   /* A title too wide for the row sends the buttons below it, never under them. */
-  .studio-main [data-slot="page-header"] > h1 { min-width: min-content; }
+  .studio-main [data-slot="page-header"] > h1 { flex: 1 1 auto; min-width: 0; }
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child button:has(> svg.lucide-info) { margin-inline: -12px -20px; }
   /* Filters under the title: one line that scrolls to the screen's edges, as in the App Store and Mail. */
   .studio-main [data-slot="page-header"] > div:first-child + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }

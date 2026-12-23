@@ -126,7 +126,7 @@ export default function ContactDuplicatesPage() {
 
   return (
     <div data-support-area="contacts.duplicates" className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-      <Link href="/contacts" className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-primary">
+      <Link href="/contacts" className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-primary max-lg:hidden">
         <ChevronLeft className="size-4" />
         {t('back')}
       </Link>

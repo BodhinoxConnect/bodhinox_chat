@@ -125,7 +125,7 @@ export default function WebFormsPage() {
             <TableHeader className="bg-muted">
               <TableRow className="border-border hover:bg-transparent">
                 <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t("colName")}</TableHead>
-                <TableHead className="h-9 px-3 text-xs font-semibold text-muted-foreground">{t("colStatus")}</TableHead>
+                <TableHead className="h-9 px-3 text-xs font-semibold text-muted-foreground max-sm:hidden">{t("colStatus")}</TableHead>
                 <TableHead className="hidden h-9 px-3 text-right text-xs font-semibold text-muted-foreground sm:table-cell">{t("colFinished")}</TableHead>
                 <TableHead className="hidden h-9 px-3 text-right text-xs font-semibold text-muted-foreground sm:table-cell">{t("colOpen")}</TableHead>
                 <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground lg:table-cell">{t("colUpdated")}</TableHead>
@@ -135,13 +135,15 @@ export default function WebFormsPage() {
             <TableBody>
               {forms.map((form) => (
                 <TableRow key={form.id} className="border-border/70 hover:bg-muted/60">
-                  <TableCell className="max-w-[18rem] px-4 py-3">
+                  <TableCell className="max-w-[18rem] px-4 py-3 max-sm:whitespace-normal">
                     <button type="button" onClick={() => router.push(`/forms/web/${form.id}`)}
-                      className="min-w-0 truncate text-left font-semibold text-foreground hover:text-primary">
+                      className="min-w-0 truncate text-left font-semibold text-foreground hover:text-primary max-sm:break-words max-sm:whitespace-normal">
                       {form.name}
                     </button>
+                    {/* Phones: the status sits under the name, so the row's buttons stay on screen. */}
+                    <span className="mt-1 block sm:hidden"><WebFormStatusBadge status={form.status} /></span>
                   </TableCell>
-                  <TableCell className="px-3"><WebFormStatusBadge status={form.status} /></TableCell>
+                  <TableCell className="px-3 max-sm:hidden"><WebFormStatusBadge status={form.status} /></TableCell>
                   <TableCell className="hidden px-3 text-right tabular-nums sm:table-cell">{form.finished_count}</TableCell>
                   <TableCell className="hidden px-3 text-right tabular-nums sm:table-cell">{form.open_count}</TableCell>
                   <TableCell className="hidden whitespace-nowrap px-3 text-muted-foreground lg:table-cell">

@@ -183,14 +183,14 @@ export function CallHistoryView({
       <div data-tuck="" className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
         {!inContacts && (
           <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
-            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 max-sm:-order-1 sm:size-9')}>
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 max-lg:hidden lg:size-9')}>
             <ChevronLeft aria-hidden />
           </Link>
         )}
         <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold max-sm:-order-1">{t('title')}</span>
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>
-            {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3">{t(`tabs.${tab}`)}</TabsTrigger>)}
+            {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3 max-[359px]:px-2">{t(`tabs.${tab}`)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
         {(numbers.length > 1 || filters.number) && (

@@ -79,12 +79,22 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
   onChange: (value: T) => void;
   testId?: string;
 }) {
+  // One Tab stop, on the choice that is picked (so a dialog opens with the ring there); the arrow keys move it.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+    const next = radios[(radios.indexOf(event.target as HTMLButtonElement) + step + radios.length) % radios.length];
+    next?.focus();
+    next?.click();
+  };
   return (
-    <div role="radiogroup" aria-label={label} data-testid={testId}
+    <div role="radiogroup" aria-label={label} data-testid={testId} onKeyDown={onKeyDown}
       className="relative inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
       <SlidingPill />
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={option.disabled}
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} tabIndex={value === option.value ? 0 : -1} disabled={option.disabled}
           title={option.title} onClick={() => onChange(option.value)}
           className={cn('inline-flex h-[30px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',
             value === option.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>

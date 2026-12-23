@@ -50,6 +50,7 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
         <span className={cn('block truncate text-[15px] font-medium', missed ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>{name}</span>
         {/* One line that shortens with "…" on a narrow screen, as in Apple's Recents; who answered shows from sm up. */}
         <span className="text-muted-foreground block truncate text-[13px]">
+          <span className="tabular-nums min-[360px]:hidden">{time}{' · '}</span>
           <span className={cn(missed && 'font-medium text-red-600 dark:text-red-400', status !== 'answered' && !missed && 'text-amber-700 dark:text-amber-400')}>
             {t(`statuses.${status}`)}
           </span>
@@ -62,7 +63,7 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
         <RecordingPlayer call={call} />
         <CallTranscript call={call} />
       </span>
-      <span className="shrink-0 text-end tabular-nums">
+      <span className="shrink-0 text-end tabular-nums max-[359px]:hidden">
         <span className="text-muted-foreground block text-[13px]">{time}</span>
         {duration && <span className="text-muted-foreground/80 hidden text-xs sm:block">{duration}</span>}
       </span>
