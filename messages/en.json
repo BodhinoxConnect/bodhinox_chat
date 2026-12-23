@@ -13259,8 +13259,8 @@
         "variantImage": "Picture for this variant",
         "noVariantImage": "None",
         "variantImageN": "Image {n}",
-        "preorder": "Pre-order",
-        "preorderHint": "Sell this variant even when stock runs out. The shop, cart and order show \"Ships by\" the date below. Stock on the shelf is reserved as usual; the rest is promised for the date.",
+        "preorder": "Keep selling when out of stock",
+        "preorderHint": "The shop, cart and order say \"Ships by\" and the date below. Stock you have is reserved as usual; the rest is promised for that date.",
         "preorderShipDate": "Ships by",
         "preorderCap": "Most open pre-order units",
         "preorderNoCap": "No limit",
@@ -13281,7 +13281,7 @@
         "repurchaseHint": "Optional. Days after delivery to remind customers who agreed to offers at checkout. Uses the reorder reminder template in Store settings.",
         "publishAt": "Show from",
         "hideAt": "Hide from",
-        "scheduleHint": "Leave empty for no schedule. A published product shows only between these times (in your time zone). No job runs: the shop checks the time whenever someone opens it.",
+        "scheduleHint": "Leave empty for no schedule. A live product shows only between these times, in your time zone.",
         "isDigital": "This is a download",
         "digitalHint": "Nothing is shipped and no address is asked for. After payment, the customer gets a WhatsApp message with a link that expires in 14 days.",
         "digitalFile": "File from the media library",
@@ -26279,7 +26279,7 @@
     "sequences": {
       "title": "Sequences",
       "description": "A series of messages sent over time to subscribed contacts.",
-      "new": "New sequence",
+      "new": "Add sequence",
       "name": "Name",
       "subscribers": "Subscribers",
       "messages": "Messages",
@@ -26623,8 +26623,8 @@
       "blankRule": "Blank rule",
       "blankSequence": "Blank sequence",
       "newTitle": {
-        "rule": "New rule",
-        "sequence": "New sequence"
+        "rule": "Add rule",
+        "sequence": "Add sequence"
       },
       "create": "Create",
       "aiBannerTitle": "Save time with AI",
@@ -30165,7 +30165,7 @@
       "forms": {
         "title": "Web forms sent from a DM",
         "hint": "Send a short form in a DM. Answers are saved to the contact.",
-        "new": "New form",
+        "new": "Add form",
         "fields": "{count, plural, one {# field} other {# fields}}",
         "answers": "{count, plural, one {# answer} other {# answers}}",
         "dmSample": "DM: \"Tap here to fill in {name}. It takes a minute.\""

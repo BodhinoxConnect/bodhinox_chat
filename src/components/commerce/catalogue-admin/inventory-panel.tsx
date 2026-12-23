@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Input } from "@/components/ui/input";
+import { InlineError } from "@/components/ui/inline-error";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -173,10 +174,12 @@ export function MovementsList({ variantId, label }: { variantId?: string; label?
   const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<MovementRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async (before: string | null) => {
     const r = await fetchMovements({ variantId, before });
-    if (!r.ok) { setRows((prev) => prev ?? []); return; }
+    setFailed(!r.ok);
+    if (!r.ok) return;
     setRows((prev) => (before ? [...(prev ?? []), ...r.data.movements] : r.data.movements));
     setNext(r.data.next);
   }, [variantId]);
@@ -188,7 +191,8 @@ export function MovementsList({ variantId, label }: { variantId?: string; label?
   return (
     <div>
       {label && <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>}
-      {rows === null ? <PageLoading rows={4} /> : rows.length === 0 ? <EmptyState icon={History} title={t("empty")} /> : (
+      {failed && <InlineError onRetry={() => void load(rows === null ? null : next)} />}
+      {rows === null ? !failed && <PageLoading rows={4} /> : rows.length === 0 ? <EmptyState icon={History} title={t("empty")} /> : (
         <ul className="divide-y divide-separator text-sm">
           {rows.map((m) => (
             <li key={m.id} className="flex items-start justify-between gap-4 py-2.5">

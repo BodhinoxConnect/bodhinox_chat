@@ -24,6 +24,7 @@ import { formatMoney } from "@/lib/format/money";
 import { moneyInput } from "./catalogue-format";
 import { freshRow, imageKey, type FormImage, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { DatePicker } from "@/components/ui/date-picker";
 
 type Patch = (fn: (f: ProductFormState) => Partial<ProductFormState>) => void;
@@ -332,12 +333,12 @@ export function PreorderFields({ row, readOnly, errors, onChange }: {
   const t = useTranslations("Commerce.catalogue.form");
   return (
     <div className="space-y-2">
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox className="mt-0.5" checked={row.preorder} disabled={readOnly} onCheckedChange={(checked) => onChange({ preorder: checked })} />
+      <label className="flex items-start justify-between gap-3 text-sm">
         <span>
           <span className="block font-medium">{t("preorder")}</span>
           <span className="block text-xs text-muted-foreground">{t("preorderHint")}</span>
         </span>
+        <Switch checked={row.preorder} disabled={readOnly} aria-label={t("preorder")} onCheckedChange={(on) => onChange({ preorder: !!on })} />
       </label>
       {row.preorder && (
         <div className="grid gap-3 sm:grid-cols-2">

@@ -65,7 +65,6 @@ function AllRowsInput({ form, update, ctx, k, label, error, ...input }: SectionP
       <Input {...input} value={value} readOnly={ctx.readOnly} placeholder={varies ? t("varies") : input.placeholder}
         onChange={(e) => setAll(update, { [k]: e.target.value })} />
       {rowsHave(form, ctx.errors, [error]) && <p className="text-xs text-destructive">{t(`invalid.${error}`)}</p>}
-      {form.rows.length > 1 && <p className="text-xs text-muted-foreground">{t("appliesToAll")}</p>}
     </div>
   );
 }
@@ -76,6 +75,7 @@ function TaxSection(p: SectionProps) {
     <div className="grid gap-3 sm:grid-cols-2">
       <AllRowsInput {...p} k="tax" label={t("taxRate")} error="tax" inputMode="decimal" placeholder={t("taxDefault")} />
       <AllRowsInput {...p} k="hsn" label={t("hsn")} error="hsn" inputMode="numeric" maxLength={8} />
+      {p.form.rows.length > 1 && <p className="text-xs text-muted-foreground sm:col-span-2">{t("appliesToAll")}</p>}
     </div>
   );
 }
@@ -84,7 +84,9 @@ function ShippingSection(p: SectionProps) {
   const t = useTranslations("Commerce.catalogue.form");
   return (
     <div className="space-y-3">
-      <div className="sm:max-w-xs"><AllRowsInput {...p} k="weight" label={t("weight")} error="weight" inputMode="numeric" /></div>
+      <div className="sm:max-w-xs"><AllRowsInput {...p} k="weight" label={t("weight")} error="weight" inputMode="numeric" />
+        {p.form.rows.length > 1 && <p className="mt-1 text-xs text-muted-foreground">{t("appliesToAll")}</p>}
+      </div>
       <label className="flex items-start justify-between gap-3 text-sm">
         <span>
           <span className="block font-medium text-foreground">{t("codAvailable")}</span>
