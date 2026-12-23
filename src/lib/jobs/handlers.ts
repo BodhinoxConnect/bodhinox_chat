@@ -35,6 +35,7 @@ import {
 import {
   broadcastDispatchable,
   claimBroadcastStart,
+  failDeletedTemplatePeople,
   lockBroadcastDelivery,
   prepareFailedRetry,
   unlockBroadcastDelivery,
@@ -316,6 +317,20 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         });
         return;
       }
+      // The next pass starts after this one released the delivery lock (else it would wait 60 s).
+      const nextPassAt = () => new Date(Date.now() + 2_000);
+      // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
+      const pendingAfter = job.payload.pendingAfter === true;
+      const queuePendingPass = () => {
+        const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
+        void _after; void _ids;
+        return enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 }, {
+          tenantId: accountId,
+          runAt: nextPassAt(),
+          requeueCompleted: true,
+          dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
+        });
+      };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
         const shouldStop = () => broadcastHalted(accountId, broadcastId);
@@ -324,8 +339,6 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        // The next pass starts after this one released the delivery lock (else it would wait 60 s).
-        const nextPassAt = () => new Date(Date.now() + 2_000);
         if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
@@ -371,9 +384,18 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope));
         }
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
-        const templateIds = [plan.templateRow, ...[...(plan.versions?.values() ?? [])].map((version) => version.templateRow)]
-          .flatMap((row) => (row?.id ? [row.id] : []));
-        if (!(await claimBroadcastStart(accountId, broadcastId, templateIds))) return;
+        const templates = [{ versionId: null as string | null, row: plan.templateRow },
+          ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
+          .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+          // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
+          const pending = scope !== 'failed' || pendingAfter;
+          const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
+          if (!ended) return;
+          await finalizeBroadcastStatus(db, broadcastId);
+          if (ended.left && pending) await queuePendingPass();
+          return;
+        }
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()
           ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
@@ -444,40 +466,37 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           );
           return;
         }
-        // "Retry failed" with links still to check: those people only, so nobody just refused is tried again.
+        // Out of time with recipients left in this plan, or more beyond the per-pass cap.
+        // When everyone it reached is held for quiet hours, another pass now would only find the same people.
+        const pendingNext = (result.timedOut || remaining > 0 || pendingAfter) && (!result.guardHeldUntil || result.progressed);
+        // "Retry failed" with links still to check: those people only, so nobody just refused is tried again. The pass of
+        // pending people waits for the last links pass, or it would settle the campaign before those people were sent to.
         if (result.linksLeft?.length) {
           const { retryId: _applied, ...rest } = job.payload;
           void _applied;
-          await enqueueJob('broadcast.dispatch', { ...rest, scope, throttles: 0, recipientIds: result.linksLeft }, {
+          await enqueueJob('broadcast.dispatch', { ...rest, scope, throttles: 0, recipientIds: result.linksLeft,
+            ...(pendingNext ? { pendingAfter: true } : {}) }, {
             tenantId: accountId,
             runAt: nextPassAt(),
             requeueCompleted: true,
             dedupeKey: `broadcast:${broadcastId}:links:${job.id}`,
           });
-        }
-        // Out of time with recipients left in this plan, or more beyond the per-pass cap.
-        // When everyone it reached is held for quiet hours, another pass now would only find the same people.
-        if ((result.timedOut || remaining > 0) && (!result.guardHeldUntil || result.progressed))
-          await enqueueJob(
-            'broadcast.dispatch',
-            { ...job.payload, scope: 'pending', throttles: 0 },
-            {
-              tenantId: accountId,
-              runAt: nextPassAt(),
-              requeueCompleted: true,
-              dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
-            }
-          );
+        } else if (pendingNext) await queuePendingPass();
         // ie-a: people held for quiet hours get one pass when the first of them may be sent to.
-        if (result.guardHeldUntil)
-          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id,
+        if (result.guardHeldUntil) {
+          const { pendingAfter: _queued, ...payload } = job.payload;
+          void _queued;
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : job.payload, jobId: job.id,
             until: result.guardHeldUntil, held: result.guardHeld ?? [] });
+        }
       } catch (error) {
         if (
           error instanceof BroadcastError &&
           error.code === 'nothing_to_resume'
         ) {
           await finalizeBroadcastStatus(db, broadcastId);
+          // A links pass whose people were all handled meanwhile still hands over to the pending people.
+          if (pendingAfter) await queuePendingPass();
           return;
         }
         if (
