@@ -11,11 +11,10 @@ import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { GroupedList } from "@/components/ui/grouped-list";
+import { GroupedList, GroupedListField, groupedInput, groupedSelect } from "@/components/ui/grouped-list";
 import { PageLoading } from "@/components/ui/page-loading";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -322,52 +321,37 @@ export default function FormsPage() {
         </GroupedList>
       )}
 
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent data-support-area="forms.list.create" side="right" size="md" className="w-full overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{t("createTitle")}</SheetTitle>
-            <SheetDescription>{t("createDesc")}</SheetDescription>
-          </SheetHeader>
-          <div className="space-y-4 px-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="form-create-name">{t("nameLabel")}</Label>
-              <Input
-                id="form-create-name"
-                value={name}
-                maxLength={200}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t("namePlaceholder")}
-                className="bg-muted"
-                readOnly={creating}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !creating) void handleCreate();
-                }}
-              />
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent data-support-area="forms.list.create" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <DialogHeader className="px-4 pt-4 pb-3">
+            <DialogTitle>{t("createTitle")}</DialogTitle>
+            <DialogDescription>{t("createDesc")}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && !creating) void handleCreate(); }} className="flex min-h-0 flex-col">
+            <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-4">
+              <GroupedList footer={t("categoryHint")}>
+                <GroupedListField htmlFor="form-create-name" label={t("nameLabel")}>
+                  <Input id="form-create-name" value={name} maxLength={200} autoComplete="off" onChange={(e) => setName(e.target.value)} placeholder={t("namePlaceholder")} className={groupedInput} readOnly={creating} />
+                </GroupedListField>
+                <GroupedListField htmlFor="form-create-category" label={t("categoryLabel")}>
+                  <OptionSelect id="form-create-category" className={groupedSelect} value={category} onValueChange={(value) => setCategory(value as FormCategory)}
+                    options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))} />
+                </GroupedListField>
+              </GroupedList>
+              {createError && <p role="alert" className="mt-3 px-4 text-sm text-destructive">{createError}</p>}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="form-create-category">{t("categoryLabel")}</Label>
-              <OptionSelect
-                id="form-create-category"
-                className="h-9"
-                value={category}
-                onValueChange={(value) => setCategory(value as FormCategory)}
-                options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))}
-              />
-              <p className="text-xs text-muted-foreground">{t("categoryHint")}</p>
-            </div>
-            {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
-          </div>
-          <SheetFooter className="sm:flex-row sm:justify-end">
-            <Button variant="ghost" onClick={() => setCreateOpen(false)} disabled={creating}>
-              {t("cancel")}
-            </Button>
-            <Button onClick={handleCreate} disabled={!name.trim() || creating}>
-              {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("create")}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+            <DialogFooter className="m-0 border-t-0 bg-transparent">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
+                {t("cancel")}
+              </Button>
+              <Button type="submit" disabled={!name.trim() || creating}>
+                {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("create")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );

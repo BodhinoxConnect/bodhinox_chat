@@ -47,6 +47,10 @@ export function GroupedList({ header, footer, children, className, inset = true 
 
 /** Strips a field of its own box, for a control that sits in a GroupedListField. */
 export const groupedControl = "border-transparent! bg-transparent! shadow-none!"
+/** A text field at the end of its GroupedListField row, the typed text against the row's end. */
+export const groupedInput = cn(groupedControl, "min-w-0 flex-1 px-2 text-end md:text-[15px]")
+/** A menu at the end of its GroupedListField row, as wide as its choice. */
+export const groupedSelect = cn(groupedControl, "min-h-9 w-auto min-w-0 gap-1.5 pe-1 text-[15px] text-muted-foreground *:data-[slot=select-value]:block! *:data-[slot=select-value]:text-ellipsis")
 
 /**
  * A form row of a grouped list: the label (and a hint) at the start, its control at the end. `stacked`

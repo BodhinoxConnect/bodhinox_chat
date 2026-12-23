@@ -3255,6 +3255,7 @@
       "title": "새 API 캠페인",
       "description": "시스템이 API로 수신자를 추가하는 이름 있는 캠페인입니다. 모든 배치가 여기에 집계됩니다.",
       "name": "이름",
+      "namePlaceholder": "주문 업데이트",
       "template": "템플릿",
       "chooseTemplate": "승인된 템플릿 선택",
       "cancel": "취소",
@@ -29755,7 +29756,7 @@
         "phone": "Your WhatsApp number",
         "message": "Message the customer starts with",
         "phoneNeeded": "Enter your number to make the link",
-        "copy": "Copy",
+        "copy": "Copy link",
         "copied": "Link copied",
         "qrLabel": "QR code for the WhatsApp link",
         "download": "Download QR"

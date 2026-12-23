@@ -3255,6 +3255,7 @@
       "title": "Nova campanha via API",
       "description": "Uma campanha nomeada à qual seus sistemas adicionam destinatários pela API. Cada lote é reportado aqui.",
       "name": "Nome",
+      "namePlaceholder": "Atualizações de pedidos",
       "template": "Modelo",
       "chooseTemplate": "Escolha um modelo aprovado",
       "cancel": "Cancelar",
@@ -29755,7 +29756,7 @@
         "phone": "Your WhatsApp number",
         "message": "Message the customer starts with",
         "phoneNeeded": "Enter your number to make the link",
-        "copy": "Copy",
+        "copy": "Copy link",
         "copied": "Link copied",
         "qrLabel": "QR code for the WhatsApp link",
         "download": "Download QR"

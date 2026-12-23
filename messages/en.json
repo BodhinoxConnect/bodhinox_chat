@@ -3255,6 +3255,7 @@
       "title": "Add API campaign",
       "description": "A named campaign your systems add recipients to through the API. Every batch reports here.",
       "name": "Name",
+      "namePlaceholder": "Order updates",
       "template": "Template",
       "chooseTemplate": "Choose an approved template",
       "cancel": "Cancel",
@@ -29755,7 +29756,7 @@
         "phone": "Your WhatsApp number",
         "message": "Message the customer starts with",
         "phoneNeeded": "Enter your number to make the link",
-        "copy": "Copy",
+        "copy": "Copy link",
         "copied": "Link copied",
         "qrLabel": "QR code for the WhatsApp link",
         "download": "Download QR"

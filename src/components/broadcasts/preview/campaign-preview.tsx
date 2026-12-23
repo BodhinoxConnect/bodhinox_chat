@@ -16,7 +16,9 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
+import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 /** https://wa.me/<digits>?text=<message> */
 export function waLink(phone: string, message: string): string {
@@ -24,6 +26,8 @@ export function waLink(phone: string, message: string): string {
   const text = message.trim();
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
+
+const linkField = cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] px-2 text-muted-foreground md:text-[15px]');
 
 export function WhatsAppLinkDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations('P4Preview.campaigns.link');
@@ -56,40 +60,34 @@ export function WhatsAppLinkDialog({ open, onOpenChange }: { open: boolean; onOp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+        <DialogHeader className="px-4 pt-4 pb-3">
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-          <div className="min-w-0 space-y-3">
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">{t('phone')}</span>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className="rounded-xl bg-muted" />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">{t('message')}</span>
-              <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} className="rounded-xl bg-muted" />
-            </label>
-            <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{valid ? link : t('phoneNeeded')}</span>
-              <Button size="sm" variant="outline" className="rounded-full" disabled={!valid} onClick={copy}>
-                <Copy className="size-3.5" aria-hidden />{t('copy')}
-              </Button>
-            </div>
-          </div>
-          {qr && (
-            <div className="flex flex-col items-center gap-2">
-              <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="size-36 rounded-xl border bg-white" shapeRendering="crispEdges" role="img" aria-label={t('qrLabel')}>
+        <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-3 flex flex-col gap-3 sm:flex-row-reverse sm:gap-4 sm:py-4">
+          {/* The tile keeps its place while the number is unfinished. White in dark mode too: phones must read the code. */}
+          <div className={cn('grid size-36 shrink-0 place-items-center self-center rounded-group border border-separator p-1 sm:size-44 sm:self-start sm:p-2', qr ? 'bg-white' : 'bg-grouped-surface')}>
+            {qr ? (
+              <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="size-full" shapeRendering="crispEdges" role="img" aria-label={t('qrLabel')}>
                 <rect width="100%" height="100%" fill="#fff" />
                 <path d={qr.path} fill="#000" />
               </svg>
-              <Button size="sm" variant="outline" className="rounded-full" onClick={download}>
-                <Download className="size-3.5" aria-hidden />{t('download')}
-              </Button>
-            </div>
-          )}
+            ) : <QrCode className="size-10 text-muted-foreground/50" aria-hidden />}
+          </div>
+          <GroupedList className="min-w-0 flex-1" footer={<span dir={valid ? 'ltr' : undefined} className="block truncate" title={valid ? link : undefined}>{valid ? link : t('phoneNeeded')}</span>}>
+            <GroupedListField stacked htmlFor="wa-link-phone" label={t('phone')}>
+              <Input id="wa-link-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className={linkField} />
+            </GroupedListField>
+            <GroupedListField stacked htmlFor="wa-link-message" label={t('message')}>
+              <Textarea id="wa-link-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={2} className={cn(linkField, 'max-h-28 min-h-11 resize-none sm:min-h-14')} />
+            </GroupedListField>
+          </GroupedList>
         </div>
+        <DialogFooter className="m-0 flex-row border-t-0 bg-transparent max-sm:*:flex-1">
+          <Button variant="outline" disabled={!qr} onClick={download}><Download className="size-4" aria-hidden />{t('download')}</Button>
+          <Button disabled={!valid} onClick={copy}><Copy className="size-4" aria-hidden />{t('copy')}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
