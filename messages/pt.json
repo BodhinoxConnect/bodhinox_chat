@@ -1605,7 +1605,7 @@
     },
     "chatExport": {
       "title": "Exportar conversa",
-      "description": "Salve esta conversa como arquivo. As chamadas aparecem com horário e duração.",
+      "description": "Salve esta conversa como arquivo.",
       "format": "Formato",
       "formats": {
         "csv": "CSV",

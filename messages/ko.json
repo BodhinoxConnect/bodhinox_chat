@@ -1605,7 +1605,7 @@
     },
     "chatExport": {
       "title": "채팅 내보내기",
-      "description": "이 채팅을 파일로 저장합니다. 통화는 시각과 길이가 함께 표시됩니다.",
+      "description": "이 채팅을 파일로 저장합니다.",
       "format": "형식",
       "formats": {
         "csv": "CSV",

@@ -7,7 +7,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  files: new Map<string, Buffer>(), deleted: [] as string[], aborted: 0, reads: [] as string[], mails: [] as Record<string, string>[], mailError: null as Error | null,
+  files: new Map<string, Buffer>(), deleted: [] as string[], aborted: 0, reads: [] as string[], mails: [] as Record<string, string>[], mailError: null as Error | null, undeletable: '',
 }));
 vi.mock('@/lib/storage/server', async (original) => ({
   ...(await original<typeof import('@/lib/storage/server')>()),
@@ -23,7 +23,7 @@ vi.mock('@/lib/storage/server', async (original) => ({
     h.reads.push(key);
     return { body: new Blob([`bytes of ${key.split('/').at(-1)}`]).stream(), size: undefined };
   },
-  deletePrivateObjects: async (keys: string[]) => { for (const key of keys) { h.deleted.push(key); h.files.delete(key); } },
+  deletePrivateObjects: async (keys: string[]) => { for (const key of keys) { if (key === h.undeletable) throw new Error('storage down'); h.deleted.push(key); h.files.delete(key); } },
 }));
 vi.mock('@/lib/auth/email', async (original) => ({
   ...(await original<typeof import('@/lib/auth/email')>()),
@@ -33,6 +33,7 @@ vi.mock('@/lib/auth/email', async (original) => ({
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { openChatExportDownload, requestChatExport, type ChatExportActor } from '@/lib/inbox/chat-export';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { runChatExportJob, runChatExportSweep, scheduleChatExportSweeps } from './chat-export';
 
@@ -95,7 +96,7 @@ describe('chat export v2, worker side (v3.0-f)', { timeout: 120_000 }, () => {
   });
   beforeEach(() => {
     h.files.clear();
-    Object.assign(h, { deleted: [], aborted: 0, reads: [], mails: [], mailError: null });
+    Object.assign(h, { deleted: [], aborted: 0, reads: [], mails: [], mailError: null, undeletable: '' });
     vi.stubEnv('CHAT_EXPORT_V2_ENABLED', 'true');
     vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
@@ -199,6 +200,59 @@ describe('chat export v2, worker side (v3.0-f)', { timeout: 120_000 }, () => {
     }
   });
 
+  it('refuses an agent a file made before a message was hidden from the team', async () => {
+    const c = await chat(), other = await chat();
+    await message(c, 'taken back');
+    await message(other, 'stays');
+    const agent = await member(), admin = await member('admin');
+    const [mine, theirs, elsewhere] = [await build(agent, c), await build(admin, c), await build(agent, other)];
+    expect(mine.file!.toString()).toContain('taken back');
+    expect(await code(openChatExportDownload(agent, mine.id))).toBeNull();
+    await q('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE conversation_id=$1', [c, ownerA]);
+    expect(await code(openChatExportDownload(agent, mine.id))).toBe('not_available');
+    // Hidden while the file was being built: after it was asked for, before it was finished.
+    await q("UPDATE messages SET hidden_at=(SELECT created_at + (finished_at - created_at)/2 FROM chat_exports WHERE id=$2) WHERE conversation_id=$1", [c, mine.id]);
+    expect(await code(openChatExportDownload(agent, mine.id))).toBe('not_available');
+    expect(await code(openChatExportDownload(admin, theirs.id))).toBeNull();
+    expect(await code(openChatExportDownload(agent, elsewhere.id))).toBeNull();
+    // Asked for again, without the hidden message.
+    const again = await build(agent, c);
+    expect(again.file!.toString()).not.toContain('taken back');
+    expect(await code(openChatExportDownload(agent, again.id))).toBeNull();
+  });
+
+  it('deletes the prepared files of an erased contact, also with the switch off, and no others', async () => {
+    const c = await chat(), other = await chat();
+    await message(c, 'erase me');
+    const who = await member();
+    const [ready, kept, stubborn] = [await build(who, c), await build(who, other), await build(who, c, { format: 'txt' })];
+    const waiting = await requestChatExport(who, c, { format: 'csv' });
+    vi.stubEnv('CHAT_EXPORT_V2_ENABLED', '');
+    h.undeletable = stubborn.saved.object_key;
+    const contact = (await one('SELECT contact_id FROM conversations WHERE id=$1', [c])).contact_id;
+    expect(await runContactErasure(A, { contactId: contact })).toMatchObject({ contacts: 1 });
+    expect(await row(ready.id)).toMatchObject({ status: 'expired', object_key: null });
+    expect(await row(waiting.id)).toMatchObject({ status: 'failed', error: 'no_access' });
+    expect([...h.files.keys()].sort()).toEqual([kept.saved.object_key, stubborn.saved.object_key].sort());
+    expect((await row(kept.id)).status).toBe('ready');
+    // The file storage would not delete is due at once; a repeated erasure or the sweep takes it.
+    h.undeletable = '';
+    expect(await runChatExportSweep(A)).toEqual({ failed: 0, expired: 1 });
+    expect([...h.files.keys()]).toEqual([kept.saved.object_key]);
+  });
+
+  it('goes on with the sweep when storage refuses one file, and ends as failed', async () => {
+    const c = await chat();
+    const [first, second] = [await build(asOwner, c), await build(asOwner, c)];
+    await q("UPDATE chat_exports SET expires_at=now() - interval '1 second' WHERE id=ANY($1::uuid[])", [[first.id, second.id]]);
+    h.undeletable = first.saved.object_key;
+    await expect(runChatExportSweep(A)).rejects.toThrow('Chat export sweep incomplete');
+    expect((await row(first.id)).status).toBe('ready');
+    expect((await row(second.id)).status).toBe('expired');
+    h.undeletable = '';
+    expect(await runChatExportSweep(A)).toEqual({ failed: 0, expired: 1 });
+  });
+
   it('puts the files in a zip, up to the size limit, and only from this workspace', async () => {
     const c = await chat();
     const key = (name: string, account = A) => `account-${account}/${name}`;
@@ -274,6 +328,16 @@ describe('chat export v2, worker side (v3.0-f)', { timeout: 120_000 }, () => {
         .toEqual([{ user_id: null, metadata: { recipient: who.userId } }]);
     }
     expect(h.mails).toEqual([]);
+  });
+
+  it('leaves a trace when web offered the email but the worker cannot send it', async () => {
+    const who = await member();
+    const { id } = await requestChatExport(who, await chat(), { format: 'csv', email: true });
+    vi.stubEnv('SMTP_URL', '');
+    await runChatExportJob(A, { exportId: id });
+    expect((await row(id)).status).toBe('ready');
+    expect((await one("SELECT metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2 AND action='conversation.export_email_skipped'", [A, id])).metadata)
+      .toEqual({ recipient: who.userId, reason: 'not_configured' });
   });
 
   it('finds the address only for a member of the workspace it works in', async () => {

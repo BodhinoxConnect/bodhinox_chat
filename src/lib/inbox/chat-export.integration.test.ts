@@ -175,6 +175,13 @@ describe('chat export v2, web side (v3.0-f)', { timeout: 120_000 }, () => {
       SELECT $1,$2,'customer','text','n'||n,'delivered',timestamptz '2026-11-01T00:00:00Z' + n * interval '1 minute' FROM generate_series(1,10001) n`, [A, c]);
     expect(await code(exported(asAgent, c))).toBe('too_large');
     expect((await exported(asAgent, c, { from: '2026-11-02' })).split('\r\n').length).toBeLessThan(10_001);
+    // Without file storage nothing can be prepared, so the newest 10,000 are sent and the file says so.
+    vi.stubEnv('S3_BUCKET', '');
+    const newest = (await exported(asAgent, c)).trimEnd().split('\r\n');
+    expect(newest).toHaveLength(10_002);
+    expect(newest[1]).toContain('"n2"');
+    expect(newest.at(-1)).toContain('Only the latest 10000 messages are included');
+    expect((await exported(asAgent, c, { format: 'txt' })).trimEnd().split('\n').at(-1)).toBe('Only the latest 10000 messages are included');
   });
 
   it('records a request, its job and its audit row together, and allows three waiting', async () => {

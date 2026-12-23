@@ -45,6 +45,14 @@ it.each([['not_found', 404], ['not_ready', 409], ['not_available', 409]] as cons
   expect(h.file).not.toHaveBeenCalled();
 });
 
+it('says not ready when the file is gone from storage, and hides any other storage failure', async () => {
+  h.file.mockRejectedValue(Object.assign(new Error('gone'), { name: 'NoSuchKey' }));
+  const gone = await get();
+  expect([gone.status, await gone.json()]).toEqual([409, { error: 'not_ready' }]);
+  h.file.mockRejectedValue(new Error('storage down'));
+  expect((await get()).status).toBe(500);
+});
+
 it('refuses a viewer', async () => {
   h.role = 'viewer';
   expect((await get()).status).toBe(403);

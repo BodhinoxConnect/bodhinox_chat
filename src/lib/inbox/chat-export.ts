@@ -18,7 +18,7 @@ import { storageConfigured } from '@/lib/storage/server';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import {
   callLine, chatExportContentType, chatExportFileName, chatTitle, linesToCsv, linesToText, linesToXlsx, mergeLines, messageLine, rangeLabel,
-  type ExportCallRow,
+  truncatedNote, type ExportCallRow,
 } from './chat-export-format';
 import { isChatExportFormat, type ChatExportFormat } from './chat-export-switch';
 import { assertOwnChatExportKey } from './chat-export-storage';
@@ -213,7 +213,10 @@ const audit = (tx: TenantTransaction, actor: { accountId: string; userId?: strin
   tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${actor.accountId}::uuid,${actor.userId ?? null}::uuid,${action},${resourceId},${JSON.stringify(metadata)}::jsonb)`;
 
-/** The chat as one file, at once. More than CHAT_EXPORT_SYNC_MESSAGES messages in the range is too_large. */
+/**
+ * The chat as one file, at once. More than CHAT_EXPORT_SYNC_MESSAGES messages in the range is too_large, for the worker
+ * to prepare; without file storage it cannot, so the newest ones are sent and the file says so.
+ */
 export async function exportConversationV2(tx: TenantTransaction, context: PhoneMaskContext, conversationId: string,
   input: { format: unknown; from?: unknown; to?: unknown }): Promise<{ bytes: Uint8Array; fileName: string; contentType: string }> {
   if (!isChatExportFormat(input.format)) throw new ChatExportError('invalid_request');
@@ -222,15 +225,19 @@ export async function exportConversationV2(tx: TenantTransaction, context: Phone
   const chat = await openChatForExport(tx, context, conversationId);
   const range = parseChatExportRange(input, chat.timeZone);
   const window: ExportWindow = { start: range.start, end: range.end, hiddenFiltered: chat.hiddenFiltered };
-  if (await countExportMessages(tx, accountId, conversationId, window, CHAT_EXPORT_SYNC_MESSAGES) > CHAT_EXPORT_SYNC_MESSAGES)
-    throw new ChatExportError('too_large');
+  const truncated = await countExportMessages(tx, accountId, conversationId, window, CHAT_EXPORT_SYNC_MESSAGES) > CHAT_EXPORT_SYNC_MESSAGES;
+  if (truncated) {
+    if (storageConfigured()) throw new ChatExportError('too_large');
+    window.first = await newestWindowStart(tx, accountId, conversationId, window, CHAT_EXPORT_SYNC_MESSAGES);
+  }
   const messages = await readExportMessages(tx, accountId, conversationId, window, { limit: CHAT_EXPORT_SYNC_MESSAGES });
-  const calls = await readExportCalls(tx, accountId, conversationId, range);
+  const calls = await readExportCalls(tx, accountId, conversationId, { ...range, firstAt: window.first?.at });
   const lines = mergeLines(messages.map((row) => messageLine(row, { mask: chat.mask })), calls.map(callLine));
-  const options = { timeZone: chat.timeZone, showDeleted: messageDeleteEnabled() || lines.some((line) => line.deleted !== '') };
+  const options = { timeZone: chat.timeZone, showDeleted: messageDeleteEnabled() || lines.some((line) => line.deleted !== ''),
+    truncatedNote: truncated ? truncatedNote(CHAT_EXPORT_SYNC_MESSAGES) : undefined };
   const bytes = format === 'xlsx' ? await linesToXlsx(lines, options)
     : new TextEncoder().encode(format === 'csv' ? linesToCsv(lines, options)
-      : linesToText(lines, { title: chatTitle(chat.name), rangeLabel: rangeLabel(range.fromDay, range.toDay), timeZone: chat.timeZone }));
+      : linesToText(lines, { title: chatTitle(chat.name), rangeLabel: rangeLabel(range.fromDay, range.toDay), timeZone: chat.timeZone, truncatedNote: options.truncatedNote }));
   await audit(tx, context, 'conversation.exported', conversationId,
     { format, from: range.fromDay, to: range.toDay, messages: messages.length, calls: calls.length, masked: chat.mask });
   return { bytes, fileName: chatExportFileName(chat.name, format), contentType: chatExportContentType(format) };
@@ -325,8 +332,8 @@ export async function listChatExports(actor: ChatExportActor, conversationId?: s
 
 /**
  * Authorises one download and audits it in the same transaction: the member who asked, the file still alive, the chat
- * still visible to them, and the file holding no more than they may see now (masking or a lower role since it was made
- * means asking again). Returns the private object key; the caller streams the file.
+ * still visible to them, and the file holding no more than they may see now (masking, a lower role or a message hidden
+ * from the team since it was asked for means asking again). Returns the private object key; the caller streams the file.
  */
 export async function openChatExportDownload(actor: ChatExportActor, exportId: string): Promise<{ objectKey: string; fileName: string; contentType: string }> {
   if (!hasMinRole(actor.role, 'agent') || !UUID.test(exportId)) throw new ChatExportError('not_found');
@@ -341,6 +348,13 @@ export async function openChatExportDownload(actor: ChatExportActor, exportId: s
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ChatExportError('not_ready');
     const chat = await openChatForExport(tx, actor, row.conversation_id);
     if ((chat.mask && row.masked !== true) || (chat.hiddenFiltered && row.includes_hidden !== false)) throw new ChatExportError('not_available');
+    if (chat.hiddenFiltered) {
+      // Since the request, not since the file was finished: a message can be hidden after the build has read it.
+      const hidden = await tx.$queryRaw<unknown[]>`SELECT 1 FROM messages m
+        JOIN chat_exports e ON e.account_id=m.account_id AND e.conversation_id=m.conversation_id
+        WHERE e.account_id=${actor.accountId}::uuid AND e.id=${exportId}::uuid AND m.hidden_at >= e.created_at LIMIT 1`;
+      if (hidden.length) throw new ChatExportError('not_available');
+    }
     const extension = assertOwnChatExportKey(actor.accountId, row.object_key);
     await audit(tx, actor, 'conversation.export_downloaded', exportId,
       { conversationId: row.conversation_id, format: row.format, media: row.include_media, messages: row.message_count ?? 0 });

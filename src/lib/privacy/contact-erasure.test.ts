@@ -15,6 +15,9 @@ const h = vi.hoisted(() => ({
   removed: [] as string[],
   configured: true,
   failExports: false,
+  chatExports: [] as { id: string; status: string; extension: string }[],
+  deleted: [] as string[],
+  failDelete: false,
   contexts: [] as unknown[],
 }));
 
@@ -22,6 +25,10 @@ const text = (s: TemplateStringsArray) => s.join('?');
 const query = async (s: TemplateStringsArray, ...values: unknown[]) => {
   const q = text(s);
   h.sql.push({ sql: q, values });
+  if (q.includes('UPDATE chat_exports')) {
+    if (h.failExports) throw new Error('secret detail');
+    return h.chatExports;
+  }
   if (q.includes('FROM contact_consent_events')) return [{ n: 2 }];
   if (/FROM contacts\s+WHERE/.test(q)) return h.contact;
   if (q.includes('FROM messages m')) return h.media;
@@ -44,6 +51,10 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('@/lib/storage/server', () => ({
   storageConfigured: () => h.configured,
+  deletePrivateObjects: async (keys: string[]) => {
+    if (h.failDelete) throw new Error('secret detail');
+    h.deleted.push(...keys);
+  },
   removeMedia: async (ctx: { accountId: string }, bucket: string, key: string, worker: boolean) => {
     expect(ctx.accountId).toBe(A);
     expect(worker).toBe(true);
@@ -57,7 +68,7 @@ type Sql = Prisma.Sql;
 
 beforeEach(() => {
   Object.assign(h, { contact: [{ phone: '919000012345', wa: null }], media: [], library: [], numbers: [{ phone_number_id: 'PN1' }],
-    sql: [], removed: [], configured: true, failExports: false, contexts: [] });
+    sql: [], removed: [], configured: true, failExports: false, chatExports: [], deleted: [], failDelete: false, contexts: [] });
 });
 
 describe('[SEC-01] contact erasure', () => {
@@ -88,7 +99,8 @@ describe('[SEC-01] contact erasure', () => {
     h.contact = [];
     expect(await runContactErasure(A, { contactId: CONTACT }, JOB)).toBeNull();
     expect(h.sql.some((s) => s.sql.includes('DELETE'))).toBe(false);
-    // A retry after the erasure committed still expires the message log exports.
+    // A retry after the erasure committed still removes the chat exports and expires the message log exports.
+    expect(h.sql.filter((s) => s.sql.includes('UPDATE chat_exports'))).toHaveLength(1);
     expect(h.sql.filter((s) => s.sql.includes('UPDATE report_runs SET expires_at=now()'))).toHaveLength(1);
   });
 
@@ -96,7 +108,21 @@ describe('[SEC-01] contact erasure', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     h.failExports = true;
     expect(await runContactErasure(A, { contactId: CONTACT }, JOB)).toMatchObject({ contacts: 1 });
-    expect(errors.mock.calls).toEqual([['[contact-erasure] message log exports not expired', 'Error']]);
+    expect(errors.mock.calls).toEqual([['[contact-erasure] chat exports not removed', 'Error'], ['[contact-erasure] message log exports not expired', 'Error']]);
+    errors.mockRestore();
+  });
+
+  it('deletes the prepared exports of its chats, and leaves a file storage would not delete to the sweep', async () => {
+    h.chatExports = [{ id: USER, status: 'ready', extension: 'zip' }, { id: JOB, status: 'failed', extension: 'csv' }];
+    await runContactErasure(A, { contactId: CONTACT }, JOB);
+    expect(h.deleted).toEqual([`${A}/chat-exports/${USER}.zip`, `${A}/chat-exports/${JOB}.csv`]);
+    const expired = () => h.sql.filter((s) => s.sql.includes("status='expired'")).map((s) => s.values);
+    expect(expired()).toEqual([[A, USER]]);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Object.assign(h, { sql: [], failDelete: true });
+    expect(await runContactErasure(A, { contactId: CONTACT }, JOB)).toMatchObject({ contacts: 1 });
+    expect(expired()).toEqual([]);
+    expect(errors.mock.calls).toEqual([['[contact-erasure] chat export files left for the sweep']]);
     errors.mockRestore();
   });
 
@@ -121,7 +147,8 @@ describe('[SEC-01] contact erasure', () => {
     expect(order.indexOf('DELETE FROM tasks')).toBeLessThan(order.indexOf('DELETE FROM contacts'));
     expect(order).toContain('UPDATE tasks SET');
     expect(order.at(-1)).toBe('UPDATE report_runs SET');
-    expect(order.at(-2)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
+    expect(order.at(-2)).toBe('UPDATE chat_exports e');
+    expect(order.at(-3)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
     expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, consentEvents: 2, contacts: 1 });
     expect(h.contexts.every((c) => (c as { accountId: string }).accountId === A)).toBe(true);
   });

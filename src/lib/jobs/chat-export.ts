@@ -261,22 +261,23 @@ export async function runChatExportJob(accountId: string, payload: Record<string
   const run = claimed[0];
   if (!run) return; // Already finished, failed, expired or gone.
   if (!chatExportV2Enabled()) return markFailed(accountId, exportId, 'switch_off');
-  const membership = await asWorker(accountId, (tx) => tx.$queryRaw<{ role: AccountRole }[]>`
-    SELECT role::text AS role FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${run.requested_by}::uuid`);
-  const role = membership[0]?.role;
-  if (!role || !hasMinRole(role, 'agent')) return markFailed(accountId, exportId, 'no_access');
 
   const extension: ChatFileExtension = run.include_media ? 'zip' : run.format;
   const key = chatExportObjectKey(accountId, exportId, extension);
-  const sink = chatExportSink(accountId, key, chatExportContentType(extension));
+  let sink: PrivateObjectSink | null = null;
   let stored = false;
   try {
+    const membership = await asWorker(accountId, (tx) => tx.$queryRaw<{ role: AccountRole }[]>`
+      SELECT role::text AS role FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${run.requested_by}::uuid`);
+    const role = membership[0]?.role;
+    if (!role || !hasMinRole(role, 'agent')) return await markFailed(accountId, exportId, 'no_access');
+    sink = chatExportSink(accountId, key, chatExportContentType(extension));
     const built = await buildChatExport({ accountId, userId: run.requested_by, role, clientIp: null }, run, sink);
     const size = await sink.finish();
     stored = true;
     if (!(await markReady(accountId, exportId, key, built, size))) return;
   } catch (error) {
-    if (!stored) await sink.abort().catch(() => undefined);
+    if (!stored) await sink?.abort().catch(() => undefined);
     if (error instanceof ChatExportError && error.code === 'not_found') return markFailed(accountId, exportId, 'no_access');
     if (error instanceof ExportTooLargeError) return markFailed(accountId, exportId, 'too_large');
     // Category only: errors can carry SQL or storage details.
@@ -302,9 +303,16 @@ export function chatExportEmail(exportId: string, origin: string, locale: Parame
  * every failure is logged by category and swallowed; an unclear send is never repeated.
  */
 export async function emailChatExport(accountId: string, exportId: string, userId: string): Promise<void> {
-  const mail = chatExportMail();
-  if (!mail) return;
+  const skipped = (reason?: string) => asWorker(accountId, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    VALUES(${accountId}::uuid,NULL,'conversation.export_email_skipped',${exportId},${JSON.stringify({ recipient: userId, reason })}::jsonb)`);
   try {
+    const mail = chatExportMail();
+    if (!mail) {
+      // Web offered the email but this worker cannot send it.
+      console.error('[chat-export] ready email', { outcome: 'not_configured' });
+      await skipped('not_configured');
+      return;
+    }
     const { recipient, languages } = await asWorker(accountId, async (tx) => ({
       recipient: (await tx.$queryRaw<{ email: string; role: AccountRole }[]>`SELECT * FROM crm_chat_export_recipient(${userId}::uuid)`)[0],
       languages: (await tx.$queryRaw<{ language: string | null; workspace_language: string | null }[]>`
@@ -312,8 +320,7 @@ export async function emailChatExport(accountId: string, exportId: string, userI
         LEFT JOIN member_preferences mp ON mp.account_id=a.id AND mp.user_id=${userId}::uuid WHERE a.id=${accountId}::uuid`)[0],
     }));
     if (!recipient || !hasMinRole(recipient.role, 'agent') || !ADDRESS.test(recipient.email)) {
-      await asWorker(accountId, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-        VALUES(${accountId}::uuid,NULL,'conversation.export_email_skipped',${exportId},${JSON.stringify({ recipient: userId })}::jsonb)`);
+      await skipped();
       return;
     }
     const message = chatExportEmail(exportId, mail.origin, staffEmailLocale(languages?.language, languages?.workspace_language));
@@ -348,28 +355,39 @@ export async function scheduleChatExportSweeps(now: number = Date.now(), force =
   return accounts.length;
 }
 
-/** Deletes files past their time and fails stuck requests. The file goes first: a failed delete leaves the row for the next sweep. */
+/**
+ * Deletes files past their time and fails stuck requests. The file goes first: a failed delete leaves the row for the next
+ * sweep. One that fails does not hold up the others; the job then ends as failed, so it is tried again.
+ */
 export async function runChatExportSweep(accountId: string): Promise<{ failed: number; expired: number }> {
   const due = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string; status: string; object_key: string | null; format: ChatExportFormat; include_media: boolean }[]>`
     SELECT id::text AS id, status, object_key, format, include_media FROM chat_exports
     WHERE account_id=${accountId}::uuid AND ((status='ready' AND expires_at <= now())
       OR (status IN ('queued','running') AND created_at < now() - interval '2 hours'))
     ORDER BY created_at LIMIT 500`);
-  let failed = 0, expired = 0;
+  let failed = 0, expired = 0, errors = 0;
   for (const row of due) {
-    if (row.status === 'ready') {
-      await deleteChatExportFile(accountId, row.object_key ?? chatExportObjectKey(accountId, row.id, row.include_media ? 'zip' : row.format));
-      expired += await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='expired', object_key=NULL
-        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='ready'`);
-    } else {
-      // Failed first, so a build still going finds the row closed and removes its own file; then a file whose worker
-      // stopped before it could mark the row.
-      const closed = await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='failed', error='timed_out', finished_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('queued','running')`);
-      failed += closed;
-      if (closed) await deleteChatExportFile(accountId, chatExportObjectKey(accountId, row.id, row.include_media ? 'zip' : row.format))
-        .catch(() => console.error('[chat-export] file of a stuck export not deleted'));
+    try {
+      if (row.status === 'ready') {
+        await deleteChatExportFile(accountId, row.object_key ?? chatExportObjectKey(accountId, row.id, row.include_media ? 'zip' : row.format));
+        expired += await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='expired', object_key=NULL
+          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='ready'`);
+      } else {
+        // Failed first, so a build still going finds the row closed and removes its own file; then a file whose worker
+        // stopped before it could mark the row.
+        const closed = await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='failed', error='timed_out', finished_at=now()
+          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('queued','running')`);
+        failed += closed;
+        if (closed) await deleteChatExportFile(accountId, chatExportObjectKey(accountId, row.id, row.include_media ? 'zip' : row.format))
+          .catch(() => console.error('[chat-export] file of a stuck export not deleted'));
+      }
+    } catch {
+      errors += 1;
     }
+  }
+  if (errors) {
+    console.error('[chat-export] expired files not deleted', { count: errors });
+    throw new Error('Chat export sweep incomplete');
   }
   return { failed, expired };
 }
