@@ -160,14 +160,15 @@ export function scopesFromPermissions(granted: readonly string[]): string[] {
 
 /**
  * Health probe for a Page-connected account (the Instagram Login /me probe does not apply): the
- * Instagram account the Page links to, or null when it links none. Throws on Meta errors.
+ * Instagram account the Page links to (its username is null when Meta leaves it out), or null when it links none. Throws on Meta errors.
  */
-export async function probePageLink(pageId: string, pageToken: string): Promise<string | null> {
+export async function probePageLink(pageId: string, pageToken: string): Promise<{ id: string; username: string | null } | null> {
   if (!/^\d{1,32}$/.test(pageId)) throw new InstagramError('invalid_request');
-  const result = await metaGet<{ instagram_business_account?: { id?: unknown } }>(
-    `${FACEBOOK_BASE}/${pageId}?fields=instagram_business_account%7Bid%7D`, pageToken, 'page link');
-  const id = result.instagram_business_account?.id;
-  return typeof id === 'string' && /^\d{1,32}$/.test(id) ? id : null;
+  const result = await metaGet<{ instagram_business_account?: { id?: unknown; username?: unknown } }>(
+    `${FACEBOOK_BASE}/${pageId}?fields=instagram_business_account%7Bid%2Cusername%7D`, pageToken, 'page link');
+  const { id, username } = result.instagram_business_account ?? {};
+  if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) return null;
+  return { id, username: typeof username === 'string' ? username.trim().slice(0, 64) || null : null };
 }
 
 // ---------------------------------------------------------------- start

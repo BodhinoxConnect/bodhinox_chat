@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 
-import { codFollowupEnabled, codFollowupSettingsTx, setCodTagTx, staffConfirmedCod } from '@/lib/commerce/cod-followup-rules';
+import { codFollowupEnabled, codFollowupSettingsTx, codQuestionTx, setCodTagTx, staffConfirmedCod } from '@/lib/commerce/cod-followup-rules';
 import { worker } from '@/lib/commerce/order-followup';
 import { safeFetch, type SafeFetchResult } from '@/lib/webhooks/safe-fetch';
 import { isWooOnHold, wooCodConfirmEnabled, type CodDeclinedStatus } from './cod';
@@ -18,7 +18,7 @@ import { resolveWooStore } from './stores';
  * order's history then tells staff to update the store by hand. Logs carry ids and codes only.
  *
  * v3.1-f (job commerce.store_cod_cancel): the same message with the answer 'unanswered' asks the store to cancel an order whose
- * buyer never confirmed it. It needs plugin 1.4.0; an older one refuses the word, which is final here.
+ * buyer never confirmed it, unless the order was changed there since the question. It needs plugin 1.4.0; an older one refuses the word, which is final here.
  */
 
 /** Keeps this signature apart from order webhooks and cart snapshots, which use the same secret. */
@@ -31,7 +31,8 @@ export const signCodAnswer = (body: string, secret: string): string =>
 export const codAnswerUrl = (storeUrl: string): string => `${storeUrl}/?rest_route=/bodhinox/v1/cod-answer`;
 
 export function codAnswerBody(input: { orderId: string; answer: 'confirmed' | 'declined' | 'unanswered'; declinedStatus: CodDeclinedStatus | null;
-  /** When the buyer answered (unanswered: when the cancel was decided); null (not known) never changes a status. */
+  /** The plugin keeps the status of an order changed after this: when the buyer answered (unanswered: when the buyer was asked);
+   * null (not known) never changes a status. */
   answeredAt: Date | null; now: Date }): string {
   const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
   return JSON.stringify({
@@ -137,7 +138,7 @@ export async function handleStoreCodCancelJob(
 ): Promise<'saved' | 'status_kept' | CodAnswerFailure | null> {
   if (!wooCodConfirmEnabled() || !codFollowupEnabled()) return null;
   const { orderId } = payload;
-  const { order, settings } = await worker(accountId, async (tx) => {
+  const { order, settings, question } = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ external_id: string | null; external_store_id: string | null; source: string; status: string;
       external_status: string | null; paid_at: Date | null; tags: string[]; cod_confirmation: string | null; requested_at: Date | null; late_yes: boolean }[]>`
     SELECT o.external_id, o.external_store_id, o.source, o.status, o.external_status, o.paid_at, o.tags, o.cod_confirmation,
@@ -146,7 +147,7 @@ export async function handleStoreCodCancelJob(
     FROM orders o WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND o.source='woocommerce'
       AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.account_id=o.account_id AND e.order_id=o.id
         AND e.kind IN ('store_cancel_saved','store_cancel_failed'))`;
-    return { order: row, settings: await codFollowupSettingsTx(tx, accountId) };
+    return { order: row, settings: await codFollowupSettingsTx(tx, accountId), question: await codQuestionTx(tx, accountId, orderId) };
   });
   if (!order?.requested_at) return null;
 
@@ -165,11 +166,11 @@ export async function handleStoreCodCancelJob(
   if (order.cod_confirmation !== 'pending' || order.late_yes) return fail('customer_confirmed');
   // Tries can be hours apart. Already cancelled here: an earlier try may have done it, so the store is asked how it ended.
   const waiting = ['new', 'confirmed', 'cancelled'].includes(order.status) || isWooOnHold(order);
-  if (!settings?.enabled || !settings.autoCancel || order.paid_at || !waiting || staffConfirmedCod(order)) return fail('cancel_withdrawn');
+  if (!settings?.enabled || !settings.autoCancel || order.paid_at || !waiting || staffConfirmedCod(order) || question?.storeConfirmed) return fail('cancel_withdrawn');
   const target = await orderStore(accountId, order);
   if (!target) return fail('store_disconnected');
 
-  const body = codAnswerBody({ orderId: target.wooOrderId, answer: 'unanswered', declinedStatus: null, answeredAt: order.requested_at, now });
+  const body = codAnswerBody({ orderId: target.wooOrderId, answer: 'unanswered', declinedStatus: null, answeredAt: question?.askedAt ?? null, now });
   const outcome = classifyCodAnswer(await postCodAnswer(target.store, body), { invalidIsFinal: true });
   if (outcome === 'saved' || outcome === 'status_kept') {
     await record('store_cancel_saved', outcome === 'status_kept' ? outcome : null, outcome === 'saved');

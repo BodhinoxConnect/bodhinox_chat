@@ -50,7 +50,7 @@ import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
   abandonedCartSkip, cartStepDueAt, codConfirmButtonId, codTransition, isCodConfirmation, parseCodConfirmReply, queueCartStepTx,
 } from './cart-followups';
-import { codFollowupActiveTx, codFollowupEnabled, codLateReplyIntentKey, queueCodReminderTx, setCodTagTx } from './cod-followup-rules';
+import { codConfirmIntentKey, codFollowupActiveTx, codFollowupEnabled, codLateReplyIntentKey, queueCodReminderTx, setCodTagTx } from './cod-followup-rules';
 import { cartReminderSeriesEnabled, CART_SERIES_LIMITS, type CartSeriesStep, type CartStepStatus } from './cart-series-config';
 import { findCouponTx, issueAutoCouponTx } from './coupons';
 import { loadCartSeriesTx } from './marketing-settings';
@@ -440,7 +440,6 @@ async function handleCartStep(accountId: string, sessionId: string, step: number
 
 export interface CodConfirmJobPayload { orderId: string }
 
-export const codConfirmIntentKey = (orderId: string) => `order:${orderId}:cod_confirm`;
 export const codConfirmReplyIntentKey = (orderId: string) => `order:${orderId}:cod_confirm_reply`;
 
 export type CodSend =

@@ -110,7 +110,7 @@ describe('the Carousel tab of Send products', () => {
   const tabs = () => {
     h.cells = [];
     const html = render(<SendProductDialog open onOpenChange={() => undefined} conversationId="c" />);
-    return [...html.matchAll(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)].map(([, body]) => body.replace(/<[^>]+>/g, ''));
+    return [...html.matchAll(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)].map(([, body]) => body.split(/<[^>]+>/).join(''));
   };
   const kinds = en.Commerce.catalog.sendDialog.kinds;
 

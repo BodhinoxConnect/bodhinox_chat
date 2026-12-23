@@ -58,7 +58,7 @@ import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-
 import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
-import { isOwnComment, ownCommentsKnown } from './own-comment';
+import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
@@ -117,7 +117,7 @@ export interface ParsedComment {
   fromUsername?: string;
   /** v2.4-c: Meta's media.ad_id when the comment was on an ad (digits only). Stored, never logged. */
   adId?: string;
-  /** v3.2-d: the account's own comment, or one that may be (AccountState.ownKnown), in memory only: it queues no webhook. */
+  /** v3.2-d: the account's own comment, or one that may be (ownCommentTold), in memory only: it queues no webhook. */
   noWebhook?: boolean;
 }
 
@@ -359,8 +359,8 @@ export interface Owner { accountId: string; instagramAccountId: string }
 interface AccountState {
   scopes: string[]; auditUserId: string | null; automate: boolean; username: string | null; ignoreThreadReplies: boolean;
   autoHide: AutoHideSettings | null;
-  /** v3.2-d: the account's own comments can be told apart; if not, no comment queues a webhook. */
-  ownKnown: boolean;
+  /** v3.2-d: how the account's own comments are told apart: always by id, or also by username (own-comment.ts). */
+  ownById: boolean;
 }
 
 async function markReceipt(receiptId: string, status: string): Promise<void> {
@@ -449,12 +449,12 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    // Only Instagram Login always names the account by its own id; any other connection needs the username (own-comment.ts).
-    const ownKnown = row?.connection_kind === 'instagram_login' || Boolean(row?.username?.trim());
+    // Only Instagram Login always names the account by its own id.
+    const ownById = row?.connection_kind === 'instagram_login';
     const autoHide = automate && row && ownCommentsKnown(row.connection_kind, row.username) && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
       ? { links: row.auto_hide_links, words: row.auto_hide_words } : null;
     return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate,
-      username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide, ownKnown };
+      username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide, ownById };
   });
   if (!state.auditUserId) throw new Error('Instagram audit user could not be resolved');
   let unsupported = 0;
@@ -489,7 +489,7 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     // With igp-a off an own comment named by another id gets this far: it is never hidden (our own replies may carry links).
     const own = isOwnComment(comment, accountIgId, state.username, true);
     const autoHide = own ? null : state.autoHide;
-    await recordComment(owner, own || !state.ownKnown ? { ...comment, noWebhook: true } : comment, state.automate, state.ignoreThreadReplies, autoHide);
+    await recordComment(owner, own || !(state.ownById || ownCommentTold(comment, state.username)) ? { ...comment, noWebhook: true } : comment, state.automate, state.ignoreThreadReplies, autoHide);
   }
   return { unsupported };
 }

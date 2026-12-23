@@ -14,6 +14,10 @@ export function isOwnComment(comment: Pick<ParsedComment, 'fromIgsid' | 'fromUse
   return usernameGuard && own !== '' && bareUsername(comment.fromUsername) === own;
 }
 
+/** Whether the usernames can tell this comment from the account's own: Meta sent the commenter's, and the account's is stored. */
+export const ownCommentTold = (comment: Pick<ParsedComment, 'fromUsername'>, accountUsername: string | null): boolean =>
+  bareUsername(comment.fromUsername) !== '' && bareUsername(accountUsername) !== '';
+
 /**
  * Whether an own comment can be told apart. Unified Login may name the account by another id in its own comments, so
  * without a stored username nothing is hidden automatically.

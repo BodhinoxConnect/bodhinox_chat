@@ -37,7 +37,7 @@ Bodhinox posts the buyer's answer to `<store address>/?rest_route=/bodhinox/v1/c
 `base64(HMAC-SHA256("bodhinox-cod-v1\n" + body, secret))` in `X-Bodhinox-Signature` and refused when it is over an hour old. The
 plugin adds an order note and, for a cancel, sets the status chosen in Bodhinox. Bodhinox tries for about 7.5 hours, so the
 message carries `answered_at`: the status changes only on a pending, on-hold or processing order that was not modified after
-the answer. Otherwise only the note is added, the reply says `status_kept` and the order's history in Bodhinox tells staff to
+the answer. For `unanswered` (the automatic cancel) `answered_at` is when the buyer was asked. Otherwise only the note is added, the reply says `status_kept` and the order's history in Bodhinox tells staff to
 check the order. Without `answered_at` no status is changed. The order's meta `_bodhinox_cod_answer` (with
 `_bodhinox_cod_status_kept`) keeps the result, so the same answer twice changes nothing and gets the same reply. After the last
 try the order's history in Bodhinox says why it failed and staff update the shop by hand.
@@ -94,7 +94,8 @@ Cash on delivery, before `WOOCOMMERCE_COD_CONFIRM_ENABLED` is turned on for cust
 - [ ] A wrong secret in the plugin: the order is untouched, and after the last try the history in Bodhinox says the store refused it.
 - [ ] Cancel on an order already completed in the shop (before Bodhinox hears of it): a note only, the status stays.
 - [ ] **Must pass (1.4.0, before `COD_FOLLOWUP_ENABLED`):** automatic cancel on, answer nothing: after the reminder and the second gap
-      the order is cancelled with one note. Change the order in the shop just before that write: a note only, the status stays.
+      the order is cancelled with one note. Change another order in the shop after its question
+      (status or address): a note only, the status stays. Move one from on hold to processing: no reminder and no cancel.
 - [ ] A shop with a security plugin (Wordfence or similar): the answer is still saved. If it is blocked, allow the route above.
 
 Last:

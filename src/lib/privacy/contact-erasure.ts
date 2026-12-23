@@ -183,9 +183,10 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   const pendingDeliveries = await worker.$executeRaw`DELETE FROM jobs
     WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status='pending' AND ${byId}`;
   // v3.2-d: a comment webhook holds the comment's text and names only the commenter's Instagram id, never the contact's id.
+  // Whatever its status: a running one would keep its payload or be tried again. Its worker finds no row to finish.
   // The key and its quotes cannot come from the text: inside it a quote is escaped.
   const commentDeliveries = found.commenterIds.length ? await worker.$executeRaw`DELETE FROM jobs
-    WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status IN ('pending','done','failed')
+    WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery'
       AND payload->>'event'='instagram.comment_received'
       AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
         WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;

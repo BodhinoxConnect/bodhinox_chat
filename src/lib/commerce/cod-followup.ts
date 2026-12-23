@@ -10,7 +10,8 @@
  *   WooCommerce (commerce.store_cod_cancel). The customer's tap takes the same lock, so an answer is never lost: either the final
  *   step sees it and stops, or the tap finds the cancel and is recorded as a late answer (cart-followup-jobs.ts).
  *
- * Staff keep an order out of this with the tag cod_confirmed, by writing to the customer or by changing the order.
+ * Staff keep an order out of this with the tag cod_confirmed, by releasing it from On hold in WooCommerce, by writing to the customer
+ * or by changing the order.
  * An unclear reminder is recorded for staff (Needs review) and never sent again by itself. Logs carry ids and codes only.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -21,10 +22,10 @@ import { getT } from '@/lib/i18n/translate';
 import { codShipmentExistsTx, openPrepaidOfferTx, paidUnbookedLinkTx } from '@/lib/payments/cod-prepaid-rules';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import {
-  codConfirmIntentKey, codConfirmPayload, codSendPlanTx, rejectedByProvider, sendCodPlan, type CodOrderRow, type CodSendPlan,
+  codConfirmPayload, codSendPlanTx, rejectedByProvider, sendCodPlan, type CodOrderRow, type CodSendPlan,
 } from './cart-followup-jobs';
 import {
-  codAutoCancelRefusal, codCancelRoute, codFollowupEnabled, COD_FOLLOWUP_LIMITS, codFollowupSettingsTx, codReminderIntentKey, minutesAfter,
+  codAutoCancelRefusal, codCancelRoute, codFollowupEnabled, COD_FOLLOWUP_LIMITS, codFollowupSettingsTx, codQuestionTx, codReminderIntentKey, minutesAfter,
   queueCodFinalTx, setCodTagTx, staffConfirmedCod, STORE_COD_CANCEL_JOB, type CodCancelRoute, type CodFollowupStep,
 } from './cod-followup-rules';
 import { worker, type Outcome } from './order-followup';
@@ -52,10 +53,10 @@ const routeOf = (source: string): CodCancelRoute => {
   return route === 'woocommerce' && !wooCodConfirmEnabled() ? 'tag_only' : route;
 };
 
-interface LedgerRow { status: string; resolved_at: Date | null; created_at: Date; updated_at: Date }
-async function ledgerTx(tx: TenantTransaction, accountId: string, orderId: string, kind: 'cod_confirm' | 'cod_reminder'): Promise<LedgerRow | null> {
-  const [row] = await tx.$queryRaw<LedgerRow[]>`SELECT status, resolved_at, created_at, updated_at FROM order_messages
-    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind=${kind}`;
+interface LedgerRow { status: string; resolved_at: Date | null; updated_at: Date }
+async function reminderLedgerTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<LedgerRow | null> {
+  const [row] = await tx.$queryRaw<LedgerRow[]>`SELECT status, resolved_at, updated_at FROM order_messages
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_reminder'`;
   return row ?? null;
 }
 
@@ -67,6 +68,13 @@ async function reminderIntentTx(tx: TenantTransaction, accountId: string, orderI
 
 const eventTx = (tx: TenantTransaction, accountId: string, orderId: string, kind: string, detail: string | null = null) =>
   tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,detail,actor) VALUES(${accountId}::uuid,${orderId}::uuid,${kind},${detail},'system')`;
+
+/** The last step ran: it wrote the cod_unconfirmed event and never does anything again. */
+async function endedTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM order_events
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_unconfirmed' LIMIT 1`;
+  return rows.length > 0;
+}
 
 /** The reminder inside the window: the question's own buttons under another text, which names the cancel only when there will be one. */
 export function codReminderPayload(orderId: string, ref: string, cancelWarning: boolean): ReturnType<typeof codConfirmPayload> {
@@ -98,16 +106,18 @@ async function planReminder(accountId: string, orderId: string, now: Date): Prom
     if (staffConfirmedCod(order)) return stop('staff_confirmed');
     const route = routeOf(order.source);
     if (isExternalOrderSource(order.source) && route !== 'woocommerce') return stop('store_order');
-    const question = await ledgerTx(tx, accountId, orderId, 'cod_confirm');
-    if (question?.status !== 'sent') return stop('question_not_sent');
-    const reminder = await ledgerTx(tx, accountId, orderId, 'cod_reminder');
+    const question = await codQuestionTx(tx, accountId, orderId);
+    if (!question) return stop('question_not_sent');
+    if (question.storeConfirmed) return stop('staff_confirmed');
+    const reminder = await reminderLedgerTx(tx, accountId, orderId);
     if (reminder?.status === 'sent' || reminder?.resolved_at) {
       await queueCodFinalTx(tx, accountId, orderId, minutesAfter(now, settings.finalGapMinutes));
       return stop('already_sent');
     }
-    // Once the customer or staff wrote, there will be no automatic cancel, so the reminder does not announce one.
-    const since = await sinceQuestionTx(tx, accountId, order, question);
-    const cancelWarning = settings.autoCancel && route !== 'tag_only' && !since.customer && !since.staff;
+    // Once the customer or staff wrote, or the last step ran (a reminder sent again later from Needs review), there will be no
+    // automatic cancel, so the reminder does not announce one.
+    const since = await sinceQuestionTx(tx, accountId, order, question.askedAt);
+    const cancelWarning = settings.autoCancel && route !== 'tag_only' && !since.customer && !since.staff && !(await endedTx(tx, accountId, orderId));
     const settle = (outcome: Outcome, uncertain?: boolean): ReminderPlan => ({ kind: 'go', cancelWarning, retryRefused: false, plan: { kind: 'settle', outcome, uncertain } });
     const intent = await reminderIntentTx(tx, accountId, orderId);
     // Refused before the provider and not recorded (the last check could not read): nothing was sent, so it is planned again.
@@ -137,13 +147,16 @@ async function runReminder(accountId: string, orderId: string, meta: Meta, now: 
   let answered = false, checkFailed = false;
   // Directly before the provider call: an answer (or a payment, or a cancel) since the plan means nothing is sent.
   const beforeSend = async () => {
-    const [order] = await worker(accountId, (tx) => tx.$queryRaw<Pick<FollowupOrder, 'source' | 'status' | 'external_status' | 'cod_confirmation' | 'paid_at' | 'tags'>[]>`
-      SELECT source, status, external_status, cod_confirmation, paid_at, tags FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`)
+    const { order, question } = await worker(accountId, async (tx) => {
+      const [row] = await tx.$queryRaw<Pick<FollowupOrder, 'source' | 'status' | 'external_status' | 'cod_confirmation' | 'paid_at' | 'tags'>[]>`
+        SELECT source, status, external_status, cod_confirmation, paid_at, tags FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+      return { order: row, question: await codQuestionTx(tx, accountId, orderId) };
+    })
       .catch(() => {
         checkFailed = true;
         throw new NotDispatchedError('cod_check_failed'); // nothing was sent: a refusal, not an unclear send
       });
-    if (order && order.cod_confirmation === 'pending' && !order.paid_at && isOpen(order) && !staffConfirmedCod(order)) return;
+    if (order && order.cod_confirmation === 'pending' && !order.paid_at && isOpen(order) && !staffConfirmedCod(order) && !question?.storeConfirmed) return;
     answered = true;
     throw new NotDispatchedError('cod_answered');
   };
@@ -165,12 +178,11 @@ async function runReminder(accountId: string, orderId: string, meta: Meta, now: 
  * Since the question: the customer wrote in any of their chats (an order without its contact cannot tell, so it counts as yes), or
  * a team member wrote to them or changed the order.
  */
-async function sinceQuestionTx(tx: TenantTransaction, accountId: string, order: FollowupOrder, question: LedgerRow): Promise<{ customer: boolean; staff: boolean }> {
+async function sinceQuestionTx(tx: TenantTransaction, accountId: string, order: FollowupOrder, askedAt: Date): Promise<{ customer: boolean; staff: boolean }> {
   if (!order.contact_id) return { customer: true, staff: false };
-  // From the start of the send, not from its record, which is written a little later. Message times are whole seconds.
+  // Message times are whole seconds.
   const [row] = await tx.$queryRaw<{ customer: boolean; staff: boolean }[]>`
-    WITH q AS (SELECT LEAST(${question.created_at}::timestamptz, (SELECT i.created_at FROM outbound_intents i
-      WHERE i.account_id=${accountId}::uuid AND i.idempotency_key=${`${accountId}:${codConfirmIntentKey(order.id)}`})) AS asked),
+    WITH q AS (SELECT ${askedAt}::timestamptz AS asked),
     wrote AS (SELECT DISTINCT m.sender_type FROM q, messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       WHERE c.account_id=${accountId}::uuid AND c.contact_id=${order.contact_id}::uuid AND m.sender_type IN ('customer','agent') AND m.created_at >= date_trunc('second', q.asked))
     SELECT EXISTS (SELECT 1 FROM wrote WHERE sender_type='customer') AS customer,
@@ -185,14 +197,13 @@ async function runFinal(accountId: string, orderId: string, now: Date): Promise<
     if (!order) return 'order_missing';
     const settings = await codFollowupSettingsTx(tx, accountId);
     if (!settings?.enabled) return 'disabled';
-    const [ended] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM order_events
-      WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_unconfirmed' LIMIT 1`;
-    if (ended) return 'already_ended';
+    if (await endedTx(tx, accountId, orderId)) return 'already_ended';
     if (order.payment_method !== 'cod' || order.cod_confirmation !== 'pending') return 'not_waiting';
     if (staffConfirmedCod(order)) return 'staff_confirmed';
-    const question = await ledgerTx(tx, accountId, orderId, 'cod_confirm');
-    if (question?.status !== 'sent') return 'question_not_sent';
-    const reminder = await ledgerTx(tx, accountId, orderId, 'cod_reminder');
+    const question = await codQuestionTx(tx, accountId, orderId);
+    if (!question) return 'question_not_sent';
+    if (question.storeConfirmed) return 'staff_confirmed';
+    const reminder = await reminderLedgerTx(tx, accountId, orderId);
     const reminderSent = reminder !== null && (reminder.status === 'sent' || (await reminderIntentTx(tx, accountId, orderId))?.status === 'accepted');
     if (reminderSent) {
       // The reminder went out later than planned (sent again from Needs review): the customer still gets the whole gap.
@@ -203,7 +214,7 @@ async function runFinal(accountId: string, orderId: string, now: Date): Promise<
       }
     }
     const route = routeOf(order.source);
-    const since = await sinceQuestionTx(tx, accountId, order, question);
+    const since = await sinceQuestionTx(tx, accountId, order, question.askedAt);
     const refusal = codAutoCancelRefusal({
       autoCancel: settings.autoCancel, route, questionSent: true, reminderSent,
       customerReplied: since.customer, staffHandled: since.staff,

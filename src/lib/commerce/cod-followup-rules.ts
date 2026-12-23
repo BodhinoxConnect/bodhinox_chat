@@ -17,6 +17,7 @@ export const COD_FOLLOWUP_JOB = 'commerce.cod_followup';
 export const STORE_COD_CANCEL_JOB = 'commerce.store_cod_cancel';
 export type CodFollowupStep = 'reminder' | 'final';
 
+export const codConfirmIntentKey = (orderId: string) => `order:${orderId}:cod_confirm`;
 export const codReminderIntentKey = (orderId: string) => `order:${orderId}:cod_reminder`;
 export const codLateReplyIntentKey = (orderId: string) => `order:${orderId}:cod_late_reply`;
 
@@ -70,6 +71,34 @@ export async function queueCodReminderTx(tx: TenantTransaction, accountId: strin
   const settings = await codFollowupSettingsTx(tx, accountId);
   if (!settings?.enabled) return;
   await queueStep(tx, accountId, orderId, 'reminder', `cod_followup:${orderId}:reminder`, minutesAfter(now, settings.reminderGapMinutes));
+}
+
+const QUESTION_KEY = /^order:([0-9a-f-]{36}):cod_confirm$/i;
+
+/** An admin said an unclear question did go out (needs-review/review.ts): its reminder is queued as if it was recorded as sent now. */
+export async function queueConfirmedCodQuestionTx(tx: TenantTransaction, accountId: string, intentKey: string): Promise<void> {
+  const orderId = QUESTION_KEY.exec(intentKey)?.[1];
+  if (orderId) await queueCodReminderTx(tx, accountId, orderId, new Date());
+}
+
+export interface CodQuestion {
+  /** The start of the send, not its record, which is written a little later. */
+  askedAt: Date;
+  /** A WooCommerce order on hold that its shop released (Processing) since the question: the shop confirmed it there. */
+  storeConfirmed: boolean;
+}
+
+/** The question of an order, or null when it did not go out. Sent: recorded so, or an admin marked its unclear send as sent. */
+export async function codQuestionTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<CodQuestion | null> {
+  const [row] = await tx.$queryRaw<CodQuestion[]>`
+    WITH q AS (SELECT o.source, LEAST(m.created_at, i.created_at) AS asked FROM orders o
+      LEFT JOIN order_messages m ON m.account_id=o.account_id AND m.order_id=o.id AND m.kind='cod_confirm'
+      LEFT JOIN outbound_intents i ON i.account_id=o.account_id AND i.idempotency_key=${`${accountId}:${codConfirmIntentKey(orderId)}`}
+      WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND (m.status='sent' OR i.status='accepted'))
+    SELECT q.asked AS "askedAt", q.source='woocommerce' AND EXISTS (SELECT 1 FROM order_events e
+      WHERE e.account_id=${accountId}::uuid AND e.order_id=${orderId}::uuid AND e.kind='status_changed'
+        AND e.from_status='awaiting_payment' AND e.to_status='confirmed' AND e.created_at > q.asked) AS "storeConfirmed" FROM q`;
+  return row ?? null;
 }
 
 /** Queues the last step. `suffix`: a later run of it, when the reminder went out later than planned. */

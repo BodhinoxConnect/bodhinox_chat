@@ -24,7 +24,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { handleStoreCodCancelJob, signCodAnswer } from '@/lib/integrations/woocommerce/cod-writeback';
 import { createWooStore } from '@/lib/integrations/woocommerce/stores';
 import { withJobScope } from '@/lib/jobs/scope';
-import { listNeedsReview } from '@/lib/needs-review/review';
+import { listNeedsReview, resolveNeedsReview, type NeedsReviewAction } from '@/lib/needs-review/review';
 import { codPrepaidReference } from '@/lib/payments/cod-prepaid-rules';
 import { handleCodConfirmJob, handleCodConfirmReply } from './cart-followup-jobs';
 import { placeOrder } from './checkout';
@@ -74,6 +74,10 @@ const kinds = async (id: string) => (await events(id)).map((e) => e.kind);
 const jobs = (id: string, step?: string) => q(`SELECT type, payload, run_at, dedupe_key, max_attempts FROM jobs WHERE type IN ('commerce.cod_followup','commerce.store_cod_cancel')
   AND payload->>'orderId'=$1 AND ($2::text IS NULL OR payload->>'step'=$2)`, [id, step ?? null]);
 const intent = async (id: string, key: string) => (await q('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${A}:order:${id}:${key}`]))[0]?.status;
+
+/** An admin decides an unclear send in Needs review. */
+const review = async (id: string, key: string, action: NeedsReviewAction) => resolveNeedsReview(asAdmin,
+  (await q('SELECT id::text AS id FROM outbound_intents WHERE idempotency_key=$1', [`${A}:order:${id}:${key}`]))[0].id, action);
 
 type Person = { id: string; conversation: string };
 async function person(wrote = '10 minutes'): Promise<Person> {
@@ -316,6 +320,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
     expect(await orderRow(order.id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['cod_unconfirmed'] });
   });
 
+  it('announces no cancel in a reminder sent again after the last step ended', async () => {
+    await settings({ auto: true });
+    const [late, inTime] = [await codOrder(), await codOrder()];
+    for (const { id } of [late, inTime]) {
+      await ask(id);
+      h.interactive.mockRejectedValueOnce(new Error('socket closed'));
+      expect(await remind(id, LAST)).toBe('uncertain');
+    }
+    expect(await final(late.id)).toBe('reminder_not_sent');
+    for (const { id } of [late, inTime]) await review(id, 'cod_reminder', 'send_again');
+    expect(await remind(late.id)).toBe('sent');
+    expect(h.interactive.mock.calls.at(-1)![0].payload.body).toMatch(/^Reminder: /);
+    expect(h.interactive.mock.calls.at(-1)![0].payload.body).not.toContain('will be cancelled');
+    expect(await final(late.id)).toBe('already_ended');
+    expect((await orderRow(late.id)).status).toBe('confirmed');
+    // Sent again before the last step: the cancel still comes, so it is announced.
+    expect(await remind(inTime.id)).toBe('sent');
+    expect(h.interactive.mock.calls.at(-1)![0].payload.body).toContain('will be cancelled');
+    expect(await final(inTime.id)).toBe('cancelled');
+  });
+
+  it('follows up a question an admin marked as sent, and only then', async () => {
+    await settings({ auto: true });
+    const order = await codOrder();
+    h.interactive.mockRejectedValueOnce(new Error('socket closed'));
+    await expect(ask(order.id)).rejects.toThrow();
+    expect(await remind(order.id)).toBe('question_not_sent');
+    const before = Date.now();
+    await review(order.id, 'cod_confirm', 'was_sent');
+    const queued = await jobs(order.id);
+    expect(queued).toMatchObject([{ type: 'commerce.cod_followup', payload: { orderId: order.id, step: 'reminder' } }]);
+    expect(Math.abs(queued[0].run_at.getTime() - before - 2 * HOUR)).toBeLessThan(60_000);
+    expect(await ask(order.id)).toBeNull();
+    expect(await remind(order.id)).toBe('sent');
+    expect(await final(order.id)).toBe('cancelled');
+
+    vi.stubEnv('COD_FOLLOWUP_ENABLED', '');
+    const off = await codOrder();
+    h.interactive.mockRejectedValueOnce(new Error('socket closed'));
+    await expect(ask(off.id)).rejects.toThrow();
+    await review(off.id, 'cod_confirm', 'was_sent');
+    expect(await jobs(off.id)).toEqual([]);
+  });
+
   it('only tags the order while the automatic cancel is off, and a later Yes still counts', async () => {
     const order = await reminded();
     expect(await final(order.id)).toBe('auto_cancel_off');
@@ -517,15 +565,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
 
     it('asks the store with a signed message, once, and leaves our copy to its webhook', async () => {
       const order = await requested();
+      await q("UPDATE outbound_intents SET created_at=created_at - interval '1 hour' WHERE idempotency_key=$1", [`${A}:order:${order.id}:cod_confirm`]);
       expect(await kinds(order.id)).toEqual(['cod_auto_cancel_requested', 'cod_unconfirmed']);
       expect(await orderRow(order.id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['cod_unconfirmed'] });
       expect((await jobs(order.id)).filter((j) => j.type === 'commerce.store_cod_cancel')).toMatchObject([{ payload: { orderId: order.id }, max_attempts: 8 }]);
       h.safeFetch.mockResolvedValueOnce(ok('', 503));
       await expect(cancelInStore(order.id)).rejects.toThrow('store_unreachable');
       expect(await cancelInStore(order.id)).toBe('saved');
+      // The plugin keeps the status of an order changed after this time: the question, not the decision to cancel.
+      const [{ asked }] = await q("SELECT created_at AS asked FROM outbound_intents WHERE idempotency_key=$1", [`${A}:order:${order.id}:cod_confirm`]);
       const [url, init] = h.safeFetch.mock.calls[1];
       expect(url).toBe(`${stores[A].url}/?rest_route=/bodhinox/v1/cod-answer`);
-      expect(JSON.parse(init.body)).toMatchObject({ answer: 'unanswered', set_status: 'cancelled', answered_at: expect.any(Number) });
+      expect(JSON.parse(init.body)).toMatchObject({ answer: 'unanswered', set_status: 'cancelled', answered_at: Math.floor(asked.getTime() / 1000) });
       expect(init.headers['X-Bodhinox-Signature']).toBe(signCodAnswer(init.body, stores[A].secret));
       expect(await cancelEvents(order.id)).toEqual([['store_cancel_saved', null]]);
       expect(await orderRow(order.id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['cod_cancelled'] });
@@ -584,6 +635,42 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
         expect(await cancelEvents(order.id)).toEqual([['store_cancel_failed', 'cancel_withdrawn']]);
       }
       expect(h.safeFetch).not.toHaveBeenCalled();
+    });
+
+    it('leaves an order alone that the shop released from on hold in WooCommerce since the question', async () => {
+      await q('UPDATE woocommerce_stores SET cod_confirm_on_hold=true WHERE id=$1', [stores[A].id]);
+      const onHold = async () => {
+        const order = await storeOrder('woocommerce', stores[A].id);
+        await q("UPDATE orders SET status='awaiting_payment', external_status='on-hold' WHERE id=$1", [order.id]);
+        return order;
+      };
+      // What the store's webhook writes (upsertExternalOrder), without a signed-in member.
+      const release = (id: string) => q("UPDATE orders SET status='confirmed', external_status='processing' WHERE id=$1", [id]);
+      try {
+        const early = await onHold(), between = await onHold(), reminded = await onHold(), decided = await onHold();
+        for (const { id } of [early, between, reminded, decided]) expect(await ask(id)).toEqual({ status: 'sent', reason: null });
+        for (const { id } of [reminded, decided]) expect(await remind(id)).toBe('sent');
+        expect(await final(decided.id)).toBe('cancel_requested');
+        for (const { id } of [early, reminded, decided]) await release(id);
+        h.interactive.mockClear();
+        h.beforeDispatch = () => release(between.id);
+        expect([await remind(between.id), await remind(early.id), await final(reminded.id)]).toEqual(['answered', 'staff_confirmed', 'staff_confirmed']);
+        expect(h.interactive).not.toHaveBeenCalled();
+        for (const { id } of [early, between, reminded]) {
+          expect(await orderRow(id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: [] });
+          expect((await jobs(id)).some((j) => j.type === 'commerce.store_cod_cancel')).toBe(false);
+        }
+        expect(await cancelInStore(decided.id)).toBe('cancel_withdrawn');
+        expect(h.safeFetch).not.toHaveBeenCalled();
+
+        // Released before the question: the shop asks about it, so it is followed up as always.
+        const before = await onHold();
+        await release(before.id);
+        await ask(before.id);
+        expect([await remind(before.id), await final(before.id)]).toEqual(['sent', 'cancel_requested']);
+      } finally {
+        await q('UPDATE woocommerce_stores SET cod_confirm_on_hold=false WHERE id=$1', [stores[A].id]);
+      }
     });
 
     it('sends nothing when the customer said yes first, or while a switch is off', async () => {

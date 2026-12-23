@@ -646,9 +646,12 @@ installation; without it, creating an endpoint with it, or adding it to an
 existing endpoint, is refused with `400`, and an endpoint that already has it
 keeps it. The endpoint must also list `instagram` in `channels`. It carries the
 comment's text. It is sent once per new comment, also one that Bodhinox hides
-automatically, and not for your own comments. While Bodhinox cannot tell your own
-comments apart (an account connected through Facebook whose username is not
-known yet), it is not sent at all.
+automatically, and not for your own comments. On an account connected through
+Facebook, Bodhinox tells your own comments apart by username: a comment that
+arrives without one is not sent, and nothing is sent while the account's own
+username is not known yet. After you rename the Instagram account, your own
+comments can be sent until Bodhinox reads the new name (its daily check), so an
+automatic reply must not answer its own replies.
 
 ### Managing endpoints
 

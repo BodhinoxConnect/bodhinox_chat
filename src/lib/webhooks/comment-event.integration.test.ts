@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { checkHealth } from '@/lib/instagram/health';
 import { recordCatchupComment, processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
 import { persistInstagramWebhook } from '@/lib/instagram/webhook';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
@@ -162,6 +163,44 @@ describe.skipIf(!databases)('the Instagram comment webhook on PostgreSQL', { tim
     }
   });
 
+  // The other id such a connection may give the account: without the commenter's username nothing tells it is ours.
+  it.each(['facebook_page', 'unified'])('%s: queues nothing for a comment without a username; Instagram Login goes by id', async (kind) => {
+    const unnamed = () => comment({ from: { id: metaId('7') } });
+    await deliver(unnamed());
+    expect(await queued()).toHaveLength(1);
+    await pool().query("UPDATE instagram_accounts SET connection_kind=$2, facebook_page_id='123' WHERE id=$1", [igA, kind]);
+    try {
+      const value = unnamed();
+      await deliver(value);
+      expect(await stored(value.id)).toBe(1);
+      expect(await queued()).toHaveLength(1);
+    } finally {
+      await pool().query("UPDATE instagram_accounts SET connection_kind='instagram_login', facebook_page_id=NULL WHERE id=$1", [igA]);
+    }
+  });
+
+  it.each(['facebook_page', 'unified'])('%s: the health check stores a new username, so own comments are known after a rename', async (kind) => {
+    await pool().query("UPDATE instagram_accounts SET connection_kind=$2, facebook_page_id='123' WHERE id=$1", [igA, kind]);
+    const username = async () => (await pool().query('SELECT username FROM instagram_accounts WHERE id=$1', [igA])).rows[0].username;
+    const answer = (account: object) => vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify(kind === 'unified' ? account : { id: '123', instagram_business_account: account }))));
+    try {
+      // Another account, or no username in the answer: the stored one stays.
+      for (const account of [{ id: igUserB, username: 'other.shop' }, { id: igUserA }]) {
+        answer(account);
+        await checkHealth(a.accountId, igA);
+        expect(await username()).toBe('my.shop');
+      }
+      answer({ id: igUserA, username: 'new.shop' });
+      await checkHealth(a.accountId, igA);
+      expect(await username()).toBe('new.shop');
+      await deliver(comment({ from: { id: metaId('7'), username: 'new.shop' } }));
+      expect(await queued()).toEqual([]);
+    } finally {
+      await pool().query("UPDATE instagram_accounts SET connection_kind='instagram_login', facebook_page_id=NULL, username='my.shop', status='active' WHERE id=$1", [igA]);
+    }
+  });
+
   it('a plan without API access stores the comment and queues nothing', async () => {
     await pool().query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email)
       VALUES($1,'{"api_access":false}','{}','test','t@example.invalid')`, [a.accountId]);
@@ -188,15 +227,19 @@ describe.skipIf(!databases)('the Instagram comment webhook on PostgreSQL', { tim
     const contact = (await pool().query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,'','Commenter') RETURNING id", [a.accountId, a.users.owner.userId])).rows[0].id;
     await pool().query("INSERT INTO contact_channel_identities(account_id,contact_id,channel,instagram_account_id,external_id) VALUES($1,$2,'instagram',$3,$4)",
       [a.accountId, contact, igA, dmId]);
-    // One comment under the id of their DMs, one under the other id Unified Login uses, one done already, one by somebody else.
+    // One comment under the id of their DMs, one under the other id Unified Login uses, one done already, one being sent, one by somebody else.
     const alias = comment({ from: { id: commenterId, username: 'x' } });
     await deliver(alias);
     await pool().query('UPDATE instagram_comment_events SET dm_igsid=$2 WHERE comment_id=$1', [alias.id, dmId]);
     await pool().query("UPDATE jobs SET status='done' WHERE type='webhook.delivery' AND tenant_id=$1", [a.accountId]);
     await deliver(comment({ from: { id: dmId, username: 'x' } }));
+    const sending = comment({ from: { id: dmId, username: 'x' } });
+    await deliver(sending);
+    await pool().query(`UPDATE jobs SET status='running', lease_until=now()+interval '90 seconds', lease_token=gen_random_uuid()
+      WHERE type='webhook.delivery' AND tenant_id=$1 AND payload->>'payload' LIKE '%' || $2 || '%'`, [a.accountId, sending.id]);
     const other = comment({ text: `"from_instagram_user_id":"${dmId}"` });
     await deliver(other);
-    expect(await queued()).toHaveLength(3);
+    expect(await queued()).toHaveLength(4);
     await runContactErasure(a.accountId, { contactId: contact });
     const left = await queued();
     expect(left.map((job) => JSON.parse(job.payload.payload).data.comment_id)).toEqual([other.id]);
