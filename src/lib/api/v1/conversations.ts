@@ -10,6 +10,7 @@
 
 import { DELETED_PREVIEW, isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
+import type { WebhookSource } from '@/lib/webhooks/source';
 import type { Conversation, Message } from '@/types';
 
 export interface ApiConversation {
@@ -30,6 +31,8 @@ export interface ApiConversation {
     company: string | null;
     tags: { id: string; name: string; color: string }[];
   } | null;
+  /** v3.2-d: how the chat started; present only while WEBHOOK_SOURCE_ENABLED is on. */
+  source?: WebhookSource;
 }
 
 export interface ApiMessage {
@@ -55,7 +58,7 @@ export interface ApiMessage {
  * Project a normalized `Conversation` (from `normalizeConversation`,
  * which has already flattened `contact.tags`) into the public shape.
  */
-export function serializeConversation(conv: Conversation): ApiConversation {
+export function serializeConversation(conv: Conversation, source?: WebhookSource): ApiConversation {
   const c = conv.contact;
   return {
     id: conv.id,
@@ -82,6 +85,7 @@ export function serializeConversation(conv: Conversation): ApiConversation {
           })),
         }
       : null,
+    ...(source ? { source } : {}),
   };
 }
 

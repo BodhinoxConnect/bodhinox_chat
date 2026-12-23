@@ -91,6 +91,33 @@ export async function resolveApiKey(
   );
   return rows[0] ?? null;
 }
+/** v3.2-c: also finds a renewed key by its previous secret while that one still works. */
+export interface RoutedApiKeyV2 extends RoutedApiKey {
+  via_previous: boolean;
+  previous_key_expires_at: Date | null;
+}
+export async function resolveApiKeyV2(
+  keyHash: string
+): Promise<RoutedApiKeyV2 | null> {
+  if (!/^[a-f0-9]{64}$/i.test(keyHash))
+    throw new ContractError('Invalid API key digest');
+  const rows = await getWorkerPrisma().$queryRawUnsafe<RoutedApiKeyV2[]>(
+    'SELECT * FROM crm_resolve_api_key_v2($1::text)',
+    keyHash
+  );
+  return rows[0] ?? null;
+}
+/** v3.2-c: the key a short-lived token names. */
+export async function resolveApiKeyById(
+  id: string
+): Promise<RoutedApiKey | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const rows = await getWorkerPrisma().$queryRawUnsafe<RoutedApiKey[]>(
+    'SELECT * FROM crm_resolve_api_key_by_id($1::uuid)',
+    id
+  );
+  return rows[0] ?? null;
+}
 export async function verifyWebhookTokenHash(
   tokenHash: string
 ): Promise<boolean> {

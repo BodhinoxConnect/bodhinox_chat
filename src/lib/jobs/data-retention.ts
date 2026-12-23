@@ -110,6 +110,7 @@ export const SCHEDULE_JOB_TYPES = [
   'commerce.link_page_grid',
   'tickets.due_sweep',
   'analytics.reply_open_times',
+  'api_keys.expiry_reminders',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;

@@ -39,8 +39,9 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
 - **Erasure:**
   - Use **Erase all data** (contacts page → delete dialog, admins and owners; `POST /api/contacts/{id}/erase`). The request is audited (`contact.erasure_requested`) and queued before it is acknowledged. The worker's `contact.erase` job (`src/lib/privacy/contact-erasure.ts`) then removes:
     - the media files the customer sent (mirrored inbound media; library files stay);
-    - processed raw WhatsApp webhook copies naming the number, on phone numbers no other workspace has ever had a row for (receipts carry no workspace id; on a number that moved between workspaces they are left to the 30-day retention sweep);
+    - processed raw WhatsApp webhook copies naming the number, on phone numbers no other workspace has ever had a row for (receipts carry no workspace id; on a number that moved between workspaces they are left to the 7-day retention sweep);
     - mentions of the contact's id or number (as a whole token) in this workspace's finished job payloads, and its pending outbound webhook deliveries that name the contact's id;
+    - `instagram.comment_received` webhook deliveries that name one of the contact's Instagram ids (also the second id Unified Login uses for commenters), whatever their status; one being sent at that moment may still arrive, and is not tried again. The raw Instagram webhook receipts, which also hold the comment text and username, are **not** removed: the retention sweep deletes them 7 days after they arrived;
     - campaign parameters and errors, flow variables, automation logs and pending-step context;
     - ad-lead answers (kept as an `erased` tombstone so Meta cannot re-import them), unanswered AI questions, tasks about the contact, their chats or their deals (a task of an appointment stays with it, without its note and contact link; its title stays, so reword one that names the customer), WhatsApp form sessions and answers, notifications and realtime event copies;
     - the contact's number where somebody typed it in a website pop-up and never sent the code (v2.2-f; a code that was sent holds no number, and the row itself goes 30 days after the code expires);
@@ -49,11 +50,11 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
   - A plain **Delete** (agents and above, also bulk and the data gateway) removes the contact row and what cascades from it only. Do not use it for an erasure request.
-  - Unprocessed webhook receipts are left alone; processed copies older than 30 days are deleted by the retention sweep anyway.
+  - Unprocessed webhook receipts are left alone; processed copies older than 7 days are deleted by the retention sweep anyway.
 - **Opt-out:** this is recorded on `contacts.opted_out_at` when the customer sends an English stop keyword (`src/lib/contacts/consent.ts`). Other languages need a manual opt-out by an agent.
 - **Gap:** there is no opt-in evidence record. "Prove consent" requests cannot be answered from the product. This is listed in the pilot plan under "decide before live onboarding".
 
-**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, processed raw webhook receipts after 30 and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
+**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
 
 **Customer communication.** Confirm receipt, then confirm completion, stating what was deleted and what was retained and why. Do not include message content in emails.
 

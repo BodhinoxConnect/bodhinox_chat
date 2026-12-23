@@ -25,6 +25,8 @@
  *   (dedupe ofu:<orderId>:<kind>).
  * - A paid order with a live courier shipment is not cancelled (409
  *   shipment_live): the shipment is cancelled first, or Returns used after pickup.
+ * - An unconfirmed cash-on-delivery order may be cancelled by the system (v3.1-f, systemCancelUnconfirmedCodTx), and
+ *   releases exactly what a staff cancel releases.
  *
  * Logs and audit metadata carry ids and codes only.
  */
@@ -333,6 +335,20 @@ export async function systemDeliver(tx: TenantTransaction, accountId: string, or
   }
   await setStatus(tx, accountId, order, 'fulfilled');
   await scheduleDeliveryFollowups(tx, accountId, orderId);
+  return 'applied';
+}
+
+/**
+ * v3.1-f: cancels an unpaid cash-on-delivery order whose customer never confirmed it. The caller (cod-followup.ts) decided the
+ * rest under the same row lock; here only the order's own rules are checked, and `conflict` changes nothing.
+ */
+export async function systemCancelUnconfirmedCodTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<'applied' | 'conflict'> {
+  const order = await lockOrder(tx, accountId, orderId);
+  if (!order.unpaidCod || (order.status !== 'new' && order.status !== 'confirmed')
+    || !canTransition(order.status, 'cancelled', { priced: order.priced, unpaidCod: order.unpaidCod })
+    || (await liveShipmentExists(tx, accountId, orderId))) return 'conflict';
+  await closeOrderTx(tx, accountId, order);
+  await setStatus(tx, accountId, order, 'cancelled');
   return 'applied';
 }
 

@@ -163,3 +163,25 @@ describe('ticket events (v2.2-e)', () => {
     expect(writes).toHaveLength(2);
   });
 });
+
+describe('the Instagram comment event (v3.2-d)', () => {
+  const EVENT = 'instagram.comment_received';
+  const body = { url: 'https://hooks.example.com/x', events: [EVENT], channels: ['instagram'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('switch off: cannot be subscribed to, but an endpoint that has it keeps it on edit', async () => {
+    vi.stubEnv('WEBHOOK_SOURCE_ENABLED', '');
+    storedEvents = ['message.received'];
+    await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['message.received', EVENT] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+    storedEvents = [EVENT];
+    await updateWebhook(db, 'acct', 'w1', { events: [EVENT, 'order.paid'] });
+    expect(writes).toEqual([{ op: 'update', values: { events: [EVENT, 'order.paid'] } }]);
+  });
+  it('switch on: both writes pass', async () => {
+    vi.stubEnv('WEBHOOK_SOURCE_ENABLED', 'true');
+    await createWebhook(db, 'acct', 'user', body);
+    await updateWebhook(db, 'acct', 'w1', { events: ['message.received', EVENT] });
+    expect(writes.map((write) => write.values.events)).toEqual([[EVENT], ['message.received', EVENT]]);
+  });
+});

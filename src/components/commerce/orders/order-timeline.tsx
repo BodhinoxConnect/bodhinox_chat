@@ -28,7 +28,17 @@ const KNOWN_EVENTS = new Set([
   "order_edited",
   // ie-f: a cash-on-delivery order paid online with the pay-now discount.
   "cod_prepaid_paid",
+  // v3.1-f: nobody answered the COD question (why it was only tagged is the detail), the automatic cancel here or in WooCommerce,
+  // and an answer that came after it.
+  "cod_unconfirmed", "cod_auto_cancelled", "cod_auto_cancel_requested", "cod_late_answer", "store_cancel_saved", "store_cancel_failed",
 ]);
+
+/** The events whose detail is a code, and the texts that explain it. */
+const DETAIL_TEXTS: Record<string, string> = {
+  store_answer_failed: "storeAnswerReasons", store_answer_saved: "storeAnswerReasons",
+  store_cancel_failed: "storeAnswerReasons", store_cancel_saved: "storeAnswerReasons",
+  cod_unconfirmed: "codFollowupReasons", cod_late_answer: "lateAnswers",
+};
 
 /** The order's history, its documents and how each customer notice went. */
 export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | null }) {
@@ -75,7 +85,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
                     ? t("statusChanged", { from: status(e.from_status), to: status(e.to_status) })
                     : KNOWN_EVENTS.has(e.kind) ? t(`events.${e.kind}`) : t("events.other", { kind: e.kind })}
                   {e.kind === "shipment_correction_accepted" && e.detail && tTracking.has(e.detail) ? ` · ${tTracking(e.detail)}` : null}
-                  {(e.kind === "store_answer_failed" || e.kind === "store_answer_saved") && e.detail && t.has(`storeAnswerReasons.${e.detail}`) ? ` · ${t(`storeAnswerReasons.${e.detail}`)}` : null}
+                  {DETAIL_TEXTS[e.kind] && e.detail && t.has(`${DETAIL_TEXTS[e.kind]}.${e.detail}`) ? ` · ${t(`${DETAIL_TEXTS[e.kind]}.${e.detail}`)}` : null}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {format.dateTime(new Date(e.created_at), { dateStyle: "medium", timeStyle: "short" })}

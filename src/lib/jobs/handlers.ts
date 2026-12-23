@@ -236,6 +236,9 @@ export async function scheduleWork() {
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
+  // v3.2-c: API keys that expire soon, once an hour per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/api-keys/expiry-reminders').then((m) => m.scheduleApiKeyExpiryReminders())
+    .catch(() => console.error('[worker] api key expiry scheduling failed'));
 }
 export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   assertLease();
@@ -837,6 +840,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
       await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
         { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.cod_followup') {
+      // v3.1-f: an unanswered cash-on-delivery question: its one reminder, then the tag and the cancel the workspace chose.
+      const step = job.payload.step;
+      if (step !== 'reminder' && step !== 'final') throw new Error('Invalid COD follow-up step');
+      await (await import('@/lib/commerce/cod-followup')).handleCodFollowupJob(accountId,
+        { orderId: uuid(job.payload.orderId), step }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    }
+    else if (job.type === 'commerce.store_cod_cancel')
+      // v3.1-f: asks a WooCommerce store to cancel an unconfirmed order; the plugin applies it once, so a failure is tried again.
+      await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodCancelJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.back_in_stock')
       // A variant came back in stock: message the buyers who asked and claimed it on WhatsApp (once each, 200 per run).
       await (await import('@/lib/commerce/stock-alert-jobs')).handleBackInStockJob(accountId,
@@ -1050,6 +1064,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'audience.freeze_segment')
       // A large segment frozen as a list (v3.1-b): its people are copied in one statement.
       await (await import('@/lib/audience/freeze')).handleFreezeSegmentJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'api_keys.expiry_reminders')
+      // v3.2-c: each key's date is stamped and announced in one transaction.
+      await (await import('@/lib/api-keys/expiry-reminders')).runApiKeyExpiryReminders(accountId);
     else throw new Error('Unsupported job type');
   });
 }
