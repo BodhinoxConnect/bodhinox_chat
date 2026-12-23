@@ -259,7 +259,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Forms
   "forms.list": { crumbs: ["Forms"], files: ["src/app/(dashboard)/forms/page.tsx"] },
   "forms.list.table": { crumbs: ["Forms", "Form list"], files: ["src/app/(dashboard)/forms/page.tsx", "src/components/forms/form-status-badge.tsx"] },
-  "forms.list.create": { crumbs: ["Forms", "New form"], files: ["src/app/(dashboard)/forms/page.tsx"] },
+  "forms.list.create": { crumbs: ["Forms", "Add form"], files: ["src/app/(dashboard)/forms/page.tsx"] },
   "forms.builder": { crumbs: ["Form builder"], files: ["src/components/forms/form-builder.tsx", "src/app/(dashboard)/forms/[id]/page.tsx"] },
   "forms.builder.header": { crumbs: ["Form builder", "Header"], files: ["src/components/forms/form-builder.tsx"] },
   "forms.builder.screens": { crumbs: ["Form builder", "Screens"], files: ["src/components/forms/form-builder.tsx"] },

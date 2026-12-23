@@ -140,14 +140,16 @@ export default function InstagramHomePage() {
                   small
                 />
               </div>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <GroupedList header={<ListHeader title={t('topFlows')} href={channelPath('instagram', 'flows')} link={t('seeAll')} />}>
+                  {days.topFlows.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">{t('empty')}</p>}
                   {days.topFlows.map((flow) => (
                     <GroupedListRow key={flow.id} href={channelPath('instagram', 'flows', flow.id)} title={flow.name}
                       trailing={<span className="text-xs tabular-nums">{t('runs', { count: flow.runs })} · {flow.ctr === null ? '—' : `${flow.ctr}%`}</span>} />
                   ))}
                 </GroupedList>
                 <GroupedList header={<ListHeader title={t('topPosts')} href={channelPath('instagram', 'insights')} link={t('seeAll')} />}>
+                  {days.topPosts.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">{t('empty')}</p>}
                   {days.topPosts.map((post) => (
                     <GroupedListRow key={post.id} title={t('post', { id: post.id.slice(-8) })}
                       trailing={<span className="text-xs tabular-nums">{t('commentsCount', { count: post.comments })} · {t('leadsCount', { count: post.leads })}</span>} />
@@ -160,7 +162,7 @@ export default function InstagramHomePage() {
       )}
 
       {summary && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section data-support-area="instagram.home.defaults" className="space-y-3" aria-labelledby="ig-home-defaults">
             <h2 id="ig-home-defaults" className="text-sm font-semibold text-foreground">{t('defaults')}</h2>
             <GroupedList>

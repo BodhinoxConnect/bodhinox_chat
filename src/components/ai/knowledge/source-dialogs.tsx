@@ -120,7 +120,7 @@ export function SourceDialog({ state, onClose, onSaved }: {
             {!editing && (
               <fieldset id="src-mode">
                 <legend className="mb-1.5 px-4 text-footnote font-medium text-muted-foreground">{t('add.modeLabel')}</legend>
-                <div className="grid grid-cols-5 rounded-group border border-separator bg-grouped-surface p-1.5">
+                <div className="grid grid-cols-3 rounded-group sm:grid-cols-5 border border-separator bg-grouped-surface p-1.5">
                   {MODES.map(({ mode: m, icon, tone }) => (
                     <label key={m} className="flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-control px-0.5 py-2.5 text-center text-footnote text-muted-foreground transition-colors duration-150 hover:bg-muted/60 has-checked:bg-primary-soft has-checked:font-medium has-checked:text-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
                       <input type="radio" name="src-mode" value={m} checked={mode === m} className="sr-only" onChange={() => { setMode(m); setError(null); }} />

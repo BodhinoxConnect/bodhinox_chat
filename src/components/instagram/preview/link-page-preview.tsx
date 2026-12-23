@@ -47,7 +47,7 @@ export function LinkPagePreview() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0 space-y-4">
         <PreviewCard icon={Link2} title={t('linkPage.pageTitle')} hint={t('linkPage.pageHint')}>
           <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2">
@@ -65,8 +65,8 @@ export function LinkPagePreview() {
         <PreviewCard icon={Link2} title={t('linkPage.linksTitle')} hint={t('linkPage.linksHint')}>
           <ul className="space-y-2">
             {links.map((link, i) => (
-              <li key={link.id} className="flex items-start gap-2 rounded-xl border p-3">
-                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+              <li key={link.id} className="flex items-start gap-2 rounded-xl border p-3 max-sm:flex-wrap max-sm:justify-between">
+                <div className="grid min-w-0 flex-1 max-sm:basis-full gap-2 sm:grid-cols-2">
                   <Input value={link.title} onChange={(e) => update(link.id, { title: e.target.value })}
                     placeholder={t('linkPage.linkTitle')} aria-label={t('linkPage.linkTitleN', { n: i + 1 })} className="rounded-xl bg-muted" />
                   <Input value={link.url} onChange={(e) => update(link.id, { url: e.target.value })} inputMode="url"

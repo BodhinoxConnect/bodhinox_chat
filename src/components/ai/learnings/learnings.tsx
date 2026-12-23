@@ -137,7 +137,8 @@ export function AgentLearnings({ canPromote }: AgentLearningsProps) {
 
   return (
     <div className="w-full min-w-0 space-y-4">
-      <SectionHead title={t('title')} body={t('description')} />
+      {/* The open tab already shows the name; it is only read out here. */}
+      <SectionHead title={<span className="sr-only">{t('title')}</span>} body={t('description')} />
       <div className="px-4">
         <SegmentedControl
           aria-label={t('filterLabel')}
@@ -160,12 +161,18 @@ export function AgentLearnings({ canPromote }: AgentLearningsProps) {
             const showEditor = status === 'open' || editing === q.id;
             return (
               <li key={q.id} className={cn(GROUP_SURFACE, 'flex flex-col gap-3 p-4')}>
-                <div className="space-y-0.5">
+                <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="whitespace-pre-wrap break-words text-headline">{q.question}</p>
                   <p className="flex flex-wrap gap-x-3 text-footnote text-muted-foreground">
                     <span className="tabular-nums">{t('askedTimes', { count: q.occurrences })}</span>
                     <time dateTime={q.last_asked_at}>{format.relativeTime(new Date(q.last_asked_at), now)}</time>
                   </p>
+                </div>
+                {status === 'open' && (
+                  <Button size="icon-sm" variant="ghost" className="-me-1.5 -mt-1 shrink-0 text-muted-foreground" disabled={busy}
+                    aria-label={t('dismiss')} title={t('dismiss')} onClick={() => void dismiss(q)}><X aria-hidden /></Button>
+                )}
                 </div>
 
                 {status === 'answered' && q.answer && editing !== q.id && (
@@ -189,11 +196,6 @@ export function AgentLearnings({ canPromote }: AgentLearningsProps) {
                   {status === 'open' && canPromote && (
                     <Button size="sm" variant="ghost" className={cn(ACTION, 'text-primary')} disabled={busy} onClick={() => void saveAnswer(q, true)}>
                       <GraduationCap className="me-1.5 h-3.5 w-3.5" /> {t('saveAndTeach')}
-                    </Button>
-                  )}
-                  {status === 'open' && (
-                    <Button size="sm" variant="ghost" className={cn(ACTION, 'ms-auto text-muted-foreground')} disabled={busy} onClick={() => void dismiss(q)}>
-                      <X className="me-1.5 h-3.5 w-3.5" /> {t('dismiss')}
                     </Button>
                   )}
                   {status === 'answered' && editing !== q.id && (

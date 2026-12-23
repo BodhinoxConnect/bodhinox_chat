@@ -164,7 +164,7 @@ export function PersistentMenuEditor({ accountId, flows, canEdit }: {
       {!view.managed && <p className="text-muted-foreground text-xs">{ts('replacesExisting')}</p>}
       {view.syncedAt && <p className="text-muted-foreground text-xs">{t('lastSynced', { time: formatWith(view.syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
       {rows.length > 0 && <GroupedList>{rows.map((row, index) => (
-        <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_auto_1.5fr_auto] sm:items-end">
+        <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_auto_1.5fr_auto] sm:items-start">
           <div className="space-y-1">
             <Label htmlFor={`ig-menu-t-${accountId}-${index}`}>{t('itemTitle')}</Label>
             <Input id={`ig-menu-t-${accountId}-${index}`} value={row.title} maxLength={MAX_CHARS * 2}
@@ -199,7 +199,7 @@ export function PersistentMenuEditor({ accountId, flows, canEdit }: {
                 onChange={(e) => update(index, { url: e.target.value })} />
             </div>
           )}
-          <Button type="button" variant="ghost" size="icon" className="text-destructive size-11 justify-self-end" aria-label={t('remove', { n: index + 1 })}
+          <Button type="button" variant="ghost" size="icon" className="text-destructive size-11 justify-self-end sm:mt-3.5" aria-label={t('remove', { n: index + 1 })}
             onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>
             <Trash2 className="size-4" />
           </Button>

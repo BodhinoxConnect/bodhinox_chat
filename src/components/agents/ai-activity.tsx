@@ -135,14 +135,16 @@ export function AiActivity() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <SectionHead title={t('title')} body={t('description')} />
-      <div className="flex min-w-0 flex-wrap items-center gap-2 px-4">
+      {/* The open tab already shows the name; it is only read out here. */}
+      <SectionHead title={<span className="sr-only">{t('title')}</span>} body={t('description')} />
+      <div className="flex min-w-0 flex-wrap items-center gap-2 px-4 max-sm:px-0">
         <SegmentedControl
           aria-label={t('period')}
           value={filters.range}
           onValueChange={(range) => setFilters((f) => ({ ...f, range }))}
           options={(Object.keys(RANGES) as Range[]).map((r) => ({ value: r, label: t(`range${r}`) }))}
         />
+        <div className="flex min-w-0 gap-2 max-sm:w-full max-sm:*:min-w-0 max-sm:*:flex-1">
         <Select
           value={filters.outcome}
           onValueChange={(v) => setFilters((f) => ({ ...f, outcome: v ?? ANY, reason: ANY }))}
@@ -169,6 +171,7 @@ export function AiActivity() {
             ))}
           </SelectContent>
         </Select>
+        </div>
       </div>
 
       <ActivityResults

@@ -1,10 +1,10 @@
 'use client';
 
 // Instagram › Sequences (Stage 5, 5H): the workspace's sequences with
-// Subscribers, Messages, Open rate and CTR, and "New sequence". A row opens the
+// Subscribers, Messages, Open rate and CTR, and "Add sequence". A row opens the
 // timeline editor. Members read; agents and above create. Only Instagram
 // sequences list here; WhatsApp ones list in the Automation list.
-// Apple's way (b7): one large title with "New sequence" top right (it opens a
+// Apple's way (b7): one large title with "Add sequence" top right (it opens a
 // sheet), a grouped list, the shared loading, empty and failed states.
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
