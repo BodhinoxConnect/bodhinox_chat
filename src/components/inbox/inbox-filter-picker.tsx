@@ -156,7 +156,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
             className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none! [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
-        <div className="flex h-72">
+        <div className="flex h-80">
           {!matches && (
             <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {

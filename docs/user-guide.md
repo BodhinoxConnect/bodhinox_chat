@@ -283,7 +283,7 @@ Open **Online store** and choose **Edit theme**. Changes are saved to a draft; b
 
 ### Storefront links
 
-In a conversation, open the composer menu and choose **Send storefront link**. Pick whether the link opens the store or the
+In a conversation, open the composer menu and choose **Storefront link**. Pick whether the link opens the store or the
 customer's latest order and how long it stays valid, then send. The customer must have written in the last 24 hours. Only
 that customer can use the link; it never shows their other orders or details, and sending a new store link replaces the old
 one. The customer adds items, enters a delivery address, sees tax and shipping, and pays on a secure Razorpay page. Their

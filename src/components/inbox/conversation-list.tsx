@@ -313,12 +313,14 @@ export function ConversationList({
   const tc = useTranslations('Inbox.channel');
   const allChannels = scope === 'all';
   // Connected channels: the channel picker shows only with two, and a channel that needs
-  // attention (a lost connection) is flagged in the header until it is fixed.
+  // attention (a lost connection) but is not listed in this inbox is flagged in the header until it is fixed.
   const { data: workspaceChannels } = useWorkspaceChannels();
   const channelKinds = ['whatsapp', 'instagram'] as const;
   const connectedChannels = channelKinds.filter((kind) => workspaceChannels?.channels[kind]?.enabled);
   const attentionChannels = channelKinds.filter(
     (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
+      // This inbox's own channels have the banner under the header (inbox-view.tsx).
+      && !allChannels && kind !== scope
   );
   const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
   // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
@@ -470,6 +472,8 @@ export function ConversationList({
   const now = useSessionClock();
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The query whose first page has answered: until it is the current one, an empty list is still loading. */
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
@@ -548,7 +552,9 @@ export function ConversationList({
         if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setSettledKey(queryKey);
       });
     return () => {
       cancelled = true;
@@ -1923,13 +1929,12 @@ export function ConversationList({
       </div>
     </div>
   );
+  // Nothing in All because every chat is older than 24 hours: say where they are.
+  const onlyOlder = listQuery.session === 'current' && !hasPickedChips && !activeChannelFilter && (historyCount ?? 0) > 0;
   const historyNote = inHistory && (
     <div data-history-note className="flex gap-2.5 px-4 pt-3 pb-2">
-      <History className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-      <div className="min-w-0">
-        <h2 className="text-[13px] leading-5 font-semibold">{tFolders('history')}</h2>
-        <p className="text-muted-foreground text-xs leading-4">{tFolders('historyHint')}</p>
-      </div>
+      <History className="text-muted-foreground size-4 shrink-0" aria-hidden />
+      <p className="text-muted-foreground min-w-0 text-xs leading-4">{tFolders('historyHint')}</p>
     </div>
   );
 
@@ -1979,7 +1984,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229).
           data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
       <ScrollArea className="min-h-0 flex-1" data-support-redact="">
-        {loading ? (
+        {loading || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -1992,7 +1997,7 @@ export function ConversationList({
               {/* An empty channel inbox (nothing to filter) names its channel. */}
               {scope !== 'all' && counts?.views.all === 0
                 ? tci(scope === 'instagram' ? 'emptyInstagram' : 'emptyWhatsapp')
-                : t('noConversations')}
+                : onlyOlder ? t('olderInHistory') : t('noConversations')}
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {(filter !== 'all' || search || hasPickedChips || activeChannelFilter || sessionFilter !== 'all') && (
@@ -2009,14 +2014,14 @@ export function ConversationList({
                   {t('clearFilters')}
                 </button>
               )}
-              {onNewMessage && (
+              {onlyOlder && (
                 <button
                   type="button"
-                  onClick={onNewMessage}
+                  onClick={pickHistory}
                   className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
                 >
-                  <SquarePen className="size-3.5" aria-hidden />
-                  {t('newMessage')}
+                  <History className="size-3.5" aria-hidden />
+                  {tFolders('history')}
                 </button>
               )}
             </div>
@@ -2044,6 +2049,7 @@ export function ConversationList({
                 now={now}
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
+                hiddenStage={filter === 'mine' || filter === 'lifecycle-assigned' ? 'assigned' : undefined}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
                 pinnedLabel={t('pinned')}
@@ -2341,6 +2347,8 @@ function ChannelDot({ channel }: { channel: ConversationChannel }) {
 }
 
 interface ConversationItemProps {
+  /** The stage the open folder already names (Mine is all Assigned): its pill is left out. */
+  hiddenStage?: ConversationLifecycleState;
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
@@ -2415,6 +2423,7 @@ export function ConversationItem({
   missedCallLabel,
   snippet = null,
   reminderAt = null,
+  hiddenStage,
   onContextMenu,
   selection,
 }: ConversationItemProps) {
@@ -2577,7 +2586,7 @@ export function ConversationItem({
             </span>
           ))}
           {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}
-          {lifecycle !== DEFAULT_LIFECYCLE && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
+          {lifecycle !== DEFAULT_LIFECYCLE && lifecycle !== hiddenStage && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
           {sla && <SlaBadge sla={sla} t={t} tl={tl} />}
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />

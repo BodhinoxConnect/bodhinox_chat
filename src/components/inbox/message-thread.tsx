@@ -1718,7 +1718,8 @@ export function MessageThread({
               aria-hidden
               onClick={onToggleContactPanel}
               className={cn(
-                'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                // Under 352px the name needs this room more than the initials do.
+                'relative hidden size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold @[22rem]:flex',
                 onToggleContactPanel && 'cursor-pointer',
                 avatarTone(contact.name || displayName)
               )}
@@ -1826,7 +1827,7 @@ export function MessageThread({
         </div>
 
         {/* The window and lead chips. A narrow pane (phones) gives them their own line under the name, so the name keeps its room. */}
-        <div className="order-last flex w-full flex-wrap items-center gap-1.5 ps-[6.125rem] empty:hidden lg:ps-[3.375rem] @md:order-none @md:w-auto @md:shrink-0 @md:flex-nowrap @md:ps-0 lg:@md:ps-0" data-thread-chips>
+        <div className="order-last flex w-full flex-wrap items-center gap-1.5 ps-[3.5rem] @[22rem]:ps-[6.125rem] empty:hidden lg:ps-[3.375rem] @md:order-none @md:w-auto @md:shrink-0 @md:flex-nowrap @md:ps-0 lg:@md:ps-0" data-thread-chips>
           {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
           {headerWindow && (
             <Tooltip>

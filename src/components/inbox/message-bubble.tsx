@@ -577,7 +577,7 @@ export function MessageBubble({
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const { formatWith } = useWorkspaceTime();
-  const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const time = formatWith(message.created_at, { hour: 'numeric', minute: '2-digit' });
   const failure = isAgent ? messageFailureReason(message, channel ?? 'whatsapp') : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date
