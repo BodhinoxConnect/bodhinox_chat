@@ -173,7 +173,7 @@ export function InboxFolderRail({
                         href={item.href}
                         aria-label={name}
                         data-rail-item={item.key}
-                        className="text-primary hover:bg-foreground/[0.05] inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2"
+                        className="text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2"
                       >
                         <Icon className="size-4" aria-hidden />
                       </Link>
@@ -193,7 +193,7 @@ export function InboxFolderRail({
                         'relative inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2',
                         item.selected
                           ? 'bg-foreground/[0.08] text-primary dark:bg-foreground/[0.12]'
-                          : 'text-primary hover:bg-foreground/[0.05]'
+                          : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                       )}
                     >
                       <Icon className="size-4" aria-hidden />
@@ -237,7 +237,7 @@ export function InboxFolderRail({
                           'relative inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2',
                           active
                             ? 'bg-foreground/[0.08] text-primary dark:bg-foreground/[0.12]'
-                            : 'text-primary hover:bg-foreground/[0.05]'
+                            : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                         )}
                       >
                         <Icon className="size-4" aria-hidden />
@@ -353,7 +353,7 @@ export function InboxFolderRail({
                             data-rail-item={item.key}
                             className="text-foreground hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06] flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-[13px] transition-colors duration-150 focus-visible:outline-2"
                           >
-                            {item.icon && <item.icon className="text-primary size-4 shrink-0" aria-hidden />}
+                            {item.icon && <item.icon className="text-muted-foreground size-4 shrink-0" aria-hidden />}
                             <span className="min-w-0 flex-1 truncate">{item.label}</span>
                           </Link>
                         </li>
@@ -366,7 +366,7 @@ export function InboxFolderRail({
                             title={item.title ?? item.label}
                             data-rail-item={item.key}
                             className={cn(
-                              // Apple's sidebar (Mail, Finder): blue icons, text in the text colour, a soft grey pill on the open folder.
+                              // Grey icons, text in the text colour; the open folder has a blue icon on a soft grey pill.
                               'text-foreground flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] transition-colors duration-150 focus-visible:outline-2',
                               item.selected
                                 ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]'
@@ -375,7 +375,7 @@ export function InboxFolderRail({
                           >
                             {item.icon ? (
                               <item.icon
-                                className="text-primary size-4 shrink-0"
+                                className={cn('size-4 shrink-0', item.selected ? 'text-primary' : 'text-muted-foreground')}
                                 aria-hidden
                               />
                             ) : (
