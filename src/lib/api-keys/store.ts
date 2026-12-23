@@ -9,13 +9,18 @@
 // client *inline* in the route handlers — same pattern as
 // `/api/account/invitations`. Keeping the RLS-bypassing surface tiny
 // and read-only here makes it easy to audit.
+//
+// v3.2-c: with API_KEY_EXPIRY_ENABLED on, a renewed key is also found by
+// its previous secret for 24 hours, and a key is read by id for the
+// short-lived tokens that name it.
 // ============================================================
 
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { databaseAdmin } from '@/lib/flows/admin-client';
-import { resolveApiKey } from '@/lib/repositories/routing';
+import { resolveApiKey, resolveApiKeyById, resolveApiKeyV2, type RoutedApiKey } from '@/lib/repositories/routing';
+import { apiKeyExpiryEnabled } from './flag';
 
 /** Shape of an `api_keys` row as the auth path consumes it. */
 export interface ApiKeyRow {
@@ -26,6 +31,19 @@ export interface ApiKeyRow {
   scopes: string[];
   expires_at: string | null;
   revoked_at: string | null;
+  /** Found by the secret that "Renew" replaced (v3.2-c). */
+  via_previous: boolean;
+  /** When that replaced secret stops working. */
+  previous_key_expires_at: string | null;
+}
+
+/** Neither revoked nor expired. In JS rather than SQL so the failure modes are explicit and the index stays a simple equality lookup. */
+function isLive(key: RoutedApiKey): boolean {
+  return !key.revoked_at && !(key.expires_at && new Date(key.expires_at).getTime() <= Date.now());
+}
+
+function toRow(key: RoutedApiKey): ApiKeyRow {
+  return { ...key, name: '', expires_at: key.expires_at?.toISOString() ?? null, revoked_at: null, via_previous: false, previous_key_expires_at: null };
 }
 
 /**
@@ -38,17 +56,21 @@ export interface ApiKeyRow {
 export async function findActiveKeyByHash(
   hash: string
 ): Promise<ApiKeyRow | null> {
-  const data = await resolveApiKey(hash);
-  if (!data) return null;
-
-  // Liveness checks in JS rather than SQL so the failure modes are
-  // explicit and the index stays a simple equality lookup.
-  if (data.revoked_at) return null;
-  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) {
-    return null;
+  if (!apiKeyExpiryEnabled()) {
+    const data = await resolveApiKey(hash);
+    return data && isLive(data) ? toRow(data) : null;
   }
+  const data = await resolveApiKeyV2(hash);
+  if (!data || !isLive(data)) return null;
+  const until = data.previous_key_expires_at;
+  if (data.via_previous && !(until && new Date(until).getTime() > Date.now())) return null;
+  return { ...toRow(data), via_previous: data.via_previous, previous_key_expires_at: until?.toISOString() ?? null };
+}
 
-  return { ...data, name: '', expires_at: data.expires_at?.toISOString() ?? null, revoked_at: null };
+/** The same for the key a short-lived token names (v3.2-c). The caller has checked the token's signature. */
+export async function findActiveKeyById(id: string): Promise<ApiKeyRow | null> {
+  const data = await resolveApiKeyById(id);
+  return data && isLive(data) ? toRow(data) : null;
 }
 
 /**

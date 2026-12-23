@@ -38,6 +38,7 @@ import { resolveMessage } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
 import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/reconcile';
 import { shopAutomationResultsEnabled } from '@/lib/commerce/automation-results';
+import { queueConfirmedCodQuestionTx } from '@/lib/commerce/cod-followup-rules';
 import { queueConfirmedCartReminderTx, queueConfirmedCartStepTx } from '@/lib/commerce/cart-followups';
 import { queueConfirmedBrowseReminderTx } from '@/lib/commerce/browse-reminder';
 import { AttentionError, resolveCommerceEventTx } from '@/lib/commerce/event-attention';
@@ -348,6 +349,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
       await queueConfirmedIndiamartFollowupTx(tx, accountId, row.k, row.id);
       await queueConfirmedCodPrepaidOfferTx(tx, accountId, row.k, row.id);
+      await queueConfirmedCodQuestionTx(tx, accountId, row.k);
       await queueConfirmedLinkReminderTx(tx, accountId, row.k, row.id);
       await queueConfirmedSolvedNoticeTx(tx, accountId, row.k, row.id);
       // The results report (v1.4-k) reads the ledgers of these two as well, so there their rows must be settled too.

@@ -72,6 +72,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 vi.mock('@/lib/jobs/queue', () => ({
   enqueueJob: vi.fn(async () => 'queued-job'),
 }));
+import { planIncludes } from '@/lib/billing/feature-gate';
 import { isDeliverableUrl } from './ssrf';
 import { retryDecision } from '@/lib/jobs/retry';
 // Delivery goes through safeFetch (pinned DNS, no redirects, size and time caps).
@@ -588,6 +589,47 @@ describe('dispatchWebhookEvent channels (Stage 2)', () => {
   it('fails closed when the conversation channel cannot be read', async () => {
     await expect(dispatchWebhookEvent(channelDb(new Error('down')).db, 'acct-1', 'message.received', { conversation_id: CONV }))
       .rejects.toThrow('Webhook channel lookup failed');
+    expect(enqueueJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('an Instagram-only event (v3.2-d)', () => {
+  it('reaches only endpoints with Instagram and reads no conversation', async () => {
+    const tables: string[] = [];
+    const rows = [['w1', ['whatsapp']], ['w2', ['instagram']], ['w3', ['whatsapp', 'instagram']]].map(([id, channels]) => ({ id, channels, url: 'https://a.test', secret: 's' }));
+    const base = makeDb(rows as unknown as Row[], emptyCalls()) as unknown as { from: (table: string) => unknown };
+    const db = { ...base, from: (table: string) => { tables.push(table); return base.from(table); } } as unknown as DataClient;
+    await dispatchWebhookEvent(db, 'acct', 'instagram.comment_received', { comment_id: '1' });
+    expect(vi.mocked(enqueueJob).mock.calls.map((call) => call[1].endpointId)).toEqual(['w2', 'w3']);
+    expect(JSON.parse(vi.mocked(enqueueJob).mock.calls[0][1].payload as string).channel).toBe('instagram');
+    expect(tables).toEqual(['webhook_endpoints']);
+  });
+});
+
+describe('the lookup of where an event came from (v3.2-d)', () => {
+  const source = { ad_id: '1', ad_name: 'Ad', product_id: 'SKU', chat_link_id: 'l' };
+  const endpoint = (id: string, channels: string[]) => ({ id, channels, url: 'https://a.test', secret: 's' }) as unknown as Row;
+  const dispatch = (rows: Row[], load: () => Promise<typeof source>) =>
+    dispatchWebhookEvent(makeDb(rows, emptyCalls()), 'acct', 'conversation.created', { contact_id: 'p' }, { channel: 'whatsapp', source: load });
+
+  it('runs once for all endpoints and is the last key of data', async () => {
+    const load = vi.fn(async () => source);
+    await dispatch([endpoint('w1', ['whatsapp']), endpoint('w2', ['whatsapp'])], load);
+    expect(load).toHaveBeenCalledTimes(1);
+    const payloads = vi.mocked(enqueueJob).mock.calls.map((call) => call[1].payload as string);
+    expect(payloads).toHaveLength(2);
+    for (const payload of payloads) expect(payload.endsWith(`"data":{"contact_id":"p","source":${JSON.stringify(source)}}}`)).toBe(true);
+  });
+  it('does not run without an endpoint, for another channel or on a plan without API access', async () => {
+    const load = vi.fn(async () => { throw new Error('lookup failed'); });
+    await dispatch([], load);
+    await dispatch([endpoint('w1', ['instagram'])], load);
+    vi.mocked(planIncludes).mockResolvedValueOnce(false);
+    await dispatch([endpoint('w1', ['whatsapp'])], load);
+    expect(load).not.toHaveBeenCalled();
+  });
+  it('that fails queues nothing', async () => {
+    await expect(dispatch([endpoint('w1', ['whatsapp'])], async () => { throw new Error('lookup failed'); })).rejects.toThrow('lookup failed');
     expect(enqueueJob).not.toHaveBeenCalled();
   });
 });

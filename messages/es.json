@@ -6871,7 +6871,23 @@
         "empty": "Aún no hay llamadas a la API.",
         "loadMore": "Cargar más",
         "loadFailed": "No se pudo cargar el registro de solicitudes."
-      }
+      },
+      "expiryLabel": "Caduca",
+      "expiryNone": "Sin caducidad",
+      "expiryDays": "{days} días",
+      "expiryYear": "1 año",
+      "expiryOn": "Caduca el {date}",
+      "expiresSoon": "Caduca pronto",
+      "oldSecretUntil": "El secreto anterior funciona hasta el {date}",
+      "renew": "Renovar",
+      "renewTitle": "Renovar \"{name}\"",
+      "renewDesc": "Se crea un secreto nuevo. El anterior sigue funcionando 24 horas y luego deja de funcionar.",
+      "renewDescPending": "Se crea un secreto nuevo. El secreto que recibiste en la última renovación deja de funcionar ahora. El más antiguo sigue funcionando hasta el {date}.",
+      "renewDescExpiring": "Se crea un secreto nuevo. El anterior sigue funcionando hasta el {date}, cuando esta clave iba a caducar, y luego deja de funcionar.",
+      "renewLeakHint": "Si la clave se ha filtrado, revócala en su lugar.",
+      "renewing": "Renovando…",
+      "renewSuccess": "\"{name}\" renovada",
+      "renewFailed": "Error al renovar la clave"
     },
     "deals": {
       "title": "Leads y moneda",
@@ -10580,7 +10596,10 @@
         "nameRequired": "El nombre es obligatorio",
         "nameTooLong": "El nombre debe tener {max} caracteres o menos",
         "scopesInvalid": "Los alcances deben ser una lista de alcances válidos",
-        "createFailed": "Error al crear la clave de API"
+        "createFailed": "Error al crear la clave de API",
+        "expiryInvalid": "La caducidad debe ser nula o un número de días, 1 o más",
+        "notFoundOrInactive": "Clave de API no encontrada, revocada o caducada",
+        "renewFailed": "Error al renovar la clave de API"
       },
       "invitations": {
         "revokeFailed": "Error al revocar la invitación",
@@ -12546,7 +12565,13 @@
           "order_edited": "Pedido editado",
           "store_answer_saved": "Respuesta guardada en WooCommerce",
           "store_answer_failed": "No se pudo guardar la respuesta en WooCommerce. Actualiza el pedido allí.",
-          "cod_prepaid_paid": "Pagado en línea con el descuento por pagar ahora"
+          "cod_prepaid_paid": "Pagado en línea con el descuento por pagar ahora",
+          "cod_unconfirmed": "Sin respuesta a la pregunta de contra reembolso",
+          "cod_auto_cancelled": "Cancelado automáticamente: el cliente no confirmó",
+          "cod_auto_cancel_requested": "Cancelación automática enviada a WooCommerce",
+          "cod_late_answer": "El cliente respondió a la pregunta de contra reembolso después de la cancelación automática",
+          "store_cancel_saved": "Cancelación automática guardada en WooCommerce",
+          "store_cancel_failed": "WooCommerce no canceló el pedido automáticamente. Revísalo allí."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12566,7 +12591,8 @@
           "repeat_purchase": "Recordatorio de nueva compra",
           "cod_confirm": "Confirmación contra reembolso",
           "review_request": "Solicitud de reseña",
-          "digital_delivery": "Enlace de descarga"
+          "digital_delivery": "Enlace de descarga",
+          "cod_reminder": "Recordatorio de contra reembolso"
         },
         "messageStatuses": {
           "sent": "Enviado",
@@ -12585,7 +12611,25 @@
           "store_blocked": "la dirección de la tienda no está permitida",
           "store_bad_answer": "la tienda dio una respuesta inesperada",
           "store_disconnected": "la tienda está desconectada",
-          "status_kept": "el pedido se cambió en la tienda después de la respuesta, así que solo se añadió una nota y su estado no cambió. Revísalo allí."
+          "status_kept": "el pedido se cambió en la tienda después de la respuesta, así que solo se añadió una nota y su estado no cambió. Revísalo allí.",
+          "plugin_outdated": "el plugin es demasiado antiguo. Actualízalo a la versión 1.4.0 o posterior",
+          "customer_confirmed": "el cliente respondió mientras tanto",
+          "cancel_withdrawn": "la cancelación automática se desactivó, o el pedido se confirmó, se pagó o avanzó"
+        },
+        "codFollowupReasons": {
+          "tag_only_source": "no se canceló: los pedidos de esta tienda nunca se cancelan automáticamente",
+          "question_not_sent": "no se canceló: la pregunta no se envió",
+          "reminder_not_sent": "no se canceló: el recordatorio no se envió",
+          "customer_replied": "no se canceló: el cliente escribió en el chat",
+          "order_not_open": "no se canceló: el pedido ya había avanzado",
+          "paid": "no se canceló: ya había dinero registrado",
+          "shipment_live": "no se canceló: hay un envío con mensajería",
+          "prepaid_offer_open": "no se canceló: hay una oferta de pago abierta",
+          "staff_handled": "no se canceló: tu equipo escribió al cliente o cambió el pedido"
+        },
+        "lateAnswers": {
+          "yes": "quiere el pedido",
+          "no": "no quiere el pedido"
         }
       },
       "cod": {
@@ -12597,7 +12641,8 @@
           "pending": "Contra reembolso: en espera",
           "confirmed": "Contra reembolso: confirmado",
           "declined": "Contra reembolso: rechazado"
-        }
+        },
+        "lateYes": "El cliente confirmó este pedido después de que se cancelara automáticamente o se solicitara su cancelación. Revisa el pedido y contacta con el cliente."
       },
       "filterCodConfirmation": "Filtrar por confirmación contra reembolso",
       "allCodConfirmations": "Todas las confirmaciones",
@@ -14234,6 +14279,30 @@
             "failed": "No se pudo guardar. Inténtalo de nuevo."
           },
           "range": "De {min} a {max}"
+        },
+        "codFollowup": {
+          "title": "Pedidos contra reembolso sin confirmar",
+          "help": "Cuando un cliente no responde a la pregunta de contra reembolso, se le recuerda una vez y después se etiqueta el pedido.",
+          "enabled": "Hacer seguimiento de los pedidos contra reembolso sin respuesta",
+          "reminderGap": "Enviar el recordatorio después de (horas)",
+          "finalGap": "Esperar una respuesta después del recordatorio (horas)",
+          "range": "De {min} a {max}",
+          "autoCancel": "Cancelar el pedido automáticamente si sigue sin haber respuesta",
+          "autoCancelHelp": "Solo si se enviaron la pregunta y el recordatorio, ni el cliente ni tu equipo han escrito en el chat desde entonces, tu equipo no ha cambiado el pedido y este sigue abierto, sin pagar, sin envío con mensajería y sin una oferta de pago abierta. En otro caso, el pedido solo se etiqueta como cod_unconfirmed.",
+          "shopDoesNotAsk": "Tu tienda no pide a los clientes que confirmen los pedidos contra reembolso. Actívalo primero.",
+          "noTemplate": "No hay plantilla de confirmación contra reembolso. Sin ella no se envía ningún recordatorio fuera de la ventana de 24 horas y el pedido no se cancela.",
+          "notes": {
+            "template": "Fuera de la ventana de 24 horas, el recordatorio usa la plantilla de confirmación contra reembolso.",
+            "woocommerce": "Los pedidos de WooCommerce solo se cancelan con la versión 1.4.0 o posterior del plugin de WordPress. Un pedido que allí sigue en Procesando puede cancelarse aunque ya lo hayas enviado: cambia su estado en WooCommerce al enviarlo.",
+            "shopify": "Los pedidos de Shopify nunca se cancelan automáticamente.",
+            "keep": "Para conservar un pedido, por ejemplo tras una llamada, ponle la etiqueta cod_confirmed."
+          },
+          "save": "Guardar",
+          "saved": "Guardado",
+          "errors": {
+            "invalid": "Revisa los ajustes: todos los números deben estar dentro del rango.",
+            "failed": "No se pudo guardar. Inténtalo de nuevo."
+          }
         }
       },
       "states": "Estados",
@@ -19880,7 +19949,10 @@
     "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}",
     "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas.",
     "codPrepaidOffer": "Tu pedido {ref} es contra reembolso. Paga ahora y ahorra {save}: {amount} en lugar de {total}. Paga aquí: {url}\nPara pagar en la entrega no tienes que hacer nada.",
-    "paymentReminder": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar aquí: {url}"
+    "paymentReminder": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar aquí: {url}",
+    "codReminderBody": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres.",
+    "codReminderBodyCancel": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres. Sin respuesta, el pedido se cancelará.",
+    "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará."
   },
   "AiSettings": {
     "features": {
@@ -28517,5 +28589,9 @@
       "summaryHint": "Una nota privada para tu equipo, solo para chats con 6 mensajes o más. Cada resumen usa créditos de IA, y los resúmenes de IA deben estar activados en los ajustes de IA.",
       "saved": "Guardado"
     }
+  },
+  "ApiKeyAlert": {
+    "title": "La clave de API \"{name}\" caduca pronto",
+    "text": "Deja de funcionar en {days, plural, one {# día} other {# días}}. Renuévala en Ajustes, API y webhooks."
   }
 }

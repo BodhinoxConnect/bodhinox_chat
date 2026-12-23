@@ -6,7 +6,9 @@
 // server errors leave the status as it is and record Meta's code only. A status
 // change notifies the workspace's owners and admins once
 // (instagram_account_health). Writes are compare-and-set on the token that was
-// checked, so a reconnect that lands meanwhile is never marked invalid. No
+// checked, so a reconnect that lands meanwhile is never marked invalid. The
+// probe also refreshes the stored username, which a rename on Instagram makes
+// stale (own comments are recognised by it, own-comment.ts). No
 // Instagram call while Instagram is off; never one inside a transaction.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -40,19 +42,20 @@ export async function notifyHealthChangeTx(tx: TenantTransaction, accountId: str
 
 /**
  * Sets a new status when the row still holds the checked token; notifies on a
- * change. Returns the status now stored.
+ * change. `username`: what Meta calls the account now, or null (not known: the
+ * stored one stays). Returns the status now stored.
  */
 export async function recordHealthTx(tx: TenantTransaction, accountId: string, instagramAccountId: string,
-  checkedTokenEnc: string, next: InstagramAccountStatus, errorCode: string | null): Promise<InstagramAccountStatus> {
+  checkedTokenEnc: string, next: InstagramAccountStatus, errorCode: string | null, username: string | null = null): Promise<InstagramAccountStatus> {
   const [row] = await tx.$queryRaw<{ status: InstagramAccountStatus; access_token_enc: string | null; username: string | null }[]>`
     SELECT status, access_token_enc, username FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND id=${instagramAccountId}::uuid FOR UPDATE`;
   if (!row) throw new InstagramError('not_found');
   // Disconnected or reconnected meanwhile: what was checked is no longer this row's token.
   if (row.status === 'disconnected' || row.access_token_enc !== checkedTokenEnc) return row.status;
-  await tx.$executeRaw`UPDATE instagram_accounts SET status=${next}, last_error_code=${errorCode}
+  await tx.$executeRaw`UPDATE instagram_accounts SET status=${next}, last_error_code=${errorCode}, username=COALESCE(${username}, username)
     WHERE account_id=${accountId}::uuid AND id=${instagramAccountId}::uuid`;
-  if (row.status !== next) await notifyHealthChangeTx(tx, accountId, instagramAccountId, next, row.username);
+  if (row.status !== next) await notifyHealthChangeTx(tx, accountId, instagramAccountId, next, username ?? row.username);
   return next;
 }
 
@@ -74,15 +77,18 @@ export async function checkHealth(accountId: string, instagramAccountId: string)
 
   let next: InstagramAccountStatus;
   let errorCode: string | null = null;
+  let username: string | null = null;
   try {
     // A Facebook Page connection (Stage 4) is probed through its Page: Instagram Login's /me does not apply to a Page token.
     // A Unified Login token's /me is the system user, so the Instagram account itself is read on graph.facebook.com.
-    const linkedId = row.connection_kind === 'facebook_page' && row.facebook_page_id
+    const linked = row.connection_kind === 'facebook_page' && row.facebook_page_id
       ? await probePageLink(row.facebook_page_id, token)
       : row.connection_kind === 'unified'
-        ? (await onConnection('unified', () => getInstagramAccount(row.ig_user_id, token))).id
-        : (await onConnection('instagram_login', () => getMe(token))).userId;
-    next = linkedId !== row.ig_user_id ? 'token_invalid'
+        ? (await onConnection('unified', () => getInstagramAccount(row.ig_user_id, token)))
+        : await onConnection('instagram_login', () => getMe(token)).then((me) => ({ id: me.userId, username: me.username }));
+    const same = linked?.id === row.ig_user_id;
+    if (same) username = linked.username;
+    next = !same ? 'token_invalid'
       : missingScopes(row.scopes, 'dm').length ? 'permission_missing' : 'active';
   } catch (error) {
     if (!isMetaTokenInvalid(error)) {
@@ -94,5 +100,5 @@ export async function checkHealth(accountId: string, instagramAccountId: string)
     next = 'token_invalid';
     errorCode = errorCodeOf(error);
   }
-  return asWorker(accountId, (tx) => recordHealthTx(tx, accountId, instagramAccountId, tokenEnc, next, errorCode));
+  return asWorker(accountId, (tx) => recordHealthTx(tx, accountId, instagramAccountId, tokenEnc, next, errorCode, username));
 }

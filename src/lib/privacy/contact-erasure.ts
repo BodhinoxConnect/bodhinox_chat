@@ -9,7 +9,8 @@
 //      contact's number on a phone number only this workspace has ever held (receipts on a
 //      number that moved between workspaces are left to the 30-day retention sweep);
 //   3. clears finished job payloads of this workspace that mention the contact and
-//      cancels its still-pending outbound webhook deliveries that name the contact's id;
+//      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
+//      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
@@ -122,7 +123,16 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     // number can move between workspaces (crm_erasure_phone_number_ids reads the tenant setting).
     const numbers = await tx.$queryRaw<{ phone_number_id: string }[]>`
       SELECT n AS phone_number_id FROM crm_erasure_phone_number_ids() n`;
-    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id) };
+    // v3.2-d: the ids Instagram comments name this contact by (Unified Login: another id than their DMs, joined by dm_igsid).
+    const commenters = await tx.$queryRaw<{ id: string }[]>`
+      WITH own AS (SELECT instagram_account_id, external_id FROM contact_channel_identities
+        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND instagram_account_id IS NOT NULL)
+      SELECT external_id AS id FROM own
+      UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
+        ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
+        WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
+    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id),
+      commenterIds: commenters.map((r) => r.id) };
   }, worker);
   if (!found) {
     // A retry after the erasure committed: the step after it may not have run.
@@ -172,13 +182,21 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}`;
   const pendingDeliveries = await worker.$executeRaw`DELETE FROM jobs
     WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status='pending' AND ${byId}`;
+  // v3.2-d: a comment webhook holds the comment's text and names only the commenter's Instagram id, never the contact's id.
+  // Whatever its status: a running one would keep its payload or be tried again. Its worker finds no row to finish.
+  // The key and its quotes cannot come from the text: inside it a quote is escaped.
+  const commentDeliveries = found.commenterIds.length ? await worker.$executeRaw`DELETE FROM jobs
+    WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery'
+      AND payload->>'event'='instagram.comment_received'
+      AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
+        WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
 
   // 4. Rows, in one transaction with the contact delete.
   const counts = await withTenant(scope, async (tx) => {
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries };
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
       header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;

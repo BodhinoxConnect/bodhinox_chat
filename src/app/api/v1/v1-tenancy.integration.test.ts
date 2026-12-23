@@ -64,10 +64,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     await disconnectDatabases();
   }, 60000);
 
-  it('covers all 25 v1 route files', () => {
+  it('covers all 26 v1 route files', () => {
     // Stage 5 (5G) added contacts/[id]/flows; v2.0-g the four calls routes (their own test below); v1.2-e five lists,
-    // contacts/[id]/tags, contacts/lookup and webhooks/samples/[event].
-    expect(Object.keys(routes)).toHaveLength(25);
+    // contacts/[id]/tags, contacts/lookup and webhooks/samples/[event]. v3.2-c: token (api-key-expiry.integration.test.ts).
+    expect(Object.keys(routes)).toHaveLength(26);
   });
 
   it("tenant A's key gets 404 for every tenant B id and B is unchanged", async () => {

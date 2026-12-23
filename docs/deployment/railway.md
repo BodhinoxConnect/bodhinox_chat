@@ -2574,6 +2574,37 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
 - **Rollback:** unset the variable. Nothing is stored.
 
+### Follow-up of unanswered cash-on-delivery questions (v3.1-f), off by default
+
+- **Migrations (additive, three):** `20270323100000_cod_followup_settings` adds one empty table with forced row security (admins write, the worker reads); `20270323100100_order_messages_kind_cod_reminder` replaces the kind check of `order_messages` by a superset with `cod_reminder` (NOT VALID) and `20270323100200` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. Two new job types, `commerce.cod_followup` (timers) and `commerce.store_cod_cancel` (bulk); no new dependency, provider or Meta permission.
+- **One new switch:** `COD_FOLLOWUP_ENABLED` (off; exactly `true`). Each workspace then turns it on in Commerce > Store settings > Marketing > **Unconfirmed cash on delivery orders**; the automatic cancel is a second choice there, off by default.
+- **Before turning it on:** the workspace asks its buyers to confirm (own shop, or a WooCommerce store with `WOOCOMMERCE_COD_CONFIRM_ENABLED`), and its **COD confirmation UTILITY template is approved** and chosen: the reminder uses it outside the 24-hour window. For WooCommerce cancels every such store has the plugin **1.4.0** and the new item of `integrations/wordpress/README.md` passed on the test site; with an older plugin the order is only tagged, its history says so, and later answers still count. Tell those shops to change the status in WooCommerce when they ship: an order still in Processing can be cancelled.
+- **Switch-on order:** Bodhinox-Worker first and restart, then Bodhinox-Web.
+- **Check:** in an internal workspace set 0.25 and 0.5 hours and the automatic cancel. Place a cash-on-delivery order from a team phone that wrote before the order, and answer nothing: one reminder, then the order is cancelled, tagged `cod_cancelled`, and its stock is free. Tap Yes afterwards: the order stays cancelled, a warning shows on it and the phone gets one reply. Place a second order, write any text after the question: it is only tagged `cod_unconfirmed`. Give a third one the tag `cod_confirmed` after its question: no reminder comes.
+- **Watch:** `SELECT kind, detail, count(*) FROM order_events WHERE kind IN ('cod_unconfirmed','cod_auto_cancelled','cod_auto_cancel_requested','cod_late_answer','store_cancel_saved','store_cancel_failed') GROUP BY 1, 2;`, Settings > Needs review for unclear reminders, and `[store-cod-cancel] not saved` (ids and a code only).
+- **Stop the cancels of one workspace:** its admin turns the automatic cancel off; store cancels still queued are withdrawn (`store_cancel_failed`, detail `cancel_withdrawn`).
+- **Rollback:** unset the variable on both services. Jobs already queued then do nothing. Orders already cancelled stay cancelled; tags stay until staff remove them. Leave the migrations in place.
+
+### API key expiry, renewal and short-lived tokens (v3.2-c), off by default
+
+- **Migrations (additive, two):** `20270323200000_api_key_renewal` adds three nullable columns to `api_keys` (no rewrite, `lock_timeout = '5s'`) and three worker-only functions; `20270323200100_api_keys_previous_hash_idx` builds one index CONCURRENTLY. If the index build is interrupted, drop the invalid index and mark the migration rolled back before running it again (its header has the commands). The existing key lookup function is not changed.
+- **One new switch:** `API_KEY_EXPIRY_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough, no rebuild.
+- **Before turning on:** `ENCRYPTION_KEY` signs the short-lived tokens (through a derived key). Rotating it ends every token at once; clients ask for a new one. Keys are not affected.
+- **Check:** in an internal workspace create a key with a 30-day expiry, call `GET /api/v1/me`, press **Renew**: the old and the new secret both answer 200. `POST /api/v1/token` with the new one gives a token that answers 200 on `/api/v1/me`. Revoke the key: both secrets and the token answer 401. Settings > Audit log shows `api_key.renewed`.
+- **Watch:** `[worker] api key expiry scheduling failed` and failed `api_keys.expiry_reminders` jobs. No log line holds a secret, hash or token.
+- **Rollback:** unset the variable on both services. Old secrets inside their 24 hours and all tokens are refused at once, so clients must already use the new secret; the renewed keys keep working. Leave the migrations in place.
+
+### Richer webhooks (v3.2-d), off by default
+
+- **Migrations:** none. **New variable:** `WEBHOOK_SOURCE_ENABLED=true` (exactly), read at run time: a restart is enough.
+- **Turn on:** Bodhinox-Worker first, then Bodhinox-Web. With web alone, endpoints can subscribe to `instagram.comment_received` but nothing is sent.
+- **While it is off:** webhook payloads and public API answers are unchanged.
+- **Fields that need other switches:** `source.product_id` needs `PRODUCT_INQUIRY_ENABLED`, `source.chat_link_id` needs `CHAT_SOURCE_TRACKING_ENABLED`; without them those fields are null.
+- **Before turning it on:** a receiver that refuses unknown fields will see a new `source` key on two events it already gets.
+- **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
+- **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
+- **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.
+
 ### Safe resend for chat sends (client_request_id)
 
 - **Migration (additive, one):** `20270324100000_send_requests` creates `send_requests` (forced row security, worker role only). It references `accounts` and `auth_users`, so it takes a brief lock on both under `lock_timeout = '5s'`. If it aborts: `prisma migrate resolve --rolled-back 20270324100000_send_requests`, then the job again.
