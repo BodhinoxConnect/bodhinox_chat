@@ -27,6 +27,9 @@ import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdRuleActionDto, AdRuleDto } from '@/lib/meta-ads/rules';
 
 const LEVELS = ['campaign', 'adset', 'ad'] as const;
+/** The words of the rule's sentence, standing alone as a choice. */
+const upperFirst = (word: string) => word.charAt(0).toLocaleUpperCase() + word.slice(1);
+
 const METRICS = ['cost_per_result', 'spend', 'ctr', 'cpm'] as const;
 const WINDOWS = [1, 3, 7] as const;
 /** A row's icon says what the rule does. */
@@ -243,13 +246,13 @@ function NewRuleDialog({ canPause, from, onClose, onCreated }: { canPause: boole
           <div className="space-y-1">
             <Label htmlFor="rule-metric">{t('when')}</Label>
             <OptionSelect id="rule-metric" value={metric} onValueChange={(v) => setMetric(v as typeof metric)}
-              options={METRICS.map((m) => ({ value: m, label: t(`metrics.${m}`) }))} />
+              options={METRICS.map((m) => ({ value: m, label: upperFirst(t(`metrics.${m}`)) }))} />
           </div>
           <div className="flex flex-wrap gap-2">
             <div className="space-y-1">
               <Label>{t('is')}</Label>
               <SegmentedControl aria-label={t('is')} value={operator} onValueChange={setOperator}
-                options={(['gt', 'lt'] as const).map((o) => ({ value: o, label: t(`operators.${o}`) }))} />
+                options={(['gt', 'lt'] as const).map((o) => ({ value: o, label: upperFirst(t(`operators.${o}`)) }))} />
             </div>
             <div className="min-w-32 flex-1 space-y-1">
               <Label htmlFor="rule-threshold">{metric === 'ctr' ? t('percent') : t('amount')}</Label>
@@ -268,12 +271,12 @@ function NewRuleDialog({ canPause, from, onClose, onCreated }: { canPause: boole
           <div className="space-y-1">
             <Label>{t('then')}</Label>
             <SegmentedControl aria-label={t('then')} value={ruleAction} onValueChange={setRuleAction}
-              options={[{ value: 'pause', label: t('actions.pause'), disabled: !canPause }, { value: 'notify', label: t('actions.notify') }]} />
+              options={[{ value: 'pause', label: t('actions.pause'), disabled: !canPause }, { value: 'notify', label: t('alertMe') }]} />
           </div>
           <div className="space-y-1">
             <Label>{t('anyActive')}</Label>
             <SegmentedControl aria-label={t('anyActive')} value={level} onValueChange={setLevel}
-              options={LEVELS.map((l) => ({ value: l, label: t(`levels.${l}`) }))} />
+              options={LEVELS.map((l) => ({ value: l, label: upperFirst(t(`levels.${l}`)) }))} />
           </div>
         </div>
         <p className="px-4 text-xs text-muted-foreground">{t('currencyHelp')}</p>

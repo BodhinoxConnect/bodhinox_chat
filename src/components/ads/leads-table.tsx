@@ -21,6 +21,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
+import { MoreMenu } from '@/components/ui/page-header';
 import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
@@ -267,6 +268,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   const clearFilters = () => setFilters(EMPTY);
   // A segment knows the form, not the ad or the dates: with those set, a campaign would reach more people than the list shows.
   const narrowed = !!(filters.adId || filters.from || filters.to);
+  const noCampaign = busy !== null || narrowed || failed || leads.length === 0;
   const open = leads.find((l) => l.id === openId) ?? null;
   // The same fields sit in the row (sm and wider) and in the phone's Filters panel.
   const formField = (
@@ -311,9 +313,18 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
             </div>
             {chips.length > 0 && <Button type="button" variant="ghost" onClick={clearFilters}>{tFilters('clear')}</Button>}
           </div>
-          <div className="ms-auto flex flex-wrap gap-2">
+          {/* Phones: one row, the two actions behind "...". */}
+          {canSegment && (
+            <div className="ms-auto sm:hidden">
+              <MoreMenu actions={[
+                { label: t('chatLeads.message'), icon: Megaphone, disabled: noCampaign, onSelect: () => void broadcastToLeads() },
+                ...(canManage ? [{ label: t('exportCsv'), icon: Download, disabled: busy !== null, onSelect: () => void exportCsv() }] : []),
+              ]} />
+            </div>
+          )}
+          <div className="ms-auto hidden flex-wrap gap-2 sm:flex">
             {canSegment && (
-              <Button type="button" variant="outline" disabled={busy !== null || narrowed || failed || leads.length === 0} onClick={broadcastToLeads}
+              <Button type="button" variant="outline" disabled={noCampaign} onClick={broadcastToLeads}
                 aria-describedby={narrowed ? 'leads-campaign-note' : undefined}>
                 {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
                 {t('chatLeads.message')}
@@ -350,7 +361,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     data-testid="lead-row"
                     leading={<PersonAvatar name={named ? name : null} icon={LEAD_ICONS[lead.status]} />}
                     name={name}
-                    detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : rest}
+                    detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : <span className="max-sm:line-clamp-1 max-sm:break-all">{rest}</span>}
                     value={
                       <>
                         <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>

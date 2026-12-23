@@ -48,15 +48,15 @@
   }
   html[data-mode="dark"][data-theme="blue"][data-mode][data-mode] { --primary: #0091ff; --primary-hover: #0091ff; --primary-soft: #0091ff33; --primary-soft-2: #0091ff47; --ring: #0091ff; }
   html:not([data-theme="blue"])[data-mode][data-mode] { --ios-blue: var(--primary); }
-  /* Full-screen lists (Inbox, Contacts) sit on plain white, as Messages and Contacts do. */
-  html[data-mode="light"] .studio-shell:has(.studio-main > :is(.studio-inbox, .studio-fill)) { --background: #ffffff; }
+  /* Full-screen lists (Inbox, Contacts, Calls) sit on plain white, as Messages and Contacts do. */
+  html[data-mode="light"] .studio-shell:has(.studio-main > :is(.studio-inbox, .studio-fill.bg-card)) { --background: #ffffff; }
   /* One contact's own page is white groups on the grey page, like a card in Contacts. */
   html[data-mode="light"] .studio-shell.studio-shell:has([data-contact-page]) { --background: #f2f2f7; }
   .studio-fill:has([data-contact-page]) { background: var(--background); }
   /* A switch that is on is green on iPhone. */
   [data-slot="switch"][data-checked] { background: var(--color-emerald-500); }
   /* In the dark those lists are true black too, like the bars around them. */
-  html[data-mode="dark"] :is(.studio-inbox, .studio-fill) { --card: #000000; }
+  html[data-mode="dark"] :is(.studio-inbox, .studio-fill.bg-card) { --card: #000000; }
   /* On the grey page a card is white with no outline and no shadow. */
   .studio-shell .studio-main :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border:not([data-slot="button"], [role="checkbox"]), .bg-grouped-surface.border) { border-color: transparent !important; }
 

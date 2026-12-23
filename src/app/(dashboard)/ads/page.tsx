@@ -313,12 +313,15 @@ function AdsPageContent() {
       {reporting && <AdsRail value={tab} tabs={tabs} onChange={openTab} />}
       <div ref={paneRef} className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-6 p-4 sm:p-6 xl:px-9 xl:py-8">
+      <div className={cn('flex items-center gap-3', reporting && tab === 'ads' && 'lg:contents')}>
       <PageHeader
         // On Ads the top bar already names the page: from lg the title is only read out.
-        className={cn('mb-0!', reporting && tab === 'ads' && 'lg:sr-only')}
+        className={cn('mb-0! min-w-0 flex-1', reporting && tab === 'ads' && 'lg:sr-only')}
         title={reporting ? t(`tabs.${tab}`) : t('title')}
         primaryAction={actions && <span className={cn('contents', headerActions && 'lg:hidden')}>{actions}</span>}
       />
+      {reporting && (tab === 'results' || tab === 'campaigns') && <div className="hidden lg:block">{toolbar}</div>}
+      </div>
       {actions && headerActions && createPortal(actions, headerActions)}
       {checklist}
       {settingUp && !numbersLoading && setupPage}
@@ -353,7 +356,7 @@ function AdsPageContent() {
             />
             {tab === 'ads' && canCreate && <AdAskHero onAsk={askWriter} />}
             {(tab === 'ads' || tab === 'results' || tab === 'campaigns') && (
-              <div className="flex flex-wrap items-center justify-end gap-3 empty:hidden max-sm:justify-start">
+              <div className={cn('flex flex-wrap items-center justify-end gap-3 empty:hidden max-sm:justify-start', tab !== 'ads' && 'lg:hidden')}>
                 {tab === 'ads' && (
                   <SegmentedControl<'all' | 'made'> aria-label={t('adsFrom.label')} className="me-auto" value={adsFrom} onValueChange={setAdsFrom}
                     options={[{ value: 'all', label: t('adsFrom.all') }, { value: 'made', label: t('adsFrom.made'), count: draftsToCheck || undefined }]} />
