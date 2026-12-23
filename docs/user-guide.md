@@ -53,7 +53,7 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
 | Sell | Online store `/commerce/store` | Store, Discounts, Blog, Reviews, More (Files, Store settings) | Open the store builder |
 | | Analytics `/analytics` | Overview, My dashboards, Conversations, Store (under More: Campaign results, Team, Reports) | Pick a period |
-| | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections | Configure owner security and WhatsApp |
+| | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
 
 Old links still work: `/commerce/settings?section=…` opens Settings › Shop, `/settings?tab=tags` and `?tab=custom-fields` open the Contacts pages, `/settings?tab=ads` opens the Meta card inside Settings › Integrations, and `/agents?tab=setup|features|channels|usage` open the AI pages now in Settings.
 
@@ -115,7 +115,7 @@ For businesses that already manage their own WhatsApp app in Meta for Developers
 
 1. In **Contacts → Tags**, create `New lead`, `Qualified`, and `Follow-up`. Add any custom fields you need in **Contacts → Custom fields**, such as `Product interest`.
 2. In **Contacts**, add one test contact (for example, *Asha Rao*) with the correct country-code phone number. Add `New lead`; optionally import a small, consented CSV. Search and phone identity matching help prevent duplicate records.
-3. In **Pipelines**, the first workspace can seed a default pipeline with **New lead → Qualified → Proposal sent → Negotiation → Won**. Owner/admin can use pipeline settings to rename, add, reorder or remove empty stages. Choose a currency in **Settings → Deals & currency**.
+3. In **Pipelines**, the first workspace can seed a default pipeline with **New lead → Qualified → Proposal sent → Negotiation → Won**. Owner/admin can use pipeline settings to rename, add, reorder or remove empty stages. Choose a currency in **Settings → General**.
 4. Choose **Add Deal**, for example `Asha — Annual plan`, value `₹25,000`, link Asha's contact, select **New lead**, assign an agent and add an expected close date. Move the deal across the board as sales work advances; open it to edit value, notes, outcome or linked conversation. Pipeline analytics summarize the board.
 5. In **Settings → Team members**, create a one-time invitation link for an `agent`, `admin` or `viewer`; choose expiry (1, 7 or 30 days). Copy/share it immediately. A new invitee signs up from the link and, after verifying their email, signs in straight into your workspace as that role; an existing user signs in from the link and accepts. People in several workspaces return to the one they used last. An agent can take the conversation, manually reply, and update the deal. Manual sending pauses bot/flow replies for that conversation until someone explicitly resumes automation.
 
@@ -312,7 +312,7 @@ it is priced from your catalogue, not from the prices Meta shows.
 ### Courier shipping (Shiprocket)
 
 1. In Shiprocket: Settings → API → Create an API user (not your own login).
-2. In Bodhinox: Settings → Meetings & shipping → Shiprocket. Enter the API user email and password, press **Check details**, choose the pickup location, optionally set a default package, and **Connect Shiprocket**.
+2. In Bodhinox: Settings → Integrations → Shiprocket. Enter the API user email and password, press **Check details**, choose the pickup location, optionally set a default package, and **Connect Shiprocket**.
 3. Press **Generate token**, copy the webhook URL and the token (shown once) into Shiprocket → Settings → API → Webhooks.
 4. On a paid order, **Create shipment**, check the package size and confirm. This charges your Shiprocket wallet. The AWB, courier and tracking status appear on the order; use **Track**, **Label**, **Cancel shipment** (before pickup) or **Assign courier again** (only after Shiprocket refused the courier assignment).
 5. If Shiprocket did not confirm a shipment or a courier assignment, Bodhinox never repeats it automatically; it looks it up and, if it cannot find it, opens a shipment exception for an admin.
@@ -354,15 +354,15 @@ Per day: money captured, refunds (including ones made in the Razorpay dashboard)
 
 ## 9d. Online meetings and courier shipping
 
-- **Settings → Meetings & shipping** is where admins connect Zoom (online appointments) and Shiprocket (courier shipping). Both are optional and off until connected.
+- **Settings → Integrations** is where admins connect Zoom (online appointments) and Shiprocket (courier shipping). Both are optional and off until connected.
 - Creating and cancelling courier shipments needs the **Create and cancel courier shipments** permission; connecting Zoom needs **Connect Zoom for online meetings**. Both can be taken away from admins in Settings → Team members → Feature permissions.
 
 ### Online meetings (Zoom)
 
-- Settings → Meetings & shipping → Zoom meetings → **Connect Zoom**. A Zoom account admin approves the app once. Meetings for confirmed online appointments are then created automatically. The host is the practitioner's Zoom host email (Appointments → Practitioners), or otherwise the admin who connected Zoom.
+- Settings → Integrations → Zoom → **Connect Zoom**. A Zoom account admin approves the app once. Meetings for confirmed online appointments are then created automatically. The host is the practitioner's Zoom host email (Appointments → Practitioners), or otherwise the admin who connected Zoom.
 - If an appointment shows that its meeting needs attention, open its task. **Create again** makes a new Zoom meeting; **Use supplied link** goes back to the service's own meeting link.
 - **Disconnect** stops Bodhinox from creating, moving or removing meetings. Links already sent keep working.
-- After Zoom is connected (Settings → Meetings & shipping), set a **Zoom host email** on each practitioner who hosts from their own Zoom user in your Zoom account; leave it blank to host from the account that connected Zoom.
+- After Zoom is connected (Settings → Integrations → Zoom), set a **Zoom host email** on each practitioner who hosts from their own Zoom user in your Zoom account; leave it blank to host from the account that connected Zoom.
 - The appointment sheet shows the meeting state and, after the meeting, what Zoom recorded about joins. This is evidence only: mark the appointment completed or no-show yourself. A **Record outcome** task reminds the practitioner after Zoom reports the meeting ended.
 - If the sheet says **Needs attention**, choose **Create again** (a new Zoom meeting and link) or **Use supplied link** (go back to the link you entered before Zoom).
 
@@ -476,12 +476,12 @@ The assistant helps your team; it never acts on its own. Summaries, suggested re
 ## 9h. Plans, usage, privacy and account
 
 ### Plan & usage
-- Settings → **Plan & usage** shows each limit of your plan with its meter: contacts, connected integrations, messages sent this month, AI replies and tokens, members, flows, automations and more. Each finite limit says what happens when it is reached; **How limits work** explains it in full. Customers who message you are always added as contacts, even past the limit, and inbound messages, opt-outs and payment notifications always keep working.
+- Settings → **Plan & billing** shows each limit of your plan with its meter: contacts, connected integrations, messages sent this month, AI replies and tokens, members, flows, automations and more. Each finite limit says what happens when it is reached; **How limits work** explains it in full. Customers who message you are always added as contacts, even past the limit, and inbound messages, opt-outs and payment notifications always keep working.
 - Owners and admins get one notice (and an email when email is configured) at 80% and at 100% of a limit each month.
 - The subscription card explains what happens if a subscription ends or stays unpaid: the workspace moves to Free and nothing is deleted (extras are archived and come back on resubscribing). A plan's features and limits stay as they were when you subscribed, including at renewal.
 
 ### Integration health
-- Settings → **Meetings & shipping** starts with the Integration health card: each connected integration with its state, last success, last error and a link to fix it.
+- Settings → **Integrations** lists every tool with its state; choose one to open its own page. The **Integration health** card (each connected integration with its state, last success, last error and a link to fix it) is under **Advanced** at the bottom of the list.
 
 ### Privacy & access
 - Settings → **Privacy & access**:
