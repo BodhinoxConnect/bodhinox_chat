@@ -16,11 +16,13 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 interface Answers { adAccounts: number; manageEnabled: boolean; missingScopes: string[] }
 
-export function MetaAdsSetup({ connection, whatsappNumbers, canEdit }: {
+export function MetaAdsSetup({ connection, whatsappNumbers, canEdit, refreshKey }: {
   connection: MetaAdConnectionDto;
   /** Null while they load. */
   whatsappNumbers: number | null;
   canEdit: boolean;
+  /** Changes when an ad account is linked or removed: the steps are read again. */
+  refreshKey: number;
 }) {
   const t = useTranslations('Ads');
   const [answers, setAnswers] = useState<Answers | null>(null);
@@ -42,7 +44,7 @@ export function MetaAdsSetup({ connection, whatsappNumbers, canEdit }: {
       })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [tries]);
+  }, [tries, refreshKey]);
 
   const steps = answers && whatsappNumbers !== null ? setupSteps({
     enabled: true, whatsappNumbers, connected: connection.status === 'active', pageId: connection.pageId, ...answers,

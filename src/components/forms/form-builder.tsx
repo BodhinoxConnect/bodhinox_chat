@@ -133,6 +133,8 @@ export function FormBuilder({
     const next = newScreen(draft.definition, { title: t("newScreenTitle"), button: t("newScreenButton") });
     setDefinition((def) => ({ ...def, screens: [...def.screens, next] }));
     setScreenIndex(screens.length);
+    // The button that was pressed may be gone: go on in the new screen.
+    requestAnimationFrame(() => document.getElementById("screen-title")?.focus());
   }
 
   function removeScreen(index: number) {
@@ -398,6 +400,7 @@ export function FormBuilder({
                       readOnly={readOnly}
                       maxLength={FORM_LIMITS.screenTitleMax}
                       aria-invalid={screenErr("title").length > 0}
+                      aria-describedby={screenErr("title").length ? "screen-title-error" : undefined}
                       onChange={(e) => updateScreen(current, { title: e.target.value })}
                       className={groupedInput}
                     />
@@ -413,6 +416,7 @@ export function FormBuilder({
                       readOnly={readOnly}
                       maxLength={FORM_LIMITS.buttonLabelMax}
                       aria-invalid={screenErr("button_label").length > 0}
+                      aria-describedby={screenErr("button_label").length ? "screen-button-error" : undefined}
                       onChange={(e) => updateScreen(current, { button_label: e.target.value })}
                       className={groupedInput}
                     />
@@ -481,6 +485,7 @@ export function FormBuilder({
                   >
                     <Textarea
                       id="form-success"
+                      aria-describedby="form-success-hint form-success-error"
                       value={draft.definition.success_message ?? ""}
                       readOnly={readOnly}
                       maxLength={FORM_LIMITS.successMessageMax}

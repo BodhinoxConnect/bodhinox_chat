@@ -146,10 +146,10 @@ export function ConversionsReview({ folded = false, onResolved }: { folded?: boo
   );
   if (folded) {
     // A full page of 100 may not be all of them.
-    const count = `${page.events.length}${page.nextCursor ? '+' : ''}`;
+    const count = page.events.length;
     return (
       <div data-support-area="ads.conversions">
-        <AdsFold icon={TriangleAlert} title={t('reviewCount', { count })} testId="ads-conversions-review">
+        <AdsFold icon={TriangleAlert} title={t(page.nextCursor ? 'reviewCountMore' : 'reviewCount', { count })} testId="ads-conversions-review">
           <p className="mb-3 px-4 text-[13px] text-muted-foreground">{t('reviewHelp')}</p>
           {list}
         </AdsFold>

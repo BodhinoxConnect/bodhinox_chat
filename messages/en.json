@@ -21453,7 +21453,8 @@
       },
       "loadMore": "Load more",
       "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here.",
-      "reviewCount": "{count} conversions need your answer"
+      "reviewCount": "{count, plural, one {# conversion needs your answer} other {# conversions need your answer}}",
+      "reviewCountMore": "More than {count} conversions need your answer"
     },
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
     "openSettings": "Open Settings > Ads",

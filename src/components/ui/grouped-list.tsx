@@ -55,7 +55,8 @@ export const groupedSelect = cn(groupedControl, "min-h-9 w-auto min-w-0 gap-1.5 
 /**
  * A form row of a grouped list: the label (and a hint) at the start, its control at the end. `stacked`
  * puts the control below at full width. Give `htmlFor` for a field, or `labelId` for a control that is
- * labelled with aria-labelledby (a switch).
+ * labelled with aria-labelledby (a switch). With `htmlFor` the hint and error get the ids `<htmlFor>-hint`
+ * and `<htmlFor>-error`, for the control's aria-describedby.
  */
 export function GroupedListField({ label, hint, error, htmlFor, labelId, stacked = false, children }: {
   label: React.ReactNode
@@ -75,11 +76,11 @@ export function GroupedListField({ label, hint, error, htmlFor, labelId, stacked
       <div className={cn("flex min-h-8", stacked ? "flex-col gap-2" : "items-center justify-between gap-4")}>
         <span className={cn("min-w-0", !stacked && "max-w-[70%] shrink-0")}>
           <LabelTag htmlFor={htmlFor} id={labelId} className="block text-body">{label}</LabelTag>
-          {hint ? <span className="mt-0.5 block text-footnote text-muted-foreground">{hint}</span> : null}
+          {hint ? <span id={htmlFor && `${htmlFor}-hint`} className="mt-0.5 block text-footnote text-muted-foreground">{hint}</span> : null}
         </span>
         {children}
       </div>
-      {error ? <p role="alert" className="mt-1 text-footnote font-medium text-destructive">{error}</p> : null}
+      {error ? <p id={htmlFor && `${htmlFor}-error`} role="alert" className="mt-1 text-footnote font-medium text-destructive">{error}</p> : null}
     </div>
   )
 }

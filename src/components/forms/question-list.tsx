@@ -74,7 +74,8 @@ export function QuestionList({ fields, path, errors, readOnly, customFields, cre
             setKeys(keys.filter((_, j) => j !== i));
             setOpenKey(null);
             onRestructure(fields.filter((_, j) => j !== i));
-            addButton.current?.focus();
+            // After the redraw: on a full screen the button is off until this question is gone.
+            requestAnimationFrame(() => addButton.current?.focus());
           }}
           onMove={(delta) => {
             setKeys(moveItem(keys, i, i + delta));

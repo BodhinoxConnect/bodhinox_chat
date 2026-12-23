@@ -22,7 +22,7 @@ import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './s
 
 const accountLabel = (a: AvailableAdAccount) => `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}`;
 
-export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
+export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onChanged?: () => void }) {
   const t = useTranslations('Ads.accounts');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -66,6 +66,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
       if (!res.ok) throw new Error();
       setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
       setAvailable(null);
+      onChanged?.();
       toast.success(action === 'add' ? t('added') : t('removed'));
     } catch {
       toast.error(t('changeFailed'));

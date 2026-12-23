@@ -21453,7 +21453,8 @@
       },
       "loadMore": "Carregar mais",
       "emptyBody": "Quando uma conversa de um anúncio vira lead ou compra, ela é enviada à Meta e listada aqui.",
-      "reviewCount": "{count} conversões precisam da sua resposta"
+      "reviewCount": "{count, plural, one {# conversão precisa da sua resposta} other {# conversões precisam da sua resposta}}",
+      "reviewCountMore": "Mais de {count} conversões precisam da sua resposta"
     },
     "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configurações > Anúncios.",
     "openSettings": "Abrir Configurações > Anúncios",

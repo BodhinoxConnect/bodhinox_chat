@@ -87,6 +87,7 @@ export function MetaAdsCard() {
   const confirm = useConfirm();
   const { canEditSettings: canEdit } = useAuth();
   const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
+  const [accountsChanged, setAccountsChanged] = useState(0);
   const [status, setStatus] = useState<Status | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -344,7 +345,7 @@ export function MetaAdsCard() {
 
       {status?.enabled && (connection?.status === 'active' || connection?.status === 'token_invalid') && (
         // The ad accounts are their own group under the connection.
-        <MetaAdAccounts canEdit={canEdit && connection.status === 'active'} />
+        <MetaAdAccounts canEdit={canEdit && connection.status === 'active'} onChanged={() => setAccountsChanged((n) => n + 1)} />
       )}
 
       {status?.enabled && connection?.status === 'active' && (
@@ -352,7 +353,7 @@ export function MetaAdsCard() {
       )}
 
       {status?.enabled && (connection?.status === 'active' || connection?.status === 'token_invalid') && (
-        <MetaAdsSetup key={connection.status} connection={connection} canEdit={canEdit}
+        <MetaAdsSetup key={connection.status} refreshKey={accountsChanged} connection={connection} canEdit={canEdit}
           whatsappNumbers={numbersLoading ? null : numbers.filter((n) => !n.removed).length} />
       )}
     </div>

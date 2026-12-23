@@ -21453,7 +21453,8 @@
       },
       "loadMore": "Cargar más",
       "emptyBody": "Cuando un chat de un anuncio se convierte en lead o compra, se envía a Meta y aparece aquí.",
-      "reviewCount": "{count} conversiones necesitan tu respuesta"
+      "reviewCount": "{count, plural, one {# conversión necesita tu respuesta} other {# conversiones necesitan tu respuesta}}",
+      "reviewCountMore": "Más de {count} conversiones necesitan tu respuesta"
     },
     "tokenInvalid": "El acceso a Meta caducó, así que los resultados ya no se actualizan. Un administrador debe volver a conectar en Configuración > Anuncios.",
     "openSettings": "Abrir Configuración > Anuncios",
