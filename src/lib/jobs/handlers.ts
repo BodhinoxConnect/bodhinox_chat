@@ -149,6 +149,9 @@ export async function scheduleWork() {
   // Hourly expiry of 30-day-old report files.
   await import('@/lib/analytics/reports').then((m) => m.scheduleReportSweeps())
     .catch(() => console.error('[worker] report sweep scheduling failed'));
+  // Hourly expiry of 24-hour chat export files, whatever CHAT_EXPORT_V2_ENABLED says.
+  await import('@/lib/jobs/chat-export').then((m) => m.scheduleChatExportSweeps())
+    .catch(() => console.error('[worker] chat export sweep scheduling failed'));
   // Scheduled report delivery: every 5 minutes, one job per workspace with a due schedule.
   await import('@/lib/analytics/report-schedules').then((m) => m.scheduleReportSchedules())
     .catch(() => console.error('[worker] report schedule scheduling failed'));
@@ -718,6 +721,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'analytics.report' || job.type === 'analytics.report_sweep')
       // Builds one CSV or PDF report into private storage, or expires old report files.
       await (await import('@/lib/analytics/reports')).handleReportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'inbox.chat_export' || job.type === 'inbox.chat_export_sweep')
+      // Builds one chat export as the member who asked, or deletes chat export files past their 24 hours.
+      await (await import('@/lib/jobs/chat-export')).handleChatExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'analytics.report_schedules')
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);

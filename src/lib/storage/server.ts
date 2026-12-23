@@ -5,6 +5,10 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   ListObjectsV2Command,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Prisma } from '@prisma/client';
@@ -341,5 +345,56 @@ export async function getPrivateObjectRange(key: string, range?: { start: number
     length: object.ContentLength,
     total: total ? Number(total) : object.ContentLength,
     contentRange: object.ContentRange,
+  };
+}
+/** S3 parts other than the last must be at least 5 MiB; 8 MiB keeps memory bounded. */
+const PRIVATE_PART_BYTES = 8 * 1024 * 1024;
+export interface PrivateObjectSink {
+  write(chunk: Uint8Array): Promise<void>;
+  /** Completes the object; returns its size in bytes. */
+  finish(): Promise<number>;
+  /** Discards everything written (best effort). */
+  abort(): Promise<void>;
+}
+/**
+ * Streams a private object as a multipart upload, about one part in memory. Nothing is visible under the key until
+ * finish(); writing the same key again replaces it, so a retried job is safe. The caller pins the key to its workspace.
+ */
+export function privateObjectSink(key: string, contentType: string): PrivateObjectSink {
+  const target = { Bucket: process.env.S3_BUCKET, Key: key };
+  const parts: { ETag: string | undefined; PartNumber: number }[] = [];
+  let uploadId: string | undefined;
+  let pending: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let total = 0;
+  const flush = async () => {
+    if (!uploadId) {
+      uploadId = (await s3().send(new CreateMultipartUploadCommand({ ...target, ContentType: contentType }))).UploadId;
+      if (!uploadId) throw new Error('Upload could not start');
+    }
+    const body = Buffer.concat(pending, pendingBytes);
+    pending = [];
+    pendingBytes = 0;
+    const PartNumber = parts.length + 1;
+    const uploaded = await s3().send(new UploadPartCommand({ ...target, UploadId: uploadId, PartNumber, Body: body }));
+    parts.push({ ETag: uploaded.ETag, PartNumber });
+  };
+  return {
+    async write(chunk) {
+      if (!chunk.byteLength) return;
+      pending.push(chunk);
+      pendingBytes += chunk.byteLength;
+      total += chunk.byteLength;
+      if (pendingBytes >= PRIVATE_PART_BYTES) await flush();
+    },
+    async finish() {
+      if (pendingBytes > 0 || parts.length === 0) await flush();
+      await s3().send(new CompleteMultipartUploadCommand({ ...target, UploadId: uploadId, MultipartUpload: { Parts: parts } }));
+      return total;
+    },
+    async abort() {
+      pending = [];
+      if (uploadId) await s3().send(new AbortMultipartUploadCommand({ ...target, UploadId: uploadId })).catch(() => undefined);
+    },
   };
 }

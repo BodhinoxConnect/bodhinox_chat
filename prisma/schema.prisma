@@ -6766,3 +6766,37 @@ model first_reply_open_times {
   @@id([account_id, conversation_id, wait_at])
   @@index([account_id, wait_at], map: "first_reply_open_times_wait_idx")
 }
+
+/// v3.0-f (20270321100000_chat_exports): one prepared chat export; its requester can download the file for 24 hours.
+/// RLS: a member reads and asks for their own rows only; the worker writes the rest. No customer content.
+/// Partial indexes chat_exports_due_idx (expires_at, ready) and chat_exports_open_idx (created_at, queued/running) and the checks are owned by the SQL.
+model chat_exports {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  requested_by String @db.Uuid
+  /// csv | xlsx | txt
+  format String
+  range_from DateTime? @db.Date
+  range_to DateTime? @db.Date
+  timezone String
+  include_media Boolean @default(false)
+  email_requested Boolean @default(false)
+  /// queued | running | ready | failed | expired
+  status String @default("queued")
+  object_key String?
+  masked Boolean?
+  includes_hidden Boolean?
+  message_count Int?
+  call_count Int?
+  media_count Int?
+  media_skipped Int?
+  truncated Boolean @default(false)
+  byte_size BigInt?
+  error String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  finished_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, requested_by, created_at(sort: Desc)], map: "chat_exports_member_idx")
+}
