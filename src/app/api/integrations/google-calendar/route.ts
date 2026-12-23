@@ -1,7 +1,7 @@
 // /api/integrations/google-calendar — the caller's OWN Google Calendar connection (v2.2-g). No id is ever taken.
 //   GET     any member: { available, reason, connected, status, google_email, connected_at, is_practitioner,
 //           last_read_error_at }. Never a token or a busy time, never a colleague's connection.
-//   DELETE  any member: removes their own (revoked at Google best-effort), audited. Allowed while the switch is off, so a stored
+//   DELETE  any member: removes their own (revoked at Google best-effort, unless another connection uses the same Google account), audited. Allowed while the switch is off, so a stored
 //           token can always be cleared.
 // Mutations need the session's Origin + CSRF proof.
 

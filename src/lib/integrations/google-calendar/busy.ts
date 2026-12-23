@@ -135,11 +135,14 @@ export async function refreshCalendarBusy(accountId: string, scope: BusyScope, m
     // One member can be linked to more than one practitioner: each calendar is read once, the oldest first.
     const freshMs = mode === 'book' ? BUSY_BOOKING_FRESH_MS : BUSY_FRESH_MS;
     const connections = [...new Map(rows.map((r) => [r.connection_id, r])).values()];
+    // Only a booking with one calendar always tries. "Any practitioner" can mean 50 of them, each with several calls, from one
+    // public request: it keeps the limits of a slot list, and the ones left out count as unchecked when what is saved is old.
+    const sole = mode === 'book' && connections.length === 1;
     const stale = connections.filter((c) => c.status === 'active'
       && age(c.busy_fetched_at) > freshMs
-      && (mode === 'book' || age(c.last_read_error_at) > BUSY_ERROR_PAUSE_MS))
+      && (sole || age(c.last_read_error_at) > BUSY_ERROR_PAUSE_MS))
       .sort((a, b) => age(b.busy_fetched_at) - age(a.busy_fetched_at) || a.connection_id.localeCompare(b.connection_id))
-      .slice(0, mode === 'list' ? MAX_REFRESH_PER_CALL : undefined);
+      .slice(0, MAX_REFRESH_PER_CALL);
     const ids = stale.map((c) => c.connection_id);
     const claimed = ids.length ? (await calendarWorker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`UPDATE calendar_connections
         SET busy_claimed_until = now() + interval '15 seconds'
@@ -170,6 +173,22 @@ export async function refreshCalendarBusy(accountId: string, scope: BusyScope, m
     console.warn('[google calendar] busy refresh failed', { error: error instanceof Error ? error.name : 'unknown' });
     return { unchecked: [] };
   }
+}
+
+/**
+ * One of our own events was written: the next slot list or booking reads Google again. Until that is done the saved busy times
+ * keep counting, or a concurrent booking would see none at all, but without `own` (where the event is and was): a cancelled or
+ * moved appointment must not keep its old time closed.
+ */
+export async function releaseOwnBusy(tx: TenantTransaction, accountId: string, connectionId: string, own: readonly Block[]): Promise<void> {
+  const [saved] = await tx.$queryRaw<{ busy_blocks: unknown }[]>`SELECT busy_blocks FROM calendar_connections
+    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND busy_fetched_at IS NOT NULL FOR UPDATE`;
+  if (!saved) return;
+  const blocks = subtractIntervals(Array.isArray(saved.busy_blocks) ? saved.busy_blocks.filter(isBlock) : [], own);
+  // A minute past the limit, so the clocks of the server and the database need not agree exactly.
+  await tx.$executeRaw`UPDATE calendar_connections SET busy_blocks=${JSON.stringify(blocks)}::jsonb,
+      busy_fetched_at=least(busy_fetched_at, now() - ${BUSY_FRESH_MS + 60_000}::int * interval '1 millisecond')
+    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
 }
 
 const isBlock = (b: unknown): b is Block => Array.isArray(b) && b.length === 2 && b.every((n) => Number.isFinite(n)) && b[0] < b[1];
