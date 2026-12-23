@@ -169,12 +169,12 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                       aria-pressed={on}
                       onClick={() => setPicked(c.id)}
                       className={cn(
-                        'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
+                        'flex min-h-9 w-full py-1 items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
                         on ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                       )}
                     >
                       <span className={cn('shrink-0 [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
-                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                      <span className="min-w-0 flex-1 break-words">{c.label}</span>
                       {count > 0 && (
                         <span className="bg-primary text-primary-foreground flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
                           {count}

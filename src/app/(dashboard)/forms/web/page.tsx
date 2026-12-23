@@ -16,7 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GroupedList } from "@/components/ui/grouped-list";
@@ -173,26 +173,26 @@ export default function WebFormsPage() {
         </GroupedList>
       )}
 
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>{t("createTitle")}</SheetTitle>
-            <SheetDescription>{t("createDesc")}</SheetDescription>
-          </SheetHeader>
-          <form className="space-y-2 px-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("createTitle")}</DialogTitle>
+            <DialogDescription>{t("createDesc")}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void create(); }}>
             <Label htmlFor="web-form-name">{t("nameLabel")}</Label>
             <Input id="web-form-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoFocus />
             {createError && <p role="alert" className="text-xs text-destructive">{createError}</p>}
           </form>
-          <SheetFooter>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>{t("cancel")}</Button>
             <Button onClick={() => void create()} disabled={creating || !name.trim()}>
               {creating && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("create")}
             </Button>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>{t("cancel")}</Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

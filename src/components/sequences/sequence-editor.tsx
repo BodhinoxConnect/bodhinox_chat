@@ -37,6 +37,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
@@ -250,7 +251,7 @@ export function SequenceEditor({ id }: { id: string }) {
           onAddExisting={(flowId) => run(() => sequenceApi.addExisting(id, flowId))} />
       )}
       {renaming && (
-        <RenameSheet t={t} name={sequence.name} busy={busy} onClose={() => setRenaming(false)}
+        <RenameDialog t={t} name={sequence.name} busy={busy} onClose={() => setRenaming(false)}
           onSave={(name) => run(() => sequenceApi.update(id, { name }))} />
       )}
 
@@ -509,7 +510,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
   );
 }
 
-function RenameSheet({ t, name, busy, onClose, onSave }: {
+function RenameDialog({ t, name, busy, onClose, onSave }: {
   t: T; name: string; busy: boolean; onClose: () => void; onSave: (name: string) => Promise<boolean>;
 }) {
   const [value, setValue] = useState(name);
@@ -519,24 +520,24 @@ function RenameSheet({ t, name, busy, onClose, onSave }: {
     if (trimmed && (await onSave(trimmed))) onClose();
   };
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right" size="sm">
-        <form onSubmit={(e) => void submit(e)} className="flex h-full flex-col">
-          <SheetHeader>
-            <SheetTitle>{t('rename')}</SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 space-y-1.5 px-4">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-sm">
+        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>{t('rename')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
             <Label htmlFor="sequence-rename">{t('name')}</Label>
             <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
               onChange={(e) => setValue(e.target.value)} />
           </div>
-          <SheetFooter className="flex-row justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" disabled={busy || !value.trim()}>{t('save')}</Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
