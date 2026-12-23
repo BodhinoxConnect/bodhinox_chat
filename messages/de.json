@@ -2945,7 +2945,6 @@
   },
   "Notifications": {
     "unreadCount": "{count} ungelesen",
-    "expand": "Seite „Benachrichtigungen“ öffnen",
     "seeAll": "Alle Benachrichtigungen ansehen",
     "filters": "Benachrichtigungen filtern",
     "nothingHere": "Hier ist nichts",

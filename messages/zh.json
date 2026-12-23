@@ -2945,7 +2945,6 @@
   },
   "Notifications": {
     "unreadCount": "{count} 条未读",
-    "expand": "打开通知页面",
     "seeAll": "查看所有通知",
     "filters": "筛选通知",
     "nothingHere": "这里没有内容",

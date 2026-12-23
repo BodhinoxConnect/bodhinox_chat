@@ -99,7 +99,7 @@ export function RailCreateDialog({
           </div>
           {note && <p className="text-muted-foreground px-4 py-3 text-xs leading-4">{note}</p>}
           {colours.length > 0 && <div className="px-4 py-3">
-            <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{colourLabel}</p>
+            <p className="text-muted-foreground mb-2 text-xs font-semibold">{colourLabel}</p>
             <div role="radiogroup" aria-label={colourLabel} className="flex flex-wrap gap-2">
               {colours.map((c) => (
                 <button

@@ -86,7 +86,7 @@ function Tile({ kind }: { kind: keyof typeof GROUP_TILE }) {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <li>
-      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide uppercase">{label}</p>
+      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs font-semibold">{label}</p>
       <ul className="space-y-px">{children}</ul>
     </li>
   );
@@ -190,7 +190,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           ref={results}
           aria-label={t('results')}
           aria-busy={server.loading}
-          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2"
+          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2 slim-scroll"
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             const links = Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
@@ -276,7 +276,6 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
         <div aria-hidden className="border-border/70 text-muted-foreground bg-muted/40 hidden items-center gap-4 border-t px-4 py-2 text-[11px] sm:flex">
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↑</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↓</kbd></span>
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↵</kbd></span>
-          <span className="ms-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
         </div>
       </DialogContent>
     </Dialog>

@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, Loader2, Maximize2 } from "lucide-react";
+import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { InlineError } from "@/components/ui/inline-error";
 import { useNow, useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
@@ -156,15 +157,6 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
           >
             {markingAll ? <Loader2 className="size-4 animate-spin" /> : <CheckCheck className="size-4" />}
           </button>
-          <Link
-            href="/notifications"
-            onClick={() => setOpen(false)}
-            aria-label={t("expand")}
-            title={t("expand")}
-            className="text-muted-foreground hover:bg-muted hover:text-foreground grid size-8 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <Maximize2 className="size-4" />
-          </Link>
         </div>
 
         {items && items.length > 0 && <NotificationFilters notifications={items} value={filter} onChange={setFilter} className="mx-3 mb-2.5" />}
@@ -172,7 +164,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
         <div className="max-h-[min(460px,calc(100dvh-140px))] overflow-y-auto px-2 pb-2 slim-scroll" data-support-redact="">
           {items === null ? (
             failed ? (
-              <p className="text-muted-foreground px-2 py-10 text-center text-[13px]">{t("loadFailed")}</p>
+              <InlineError message={t("loadFailed")} onRetry={() => { setFailed(false); void load(); }} />
             ) : (
               <div className="grid place-items-center py-10"><Loader2 className="text-muted-foreground size-5 animate-spin" /></div>
             )
@@ -186,7 +178,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
           ) : (
             groups.map((group) => (
               <section key={group.day} aria-label={t(group.day)} className="pt-1">
-                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold tracking-wide uppercase">{t(group.day)}</h3>
+                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold">{t(group.day)}</h3>
                 <ul className="space-y-1">
                   {group.items.map((n) => {
                     const Icon = TYPE_ICON[n.type] ?? Bell;

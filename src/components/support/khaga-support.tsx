@@ -624,7 +624,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
           {notes.length > 0 && (
             <div>
               <div className="flex items-center px-4 pt-2.5 pb-1">
-                <h3 className="text-muted-foreground flex-1 text-[12px] font-semibold tracking-wide uppercase">{t("notes", { count: notes.length })}</h3>
+                <h3 className="text-muted-foreground flex-1 text-xs font-semibold">{t("notes", { count: notes.length })}</h3>
                 <button type="button" onClick={onClearNotes}
                   className={cn("text-muted-foreground hover:text-destructive rounded-md px-1.5 py-0.5 text-[12px] transition-colors", FOCUS)}>
                   {t("clearAll")}
@@ -758,7 +758,7 @@ export function MessagesView({ list, listError, onClose, onRetry, onOpenThread, 
   const showResolved = resolvedOpen ?? fresh > 0;
   const section = (key: "waiting" | "open", title: string) => groups[key].length > 0 && (
     <section className="mb-2">
-      <h3 id={`khaga-group-${key}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-[12px] font-semibold tracking-wide uppercase">
+      <h3 id={`khaga-group-${key}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-semibold">
         {title}<span className="tabular-nums">{groups[key].length}</span>
       </h3>
       <ul className="flex flex-col" aria-labelledby={`khaga-group-${key}`} data-testid={`khaga-group-${key}`}>
@@ -807,7 +807,7 @@ export function MessagesView({ list, listError, onClose, onRetry, onOpenThread, 
               <section>
                 <h3 id="khaga-group-resolved">
                   <button type="button" aria-expanded={showResolved} onClick={() => onResolvedOpen?.(!showResolved)} data-testid="khaga-group-resolved"
-                    className={cn("text-muted-foreground hover:bg-muted/60 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold tracking-wide uppercase", FOCUS)}>
+                    className={cn("text-muted-foreground hover:bg-muted/60 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-xs font-semibold", FOCUS)}>
                     <span>{t("ticket.resolved")}</span>
                     <span className="tabular-nums">{groups.resolved.length}</span>
                     {fresh > 0 && <span className="text-primary normal-case tracking-normal">· {t("groups.new", { count: fresh })}</span>}

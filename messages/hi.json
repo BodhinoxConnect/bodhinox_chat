@@ -8033,7 +8033,6 @@
   },
   "Notifications": {
     "unreadCount": "{count} बिना पढ़ी",
-    "expand": "सूचनाओं का पेज खोलें",
     "seeAll": "सभी सूचनाएँ देखें",
     "filters": "सूचनाएँ फ़िल्टर करें",
     "nothingHere": "यहाँ कुछ नहीं है",

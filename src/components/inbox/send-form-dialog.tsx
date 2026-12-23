@@ -148,7 +148,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
           <div className="flex flex-col gap-4 @2xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="space-y-1">
-                <label htmlFor="send-form-form" className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("form")}</label>
+                <label htmlFor="send-form-form" className="text-muted-foreground px-1 text-xs font-semibold">{t("form")}</label>
                 <Select value={formId} items={(forms ?? []).map((f) => ({ value: f.id, label: f.name }))} onValueChange={(v) => setFormId(v ?? "")}>
                   <SelectTrigger id="send-form-form" className="!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] h-10 w-full rounded-2xl border-transparent px-3 text-[13px]">
                     <SelectValue placeholder={t("pickForm")} />
@@ -162,7 +162,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
               </div>
 
               <div className="space-y-1">
-                <p className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("preview")}</p>
+                <p className="text-muted-foreground px-1 text-xs font-semibold">{t("preview")}</p>
                 <div data-send-form-fields className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl">
                   <label className={row}>
                     <span className={rowLabel}>{tI("headerShort")}</span>

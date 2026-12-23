@@ -20,6 +20,7 @@ vi.mock("@/components/ui/dialog", () => {
 vi.mock("next-intl", async (original) => ({
   ...(await original<typeof import("next-intl")>()),
   useTranslations: (ns?: string) => (key: string) => `${ns ? `${ns}.` : ""}${key}`,
+  useLocale: () => "en",
 }));
 vi.mock("@/lib/auth/client", async (original) => ({
   ...(await original<typeof import("@/lib/auth/client")>()),

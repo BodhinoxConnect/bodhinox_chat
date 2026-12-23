@@ -139,7 +139,7 @@ function SupportCenterOn() {
       <>
         {BUCKETS.map((b) => groups[b].length > 0 && (
           <section key={b} className="mb-2" data-testid={`support-group-${b}`}>
-            <h3 id={`support-group-${b}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+            <h3 id={`support-group-${b}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-semibold">
               {b === "waiting" ? t("ticket.waiting") : b === "open" ? t("groups.open") : t("ticket.resolved")}
               <span className="tabular-nums">{groups[b].length}</span>
             </h3>

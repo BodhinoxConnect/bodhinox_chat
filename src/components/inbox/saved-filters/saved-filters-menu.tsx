@@ -112,7 +112,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
         {/* The panel's menu style: a small heading, each view with a round bookmark tile (accent and a
             check on the one in use), then Save and Manage with their icons. */}
         <DropdownMenuContent align="start" className="w-60 p-1.5">
-          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-xs font-semibold">
             <Bookmark className="size-3" aria-hidden />
             {t('views')}
           </p>

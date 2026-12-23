@@ -170,7 +170,7 @@ export function StoreSettingsScreen({ settings, loadError, canEdit, savedVersion
         <nav aria-label={ts("navLabel")} className={cn("space-y-5 md:sticky md:top-4 md:space-y-4", selected && "hidden md:block")}>
           {STORE_SECTION_GROUPS.map((group) => (
             <div key={group.id}>
-              <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{ts(`groups.${group.id}`)}</p>
+              <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{ts(`groups.${group.id}`)}</p>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card md:divide-y-0 md:rounded-none md:border-0 md:bg-transparent">
                 {group.sections.map((id) => {
                   const Icon = ICONS[id];

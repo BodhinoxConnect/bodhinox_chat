@@ -241,7 +241,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
 
   const ready = !busy && Boolean(requestId) && (link ? true : amount.trim().length > 0 && (payInChat || /^[A-Z]{3}$/.test(currency)));
 
-  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+  const label = "text-muted-foreground block px-1 pb-1 text-xs font-semibold";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -278,7 +278,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
             {/* The amount, large, with its currency beside it (Apple Pay style). */}
             <div className="bg-muted/60 focus-within:ring-primary/35 flex items-center gap-2 rounded-2xl px-4 py-3 ring-1 ring-transparent transition-shadow">
               <div className="min-w-0 flex-1">
-                <label htmlFor="pay-amount" className="text-muted-foreground block text-[11px] font-semibold tracking-wide uppercase">{t("amount")}</label>
+                <label htmlFor="pay-amount" className="text-muted-foreground block text-xs font-semibold">{t("amount")}</label>
                 <input id="pay-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)}
                   className="placeholder:text-muted-foreground/50 w-full bg-transparent text-[26px] leading-9 font-semibold tracking-tight tabular-nums outline-none" />
               </div>

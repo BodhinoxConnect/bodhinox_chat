@@ -8264,7 +8264,6 @@
   },
   "Notifications": {
     "unreadCount": "{count} não lidas",
-    "expand": "Abrir a página de notificações",
     "seeAll": "Ver todas as notificações",
     "filters": "Filtrar notificações",
     "nothingHere": "Nada por aqui",

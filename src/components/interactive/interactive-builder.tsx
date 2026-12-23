@@ -378,7 +378,7 @@ export function InteractiveBuilder({
         )}
         {showPreview && !phone && (
           <div className="flex shrink-0 flex-col gap-1.5 @2xl:w-[280px]">
-            <span className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">
+            <span className="text-muted-foreground px-1 text-xs font-semibold">
               {t('preview')}
             </span>
             <div className="bg-muted/60 rounded-2xl p-3">
@@ -454,7 +454,7 @@ function ButtonsEditor({
 
   return (
     <div>
-      <label className="text-muted-foreground mb-1.5 block px-1 text-[11px] font-semibold tracking-wide uppercase">
+      <label className="text-muted-foreground mb-1.5 block px-1 text-xs font-semibold">
         {t('buttonsCount', {
           count: buttons.length,
           max: INTERACTIVE_LIMITS.maxButtons,
@@ -702,7 +702,7 @@ function ListEditor({
         <span className={COUNT}>{value.button_label.length}/{INTERACTIVE_LIMITS.buttonTitleMaxLength}</span>
       </label>
 
-      <p className="text-muted-foreground -mb-1.5 px-1 text-[11px] font-semibold tracking-wide uppercase">
+      <p className="text-muted-foreground -mb-1.5 px-1 text-xs font-semibold">
         {t('rowsCount', {
           count: totalRows,
           max: INTERACTIVE_LIMITS.maxListRowsTotal,
@@ -718,7 +718,7 @@ function ListEditor({
               onChange={(e) => updateSection(sIdx, { title: e.target.value })}
               placeholder={t('sectionTitlePlaceholder')}
               aria-label={t('sectionTitlePlaceholder')}
-              className="text-muted-foreground placeholder:text-muted-foreground h-7 min-w-0 flex-1 rounded-md border-0 !bg-transparent px-1 text-[11px] font-semibold tracking-wide uppercase !shadow-none focus-visible:!bg-muted/60 focus-visible:ring-0"
+              className="text-muted-foreground placeholder:text-muted-foreground h-7 min-w-0 flex-1 rounded-md border-0 !bg-transparent px-1 text-xs font-semibold !shadow-none focus-visible:!bg-muted/60 focus-visible:ring-0"
             />
             {sections.length > 1 && (
               <button type="button" onClick={() => removeSection(sIdx)}
@@ -834,7 +834,7 @@ function Field({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between px-1">
-        <label className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</label>
+        <label className="text-muted-foreground text-xs font-semibold">{label}</label>
         {counter && (
           <span className="text-muted-foreground/70 text-[11px] tabular-nums">{counter}</span>
         )}

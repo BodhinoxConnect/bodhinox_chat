@@ -45,7 +45,7 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
         <SegmentedControl aria-label={tq('panel')} value={tab} onValueChange={setTab} className="self-stretch"
           options={[{ value: 'preview', label: tq('preview') }, { value: 'insights', label: tq('insights') }]} />
       ) : (
-        <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
+        <p className="text-muted-foreground self-start text-xs font-semibold">{tb('phoneTitle')}</p>
       )}
       {showInsights ? (
         <RuleInsightsPanel insights={insights} channel={channel} />

@@ -117,7 +117,7 @@ export function SlashQuickReplies({
       data-support-area="inbox.composer.quick-replies"
       className="border-border bg-popover text-popover-foreground absolute end-0 bottom-full start-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-lg"
     >
-      <p className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">{t("quickReplies")}</p>
+      <p className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs font-semibold">{t("quickReplies")}</p>
       {items === null ? (
         <p className="text-muted-foreground px-2 py-2 text-xs">{t("quickRepliesLoading")}</p>
       ) : matches.length === 0 ? (

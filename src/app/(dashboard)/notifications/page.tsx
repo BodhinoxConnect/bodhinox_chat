@@ -208,7 +208,7 @@ export default function NotificationsPage() {
         <div className="space-y-6" data-support-area="notifications.list">
           {groups.map((group) => (
             <section key={group.day} aria-label={t(group.day)}>
-              <h2 className="text-muted-foreground mb-2 px-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h2>
+              <h2 className="text-muted-foreground mb-2 px-1 text-xs font-semibold">{t(group.day)}</h2>
               <ul className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-2xl ring-1" data-support-redact="">
                 {group.items.map((n) => {
                   const Icon = TYPE_ICON[n.type] ?? Bell;

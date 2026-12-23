@@ -1223,7 +1223,7 @@ export function MessageComposer({
               wc && !assistInMenu && "md:[&_[role=separator]]:hidden")}>
               {/* Website chat: quick replies is the only Send item, and it shows on phones only. */}
               <DropdownMenuGroup className={wc ? "md:hidden" : undefined}>
-              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuSend")}</DropdownMenuLabel>
               {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => openInteractiveBuilder()}>
                   <PanelIcon icon={MessageSquareDashed} tone="blue" className="size-6 rounded-md" />
@@ -1269,7 +1269,7 @@ export function MessageComposer({
               {!readOnly && (!wc || assistInMenu) && <DropdownMenuSeparator />}
               {!readOnly && (!wc || assistInMenu) && (
               <DropdownMenuGroup>
-              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
               {!readOnly && !wc && (
                 <DropdownMenuItem disabled={isInstagram && windowClosed} onClick={onOpenTemplates} data-composer-templates>
@@ -1316,7 +1316,7 @@ export function MessageComposer({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
+                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuFollowUp")}</DropdownMenuLabel>
                     {followUps.menuItems}
                   </DropdownMenuGroup>
                 </>

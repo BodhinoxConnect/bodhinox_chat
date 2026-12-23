@@ -2944,7 +2944,6 @@
   },
   "Notifications": {
     "unreadCount": "غير المقروءة: {count}",
-    "expand": "فتح صفحة الإشعارات",
     "seeAll": "عرض كل الإشعارات",
     "filters": "تصفية الإشعارات",
     "nothingHere": "لا شيء هنا",

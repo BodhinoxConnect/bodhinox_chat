@@ -1759,7 +1759,7 @@ export function MessageThread({
                   {/* Assign to: a roomy list of teammates, each with avatar, presence and last seen. */}
                   <DropdownMenuContent align="start" className="border-border bg-popover w-64 p-1.5">
                     <DropdownMenuGroup>
-                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs font-semibold">
                       {t('assign')}
                     </DropdownMenuLabel>
                     {profiles.length === 0 ? (
@@ -2020,7 +2020,7 @@ export function MessageThread({
               )}
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuView')}</DropdownMenuLabel>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuView')}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
                   <PanelIcon icon={hideSystem ? Eye : EyeOff} tone="slate" />
                   {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
@@ -2032,7 +2032,7 @@ export function MessageThread({
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuContact')}</DropdownMenuLabel>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuContact')}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
                   <PanelIcon icon={UserRound} tone="blue" />
                   {tSidebar('viewContact')}
@@ -2114,7 +2114,7 @@ export function MessageThread({
                   {/* The same layout as the panel's Automation menu: a heading, the lengths as a
                       two-column grid of tiles with "Until I resume" across the bottom, then settings. */}
                   <DropdownMenuContent align="end" className="w-64 p-1.5">
-                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-xs font-semibold">
                       <Clock className="size-3.5" aria-hidden />
                       {t('resumeLaterLabel')}
                     </p>

@@ -33,7 +33,7 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
     <>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-      <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCreate")}</DropdownMenuLabel>
+      <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuCreate")}</DropdownMenuLabel>
       {/* Four records side by side as tiles: the menu stays short enough not to scroll. */}
       <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
         <DropdownMenuItem
