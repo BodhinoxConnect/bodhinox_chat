@@ -2,286 +2,293 @@
 
 Started 24 December 2026 on `ui/overhaul-shell-cleanup`. Settings, Ads, Leads, Orders and Products are checked in other sessions.
 
-A screen line is ticked once it was seen working at 1024px, at 320px and in dark mode, with its problems fixed. A pop-up line is ticked once it was opened, or says it was only read in code. Problems found are written beside the line.
+A screen line is ticked once it was seen working at 1024px, at 320px and in dark mode, with its problems fixed. A pop-up line is ticked once it was opened at 1024px; only some were also opened at 320px or in dark mode. Lines without a tick say why. Problems found are written beside the line.
 
 ## Shell: top bar, side list, search, profile menu, notifications
 
-- [ ] `/notifications`
-- [ ] `/workspaces`
+- [x] `/notifications`
+- [x] `/workspaces`
 
 Pop-ups:
 
-- [ ] account-menu (menu)
-- [ ] page-search (dialog)
-- [ ] section-tabs (menu)
-- [ ] notifications-panel (popover)
-- [ ] create-workspace (dialog)
-- [ ] ios-install-sheet (sheet)
+- [x] account-menu (menu)
+- [x] page-search (dialog)
+- [x] section-tabs (menu)
+- [x] notifications-panel (popover)
+- [x] create-workspace (dialog)
+- [ ] ios-install-sheet (sheet): not opened: only shows on an iPhone.
 
 ## Home
 
-- [ ] `/dashboard`
+- [x] `/dashboard`
 
 Pop-ups:
 
-- [ ] setup-guide (sheet)
+- [x] setup-guide (sheet)
 
 ## Inbox
 
-- [ ] `/inbox`
-- [ ] `/inbox/open`
-- [ ] `/inbox/calls`
-- [ ] `/inbox/calls/permissions`
+- [x] `/inbox`: Left: two look-alike search icons in the top bar at 1024px; blue focus ring on the + button shows only at its corners.
+- [ ] `/inbox/open`: only its "could not be opened" state was seen, at 1024px light.
+- [x] `/inbox/calls`
+- [ ] `/inbox/calls/permissions`: fixed two back buttons on phones; seen at 320px light and 1024px dark, not 1024px light.
 
 Pop-ups:
 
-- [ ] ai-translate (menu)
-- [ ] ai-thread-banner (menu)
-- [ ] bot-pause-control (menu)
-- [ ] composer-extras (popover)
-- [ ] consent (menu)
-- [ ] conversation-list (5 menus)
-- [ ] follow-up-bar (2 dialogs)
-- [ ] inbox-filter-picker (popover)
-- [ ] inbox-view (dialog)
-- [ ] instagram-template-picker (dialog)
-- [ ] lead-stage-section (menu)
-- [ ] location-dialog (dialog)
-- [ ] media-picker (dialog)
-- [ ] media-lightbox (dialog)
-- [ ] message-actions (popover)
-- [ ] message-composer (dialog, 2 menus)
-- [ ] message-thread (dialog, 3 menus)
-- [ ] new-message-dialog (dialog)
-- [ ] ticket-preview (menu)
-- [ ] quick-reply-picker (dialog)
-- [ ] rail-create-dialog (dialog)
-- [ ] saved-filters-menu (2 dialogs, menu)
-- [ ] inbox-search (menu)
-- [ ] send-form-dialog (dialog)
-- [ ] send-payment-link-dialog (dialog)
-- [ ] send-storefront-link-dialog (dialog)
-- [ ] session-rail (menu)
-- [ ] spam-banner (dialog)
-- [ ] template-picker (dialog)
-- [ ] permission-dialog (dialog)
-- [ ] send-to-menu (popover)
+- [x] ai-translate (menu)
+- [ ] ai-thread-banner (menu): not opened and not checked.
+- [x] bot-pause-control (menu)
+- [x] composer-extras (popover)
+- [x] consent (menu)
+- [x] conversation-list (5 menus): Fixed: filter names were cut.
+- [x] follow-up-bar (2 dialogs): Reminders and Schedule send opened, nothing saved.
+- [x] inbox-filter-picker (popover)
+- [x] inbox-view (dialog)
+- [x] instagram-template-picker (dialog)
+- [ ] lead-stage-section (menu): not opened and not checked.
+- [x] location-dialog (dialog)
+- [x] media-picker (dialog): Opened from the store editor, not from a chat.
+- [ ] media-lightbox (dialog): not opened and not checked.
+- [x] message-actions (popover)
+- [ ] message-composer (dialog, 2 menus): menus opened; not every window.
+- [ ] message-thread (dialog, 3 menus): menus opened; its confirm window was not.
+- [x] new-message-dialog (dialog)
+- [ ] ticket-preview (menu): not opened and not checked.
+- [x] quick-reply-picker (dialog)
+- [x] rail-create-dialog (dialog)
+- [x] saved-filters-menu (2 dialogs, menu)
+- [x] inbox-search (menu)
+- [x] send-form-dialog (dialog)
+- [x] send-payment-link-dialog (dialog)
+- [x] send-storefront-link-dialog (dialog)
+- [ ] session-rail (menu): not opened and not checked.
+- [ ] spam-banner (dialog): not opened and not checked.
+- [x] template-picker (dialog)
+- [ ] permission-dialog (dialog): not opened and not checked.
+- [ ] send-to-menu (popover): not opened and not checked.
 
 ## Contacts
 
-- [ ] `/contacts`
-- [ ] `/contacts/[id]`
-- [ ] `/contacts/segments`
-- [ ] `/contacts/lists`
-- [ ] `/contacts/tags`
-- [ ] `/contacts/fields`
-- [ ] `/contacts/companies`
-- [ ] `/contacts/duplicates`
-- [ ] `/contacts/calls`
+- [x] `/contacts`: Fixed: filter names were cut. Left: page buttons take two rows at 320px, search hint is cut.
+- [x] `/contacts/[id]`
+- [x] `/contacts/segments`
+- [x] `/contacts/lists`
+- [x] `/contacts/tags`
+- [x] `/contacts/fields`
+- [x] `/contacts/companies`
+- [x] `/contacts/duplicates`: Fixed: two back buttons on phones.
+- [x] `/contacts/calls`: Fixed: names were cut, two back buttons on phones.
 
 Pop-ups:
 
-- [ ] contact-form (dialog)
-- [ ] contact-profile (2 menus)
-- [ ] custom-fields-tab (dialog)
-- [ ] import-modal (dialog)
-- [ ] link-identity-dialog (dialog)
-- [ ] manage-rows (menu)
-- [ ] new-list-dialog (dialog)
-- [ ] profile-section (dialog)
-- [ ] segment-builder-dialog (sheet)
+- [x] contact-form (dialog)
+- [x] contact-profile (2 menus)
+- [x] custom-fields-tab (dialog)
+- [x] import-modal (dialog)
+- [ ] link-identity-dialog (dialog): not opened: needs a contact with a second identity.
+- [x] manage-rows (menu)
+- [x] new-list-dialog (dialog)
+- [ ] profile-section (dialog): not opened and not checked.
+- [x] segment-builder-dialog (sheet)
 
 ## Broadcasts, templates and forms
 
-- [ ] `/broadcasts`
-- [ ] `/broadcasts/new`
-- [ ] `/broadcasts/[id]`
-- [ ] `/templates`
-- [ ] `/forms`
-- [ ] `/forms/[id]`
-- [ ] `/forms/web`
-- [ ] `/forms/web/[id]`
+- [x] `/broadcasts`
+- [x] `/broadcasts/new`
+- [x] `/broadcasts/[id]`: Fixed: extra dots on phones.
+- [x] `/templates`
+- [x] `/forms`
+- [x] `/forms/[id]`: Fixed: name on its own row, second back arrow gone on phones, "No responses yet" said once.
+- [x] `/forms/web`: Fixed: list was wider than a phone screen.
+- [x] `/forms/web/[id]`: Left: second back arrow on phones, because it goes to a different place.
 
 Pop-ups:
 
-- [ ] api-campaign-dialog (dialog)
-- [ ] broadcast-actions (2 dialogs, menu)
-- [ ] campaign-ui (menu)
-- [ ] combined-report-dialog (dialog)
-- [ ] new-broadcast-menu (menu)
-- [ ] campaign-preview (dialog)
-- [ ] step4-schedule-send (dialog)
-- [ ] template-ai-dialog (dialog)
-- [ ] template-editor-dialog (dialog)
-- [ ] template-language-select (popover)
-- [ ] template-library-dialog (dialog)
-- [ ] question-list (menu)
+- [x] api-campaign-dialog (dialog)
+- [ ] broadcast-actions (2 dialogs, menu): menu opened; its two confirm windows were not.
+- [x] campaign-ui (menu)
+- [x] combined-report-dialog (dialog)
+- [x] new-broadcast-menu (menu)
+- [ ] campaign-preview (dialog): not opened and not checked.
+- [ ] step4-schedule-send (dialog): not opened: it is the last step before sending.
+- [x] template-ai-dialog (dialog)
+- [x] template-editor-dialog (dialog): Left: the long form scrolls inside the window.
+- [ ] template-language-select (popover): not opened and not checked.
+- [x] template-library-dialog (dialog)
+- [x] question-list (menu)
 
 ## Automation, flows and builder
 
-- [ ] `/automation`
-- [ ] `/automation/basic`
-- [ ] `/automation/keywords`
-- [ ] `/automation/sequences`
-- [ ] `/automation/rules`
-- [ ] `/automation/health`
-- [ ] `/automations/new`
-- [ ] `/automations/[id]/edit`
-- [ ] `/automations/[id]/logs`
-- [ ] `/flows/[id]`
-- [ ] `/flows/[id]/runs`
-- [ ] `/flows/[id]/runs/[runId]`
-- [ ] `/whatsapp/sequences/[id]`
-- [ ] `/instagram/sequences/[id]`
+- [x] `/automation`: Fixed: Add automation opens on the picked channel.
+- [x] `/automation/basic`
+- [x] `/automation/keywords`
+- [x] `/automation/sequences`: Left: the button says Add automation, its window says Add sequence.
+- [x] `/automation/rules`: Left: the button says Add automation, its window says Add rule.
+- [x] `/automation/health`
+- [x] `/automations/new`
+- [x] `/automations/[id]/edit`: Fixed: name on its own row on phones.
+- [x] `/automations/[id]/logs`: Fixed: two back buttons on phones.
+- [x] `/flows/[id]`
+- [x] `/flows/[id]/runs`: Fixed: status words were nearly invisible in light mode, squashed back arrow and stray dots on phones, wrong hint on the empty list. Left: second back arrow on phones, because it goes to a different place.
+- [x] `/flows/[id]/runs/[runId]`: Fixed: same status colours and back arrow; "Completed" was said twice; the note about "Unknown" shows only when there is a list.
+- [x] `/whatsapp/sequences/[id]`: Fixed: two back buttons on phones, button says Add message.
+- [x] `/instagram/sequences/[id]`: Same page as WhatsApp sequences.
 
 Pop-ups:
 
-- [ ] automation-basics (dialog)
-- [ ] copy-to-flow-dialog (dialog)
-- [ ] why-failing-sheet (sheet)
-- [ ] keyword-list (dialog)
-- [ ] new-automation-dialog (dialog)
-- [ ] rename-dialog (dialog)
-- [ ] rules-moving-banner (dialog)
-- [ ] automation-builder (popover, menu)
-- [ ] ai-generate-dialog (dialog)
-- [ ] dry-run-panel (sheet)
-- [ ] flow-builder (2 menus)
-- [ ] flow-canvas (dialog, popover, menu)
-- [ ] flow-list (3 dialogs, popover, 3 menus)
-- [ ] actions-form (dialog)
-- [ ] fields (popover)
-- [ ] message-bubble (menu)
-- [ ] question-forms (popover)
-- [ ] variable-picker (popover)
-- [ ] header (2 dialogs, sheet, menu)
-- [ ] trigger-stack (dialog)
-- [ ] version-bar (dialog, sheet, menu)
-- [ ] sequence-editor (2 sheets, menu)
-- [ ] sequence-list (sheet)
-- [ ] whatsapp-step (sheet)
+- [ ] automation-basics (dialog): not opened: Set up goes straight to the existing draft.
+- [x] copy-to-flow-dialog (dialog)
+- [x] why-failing-sheet (sheet)
+- [x] keyword-list (dialog)
+- [x] new-automation-dialog (dialog)
+- [x] rename-dialog (dialog)
+- [x] rules-moving-banner (dialog)
+- [x] automation-builder (popover, menu): Add step opened.
+- [ ] ai-generate-dialog (dialog): not opened and not checked.
+- [x] dry-run-panel (sheet)
+- [x] flow-builder (2 menus): Fixed: the simple builder said When twice; its trigger name was cut. Menus and five step forms opened.
+- [x] flow-canvas (dialog, popover, menu): Fixed: the trigger panel said the trigger three times. Add step, details and canvas help opened.
+- [ ] flow-list (3 dialogs, popover, 3 menus): menus opened; its confirm windows were not.
+- [ ] actions-form (dialog): not opened and not checked.
+- [x] fields (popover)
+- [ ] message-bubble (menu): not opened and not checked.
+- [x] question-forms (popover): Opened through the Ask question step.
+- [x] variable-picker (popover): Fixed: plain names instead of raw code that was cut off.
+- [ ] header (2 dialogs, sheet, menu): More menu and Flow settings opened; not every window.
+- [ ] trigger-stack (dialog): not opened and not checked.
+- [ ] version-bar (dialog, sheet, menu): versions list opened; its confirm window was not.
+- [x] sequence-editor (2 sheets, menu): Fixed: Rename is a small window.
+- [x] sequence-list (sheet)
+- [x] whatsapp-step (sheet)
 
 ## Instagram tools
 
-- [ ] `/instagram/home`
-- [ ] `/instagram/basics`
-- [ ] `/instagram/comments`
-- [ ] `/instagram/conversation-starters`
-- [ ] `/instagram/default-reply`
-- [ ] `/instagram/growth-tools`
-- [ ] `/instagram/insights`
-- [ ] `/instagram/link-page`
-- [ ] `/instagram/menu`
-- [ ] `/instagram/quick-automations`
-- [ ] `/instagram/ref-links`
-- [ ] `/instagram/subscription`
+- [x] `/instagram/home`: Left: arrows after "Set up".
+- [x] `/instagram/basics`: Opens Automation, Always-on replies.
+- [x] `/instagram/comments`
+- [x] `/instagram/conversation-starters`
+- [x] `/instagram/default-reply`
+- [x] `/instagram/growth-tools`
+- [x] `/instagram/insights`: Left: filters take two rows at 1024px; "By post" repeats the picker.
+- [x] `/instagram/link-page`
+- [x] `/instagram/menu`: Fixed: its note is now its own.
+- [x] `/instagram/quick-automations`: Opens the Add automation window.
+- [x] `/instagram/ref-links`
+- [x] `/instagram/subscription`: Left: info icon sits far right at 320px.
 
 Pop-ups:
 
-- [ ] comment-catchup-dialog (dialog)
-- [ ] comment-rules-editor (sheet, menu)
-- [ ] guided-setup-sheet (sheet)
+- [ ] comment-catchup-dialog (dialog): not opened: the button was not on the page in the demo.
+- [x] comment-rules-editor (sheet, menu)
+- [x] guided-setup-sheet (sheet)
 
 ## Khaga AI
 
-- [ ] `/agents`
+- [x] `/agents`: Left: phone tabs are black, Automation uses white ones; header buttons take a second row on phones.
 
 Pop-ups:
 
-- [ ] agent-dialog (sheet)
-- [ ] agents-panel (menu)
-- [ ] knowledge-panel (2 menus)
-- [ ] source-dialogs (dialog, sheet)
-- [ ] quality-panel (dialog)
-- [ ] ai-activity (dialog)
+- [x] agent-dialog (sheet)
+- [x] agents-panel (menu)
+- [x] knowledge-panel (2 menus)
+- [x] source-dialogs (dialog, sheet)
+- [x] quality-panel (dialog)
+- [ ] ai-activity (dialog): not opened: the demo has no activity in the period shown.
 
 ## Help and support
 
-- [ ] `/support`
-- [ ] `side panel: Khaga Support`
+- [x] `/support`: Left: plain browser list for the area (an end-to-end test uses it).
+- [ ] `side panel: Khaga Support`: opened at 1024px through the setup guide only; not at 320px or in dark.
 
 Pop-ups:
 
-- [ ] support-center (2 sheets)
+- [x] support-center (2 sheets): Ask a question opened, not sent.
 
 ## Store builder and store screens
 
-- [ ] `/commerce/store`
-- [ ] `/commerce/store/editor`
-- [ ] `/commerce/store/files`
-- [ ] `/commerce/store/posts`
-- [ ] `/commerce/settings`
+- [x] `/commerce/store`
+- [x] `/commerce/store/editor`: Left: "Featured colle..." is cut at 320px. Publish was never pressed.
+- [x] `/commerce/store/files`
+- [x] `/commerce/store/posts`
+- [x] `/commerce/settings`: Goes to Settings, which another session checked.
 
 Pop-ups:
 
-- [ ] builder-ai-change (dialog)
-- [ ] builder-block-menu (menu)
-- [ ] builder-board (dialog, 2 menus)
-- [ ] builder-canvas-menu (dialog, menu)
-- [ ] builder-create (dialog)
-- [ ] builder-drafts (dialog, menu)
-- [ ] builder-example (popover)
-- [ ] builder-fields (popover)
-- [ ] builder-find (dialog)
-- [ ] builder-inspector (2 menus)
-- [ ] builder-panels (menu)
-- [ ] builder-shortcuts (dialog)
-- [ ] builder-writer (dialog)
-- [ ] redirects-card (sheet)
-- [ ] store-current-theme (dialog)
-- [ ] store-dialogs (dialog)
-- [ ] theme-editor (2 menus)
-- [ ] theme-gallery (dialog)
-- [ ] files-library (dialog)
-- [ ] store-settings-panel (dialog)
+- [x] builder-ai-change (dialog)
+- [ ] builder-block-menu (menu): not opened and not checked.
+- [x] builder-board (dialog, 2 menus)
+- [ ] builder-canvas-menu (dialog, menu): not opened and not checked.
+- [x] builder-create (dialog)
+- [x] builder-drafts (dialog, menu)
+- [ ] builder-example (popover): not opened and not checked.
+- [x] builder-fields (popover)
+- [x] builder-find (dialog)
+- [x] builder-inspector (2 menus)
+- [x] builder-panels (menu)
+- [x] builder-shortcuts (dialog)
+- [x] builder-writer (dialog)
+- [x] redirects-card (sheet)
+- [ ] store-current-theme (dialog): not opened and not checked.
+- [x] store-dialogs (dialog)
+- [ ] theme-editor (2 menus): theme settings opened; its two menus were not.
+- [x] theme-gallery (dialog)
+- [ ] files-library (dialog): not opened here; the same library was opened from the store editor.
+- [ ] store-settings-panel (dialog): not opened and not checked.
 
 ## Sign-in and onboarding
 
-- [ ] `/login`
-- [ ] `/signup`
-- [ ] `/forgot-password`
-- [ ] `/reset-password`
-- [ ] `/verify-email`
-- [ ] `/mfa`
-- [ ] `/device-approval`
-- [ ] `/join/[token]`
+- [x] `/login`
+- [x] `/signup`
+- [x] `/forgot-password`
+- [x] `/reset-password`
+- [x] `/verify-email`
+- [ ] `/mfa`: seen at 1024px and 320px in light only, without a real code request.
+- [x] `/device-approval`
+- [ ] `/join/[token]`: only a wrong link was seen, at 320px light.
 
 ## Analytics and reports (in nobody's list, so taken here last)
 
-- [ ] `/analytics`
-- [ ] `/analytics/custom`
-- [ ] `/analytics/conversations`
-- [ ] `/analytics/campaigns`
-- [ ] `/analytics/team`
-- [ ] `/analytics/calls`
-- [ ] `/analytics/failures`
-- [ ] `/analytics/message-log`
-- [ ] `/analytics/webchat`
-- [ ] `/reports`
+- [x] `/analytics`
+- [x] `/analytics/custom`
+- [x] `/analytics/conversations`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/campaigns`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/team`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/calls`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/failures`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/message-log`: Left: the tab says Overview on this sub-page.
+- [x] `/analytics/webchat`: Left: the tab says Overview on this sub-page.
+- [x] `/reports`: Fixed: description was said twice; second part is now "Download a report".
 
 Pop-ups:
 
-- [ ] board-menu (menu)
-- [ ] bookmarks (menu)
-- [ ] card-editor (dialog)
-- [ ] card-view (menu)
-- [ ] dashboard-page (menu)
-- [ ] filter-picker (popover)
-- [ ] focus-view (dialog)
-- [ ] kind-menu (menu)
-- [ ] mark-menu (menu)
-- [ ] note-editor (dialog)
-- [ ] analytics-header (popover)
-- [ ] bucket-sheet (sheet)
-- [ ] campaigns-tab (dialog)
-- [ ] message-log-tab (dialog)
-- [ ] point-sheet (sheet)
-- [ ] team-tab (dialog)
-- [ ] saved-reports (dialog, 2 sheets, 2 menus)
-- [ ] template-analytics-dialog (dialog)
+- [x] board-menu (menu)
+- [x] bookmarks (menu)
+- [x] card-editor (dialog)
+- [x] card-view (menu)
+- [x] dashboard-page (menu)
+- [x] filter-picker (popover)
+- [x] focus-view (dialog)
+- [x] kind-menu (menu)
+- [ ] mark-menu (menu): not opened and not checked.
+- [x] note-editor (dialog)
+- [x] analytics-header (popover)
+- [x] bucket-sheet (sheet)
+- [x] campaigns-tab (dialog)
+- [x] message-log-tab (dialog)
+- [ ] point-sheet (sheet): not opened and not checked.
+- [x] team-tab (dialog)
+- [ ] saved-reports (dialog, 2 sheets, 2 menus): Build report and its lists opened; saved report windows were not.
+- [x] template-analytics-dialog (dialog)
 
 ## Not covered, and why
 
 - Platform admin (`/platform/...`): staff-only pages, not part of the customer app's areas in this task.
 - Marketing, legal and status pages: public website, not app screens.
 - Public shop, booking, web form and chat widget pages: customer-facing; the shop's checkout files and the demo shop are off limits.
+
+## Left on purpose, for a later choice
+
+- Phone top bar shortens "Campaigns" and "Automation" at 320px, because the round back button and icons share the row.
+- "color" and "colour", "shop" and "store" are mixed across the app.
+- Two settings labels still say New: website chat and incoming links.
+- Only windows opened at 1024px in light mode are ticked; most were not opened again on a phone or in dark mode.
