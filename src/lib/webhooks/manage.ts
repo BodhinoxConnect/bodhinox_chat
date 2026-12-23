@@ -9,7 +9,7 @@ import { apiLogsEnabled } from '@/lib/api/logs-config';
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled } from '@/lib/webhooks/events';
+import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
 import { webchatEnabled } from '@/lib/webchat/config';
@@ -33,8 +33,9 @@ const channelsInvalid = () => webchatEnabled()
   : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
 
 const isCallEvent = (event: string) => (CALL_WEBHOOK_EVENTS as readonly string[]).includes(event);
-/** An event of a feature that is off (calling, customer tickets): it cannot be added, and nothing is sent for it. */
-const isOffEvent = (event: string) => (!callingEnabled() && isCallEvent(event)) || (!customerTicketsEnabled() && isTicketWebhookEvent(event));
+/** An event of a feature that is off (calling, customer tickets, comment webhooks): it cannot be added, and nothing is sent for it. */
+const isOffEvent = (event: string) => (!callingEnabled() && isCallEvent(event)) || (!customerTicketsEnabled() && isTicketWebhookEvent(event))
+  || (!webhookSourceEnabled() && isSourceWebhookEvent(event));
 
 function asBody(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -108,7 +109,7 @@ export async function updateWebhook(
       }
     }
     if (!events) throw new WebhookInputError(EVENTS_INVALID);
-    // Calling or customer tickets off (never on, or a rollback): the events of it an endpoint already has may stay on any
+    // Calling, customer tickets or comment webhooks off (never on, or a rollback): the events of it an endpoint already has may stay on any
     // edit; only adding one is refused. Nothing is sent for them while the feature is off.
     if (events.some(isOffEvent)) {
       const stored = await storedEvents(db, accountId, id);

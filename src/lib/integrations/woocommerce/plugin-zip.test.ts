@@ -82,6 +82,14 @@ describe('the WordPress plugin', () => {
     expect(cod).toMatch(/'status_kept'\s+=> \$status_kept/);
   });
 
+  it('v3.1-f: "unanswered" cancels under the same guard and never replaces an answer the buyer gave', () => {
+    const cod = source('cod.php');
+    expect(cod).toContain("array( 'confirmed', 'declined', 'unanswered' ), true )");
+    expect(cod).toMatch(/if \( 'unanswered' === \$answer && in_array\( \$order->get_meta\( self::META \), array\( 'confirmed', 'declined' \), true \) \) \{\s+return self::saved\( 'already', false, true \);/);
+    expect(cod.indexOf("'unanswered' === $answer")).toBeLessThan(cod.indexOf('update_meta_data( self::META'));
+    expect(cod).toContain("$wanted = in_array( $answer, array( 'declined', 'unanswered' ), true ) && null !== $set_status");
+  });
+
   it('takes no cart on a WooCommerce older than it declares, and never assumes the shop’s country', () => {
     const main = source('bodhinox-connect.php'), declared = /WC requires at least: ([\d.]+)/.exec(main)![1];
     expect(main).toContain(`define( 'BODHINOX_CONNECT_MIN_WC', '${declared}' )`);

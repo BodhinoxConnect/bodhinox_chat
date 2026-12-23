@@ -461,6 +461,10 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         </header>
       )}
 
+      {timeline?.events.some((e) => e.kind === "cod_late_answer" && e.detail === "yes") && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{tOrders("cod.lateYes")}</p>
+      )}
+
       <Section title={t("payment")} sectionRef={paymentRef}>
         <dl className="space-y-1.5 text-sm">
           <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />

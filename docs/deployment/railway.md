@@ -2556,3 +2556,61 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Changes that do not wait for a switch:** the Hindi stop button text `प्रमोशन बंद करें` is a built-in opt-out word, and the chat and campaign pages read sent templates through `GET /api/whatsapp/templates/sent`. Wording changed in the Hindi review must be changed in `src/lib/contacts/consent.ts` too (a test compares them).
 - **Team deleted:** a template limited only to that team opens to everyone. The delete question says how many templates that is.
 - **Rollback:** unset the variables on web first, then worker. Team limits stop applying and archived templates are listed again; deletes still queued stop, and one-tap templates already approved keep sending. Leave the migrations in place.
+
+### Audience tools: import into a list, freeze a segment, two retargeting conditions (v3.1-b), off by default
+
+- **Migrations (additive, three):** `20270322100000_contact_list_freeze_state` adds the empty column `freeze_state` to `contact_lists` (check NOT VALID) and `20270322100100` validates it; `20270322100200_messages_button_reply_idx` builds a partial index on `messages` with CREATE INDEX CONCURRENTLY, so message writes go on, but it reads the whole table once: deploy at a quiet hour.
+- **An interrupted index build** leaves an INVALID index: `DROP INDEX CONCURRENTLY IF EXISTS messages_button_reply_idx;`, then `prisma migrate resolve --rolled-back 20270322100200_messages_button_reply_idx` and run the job again.
+- **Check after deploy:** `SELECT indisvalid FROM pg_index WHERE indexrelid='messages_button_reply_idx'::regclass;` is true.
+- **One new switch:** `AUDIENCE_TOOLS_ENABLED` (off; exactly `true`), on both services: the web offers the tools, and the worker needs it to send campaigns and run flows whose segment uses one of the two conditions.
+- **Turn on:** only after web **and** worker show SUCCESS on this commit (an older worker does not know the `audience.freeze_segment` job or the two conditions). Set it on Bodhinox-Worker first, then on Bodhinox-Web.
+- **Check:** in an internal workspace, import a CSV of two team numbers into a new list (the result says 2 added to the list); freeze a segment (a list with today's date appears with the same count); send a campaign with a quick reply button to two team numbers, tap the button on one, and preview a segment "Tapped a campaign button": one person.
+- **A frozen list stays on "copying":** the job is waiting behind other bulk work. `SELECT status, attempts FROM jobs WHERE type='audience.freeze_segment' ORDER BY created_at DESC LIMIT 5;`. After three failed attempts the list shows that it could not be copied: delete it and freeze again. Until then a campaign or segment that names the list is refused ("This list is still being copied, or its copy failed"), so a "not in" list never lets everyone through.
+- **Rollback:** unset the variable on web, then on the worker. Lists, imports and frozen lists stay; a saved segment with one of the two conditions matches nobody and shows as needing attention. **Before rolling the code back,** delete the segments that use them (`SELECT id FROM segments WHERE filter::text LIKE '%campaign_button%' OR filter::text LIKE '%form_answer%';`): older code cannot read these filters. Leave the migrations in place.
+
+### Campaign labels, archive and the orders behind the number (v3.1-c), off by default
+
+- **Migrations (additive, four):** `20270322200000_campaign_archive` adds `broadcasts.archived_at` (NULL for every campaign) and the row trigger `broadcasts_unarchive_live`, which clears it when a campaign becomes scheduled, sending or paused. `20270322200100_broadcast_labels` creates the empty table `broadcast_labels` with forced row-level security (agents write, the worker only reads). `20270322200200` adds its foreign key to `broadcasts` NOT VALID and `20270322200300` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No job type, schedule entry, dependency, provider call or Meta permission.
+- **One new switch:** `CAMPAIGN_ORGANISE_ENABLED` (off; exactly `true`), on Bodhinox-Web only. The worker does not read it. There is no build variable.
+- **Check:** as an agent, open the menu of a sent campaign: **Labels** and **Archive** are there. Add a label, filter the list by it, archive the campaign and find it under More statuses > Archived. A sending or scheduled campaign has no Archive action. Archive answers "still need a check" while a message's outcome is unknown: settle it on the campaign page or in Settings > Needs review. An archived API campaign returns to the list with its next batch. On a campaign with sales, the order count opens the list of its orders.
+- **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
+- **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
+
+### AI help for templates (v3.1-e, feat/v3-1-e), off by default
+
+- **No migration, no job, no worker part, no build variable.**
+- **One new switch:** `TEMPLATE_AI_TOOLS_ENABLED` (off; exactly `true`) on Bodhinox-Web only. It is read at run time, so a restart is enough.
+- **Before turning on:** the workspace needs a working AI key (its own or the platform's); without one the buttons answer "The AI assistant is not set up".
+- **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
+- **Rollback:** unset the variable. Nothing is stored.
+
+### Follow-up of unanswered cash-on-delivery questions (v3.1-f), off by default
+
+- **Migrations (additive, three):** `20270323100000_cod_followup_settings` adds one empty table with forced row security (admins write, the worker reads); `20270323100100_order_messages_kind_cod_reminder` replaces the kind check of `order_messages` by a superset with `cod_reminder` (NOT VALID) and `20270323100200` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. Two new job types, `commerce.cod_followup` (timers) and `commerce.store_cod_cancel` (bulk); no new dependency, provider or Meta permission.
+- **One new switch:** `COD_FOLLOWUP_ENABLED` (off; exactly `true`). Each workspace then turns it on in Commerce > Store settings > Marketing > **Unconfirmed cash on delivery orders**; the automatic cancel is a second choice there, off by default.
+- **Before turning it on:** the workspace asks its buyers to confirm (own shop, or a WooCommerce store with `WOOCOMMERCE_COD_CONFIRM_ENABLED`), and its **COD confirmation UTILITY template is approved** and chosen: the reminder uses it outside the 24-hour window. For WooCommerce cancels every such store has the plugin **1.4.0** and the new item of `integrations/wordpress/README.md` passed on the test site; with an older plugin the order is only tagged, its history says so, and later answers still count. Tell those shops to change the status in WooCommerce when they ship: an order still in Processing can be cancelled.
+- **Switch-on order:** Bodhinox-Worker first and restart, then Bodhinox-Web.
+- **Check:** in an internal workspace set 0.25 and 0.5 hours and the automatic cancel. Place a cash-on-delivery order from a team phone that wrote before the order, and answer nothing: one reminder, then the order is cancelled, tagged `cod_cancelled`, and its stock is free. Tap Yes afterwards: the order stays cancelled, a warning shows on it and the phone gets one reply. Place a second order, write any text after the question: it is only tagged `cod_unconfirmed`. Give a third one the tag `cod_confirmed` after its question: no reminder comes.
+- **Watch:** `SELECT kind, detail, count(*) FROM order_events WHERE kind IN ('cod_unconfirmed','cod_auto_cancelled','cod_auto_cancel_requested','cod_late_answer','store_cancel_saved','store_cancel_failed') GROUP BY 1, 2;`, Settings > Needs review for unclear reminders, and `[store-cod-cancel] not saved` (ids and a code only).
+- **Stop the cancels of one workspace:** its admin turns the automatic cancel off; store cancels still queued are withdrawn (`store_cancel_failed`, detail `cancel_withdrawn`).
+- **Rollback:** unset the variable on both services. Jobs already queued then do nothing. Orders already cancelled stay cancelled; tags stay until staff remove them. Leave the migrations in place.
+
+### API key expiry, renewal and short-lived tokens (v3.2-c), off by default
+
+- **Migrations (additive, two):** `20270323200000_api_key_renewal` adds three nullable columns to `api_keys` (no rewrite, `lock_timeout = '5s'`) and three worker-only functions; `20270323200100_api_keys_previous_hash_idx` builds one index CONCURRENTLY. If the index build is interrupted, drop the invalid index and mark the migration rolled back before running it again (its header has the commands). The existing key lookup function is not changed.
+- **One new switch:** `API_KEY_EXPIRY_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough, no rebuild.
+- **Before turning on:** `ENCRYPTION_KEY` signs the short-lived tokens (through a derived key). Rotating it ends every token at once; clients ask for a new one. Keys are not affected.
+- **Check:** in an internal workspace create a key with a 30-day expiry, call `GET /api/v1/me`, press **Renew**: the old and the new secret both answer 200. `POST /api/v1/token` with the new one gives a token that answers 200 on `/api/v1/me`. Revoke the key: both secrets and the token answer 401. Settings > Audit log shows `api_key.renewed`.
+- **Watch:** `[worker] api key expiry scheduling failed` and failed `api_keys.expiry_reminders` jobs. No log line holds a secret, hash or token.
+- **Rollback:** unset the variable on both services. Old secrets inside their 24 hours and all tokens are refused at once, so clients must already use the new secret; the renewed keys keep working. Leave the migrations in place.
+
+### Richer webhooks (v3.2-d), off by default
+
+- **Migrations:** none. **New variable:** `WEBHOOK_SOURCE_ENABLED=true` (exactly), read at run time: a restart is enough.
+- **Turn on:** Bodhinox-Worker first, then Bodhinox-Web. With web alone, endpoints can subscribe to `instagram.comment_received` but nothing is sent.
+- **While it is off:** webhook payloads and public API answers are unchanged.
+- **Fields that need other switches:** `source.product_id` needs `PRODUCT_INQUIRY_ENABLED`, `source.chat_link_id` needs `CHAT_SOURCE_TRACKING_ENABLED`; without them those fields are null.
+- **Before turning it on:** a receiver that refuses unknown fields will see a new `source` key on two events it already gets.
+- **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
+- **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
+- **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.

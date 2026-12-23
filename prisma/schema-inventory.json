@@ -2578,6 +2578,14 @@
         "default": null,
         "reference": null,
         "definition": "person_media_kind text"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
       }
     ],
     "broadcast_recipients": [
@@ -4178,6 +4186,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at   timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "previous_key_expires_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "previous_key_expires_at timestamptz"
       }
     ],
     "notifications": [

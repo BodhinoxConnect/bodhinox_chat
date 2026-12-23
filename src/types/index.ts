@@ -862,6 +862,8 @@ export interface Broadcast {
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */
   finished_at?: string | null;
+  /** When a member archived it (v3.1-c); null = in the normal list. */
+  archived_at?: string | null;
   status: BroadcastStatus;
   total_recipients: number;
   sent_count: number;

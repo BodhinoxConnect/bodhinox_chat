@@ -28,19 +28,21 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
-import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import type { CustomField, Tag } from '@/types';
 
 type Field = AudienceCondition['field'];
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'campaign_button', 'form_answer', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
 /** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is, "Best customers" only while v1.4-i's is. */
-export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false): Field[] =>
-  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm'));
+export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false, tools = false): Field[] =>
+  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm')
+    && (tools || (f !== 'campaign_button' && f !== 'form_answer')));
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -51,6 +53,8 @@ function blank(field: Field): AudienceCondition {
     case 'tags': return { field, op: 'has_any', tagIds: [] };
     case 'list': return { field, op: 'in_any', listIds: [] };
     case 'campaign': return { field, broadcastId: '', op: 'received' };
+    case 'campaign_button': return { field, broadcastId: '', button: '', op: 'tapped' };
+    case 'form_answer': return { field, formId: '', questionId: '', optionId: '', op: 'answered' };
     case 'custom_field': return { field, fieldId: '', op: 'is', value: '' };
     case 'created_at': return { field, op: 'after', value: new Date().toISOString().slice(0, 10) };
     case 'opted_out':
@@ -94,6 +98,8 @@ function complete(c: AudienceCondition): boolean {
   if (c.field === 'tags') return c.tagIds.length > 0;
   if (c.field === 'list') return c.listIds.length > 0;
   if (c.field === 'campaign') return c.broadcastId !== '';
+  if (c.field === 'campaign_button') return Boolean(c.broadcastId && c.button);
+  if (c.field === 'form_answer') return Boolean(c.formId && c.questionId && c.optionId);
   if (c.field === 'shop_rfm') return c.groups.length > 0;
   if (c.field === 'custom_field' && !c.fieldId) return false;
   if (c.field === 'shop_bought') return Boolean(c.productId || c.categoryId);
@@ -104,6 +110,15 @@ function complete(c: AudienceCondition): boolean {
 /** "Best customers" is offered while the groups can be used, and always for a segment that already has it. */
 export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
   rfmOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'shop_rfm'));
+
+/** The v3.1-b conditions are offered while the audience tools are on, and always for a segment that already has one. */
+export const offersAudienceTools = (toolsOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
+  toolsOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'));
+
+/** The choices of a select, with a saved value the server no longer lists kept as one more choice. */
+export function withSaved(options: { value: string; label: string }[], saved: string, label: string): { value: string; label: string }[] {
+  return saved && !options.some((o) => o.value === saved) ? [...options, { value: saved, label }] : options;
+}
 
 export function SegmentBuilderDialog({
   open,
@@ -116,6 +131,7 @@ export function SegmentBuilderDialog({
   onSaved,
   initialConditions,
   rfmOn = false,
+  toolsOn = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -131,6 +147,8 @@ export function SegmentBuilderDialog({
   initialConditions?: AudienceCondition[];
   /** Offer the automatic best-customer groups (v1.4-i): the server says whether they are on and calculated. */
   rfmOn?: boolean;
+  /** Offer "tapped a campaign button" and "answered a form question" (v3.1-b): the server says whether they are on. */
+  toolsOn?: boolean;
 }) {
   const t = useTranslations('Contacts.segments');
   const tf = useTranslations('Contacts.filters');
@@ -139,10 +157,11 @@ export function SegmentBuilderDialog({
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
   const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
   const rfmOffered = offersRfm(rfmOn, segment);
-  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).map((f) => {
+  const toolsOffered = offersAudienceTools(toolsOn, segment);
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered, toolsOffered).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf, consentV2, chatLinksOn, rfmOffered]);
+  }), [t, tf, consentV2, chatLinksOn, rfmOffered, toolsOffered]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -167,6 +186,26 @@ export function SegmentBuilderDialog({
     authFetch('/api/chat-links?names=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
       .then((body) => setChatLinks(body.links ?? [])).catch(() => setChatLinks([]));
   }, [needsChatLinks, chatLinks]);
+
+  // v3.1-b: the forms with choice questions, read once when a form-answer condition is first shown.
+  const [forms, setForms] = useState<ChoiceForm[] | null>(null);
+  const needsForms = open && conditions.some((c) => c.field === 'form_answer');
+  useEffect(() => {
+    if (!needsForms || forms) return;
+    fetchRetargetOptions().then((body) => setForms(body?.forms ?? [])).catch(() => setForms([]));
+  }, [needsForms, forms]);
+
+  // v3.1-b: the reply buttons of each campaign a condition names, read once per campaign.
+  const [buttons, setButtons] = useState<Record<string, string[]>>({});
+  const buttonCampaigns = open
+    ? [...new Set(conditions.flatMap((c) => (c.field === 'campaign_button' && c.broadcastId ? [c.broadcastId] : [])))].join(',') : '';
+  useEffect(() => {
+    for (const id of buttonCampaigns.split(',')) {
+      if (!id || buttons[id]) continue;
+      const store = (labels: string[]) => setButtons((prev) => (prev[id] ? prev : { ...prev, [id]: labels }));
+      fetchRetargetOptions(id).then((body) => store(body?.buttons ?? [])).catch(() => store([]));
+    }
+  }, [buttonCampaigns, buttons]);
 
   // By value, so a parent passing a fresh array each render does not reset the editor.
   const initialKey = JSON.stringify(initialConditions ?? null);
@@ -286,7 +325,7 @@ export function SegmentBuilderDialog({
                       onValueChange={(v) => update(index, { ...c, op: v as 'in_any' | 'in_none' })}
                       options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
                     <div className="flex flex-wrap gap-1">
-                      {lists.map((list) => {
+                      {pickableLists(lists, c.listIds).map((list) => {
                         const on = c.listIds.includes(list.id);
                         return (
                           <button key={list.id} type="button" aria-pressed={on}
@@ -296,7 +335,7 @@ export function SegmentBuilderDialog({
                           </button>
                         );
                       })}
-                      {lists.length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
+                      {pickableLists(lists, c.listIds).length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
                     </div>
                   </>
                 )}
@@ -336,6 +375,46 @@ export function SegmentBuilderDialog({
                       options={CAMPAIGN_OUTCOMES.map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
                   </>
                 )}
+
+                {c.field === 'campaign_button' && (
+                  <>
+                    <OptionSelect aria-label={t('campaignLabel')} className={OPTION_SELECT} value={c.broadcastId}
+                      onValueChange={(v) => update(index, { ...c, broadcastId: v, button: '' })}
+                      options={withSaved([{ value: '', label: t('chooseCampaign') }, ...campaigns.map((b) => ({ value: b.id, label: b.name }))],
+                        c.broadcastId, t('olderCampaign'))} />
+                    <span className="text-xs text-muted-foreground">{t('ops.tapped')}</span>
+                    {c.broadcastId && buttons[c.broadcastId]?.length === 0 && !c.button ? (
+                      <span className="text-xs text-muted-foreground">{t('noReplyButtons')}</span>
+                    ) : (
+                      <OptionSelect aria-label={t('chooseButton')} className={OPTION_SELECT} value={c.button} disabled={!c.broadcastId}
+                        onValueChange={(v) => update(index, { ...c, button: v })}
+                        options={withSaved([{ value: '', label: t('chooseButton') },
+                          ...(buttons[c.broadcastId] ?? []).map((label) => ({ value: label, label }))], c.button, c.button)} />
+                    )}
+                  </>
+                )}
+
+                {c.field === 'form_answer' && (() => {
+                  const questions = forms?.find((f) => f.id === c.formId)?.questions ?? [];
+                  const answers = questions.find((q) => q.id === c.questionId)?.options ?? [];
+                  return (
+                    <>
+                      <OptionSelect aria-label={t('chooseForm')} className={OPTION_SELECT} value={c.formId}
+                        onValueChange={(v) => update(index, { ...c, formId: v, questionId: '', optionId: '' })}
+                        options={withSaved([{ value: '', label: t('chooseForm') }, ...(forms ?? []).map((f) => ({ value: f.id, label: f.name }))],
+                          c.formId, t('notListed'))} />
+                      <OptionSelect aria-label={t('chooseQuestion')} className={OPTION_SELECT} value={c.questionId} disabled={!c.formId}
+                        onValueChange={(v) => update(index, { ...c, questionId: v, optionId: '' })}
+                        options={withSaved([{ value: '', label: t('chooseQuestion') }, ...questions.map((q) => ({ value: q.id, label: q.label }))],
+                          c.questionId, t('notListed'))} />
+                      <span className="text-xs text-muted-foreground">{t('ops.answered')}</span>
+                      <OptionSelect aria-label={t('chooseAnswer')} className={OPTION_SELECT} value={c.optionId} disabled={!c.questionId}
+                        onValueChange={(v) => update(index, { ...c, optionId: v })}
+                        options={withSaved([{ value: '', label: t('chooseAnswer') }, ...answers.map((o) => ({ value: o.id, label: o.title }))],
+                          c.optionId, t('notListed'))} />
+                    </>
+                  );
+                })()}
 
                 {c.field === 'ad' && (
                   <>

@@ -3,12 +3,14 @@ import { CALL_EVENT_TYPES } from '@/lib/events/types';
 import {
   CALL_WEBHOOK_EVENTS,
   CRM_WEBHOOK_EVENTS,
+  SOURCE_WEBHOOK_EVENTS,
   WEBHOOK_CHANNELS,
   TICKET_WEBHOOK_EVENTS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
   WEBHOOK_EVENT_SCOPE,
   endpointChannels,
+  isSourceWebhookEvent,
   isTicketWebhookEvent,
   isWebhookEvent,
   normalizeEvents,
@@ -47,6 +49,15 @@ describe('ticket events (v2.2-e)', () => {
     expect(normalizeEvents([...TICKET_WEBHOOK_EVENTS])).toEqual(TICKET_WEBHOOK_EVENTS);
     for (const event of TICKET_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('workspace');
     expect(WEBHOOK_EVENTS.filter(isTicketWebhookEvent)).toEqual(TICKET_WEBHOOK_EVENTS);
+  });
+});
+
+describe('the Instagram comment event (v3.2-d)', () => {
+  it('is known, comes last and belongs to Instagram', () => {
+    expect(SOURCE_WEBHOOK_EVENTS).toEqual(['instagram.comment_received']);
+    expect(WEBHOOK_EVENTS.filter(isSourceWebhookEvent)).toEqual(SOURCE_WEBHOOK_EVENTS);
+    expect(WEBHOOK_EVENTS.at(-1)).toBe('instagram.comment_received');
+    expect(WEBHOOK_EVENT_SCOPE['instagram.comment_received']).toBe('instagram');
   });
 });
 
@@ -115,7 +126,7 @@ describe('webhook channels (Stage 2)', () => {
     expect(endpointChannels(['instagram', 'x'])).toEqual(['instagram']);
   });
   it('scopes WhatsApp-only events to WhatsApp and leaves business events to every endpoint', () => {
-    for (const e of WEBHOOK_EVENTS) expect(['conversation', 'whatsapp', 'workspace']).toContain(WEBHOOK_EVENT_SCOPE[e]);
+    for (const e of WEBHOOK_EVENTS) expect(['conversation', 'whatsapp', 'instagram', 'workspace']).toContain(WEBHOOK_EVENT_SCOPE[e]);
     expect(WEBHOOK_EVENT_SCOPE['message.received']).toBe('conversation');
     expect(WEBHOOK_EVENT_SCOPE['broadcast.completed']).toBe('whatsapp');
     expect(WEBHOOK_EVENT_SCOPE['template.status_updated']).toBe('whatsapp');

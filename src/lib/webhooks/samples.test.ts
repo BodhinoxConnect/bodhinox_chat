@@ -1,5 +1,5 @@
 // v1.2-e: a sample is a real delivery with fake data: same envelope, same signature, same builders.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
@@ -17,12 +17,13 @@ const db = {
     const b: Record<string, unknown> = {};
     return Object.assign(b, {
       select: () => b, eq: () => b, maybeSingle: async () => ({ data: { channel: 'whatsapp' }, error: null }),
-      contains: async () => ({ data: table === 'webhook_endpoints' ? [{ id: 'w', url: 'https://a.test', secret: 's' }] : [], error: null }),
+      contains: async () => ({ data: table === 'webhook_endpoints' ? [{ id: 'w', url: 'https://a.test', secret: 's', channels: ['whatsapp', 'instagram'] }] : [], error: null }),
     });
   },
 } as unknown as DataClient;
 
 beforeEach(() => vi.mocked(enqueueJob).mockClear());
+afterEach(() => vi.unstubAllEnvs());
 
 describe('webhook samples', () => {
   it('has one for every event and no other', () => {
@@ -39,6 +40,22 @@ describe('webhook samples', () => {
     expect('channel' in sample).toBe(WEBHOOK_EVENT_SCOPE[event] !== 'workspace');
     const text = JSON.stringify(sample), now = Math.floor(Date.now() / 1000);
     expect(verifySignatureHeader(buildSignatureHeader(text, 'whsec_test', now), text, 'whsec_test', now)).toBe(true);
+  });
+
+  it('message.received and conversation.created show a source only while WEBHOOK_SOURCE_ENABLED is on (v3.2-d)', () => {
+    const today = {
+      'message.received': '{"conversation_id":"00000000-0000-4000-8000-000000000002","contact_id":"00000000-0000-4000-8000-000000000001","whatsapp_message_id":"wamid.SAMPLE","content_type":"text","content_text":"Hello, this is a sample message"}',
+      'conversation.created': '{"conversation_id":"00000000-0000-4000-8000-000000000002","contact_id":"00000000-0000-4000-8000-000000000001"}',
+    };
+    for (const event of ['message.received', 'conversation.created'] as const) {
+      vi.stubEnv('WEBHOOK_SOURCE_ENABLED', '');
+      expect(JSON.stringify(buildSampleEnvelope(event, ACCOUNT).data)).toBe(today[event]);
+      vi.stubEnv('WEBHOOK_SOURCE_ENABLED', 'true');
+      expect(JSON.stringify(buildSampleEnvelope(event, ACCOUNT).data)).toBe(`${today[event].slice(0, -1)},"source":{"ad_id":"120200000000000001",`
+        + '"ad_name":"Sample ad","product_id":"SKU-SAMPLE-1","chat_link_id":"00000000-0000-4000-8000-000000000031"}}');
+    }
+    expect(buildSampleEnvelope('deal.created', ACCOUNT).data).not.toHaveProperty('source');
+    expect(buildSampleEnvelope('instagram.comment_received', ACCOUNT).channel).toBe('instagram');
   });
 
   it('carries only made-up ids, numbers and addresses', () => {

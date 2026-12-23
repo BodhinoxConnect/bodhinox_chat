@@ -77,6 +77,10 @@ export const BULK_JOB_TYPES = [
   'analytics.reply_open_times',
   // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
   'whatsapp.template_delete',
+  // v3.1-b: one frozen segment copied into a list in a single statement (up to hundreds of thousands of rows).
+  'audience.freeze_segment',
+  // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
+  'commerce.store_cod_cancel',
 ] as const;
 
 export const TIMER_JOB_TYPES = [
@@ -92,7 +96,7 @@ export const TIMER_JOB_TYPES = [
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
-  'shop.referral_reward', 'commerce.cod_prepaid_offer', 'payments.link_reminder',
+  'shop.referral_reward', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
@@ -114,6 +118,8 @@ export const TIMER_JOB_TYPES = [
   'broadcast.ab_decide',
   // v2.2-e: customer tickets due soon or overdue (only queued while CUSTOMER_TICKETS_ENABLED is on).
   'tickets.due_sweep',
+  // v3.2-c: API keys that expire soon (only queued while API_KEY_EXPIRY_ENABLED is on).
+  'api_keys.expiry_reminders',
 ] as const;
 
 /**

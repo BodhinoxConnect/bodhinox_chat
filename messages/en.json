@@ -2033,7 +2033,9 @@
         "shop_spend": "Shop spend",
         "shop_order_date": "Shop order date",
         "shop_bought": "Shop purchase",
-        "shop_rfm": "Best customers"
+        "shop_rfm": "Best customers",
+        "campaign_button": "Tapped a campaign button",
+        "form_answer": "Answered a form question"
       },
       "ops": {
         "has_any": "has any of",
@@ -2063,7 +2065,9 @@
         "open": "is open (they wrote in the last 24 hours)",
         "closed": "has closed",
         "bought": "bought",
-        "not_bought": "never bought"
+        "not_bought": "never bought",
+        "tapped": "tapped",
+        "answered": "answered"
       },
       "noLists": "No lists yet",
       "campaignLabel": "Campaign",
@@ -2137,7 +2141,14 @@
           "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
           "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
         }
-      }
+      },
+      "chooseButton": "Choose a button",
+      "noReplyButtons": "This campaign's template has no reply buttons",
+      "chooseForm": "Choose a form",
+      "chooseQuestion": "Choose a question",
+      "chooseAnswer": "Choose an answer",
+      "buttonTapped": "tapped \"{button}\"",
+      "notListed": "(no longer listed)"
     },
     "identity": {
       "title": "Channel identities",
@@ -2440,11 +2451,18 @@
         "broken": "A label, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
-        "unsubscribed": "unsubscribed"
+        "unsubscribed": "unsubscribed",
+        "freeze": "Freeze as a list",
+        "frozenDone": "List \"{name}\" created with {count, plural, one {# person} other {# people}}",
+        "frozenQueued": "Copying people into \"{name}\". It will be ready shortly.",
+        "freezeFailed": "Could not freeze the segment",
+        "openLists": "Open lists"
       },
       "listsTab": {
         "emptyTitle": "No lists yet",
-        "emptyText": "Hand-pick contacts into a list, then message it or export it."
+        "emptyText": "Hand-pick contacts into a list, then message it or export it.",
+        "copying": "Copying people…",
+        "copyFailed": "The copy failed. Delete this list and freeze the segment again."
       },
       "fieldsTab": {
         "hint": "Custom fields show on every contact and can be used in segments.",
@@ -2550,7 +2568,13 @@
           "updated": "Updated",
           "skipped": "Skipped, already here"
         },
-        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
+        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}",
+        "addToList": "Add everyone to a list",
+        "noList": "No list",
+        "newList": "New list…",
+        "newListName": "Name of the new list",
+        "listedCount": "{count, plural, one {# person} other {# people}} added to \"{name}\"",
+        "listCreateFailed": "Could not create the list"
       },
       "whatsappUser": "WhatsApp user"
     },
@@ -2931,7 +2955,21 @@
         "orders": "{count, plural, =1 {# order} other {# orders}}",
         "revenue": "Revenue",
         "hint": "Paid orders from people who got this campaign in the 7 days before buying, when it was the last campaign they got. Refunds are taken off.",
-        "none": "No orders yet"
+        "none": "No orders yet",
+        "ordersLink": "{count, plural, =1 {# order} other {# orders}}, show the list",
+        "ordersTitle": "Orders from this campaign",
+        "ordersEmpty": "No orders to show",
+        "ordersCapped": "Showing the newest 1,000 orders.",
+        "beforeRefunds": "{amount} before refunds",
+        "loadMore": "Load more",
+        "loadFailed": "The orders could not be loaded.",
+        "columns": {
+          "order": "Order",
+          "customer": "Customer",
+          "date": "Date",
+          "status": "Status",
+          "total": "Total"
+        }
       },
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
@@ -6373,6 +6411,34 @@
           "metaRefused": "Not deleted: Meta refused. Run Sync from Meta, then try again.",
           "switchOff": "Not deleted: bulk delete was turned off."
         }
+      },
+      "aiTools": {
+        "rewrite": "Rewrite",
+        "shorter": "Shorter",
+        "longer": "Longer",
+        "working": "AI is rewriting the text…",
+        "undo": "Undo",
+        "rewriteHint": "AI changes only the text in this box. You still press Submit.",
+        "failed": "The AI help did not answer. Try again.",
+        "suggestCategory": "Suggest category",
+        "suggested": "Suggested: {category}. {reason}",
+        "useCategory": "Use this",
+        "authNote": "Login-code messages use the Authentication template type.",
+        "structureTitle": "Meta is likely to reject this:",
+        "issues": {
+          "variable_at_start": "The text starts with a variable. Put a word before it.",
+          "variable_at_end": "The text ends with a variable. Put a word or a full stop after it.",
+          "variables_not_in_order": "The variables must be numbered in order from {first}, with no gaps.",
+          "missing_sample": "Add a sample value for {var}.",
+          "missing_header_sample": "Add a sample value for {var} in the header.",
+          "too_many_variables": "There are many variables for so little text. Add more words around them.",
+          "card": "Card {card}: {text}"
+        },
+        "confirm": {
+          "title": "Meta is likely to reject this template",
+          "cancel": "Fix it first",
+          "submit": "Submit anyway"
+        }
       }
     },
     "roles": {
@@ -6805,7 +6871,23 @@
         "empty": "No API calls yet.",
         "loadMore": "Load more",
         "loadFailed": "Could not load the request log."
-      }
+      },
+      "expiryLabel": "Expires",
+      "expiryNone": "No expiry",
+      "expiryDays": "{days} days",
+      "expiryYear": "1 year",
+      "expiryOn": "Expires on {date}",
+      "expiresSoon": "Expires soon",
+      "oldSecretUntil": "Old secret works until {date}",
+      "renew": "Renew",
+      "renewTitle": "Renew \"{name}\"",
+      "renewDesc": "A new secret is made. The old one keeps working for 24 hours, then stops.",
+      "renewDescPending": "A new secret is made. The secret you got at the last renewal stops now. The older one still works until {date}.",
+      "renewDescExpiring": "A new secret is made. The old one keeps working until {date}, when this key was due to expire, then stops.",
+      "renewLeakHint": "If the key leaked, revoke it instead.",
+      "renewing": "Renewing…",
+      "renewSuccess": "Renewed \"{name}\"",
+      "renewFailed": "Failed to renew key"
     },
     "deals": {
       "title": "Leads & currency",
@@ -10514,7 +10596,10 @@
         "nameRequired": "'name' is required",
         "nameTooLong": "Name must be {max} characters or fewer",
         "scopesInvalid": "'scopes' must be an array of known scope strings",
-        "createFailed": "Failed to create API key"
+        "createFailed": "Failed to create API key",
+        "expiryInvalid": "'expiresInDays' must be null or a number of days, 1 or more",
+        "notFoundOrInactive": "API key not found, revoked or expired",
+        "renewFailed": "Failed to renew API key"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",
@@ -10756,6 +10841,19 @@
         "adminOnly": "Only owners and admins can organise templates.",
         "invalid": "Invalid request.",
         "unknownTeam": "One of the teams no longer exists."
+      },
+      "aiTools": {
+        "toolInvalid": "Choose what the AI should do.",
+        "actionInvalid": "Choose Rewrite, Shorter or Longer.",
+        "textRequired": "Write the text first.",
+        "textTooLong": "The text is too long.",
+        "textInvalid": "The text has characters the AI help can't use.",
+        "languageInvalid": "Choose a valid template language.",
+        "invalid_text": "The text has a placeholder or marker the AI can't keep. Use only numbered variables.",
+        "unreadable": "The AI reply could not be read. Try again.",
+        "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
+        "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
+        "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
       }
     },
     "formsEndpoint": {
@@ -12463,7 +12561,13 @@
           "order_edited": "Order edited",
           "store_answer_saved": "Answer saved in WooCommerce",
           "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there.",
-          "cod_prepaid_paid": "Paid online with the pay-now discount"
+          "cod_prepaid_paid": "Paid online with the pay-now discount",
+          "cod_unconfirmed": "No answer to the COD question",
+          "cod_auto_cancelled": "Cancelled automatically: the customer did not confirm",
+          "cod_auto_cancel_requested": "Automatic cancel sent to WooCommerce",
+          "cod_late_answer": "Customer answered the COD question after the automatic cancel",
+          "store_cancel_saved": "Automatic cancel saved in WooCommerce",
+          "store_cancel_failed": "WooCommerce did not cancel the order automatically. Check it there."
         },
         "documents": "Documents",
         "documentKinds": {
@@ -12483,7 +12587,8 @@
           "repeat_purchase": "Reorder reminder",
           "cod_confirm": "COD confirmation",
           "review_request": "Review request",
-          "digital_delivery": "Download link"
+          "digital_delivery": "Download link",
+          "cod_reminder": "COD reminder"
         },
         "messageStatuses": {
           "sent": "Sent",
@@ -12502,7 +12607,25 @@
           "store_blocked": "the shop address is not allowed",
           "store_bad_answer": "the shop gave an unexpected answer",
           "store_disconnected": "the store is disconnected",
-          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there."
+          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there.",
+          "plugin_outdated": "the plugin is too old. Update it to version 1.4.0 or newer",
+          "customer_confirmed": "the customer answered in the meantime",
+          "cancel_withdrawn": "the automatic cancel was turned off, or the order was confirmed, paid or moved on"
+        },
+        "codFollowupReasons": {
+          "tag_only_source": "not cancelled: orders of this store are never cancelled automatically",
+          "question_not_sent": "not cancelled: the question was not sent",
+          "reminder_not_sent": "not cancelled: the reminder was not sent",
+          "customer_replied": "not cancelled: the customer wrote in the chat",
+          "order_not_open": "not cancelled: the order had already moved on",
+          "paid": "not cancelled: money was already recorded",
+          "shipment_live": "not cancelled: there is a courier shipment",
+          "prepaid_offer_open": "not cancelled: a pay-now offer is open",
+          "staff_handled": "not cancelled: your team wrote to the customer or changed the order"
+        },
+        "lateAnswers": {
+          "yes": "they want the order",
+          "no": "they do not want the order"
         }
       },
       "cod": {
@@ -12514,7 +12637,8 @@
           "pending": "COD: waiting",
           "confirmed": "COD: confirmed",
           "declined": "COD: declined"
-        }
+        },
+        "lateYes": "The customer confirmed this order after it was cancelled automatically or its cancel was requested. Check the order and contact the customer."
       },
       "filterCodConfirmation": "Filter by COD confirmation",
       "allCodConfirmations": "All COD confirmations",
@@ -14151,6 +14275,30 @@
             "failed": "Could not save. Try again."
           },
           "range": "From {min} to {max}"
+        },
+        "codFollowup": {
+          "title": "Unconfirmed cash on delivery orders",
+          "help": "When a customer does not answer the cash on delivery question, remind them once, then tag the order.",
+          "enabled": "Follow up unanswered cash on delivery orders",
+          "reminderGap": "Send the reminder after (hours)",
+          "finalGap": "Wait for an answer after the reminder (hours)",
+          "range": "From {min} to {max}",
+          "autoCancel": "Cancel the order automatically when there is still no answer",
+          "autoCancelHelp": "Only when the question and the reminder were sent, neither the customer nor your team wrote in the chat since, your team did not change the order, and the order is still open, not paid, without a courier shipment and without an open pay-now offer. Otherwise the order is only tagged cod_unconfirmed.",
+          "shopDoesNotAsk": "Your shop does not ask customers to confirm cash on delivery orders. Turn that on first.",
+          "noTemplate": "No COD confirmation template is set. Without it, no reminder is sent outside the 24-hour window, and the order is not cancelled.",
+          "notes": {
+            "template": "Outside the 24-hour window the reminder uses the COD confirmation template.",
+            "woocommerce": "WooCommerce orders are cancelled only with version 1.4.0 or newer of the WordPress plugin. An order that is still Processing there can be cancelled even if you already shipped it, so change its status in WooCommerce when you ship.",
+            "shopify": "Shopify orders are never cancelled automatically.",
+            "keep": "To keep one order, for example after a phone call, give it the tag cod_confirmed."
+          },
+          "save": "Save",
+          "saved": "Saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "failed": "Could not save. Try again."
+          }
         }
       },
       "states": "States",
@@ -19797,7 +19945,10 @@
     "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
     "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
     "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
-    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}"
+    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}",
+    "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
+    "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
+    "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."
   },
   "AiSettings": {
     "features": {
@@ -23270,8 +23421,15 @@
         "already_starting": "This campaign is already starting.",
         "workspace_held": "Campaigns are on hold while this workspace is suspended. It sends once the workspace is active again.",
         "job_missing": "This campaign can no longer be started from its schedule. Duplicate it to send it now.",
-        "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients."
-      }
+        "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients.",
+        "campaign_live": "Stop or finish this campaign before archiving it.",
+        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving."
+      },
+      "labels": "Labels",
+      "archive": "Archive",
+      "unarchive": "Take out of archive",
+      "toastArchived": "Moved to the archive",
+      "toastUnarchived": "Back in the list"
     },
     "recipients": {
       "search": "Search recipients",
@@ -23560,6 +23718,24 @@
       "amountInvalid": "Enter a whole amount in rupees from {min, number} to {max, number}, without paise.",
       "save": "Save",
       "saveFailed": "Could not save. Try again."
+    },
+    "organise": {
+      "archivedTab": "Archived",
+      "archivedPill": "Archived",
+      "allLabels": "All labels",
+      "labelsTitle": "Campaign labels",
+      "labelsHint": "Choose labels for \"{name}\". Only your team sees them.",
+      "newLabelPlaceholder": "New label",
+      "addLabel": "Add",
+      "perCampaignLimit": "{count} of {max} labels",
+      "workspaceLimit": "Your workspace already uses {max} different labels. Use one of those, or take one off its campaigns first.",
+      "save": "Save",
+      "saved": "Labels saved",
+      "saveFailed": "The labels could not be saved. Try again.",
+      "moreLabels": "+{count}",
+      "allArchived": "All campaigns are archived",
+      "allArchivedHint": "They are kept in the archive. Nothing was deleted.",
+      "showArchived": "Show archived"
     }
   },
   "Sales": {
@@ -28409,5 +28585,9 @@
       "summaryHint": "A private note for your team, only for chats with 6 or more messages. Each summary uses AI credits, and AI summaries must be on in the AI settings.",
       "saved": "Saved"
     }
+  },
+  "ApiKeyAlert": {
+    "title": "API key \"{name}\" expires soon",
+    "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
   }
 }

@@ -6,7 +6,7 @@ import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
 import {
   CampaignEmpty,
   IconTile,
@@ -15,6 +15,8 @@ import {
   BROADCAST_STATUS_TONE as STATUS_TONE,
 } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
+import { CampaignLabelChips, campaignIdsForLabel, organiseEnabled, organiseKnown, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { filterByTab } from '@/components/broadcasts/campaign-organise-ui';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { MonthlyCostLimit } from '@/components/broadcasts/monthly-cost-limit';
@@ -45,7 +47,8 @@ import { OptionSelect } from '@/components/ui/option-select';
  */
 const POLL_INTERVAL_MS = 5_000;
 const PAGE_SIZE = 20;
-type Tab = 'all' | BroadcastStatus;
+/** 'archived' is no status: it lists the campaigns with archived_at, in any status (v3.1-c, only while that is on). */
+type Tab = 'all' | 'archived' | BroadcastStatus;
 // The prototype's tabs (All, Draft, Scheduled, Sending, Sent, Paused); the rarer end states
 // (Failed, Cancelled) are one status menu beside them, so the row of tabs stays short.
 const MAIN_TABS: Tab[] = ['all', 'draft', 'scheduled', 'sending', 'sent', 'paused'];
@@ -86,6 +89,8 @@ export default function BroadcastsPage() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
+  const [labelFilter, setLabelFilter] = useState('');
+  const [labelsVersion, setLabelsVersion] = useState(0);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [apiOpen, setApiOpen] = useState(false);
@@ -106,15 +111,28 @@ export default function BroadcastsPage() {
     const seq = ++fetchSeq.current;
     try {
       const db = createClient();
-      let query = db
-        .from('broadcasts')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-      if (tab !== 'all') query = query.eq('status', tab);
-      const term = search.trim();
-      if (term) query = query.ilike('name', `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
-      const { data, count, error: fetchError } = await query;
+      const run = async (organised: boolean) => {
+        const labelled = organised && labelFilter ? await campaignIdsForLabel(labelFilter) : null;
+        if (labelled && !labelled.length) return { data: [], count: 0, error: null };
+        let query = filterByTab(db
+          .from('broadcasts')
+          .select('*', { count: 'exact' })
+          .order('created_at', { ascending: false })
+          .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1), tab, organised);
+        if (labelled) query = query.in('id', labelled);
+        const term = search.trim();
+        if (term) query = query.ilike('name', `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+        return query;
+      };
+      // Whether archive and labels are on is asked beside the first read, so with them off that read is all there is.
+      const probe = organiseEnabled();
+      let organised = organiseKnown() === true;
+      let result = await run(organised);
+      if (!organised && (await probe)) {
+        organised = true;
+        result = await run(true);
+      }
+      const { data, count, error: fetchError } = result;
       if (seq !== fetchSeq.current) return;
       if (fetchError) throw fetchError;
       const last = Math.max(0, Math.ceil((count ?? 0) / PAGE_SIZE) - 1);
@@ -131,10 +149,8 @@ export default function BroadcastsPage() {
       if (!refresh) return;
       countsAt.current = Date.now();
       // Per-status counts for the tabs (head-only counts; no rows are read).
-      const tallies = await Promise.all(TABS.map(async (key) => {
-        let tally = db.from('broadcasts').select('id', { count: 'exact', head: true });
-        if (key !== 'all') tally = tally.eq('status', key);
-        const { count: n } = await tally;
+      const tallies = await Promise.all((organised ? [...TABS, 'archived' as const] : TABS).map(async (key) => {
+        const { count: n } = await filterByTab(db.from('broadcasts').select('id', { count: 'exact', head: true }), key, organised);
         return [key, n ?? 0] as const;
       }));
       if (seq === fetchSeq.current) setCounts(Object.fromEntries(tallies));
@@ -144,18 +160,24 @@ export default function BroadcastsPage() {
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [page, tab, search, t]);
+  }, [page, tab, search, labelFilter, t]);
 
   useEffect(() => {
     void fetchBroadcasts();
   }, [fetchBroadcasts]);
-  const refetch = useCallback(() => fetchBroadcasts(), [fetchBroadcasts]);
+  const refetch = useCallback(() => {
+    setLabelsVersion((n) => n + 1);
+    return fetchBroadcasts();
+  }, [fetchBroadcasts]);
 
   // Orders and revenue for the visible page: one request, re-read when the page's campaigns change.
-  const sales = useCampaignSales(useMemo(() => broadcasts.map((b) => b.id), [broadcasts]));
+  const ids = useMemo(() => broadcasts.map((b) => b.id), [broadcasts]);
+  const sales = useCampaignSales(ids);
+  const labels = useCampaignLabels(ids, labelsVersion);
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const actions = useBroadcastActions({ onChanged: refetch });
   const num = (n: number) => n.toLocaleString();
+  const moreStatuses: Tab[] = actions.organise ? [...MORE_STATUSES, 'archived'] : MORE_STATUSES;
 
   const anySending = useMemo(
     () => broadcasts.some((b) => b.status === 'sending'),
@@ -256,17 +278,31 @@ export default function BroadcastsPage() {
           <OptionSelect
             aria-label={t('moreStatuses')}
             placeholder={t('moreStatuses')}
-            value={MORE_STATUSES.includes(tab) ? tab : ''}
+            value={moreStatuses.includes(tab) ? tab : ''}
             onValueChange={(value) => { setTab((value || 'all') as Tab); setPage(0); }}
-            className={`h-9 w-auto shrink-0 ${MORE_STATUSES.includes(tab) ? 'border-primary bg-primary/5 text-foreground' : 'bg-muted text-muted-foreground'}`}
+            className={`h-9 w-auto shrink-0 ${moreStatuses.includes(tab) ? 'border-primary bg-primary/5 text-foreground' : 'bg-muted text-muted-foreground'}`}
             options={[
               { value: '', label: t('moreStatuses') },
-              ...MORE_STATUSES.map((key) => ({
+              ...moreStatuses.map((key) => ({
                 value: key,
-                label: `${tStatus(key)}${counts[key] != null ? ` (${counts[key]!.toLocaleString()})` : ''}`,
+                label: `${key === 'archived' ? tc('organise.archivedTab') : tStatus(key)}${counts[key] != null ? ` (${counts[key]!.toLocaleString()})` : ''}`,
               })),
             ]}
           />
+          {actions.organise && (labels.labels.length > 0 || labelFilter) && (
+            <OptionSelect
+              aria-label={tc('organise.labelsTitle')}
+              value={labelFilter}
+              onValueChange={(value) => { setLabelFilter(value); setPage(0); }}
+              className={`h-9 w-auto max-w-48 shrink-0 ${labelFilter ? 'border-primary bg-primary/5 text-foreground' : 'bg-muted text-muted-foreground'}`}
+              options={[
+                { value: '', label: tc('organise.allLabels') },
+                ...labels.labels.map((label) => ({ value: label.name, label: `${label.name} (${num(label.campaigns)})` })),
+                // The chosen label was just taken off its last campaign.
+                ...(labelFilter && !labels.labels.some((label) => label.name === labelFilter) ? [{ value: labelFilter, label: labelFilter }] : []),
+              ]}
+            />
+          )}
         </div>
         <SearchField
           ariaLabel={t('searchLabel')}
@@ -280,14 +316,25 @@ export default function BroadcastsPage() {
         <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">{error}</p>
       )}
 
-      {broadcasts.length === 0 && (tab !== 'all' || search.trim()) ? (
+      {broadcasts.length === 0 && (tab !== 'all' || search.trim() || labelFilter) ? (
         <CampaignEmpty
           icon={Search}
           title={t('noMatches')}
           description={tc('noMatchesHint')}
           action={
-            <Button variant="outline" onClick={() => { setTab('all'); setSearch(''); setPage(0); }}>
+            <Button variant="outline" onClick={() => { setTab('all'); setSearch(''); setLabelFilter(''); setPage(0); }}>
               {tc('clearFilters')}
+            </Button>
+          }
+        />
+      ) : broadcasts.length === 0 && actions.organise && (counts.archived ?? 0) > 0 ? (
+        <CampaignEmpty
+          icon={Archive}
+          title={tc('organise.allArchived')}
+          description={tc('organise.allArchivedHint')}
+          action={
+            <Button variant="outline" onClick={() => { setTab('archived'); setPage(0); }}>
+              {tc('organise.showArchived')}
             </Button>
           }
         />
@@ -341,6 +388,7 @@ export default function BroadcastsPage() {
                         {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                       </span>
                     </span>
+                    <CampaignLabelChips labels={labels.by_campaign[broadcast.id]} className="mt-1" />
                   </div>
                 </div>
                 <span className="order-3 shrink-0 @5xl:order-none @5xl:w-24">

@@ -247,6 +247,7 @@ model messages {
   /// 20270319400000 (v3.0-h): Meta's product_retailer_id when the customer used "Message business" on a product; set only by src/lib/whatsapp/ingest.ts.
   referred_product_retailer_id String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
+  // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -485,6 +486,8 @@ model broadcasts {
   missing_value_mode String?
   /// 20270321200000: each person gets their own header file of this kind (image, video, document); NULL = one header for everyone.
   person_media_kind String?
+  /// 20270322200000: archived by a member (lib/broadcasts/organise); NULL = in the normal list. Cleared by a trigger when the campaign becomes scheduled, sending or paused.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -878,7 +881,12 @@ model api_keys {
   expires_at DateTime? @db.Timestamptz(6)
   revoked_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  previous_key_hash String?
+  previous_key_expires_at DateTime? @db.Timestamptz(6)
+  expiry_reminded_for DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  // 20270323200100_api_keys_previous_hash_idx (built CONCURRENTLY by the SQL, WHERE previous_key_hash IS NOT NULL).
+  @@index([previous_key_hash], map: "api_keys_previous_key_hash_idx")
 }
 
 model notifications {
@@ -1361,6 +1369,8 @@ model contact_lists {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   archived_at DateTime? @db.Timestamptz(6)
+  /// 20270322100000 (v3.1-b): 'pending' while a frozen segment is being copied in, 'failed' when the copy could not finish; NULL = ready.
+  freeze_state String?
   @@unique([account_id, name])
   @@unique([account_id, id])
 }
@@ -7137,4 +7147,26 @@ model template_team_limits {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, template_id, team_id])
   @@index([account_id, team_id], map: "template_team_limits_team_idx")
+}
+
+/// v3.1-c: a label on a campaign (lib/broadcasts/organise). No catalogue: the name is the label.
+/// 20270322200100 also has the unique index broadcast_labels_campaign_name_key and broadcast_labels_name_idx, both on lower(name).
+/// 20270322200200: (account_id, broadcast_id) references broadcasts, ON DELETE CASCADE.
+model broadcast_labels {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  name String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, broadcast_id, name])
+}
+
+/// v3.1-f: reminder, tags and automatic cancel for unanswered cash-on-delivery questions; no row = off.
+model cod_followup_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean @default(false)
+  reminder_gap_minutes Int @default(120)
+  final_gap_minutes Int @default(720)
+  auto_cancel Boolean @default(false)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

@@ -48,6 +48,8 @@ import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
+import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
@@ -261,7 +263,13 @@ export default function BroadcastDetailPage() {
   const ab = useAbResults(broadcastId, broadcast);
   const tAb = useTranslations('Campaigns.abTest');
   const versionLabel = (r: BroadcastRecipient) => ab?.versions.find((v) => v.id === r.variant_id)?.label ?? '';
-  const actions = useBroadcastActions({ onChanged: fetchData, afterDelete: () => router.push('/broadcasts') });
+  const [labelsVersion, setLabelsVersion] = useState(0);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const changed = useCallback(() => {
+    setLabelsVersion((n) => n + 1);
+    return fetchData();
+  }, [fetchData]);
+  const actions = useBroadcastActions({ onChanged: changed, afterDelete: () => router.push('/broadcasts') });
 
   function handleExport() {
     if (!broadcast) return;
@@ -386,6 +394,7 @@ export default function BroadcastDetailPage() {
 
   const salesIds = useMemo(() => [broadcastId], [broadcastId]);
   const sales = useCampaignSales(salesIds)[broadcastId];
+  const labels = useCampaignLabels(salesIds, labelsVersion).by_campaign[broadcastId];
 
   if (loading) {
     return <PageLoading />;
@@ -446,13 +455,14 @@ export default function BroadcastDetailPage() {
           title={broadcast.name}
           subtitle={
             <div className="flex flex-col gap-1.5">
-              <span className={broadcast.send_route === 'marketing_api' ? 'flex flex-wrap items-center gap-2' : undefined}>
+              <span className={broadcast.send_route === 'marketing_api' || (actions.organise && broadcast.archived_at) ? 'flex flex-wrap items-center gap-2' : undefined}>
                 <StatusPill tone={STATUS_TONE[broadcast.status] ?? 'neutral'} pulse={status.pulse}>
                   {tStatus(status.label)}
                 </StatusPill>
                 {broadcast.send_route === 'marketing_api' && (
                   <Badge variant="outline" title={t('optimisedDeliveryHint')}>{t('optimisedDelivery')}</Badge>
                 )}
+                {actions.organise && broadcast.archived_at && <StatusPill>{tc('organise.archivedPill')}</StatusPill>}
               </span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
@@ -480,6 +490,7 @@ export default function BroadcastDetailPage() {
                   {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
+              <CampaignLabelChips labels={labels} />
               {failedTagName && <FailedTagNote name={failedTagName} onlyInvalid={broadcast.failed_tag_invalid_only} />}
             </div>
           }
@@ -500,6 +511,7 @@ export default function BroadcastDetailPage() {
         />
       </div>
       {actions.dialogs}
+      {actions.organise && canSend && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
 
       {heldForPlan && (
         <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
@@ -703,7 +715,19 @@ export default function BroadcastDetailPage() {
               {t('sales.title')}
             </span>
             <span className="flex items-baseline gap-4 tabular-nums">
-              <span className="text-muted-foreground">{sales.orders ? t('sales.orders', { count: sales.orders }) : t('sales.none')}</span>
+              {actions.organise && canSend && sales.orders > 0 ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={t('sales.ordersLink', { count: sales.orders })}
+                  onClick={() => setOrdersOpen(true)}
+                  className="rounded-sm text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t('sales.orders', { count: sales.orders })}
+                </button>
+              ) : (
+                <span className="text-muted-foreground">{sales.orders ? t('sales.orders', { count: sales.orders }) : t('sales.none')}</span>
+              )}
               {sales.orders > 0 && (
                 <span className="text-lg font-semibold text-foreground" aria-label={t('sales.revenue')}>{revenueText(sales)}</span>
               )}
