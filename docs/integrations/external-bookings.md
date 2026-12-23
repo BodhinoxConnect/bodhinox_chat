@@ -19,6 +19,10 @@ with country code in the booking form. Without a usable number the booking is sa
    location, paste the token and connect. The token is used once and is not saved.
 3. A token of an organization owner or admin brings the bookings of the whole organization. Any other token brings only that
    member's bookings; the card says so.
+4. Bookings can come in through one connection only. A second connection for the same organization is refused, also when
+   the first is switched off, unless both are single members and not the same one. To change the service or widen from one
+   member to the organization, remove the old connection first. Another workspace may connect the same Calendly account;
+   it then saves the bookings and messages the customers on its own.
 
 The phone number is taken from Calendly's text reminder number, else from the first answered question that mentions a phone,
 mobile or WhatsApp number. To use one exact question, write its text in **Phone number question**.
@@ -48,7 +52,8 @@ invokeurl
 ];
 ```
 
-The address is the only key: anyone who has it can add bookings. If it leaks, remove the connection and connect again. To
+The address is the only key: anyone who has it can add bookings. If it leaks, remove the connection and connect again. Paste
+one address only: two connections that receive the same booking save it twice and message the customer twice. To
 use a custom field for the phone number, write its name in **Phone number question**.
 
 ## DaySchedule and other booking apps

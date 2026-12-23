@@ -82,12 +82,24 @@ describe('POST /api/hooks/bookings/[provider]/[token]', () => {
 
   it('answers 429 over the limit of the address, the minute and the hour', async () => {
     h.localLimit.mockReturnValueOnce(over);
-    expect((await calendly()).status).toBe(429);
+    expect((await post('calendly', CALENDLY, {}, `bhk_${'b'.repeat(43)}`)).status).toBe(429);
+    expect(h.resolve).not.toHaveBeenCalled();
     h.limit.mockResolvedValueOnce(over);
     expect((await calendly()).status).toBe(429);
     h.limit.mockResolvedValueOnce(ok).mockResolvedValueOnce(over);
     expect((await calendly()).status).toBe(429);
     expect(h.process).not.toHaveBeenCalled();
+  });
+
+  it('keeps taking the deliveries of a known address when guesses from the same IP used up its limit', async () => {
+    expect((await calendly()).status).toBe(200);
+    h.localLimit.mockReturnValue(over);
+    expect((await calendly()).status).toBe(200);
+    expect((await post('calendly', CALENDLY, {}, `bhk_${'c'.repeat(43)}`)).status).toBe(429);
+    // Once removed, the address counts as a guess again.
+    h.resolve.mockResolvedValue(null);
+    expect((await calendly()).status).toBe(410);
+    expect((await calendly()).status).toBe(429);
   });
 
   it('refuses a missing, wrong or old Calendly signature and processes nothing', async () => {

@@ -31,6 +31,6 @@ export type ExternalBookingProblem = (typeof PROBLEMS)[number];
 /** Refusals of the settings routes (translated under Appointments.externalBookings.errors). */
 export const CONNECTION_ERRORS = [
   'invalid_name', 'invalid_provider', 'service_not_found', 'location_not_found', 'invalid_country_code', 'invalid_phone_field',
-  'connection_limit', 'calendly_token_invalid', 'calendly_not_allowed', 'calendly_exists', 'calendly_url_refused', 'calendly_unavailable',
+  'connection_limit', 'calendly_token_invalid', 'calendly_not_allowed', 'calendly_exists', 'calendly_connected', 'calendly_url_refused', 'calendly_unavailable',
 ] as const;
 export type ConnectionErrorCode = (typeof CONNECTION_ERRORS)[number];
