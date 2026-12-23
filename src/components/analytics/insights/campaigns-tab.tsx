@@ -127,7 +127,7 @@ export function CampaignsTab() {
       {whatsappHidden && <p className="text-xs text-muted-foreground">{t('whatsappOnly')}</p>}
       <Grid>
         {!whatsappHidden && (
-          <InsightCard span={6} title={t('funnelTitle')} sub={t('funnelSub', { count: f?.broadcasts.length ?? 0 })}
+          <InsightCard picture span={6} title={t('funnelTitle')} sub={t('funnelSub', { count: f?.broadcasts.length ?? 0 })}
             tools={<MiniToggle label={t('funnelMode')} value={mode} onChange={setMode} options={[['counts', t('counts')], ['rates', t('rates')]]} />}>
             <Loadable loading={campaigns.loading} error={campaigns.error} onRetry={campaigns.retry} height="h-40">
               {f && has ? (
@@ -139,7 +139,7 @@ export function CampaignsTab() {
             </Loadable>
           </InsightCard>
         )}
-        <InsightCard span={whatsappHidden ? 8 : 6} title={t('topTitle')} sub={metric === 'runs' ? t('topSubRuns') : t('topSubCtr')}
+        <InsightCard picture span={whatsappHidden ? 8 : 6} title={t('topTitle')} sub={metric === 'runs' ? t('topSubRuns') : t('topSubCtr')}
           tools={<MiniToggle label={t('topMode')} value={metric} onChange={setMetric} options={[['runs', t('runs')], ['ctr', t('clickRate')]]} />}>
           <Loadable loading={automations.loading} error={automations.error} onRetry={automations.retry} height="h-40">
             {ranked.length ? (
@@ -162,7 +162,7 @@ export function CampaignsTab() {
             </Loadable>
           </InsightCard>
         )}
-        <InsightCard span={4} title={t('kindsTitle')} sub={t('kindsSub')}>
+        <InsightCard picture span={4} title={t('kindsTitle')} sub={t('kindsSub')}>
           <Loadable loading={automations.loading} error={automations.error} onRetry={automations.retry} height="h-40">
             <DonutWithKey donut={<Donut label={t('kindsTitle')} segments={kinds} centre={a ? n(a.total) : '0'} sub={t('runsWord')} format={n} />}>
               {kinds.map((k) => <KeyRow key={k.key} color={k.color} name={k.name} value={n(k.value)} />)}

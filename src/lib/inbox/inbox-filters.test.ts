@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
+import { LIST_V2_PARAMS, hasV2ListParams, isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -168,6 +168,61 @@ describe('Archived view (v3.0-a)', () => {
     expect(parseInboxFilter('archived')).toBe('archived');
   });
 });
+
+describe('list filters v2 (v3.0-b)', () => {
+  const ID = 'AAAAAAAA-aaaa-4aaa-8aaa-aaaaaaaaaaaa', id = ID.toLowerCase();
+  const parse = (params: Record<string, string>, filtersV2 = true) => parseListQuery(new URLSearchParams(params), { filtersV2 });
+  const NONE = { lastFrom: null, lastTo: null, campaign: null, customField: null, lastReplyBy: null };
+  const FULL = { lm_from: '2027-01-01', lm_to: '2027-01-31', campaign: 'any', cf: ID, cf_op: 'contains', cf_v: ' Pune ', last_by: 'team' };
+
+  it('reads nothing new unless the caller passes the switch', () => {
+    expect(parse(FULL, false)).toMatchObject(NONE);
+    expect(parseListQuery(new URLSearchParams(FULL))).toMatchObject(NONE);
+    expect(parse({})).toMatchObject(NONE);
+  });
+  it('reads real calendar days, and swaps a reversed range', () => {
+    expect(parse({ lm_from: '2028-02-29', lm_to: '2028-03-01' })).toMatchObject({ lastFrom: '2028-02-29', lastTo: '2028-03-01' });
+    for (const junk of ['2027-02-30', '27-1-1', '0000-01-01', "2027-01-01'; DROP TABLE x", '2027-01-01T00:00:00Z', ''])
+      expect(parse({ lm_from: junk }).lastFrom, junk).toBeNull();
+    expect(parse({ lm_from: '2027-03-07', lm_to: '2027-03-01' })).toMatchObject({ lastFrom: '2027-03-01', lastTo: '2027-03-07' });
+    expect(parse({ lm_to: '2027-03-01' })).toMatchObject({ lastFrom: null, lastTo: '2027-03-01' });
+  });
+  it('reads any campaign or one id, and who replied last', () => {
+    expect(parse({ campaign: 'any' }).campaign).toBe('any');
+    expect(parse({ campaign: ID }).campaign).toBe(id);
+    expect(parse({ campaign: 'all' }).campaign).toBeNull();
+    expect(parse({ last_by: 'customer' }).lastReplyBy).toBe('customer');
+    expect(parse({ last_by: 'bot' }).lastReplyBy).toBeNull();
+  });
+  it('reads one custom field condition', () => {
+    expect(parse({ cf: ID, cf_v: ' Pune ' }).customField).toEqual({ id, op: 'is', value: 'Pune' });
+    expect(parse({ cf: ID, cf_op: 'nope', cf_v: 'x' }).customField).toEqual({ id, op: 'is', value: 'x' });
+    expect(parse({ cf: ID, cf_op: 'set', cf_v: 'x' }).customField).toEqual({ id, op: 'set', value: '' });
+    expect(parse({ cf: ID, cf_op: 'contains', cf_v: '  ' }).customField).toBeNull();
+    expect(parse({ cf: ID }).customField).toBeNull();
+    expect(parse({ cf: 'city', cf_v: 'x' }).customField).toBeNull();
+    expect(parse({ cf: ID, cf_v: 'x'.repeat(300) }).customField?.value).toHaveLength(200);
+  });
+  it('round-trips, and writes no new key for a query without them', () => {
+    for (const params of [FULL, { cf: ID, cf_op: 'set' }, { cf: ID, cf_v: 'a&b=c' }, {}] as Record<string, string>[]) {
+      const query = parse(params);
+      expect(parseListQuery(listQueryParams(query), { filtersV2: true })).toEqual(query);
+    }
+    expect(listQueryParams(parse({ filter: 'open', q: 'hi', session: 'active' })).toString()).toBe('filter=open&q=hi&session=active');
+  });
+  it('knows a query that carries one of them', () => {
+    for (const name of LIST_V2_PARAMS) expect(hasV2ListParams(new URLSearchParams({ [name]: 'x' })), name).toBe(true);
+    expect(hasV2ListParams(new URLSearchParams('filter=blocked'))).toBe(true);
+    expect(hasV2ListParams(new URLSearchParams('filter=open&q=campaign&tags=x&session=active'))).toBe(false);
+  });
+  it('Blocked follows the contact', () => {
+    expect(parseInboxFilter('blocked')).toBe('blocked');
+    expect(matchesInboxFilter({ ...conversation, contact_blocked: true }, 'blocked', now)).toBe(true);
+    expect(matchesInboxFilter({ ...conversation, contact_blocked: true }, 'all', now)).toBe(true);
+    expect(matchesInboxFilter(conversation, 'blocked', now)).toBe(false);
+  });
+});
+
 describe("the member's snoozed chats in the list", () => {
   const chats = [{ id: 'asleep' }, { id: 'awake' }, { id: 'reminded' }];
   const reminders = [

@@ -13,7 +13,7 @@ import { Download } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { ConversationCharts } from '@/components/analytics/overview-section';
+import { ConversationCharts, type OverviewReport } from '@/components/analytics/overview-section';
 import { useDuration } from '@/components/analytics/shared';
 import { BarList, CHART_COLORS, Donut, DonutWithKey, KeyRow, Legend, XYChart } from './charts';
 import { useAnalyticsFilters } from './context';
@@ -21,6 +21,7 @@ import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta } from './format';
 import { useConversationReports } from './overview-tab';
 import { Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
+import { ReplyMeasureControl } from './reply-measure';
 import type { GroupRow } from '@/lib/analytics/insights';
 
 const LABEL_COLORS: Record<string, string> = {
@@ -35,7 +36,10 @@ export function ConversationsTab() {
   const duration = useDuration();
   const delta = useDelta();
   const labels = useBucketLabels();
-  const { channel } = useAnalyticsFilters();
+  const tm = useTranslations('Analytics.insights.replyMeasure');
+  const { channel, measure, measuring } = useAnalyticsFilters();
+  const open = measure === 'open';
+  const named = (name: string) => (open ? tm('named', { name }) : name);
   const { overview, trends } = useConversationReports();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
@@ -45,21 +49,27 @@ export function ConversationsTab() {
   const rate = (g: GroupRow | undefined) => (g && g.newC ? (g.closed / g.newC) * 100 : null);
   const bucket = tr?.trend.bucket ?? 'day';
 
+  const first = (r: OverviewReport['current'] | undefined) => {
+    const f = r?.firstResponse;
+    return { median: (open ? f?.openMedianSeconds : f?.medianSeconds) ?? null, p90: (open ? f?.openP90Seconds : f?.p90Seconds) ?? null };
+  };
+  const now = first(o?.current), before = first(o?.previous);
+
   const stats = [
-    { label: t('stats.firstResponse'), value: o ? duration(o.current.firstResponse.medianSeconds) : '–', delta: o && delta(o.current.firstResponse.medianSeconds, o.previous.firstResponse.medianSeconds, true) },
-    { label: t('stats.p90'), value: o ? duration(o.current.firstResponse.p90Seconds) : '–', delta: o && delta(o.current.firstResponse.p90Seconds, o.previous.firstResponse.p90Seconds, true) },
+    { label: named(t('stats.firstResponse')), value: o ? duration(now.median) : '–', delta: o && delta(now.median, before.median, true) },
+    { label: named(t('stats.p90')), value: o ? duration(now.p90) : '–', delta: o && delta(now.p90, before.p90, true) },
     { label: t('stats.resolution'), value: o ? duration(o.current.resolution.medianSeconds) : '–', delta: o && delta(o.current.resolution.medianSeconds, o.previous.resolution.medianSeconds, true) },
     { label: t('stats.rate'), value: tr && rate(tr.trend.totals) != null ? `${Math.round(rate(tr.trend.totals)!)}%` : '–' },
   ];
 
   const response = useMemo(() => tr ? [
-    { key: 'median', name: t('median'), color: CHART_COLORS.primary, area: true, values: tr.trend.points.map((p) => minutes(p.frtMedian)) },
-    { key: 'p90', name: t('p90'), color: CHART_COLORS.secondary, dash: true, values: tr.trend.points.map((p) => minutes(p.frtP90)) },
-  ] : [], [tr, t]);
+    { key: 'median', name: t('median'), color: CHART_COLORS.primary, area: true, values: tr.trend.points.map((p) => minutes(open ? p.frtOpenMedian : p.frtMedian)) },
+    { key: 'p90', name: t('p90'), color: CHART_COLORS.secondary, dash: true, values: tr.trend.points.map((p) => minutes(open ? p.frtOpenP90 : p.frtP90)) },
+  ] : [], [tr, t, open]);
   const perChannel = tr ? tr.trend.channels.filter((c) => !channel || c.key === channel) : [];
   const spreadLabels = [t('spread.under1h'), t('spread.1to4h'), t('spread.4to12h'), t('spread.12to24h'), t('spread.overDay')];
   const totals = tr?.trend.totals;
-  const closed = totals?.closed ?? 0, open = (totals?.newC ?? 0) - closed;
+  const closed = totals?.closed ?? 0, stillOpen = (totals?.newC ?? 0) - closed;
   const labelRows = (tr?.trend.labels ?? []).slice().sort((a, b) => b.newC - a.newC).map((l) => ({
     key: l.id, name: l.id === 'none' ? t('noLabel') : l.name, value: l.newC, text: n(l.newC),
     color: l.id === 'none' ? CHART_COLORS.secondary : LABEL_COLORS[l.color ?? ''] ?? CHART_COLORS.primary,
@@ -73,18 +83,20 @@ export function ConversationsTab() {
     { key: 'newC', label: t('cols.new'), numeric: true, sort: (r) => r.newC, cell: (r) => n(r.newC) },
     { key: 'resolved', label: t('cols.resolved'), numeric: true, sort: (r) => r.resolved, cell: (r) => n(r.resolved) },
     { key: 'frt', label: t('cols.firstResponse'), numeric: true, sort: (r) => r.frtMedian ?? -1, cell: (r) => duration(r.frtMedian) },
+    ...(measuring ? [{ key: 'frtOpen', label: tm('column'), numeric: true, sort: (r: Row) => r.frtOpenMedian ?? -1, cell: (r: Row) => duration(r.frtOpenMedian) }] : []),
     { key: 'res', label: t('cols.resolution'), numeric: true, sort: (r) => r.resMedian ?? -1, cell: (r) => duration(r.resMedian) },
     { key: 'failed', label: t('cols.failed'), numeric: true, sort: (r) => r.failed, cell: (r) => n(r.failed) },
   ];
   const exportRows = () => downloadCsv(`${t('fileName')} ${o?.range.startDay ?? ''} ${o?.range.endDay ?? ''}`,
-    [word, t('cols.new'), t('cols.resolved'), t('cols.firstResponseSeconds'), t('cols.resolutionSeconds'), t('cols.failed')],
-    rows.map((r) => [r.label, r.newC, r.resolved, r.frtMedian ?? '', r.resMedian ?? '', r.failed]));
+    [word, t('cols.new'), t('cols.resolved'), t('cols.firstResponseSeconds'), ...(measuring ? [tm('seconds')] : []), t('cols.resolutionSeconds'), t('cols.failed')],
+    rows.map((r) => [r.label, r.newC, r.resolved, r.frtMedian ?? '', ...(measuring ? [r.frtOpenMedian ?? ''] : []), r.resMedian ?? '', r.failed]));
 
   return (
     <div className="space-y-4" data-support-area="analytics.conversations">
+      <ReplyMeasureControl />
       <StatRow stats={stats} loading={overview.loading} />
       <Grid>
-        <InsightCard span={8} title={t('responseTitle')} sub={t('responseSub')}
+        <InsightCard picture span={8} title={named(t('responseTitle'))} sub={t('responseSub')}
           tools={response.length > 0 && <Legend series={response} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[220px]">
             {tr && (
@@ -95,24 +107,24 @@ export function ConversationsTab() {
             )}
           </Loadable>
         </InsightCard>
-        <InsightCard span={4} title={t('openTitle')} sub={t('openSub')}>
+        <InsightCard picture span={4} title={t('openTitle')} sub={t('openSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-40">
             <DonutWithKey donut={
               <Donut label={t('openTitle')} format={n} centre={rate(totals) == null ? '–' : `${Math.round(rate(totals)!)}%`} sub={t('closedWord')}
-                segments={[{ key: 'closed', name: t('closed'), color: CHART_COLORS.primary, value: closed }, { key: 'open', name: t('open'), color: CHART_COLORS.secondary, value: Math.max(0, open) }]} />
+                segments={[{ key: 'closed', name: t('closed'), color: CHART_COLORS.primary, value: closed }, { key: 'open', name: t('open'), color: CHART_COLORS.secondary, value: Math.max(0, stillOpen) }]} />
             }>
               <KeyRow color={CHART_COLORS.primary} name={t('closed')} value={n(closed)} />
-              <KeyRow color={CHART_COLORS.secondary} name={t('open')} value={n(Math.max(0, open))} />
+              <KeyRow color={CHART_COLORS.secondary} name={t('open')} value={n(Math.max(0, stillOpen))} />
             </DonutWithKey>
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('spreadTitle')} sub={t('spreadSub')}>
+        <InsightCard picture span={6} title={t('spreadTitle')} sub={t('spreadSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[200px]">
             {tr && <XYChart type="bars" height={200} label={t('spreadTitle')} labels={spreadLabels}
               series={[{ key: 'n', name: t('conversations'), color: CHART_COLORS.primary, values: tr.trend.resolutionSpread }]} format={(v) => n(v ?? 0)} />}
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('channelTitle')} sub={t('channelSub')}>
+        <InsightCard picture span={6} title={t('channelTitle')} sub={t('channelSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[200px]">
             {tr && <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as 'whatsapp' | 'instagram'))}
               series={[
@@ -121,7 +133,7 @@ export function ConversationsTab() {
               ]} format={(v) => n(v ?? 0)} />}
           </Loadable>
         </InsightCard>
-        <InsightCard title={t('labelTitle')} sub={t('labelSub')}>
+        <InsightCard picture title={t('labelTitle')} sub={t('labelSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-24">
             <BarList label={t('labelTitle')} rows={labelRows} />
           </Loadable>

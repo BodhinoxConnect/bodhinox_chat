@@ -59,7 +59,10 @@
     "availability": {
       "available": "Disponible",
       "away": "Ausente",
-      "awayHint": "No se te asignan chats nuevos"
+      "awayHint": "No se te asignan chats nuevos",
+      "busy": "Ocupado",
+      "busyHint": "No se te asignan chats nuevos",
+      "offShift": "Tu turno ha terminado. Apareces como desconectado y no recibes chats automáticos."
     },
     "campaigns": "Campañas",
     "sales": "Ventas",
@@ -548,7 +551,26 @@
       "bulkConfirmMatching": "Esto cambia todas las conversaciones que coinciden con el filtro, incluidas las que aún no se han cargado.",
       "bulkConfirmResolve": "Las conversaciones resueltas salen de la vista Abiertas.",
       "loadingMore": "Cargando más",
-      "websiteVisitor": "Visitante del sitio web"
+      "websiteVisitor": "Visitante del sitio web",
+      "lastMessage": "Último mensaje",
+      "lastMessageFrom": "Desde",
+      "lastMessageTo": "Hasta",
+      "presetToday": "Hoy",
+      "preset7Days": "Últimos 7 días",
+      "preset30Days": "Últimos 30 días",
+      "lastReplyBy": "Quién respondió último",
+      "lastReplyAny": "Cualquiera",
+      "lastReplyCustomer": "Cliente",
+      "lastReplyTeam": "Equipo",
+      "campaign": "Campaña",
+      "anyCampaignReset": "Cualquier chat",
+      "anyCampaign": "Recibió alguna campaña",
+      "customField": "Campo personalizado",
+      "customFieldIs": "Es",
+      "customFieldContains": "Contiene",
+      "customFieldSet": "Tiene un valor",
+      "customFieldValue": "Valor",
+      "applyFilter": "Aplicar"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -644,7 +666,11 @@
       "blockBody": "No le llegarán mensajes automáticos, flujos ni respuestas de IA y esta conversación se marcará como resuelta. Puedes desbloquearlo cuando quieras.",
       "cancel": "Cancelar",
       "blockConfirm": "Bloquear",
-      "loadFailed": "No se pudieron cargar estos mensajes."
+      "loadFailed": "No se pudieron cargar estos mensajes.",
+      "notesOnlyOn": "Mostrar solo notas",
+      "notesOnlyOff": "Mostrar todos los mensajes",
+      "notesOnlyBar": "Mostrando solo notas",
+      "showAllMessages": "Mostrar todos los mensajes"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -1276,7 +1302,8 @@
       "failed": "Fallidos",
       "title": "Carpetas",
       "spam": "Spam",
-      "fromAds": "Desde anuncios"
+      "fromAds": "Desde anuncios",
+      "blocked": "Bloqueados"
     },
     "history": {
       "title": "Historial del chat",
@@ -5894,7 +5921,13 @@
         "savedToast": "Teléfono de acceso guardado para {name}",
         "removedToast": "Teléfono de acceso quitado para {name}",
         "loadFailed": "No se pudo cargar el teléfono de acceso. Cierra esto e inténtalo de nuevo."
-      }
+      },
+      "setAvailable": "Marcar como disponible",
+      "setBusy": "Marcar como ocupado",
+      "setAway": "Marcar como ausente",
+      "statusSaved": "Estado de {name} cambiado",
+      "statusFailed": "No se pudo cambiar el estado",
+      "busyCount": "{count} ocupado(s)"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -7302,7 +7335,27 @@
       "channelWebchat": "Chat del sitio web",
       "widget": "Widget del sitio web",
       "anyWidget": "Cualquier widget",
-      "deletedWidget": "widget eliminado"
+      "deletedWidget": "widget eliminado",
+      "fields": "Datos del contacto",
+      "fieldLabel": "Campo del contacto",
+      "opLabel": "Comparación",
+      "field_name": "Nombre",
+      "field_email": "Correo electrónico",
+      "field_company": "Empresa",
+      "field_city": "Ciudad",
+      "field_phone": "Teléfono",
+      "op_equals": "es",
+      "op_not_equals": "no es",
+      "op_contains": "contiene",
+      "op_starts_with": "empieza por",
+      "op_is_set": "está rellenado",
+      "op_is_not_set": "está vacío",
+      "fieldValue": "Valor",
+      "addField": "Añadir condición",
+      "removeField": "Quitar condición",
+      "deletedField": "Campo eliminado",
+      "fieldsSummary": "{count, plural, one {# condición de contacto} other {# condiciones de contacto}}",
+      "fieldsOff": "Las condiciones sobre datos del contacto están desactivadas ahora. Esta regla no coincide con ningún chat hasta que vuelvan. Puedes cambiar el resto de la regla o desactivarla."
     },
     "teams": {
       "title": "Equipos",
@@ -10121,7 +10174,8 @@
       "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan.",
       "invalid_away_mode": "Elige si la respuesta de ausencia va al cliente o a una nota privada.",
       "invalid_resolve_handback": "Elige si un chat resuelto vuelve al bot.",
-      "invalid_resolve_summary": "Elige si se escribe una nota de resumen al resolver un chat."
+      "invalid_resolve_summary": "Elige si se escribe una nota de resumen al resolver un chat.",
+      "invalid_contact_owner_auto": "El propietario automático del contacto debe estar activado o desactivado."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10135,7 +10189,8 @@
       "limit": "Un espacio de trabajo puede tener como máximo 50 reglas de asignación.",
       "not_found": "Esa regla ya no existe.",
       "unknown_team": "Ese equipo ya no existe.",
-      "unknown_widget": "Ese widget del sitio web ya no existe."
+      "unknown_widget": "Ese widget del sitio web ya no existe.",
+      "unknown_field": "Uno de los campos personalizados ya no existe."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",
@@ -10221,7 +10276,8 @@
       "savedReportNotFound": "No se encontró el informe.",
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
-      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado."
+      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -10276,6 +10332,10 @@
       "invalid_shifts": "Revisa los turnos: hasta 4 al día, cada uno con un inicio distinto y un fin diferente del inicio.",
       "unknown_member": "Esa persona no es miembro de este espacio de trabajo.",
       "not_found": "Ese elemento ya no existe. Recarga la página."
+    },
+    "presence": {
+      "invalid_status": "Elige disponible, ocupado o ausente.",
+      "unknown_member": "Esa persona no es miembro de este espacio de trabajo."
     }
   },
   "Api": {
@@ -10833,7 +10893,9 @@
       "methodTitle": "Quién recibe el próximo chat",
       "methodHelp": "Se usa cuando los chats se reparten de forma equitativa y en las reglas que reparten chats entre varios agentes o un equipo.",
       "method_round_robin": "Por turnos",
-      "method_fewest_open": "El agente con menos chats abiertos"
+      "method_fewest_open": "El agente con menos chats abiertos",
+      "ownerAuto": "Hacer del asignado el propietario del contacto",
+      "ownerAutoHint": "Solo cuando el contacto aún no tiene propietario. Nunca se reemplaza un propietario que hayas elegido."
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",
@@ -16668,7 +16730,8 @@
       "format": "Formato",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "El PDF muestra como máximo 2000 filas. Los caracteres que la fuente del PDF no puede mostrar (por ejemplo, coreano) aparecen como \"?\"; usa CSV para el informe completo.",
       "scheduledRun": "Programado",
@@ -16744,7 +16807,9 @@
         "privacy": "Cada descarga queda registrada. Los informes compartidos solo contienen recuentos y nombres, nunca el contenido de los mensajes.",
         "details": "{kind} ({format}). Se puede abrir hasta {expires}."
       },
-      "truncatedLog": "cortado por el límite de tamaño o de tiempo"
+      "truncatedLog": "cortado por el límite de tamaño o de tiempo",
+      "truncatedXlsx": "solo las primeras 50 000 filas",
+      "xlsxNote": "Los archivos de Excel contienen como máximo 50 000 filas. Usa CSV para informes más largos."
     },
     "templates": {
       "action": "Analíticas",
@@ -17251,7 +17316,26 @@
         "unnamed": "Miembro sin nombre",
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
-        "saveSchedule": "Guardar programación"
+        "saveSchedule": "Guardar programación",
+        "exportXlsx": "Exportar Excel"
+      },
+      "replyMeasure": {
+        "label": "Primera respuesta medida en",
+        "clock": "Tiempo de reloj",
+        "open": "Horario laboral",
+        "since": "Horario laboral medido desde el {date}. Se actualiza cada 15 minutos.",
+        "dash": "Un guion significa que no se midió nada en este periodo.",
+        "startHint": "Los tiempos de primera respuesta también se pueden medir solo en horario laboral, a partir de hoy. Los días anteriores no se miden.",
+        "start": "Empezar a medir",
+        "useDefault": "Usar como predeterminado",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
+        "named": "{name} (horario laboral)",
+        "column": "Mediana de primera respuesta (horario laboral)",
+        "seconds": "Mediana de primera respuesta, horario laboral (segundos)"
+      },
+      "picture": {
+        "download": "Descargar imagen",
+        "failed": "No se pudo crear la imagen. Inténtalo de nuevo."
       }
     },
     "openRecords": "Abrir {name}",

@@ -10,7 +10,8 @@ export const SAVED_CHANNELS = ['all', 'whatsapp', 'instagram'] as const;
 export type SavedChannel = (typeof SAVED_CHANNELS)[number];
 export const SAVED_RANGES = ['today', '7d', '30d', '90d', 'this_week', 'last_week', 'this_month', 'last_month', 'custom'] as const;
 export type SavedRange = (typeof SAVED_RANGES)[number];
-export const SAVED_FORMATS = ['csv', 'pdf'] as const;
+/** xlsx is a legal value, but the server refuses it while REPORT_XLSX_ENABLED is off (saved-reports.ts). */
+export const SAVED_FORMATS = ['csv', 'pdf', 'xlsx'] as const;
 export type SavedFormat = (typeof SAVED_FORMATS)[number];
 
 export const SAVED_REPORT_NAME_MAX = 60;

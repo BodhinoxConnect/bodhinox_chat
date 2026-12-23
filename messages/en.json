@@ -59,7 +59,10 @@
     "availability": {
       "available": "Available",
       "away": "Away",
-      "awayHint": "New chats aren't assigned to you"
+      "awayHint": "New chats aren't assigned to you",
+      "busy": "Busy",
+      "busyHint": "New chats aren't assigned to you",
+      "offShift": "Your shift is over. You show as offline and get no automatic chats."
     },
     "campaigns": "Campaigns",
     "sales": "Sales",
@@ -548,7 +551,26 @@
       "bulkConfirmMatching": "This changes every conversation that matches the filter, including ones not loaded yet.",
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
       "loadingMore": "Loading more",
-      "websiteVisitor": "Website visitor"
+      "websiteVisitor": "Website visitor",
+      "lastMessage": "Last message",
+      "lastMessageFrom": "From",
+      "lastMessageTo": "To",
+      "presetToday": "Today",
+      "preset7Days": "Last 7 days",
+      "preset30Days": "Last 30 days",
+      "lastReplyBy": "Who replied last",
+      "lastReplyAny": "Anyone",
+      "lastReplyCustomer": "Customer",
+      "lastReplyTeam": "Team",
+      "campaign": "Campaign",
+      "anyCampaignReset": "Any chat",
+      "anyCampaign": "Got any campaign",
+      "customField": "Custom field",
+      "customFieldIs": "Is",
+      "customFieldContains": "Contains",
+      "customFieldSet": "Has a value",
+      "customFieldValue": "Value",
+      "applyFilter": "Apply"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -644,7 +666,11 @@
       "blockBody": "No automated messages, flows or AI replies will reach them and this conversation will be resolved. You can unblock them at any time.",
       "cancel": "Cancel",
       "blockConfirm": "Block",
-      "loadFailed": "Couldn't load these messages."
+      "loadFailed": "Couldn't load these messages.",
+      "notesOnlyOn": "Show notes only",
+      "notesOnlyOff": "Show all messages",
+      "notesOnlyBar": "Showing notes only",
+      "showAllMessages": "Show all messages"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -1276,7 +1302,8 @@
       "failed": "Failed",
       "title": "Folders",
       "spam": "Spam",
-      "fromAds": "From ads"
+      "fromAds": "From ads",
+      "blocked": "Blocked"
     },
     "history": {
       "title": "Chat history",
@@ -5894,7 +5921,13 @@
         "savedToast": "Login phone saved for {name}",
         "removedToast": "Login phone removed for {name}",
         "loadFailed": "Couldn’t load the login phone. Close this and try again."
-      }
+      },
+      "setAvailable": "Set as available",
+      "setBusy": "Set as busy",
+      "setAway": "Set as away",
+      "statusSaved": "Status of {name} changed",
+      "statusFailed": "Could not change the status",
+      "busyCount": "{count} busy"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -7302,7 +7335,27 @@
       "channelWebchat": "Website chat",
       "widget": "Website widget",
       "anyWidget": "Any widget",
-      "deletedWidget": "deleted widget"
+      "deletedWidget": "deleted widget",
+      "fields": "Contact details",
+      "fieldLabel": "Contact field",
+      "opLabel": "Comparison",
+      "field_name": "Name",
+      "field_email": "Email",
+      "field_company": "Company",
+      "field_city": "City",
+      "field_phone": "Phone",
+      "op_equals": "is",
+      "op_not_equals": "is not",
+      "op_contains": "contains",
+      "op_starts_with": "starts with",
+      "op_is_set": "is filled in",
+      "op_is_not_set": "is empty",
+      "fieldValue": "Value",
+      "addField": "Add condition",
+      "removeField": "Remove condition",
+      "deletedField": "Deleted field",
+      "fieldsSummary": "{count, plural, one {# contact condition} other {# contact conditions}}",
+      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off."
     },
     "teams": {
       "title": "Teams",
@@ -10121,7 +10174,8 @@
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
       "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
       "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
-      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved."
+      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved.",
+      "invalid_contact_owner_auto": "The automatic contact owner must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10135,7 +10189,8 @@
       "limit": "A workspace can have at most 50 routing rules.",
       "not_found": "That rule no longer exists.",
       "unknown_team": "That team no longer exists.",
-      "unknown_widget": "That website widget no longer exists."
+      "unknown_widget": "That website widget no longer exists.",
+      "unknown_field": "One of the custom fields no longer exists."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -10221,7 +10276,8 @@
       "savedReportNotFound": "Report not found.",
       "tooManySavedReports": "This workspace already has 50 saved reports. Delete one first.",
       "invalidSavedSchedule": "Choose how often (daily, weekly or monthly) and a time of day.",
-      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead."
+      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead.",
+      "invalidReplyMeasure": "Choose clock time or business hours."
     },
     "meetings": {
       "not_configured": "Zoom is not available on this deployment.",
@@ -10276,6 +10332,10 @@
       "invalid_shifts": "Check the shift times: up to 4 a day, each with a different start, and an end that differs from the start.",
       "unknown_member": "That person is not a member of this workspace.",
       "not_found": "That item no longer exists. Reload the page."
+    },
+    "presence": {
+      "invalid_status": "Choose available, busy or away.",
+      "unknown_member": "That person is not a member of this workspace."
     }
   },
   "Api": {
@@ -10833,7 +10893,9 @@
       "methodTitle": "Who gets the next chat",
       "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
       "method_round_robin": "In turn",
-      "method_fewest_open": "The agent with the fewest open chats"
+      "method_fewest_open": "The agent with the fewest open chats",
+      "ownerAuto": "Make the assignee the contact's owner",
+      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced."
     },
     "visibility": {
       "title": "What agents can see",
@@ -16668,7 +16730,8 @@
       "format": "Format",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "PDF shows at most 2,000 rows. Characters the PDF font cannot show (for example Korean) appear as \"?\"; use CSV for the complete report.",
       "scheduledRun": "Scheduled",
@@ -16744,7 +16807,9 @@
         "privacy": "Every download is recorded. Shared reports contain counts and names only, never message content.",
         "details": "{kind} ({format}). Opens until {expires}."
       },
-      "truncatedLog": "cut short at the size or time limit"
+      "truncatedLog": "cut short at the size or time limit",
+      "truncatedXlsx": "first 50,000 rows only",
+      "xlsxNote": "Excel files hold at most 50,000 rows. Use CSV for longer reports."
     },
     "templates": {
       "action": "Analytics",
@@ -17251,7 +17316,26 @@
         "unnamed": "Unnamed member",
         "adminsOnly": "Only owners and admins can receive reports. Each one is checked again when the report is sent.",
         "stopSending": "Stop sending",
-        "saveSchedule": "Save schedule"
+        "saveSchedule": "Save schedule",
+        "exportXlsx": "Export Excel"
+      },
+      "replyMeasure": {
+        "label": "First reply measured in",
+        "clock": "Clock time",
+        "open": "Business hours",
+        "since": "Business hours measured since {date}. Updated every 15 minutes.",
+        "dash": "A dash means nothing was measured in this period.",
+        "startHint": "First reply times can also be measured in business hours only, starting today. Earlier days are not measured.",
+        "start": "Start measuring",
+        "useDefault": "Use as default",
+        "saveFailed": "The setting could not be saved. Try again.",
+        "named": "{name} (business hours)",
+        "column": "Median first reply (business hours)",
+        "seconds": "Median first reply, business hours (seconds)"
+      },
+      "picture": {
+        "download": "Download picture",
+        "failed": "The picture could not be made. Try again."
       }
     },
     "openRecords": "Open {name}",

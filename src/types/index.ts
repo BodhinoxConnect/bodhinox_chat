@@ -304,6 +304,8 @@ export interface InboxBehaviourSettings {
   resolve_handback_enabled: boolean;
   /** v3.0-a: a member's resolve writes an AI summary note (acts only while RESOLVE_SUMMARY_ENABLED is on). */
   resolve_summary_enabled: boolean;
+  /** v3.0-d: the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on). */
+  auto_contact_owner: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -316,6 +318,7 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   auto_assign_method: 'round_robin',
   resolve_handback_enabled: true,
   resolve_summary_enabled: false,
+  auto_contact_owner: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
@@ -325,6 +328,7 @@ export const INBOX_BEHAVIOUR_KEYS = [
   'auto_assign_method',
   'resolve_handback_enabled',
   'resolve_summary_enabled',
+  'auto_contact_owner',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /**

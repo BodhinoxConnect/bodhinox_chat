@@ -4000,6 +4000,14 @@
         "default": "false",
         "reference": null,
         "definition": "manual_away boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "manual_busy",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "manual_busy boolean NOT NULL DEFAULT false"
       }
     ],
     "api_keys": [

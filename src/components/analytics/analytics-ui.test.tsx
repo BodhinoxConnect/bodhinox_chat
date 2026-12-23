@@ -21,7 +21,7 @@ const noop = () => {};
 const stats = (over: Partial<ConversationStats> = {}): ConversationStats => ({
   started: { total: 10, inbound: 5, business: 3, campaignReply: 1, ad: 1 },
   byLifecycle: { bot: 1, requesting: 2, assigned: 3, resolved: 4 },
-  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000 },
+  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
   resolution: { resolved: 4, count: 3, medianSeconds: 90_000, p90Seconds: null },
   ...over,
 });
@@ -94,7 +94,7 @@ describe('analytics panels', () => {
   it('shows a retry on error and an empty state without data', () => {
     expect(render(<ConversationCharts data={null} loading={false} error onRetry={noop} />)).toContain('role="alert"');
     const empty = { ...report, current: stats({ started: { total: 0, inbound: 0, business: 0, campaignReply: 0, ad: 0 }, byLifecycle: { bot: 0, requesting: 0, assigned: 0, resolved: 0 },
-      firstResponse: { count: 0, unanswered: 0, medianSeconds: null, p90Seconds: null },
+      firstResponse: { count: 0, unanswered: 0, medianSeconds: null, p90Seconds: null, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
  resolution: { resolved: 0, count: 0, medianSeconds: null, p90Seconds: null } }) };
     expect(render(<ConversationCharts data={empty} loading={false} error={false} onRetry={noop} />)).toContain('Analytics.emptyTitle');
   });

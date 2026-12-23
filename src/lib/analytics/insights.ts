@@ -28,6 +28,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { agentOf, AnalyticsInputError, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
+import { replyOpenTimesEnabled } from './reply-time-config';
 import { bucketKeys, localDay, type AnalyticsRange } from './range';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,7 +90,7 @@ function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
 /**
  * CTEs `scope` (the workspace's conversations, on one number when asked) and
  * `facts` (one row per new, resolved, first-response and message event in the
- * range: f, cid, channel, at, secs, member, closed). `byMember` credits first
+ * range: f, cid, channel, at, secs, member, closed, open_secs). `byMember` credits first
  * responses and messages to members (see the header). The channel filter is
  * applied by the caller (channelWhere), so a channel split can ignore it.
  */
@@ -97,7 +98,7 @@ function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilt
   const numbered = Boolean(filters.whatsappConfigId);
   const holder = byMember ? resolvedAgentOf(accountId, 's') : Prisma.sql`s.assigned_agent_id`;
   const firstResponses = Prisma.sql`SELECT 'frt'::text, fr.conversation_id, s.channel, fr.wait_at, fr.secs,
-      ${byMember ? Prisma.sql`CASE WHEN fr.replier_type='agent' THEN ${agentOf('fr.replier_id', 'fr.reply_at', 's.assigned_agent_id')} END` : Prisma.sql`NULL::uuid`}, false
+      ${byMember ? Prisma.sql`CASE WHEN fr.replier_type='agent' THEN ${agentOf('fr.replier_id', 'fr.reply_at', 's.assigned_agent_id')} END` : Prisma.sql`NULL::uuid`}, false, fr.open_secs
     FROM first_replies fr JOIN scope s ON s.id=fr.conversation_id WHERE fr.reply_at IS NOT NULL`;
   return Prisma.sql`
     scope AS (
@@ -107,18 +108,19 @@ function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilt
           THEN extract(epoch FROM (c.resolved_at - COALESCE(c.reopened_at, c.created_at)))::float8 END AS res_secs
       FROM conversations c WHERE c.account_id=${accountId}::uuid
         ${numbered ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}
-    ), ${firstRepliesSql(accountId, from(range), to(range), numbered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty)},
+    ), ${firstRepliesSql(accountId, from(range), to(range), numbered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty,
+      replyOpenTimesEnabled())},
     facts AS MATERIALIZED (
-      SELECT 'new'::text AS f, s.id AS cid, s.channel, s.created_at AS at, NULL::float8 AS secs, ${holder} AS member, s.closed
+      SELECT 'new'::text AS f, s.id AS cid, s.channel, s.created_at AS at, NULL::float8 AS secs, ${holder} AS member, s.closed, NULL::float8 AS open_secs
       FROM scope s WHERE s.created_at >= ${from(range)} AND s.created_at < ${to(range)}
       UNION ALL
-      SELECT 'res', s.id, s.channel, s.resolved_at, s.res_secs, ${holder}, true
+      SELECT 'res', s.id, s.channel, s.resolved_at, s.res_secs, ${holder}, true, NULL::float8
       FROM scope s WHERE s.resolved_at >= ${from(range)} AND s.resolved_at < ${to(range)}
       UNION ALL
       ${firstResponses}
       UNION ALL
       SELECT CASE WHEN m.status='failed' THEN 'fail' ELSE 'msg' END, m.conversation_id, s.channel, m.created_at, NULL::float8,
-        CASE WHEN m.sender_type='agent' THEN ${agentOf('m.sender_id', 'm.created_at', 's.assigned_agent_id')} END, false
+        CASE WHEN m.sender_type='agent' THEN ${agentOf('m.sender_id', 'm.created_at', 's.assigned_agent_id')} END, false, NULL::float8
       FROM messages m JOIN scope s ON s.id=m.conversation_id
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.sender_type IN ('agent','bot') AND m.content_type <> 'system'
@@ -131,8 +133,8 @@ const memberWhere = (memberId: string | null | undefined) =>
   memberId ? Prisma.sql`AND f.member=${memberId}::uuid` : Prisma.empty;
 const labelJoin = (accountId: string) =>
   Prisma.sql`LEFT JOIN conversation_label_links l ON l.account_id=${accountId}::uuid AND l.conversation_id=f.cid`;
-const pctOf = (p: number, filter: string) =>
-  Prisma.raw(`round((percentile_cont(${p}) WITHIN GROUP (ORDER BY f.secs) FILTER (WHERE ${filter}))::numeric)`);
+const pctOf = (p: number, filter: string, column = 'f.secs') =>
+  Prisma.raw(`round((percentile_cont(${p}) WITHIN GROUP (ORDER BY ${column}) FILTER (WHERE ${filter}))::numeric)`);
 
 /** The aggregate columns of one group (as JSON fields). */
 const AGGREGATES = Prisma.sql`
@@ -142,6 +144,9 @@ const AGGREGATES = Prisma.sql`
   ${pctOf(0.5, "f.f='frt'")} AS "frtMedian",
   ${pctOf(0.9, "f.f='frt'")} AS "frtP90",
   count(*) FILTER (WHERE f.f='frt')::int AS "frtCount",
+  ${pctOf(0.5, "f.f='frt'", 'f.open_secs')} AS "frtOpenMedian",
+  ${pctOf(0.9, "f.f='frt'", 'f.open_secs')} AS "frtOpenP90",
+  count(f.open_secs) FILTER (WHERE f.f='frt')::int AS "frtOpenCount",
   ${pctOf(0.5, "f.f='res' AND f.secs IS NOT NULL")} AS "resMedian",
   count(*) FILTER (WHERE f.f='msg')::int AS msgs,
   count(*) FILTER (WHERE f.f='fail')::int AS failed,
@@ -155,6 +160,10 @@ export interface GroupRow {
   frtMedian: number | null;
   frtP90: number | null;
   frtCount: number;
+  /** First reply in business hours (v3.0-e): null and 0 while the switch is off or nothing was measured. */
+  frtOpenMedian: number | null;
+  frtOpenP90: number | null;
+  frtOpenCount: number;
   resMedian: number | null;
   msgs: number;
   failed: number;
@@ -178,7 +187,7 @@ export function fillRows(keys: string[], rows: GroupRow[]): GroupRow[] {
 }
 
 export function emptyRow(key: string): GroupRow {
-  return { key, newC: 0, closed: 0, resolved: 0, frtMedian: null, frtP90: null, frtCount: 0, resMedian: null, msgs: 0, failed: 0, handled: 0 };
+  return { key, newC: 0, closed: 0, resolved: 0, frtMedian: null, frtP90: null, frtCount: 0, frtOpenMedian: null, frtOpenP90: null, frtOpenCount: 0, resMedian: null, msgs: 0, failed: 0, handled: 0 };
 }
 
 /**

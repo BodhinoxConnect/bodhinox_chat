@@ -6,7 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type ItemProps = { onClick?: () => void; children?: React.ReactNode; [key: string]: unknown };
 const h = vi.hoisted(() => ({
   role: 'agent' as string | null,
-  away: false,
+  status: 'available' as 'available' | 'busy' | 'away',
+  statusV2: false,
+  onShift: true,
+  setManualStatus: vi.fn(async () => true),
   items: [] as ItemProps[],
   setManualAway: vi.fn(async () => true),
 }));
@@ -18,7 +21,10 @@ vi.mock('@/hooks/use-auth', () => ({
     signOut: vi.fn(),
   }),
 }));
-vi.mock('@/lib/presence-manual', () => ({ useManualAway: () => h.away, setManualAway: h.setManualAway }));
+vi.mock('@/lib/presence-manual', () => ({
+  useManualStatus: () => h.status, useStatusV2Available: () => h.statusV2, useOnShift: () => h.onShift,
+  setManualAway: h.setManualAway, setManualStatus: h.setManualStatus,
+}));
 vi.mock('@/components/workspaces/workspaces', () => ({
   useWorkspaces: () => ({ workspaces: [], error: null, load: vi.fn() }),
   useWorkspaceSwitch: () => ({ switching: null, open: vi.fn() }),
@@ -48,11 +54,13 @@ const render = () => renderToStaticMarkup(
     <AccountMenu />
   </NextIntlClientProvider>,
 );
-const option = (which: 'away' | 'available') => h.items.find((item) => item['data-availability-option'] === which)!;
+const option = (which: 'away' | 'busy' | 'available') => h.items.find((item) => item['data-availability-option'] === which)!;
 
 beforeEach(() => {
   h.items = [];
-  h.away = false;
+  h.status = 'available';
+  h.statusV2 = false;
+  h.onShift = true;
   h.role = 'agent';
   h.setManualAway.mockClear();
 });
@@ -73,7 +81,7 @@ describe('AccountMenu', () => {
   it('puts a green dot on the avatar while available and an amber one while away, with the hint', () => {
     expect(render()).toContain('data-availability="available"');
     expect(render()).not.toContain('Sidebar.availability.awayHint');
-    h.away = true;
+    h.status = 'away';
     const html = render();
     expect(html).toContain('data-availability="away"');
     expect(html).toContain('Sidebar.availability.awayHint');
@@ -87,5 +95,24 @@ describe('AccountMenu', () => {
     expect(h.setManualAway).toHaveBeenCalledWith(true);
     option('available').onClick!();
     expect(h.setManualAway).toHaveBeenLastCalledWith(false);
+    // Without the status route there is no Busy, and nothing about shifts.
+    h.onShift = false;
+    h.items = [];
+    expect(render()).not.toContain('Sidebar.availability.offShift');
+    expect(option('busy')).toBeUndefined();
+  });
+
+  it('offers Busy and tells the end of a shift while the server has the status route (v3.0-d)', () => {
+    h.statusV2 = true;
+    h.status = 'busy';
+    h.onShift = false;
+    const html = render();
+    expect(html).toContain('data-availability="busy"');
+    expect(html).toContain('Sidebar.availability.busyHint');
+    expect(html).toContain('Sidebar.availability.offShift');
+    expect(option('busy')['aria-current']).toBe('true');
+    option('away').onClick!();
+    expect(h.setManualStatus).toHaveBeenCalledWith('away');
+    expect(h.setManualAway).not.toHaveBeenCalled();
   });
 });

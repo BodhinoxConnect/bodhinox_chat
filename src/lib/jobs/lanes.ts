@@ -73,6 +73,8 @@ export const BULK_JOB_TYPES = [
   'appointments.calendar_sync',
   // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
   'inbox.resolve_summary',
+  // v3.0-e: open seconds of newly answered chats per workspace, every 15 minutes (nothing while the switch is off).
+  'analytics.reply_open_times',
 ] as const;
 
 export const TIMER_JOB_TYPES = [
