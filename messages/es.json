@@ -12504,7 +12504,7 @@
       },
       "listing": {
         "tabs": {
-          "orders": "Pedidos",
+          "orders": "Todos los pedidos",
           "returns": "Devoluciones",
           "quotes": "Cotizaciones"
         },
@@ -17360,15 +17360,12 @@
       "customer": "Cliente",
       "walkIn": "Cliente de paso",
       "namedCustomer": "Cliente con nombre",
-      "customerSearch": "Buscar clientes por nombre o teléfono",
-      "chosen": "Vendiendo a {name}",
       "products": "Productos",
       "productSearch": "Busca por nombre o escanea un SKU",
       "noProducts": "No hay productos que coincidan.",
       "madeToOrder": "Bajo pedido",
       "stock": "{count} en stock",
       "cart": "Carrito",
-      "emptyCart": "Aún no hay nada.",
       "less": "Uno menos",
       "more": "Uno más",
       "remove": "Quitar",
@@ -17414,7 +17411,9 @@
         "invalid_cart": "Revisa los productos y las cantidades e inténtalo de nuevo.",
         "forbidden": "No tienes permiso para hacer ventas en mostrador.",
         "generic": "No se pudo completar la venta. Inténtalo de nuevo."
-      }
+      },
+      "noneForSale": "Aún no hay productos publicados con precio. Añade uno primero en Catálogo.",
+      "quantity": "Cantidad de {name}"
     },
     "orderEdit": {
       "balanceLinkDescription": "Saldo del pedido {reference}"
@@ -17741,10 +17740,6 @@
       "title": "Filtros",
       "clear": "Quitar filtros",
       "remove": "Quitar {name}"
-    },
-    "banners": {
-      "more": "{count} más",
-      "fewer": "Ver menos"
     },
     "storeDrafts": {
       "failed": "No funcionó. Inténtalo de nuevo.",
@@ -18169,7 +18164,6 @@
     },
     "list": {
       "title": "Pagos",
-      "description": "Enlaces de pago enviados desde la bandeja de entrada, desde flujos y para pedidos.",
       "new": "Añadir enlace",
       "statusFilter": "Estado",
       "allStatuses": "Todos los estados",
@@ -18179,7 +18173,6 @@
       "colAmount": "Importe",
       "colDescription": "Descripción",
       "colStatus": "Estado",
-      "colSource": "Origen",
       "colActions": "Acciones",
       "sourceFlow": "Flujo",
       "sourceConversation": "Conversación",
@@ -18196,7 +18189,8 @@
       "actionFailed": "No funcionó. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los enlaces de pago.",
       "loadMore": "Cargar más",
-      "reconcilePayu": "Comprobar el estado con PayU"
+      "reconcilePayu": "Comprobar el estado con PayU",
+      "noDescription": "Sin descripción"
     },
     "create": {
       "title": "Nuevo enlace de pago",
@@ -18434,7 +18428,6 @@
       "colAmount": "Importe",
       "colItem": "Artículo",
       "colStatus": "Estado",
-      "colSource": "Origen",
       "colActions": "Acciones",
       "recheck": "Comprobar el estado ahora",
       "cancel": "Cancelar solicitud",
@@ -27179,7 +27172,7 @@
       "placed": "Realizado el {date} · {count, plural, one {# artículo} other {# artículos}}",
       "title": "Pedido {ref}",
       "loadingTitle": "Pedido",
-      "contact": "Contacto",
+      "contact": "Perfil",
       "chat": "Chat",
       "items": "Artículos",
       "noChat": "Este pedido no tiene un chat al que enviar.",
@@ -27225,7 +27218,6 @@
       "openOrder": "Abrir pedido",
       "refund": "Reembolsar",
       "shown": "{count, plural, one {# pedido mostrado.} other {# pedidos mostrados.}}",
-      "seePayments": "Ver pagos",
       "csv": {
         "order": "Pedido",
         "date": "Fecha",
@@ -27241,16 +27233,7 @@
         "title": "Añadir pedido",
         "totalHelp": "Los precios salen de tu catálogo. Los impuestos se añaden al crear el pedido.",
         "customer": "Cliente",
-        "customerSearch": "Buscar clientes por nombre o teléfono",
-        "chooseCustomer": "Elige un cliente",
         "items": "Artículos",
-        "product": "Producto",
-        "qty": "Cantidad",
-        "removeItem": "Quitar artículo",
-        "productSearch": "Buscar productos por nombre o SKU",
-        "madeToOrder": "Bajo pedido",
-        "stock": "{count} en stock",
-        "addItem": "Añadir artículo",
         "total": "Total",
         "note": "Nota interna (opcional)",
         "sendLink": "Enviar un enlace de pago al cliente",
@@ -27258,7 +27241,6 @@
         "created": "Pedido {ref} creado",
         "needCustomer": "Elige un cliente",
         "needItems": "Añade al menos un producto",
-        "noProducts": "Aún no hay productos publicados con precio. Añade uno primero en Catálogo.",
         "errors": {
           "invalid": "Revisa los productos y las cantidades e inténtalo de nuevo.",
           "contact_not_found": "Ese cliente ya no está en este espacio de trabajo.",
@@ -27303,7 +27285,7 @@
       "expiredCount": "{count} sin pagar a tiempo",
       "paidRate": "Tasa de pago",
       "ofClosed": "de los enlaces cerrados",
-      "otherCurrencies": "También en {list}; las tarjetas muestran una sola moneda.",
+      "otherCurrencies": "También en {list}. Estas cifras muestran una sola moneda.",
       "reminderSent": "Recordatorio enviado al cliente",
       "reminderFailed": "No enviado: {reason}",
       "sentAgain": "Se creó y envió un enlace nuevo",
@@ -29203,12 +29185,9 @@
     "error": "No se pudieron cargar los contactos.",
     "retry": "Reintentar",
     "loadMore": "Cargar más",
-    "search": "Buscar por nombre o teléfono",
-    "noMatch": "Ningún contacto coincide.",
     "change": "Cambiar",
     "cancel": "Cancelar",
-    "none": "Sin contacto",
-    "failed": "No se pudieron buscar los contactos"
+    "none": "Sin contacto"
   },
   "NeedsReview": {
     "railLabel": "Por revisar",

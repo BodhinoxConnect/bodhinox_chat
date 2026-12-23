@@ -71,7 +71,8 @@ function moneyOf(data: Overview) {
 }
 
 /** Four headline numbers; the rest open with "More metrics". On Results and above the ads list. */
-function OverviewTiles({ data, to, more, setMore }: { data: Overview; /** The last day of the range. */ to: string; more: boolean; setMore: (more: boolean) => void }) {
+function OverviewTiles({ data, to, several = false, more, setMore }: { data: Overview; /** The last day of the range. */ to: string;
+  /** A fixed range over more than one ad account: people cannot be added up. */ several?: boolean; more: boolean; setMore: (more: boolean) => void }) {
   const t = useTranslations('Ads.overview');
   const { totals } = data;
   const { currency, mixed, money } = moneyOf(data);
@@ -84,7 +85,7 @@ function OverviewTiles({ data, to, more, setMore }: { data: Overview; /** The la
   const tiles: { key: string; label: string; value: string; hint?: string; change?: { pct: number; good: boolean | null } | null }[] = [
     { key: 'spend', label: t('spend'), value: mixed ? data.spendByCurrency.map((c) => formatMoneyValue(c.spend, c.currency)).join(' · ') : money(totals.spend),
       change: mixed || !prev ? null : neutral(changeOf(totals.spend, prev.spend)) },
-    { key: 'reach', label: t('reach'), value: formatNumber(data.reach), hint: data.reach === null ? t('reachHint') : data.frequency !== null ? t('frequency', { value: data.frequency.toFixed(2) }) : undefined },
+    { key: 'reach', label: t('reach'), value: formatNumber(data.reach), hint: data.reach === null ? t(several ? 'reachOneAccount' : 'reachHint') : data.frequency !== null ? t('frequency', { value: data.frequency.toFixed(2) }) : undefined },
     { key: 'impressions', label: t('impressions'), value: formatNumber(totals.impressions), change: prev && changeOf(totals.impressions, prev.impressions) },
     { key: 'ctr', label: t('ctr'), value: formatPercent(ctr(totals.clicks, totals.impressions)), hint: t('clicks', { count: totals.clicks }), change: prev && changeOf(ctr(totals.clicks, totals.impressions), ctr(prev.clicks, prev.impressions)) },
     { key: 'conversations', label: t('conversations'), value: formatNumber(totals.conversationsStarted), hint: t('inBodhinox', { count: data.conversationsInBodhinox }), change: prev && changeOf(totals.conversationsStarted, prev.conversationsStarted) },
@@ -135,7 +136,8 @@ export function AdsPerformance({ range, adAccountId }: { range: AdsRange; adAcco
       <h2 id="ads-performance-title" className="sr-only">{t('performance')}</h2>
       {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} />
         : data ? <>
-          <OverviewTiles data={data} to={range.to} more={more} setMore={setMore} />
+          {/* One account that ran ads has its reach stored, so without it these are several accounts. */}
+          <OverviewTiles data={data} to={range.to} several={!adAccountId && range.preset !== 'custom' && data.totals.impressions > 0} more={more} setMore={setMore} />
           <p className="text-xs text-muted-foreground">{data.insightsSyncedAt ? t('syncedAt', { time: formatWith(data.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}</p>
         </>
         // About the size of the tiles, so the list below stays put.
@@ -185,7 +187,7 @@ export function AdsOverview({ range, adAccountId, onlyAccount }: { range: AdsRan
     <div data-support-area="ads.overview" className="space-y-8" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
-      <OverviewTiles data={data} to={range.to} more={more} setMore={setMore} />
+      <OverviewTiles data={data} to={range.to} several={!!onlyAccount && range.preset !== 'custom'} more={more} setMore={setMore} />
 
       <section aria-labelledby="ads-trend-title" className="space-y-3">
         <h2 id="ads-trend-title" className="text-xl font-semibold tracking-tight text-foreground">{t('trend')}</h2>
@@ -266,14 +268,31 @@ export function AdsOverview({ range, adAccountId, onlyAccount }: { range: AdsRan
                     <div key={p.platform} className={cn('basis-0', PLATFORM_COLOR[p.platform as PlatformKey])} style={{ flexGrow: p.impressions }} />
                   ))}
                 </div>
-                <div className="mt-4 overflow-x-auto">
+                {/* A phone reads each platform as two lines; the table needs a wider page. */}
+                <ul className="divide-separator mt-2 -mb-2.5 divide-y sm:hidden">
+                  {platforms.map((p) => (
+                    <li key={p.platform} className="py-2.5 tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3">
+                        <span className="flex items-center gap-2 text-[15px]">
+                          <span className={cn('size-2.5 shrink-0 rounded-full', PLATFORM_COLOR[p.platform as PlatformKey])} aria-hidden />
+                          {tPlatform(p.platform)}
+                        </span>
+                        <span className="text-sm font-medium text-foreground">{money(p.spend)}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {t('impressions')} {formatNumber(p.impressions)} · {t('chatsAndLeads')} {formatNumber(p.conversationsStarted + p.leads)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-4 overflow-x-auto max-sm:hidden">
                 <table className="w-full text-sm [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
                   <thead className="text-start text-xs text-muted-foreground">
                     <tr>
                       <th className="pb-2 text-start font-medium">{t('platform')}</th>
                       <th className="pb-2 text-end font-medium">{t('spend')}</th>
                       <th className="pb-2 text-end font-medium">{t('impressions')}</th>
-                      <th className="pb-2 text-end font-medium">{t('results')}</th>
+                      <th className="pb-2 text-end font-medium">{t('chatsAndLeads')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -311,19 +330,24 @@ export function AdsOverview({ range, adAccountId, onlyAccount }: { range: AdsRan
                     <li key={c.id} className="flex items-center gap-3 py-3">
                       <span aria-hidden className="w-5 shrink-0 text-[13px] tabular-nums text-muted-foreground">{i + 1}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-medium text-foreground">{c.name ?? c.id}</p>
-                        {results > 0 && (
-                          <p className="text-xs text-muted-foreground">
-                            {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
-                          </p>
-                        )}
+                        <p title={c.name ?? c.id} className="text-[15px] font-medium text-foreground max-sm:wrap-anywhere sm:truncate">{c.name ?? c.id}</p>
+                        {/* On a phone the amount goes under the name, so neither is cut. */}
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground tabular-nums sm:hidden">{formatMoneyValue(c.spend, c.currency)}</span>
+                          {results > 0 && (
+                            <>
+                              <span className="sm:hidden"> · </span>
+                              {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
+                            </>
+                          )}
+                        </p>
                         {oneCurrency && topSpend > 0 && (
                           <div aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
                             <div className="h-full rounded-full bg-primary" style={{ width: `${(c.spend / topSpend) * 100}%` }} />
                           </div>
                         )}
                       </div>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums">{formatMoneyValue(c.spend, c.currency)}</span>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums max-sm:hidden">{formatMoneyValue(c.spend, c.currency)}</span>
                     </li>
                   );
                 })}

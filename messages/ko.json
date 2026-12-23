@@ -12504,7 +12504,7 @@
       },
       "listing": {
         "tabs": {
-          "orders": "주문",
+          "orders": "전체 주문",
           "returns": "반품",
           "quotes": "견적"
         },
@@ -17360,15 +17360,12 @@
       "customer": "고객",
       "walkIn": "비회원 방문 고객",
       "namedCustomer": "등록 고객",
-      "customerSearch": "이름 또는 전화번호로 고객 검색",
-      "chosen": "{name} 님에게 판매 중",
       "products": "상품",
       "productSearch": "이름으로 검색하거나 SKU를 스캔하세요",
       "noProducts": "일치하는 상품이 없습니다.",
       "madeToOrder": "주문 제작",
       "stock": "재고 {count}개",
       "cart": "장바구니",
-      "emptyCart": "아직 담은 상품이 없습니다.",
       "less": "하나 줄이기",
       "more": "하나 늘리기",
       "remove": "삭제",
@@ -17414,7 +17411,9 @@
         "invalid_cart": "상품과 수량을 확인한 뒤 다시 시도해 주세요.",
         "forbidden": "매장 판매를 할 권한이 없습니다.",
         "generic": "판매를 완료하지 못했습니다. 다시 시도해 주세요."
-      }
+      },
+      "noneForSale": "가격이 있는 게시된 상품이 아직 없습니다. 먼저 카탈로그에서 추가하세요.",
+      "quantity": "{name} 수량"
     },
     "orderEdit": {
       "balanceLinkDescription": "주문 {reference} 잔액"
@@ -17741,10 +17740,6 @@
       "title": "필터",
       "clear": "필터 지우기",
       "remove": "{name} 지우기"
-    },
-    "banners": {
-      "more": "{count}개 더",
-      "fewer": "접기"
     },
     "storeDrafts": {
       "failed": "작업에 실패했습니다. 다시 시도해 주세요.",
@@ -18169,7 +18164,6 @@
     },
     "list": {
       "title": "결제",
-      "description": "받은 편지함, 플로우, 주문에서 보낸 결제 링크입니다.",
       "new": "링크 추가",
       "statusFilter": "상태",
       "allStatuses": "모든 상태",
@@ -18179,7 +18173,6 @@
       "colAmount": "금액",
       "colDescription": "설명",
       "colStatus": "상태",
-      "colSource": "출처",
       "colActions": "작업",
       "sourceFlow": "플로우",
       "sourceConversation": "대화",
@@ -18196,7 +18189,8 @@
       "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
       "loadFailed": "결제 링크를 불러오지 못했습니다.",
       "loadMore": "더 보기",
-      "reconcilePayu": "PayU에서 상태 확인"
+      "reconcilePayu": "PayU에서 상태 확인",
+      "noDescription": "설명 없음"
     },
     "create": {
       "title": "새 결제 링크",
@@ -18434,7 +18428,6 @@
       "colAmount": "금액",
       "colItem": "항목",
       "colStatus": "상태",
-      "colSource": "출처",
       "colActions": "작업",
       "recheck": "지금 상태 확인",
       "cancel": "요청 취소",
@@ -27179,7 +27172,7 @@
       "placed": "{date} 주문 · {count, plural, other {상품 #개}}",
       "title": "주문 {ref}",
       "loadingTitle": "주문",
-      "contact": "연락처",
+      "contact": "프로필",
       "chat": "채팅",
       "items": "상품",
       "noChat": "이 주문에는 보낼 채팅이 없습니다.",
@@ -27225,7 +27218,6 @@
       "openOrder": "주문 열기",
       "refund": "환불",
       "shown": "{count, plural, other {주문 #건 표시.}}",
-      "seePayments": "결제 보기",
       "csv": {
         "order": "주문",
         "date": "날짜",
@@ -27241,16 +27233,7 @@
         "title": "주문 추가",
         "totalHelp": "가격은 카탈로그에서 가져옵니다. 세금은 주문을 만들 때 더해집니다.",
         "customer": "고객",
-        "customerSearch": "이름 또는 전화번호로 고객 검색",
-        "chooseCustomer": "고객을 선택하세요",
         "items": "상품",
-        "product": "상품",
-        "qty": "수량",
-        "removeItem": "상품 빼기",
-        "productSearch": "이름 또는 SKU로 제품 검색",
-        "madeToOrder": "주문 제작",
-        "stock": "재고 {count}개",
-        "addItem": "상품 추가",
         "total": "합계",
         "note": "내부 메모(선택)",
         "sendLink": "고객에게 결제 링크 보내기",
@@ -27258,7 +27241,6 @@
         "created": "주문 {ref}을(를) 만들었습니다",
         "needCustomer": "고객을 선택하세요",
         "needItems": "상품을 하나 이상 추가하세요",
-        "noProducts": "가격이 있는 게시된 상품이 아직 없습니다. 먼저 카탈로그에서 추가하세요.",
         "errors": {
           "invalid": "상품과 수량을 확인하고 다시 시도하세요.",
           "contact_not_found": "이 고객은 더 이상 이 워크스페이스에 없습니다.",
@@ -27303,7 +27285,7 @@
       "expiredCount": "기한 내 미결제 {count}건",
       "paidRate": "결제율",
       "ofClosed": "종료된 링크 기준",
-      "otherCurrencies": "{list} 통화도 있습니다. 카드는 한 통화만 보여 줍니다.",
+      "otherCurrencies": "{list} 통화도 있습니다. 이 수치는 한 통화만 표시합니다.",
       "reminderSent": "고객에게 알림을 보냈습니다",
       "reminderFailed": "보내지 못했습니다: {reason}",
       "sentAgain": "새 링크를 만들어 보냈습니다",
@@ -29203,12 +29185,9 @@
     "error": "연락처를 불러오지 못했습니다.",
     "retry": "다시 시도",
     "loadMore": "더 보기",
-    "search": "이름 또는 전화번호로 검색",
-    "noMatch": "일치하는 연락처가 없습니다.",
     "change": "변경",
     "cancel": "취소",
-    "none": "연락처 없음",
-    "failed": "연락처를 검색하지 못했습니다"
+    "none": "연락처 없음"
   },
   "NeedsReview": {
     "railLabel": "검토 필요",

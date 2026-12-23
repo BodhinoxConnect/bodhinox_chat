@@ -7,6 +7,7 @@
 // (the ad account) and in an ad's detail drawer (objectId).
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -82,7 +83,11 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
       {!data && !failed && <LoadingRows rows={4} />}
       {failed && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-          {t.has(`errors.${failed}`) ? t(`errors.${failed}`) : tAds('loadFailed')}
+          <span>
+            {t.has(`errors.${failed}`) ? t.rich(`errors.${failed}`, {
+              link: (chunks) => <Link href="/ads?tab=setup" className="font-medium underline underline-offset-4">{chunks}</Link>,
+            }) : tAds('loadFailed')}
+          </span>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{tAds('retry')}</Button>
         </div>
       )}

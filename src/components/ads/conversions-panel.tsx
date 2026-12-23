@@ -7,13 +7,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Ban, CircleHelp, Clock, type LucideIcon, Send, TriangleAlert } from 'lucide-react';
+import { Ban, CircleHelp, Clock, type LucideIcon, Search, Send, TriangleAlert } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { AdsFold, AdsIcon, AdsList, AdsRow } from '@/components/ads/ads-ui';
 import { authFetch } from '@/lib/auth/client';
@@ -37,6 +38,12 @@ const STATUS_ICONS: Record<ConversionEventDto['status'], LucideIcon> = {
   unknown: CircleHelp,
   skipped: Ban,
 };
+
+/** An event's badge: the answer once a person gave one, else its status; nothing while all is well. */
+export function eventBadge(e: Pick<ConversionEventDto, 'status' | 'resolution'>) {
+  if (e.resolution) return { label: e.resolution === 'confirmed_sent' ? 'resolve.confirmedSent' : 'resolve.confirmedNotSent', variant: 'secondary' } as const;
+  return e.status === 'sent' ? null : { label: `status.${e.status}`, variant: STATUS_VARIANT[e.status] } as const;
+}
 
 export interface ConversionsPage {
   events: ConversionEventDto[];
@@ -172,6 +179,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
   const tAds = useTranslations('Ads');
   const { eventLabel, when, amount } = useEventText();
   const [filter, setFilter] = useState<CapiListFilter | ''>('');
+  const [search, setSearch] = useState('');
   const [events, setEvents] = useState<ConversionEventDto[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -217,21 +225,25 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
   if (!canResolve) return <p className="text-sm text-muted-foreground">{t('adminOnly')}</p>;
 
   const detail = (e: ConversionEventDto) => {
-    if (e.resolution) return e.resolution === 'confirmed_sent' ? t('resolve.confirmedSent') : t('resolve.confirmedNotSent');
     if (e.status === 'skipped' && e.skipReason) return t(`skipReasons.${e.skipReason}`);
     if (e.status === 'failed' && e.errorCode) return t('errorCode', { code: e.errorCode });
     return '';
   };
+  const wanted = search.trim().toLowerCase();
+  const shown = events?.filter((e) => !wanted || [e.contactName ?? '', eventLabel(e.eventName), t(`sources.${e.source}`)].some((text) => text.toLowerCase().includes(wanted))) ?? null;
 
   return (
     <div className="space-y-4">
       <ConversionsReview onResolved={() => void load()} />
 
-      <div className="flex items-center justify-end gap-2 text-sm">
-        <span className="text-muted-foreground" aria-hidden>{t('filterLabel')}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 max-sm:basis-full sm:max-w-64">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input type="search" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} aria-label={t('search')} placeholder={t('search')} className="ps-9" />
+        </div>
         <OptionSelect
           aria-label={t('filterLabel')}
-          className="w-auto min-w-40"
+          fit
           value={filter}
           onValueChange={(next) => {
             // Drop the old filter's rows and cursor so "Load more" cannot mix two filters.
@@ -243,16 +255,22 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
         />
       </div>
 
-      {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : events === null ? <PageLoading rows={4} /> : events.length === 0 ? (
+      {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : shown === null || events === null ? <PageLoading rows={4} /> : events.length === 0 && !filter ? (
         <EmptyState icon={Send} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />
+      ) : shown.length === 0 ? (
+        <p role="status" className="px-4 text-sm text-muted-foreground">
+          {events.length === 0 ? t('noneWithStatus') : cursor ? t('searchLoaded') : tAds('table.searchEmpty')}
+        </p>
       ) : (
         <AdsList>
-          {events.map((e) => (
+          {shown.map((e) => {
+            const badge = eventBadge(e);
+            return (
             <AdsRow
               key={e.id}
-              leading={<AdsIcon icon={STATUS_ICONS[e.status]} />}
+              leading={<AdsIcon icon={e.resolution ? (e.resolution === 'confirmed_sent' ? Send : Ban) : STATUS_ICONS[e.status]} />}
               name={eventLabel(e.eventName)}
-              badge={e.status !== 'sent' ? <Badge variant={STATUS_VARIANT[e.status]}>{t(`status.${e.status}`)}</Badge> : undefined}
+              badge={badge ? <Badge variant={badge.variant}>{t(badge.label)}</Badge> : undefined}
               detail={`${t(`sources.${e.source}`)} · ${e.contactName ?? t('unknownContact')}`}
               note={detail(e) ? <span className="text-muted-foreground">{detail(e)}</span> : undefined}
               value={
@@ -262,7 +280,8 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
                 </>
               }
             />
-          ))}
+            );
+          })}
         </AdsList>
       )}
       {cursor && !failed ? (

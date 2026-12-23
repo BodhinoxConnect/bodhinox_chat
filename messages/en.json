@@ -12504,7 +12504,7 @@
       },
       "listing": {
         "tabs": {
-          "orders": "Orders",
+          "orders": "All orders",
           "returns": "Returns",
           "quotes": "Quotes"
         },
@@ -17360,15 +17360,12 @@
       "customer": "Customer",
       "walkIn": "Walk-in",
       "namedCustomer": "Named customer",
-      "customerSearch": "Search customers by name or phone",
-      "chosen": "Selling to {name}",
       "products": "Products",
       "productSearch": "Search by name or scan a SKU",
       "noProducts": "No matching products.",
       "madeToOrder": "Made to order",
       "stock": "{count} in stock",
       "cart": "Cart",
-      "emptyCart": "Nothing added yet.",
       "less": "One less",
       "more": "One more",
       "remove": "Remove",
@@ -17414,7 +17411,9 @@
         "invalid_cart": "Check the products and quantities and try again.",
         "forbidden": "You are not allowed to take counter sales.",
         "generic": "The sale could not be completed. Try again."
-      }
+      },
+      "noneForSale": "No published products with a price yet. Add one in Products first.",
+      "quantity": "Quantity of {name}"
     },
     "orderEdit": {
       "balanceLinkDescription": "Balance for order {reference}"
@@ -17741,10 +17740,6 @@
       "title": "Filters",
       "clear": "Clear filters",
       "remove": "Remove {name}"
-    },
-    "banners": {
-      "more": "{count} more",
-      "fewer": "Show less"
     },
     "storeDrafts": {
       "failed": "That did not work. Try again.",
@@ -18169,7 +18164,6 @@
     },
     "list": {
       "title": "Payments",
-      "description": "Payment links sent from the inbox, from flows and for orders.",
       "new": "Add link",
       "statusFilter": "Status",
       "allStatuses": "All statuses",
@@ -18179,7 +18173,6 @@
       "colAmount": "Amount",
       "colDescription": "Description",
       "colStatus": "Status",
-      "colSource": "From",
       "colActions": "Actions",
       "sourceFlow": "Flow",
       "sourceConversation": "Conversation",
@@ -18196,7 +18189,8 @@
       "actionFailed": "That did not work. Try again.",
       "loadFailed": "Could not load payment links.",
       "loadMore": "Load more",
-      "reconcilePayu": "Check status with PayU"
+      "reconcilePayu": "Check status with PayU",
+      "noDescription": "No description"
     },
     "create": {
       "title": "Add payment link",
@@ -18434,7 +18428,6 @@
       "colAmount": "Amount",
       "colItem": "Item",
       "colStatus": "Status",
-      "colSource": "From",
       "colActions": "Actions",
       "recheck": "Check status now",
       "cancel": "Cancel request",
@@ -27179,7 +27172,7 @@
       "placed": "Placed {date} · {count, plural, one {# item} other {# items}}",
       "title": "Order {ref}",
       "loadingTitle": "Order",
-      "contact": "Contact",
+      "contact": "Profile",
       "chat": "Chat",
       "items": "Items",
       "noChat": "This order has no chat to send to.",
@@ -27225,7 +27218,6 @@
       "openOrder": "Open order",
       "refund": "Refund",
       "shown": "{count, plural, one {# order shown.} other {# orders shown.}}",
-      "seePayments": "See payments",
       "csv": {
         "order": "Order",
         "date": "Date",
@@ -27241,16 +27233,7 @@
         "title": "Add order",
         "totalHelp": "Prices come from your catalogue. Tax is added when the order is created.",
         "customer": "Customer",
-        "customerSearch": "Search customers by name or phone",
-        "chooseCustomer": "Choose a customer",
         "items": "Items",
-        "product": "Product",
-        "qty": "Quantity",
-        "removeItem": "Remove item",
-        "productSearch": "Search products by name or SKU",
-        "madeToOrder": "Made to order",
-        "stock": "{count} in stock",
-        "addItem": "Add item",
         "total": "Total",
         "note": "Internal note (optional)",
         "sendLink": "Send a payment link to the customer",
@@ -27258,7 +27241,6 @@
         "created": "Order {ref} created",
         "needCustomer": "Choose a customer",
         "needItems": "Add at least one product",
-        "noProducts": "No published products with a price yet. Add one in Catalogue first.",
         "errors": {
           "invalid": "Check the products and quantities and try again.",
           "contact_not_found": "That customer is no longer in this workspace.",
@@ -27303,7 +27285,7 @@
       "expiredCount": "{count} not paid in time",
       "paidRate": "Paid rate",
       "ofClosed": "of links that closed",
-      "otherCurrencies": "Also in {list}; the cards show one currency.",
+      "otherCurrencies": "Also in {list}. These figures show one currency.",
       "reminderSent": "Reminder sent to the customer",
       "reminderFailed": "Not sent: {reason}",
       "sentAgain": "A new link was made and sent",
@@ -29203,12 +29185,9 @@
     "error": "Contacts didn't load.",
     "retry": "Retry",
     "loadMore": "Load more",
-    "search": "Search by name or phone",
-    "noMatch": "No contact matches that.",
     "change": "Change",
     "cancel": "Cancel",
-    "none": "No contact",
-    "failed": "Couldn’t search contacts"
+    "none": "No contact"
   },
   "NeedsReview": {
     "railLabel": "Needs review",
