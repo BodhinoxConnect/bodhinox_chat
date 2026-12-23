@@ -26,6 +26,7 @@ Not in this wave: v2.2-b, the iPhone app. It is now part of the separate Flutter
 **Known limits**
 
 - Calendly's and Zoho's real payloads have not been tested with a live account.
+- One workspace can receive the same Calendly bookings through one connection only; a second one is refused. Zoho Bookings gives us no account id, so the same Zoho scripts pasted for two connections would still save each booking twice.
 - After a connection is removed, or while the switch is off, moves and cancels made in the booking app do not arrive. Staff must cancel those bookings here.
 - Cancelling here does not cancel the booking in Calendly or Zoho Bookings.
 - These bookings do not block our own appointment slots, so the same time can also be booked here.

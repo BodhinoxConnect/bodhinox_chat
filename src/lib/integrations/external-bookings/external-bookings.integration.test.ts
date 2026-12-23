@@ -2,7 +2,7 @@
 // appointment, its history and its jobs, in any delivery order and under concurrency. Also the settings routes, the
 // read-only guards, tenancy and the database rules. Calendly's API is a stubbed fetch and Meta is never called.
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sends = vi.hoisted(() => ({ text: vi.fn(), template: vi.fn(), interactive: vi.fn() }));
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
@@ -16,6 +16,7 @@ import { DELETE, PATCH } from '@/app/api/appointments/external-connections/[id]/
 import { PATCH as CHANGE } from '@/app/api/appointments/[id]/route';
 import { POST as HOOK } from '@/app/api/hooks/bookings/[provider]/[token]/route';
 import { cancelAppointment } from '@/lib/appointments/booking';
+import { lockKeys } from '@/lib/appointments/keys';
 import { handleReminderAction, reminderActionId } from '@/lib/appointments/reminder-actions';
 import { handleAppointmentReminderJob } from '@/lib/appointments/reminders';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -40,6 +41,9 @@ const ahead = (days: number, hours = 0) => new Date(THIS_MINUTE + days * DAY + h
 const calendlyFetch = vi.fn<typeof fetch>();
 const realFetch = globalThis.fetch;
 let a: TenantFixture, b: TenantFixture;
+/** Who the Calendly token belongs to: somebody new for each connection, unless a test says otherwise. */
+const somebody = () => ({ user: `${API}/users/${randomUUID()}`, organization: `${API}/organizations/${randomUUID()}`, admin: true });
+let tokenOwner = somebody;
 
 async function api(user: FixtureUser, handler: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>, method: string, id = '', body?: unknown) {
   return callRoute<{ id: string }>(handler, await signedRequest(user, method, id ? `${BASE}/${id}` : BASE, body), { id });
@@ -101,7 +105,9 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
     vi.stubGlobal('fetch', ((input: RequestInfo | URL, init?: RequestInit) =>
       new URL(input instanceof Request ? input.url : input).origin === API ? calendlyFetch(input, init) : realFetch(input, init)) as typeof fetch);
     calendlyFetch.mockImplementation(async (input, init) => {
-      const resource = String(input).endsWith('/users/me') ? { uri: `${API}/users/U`, current_organization: `${API}/organizations/O` }
+      if (init?.body && !tokenOwner().admin && JSON.parse(init.body as string).scope === 'organization') return new Response('{}', { status: 403 });
+      const { user, organization } = tokenOwner();
+      const resource = String(input).endsWith('/users/me') ? { uri: user, current_organization: organization }
         : { uri: `${API}/webhook_subscriptions/${randomUUID()}` };
       return new Response(JSON.stringify({ resource }), { status: init?.method === 'POST' ? 201 : 200 });
     });
@@ -181,6 +187,31 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       await save('calendly', c, created(second, ahead(7), { old_invitee: first }));
       await save('calendly', c, created(first, ahead(4)));
       expect(await saved(c)).toEqual([expect.objectContaining({ version: 1, start_at: ahead(7) })]);
+    });
+
+    it('saves a reschedule with its customer when the old booking is cancelled here while it waits its turn', async () => {
+      const c = await connect('calendly', { name: 'Race' });
+      const [first, second] = [invitee(), invitee()];
+      const number = phone();
+      await save('calendly', c, created(first, ahead(4), { text_reminder_number: number }));
+      const staff = await fixtureOwnerPool().connect();
+      let answer: Promise<Response>;
+      try {
+        await staff.query('BEGIN');
+        await staff.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockKeys.externalConnection(a.accountId, c.id)]);
+        answer = deliver('calendly', c, created(second, ahead(7), { old_invitee: first, text_reminder_number: number }));
+        await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).toHaveLength(1), { timeout: 15_000, interval: 50 });
+        await staff.query("UPDATE appointments SET status='cancelled', cancel_reason='other', version=version+1 WHERE source_ref LIKE 'ext:' || $1 || ':%'", [c.id]);
+        await staff.query('COMMIT');
+      } finally {
+        staff.release(true);
+      }
+      expect((await answer).status).toBe(200);
+      const [old, fresh, ...rest] = await saved(c);
+      expect(rest).toEqual([]);
+      expect(old.status).toBe('cancelled');
+      expect(fresh).toMatchObject({ status: 'confirmed', start_at: ahead(7), contact_id: old.contact_id });
+      expect(await jobs(fresh.id)).toEqual(expect.arrayContaining(['appt-ntf:v1:confirmation', 'appt-rem:v1:24h']));
     });
 
     it.each([
@@ -461,6 +492,59 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
       }
       expect(calendlyFetch.mock.calls.filter(([url, init]) => init?.method === 'DELETE' && String(url).startsWith(`${API}/webhook_subscriptions/`))).toHaveLength(1);
       expect(await count()).toBe(before);
+    });
+
+    describe('a second connection for the same Calendly bookings', () => {
+      const ask = (t = b) => api(t.users.owner, CREATE, 'POST', '', { provider: 'calendly', name: 'Again', ...target(t), access_token: 'calendly-token-value-0001' });
+      const undone = () => calendlyFetch.mock.calls.filter(([, init]) => init?.method === 'DELETE').length;
+      afterEach(async () => {
+        tokenOwner = somebody;
+        await q('DELETE FROM external_booking_connections WHERE account_id=$1', [b.accountId]);
+      });
+
+      it.each([
+        ['the organization twice', true, true, false, 409],
+        ['a member after the organization', true, false, false, 409],
+        ['the organization after a member', false, true, false, 409],
+        ['the same member twice', false, false, true, 409],
+        ['two members', false, false, false, 201],
+      ])('%s', async (_n, firstAdmin, secondAdmin, sameUser, status) => {
+        const { user, organization } = somebody();
+        tokenOwner = () => ({ user, organization, admin: firstAdmin });
+        const first = await connect('calendly', { enabled: true }, b);
+        // A connection that is switched off still moves and cancels, so it counts too.
+        expect((await api(b.users.owner, PATCH, 'PATCH', first.id, { enabled: false })).status).toBe(200);
+        const other = somebody().user;
+        tokenOwner = () => ({ user: sameUser ? user : other, organization, admin: secondAdmin });
+        calendlyFetch.mockClear();
+        const res = await ask();
+        expect([res.status, (await res.json()).code]).toEqual([status, status === 409 ? 'calendly_connected' : undefined]);
+        expect(undone()).toBe(status === 409 ? 1 : 0);
+        expect(await q("SELECT 1 FROM external_booking_connections WHERE account_id=$1 AND provider='calendly'", [b.accountId])).toHaveLength(status === 409 ? 1 : 2);
+      });
+
+      it('refuses one of two made at once, and leaves another workspace alone', async () => {
+        const same = somebody();
+        tokenOwner = () => same;
+        calendlyFetch.mockClear();
+        expect((await Promise.all([ask(), ask()])).map((r) => r.status).sort()).toEqual([201, 409]);
+        expect(undone()).toBe(1);
+        const theirs = await connect('calendly', { name: 'Other workspace' }, a);
+        expect((await api(a.users.owner, DELETE, 'DELETE', theirs.id)).status).toBe(200);
+      });
+    });
+
+    it('on a locked plan only switches off', async () => {
+      try {
+        await setFeature(a, { appointments: false });
+        for (const patch of [{ name: 'Renamed' }, { enabled: true }, { enabled: false, name: 'Renamed' }])
+          expect((await api(a.users.owner, PATCH, 'PATCH', zohoApp.id, patch)).status).toBe(402);
+        expect((await api(a.users.owner, PATCH, 'PATCH', zohoApp.id, { enabled: false })).status).toBe(200);
+      } finally {
+        await setFeature(a, { appointments: true });
+      }
+      const res = await api(a.users.owner, PATCH, 'PATCH', zohoApp.id, { enabled: true });
+      expect([res.status, (await res.json()).connection]).toEqual([200, expect.objectContaining({ enabled: true, name: 'Bookings' })]);
     });
 
     it('stops at 10 connections, also when they are made at once', async () => {
