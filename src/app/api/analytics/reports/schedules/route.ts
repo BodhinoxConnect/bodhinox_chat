@@ -1,5 +1,5 @@
 // /api/analytics/reports/schedules — scheduled report delivery (admins and owners).
-//   GET   { schedules: ReportSchedule[] }.
+//   GET   { schedules: ReportSchedule[], formats } (the file types on offer).
 //   POST  { kind, format?, cadence, hour_local?, recipients: userId[] } creates
 //         one. cadence is daily, weekly (Monday) or monthly (the 1st);
 //         hour_local 0-23 in the workspace timezone (default 8); 1-10
@@ -12,6 +12,8 @@ import { NextResponse } from 'next/server';
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
+import { reportFormats } from '@/lib/analytics/report-kinds';
+import { reportXlsxEnabled } from '@/lib/analytics/report-switches';
 import { createSchedule, listSchedules } from '@/lib/analytics/report-schedules';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { scheduleErrorResponse } from './errors';
@@ -22,7 +24,7 @@ export async function GET(request: Request) {
     const session = await requireSession(request);
     await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
-    return NextResponse.json({ schedules: await listSchedules(session) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ schedules: await listSchedules(session), formats: reportFormats(reportXlsxEnabled()) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return toErrorResponse(error);
   }

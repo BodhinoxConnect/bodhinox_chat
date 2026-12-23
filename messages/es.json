@@ -10276,7 +10276,8 @@
       "savedReportNotFound": "No se encontró el informe.",
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
-      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado."
+      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -16729,7 +16730,8 @@
       "format": "Formato",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "El PDF muestra como máximo 2000 filas. Los caracteres que la fuente del PDF no puede mostrar (por ejemplo, coreano) aparecen como \"?\"; usa CSV para el informe completo.",
       "scheduledRun": "Programado",
@@ -16805,7 +16807,9 @@
         "privacy": "Cada descarga queda registrada. Los informes compartidos solo contienen recuentos y nombres, nunca el contenido de los mensajes.",
         "details": "{kind} ({format}). Se puede abrir hasta {expires}."
       },
-      "truncatedLog": "cortado por el límite de tamaño o de tiempo"
+      "truncatedLog": "cortado por el límite de tamaño o de tiempo",
+      "truncatedXlsx": "solo las primeras 50 000 filas",
+      "xlsxNote": "Los archivos de Excel contienen como máximo 50 000 filas. Usa CSV para informes más largos."
     },
     "templates": {
       "action": "Analíticas",
@@ -17312,7 +17316,26 @@
         "unnamed": "Miembro sin nombre",
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
-        "saveSchedule": "Guardar programación"
+        "saveSchedule": "Guardar programación",
+        "exportXlsx": "Exportar Excel"
+      },
+      "replyMeasure": {
+        "label": "Primera respuesta medida en",
+        "clock": "Tiempo de reloj",
+        "open": "Horario laboral",
+        "since": "Horario laboral medido desde el {date}. Se actualiza cada 15 minutos.",
+        "dash": "Un guion significa que no se midió nada en este periodo.",
+        "startHint": "Los tiempos de primera respuesta también se pueden medir solo en horario laboral, a partir de hoy. Los días anteriores no se miden.",
+        "start": "Empezar a medir",
+        "useDefault": "Usar como predeterminado",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
+        "named": "{name} (horario laboral)",
+        "column": "Mediana de primera respuesta (horario laboral)",
+        "seconds": "Mediana de primera respuesta, horario laboral (segundos)"
+      },
+      "picture": {
+        "download": "Descargar imagen",
+        "failed": "No se pudo crear la imagen. Inténtalo de nuevo."
       }
     },
     "openRecords": "Abrir {name}",

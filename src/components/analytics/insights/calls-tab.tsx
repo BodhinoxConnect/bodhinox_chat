@@ -121,7 +121,7 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
     <div className="space-y-4" data-support-area="analytics.calls">
       <StatRow stats={stats} loading={loading} />
       <Grid>
-        <InsightCard title={t('trendTitle')} sub={t('trendSub')}
+        <InsightCard picture title={t('trendTitle')} sub={t('trendSub')}
           tools={series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-[220px]">
             {c && (none ? <Empty title={t('empty')} text={t('emptyHint')} /> : (
@@ -131,7 +131,7 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
             ))}
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('hourTitle')} sub={which === 'missed' ? t('hourSubMissed') : t('hourSub')} tools={toggle}>
+        <InsightCard picture span={6} title={t('hourTitle')} sub={which === 'missed' ? t('hourSubMissed') : t('hourSub')} tools={toggle}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
             {c && (hours.some((v) => v > 0) ? (
               <Heatmap values={hours} hourLabel={hourLabel}
@@ -139,7 +139,7 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
             ) : <Empty title={t('empty')} />)}
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('weekdayTitle')}>
+        <InsightCard picture span={6} title={t('weekdayTitle')}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
             {c && (weekdays.some((v) => v > 0) ? (
               <BarList label={t('weekdayTitle')} max={weekdayTop} rows={weekdays.map((v, i) => ({

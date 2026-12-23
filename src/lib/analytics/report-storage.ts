@@ -1,5 +1,5 @@
 // Private object storage for report files, in the same bucket as media but
-// under <account_id>/reports/<report id>.<csv|pdf>, outside the media buckets: report
+// under <account_id>/reports/<report id>.<csv|pdf|xlsx>, outside the media buckets: report
 // files are never listed in the media library, never served by the media proxy
 // and do not count toward the plan's storage (they expire after 30 days).
 // Only the report download route reads them, after its own checks.
@@ -8,15 +8,17 @@ import {
   AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, DeleteObjectCommand, GetObjectCommand,
   PutObjectCommand, S3Client, UploadPartCommand,
 } from '@aws-sdk/client-s3';
+import { XLSX_CONTENT_TYPE } from './report-download';
+import { isReportFormat } from './report-kinds';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KEY = /^([0-9a-f-]{36})\/reports\/([0-9a-f-]{36})\.(csv|pdf)$/;
+const KEY = /^([0-9a-f-]{36})\/reports\/([0-9a-f-]{36})\.(csv|pdf|xlsx)$/;
 
-export type ReportFileFormat = 'csv' | 'pdf';
+export type ReportFileFormat = 'csv' | 'pdf' | 'xlsx';
 
 /** The download content type of a report file. */
 export function reportContentType(format: ReportFileFormat): string {
-  return format === 'pdf' ? 'application/pdf' : 'text/csv; charset=utf-8';
+  return format === 'pdf' ? 'application/pdf' : format === 'xlsx' ? XLSX_CONTENT_TYPE : 'text/csv; charset=utf-8';
 }
 
 let client: S3Client | undefined;
@@ -34,7 +36,7 @@ function s3(): S3Client {
 
 /** The deterministic key of a report file; its extension matches report_runs.format (checked in SQL too). */
 export function reportObjectKey(accountId: string, reportId: string, format: ReportFileFormat = 'csv'): string {
-  if (!UUID.test(accountId) || !UUID.test(reportId) || (format !== 'csv' && format !== 'pdf')) throw new Error('Invalid report identity');
+  if (!UUID.test(accountId) || !UUID.test(reportId) || !isReportFormat(format)) throw new Error('Invalid report identity');
   return `${accountId.toLowerCase()}/reports/${reportId.toLowerCase()}.${format}`;
 }
 

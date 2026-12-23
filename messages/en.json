@@ -10276,7 +10276,8 @@
       "savedReportNotFound": "Report not found.",
       "tooManySavedReports": "This workspace already has 50 saved reports. Delete one first.",
       "invalidSavedSchedule": "Choose how often (daily, weekly or monthly) and a time of day.",
-      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead."
+      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead.",
+      "invalidReplyMeasure": "Choose clock time or business hours."
     },
     "meetings": {
       "not_configured": "Zoom is not available on this deployment.",
@@ -16729,7 +16730,8 @@
       "format": "Format",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "PDF shows at most 2,000 rows. Characters the PDF font cannot show (for example Korean) appear as \"?\"; use CSV for the complete report.",
       "scheduledRun": "Scheduled",
@@ -16805,7 +16807,9 @@
         "privacy": "Every download is recorded. Shared reports contain counts and names only, never message content.",
         "details": "{kind} ({format}). Opens until {expires}."
       },
-      "truncatedLog": "cut short at the size or time limit"
+      "truncatedLog": "cut short at the size or time limit",
+      "truncatedXlsx": "first 50,000 rows only",
+      "xlsxNote": "Excel files hold at most 50,000 rows. Use CSV for longer reports."
     },
     "templates": {
       "action": "Analytics",
@@ -17312,7 +17316,26 @@
         "unnamed": "Unnamed member",
         "adminsOnly": "Only owners and admins can receive reports. Each one is checked again when the report is sent.",
         "stopSending": "Stop sending",
-        "saveSchedule": "Save schedule"
+        "saveSchedule": "Save schedule",
+        "exportXlsx": "Export Excel"
+      },
+      "replyMeasure": {
+        "label": "First reply measured in",
+        "clock": "Clock time",
+        "open": "Business hours",
+        "since": "Business hours measured since {date}. Updated every 15 minutes.",
+        "dash": "A dash means nothing was measured in this period.",
+        "startHint": "First reply times can also be measured in business hours only, starting today. Earlier days are not measured.",
+        "start": "Start measuring",
+        "useDefault": "Use as default",
+        "saveFailed": "The setting could not be saved. Try again.",
+        "named": "{name} (business hours)",
+        "column": "Median first reply (business hours)",
+        "seconds": "Median first reply, business hours (seconds)"
+      },
+      "picture": {
+        "download": "Download picture",
+        "failed": "The picture could not be made. Try again."
       }
     },
     "openRecords": "Open {name}",

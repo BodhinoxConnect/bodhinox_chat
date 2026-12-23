@@ -118,6 +118,28 @@ describe('admin routes library', () => {
     expect(h.calls.find((c) => c.sql.includes('INSERT INTO audit_logs'))!.values).toContain('analytics.report_schedule_created');
   });
 
+  it('accepts Excel only while REPORT_XLSX_ENABLED is on (v3.0-e)', async () => {
+    const at = new Date('2026-11-04T00:00:00Z');
+    const row = { id: S, kind: 'commerce_daily', format: 'xlsx', cadence: 'daily', hour_local: 7, recipients: [U], created_by: U,
+      paused_at: null, pause_reason: null, next_run_at: at, last_run_id: null, created_at: at };
+    h.respond = (sql) => (sql.includes('count(*)') ? [{ n: 0 }] : sql.includes("role IN ('owner','admin')") ? [{ user_id: U }]
+      : sql.includes('INSERT INTO report_schedules') ? [{ id: S }] : sql.includes('FROM report_schedules s') ? [row] : []);
+    const input = { kind: 'commerce_daily', format: 'xlsx', cadence: 'daily', hourLocal: 7, recipients: [U] };
+    try {
+      vi.stubEnv('REPORT_XLSX_ENABLED', '');
+      await expect(createSchedule(owner, input)).rejects.toMatchObject({ code: 'invalid' });
+      await expect(updateSchedule(owner, S, { format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid' });
+      expect(h.calls).toEqual([]);
+      // An Excel schedule made earlier can still be paused while it is off.
+      await updateSchedule(owner, S, { paused: true });
+      vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+      expect(await createSchedule(owner, input)).toMatchObject({ format: 'xlsx' });
+      expect(h.calls.find((c) => c.sql.includes('INSERT INTO report_schedules'))!.values).toContain('xlsx');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps a saved report schedule on the report\'s own file type', async () => {
     const at = new Date('2026-11-04T00:00:00Z');
     const row = { id: S, kind: 'saved_report', format: 'csv', cadence: 'weekly', hour_local: 8, minute_local: 30, saved_report_id: RUN,

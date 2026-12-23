@@ -20,6 +20,10 @@ vi.mock('@/lib/auth/session', () => ({
 // Report downloads need the advanced_reports plan; that gate is covered by plan-feature-locks.integration.test.ts.
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 
+vi.mock('@/lib/analytics/report-storage', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/report-storage')>()), getReportFile: async () => new Uint8Array([0x50, 0x4b]),
+}));
+
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { GET as overview } from './overview/route';
 import { GET as flows } from './flows/route';
@@ -28,6 +32,7 @@ import { GET as campaigns } from './campaigns/route';
 import { GET as ai } from './ai/route';
 import { GET as calls } from './calls/route';
 import { POST as requestReport } from './reports/route';
+import { GET as download } from './reports/[id]/download/route';
 
 let db: pg.Client;
 const q = (sql: string, params: unknown[] = []) => db.query(sql, params);
@@ -85,6 +90,33 @@ describe.skipIf(!ownerUrl || !appUrl)('analytics report routes on PostgreSQL', {
     h.session = { accountId: B, userId: userB, role: 'owner' };
     expect((await get(ai, 'ai?preset=7d')).status).toBe(200);
     expect((await get(flows, 'flows')).body.flows).toEqual([{ id: flowB, name: 'Welcome B' }]);
+  });
+
+  it('downloads an Excel report with its own content type, for this workspace only, and offers it only while on (v3.0-e)', async () => {
+    const id = randomUUID();
+    await q(`INSERT INTO report_runs(id,account_id,kind,format,requested_by,status,object_key,params)
+      VALUES($1::uuid,$2::uuid,'campaign_daily','xlsx',$3,'ready',$2::text || '/reports/' || $1::text || '.xlsx','{"from":"2026-10-01","to":"2026-10-07","timezone":"UTC"}')`, [id, B, userB]);
+    const fetchFile = () => download(new Request(`http://x/api/analytics/reports/${id}/download`), { params: Promise.resolve({ id }) });
+    const post = async () => (await requestReport(new Request('http://x/api/analytics/reports', { method: 'POST',
+      body: JSON.stringify({ kind: 'campaign_daily', preset: '7d', format: 'xlsx' }) }))).status;
+    try {
+      h.session = { accountId: B, userId: userB, role: 'owner' };
+      const res = await fetchFile();
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      expect(res.headers.get('content-disposition')).toContain('campaign_daily_2026-10-01_2026-10-07.xlsx');
+      const audits = await q("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='analytics.report_downloaded' AND resource_id=$2", [B, id]);
+      expect(audits.rows[0].n).toBe(1);
+      vi.stubEnv('REPORT_XLSX_ENABLED', '');
+      expect(await post()).toBe(400);
+      vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+      expect(await post()).toBe(202);
+      h.session = { accountId: A, userId: userA, role: 'owner' };
+      expect((await fetchFile()).status).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+      await q('DELETE FROM report_runs WHERE account_id=$1', [B]);
+    }
   });
 
   describe('call reports (v2.0-f)', () => {
