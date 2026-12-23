@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { DEFAULT_INBOX_BEHAVIOUR, OTHER_CARD_INBOX_KEYS } from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -32,7 +32,7 @@ async function readSettings(): Promise<WorkspaceInboxSettings> {
 /** The PUT body: the stored settings without the other inbox behaviour settings (kept as stored), plus this one. */
 export function handoffReminderBody(stored: WorkspaceInboxSettings, minutes: number): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, handoff_reminder_minutes: minutes };
 }
 

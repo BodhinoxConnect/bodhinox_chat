@@ -55,6 +55,11 @@ async function chat(account: string, user: string, asked: Date, answered: Date |
       [account, id, sender, answered]);
   return id;
 }
+/** Another message in a chat; `at` may be a raw provider time. */
+const say = (account: string, id: string, who: 'customer' | 'agent', when: Date, sender = agentA) =>
+  q("INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,content_type,content_text,status,created_at) VALUES($1,$2,$3,$4,'text','more','delivered',$5) RETURNING id",
+    [account, id, who, who === 'agent' ? sender : null, when]);
+const rowsOf = async (id: string) => (await q('SELECT wait_at, reply_at, open_secs FROM first_reply_open_times WHERE conversation_id=$1 ORDER BY wait_at', [id])).rows;
 const stored = async (account: string) => (await q('SELECT conversation_id::text AS id, open_secs FROM first_reply_open_times WHERE account_id=$1 ORDER BY reply_at', [account])).rows;
 const cursor = async () => (await q('SELECT materialised_to AS at FROM analytics_reply_time_settings WHERE account_id=$1', [A])).rows[0].at as Date;
 const hours = (account: string, week: unknown) => q(`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours) VALUES($1,'Asia/Kolkata',$2)
@@ -160,6 +165,72 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('business-hours first reply 
     expect(off.stats).toEqual({ ...on.stats, openCount: 0, openMedianSeconds: null, openP90Seconds: null });
     expect(off.channels).toEqual(on.channels.map((r) => ({ ...r, frtOpenMedian: null, frtOpenP90: null, frtOpenCount: 0 })));
     expect(off.days).toEqual(on.days.map((r) => ({ ...r, medianFirstResponseOpenSeconds: null })));
+  });
+
+  describe('agrees with the reports on every wait (workspace C)', () => {
+    const C = randomUUID(), ownerC = randomUUID();
+    const adminC = { accountId: C, userId: ownerC, role: 'owner' as const };
+    const nowC = at(MON, '12:00');
+    const cursorC = async () => (await q('SELECT materialised_to AS at FROM analytics_reply_time_settings WHERE account_id=$1', [C])).rows[0].at as Date;
+    const report = (days: number, end = MON) => withTenant(adminC, async (tx) =>
+      (await conversationStats(tx, C, parseRange({ from: localDate(end - days + 1), to: localDate(end) }, 'Asia/Kolkata'))).firstResponse);
+    beforeAll(async () => {
+      await q("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1::uuid,$1::text || '@example.invalid','Replies','test-only-hash')", [ownerC]);
+      await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Replies C',$2)", [C, ownerC]);
+      await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [C, ownerC]);
+      await hours(C, office);
+      await saveReplyTimeDefault(adminC, 'open', at(MON - 60, '00:00'));
+      await q('UPDATE analytics_reply_time_settings SET materialised_to=$2 WHERE account_id=$1', [C, at(MON - 1, '12:00')]);
+    });
+    afterAll(async () => {
+      await q('DELETE FROM jobs WHERE tenant_id=$1', [C]);
+      await q('DELETE FROM audit_logs WHERE account_id=$1', [C]);
+      await q('DELETE FROM accounts WHERE id=$1', [C]);
+      await q('DELETE FROM auth_users WHERE id=$1', [ownerC]);
+    });
+
+    it('measures a customer who came back after an unanswered message, for short and long ranges', async () => {
+      const id = await chat(C, ownerC, at(MON - 50, '10:00'), null);
+      await say(C, id, 'customer', at(MON - 20, '10:00'));
+      await say(C, id, 'customer', at(MON - 19, '10:00')); // the same wait: less than 7 days later
+      await say(C, id, 'customer', at(MON, '10:00'));
+      await say(C, id, 'agent', at(MON, '10:30'), ownerC);
+      expect((await runReplyOpenTimes(C, nowC)).measured).toBe(3);
+      expect((await rowsOf(id)).map((r) => r.wait_at)).toEqual([at(MON - 50, '10:00'), at(MON - 20, '10:00'), at(MON, '10:00')]);
+      for (const days of [1, 7, 30, 60]) {
+        const stats = await report(days);
+        expect({ days, count: stats.count, open: stats.openCount }).toEqual({ days, count: 1, open: 1 });
+      }
+      expect((await report(7)).openMedianSeconds).toBe(1800);
+      expect((await runReplyOpenTimes(C, nowC)).measured).toBe(0);
+    });
+
+    it('survives two waits that start in the same second, and moves on', async () => {
+      const second = at(MON, '11:00');
+      const id = await chat(C, ownerC, second, second);
+      await say(C, id, 'customer', second);
+      await say(C, id, 'agent', at(MON, '11:20'), ownerC);
+      const later = at(MON, '12:30');
+      expect((await runReplyOpenTimes(C, later)).measured).toBe(1);
+      expect(await rowsOf(id)).toEqual([{ wait_at: second, reply_at: at(MON, '11:20'), open_secs: 1200 }]);
+      expect(await cursorC()).toEqual(later);
+      expect((await runReplyOpenTimes(C, later)).measured).toBe(0); // the other one is not found again
+    });
+
+    it('measures a reply stored an hour late, and the next reply when a measured one fails', async () => {
+      const id = await chat(C, ownerC, at(MON, '11:00'), null);
+      await runReplyOpenTimes(C, at(MON, '13:00'));
+      expect(await rowsOf(id)).toEqual([]);
+      const late = (await say(C, id, 'agent', at(MON, '11:30'), ownerC)).rows[0].id;
+      await say(C, id, 'agent', at(MON, '11:45'), ownerC);
+      expect((await runReplyOpenTimes(C, at(MON, '13:15'))).measured).toBe(1);
+      expect((await rowsOf(id)).map((r) => r.open_secs)).toEqual([1800]);
+      await q("UPDATE messages SET status='failed' WHERE id=$1", [late]);
+      expect((await runReplyOpenTimes(C, at(MON, '13:30'))).measured).toBe(1);
+      expect((await rowsOf(id)).map((r) => r.open_secs)).toEqual([2700]);
+      const stats = await report(7);
+      expect(stats.openCount).toBe(3);
+    });
   });
 
   it('deletes rows after 400 days', async () => {

@@ -2,12 +2,17 @@
 //
 // Every 15 minutes, for each workspace that started measuring
 // (analytics_reply_time_settings), the waits answered since the last run get
-// their open seconds: the wait and its answer come from first-reply.ts, the
+// their open seconds: the wait and its answer follow first-reply.ts, the
 // hours that apply to the chat from scheduleFor (src/lib/inbox/hours.ts), the
 // arithmetic from open-seconds.ts. The result is stored in
 // first_reply_open_times and never recomputed, so changing the hours later
 // changes no past figure. Waits that started before the day measuring started
-// never get one. Nothing runs while REPORT_BUSINESS_HOURS_ENABLED is off.
+// never get one.
+//
+// A report reads only the 7 days before its range (FIRST_REPLY_WINDOW), so where
+// a wait starts depends on the range: at the first unanswered customer message,
+// or at a later one that follows more than 7 days of silence. One row is stored
+// for each of those starts, so every range finds its own. Nothing runs while REPORT_BUSINESS_HOURS_ENABLED is off.
 //
 // Rows hold ids, times and second counts only, and are deleted after 400 days.
 
@@ -16,7 +21,7 @@ import type { AccountRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { scheduleFor } from '@/lib/inbox/hours';
-import { firstRepliesSql, isFirstReplyMessage } from './first-reply';
+import { FIRST_REPLY_WINDOW, isFirstReplyMessage } from './first-reply';
 import { openSecondsBetween } from './open-seconds';
 import { localDay, localMidnight, workspaceTimezone } from './range';
 import { isReplyMeasure, replyOpenTimesEnabled, type ReplyMeasure, type ReplyTimeInfo } from './reply-time-config';
@@ -27,10 +32,11 @@ export const REPLY_OPEN_TIMES_INTERVAL_MS = 15 * 60_000;
 export const REPLY_OPEN_TIMES_BATCH = 500;
 const MAX_BATCHES = 20;
 const KEEP_DAYS = 400;
-/** How far before the cursor a wait may have started; a wait ends within 7 days (first-reply.ts). */
-const LOOKBACK_MS = 30 * 86_400_000;
-/** Replies this much before the cursor are looked at again: a message can commit after a later one. */
-const OVERLAP_MS = 5 * 60_000;
+/**
+ * Replies this much before the cursor are looked at again. Replies sent from the WhatsApp Business or Instagram app keep
+ * the provider's time and can be stored hours later, and a measured reply can still fail, which makes the next one the answer.
+ */
+const OVERLAP_MS = 48 * 3_600_000;
 const TIMEOUT_MS = 60_000;
 
 const worker = (accountId: string) => ({ accountId, role: 'owner' as const });
@@ -66,20 +72,40 @@ async function measureBatch(accountId: string, now: Date, batch: number): Promis
       FROM analytics_reply_time_settings WHERE account_id=${accountId}::uuid`;
     if (!settings) return null;
     const since = localMidnight(settings.since, await workspaceTimezone(tx, accountId));
-    const from = new Date(Math.max(since.getTime(), settings.cursor.getTime() - LOOKBACK_MS));
+    const earliest = new Date(Math.max(since.getTime(), now.getTime() - KEEP_DAYS * 86_400_000));
     const repliedFrom = new Date(settings.cursor.getTime() - OVERLAP_MS);
+    // Two waits of one chat can start at the same instant (provider times are whole seconds): the later answer is kept,
+    // before the LIMIT, so the other one is not found again by every run.
     // The times travel as text: a JavaScript Date would drop the microseconds and the key would match no wait.
     const waits = await tx.$queryRaw<Wait[]>(Prisma.sql`
-      WITH active AS (
-        SELECT DISTINCT a.conversation_id FROM messages a
+      WITH replies AS (
+        SELECT a.conversation_id, a.created_at, a.arrival_sequence, a.id FROM messages a
         WHERE a.account_id=${accountId}::uuid AND a.created_at >= ${repliedFrom} AND a.created_at < ${now} AND ${isFirstReplyMessage('a')}
-      ), ${firstRepliesSql(accountId, Prisma.sql`${from}::timestamptz`, Prisma.sql`${now}::timestamptz`,
-        Prisma.sql`AND m.conversation_id IN (SELECT conversation_id FROM active)`, true)}
-      SELECT conversation_id::text AS conversation_id, wait_at::text AS wait_at, reply_at::text AS reply_at,
-        (extract(epoch FROM wait_at) * 1000)::float8 AS wait_ms, (extract(epoch FROM reply_at) * 1000)::float8 AS reply_ms
-      FROM first_replies
-      WHERE reply_at IS NOT NULL AND open_secs IS NULL AND reply_at >= ${repliedFrom}
-      ORDER BY first_replies.reply_at, first_replies.conversation_id LIMIT ${batch}`);
+      ), waits AS (
+        SELECT DISTINCT ON (r.conversation_id, c.created_at) r.conversation_id, c.created_at AS wait_at, r.created_at AS reply_at
+        FROM replies r LEFT JOIN LATERAL (
+          SELECT p.created_at, p.arrival_sequence, p.id FROM messages p
+          WHERE p.account_id=${accountId}::uuid AND p.conversation_id=r.conversation_id AND ${isFirstReplyMessage('p')}
+            AND p.created_at >= ${earliest}::timestamptz - ${FIRST_REPLY_WINDOW} AND p.created_at <= r.created_at
+            AND (p.created_at, p.arrival_sequence, p.id) < (r.created_at, r.arrival_sequence, r.id)
+          ORDER BY p.created_at DESC, p.arrival_sequence DESC, p.id DESC LIMIT 1
+        ) prev ON true CROSS JOIN LATERAL (
+          SELECT m.created_at, lag(m.created_at) OVER (ORDER BY m.created_at, m.arrival_sequence, m.id) AS before
+          FROM messages m
+          WHERE m.account_id=${accountId}::uuid AND m.conversation_id=r.conversation_id AND m.sender_type='customer'
+            AND m.created_at >= COALESCE(prev.created_at, ${earliest}::timestamptz - ${FIRST_REPLY_WINDOW}) AND m.created_at <= r.created_at
+            AND (m.created_at, m.arrival_sequence, m.id) < (r.created_at, r.arrival_sequence, r.id)
+            AND (prev.id IS NULL OR (m.created_at, m.arrival_sequence, m.id) > (prev.created_at, prev.arrival_sequence, prev.id))
+        ) c
+        WHERE c.created_at >= ${earliest} AND (c.before IS NULL OR c.before < c.created_at - ${FIRST_REPLY_WINDOW})
+        ORDER BY r.conversation_id, c.created_at, r.created_at DESC
+      )
+      SELECT w.conversation_id::text AS conversation_id, w.wait_at::text AS wait_at, w.reply_at::text AS reply_at,
+        (extract(epoch FROM w.wait_at) * 1000)::float8 AS wait_ms, (extract(epoch FROM w.reply_at) * 1000)::float8 AS reply_ms
+      FROM waits w
+      WHERE NOT EXISTS (SELECT 1 FROM first_reply_open_times o WHERE o.account_id=${accountId}::uuid
+        AND o.conversation_id=w.conversation_id AND o.wait_at=w.wait_at AND o.reply_at=w.reply_at)
+      ORDER BY w.reply_at, w.conversation_id, w.wait_at LIMIT ${batch}`);
     const schedules = new Map<string, Awaited<ReturnType<typeof scheduleFor>>>();
     const seconds: number[] = [];
     for (const wait of waits) {

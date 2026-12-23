@@ -144,6 +144,13 @@ describe('Excel files and business hours (v3.0-e)', () => {
     expect(h.calls).toHaveLength(0);
     expect(await code(exportSavedReport(admin, R, 'xlsx'))).toBe('invalid');
     expect(find('INSERT INTO audit_logs')).toHaveLength(0);
+    // A report saved as Excel while it was on: no new schedule can take the type, and a copy is CSV.
+    database((sql) => (sql.includes('FROM analytics_saved_reports r') ? [{ ...row, format: 'xlsx' }] : sql.includes('FROM account_memberships') ? [{ user_id: U }] : undefined));
+    expect(await code(setSavedReportSchedule(admin, R, { cadence: 'weekly', hourLocal: 9, minuteLocal: 30, recipients: [U] }))).toBe('invalid');
+    expect([...find('INSERT INTO report_schedules'), ...find('UPDATE report_schedules')]).toHaveLength(0);
+    await duplicateSavedReport(admin, R);
+    expect(find('INSERT INTO analytics_saved_reports')[0].values).toContain('csv');
+    expect(find('INSERT INTO analytics_saved_reports')[0].values).not.toContain('xlsx');
   });
 
   it('saves, schedules and exports Excel while it is on', async () => {

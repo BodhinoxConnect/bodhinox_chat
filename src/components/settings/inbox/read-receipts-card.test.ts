@@ -14,7 +14,7 @@ import { ReadReceiptsCard, readReceiptsBody } from './read-receipts-card';
 describe('ReadReceiptsCard', () => {
   it('sends the stored settings without any inbox behaviour setting but its own', () => {
     const stored = {
-      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'customer' as const,
+      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'note' as const,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
       handoff_reminder_minutes: 30, send_read_receipts: false, keep_customer_deleted_messages: true, auto_assign_method: 'fewest_open' as const,
     };
@@ -22,6 +22,7 @@ describe('ReadReceiptsCard', () => {
     expect(INBOX_BEHAVIOUR_KEYS.filter((key) => key in body)).toEqual(['send_read_receipts']);
     expect(body).toMatchObject({ timezone: stored.timezone, instagram_away_message_enabled: true, send_read_receipts: true });
     expect(readReceiptsBody({ ...stored, send_read_receipts: true }, false)).toMatchObject({ send_read_receipts: false });
+    expect(body).not.toHaveProperty('away_reply_mode');
     expect(stored.send_read_receipts).toBe(false);
   });
 

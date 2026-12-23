@@ -9,7 +9,7 @@
  * Admins and owners only, as every report.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Download, FileText, Mail, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -54,7 +54,7 @@ export interface SavedReportView extends SavedReportDefinition {
 interface PreviewView {
   group: SavedGroup;
   metrics: SavedMetric[];
-  rows: { key: string; name: string | null; values: Partial<Record<SavedMetric, number | null>> }[];
+  rows: { key: string; name: string | null; values: Partial<Record<SavedMetric, number | null>>; firstResponseOpen?: number | null }[];
   range: { startDay: string; endDay: string; days: number; timezone: string };
 }
 interface Member { user_id: string; full_name: string; role: string; email?: string | null }
@@ -428,7 +428,6 @@ function PreviewDialog({ report, formats, onClose }: { report: SavedReportView; 
   const t = useTranslations('Analytics.insights.saved');
   const tc = useTranslations('Analytics.channel');
   const format = useFormatter();
-  const duration = useDuration();
   const scheduleText = useScheduleText();
   const [preview, setPreview] = useState<PreviewView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -454,7 +453,6 @@ function PreviewDialog({ report, formats, onClose }: { report: SavedReportView; 
     if (p.group === 'label') return row.key === 'none' ? t('noLabel') : row.name ?? row.key;
     return row.name || t('formerMember');
   };
-  const value = (m: SavedMetric, v: number | null | undefined) => (DURATION_METRICS.includes(m) ? duration(v ?? null) : format.number(v ?? 0));
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -474,25 +472,7 @@ function PreviewDialog({ report, formats, onClose }: { report: SavedReportView; 
         ) : !preview ? (
           <PageLoading rows={4} />
         ) : (
-          <div className="max-h-[52vh] overflow-auto rounded-lg border border-border">
-            <table className="w-full min-w-[480px] text-sm">
-              <caption className="sr-only">{report.name}</caption>
-              <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t(`groups.${preview.group}`)}</th>
-                  {preview.metrics.map((m) => <th key={m} scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">{t(`metric.${m}`)}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.map((row) => (
-                  <tr key={row.key} className="border-t border-border">
-                    <th scope="row" className="px-3.5 py-2 text-left font-normal">{rowName(preview, row)}</th>
-                    {preview.metrics.map((m) => <td key={m} className="px-3.5 py-2 text-right whitespace-nowrap tabular-nums">{value(m, row.values[m])}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PreviewTable name={report.name} preview={preview} rowName={(row) => rowName(preview, row)} />
         )}
         <DialogFooter>
           {formats.includes('xlsx') && (
@@ -504,6 +484,48 @@ function PreviewDialog({ report, formats, onClose }: { report: SavedReportView; 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The previewed rows: one column per chosen metric. */
+export function PreviewTable({ name, preview, rowName }: { name: string; preview: PreviewView; rowName: (row: PreviewView['rows'][number]) => string }) {
+  const t = useTranslations('Analytics.insights.saved');
+  const tm = useTranslations('Analytics.insights.replyMeasure');
+  const format = useFormatter();
+  const duration = useDuration();
+  // The business-hours median stands right after the clock one, as in the exported file.
+  const showOpen = preview.rows.some((row) => row.firstResponseOpen !== undefined);
+  const value = (m: SavedMetric, v: number | null | undefined) => (DURATION_METRICS.includes(m) ? duration(v ?? null) : format.number(v ?? 0));
+  return (
+    <div className="max-h-[52vh] overflow-auto rounded-lg border border-border">
+      <table className="w-full min-w-[480px] text-sm">
+        <caption className="sr-only">{name}</caption>
+        <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="px-3.5 py-2 font-semibold">{t(`groups.${preview.group}`)}</th>
+            {preview.metrics.map((m) => (
+              <Fragment key={m}>
+                <th scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">{t(`metric.${m}`)}</th>
+                {showOpen && m === 'first_response' && <th scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">{tm('column')}</th>}
+              </Fragment>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {preview.rows.map((row) => (
+            <tr key={row.key} className="border-t border-border">
+              <th scope="row" className="px-3.5 py-2 text-left font-normal">{rowName(row)}</th>
+              {preview.metrics.map((m) => (
+                <Fragment key={m}>
+                  <td className="px-3.5 py-2 text-right whitespace-nowrap tabular-nums">{value(m, row.values[m])}</td>
+                  {showOpen && m === 'first_response' && <td className="px-3.5 py-2 text-right whitespace-nowrap tabular-nums">{duration(row.firstResponseOpen ?? null)}</td>}
+                </Fragment>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

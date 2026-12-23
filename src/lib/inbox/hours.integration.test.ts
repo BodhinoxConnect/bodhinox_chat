@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // v3.0-c on a real PostgreSQL: which hours apply (number, team, workspace, holidays, shifts), who may change them, tenancy,
 // and the away reply that stays once per closed stretch, to the customer or as a private note.
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ send: vi.fn() }));
@@ -9,12 +9,19 @@ vi.mock('@/lib/flows/meta-send', async (original) => ({ ...(await original<typeo
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { databaseAdmin } from '@/lib/flows/admin-client';
+import { dateReplyFor } from '@/lib/flows/engine/date-step';
+import { findEntryFlow } from '@/lib/flows/engine/entry';
+import type { FlowNodeRow, FlowRunRow } from '@/lib/flows/types';
 import { createTeam, deleteTeam } from '@/lib/teams/teams';
+import { clearWidgetGateCache, widgetGate } from '@/lib/webchat/public-config';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { sendAwayMessage } from './away-message';
 import { isOpen, scheduleFor, type ChatHoursScope, type HoursScope } from './hours';
 import { addHoliday, listHours, MAX_HOLIDAYS, removeHoliday, setMemberShifts, setOverride } from './hours-settings';
 import { loadInboxSettings, parseInboxSettingsInput, saveInboxSettings } from './inbox-settings';
+import { applyInboundLifecycle } from './lifecycle';
+import { createRoutingRule, deleteRoutingRule } from './routing';
 import { WEEKDAYS } from './working-hours';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -202,6 +209,81 @@ describe.skipIf(!fixtureDatabaseUrls())('working hours v2 (real database)', { ti
     const without: Partial<typeof input> = { ...input };
     delete without.away_reply_mode;
     expect((await saveInboxSettings(admin, parseInboxSettingsInput(without))).away_reply_mode).toBe('note');
+  });
+
+  describe('every other reader of the hours follows them, and only while the switch is on', () => {
+    const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000);
+    /** Closed now and tomorrow. */
+    const weekLater = () => ({ [WEEKDAYS[(day(2).getUTCDay() + 6) % 7]]: [{ start: '09:00', end: '18:00' }] });
+    /** Today, and tomorrow for a run over midnight. */
+    const holidayNow = async () => {
+      for (const ahead of [0, 1]) await addHoliday(admin, { name: `Closed ${ahead}`, date: day(ahead).toISOString().slice(0, 10), yearly: false });
+    };
+    const numberClosedNow = () => setOverride(admin, { scope: 'number', id: pair.a.whatsappConfigId, week: weekLater() });
+    const switchOff = () => { delete process.env.WORKING_HOURS_V2_ENABLED; };
+    beforeEach(() => settings({})); // the workspace week alone is always open
+
+    it.each([['a holiday', holidayNow], ['the closed number of the chat', numberClosedNow]])('routing: %s matches an outside-hours rule', async (_name, close) => {
+      const rule = await createRoutingRule(admin, { enabled: true, reassign_after_minutes: null, name: 'Outside hours',
+        conditions: { within_working_hours: false }, assign_to: { mode: 'member', user_id: agent } });
+      const arrive = async () => {
+        const c = await chat();
+        const [message] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text)
+          VALUES($1,$2,'customer','text','hello') RETURNING id::text AS id`, [account(), c.conversationId]);
+        return applyInboundLifecycle({ accountId: account(), ...c, messageId: message.id, text: 'hello' });
+      };
+      try {
+        expect(await arrive()).toMatchObject({ routedTo: null, ruleId: null });
+        await close();
+        expect(await arrive()).toMatchObject({ routedTo: agent, ruleId: rule.id });
+        switchOff();
+        expect(await arrive()).toMatchObject({ routedTo: null, ruleId: null });
+      } finally {
+        await deleteRoutingRule(admin, rule.id);
+      }
+    });
+
+    it.each([['a holiday', holidayNow], ['the closed number of the chat', numberClosedNow]])('flows: %s starts an outside_hours flow', async (_name, close) => {
+      const [flow] = await q<{ id: string }>(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id)
+        VALUES($1,$2,'Away','active','outside_hours','{}','start') RETURNING id::text AS id`, [account(), pair.a.users.owner.userId]);
+      const c = await chat();
+      const entry = async () => (await findEntryFlow(databaseAdmin(), account(), c.conversationId, c.contactId,
+        { kind: 'text', text: 'hello', meta_message_id: `wamid.${randomUUID()}` }, false, async () => ''))?.flow.id ?? null;
+      try {
+        expect(await entry()).toBeNull();
+        await close();
+        expect(await entry()).toBe(flow.id);
+        switchOff();
+        expect(await entry()).toBeNull();
+      } finally {
+        await q('DELETE FROM flows WHERE id=$1', [flow.id]);
+      }
+    });
+
+    it.each([['a holiday', holidayNow], ['the closed number of the chat', numberClosedNow]])('flows: %s is refused by a Date answer that skips closed days', async (_name, close) => {
+      const { conversationId } = await chat();
+      const run = { id: randomUUID(), account_id: account(), conversation_id: conversationId } as FlowRunRow;
+      const node = { node_key: 'ask', node_type: 'collect_input', config: { validation: 'date', date_quick: ['today', 'tomorrow'], date_skip_closed: true } } as unknown as FlowNodeRow;
+      const today = async () => (await dateReplyFor(run, node, { kind: 'interactive_reply', reply_id: '__date:today', reply_title: 'Today', meta_message_id: `wamid.${randomUUID()}` }))?.kind;
+      expect(await today()).toBe('answer');
+      await close();
+      expect(await today()).toBe('refused');
+      switchOff();
+      expect(await today()).toBe('answer');
+    });
+
+    it('website chat: away on a holiday', async () => {
+      await q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email)
+        VALUES($1,'{"web_chat":true}'::jsonb,'{}'::jsonb,'hours test','ops@bodhinox.test')`, [account()]);
+      const key = `wk_${randomBytes(18).toString('base64url')}`;
+      await q("INSERT INTO web_widgets(account_id,name,public_key,allowed_domains) VALUES($1,'Site',$2,'{shop.example.com}')", [account(), key]);
+      const away = async () => { clearWidgetGateCache(); return (await widgetGate(key))?.away; };
+      expect(await away()).toBe(false);
+      await holidayNow();
+      expect(await away()).toBe(true);
+      switchOff();
+      expect(await away()).toBe(false);
+    });
   });
 
   describe('the away reply, once per closed stretch', () => {

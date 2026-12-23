@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { copyMondayToWeekdays, withName, workspaceErrors } from './workspace-section';
+import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
+import { DEFAULT_INBOX_BEHAVIOUR } from '@/types';
+import { copyMondayToWeekdays, withName, workspaceErrors, workspaceHoursBody } from './workspace-section';
 import { quietHoursError } from './notification-preferences';
 import { auditQuery, categoryFor, ipIncomplete, isIpText } from './audit-log/audit-log-table';
 import { stateFor } from './integrations-section';
@@ -13,6 +15,13 @@ describe('Workspace section', () => {
     for (const day of ['tue', 'wed', 'thu', 'fri'] as const) expect(copied[day]).toEqual([{ start: '08:00', end: '17:00' }]);
     expect(copied.sat).toEqual(hours.sat);
     expect(copied.tue).not.toBe(copied.mon);
+  });
+
+  it('saves the time zone and hours without the away reply mode, which stays as stored', () => {
+    const inbox = { ...DEFAULT_INBOX_SETTINGS, ...DEFAULT_INBOX_BEHAVIOUR, instagram_away_message_enabled: true, away_reply_mode: 'note' as const };
+    const body = workspaceHoursBody(inbox, { timezone: ' UTC ', working_hours: { mon: [{ start: '09:00', end: '18:00' }] } });
+    expect(body).toMatchObject({ timezone: 'UTC', instagram_away_message_enabled: true, working_hours: { mon: [{ start: '09:00', end: '18:00' }], sun: [] } });
+    expect(body).not.toHaveProperty('away_reply_mode');
   });
 
   it('marks a missing name and a closing time before the opening time', () => {
