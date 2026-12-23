@@ -593,6 +593,9 @@ export function validateWrite(
         'cost_cap_hit',
         'cost_unpriced_allowed',
         'cost_claimed_minor',
+        // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
+        'missing_value_mode',
+        'person_media_kind',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle
@@ -614,6 +617,9 @@ export function validateWrite(
     // A notification's destination and idempotency key are chosen by the server
     // that raised it; a browser may only mark its own notifications read.
     if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
+    // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
+    if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // A conversation's channel, Instagram account and website chat widget are fixed by
     // the inbound pipeline that created it; every send route derives the channel from the row.

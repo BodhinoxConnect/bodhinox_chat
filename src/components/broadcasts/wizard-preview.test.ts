@@ -32,6 +32,14 @@ describe('wizard preview values', () => {
     expect(previewValue({ type: 'custom_field', value: 'missing' }, sample)).toBe('');
   });
 
+  it('shows the fallback text where the sample has no value (v3.1-a)', () => {
+    const none = { contact: { name: ' ', email: null }, customValues: new Map<string, string>() };
+    expect(previewValue({ type: 'field', value: 'name', fallback: 'there' }, none)).toBe('there');
+    expect(previewValue({ type: 'csv_column', value: 'code', fallback: 'SALE' }, none)).toBe('SALE');
+    expect(previewValue({ type: 'field', value: 'name', fallback: 'there' }, { ...none, contact: { name: 'Asha' } })).toBe('Asha');
+    expect(previewValue({ type: 'field', value: '', fallback: 'there' }, none)).toBe('');
+  });
+
   it('puts mapped values into the body and keeps the approved sample for the rest', () => {
     const out = previewTemplate(template(), { 1: { type: 'field', value: 'name' }, 2: { type: 'static', value: 'WELCOME' } }, sample);
     expect(out.sample_values?.body).toEqual(['Asha', 'WELCOME', 'Delhi']);

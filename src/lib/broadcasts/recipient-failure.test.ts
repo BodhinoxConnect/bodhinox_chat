@@ -12,3 +12,8 @@ it('explains a failed recipient from the catalogue, and keeps stored text withou
   expect(recipientFailure({ status: 'pending', error_code: 131026, error_message: 'Waiting' })).toEqual({ text: 'Waiting' });
   expect(recipientFailure({ status: 'sent' })).toBeNull();
 });
+
+it("shows no number for Bodhinox's own skips, and keeps the stored detail (v3.1-a)", () => {
+  expect(recipientFailure({ status: 'failed', error_code: -4702, error_message: 'The link did not open' }))
+    .toMatchObject({ reason: { id: 'campaign_media_link' }, code: null, metaText: 'The link did not open' });
+});

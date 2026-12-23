@@ -1842,6 +1842,38 @@
         "nullable": true,
         "default": null,
         "definition": "message_send_ttl_seconds integer CONSTRAINT message_templates_send_ttl_check CHECK (message_send_ttl_seconds IS NULL OR message_send_ttl_seconds = -1 OR message_send_ttl_seconds BETWEEN 30 AND 2592000)"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "archived_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_by uuid"
+      },
+      {
+        "name": "delete_requested_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "delete_requested_at timestamptz"
+      },
+      {
+        "name": "delete_error",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "delete_error text"
       }
     ],
     "pipelines": [
@@ -2530,6 +2562,22 @@
         "default": "false",
         "reference": null,
         "definition": "cost_unpriced_allowed boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "missing_value_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "missing_value_mode text"
+      },
+      {
+        "name": "person_media_kind",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "person_media_kind text"
       }
     ],
     "broadcast_recipients": [
@@ -2708,6 +2756,30 @@
         "default": null,
         "reference": null,
         "definition": "variant_id uuid"
+      },
+      {
+        "name": "header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_url text"
+      },
+      {
+        "name": "header_media_checked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_checked_at timestamptz"
+      },
+      {
+        "name": "header_media_tries",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "header_media_tries smallint NOT NULL DEFAULT 0"
       }
     ],
     "automations": [
@@ -25602,6 +25674,52 @@
         "default": "now()",
         "reference": null,
         "definition": "bound_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "template_team_limits": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "template_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "template_id uuid NOT NULL"
+      },
+      {
+        "name": "team_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "team_id uuid NOT NULL"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

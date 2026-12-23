@@ -35,11 +35,13 @@ import {
 import {
   broadcastDispatchable,
   claimBroadcastStart,
+  failDeletedTemplatePeople,
   lockBroadcastDelivery,
   prepareFailedRetry,
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
+import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
@@ -152,6 +154,9 @@ export async function scheduleWork() {
   // Hourly expiry of 30-day-old report files.
   await import('@/lib/analytics/reports').then((m) => m.scheduleReportSweeps())
     .catch(() => console.error('[worker] report sweep scheduling failed'));
+  // Hourly expiry of 24-hour chat export files, whatever CHAT_EXPORT_V2_ENABLED says.
+  await import('@/lib/jobs/chat-export').then((m) => m.scheduleChatExportSweeps())
+    .catch(() => console.error('[worker] chat export sweep scheduling failed'));
   // Scheduled report delivery: every 5 minutes, one job per workspace with a due schedule.
   await import('@/lib/analytics/report-schedules').then((m) => m.scheduleReportSchedules())
     .catch(() => console.error('[worker] report schedule scheduling failed'));
@@ -312,6 +317,20 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         });
         return;
       }
+      // The next pass starts after this one released the delivery lock (else it would wait 60 s).
+      const nextPassAt = () => new Date(Date.now() + 2_000);
+      // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
+      const pendingAfter = job.payload.pendingAfter === true;
+      const queuePendingPass = () => {
+        const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
+        void _after; void _ids;
+        return enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 }, {
+          tenantId: accountId,
+          runAt: nextPassAt(),
+          requeueCompleted: true,
+          dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
+        });
+      };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
         const shouldStop = () => broadcastHalted(accountId, broadcastId);
@@ -320,8 +339,6 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        // The next pass starts after this one released the delivery lock (else it would wait 60 s).
-        const nextPassAt = () => new Date(Date.now() + 2_000);
         if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
@@ -341,16 +358,44 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
           await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId));
-        const { plan, remaining } = await planBroadcastResume(
+        let { plan, remaining } = await planBroadcastResume(
           db,
           accountId,
           broadcastId,
           scope,
-          // The wake-up of a held "Retry failed": only the people that pass held.
-          scope === 'failed' ? heldRecipientIds(job.payload) : undefined
+          // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
+          scope === 'pending' ? undefined : heldRecipientIds(job.payload)
         );
+        // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
+        // cannot be used are failed with the reason, and the rest is planned again without them.
+        if (scope === 'pending' && plan.personMediaKind) {
+          const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
+            { deadline: deadline!, assertLease, shouldStop });
+          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (!phase.done) {
+            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
+              tenantId: accountId,
+              runAt: phase.waiting ? new Date(Date.now() + LINK_RECHECK_DELAY_MS) : nextPassAt(),
+              requeueCompleted: true,
+              dedupeKey: `broadcast:${broadcastId}:media:${job.id}`,
+            });
+            return;
+          }
+          if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope));
+        }
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
-        if (!(await claimBroadcastStart(accountId, broadcastId))) return;
+        const templates = [{ versionId: null as string | null, row: plan.templateRow },
+          ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
+          .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+          // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
+          const pending = scope !== 'failed' || pendingAfter;
+          const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
+          if (!ended) return;
+          await finalizeBroadcastStatus(db, broadcastId);
+          if (ended.left && pending) await queuePendingPass();
+          return;
+        }
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()
           ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
@@ -369,6 +414,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // "Retry failed" opens the links itself: for as long as a pass of pending people may take, then in a next pass.
+          linkDeadline: Date.now() + BROADCAST_PASS_BUDGET_MS,
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
@@ -421,27 +468,35 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
         // When everyone it reached is held for quiet hours, another pass now would only find the same people.
-        if ((result.timedOut || remaining > 0) && (!result.guardHeldUntil || result.progressed))
-          await enqueueJob(
-            'broadcast.dispatch',
-            { ...job.payload, scope: 'pending', throttles: 0 },
-            {
-              tenantId: accountId,
-              runAt: nextPassAt(),
-              requeueCompleted: true,
-              dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
-            }
-          );
+        const pendingNext = (result.timedOut || remaining > 0 || pendingAfter) && (!result.guardHeldUntil || result.progressed);
+        // "Retry failed" with links still to check: those people only, so nobody just refused is tried again. The pass of
+        // pending people waits for the last links pass, or it would settle the campaign before those people were sent to.
+        if (result.linksLeft?.length) {
+          const { retryId: _applied, ...rest } = job.payload;
+          void _applied;
+          await enqueueJob('broadcast.dispatch', { ...rest, scope, throttles: 0, recipientIds: result.linksLeft,
+            ...(pendingNext ? { pendingAfter: true } : {}) }, {
+            tenantId: accountId,
+            runAt: nextPassAt(),
+            requeueCompleted: true,
+            dedupeKey: `broadcast:${broadcastId}:links:${job.id}`,
+          });
+        } else if (pendingNext) await queuePendingPass();
         // ie-a: people held for quiet hours get one pass when the first of them may be sent to.
-        if (result.guardHeldUntil)
-          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id,
+        if (result.guardHeldUntil) {
+          const { pendingAfter: _queued, ...payload } = job.payload;
+          void _queued;
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : job.payload, jobId: job.id,
             until: result.guardHeldUntil, held: result.guardHeld ?? [] });
+        }
       } catch (error) {
         if (
           error instanceof BroadcastError &&
           error.code === 'nothing_to_resume'
         ) {
           await finalizeBroadcastStatus(db, broadcastId);
+          // A links pass whose people were all handled meanwhile still hands over to the pending people.
+          if (pendingAfter) await queuePendingPass();
           return;
         }
         if (
@@ -730,6 +785,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'analytics.report' || job.type === 'analytics.report_sweep')
       // Builds one CSV or PDF report into private storage, or expires old report files.
       await (await import('@/lib/analytics/reports')).handleReportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'inbox.chat_export' || job.type === 'inbox.chat_export_sweep')
+      // Builds one chat export as the member who asked, or deletes chat export files past their 24 hours.
+      await (await import('@/lib/jobs/chat-export')).handleChatExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'analytics.report_schedules')
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);
@@ -986,6 +1044,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
       await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'whatsapp.template_delete')
+      // v3.1-d: one template marked by a bulk delete (id only); re-checked under a row lock, and deleting twice at Meta is harmless.
+      await (await import('@/lib/whatsapp/template-delete-job')).runTemplateDelete(accountId, job.payload, job.attempts >= job.max_attempts);
     else throw new Error('Unsupported job type');
   });
 }

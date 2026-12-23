@@ -21,6 +21,8 @@ import { callHoursEnabled } from '@/lib/whatsapp/calling/flag'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { WHATSAPP_GRAPH_BASE } from '@/lib/whatsapp/graph-version'
 import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
+import { templateOneTapEnabled } from '@/lib/whatsapp/template-organise-flag'
+import { isAuthSupportedApp } from '@/lib/whatsapp/template-validators'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import {
   normalizeRejectionReason,
@@ -69,6 +71,11 @@ interface MetaButton {
   phone_number?: string
   example?: string[] | string
   otp_type?: string
+  /** One-tap login codes (v3.1-d); the two top-level app fields are Meta's form before supported_apps. */
+  autofill_text?: string
+  supported_apps?: { package_name?: string; signature_hash?: string }[]
+  package_name?: string
+  signature_hash?: string
 }
 
 interface MetaTemplateComponent {
@@ -203,10 +210,11 @@ function parseCard(card: { components?: MetaTemplateComponent[] }): CarouselCard
 /**
  * The template kind and its kind-specific fields, read from Meta's
  * components. Authentication templates map to the authentication kind
- * only for the copy-code OTP this app builds; other OTP types stay
- * standard rows with the Authentication category, as before.
+ * only for the OTP types this app builds: copy code, and one-tap
+ * while its switch is on (v3.1-d). Other OTP types stay standard rows
+ * with the Authentication category, as before.
  */
-function parseKind(t: MetaTemplate): {
+function parseKind(t: MetaTemplate, oneTap = templateOneTapEnabled()): {
   template_kind: TemplateKind
   cards: CarouselCard[] | null
   auth_options: AuthTemplateOptions | null
@@ -231,16 +239,40 @@ function parseKind(t: MetaTemplate): {
   const otp = findComponent(t.components, 'BUTTONS')?.buttons?.find(
     (b) => b.type?.toUpperCase() === 'OTP',
   )
-  if (t.category.toUpperCase() === 'AUTHENTICATION' && otp?.otp_type?.toUpperCase() === 'COPY_CODE') {
+  const otpType = otp?.otp_type?.toUpperCase()
+  if (t.category.toUpperCase() === 'AUTHENTICATION' && otp && (otpType === 'COPY_CODE' || (oneTap && otpType === 'ONE_TAP'))) {
     const body = findComponent(t.components, 'BODY')
     const footer = findComponent(t.components, 'FOOTER')
-    const options: AuthTemplateOptions = { otp_type: 'COPY_CODE' }
+    const options: AuthTemplateOptions = { otp_type: otpType }
     if (body?.add_security_recommendation) options.add_security_recommendation = true
     if (footer?.code_expiration_minutes) options.code_expiration_minutes = footer.code_expiration_minutes
     if (otp.text) options.button_text = otp.text
+    if (otpType === 'ONE_TAP') {
+      if (otp.autofill_text) options.autofill_text = otp.autofill_text
+      const apps = otp.supported_apps?.length ? otp.supported_apps : [{ package_name: otp.package_name, signature_hash: otp.signature_hash }]
+      const valid = apps.filter(isAuthSupportedApp).map(({ package_name, signature_hash }) => ({ package_name, signature_hash }))
+      if (valid.length) options.supported_apps = valid
+    }
     return { ...none, template_kind: 'authentication', auth_options: options }
   }
   return { ...none, template_kind: 'standard' }
+}
+
+/**
+ * A stored one-tap login code whose answer from Meta does not read as one keeps its kind and settings, so it keeps sending
+ * (Meta does not say how it lists the button it created). Runs with the switch off too: templates made while it was on.
+ */
+function keepOneTap(
+  row: ReturnType<typeof parseKind> & { category: string },
+  stored: { template_kind?: unknown; auth_options?: unknown },
+): { template_kind?: TemplateKind; auth_options?: AuthTemplateOptions; buttons?: null } {
+  const options = stored.auth_options as AuthTemplateOptions | null | undefined
+  if (stored.template_kind !== 'authentication' || options?.otp_type !== 'ONE_TAP' || row.category !== 'Authentication') return {}
+  // The code button lives in auth_options; one listed as a plain URL button must not be stored next to it.
+  if (row.template_kind !== 'authentication') return { template_kind: 'authentication', auth_options: options, buttons: null }
+  if (row.auth_options?.otp_type === 'ONE_TAP' && !row.auth_options.supported_apps?.length && options.supported_apps)
+    return { auth_options: { ...row.auth_options, supported_apps: options.supported_apps } }
+  return {}
 }
 
 /**
@@ -399,7 +431,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id,category')
+      .select('id,template_kind,cards,waba_id,category,auth_options')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -429,6 +461,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       const update = {
         ...row,
         ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
+        ...keepOneTap(row, existing),
         // Meta drops the limit when it moves the template to another category, and this answer could not say so.
         ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
       }

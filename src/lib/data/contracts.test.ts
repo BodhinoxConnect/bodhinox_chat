@@ -46,6 +46,16 @@ describe('fixed CRM resource authorization', () => {
     for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
   });
+  it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+      expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+    for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
+      expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);
+      expect(() => validateWrite('broadcast_recipients', values, tenant, false, 'update', true)).not.toThrow();
+    }
+    expect(() => validateQuery('broadcast_recipients', { projection: 'id,header_media_url,header_media_checked_at' }, tenant)).not.toThrow();
+    expect(() => validateQuery('broadcasts', { projection: 'id,missing_value_mode,person_media_kind' }, tenant)).not.toThrow();
+  });
   it('requires validated routes for every browser automation and step mutation', () => {
     for (const resource of ['automations', 'automation_steps', 'flows', 'flow_nodes']) {
       const values =

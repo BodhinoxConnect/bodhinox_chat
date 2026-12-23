@@ -217,7 +217,7 @@ export interface ExportMessageRow {
   deleted_in_phone_app_at?: Date | string | null;
 }
 
-const SENDER_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Team', bot: 'Automation' };
+export const SENDER_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Team', bot: 'Automation' };
 
 /**
  * The CSV text for an export: a header row, then one row per message, oldest first. The last column, Deleted, is

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testParams } from './test-send';
 
 describe('testParams', () => {
@@ -20,4 +20,12 @@ describe('testParams', () => {
   it('marks contact values as placeholders when the number is not a contact', () => {
     expect(testParams(keys, variables, null, new Map())).toEqual(['Diwali', '[name]', '[email]', '[4]', '[order_id]']);
   });
+
+  it('uses the fallback texts for missing values, only while they are on (v3.1-a)', () => {
+    const withFallback = { ...variables, '3': { ...variables['3'], fallback: 'your email' }, '5': { ...variables['5'], fallback: 'your order' } };
+    expect(testParams(keys, withFallback, contact, new Map())).toEqual(['Diwali', 'Asha', '[email]', '[4]', '[order_id]']);
+    vi.stubEnv('CAMPAIGN_FALLBACK_VALUES_ENABLED', 'true');
+    expect(testParams(keys, withFallback, contact, new Map())).toEqual(['Diwali', 'Asha', 'your email', '[4]', 'your order']);
+  });
+  afterEach(() => vi.unstubAllEnvs());
 });

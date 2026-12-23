@@ -16,6 +16,7 @@ import {
   type TemplatePayload,
 } from '@/lib/whatsapp/template-validators'
 import { assertVoiceCallButtonAllowed } from '@/lib/whatsapp/calling/call-button'
+import { assertOneTapAllowed } from '@/lib/whatsapp/template-one-tap'
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import {
   ensureCarouselCardHandles,
@@ -165,6 +166,7 @@ export async function PATCH(
       // An edit does not move the template to another category at Meta, so the stored one counts too.
       if (existing.category === 'Marketing') validateTemplateTtl('Marketing', ttl)
       validateTemplatePayload(payload)
+      assertOneTapAllowed(payload)
       assertVoiceCallButtonAllowed(payload.buttons)
     } catch (e) {
       return NextResponse.json(
