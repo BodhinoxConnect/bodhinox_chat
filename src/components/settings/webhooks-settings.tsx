@@ -35,6 +35,7 @@ import {
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
   isCrmWebhookEvent,
+  isTicketWebhookEvent,
   type WebhookChannel,
   type WebhookEvent,
 } from '@/lib/webhooks/events';
@@ -254,7 +255,7 @@ export function WebhooksSettings() {
       )}
 
       <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels}
-        webchat={workspaceWebchat} crmEvents={crmEvents} />
+        webchat={workspaceWebchat} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} />
       {logFor && <DeliveryLogDialog key={logFor.id} hook={logFor} onClose={() => setLogFor(null)} />}
     </section>
   );
@@ -417,10 +418,11 @@ export function WebhookDisabledNotice({ date, reason }: { date: string; reason: 
 }
 
 /** The events an endpoint can subscribe to here: those of a feature that is off are left out. */
-export function webhookEventOptions(crmEvents = false): WebhookEvent[] {
+export function webhookEventOptions(crmEvents = false, tickets = false): WebhookEvent[] {
   return WEBHOOK_EVENTS.filter((event) => (event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled())
     && (callingPublicEnabled() || !CALL_WEBHOOK_EVENTS.includes(event))
-    && (crmEvents || !isCrmWebhookEvent(event)));
+    && (crmEvents || !isCrmWebhookEvent(event))
+    && (tickets || !isTicketWebhookEvent(event)));
 }
 
 function CreateWebhookDialog({
@@ -430,6 +432,7 @@ function CreateWebhookDialog({
   showChannels,
   webchat,
   crmEvents,
+  tickets,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -437,6 +440,7 @@ function CreateWebhookDialog({
   showChannels: boolean;
   webchat: boolean;
   crmEvents: boolean;
+  tickets: boolean;
 }) {
   const t = useTranslations('Settings.webhooks');
   const [url, setUrl] = useState('');
@@ -529,7 +533,7 @@ function CreateWebhookDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('eventsLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {webhookEventOptions(crmEvents).map((event) => (
+                  {webhookEventOptions(crmEvents, tickets).map((event) => (
                     <label key={event} className="flex cursor-pointer items-start gap-2.5">
                       <Checkbox
                         checked={events.includes(event)}

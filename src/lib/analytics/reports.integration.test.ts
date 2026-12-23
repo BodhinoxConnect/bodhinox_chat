@@ -17,6 +17,7 @@ import {
   agentDayRows, campaignDailyRows, campaignSummaryRows, listReports, MAX_PENDING_REPORTS, memberCampaignRows,
   openReportDownload, requestReport, runReportJob, runReportSweep,
 } from './reports';
+import { ticketSummaryRows } from './tickets';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -147,6 +148,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
       // Every wait counts: the 10-04 campaign reply was answered by an unstamped (pre-cutoff) reply, credited to the assignee.
       { ...base, day: '2026-10-04', firstResponses: 1, medianFirstResponseSeconds: 600, resolved: 0 },
     ]);
+  });
+
+  it('counts customer tickets per local day of the workspace (v2.2-e), in the worker, for that workspace only', async () => {
+    const ticket = (account: string, number: number, created: string, solved: string | null, overdue: string | null) =>
+      q(`INSERT INTO tickets(account_id,number,subject,status,created_at,solved_at,overdue_marked_at) VALUES($1,$2,'Secret subject',$3,$4,$5,$6)`,
+        [account, number, solved ? 'solved' : 'open', created, solved, overdue]);
+    // 1 October 20:00 UTC is already 2 October in India.
+    await ticket(A, 1, '2026-10-01T20:00:00Z', '2026-10-02T05:30:00Z', null);
+    await ticket(A, 2, '2026-10-02T06:00:00Z', null, '2026-10-03T07:00:00Z');
+    await ticket(A, 3, '2026-10-01T06:00:00Z', '2026-10-02T06:00:00Z', null);
+    await ticket(B, 1, '2026-10-02T06:00:00Z', '2026-10-02T07:00:00Z', '2026-10-02T06:30:00Z');
+    const india = parseRange({ from: '2026-10-01', to: '2026-10-03' }, 'Asia/Kolkata', new Date('2026-11-03T00:00:00Z'));
+    expect(await asWorker({ accountId: A }, (tx) => ticketSummaryRows(tx, A, india, 100))).toEqual([
+      { day: '2026-10-01', opened: 1, solved: 0, becameOverdue: 0, avgHoursToSolve: null },
+      { day: '2026-10-02', opened: 2, solved: 2, becameOverdue: 0, avgHoursToSolve: 16.8 },
+      { day: '2026-10-03', opened: 0, solved: 0, becameOverdue: 1, avgHoursToSolve: null },
+    ]);
+    // Row security, not the account_id argument, is what keeps the other workspace out.
+    expect((await asWorker({ accountId: A }, (tx) => ticketSummaryRows(tx, B, india, 100))).every((r) => r.opened + r.solved + r.becameOverdue === 0)).toBe(true);
   });
 
   it('queues a request with its job and audit entry, builds it, and audits the download', async () => {

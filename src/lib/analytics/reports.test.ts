@@ -413,8 +413,8 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect(kindAvailable('call_summary', false)).toBe(false);
     expect(kindAvailable('call_summary', true)).toBe(true);
     expect(kindAvailable('campaign_daily', false)).toBe(true);
-    expect(requestableKinds(false)).toEqual(REPORT_KINDS.filter((k) => k !== 'call_summary'));
-    expect(requestableKinds(true)).toEqual([...REPORT_KINDS]);
+    expect(requestableKinds(false, true)).toEqual(REPORT_KINDS.filter((k) => k !== 'call_summary'));
+    expect(requestableKinds(true, true)).toEqual([...REPORT_KINDS]);
     // The file holds every number, so it is never shared below admin (number-limited members are agents or viewers).
     expect(KIND_MIN_ROLE.call_summary).toBe('admin');
     expect(shareRolesFor('call_summary')).toEqual(['admin']);
@@ -468,4 +468,26 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect((await PDFDocument.load(pdf.bytes)).getTitle()).toBe('WhatsApp calls by day');
     expect(reportFilename('call_summary', { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' }, 'pdf')).toBe('call_summary_2026-10-01_2026-10-07.pdf');
   }, 60_000);
+});
+
+describe('ticket_summary behind CUSTOMER_TICKETS_ENABLED (v2.2-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const admin = { accountId: A, userId: U, role: 'owner' as const };
+
+  it('is refused like an unknown kind while off, before touching the database', async () => {
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');
+    await expect(requestReport(admin, { kind: 'ticket_summary', range: { preset: '7d' } })).rejects.toMatchObject({ code: 'invalid_kind', status: 400 });
+    expect(h.calls).toEqual([]);
+  });
+
+  it('renders one line per day; a day without a solved ticket has no time to solve', async () => {
+    h.respond = () => [
+      { day: '2026-10-02', opened: 4, solved: 2, becameOverdue: 1, avgHoursToSolve: 5.5 },
+      { day: '2026-10-03', opened: 0, solved: 0, becameOverdue: 0, avgHoursToSolve: null },
+    ];
+    const table = await reportTable(tx as never, A, 'ticket_summary', range);
+    expect(table.columns.map((c) => c.header)).toEqual(['day (Asia/Kolkata)', 'opened', 'solved', 'became_overdue', 'avg_hours_to_solve']);
+    const lines = decode((await buildReport(tx as never, A, 'ticket_summary', range)).bytes).slice(1).split('\r\n');
+    expect(lines.slice(1, 3)).toEqual(['"2026-10-02","4","2","1","5.5"', '"2026-10-03","0","0","0",""']);
+  });
 });

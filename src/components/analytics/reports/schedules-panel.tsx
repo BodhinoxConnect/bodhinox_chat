@@ -28,6 +28,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
 type Cadence = (typeof CADENCES)[number];
@@ -60,6 +61,7 @@ const hourLabel = (h: number, m = 0) => `${String(h).padStart(2, "0")}:${String(
 
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
+  const { data: channels } = useWorkspaceChannels();
   const tr = useTranslations("Analytics.reports");
   const tZone = useTranslations("TimeZonePicker");
   const { zoneShort } = useWorkspaceTime();
@@ -176,7 +178,7 @@ export function SchedulesPanel() {
                 <SelectValue>{(v: string) => tr(`kinds.${v as ReportKind}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
+                {requestableKinds(callingPublicEnabled(), channels?.tickets === true).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

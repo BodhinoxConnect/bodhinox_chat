@@ -108,6 +108,7 @@ export const SCHEDULE_JOB_TYPES = [
   'deals.closing_reminders',
   'commerce.winback_scan',
   'commerce.link_page_grid',
+  'tickets.due_sweep',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;

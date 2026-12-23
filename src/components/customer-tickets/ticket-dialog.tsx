@@ -3,15 +3,19 @@
 /**
  * A new or existing customer ticket (v2.2-d). Mounted only while open, so members, teams and the history load on demand.
  * An existing ticket also shows its status and history; a closed one, or one a viewer opens, is read only. The number and
- * what the ticket is about never change here.
+ * what the ticket is about never change here. v2.2-e adds the workspace's own fields and, while a ticket is being solved, the
+ * offer to tell the customer (the worker sends it, at most once per change).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 
-import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useMembers } from '@/components/appointments/shared';
+import { CustomFieldInput } from '@/components/contacts/custom-field-input';
+import { apiRequest, dueAtFromDay, formatDueDate, localMidnight, memberLabel, useMembers } from '@/components/appointments/shared';
+import { addDays } from '@/lib/appointments/time';
 import { dueDay } from '@/components/tasks/grouping';
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
@@ -21,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   MAX_TICKET_DESCRIPTION, MAX_TICKET_SUBJECT, TICKET_PRIORITIES, TICKET_STATUSES,
-  type TicketDto, type TicketEventDto, type TicketPriority, type TicketStatus,
+  type TicketDto, type TicketEventDto, type TicketFieldValueDto, type TicketNoticeDto, type TicketPriority, type TicketSettingsDto, type TicketStatus,
 } from '@/lib/customer-tickets/types';
 import { announceTicketsChanged, ticketFailureKey } from './use-tickets';
 
@@ -30,7 +34,7 @@ export type TicketLink = { conversation_id: string } | { message_id: string };
 
 interface TeamOption { id: string; name: string }
 
-function useTeams(): TeamOption[] {
+export function useTeams(): TeamOption[] {
   const [teams, setTeams] = useState<TeamOption[]>([]);
   useEffect(() => {
     let live = true;
@@ -38,6 +42,32 @@ function useTeams(): TeamOption[] {
     return () => { live = false; };
   }, []);
   return teams;
+}
+
+/** The end of the picked day in the workspace's time zone, so a ticket due today is not overdue until the day is over. */
+export function ticketDueAt(day: string, timeZone: string): string | null {
+  return dueAtFromDay(day) && new Date(localMidnight(addDays(day, 1), timeZone).getTime() - 60_000).toISOString();
+}
+
+/** The offer to tell the customer shows only while this edit solves a ticket that has a chat, and the workspace turned it on. */
+export const offersSolvedMessage = (ticket: TicketDto | null, status: TicketStatus, enabled: boolean): boolean =>
+  enabled && status === 'solved' && !!ticket && ticket.status !== 'solved' && !!ticket.conversation_id;
+
+/** The field values that differ from the stored ones, as PATCH takes them. */
+export function changedFieldValues(fields: readonly TicketFieldValueDto[], edits: Record<string, string>): Record<string, string | null> {
+  return Object.fromEntries(fields.filter((field) => edits[field.id] !== undefined && edits[field.id].trim() !== (field.value ?? ''))
+    .map((field) => [field.id, edits[field.id].trim() || null]));
+}
+
+/** What became of the latest solved message. */
+export function TicketNoticeLine({ notice }: { notice: TicketNoticeDto }) {
+  const t = useTranslations('CustomerTickets.solvedMessage');
+  const { formatDate } = useWorkspaceTime();
+  const text = notice.status === 'sent' ? t('sent', { date: formatDate(notice.created_at) })
+    : notice.status === 'unknown' ? t('unknown')
+      : notice.status === 'skipped' || notice.status === 'failed' ? t('notSent', { reason: t(`reasons.${notice.reason ?? 'provider_rejected'}`) })
+        : t('pending');
+  return <p data-testid="ticket-notice" className="text-xs text-muted-foreground">{text}</p>;
 }
 
 /** One line of the history. `name` gives a member's or team's current name, or null once it is gone. */
@@ -87,16 +117,31 @@ export function TicketDialog({ ticket, link, canWrite = true, onClose, onSaved }
   const ticketId = ticket?.id;
   const [events, setEvents] = useState<TicketEventDto[] | null>(null);
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [fields, setFields] = useState<TicketFieldValueDto[]>([]);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<TicketNoticeDto | null>(null);
   const loadHistory = useCallback(async () => {
     if (!ticketId) return;
-    const r = await apiRequest<{ events?: TicketEventDto[] }>(`/api/tickets/${ticketId}`);
+    const r = await apiRequest<{ events?: TicketEventDto[]; fields?: TicketFieldValueDto[]; customer_notice?: TicketNoticeDto | null }>(`/api/tickets/${ticketId}`);
     setHistoryFailed(!r.ok);
     setEvents(r.ok ? r.data.events ?? [] : null);
+    setFields(r.ok ? r.data.fields ?? [] : []);
+    setNotice(r.ok ? r.data.customer_notice ?? null : null);
   }, [ticketId]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadHistory();
   }, [loadHistory]);
+  const [messageOn, setMessageOn] = useState(false);
+  const [notify, setNotify] = useState(false);
+  const canNotify = !readOnly && !!ticket?.conversation_id && ticket.status !== 'solved';
+  useEffect(() => {
+    if (!canNotify) return;
+    let live = true;
+    void apiRequest<TicketSettingsDto>('/api/tickets/settings').then((r) => { if (live && r.ok) setMessageOn(r.data.solved_message_enabled); });
+    return () => { live = false; };
+  }, [canNotify]);
+  const offered = offersSolvedMessage(ticket, form.status, messageOn);
   const name = (kind: 'assignee' | 'team', id: string) => {
     if (kind === 'team') return teams.find((team) => team.id === id)?.name ?? null;
     const member = members.find((m) => m.user_id === id);
@@ -108,15 +153,18 @@ export function TicketDialog({ ticket, link, canWrite = true, onClose, onSaved }
     if (readOnly) return;
     // An edit sends only what changed here, so it never undoes a colleague's change to another field.
     const is = (key: keyof typeof initial) => !ticket || form[key] !== initial[key];
+    const values = changedFieldValues(fields, edits);
     const body = {
       ...(ticket ? {} : link),
       ...(is('subject') ? { subject: form.subject.trim() } : {}),
       ...(is('description') ? { description: form.description.trim() || null } : {}),
       ...(is('priority') ? { priority: form.priority } : {}),
-      ...(is('due') ? { due_at: dueAtFromDay(form.due) } : {}),
+      ...(is('due') ? { due_at: ticketDueAt(form.due, timeZone) } : {}),
       ...(is('assignee') ? { assigned_to: form.assignee || null } : {}),
       ...(is('team') ? { team_id: form.team || null } : {}),
       ...(ticket && is('status') ? { status: form.status } : {}),
+      ...(Object.keys(values).length ? { fields: values } : {}),
+      ...(offered && notify ? { notify_customer: true } : {}),
     };
     if (ticket && !Object.keys(body).length) return onClose();
     setBusy(true);
@@ -178,6 +226,23 @@ export function TicketDialog({ ticket, link, canWrite = true, onClose, onSaved }
                 options={[{ value: '', label: t('form.noTeam') }, ...teams.map((team) => ({ value: team.id, label: team.name }))]} />
             </div>
           </div>
+          {fields.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              {fields.map((field) => (
+                <div key={field.id} className="space-y-1.5">
+                  <Label htmlFor={`ticket-field-${field.id}`}><Bdi>{field.name}</Bdi></Label>
+                  <CustomFieldInput id={`ticket-field-${field.id}`} ariaLabel={field.name} type={field.type} choices={field.choices} disabled={readOnly}
+                    value={edits[field.id] ?? field.value ?? ''} onChange={(value) => setEdits((current) => ({ ...current, [field.id]: value }))} />
+                </div>
+              ))}
+            </div>
+          )}
+          {offered && (
+            <Label className="flex items-center gap-2 font-normal">
+              <Checkbox checked={notify} onCheckedChange={(checked) => setNotify(checked === true)} />{t('solvedMessage.notify')}
+            </Label>
+          )}
+          {notice && <TicketNoticeLine notice={notice} />}
           {form.status === 'closed' && <p className="text-xs text-muted-foreground">{t('closedNote')}</p>}
           {ticket && (
             <section aria-labelledby="ticket-history" className="space-y-2">

@@ -105,6 +105,7 @@
     "ads": "Anuncios",
     "appointments": "Citas",
     "tasks": "Tareas",
+    "tickets": "Tickets",
     "catalogue": "Catálogo",
     "storeSettings": "Ajustes de la tienda",
     "groups": {
@@ -5683,7 +5684,17 @@
       "messageTileHint": "{count} tipos: texto, botones, multimedia, preguntas, tienda…",
       "insertStep": "Añadir un paso aquí",
       "resetZoom": "Zoom al 100 %",
-      "showDetailsShort": "Detalles"
+      "showDetailsShort": "Detalles",
+      "phoneNewStep": "Paso nuevo",
+      "phoneExistingStep": "Paso existente",
+      "phoneConnectHint": "Conecta esta salida a un paso que ya está en el lienzo.",
+      "helpPanTouch": "Arrastra con un dedo, sobre el lienzo o sobre un paso.",
+      "helpZoomTouch": "Pellizca con dos dedos.",
+      "helpMove": "Mover un paso",
+      "helpMoveTouch": "Mantén pulsado un paso y luego arrástralo.",
+      "helpConnect": "Añadir o conectar el siguiente paso",
+      "helpConnectTouch": "Toca + en la salida de un paso. Toca el punto de la salida para cambiar adónde lleva.",
+      "helpSelectTouch": "Toca un paso para abrir su configuración."
     },
     "goLive": {
       "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",
@@ -16526,7 +16537,8 @@
         "ads_summary": "Resumen de anuncios de Meta",
         "call_summary": "Llamadas de WhatsApp por día",
         "saved_report": "Informe guardado",
-        "message_log": "Registro de mensajes"
+        "message_log": "Registro de mensajes",
+        "ticket_summary": "Tickets de clientes"
       },
       "range": "Rango de fechas",
       "presets": {
@@ -27840,6 +27852,95 @@
       "tooMany": "Demasiados cambios a la vez. Espera un momento e inténtalo de nuevo.",
       "closed": "Este ticket está cerrado y no se puede cambiar.",
       "failed": "No se pudo guardar el ticket. Revisa los datos e inténtalo de nuevo."
+    },
+    "page": {
+      "search": "Buscar por número o asunto",
+      "overdue": "Vencido",
+      "openChat": "Abrir chat",
+      "empty": "Crea un ticket desde un chat para verlo aquí.",
+      "emptyFiltered": "Ningún ticket coincide con estos filtros.",
+      "loadMore": "Cargar más"
+    },
+    "filters": {
+      "anyPriority": "Cualquier prioridad",
+      "anyone": "Cualquiera",
+      "me": "Yo",
+      "anyTeam": "Cualquier equipo",
+      "clear": "Quitar filtros"
+    },
+    "views": {
+      "title": "Vistas guardadas",
+      "empty": "Aún no hay vistas guardadas.",
+      "private": "Solo tú ves tus vistas guardadas.",
+      "save": "Guardar los filtros actuales",
+      "manage": "Gestionar vistas",
+      "name": "Nombre de la vista",
+      "rename": "Cambiar el nombre de la vista {name}",
+      "delete": "Eliminar la vista {name}",
+      "limit": "Puedes guardar hasta {max} vistas.",
+      "failed": "No se pudo guardar la vista. Revisa el nombre e inténtalo de nuevo."
+    },
+    "fields": {
+      "title": "Campos del ticket",
+      "add": "Añadir campo",
+      "name": "Nombre del campo",
+      "type": "Tipo de campo",
+      "types": {
+        "text": "Texto",
+        "number": "Número",
+        "date": "Fecha",
+        "choice": "Opción"
+      },
+      "choices": "Opciones, una por línea",
+      "choicesOf": "Opciones de {name}, una por línea",
+      "rename": "Cambiar el nombre del campo {name}",
+      "moveUp": "Subir {name}",
+      "delete": "Eliminar el campo {name}",
+      "deleteConfirm": "Sus valores se eliminan de todos los tickets. No se puede deshacer.",
+      "limit": "Puedes añadir hasta {max} campos.",
+      "nameTaken": "Ya existe un campo con este nombre.",
+      "saveChoices": "Guardar opciones",
+      "dropChoices": "¿Quitar opciones de {name}?",
+      "dropChoicesConfirm": "{choices} se quitará de todos los tickets que lo usan, también de los cerrados. No se puede deshacer.",
+      "choicesInvalid": "Añade entre 2 y 50 opciones, cada una con un texto corto.",
+      "failed": "No se pudo guardar el campo. Revisa los datos e inténtalo de nuevo."
+    },
+    "settings": {
+      "title": "Ajustes de tickets",
+      "saved": "Ajustes de tickets guardados",
+      "failed": "No se pudieron guardar los ajustes de tickets. Inténtalo de nuevo.",
+      "solvedMessage": {
+        "title": "Mensaje cuando se resuelve un ticket",
+        "toggle": "Permitir que el equipo avise al cliente",
+        "text": "Mensaje",
+        "hint": "Se envía por WhatsApp solo cuando alguien lo pide al resolver el ticket, y solo en las 24 horas siguientes al último mensaje del cliente. {placeholder} se convierte en el número del ticket.",
+        "required": "Escribe primero el mensaje, de 1000 caracteres como máximo."
+      }
+    },
+    "solvedMessage": {
+      "defaultText": "Tu ticket n.º {placeholder} está resuelto. Si todavía necesitas ayuda, responde aquí.",
+      "notify": "Avisar al cliente de que está resuelto",
+      "pending": "El mensaje al cliente está en camino.",
+      "sent": "Se avisó al cliente el {date}.",
+      "notSent": "No se avisó al cliente: {reason}",
+      "unknown": "No pudimos confirmar el envío. Revisa el chat antes de volver a enviarlo.",
+      "reasons": {
+        "switch_off": "los tickets están desactivados.",
+        "setting_off": "el mensaje está desactivado en los ajustes de tickets.",
+        "reopened": "el ticket cambió de nuevo antes.",
+        "no_chat": "el chat se eliminó.",
+        "channel": "el chat no es de WhatsApp.",
+        "contact": "el contacto ya no existe.",
+        "blocked": "el contacto se dio de baja o está bloqueado.",
+        "workspace": "este espacio de trabajo no puede enviar mensajes ahora.",
+        "window_closed": "el cliente no ha escrito en las últimas 24 horas.",
+        "provider_rejected": "WhatsApp no aceptó el mensaje.",
+        "not_sent": "no se pudo enviar. Revisa el número de WhatsApp y el contacto."
+      }
+    },
+    "notification": {
+      "dueSoon": "Un ticket vence pronto",
+      "overdue": "Un ticket está vencido"
     }
   }
 }

@@ -13,12 +13,17 @@ const row = (over: object = {}) => ({
   id: T, number: 7, subject: 'Broken lamp', description: null, status: 'open', priority: 'normal', due_at: null, assigned_to: null, team_id: null,
   contact_id: null, conversation_id: C, message_id: null, created_by: U, solved_at: null, closed_at: null, ...over,
 });
-/** Answers every query with `rows` and records it; events are the parsed rows of the history insert. */
+/** Answers every query with `rows` and records it, the history insert apart; events are the parsed rows of that insert, jobs the queued ones. */
 const fake = (rows: unknown[] = [row()]) => {
   const run = vi.fn(async (sql: string, ...values: unknown[]) => { void sql; void values; return rows; });
-  const history = vi.fn(async (sql: string, ...values: unknown[]) => { void sql; void values; return 1; });
-  const tx = { $queryRawUnsafe: run, $queryRaw: vi.fn(async () => [{ number: 7 }]), $executeRawUnsafe: history } as unknown as TenantTransaction;
-  return { tx, run, history, events: () => history.mock.calls.flatMap((call) => JSON.parse(call[3] as string)) };
+  const history = vi.fn(async (sql: string, ...values: unknown[]) => { void sql; return (JSON.parse(values[2] as string) as { kind: string }[]).map(({ kind }) => ({ id: `event-${kind}`, kind })); });
+  const queue = vi.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => { void sql; void values; return 1; });
+  const tx = {
+    $queryRawUnsafe: (sql: string, ...values: unknown[]) => (sql.startsWith('INSERT INTO ticket_events') ? history : run)(sql, ...values),
+    $queryRaw: vi.fn(async () => [{ number: 7 }]), $executeRaw: queue,
+  } as unknown as TenantTransaction;
+  return { tx, run, history, events: () => history.mock.calls.flatMap((call) => JSON.parse(call[3] as string)),
+    jobs: () => queue.mock.calls.map((call) => [call[1], JSON.parse(call[3] as string)]) };
 };
 
 it('is on only for exactly "true"', () => {
@@ -59,10 +64,11 @@ describe('createTicket', () => {
     expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
   it('trims, defaults the priority and writes one created event', async () => {
-    const { tx, run, events } = fake([{ id: C, contact_id: null }]);
+    const { tx, run, events, jobs } = fake([{ id: C, contact_id: null }]);
     await createTicket(tx, A, U, { subject: ' Lamp ', description: '  ', conversation_id: C, status: 'closed', number: 99 });
-    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null]);
+    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null, null]);
     expect(events()).toEqual([{ kind: 'created', from_value: null, to_value: null }]);
+    expect(jobs()).toEqual([['tickets.event', { ticketId: expect.any(String), eventId: 'event-created', kind: 'created' }]]);
   });
   it.each([['contact', 'conversation_id'], ['conversation', 'conversation_id'], ['message', 'message_id'], ['assignee', 'assigned_to'], ['team', 'team_id']])(
     'a %s lost before the insert names %s', async (key, field) => {
@@ -96,7 +102,7 @@ describe('updateTicket', () => {
     expect(history).not.toHaveBeenCalled();
   });
   it('one event per changed field; a text change stores no text', async () => {
-    const { tx, run, history, events } = fake();
+    const { tx, run, history, events, jobs } = fake();
     await updateTicket(tx, A, U, T, { status: 'solved', priority: 'high', assigned_to: U, due_at: '2027-01-05T00:00:00Z', subject: 'secret one', description: 'secret two' });
     expect(events()).toEqual([
       { kind: 'status', from_value: 'open', to_value: 'solved' },
@@ -107,6 +113,8 @@ describe('updateTicket', () => {
       { kind: 'description', from_value: null, to_value: null },
     ]);
     expect(JSON.stringify(history.mock.calls)).not.toContain('secret');
+    // One webhook job, for the status change only (v2.2-e).
+    expect(jobs()).toEqual([['tickets.event', { ticketId: T, eventId: 'event-status', kind: 'status_changed' }]]);
     const update = run.mock.calls[1][0];
     expect(update).toContain("solved_at=CASE WHEN $5 IN ('solved','closed') THEN COALESCE(solved_at, now()) END");
     expect(update).toContain("closed_at=CASE WHEN $5='closed' THEN now() END");
@@ -121,7 +129,8 @@ describe('listTickets', () => {
   it.each([[undefined, 100], [NaN, 100], [0, 1], [2.9, 2], [9999, 200]])('limit %s reads %i rows', async (limit, rows) => {
     const { tx, run } = fake([]);
     await listTickets(tx, A, { limit });
-    expect(run.mock.calls[0][0]).toMatch(new RegExp(`LIMIT ${rows}$`));
+    // One more, to know whether a next page exists.
+    expect(run.mock.calls[0][0]).toMatch(new RegExp(`LIMIT ${rows + 1}$`));
     expect(run.mock.calls[0][0]).toContain(ticketVisibleSql(SESSION_USER_SQL, SESSION_ROLE_SQL));
   });
   it('a malformed id matches nothing', async () => {
