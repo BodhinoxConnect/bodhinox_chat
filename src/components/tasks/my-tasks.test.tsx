@@ -20,6 +20,12 @@ vi.mock('react', async (original) => {
   return { ...actual, default: { ...actual, useState }, useState };
 });
 
+// The row's menu, open: its entries are the point of these tests.
+vi.mock('@/components/ui/page-header', () => ({
+  MoreMenu: ({ actions }: { actions: { label: string }[] }) => <>{actions.map((a) => <button key={a.label}>{a.label}</button>)}</>,
+  PageHeader: ({ primaryAction, children }: { primaryAction?: React.ReactNode; children?: React.ReactNode }) => <>{children}{primaryAction}</>,
+}));
+
 import { buttonTexts as buttons } from '@/test/html-text';
 import { MyTasks } from './my-tasks';
 
@@ -46,7 +52,7 @@ describe('MyTasks', () => {
 
   it('a task of an appointment has no Edit', () => {
     const [lead, appointment] = rows(render([task({}), task({ id: 't2', kind: 'rebook', appointment_id: 'a1' })])).map(buttons);
-    expect(lead).toEqual(['Mark done', 'Edit task', 'Cancel task']);
+    expect(lead).toEqual(['', 'Edit task', 'Cancel task']);
     expect(appointment).toEqual([lead[0], lead[2]]);
   });
 

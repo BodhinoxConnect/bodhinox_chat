@@ -9,6 +9,7 @@ import {
 } from '@/components/appointments/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
@@ -59,6 +60,7 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const t = useTranslations('Tasks');
+  const ui = useTranslations('UiKit');
   const reminder = task?.remind_at ? localParts(new Date(task.remind_at), timeZone) : null;
   const initialDue = task?.due_at ? dueDay(task.due_at, timeZone) : '';
   const [title, setTitle] = useState(task?.title ?? '');
@@ -94,7 +96,7 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <form data-testid="task-form" className="space-y-4" onSubmit={(event) => void save(event)}>
           <DialogHeader>
             <DialogTitle>{task ? t('edit') : t('add')}</DialogTitle>
@@ -107,27 +109,26 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
             <Label htmlFor="task-note">{t('form.note')}</Label>
             <Textarea id="task-note" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="task-due">{t('form.due')}</Label>
-            <DatePicker id="task-due" label={t('form.due')} value={due} onChange={(v) => setDue(v)} variant="field" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="task-remind-day">{t('form.remindDate')}</Label>
-              <DatePicker id="task-remind-day" label={t('form.remindDate')} value={remindDay} onChange={(v) => setRemindDay(v)} variant="field" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="task-remind-time">{t('form.remindTime')}</Label>
-              <TimePicker id="task-remind-time" label={t('form.remindTime')} value={remindTime} onChange={(v) => setRemindTime(v)} disabled={!remindDay} variant="field" />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="task-assignee">{t('form.assignee')}</Label>
-            <OptionSelect id="task-assignee" aria-label={t('form.assignee')} value={assignee} onValueChange={setAssignee}
-              options={[{ value: '', label: t('form.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
-          </div>
+          <FormRows>
+            <FormRow label={t('form.due')} htmlFor="task-due">
+              <DatePicker id="task-due" label={t('form.due')} value={due} onChange={(v) => setDue(v)} />
+            </FormRow>
+            <FormRow label={t('form.remindDate')} htmlFor="task-remind-day">
+              <DatePicker id="task-remind-day" label={t('form.remindDate')} value={remindDay} onChange={(v) => setRemindDay(v)} />
+            </FormRow>
+            {remindDay && (
+              <FormRow label={t('form.remindTime')} htmlFor="task-remind-time">
+                <TimePicker id="task-remind-time" label={t('form.remindTime')} value={remindTime} onChange={(v) => setRemindTime(v)} />
+              </FormRow>
+            )}
+            <FormRow label={t('form.assignee')} htmlFor="task-assignee">
+              <OptionSelect id="task-assignee" aria-label={t('form.assignee')} className="w-48" value={assignee} onValueChange={setAssignee}
+                options={[{ value: '', label: t('form.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
+            </FormRow>
+          </FormRows>
           {error && <p role="alert" className="text-sm text-destructive">{t(`errors.${error}`)}</p>}
           <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{ui('cancel')}</Button>
             <Button type="submit" disabled={busy || !title.trim()}>{t('form.save')}</Button>
           </DialogFooter>
         </form>

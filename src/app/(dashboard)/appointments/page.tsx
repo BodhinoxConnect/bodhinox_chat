@@ -12,7 +12,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Clock, Plus, Settings2, Users } from 'lucide-react';
+import { ChevronLeft, Clock, Plus, Settings2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -117,20 +117,30 @@ function AppointmentsContent() {
   }, [reload, changed]);
   const newBooking = () => { setPreferred(null); setCreating(true); };
 
+  const primaryAction = config.state === 'ready' && abilities.manage && !locked
+    ? <Button type="button" onClick={newBooking}><Plus className="size-4" aria-hidden />{t('screen.newBooking')}</Button>
+    : undefined;
+  const moreActions = config.state === 'ready' ? [
+    { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
+    { label: t('tabs.team'), icon: Users, onSelect: () => navigate({ tab: 'team' }) },
+    { label: t('screen.bookingSettings'), icon: Settings2, onSelect: () => navigate({ tab: 'settings' }) },
+  ] : undefined;
+
   return (
     <div data-support-area="appointments" className="space-y-5">
-      <PageHeader
-        title={t('title')}
-        subtitle={t('description')}
-        primaryAction={config.state === 'ready' && abilities.manage && !locked
-          ? <Button type="button" onClick={newBooking}><Plus className="size-4" aria-hidden />{t('screen.newBooking')}</Button>
-          : undefined}
-        moreActions={config.state === 'ready' ? [
-          { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
-          { label: t('tabs.team'), icon: Users, onSelect: () => navigate({ tab: 'team' }) },
-          { label: t('screen.bookingSettings'), icon: Settings2, onSelect: () => navigate({ tab: 'settings' }) },
-        ] : undefined}
-      />
+      {/* The schedule draws its own header: the view switch, the dates and these actions share one row. */}
+      {(config.state !== 'ready' || tab !== 'schedule') && (
+        <PageHeader titleInBar className="mb-0" title={t('title')} primaryAction={primaryAction} moreActions={moreActions}>
+          {config.state === 'ready' && tab !== 'schedule' && (
+            <>
+              <Button type="button" variant="ghost" size="icon" aria-label={t('screen.backToSchedule')} onClick={() => navigate({ tab: 'schedule' })}>
+                <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
+              </Button>
+              <h2 className="text-title-3 font-semibold">{t(PANEL_TITLE[tab])}</h2>
+            </>
+          )}
+        </PageHeader>
+      )}
 
       {config.state === 'loading' && <PageLoading />}
       {config.state === 'failed' && <InlineError message={t('loadFailed')} onRetry={() => void reload()} />}
@@ -141,29 +151,19 @@ function AppointmentsContent() {
         <>
           {!abilities.manage && <p className="text-footnote text-muted-foreground">{t('readOnly')}</p>}
           <div className="space-y-2">
-            {/* Services, Team and Booking settings open from "..."; each shows its name and the way back. */}
-            {tab !== 'schedule' && (
-              <div className="flex flex-col items-start gap-1">
-                <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => navigate({ tab: 'schedule' })}>
-                  <ArrowLeft className="size-4" aria-hidden />
-                  {t('screen.backToSchedule')}
-                </Button>
-                <h2 className="text-title-2 font-semibold">{t(PANEL_TITLE[tab])}</h2>
-              </div>
-            )}
             {tab === 'schedule' && <div className="space-y-8">
-              <ScheduleView config={config.config} abilities={abilities} refreshKey={refreshKey}
+              <ScheduleView title={t('title')} primaryAction={primaryAction} moreActions={moreActions} config={config.config} abilities={abilities} refreshKey={refreshKey}
                 view={view} onViewChange={(v) => navigate({ view: v })} onChanged={changed}
                 onOpen={(id) => navigate({ id })} onNew={newBooking}
                 onSlot={(date, time) => { setPreferred({ date, time }); setCreating(true); }} />
-              <Section id="attention" title={t('screen.attention')}>
+              <Section id="attention">
                 <TasksPanel canManage={abilities.manage} onOpenAppointment={(id) => navigate({ id })} />
               </Section>
             </div>}
-            {tab === 'services' && <div className="pt-4">
+            {tab === 'services' && <div>
               <ServicesPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
-            {tab === 'team' && <div className="space-y-8 pt-4">
+            {tab === 'team' && <div className="space-y-8">
               <Section id="staff">
                 <StaffPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>
@@ -174,7 +174,7 @@ function AppointmentsContent() {
                 <LocationsPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>
             </div>}
-            {tab === 'settings' && <div className="space-y-8 pt-4">
+            {tab === 'settings' && <div className="space-y-8">
               <Section id="pages">
                 <BookingPagesPanel config={config.config} canEdit={abilities.settings} />
               </Section>

@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Check, ListChecks, Pencil, Plus, X } from 'lucide-react';
+import { Bell, ListChecks, Pencil, Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -27,6 +27,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { safeName } from '@/lib/ui/bidi';
 import { dueDay, groupTasks } from './grouping';
+import { TaskCheck } from './task-check';
 import { TaskForm, taskFailureKey, type LeadTaskDto } from './task-form';
 
 const SCOPES = ['mine', 'all'] as const;
@@ -103,20 +104,16 @@ export function MyTasks() {
         className={cn('flex items-start gap-3 p-3 max-sm:px-4', linked && 'bg-primary/10')}>
         {/* Like Reminders: the circle marks it done. */}
         {canWrite && task.status !== 'cancelled' && (
-          <button type="button" aria-label={t(task.status === 'open' ? 'markDone' : 'reopen')} title={t(task.status === 'open' ? 'markDone' : 'reopen')}
-            onClick={() => void changeStatus(task, task.status === 'open' ? 'done' : 'open')}
-            className={cn('relative mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors outline-none after:absolute after:-inset-2.5 focus-visible:ring-3 focus-visible:ring-ring/50',
-              task.status === 'open' ? 'border-muted-foreground/60 text-transparent hover:border-primary hover:text-primary' : 'border-primary bg-primary text-primary-foreground')}>
-            <Check className="size-3.5" strokeWidth={3} aria-hidden />
-          </button>
+          <TaskCheck label={t(task.status === 'open' ? 'markDone' : 'reopen')} done={task.status !== 'open'}
+            onClick={() => void changeStatus(task, task.status === 'open' ? 'done' : 'open')} />
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-sm font-medium break-words">
-            {task.kind !== 'manual' && <span className="me-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">{t(`kinds.${task.kind}`)}</span>}
             {task.title}
           </p>
           {task.note && <p className="line-clamp-2 text-sm break-words whitespace-pre-line text-muted-foreground">{task.note}</p>}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {task.kind !== 'manual' && <span>{t(`kinds.${task.kind}`)}</span>}
             {task.due_at && <span>{formatDueDate(dueAtFromDay(dueDay(task.due_at, timeZone)) as string, locale)}</span>}
             {task.remind_at && (
               <span className="inline-flex items-center gap-1">
@@ -149,7 +146,7 @@ export function MyTasks() {
 
   return (
     <div data-testid="my-tasks" data-support-area="tasks" className="mx-auto w-full max-w-[1440px] min-w-0">
-      <PageHeader title={t('title')}
+      <PageHeader titleInBar title={t('title')}
         primaryAction={canWrite && <Button type="button" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />{t('add')}</Button>}>
         <SegmentedControl<Scope> aria-label={t('scope.label')} value={scope} onValueChange={setScope}
           options={SCOPES.map((value) => ({ value, label: t(`scope.${value}`) }))} />

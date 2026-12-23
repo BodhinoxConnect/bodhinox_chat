@@ -1,7 +1,7 @@
 'use client';
 
 /** Follow-up tasks (next steps after a no-show, rebooking reminders, manual tasks). */
-import { ListChecks } from 'lucide-react';
+import { ListChecks, Plus, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
@@ -9,7 +9,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Input } from '@/components/ui/input';
+import { MoreMenu } from '@/components/ui/page-header';
+import { TaskCheck } from '@/components/tasks/task-check';
 import type { TaskKind, TaskStatus } from '@/lib/appointments/types';
 import { TASK_STATUSES } from '@/lib/appointments/types';
 import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useFailureText, useMembers } from './shared';
@@ -22,6 +26,7 @@ export interface TaskDto {
 
 export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolean; onOpenAppointment: (id: string) => void }) {
   const t = useTranslations('Appointments');
+  const ui = useTranslations('UiKit');
   const locale = useLocale();
   const failureText = useFailureText();
   const members = useMembers();
@@ -31,6 +36,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
   const [due, setDue] = useState('');
   const [assignee, setAssignee] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     const r = await apiRequest<{ tasks: TaskDto[] }>(`/api/appointments/tasks?status=${status}`);
@@ -50,6 +56,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
     if (!r.ok) return void toast.error(failureText(r));
     setTitle('');
     setDue('');
+    setAdding(false);
     void load();
   }
 
@@ -67,39 +74,52 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold tracking-tight">{t('tasks.title')}</h2>
-        <SegmentedControl<TaskStatus> aria-label={t('schedule.filterStatus')} className="ml-auto" value={status} onValueChange={setStatus}
+        <h2 className="me-auto text-title-3 font-semibold">{t('tasks.title')}</h2>
+        <SegmentedControl<TaskStatus> aria-label={t('schedule.filterStatus')} value={status} onValueChange={setStatus}
           options={TASK_STATUSES.map((s) => ({ value: s, label: t(`tasks.statuses.${s}`) }))} />
+        {canManage && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('tasks.add')}</Button>}
       </div>
       {tasks && tasks.length === 0 && <EmptyState icon={ListChecks} title={t('tasks.empty')} />}
       {!!tasks?.length && <ul className="divide-y divide-separator rounded-group border border-separator bg-grouped-surface text-sm">
-        {(tasks ?? []).map((task) => (
-          <li key={task.id} className="flex flex-wrap items-center gap-2 p-3">
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{t(`tasks.kinds.${task.kind}`)}</span>
-            {task.appointment_id
-              ? <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => onOpenAppointment(task.appointment_id as string)}>{task.title}</button>
-              : <span className="min-w-0 flex-1 truncate">{task.title}</span>}
-            <span className="text-xs text-muted-foreground">
-              {task.due_at ? `${t('tasks.due')}: ${formatDueDate(task.due_at, locale)} · ` : ''}{name(task.assigned_to)}
-            </span>
+        {tasks.map((task) => (
+          <li key={task.id} className="flex items-center gap-3 p-3">
+            {/* Like Reminders, and like the Tasks page: the circle marks it done. */}
             {canManage && task.status === 'open' && (
-              <>
-                <Button type="button" size="sm" variant="ghost" onClick={() => void update(task.id, { status: 'done' })}>{t('tasks.markDone')}</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => void update(task.id, { status: 'cancelled' })}>{t('tasks.cancel')}</Button>
-              </>
+              <TaskCheck label={t('tasks.markDone')} onClick={() => void update(task.id, { status: 'done' })} />
+            )}
+            <div className="min-w-0 flex-1">
+              {task.appointment_id
+                ? <button type="button" className="block max-w-full truncate text-start font-medium hover:underline" onClick={() => onOpenAppointment(task.appointment_id as string)}>{task.title}</button>
+                : <p className="truncate font-medium">{task.title}</p>}
+              <p className="text-xs text-muted-foreground">
+                {[task.kind !== 'manual' && t(`tasks.kinds.${task.kind}`), task.due_at && formatDueDate(task.due_at, locale), name(task.assigned_to)].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {canManage && task.status === 'open' && (
+              <MoreMenu actions={[{ label: t('tasks.cancel'), icon: X, destructive: true, onSelect: () => void update(task.id, { status: 'cancelled' }) }]} />
             )}
           </li>
         ))}
       </ul>}
-      {canManage && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="flex-1" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <DatePicker label={t('tasks.due')} value={due} onChange={(v) => setDue(v)} className="w-40" />
-          <OptionSelect aria-label={t('tasks.assignee')} className="w-44" value={assignee} onValueChange={setAssignee}
-            options={[{ value: '', label: t('tasks.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
-          <Button type="button" variant="outline" disabled={busy || !title.trim()} onClick={() => void add()}>{t('tasks.add')}</Button>
-        </div>
-      )}
+      <Dialog open={adding} onOpenChange={(open) => { if (!busy) setAdding(open); }}>
+        <DialogContent className="sm:max-w-md">
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+            <DialogHeader><DialogTitle>{t('tasks.add')}</DialogTitle></DialogHeader>
+            <Input autoFocus aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <FormRows>
+              <FormRow label={t('tasks.due')}><DatePicker label={t('tasks.due')} value={due} onChange={setDue} /></FormRow>
+              <FormRow label={t('tasks.assignee')}>
+                <OptionSelect aria-label={t('tasks.assignee')} className="w-48" value={assignee} onValueChange={setAssignee}
+                  options={[{ value: '', label: t('tasks.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
+              </FormRow>
+            </FormRows>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setAdding(false)}>{ui('cancel')}</Button>
+              <Button type="submit" disabled={busy || !title.trim()}>{t('tasks.add')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

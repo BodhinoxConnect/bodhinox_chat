@@ -9,9 +9,9 @@
  * (else the first location's). A list cut at its limit says so.
  */
 import { OptionSelect } from '@/components/ui/option-select';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, UserX } from 'lucide-react';
-import { MoreMenu } from '@/components/ui/page-header';
+import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -61,8 +61,11 @@ const LIST_PAGE = 50;
 const LIST_DAYS = 31;
 
 export function ScheduleView({
-  config, abilities, onOpen, onNew, refreshKey, onSlot, view, onViewChange, onChanged,
+  title, primaryAction, moreActions, config, abilities, onOpen, onNew, refreshKey, onSlot, view, onViewChange, onChanged,
 }: {
+  title: string;
+  primaryAction?: ReactNode;
+  moreActions?: PageHeaderAction[];
   config: AppointmentConfig;
   abilities: Abilities;
   onOpen: (id: string) => void;
@@ -269,9 +272,9 @@ export function ScheduleView({
 
   return (
     <div data-support-area="appointments.schedule" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <PageHeader titleInBar className="mb-0" title={title} primaryAction={primaryAction} moreActions={moreActions}>
         <SegmentedControl<ScheduleViewName> aria-label={t('screen.viewsLabel')} value={view} onValueChange={onViewChange}
-          options={[{ value: 'today', label: t('screen.viewToday') }, { value: 'week', label: t('screen.viewWeek') }, { value: 'list', label: t('screen.viewList') }]} />
+          options={[{ value: 'today', label: t('schedule.day') }, { value: 'week', label: t('screen.viewWeek') }, { value: 'list', label: t('screen.viewList') }]} />
         {/* Phones: the day on its own line, its name first and the arrows at the end. */}
         <div className="flex min-w-0 items-center gap-2 max-sm:order-last max-sm:w-full">
         <Button type="button" variant="ghost" size="icon" aria-label={t('schedule.previous')} onClick={() => setAnchor((d) => addDays(d, -step))}>
@@ -282,7 +285,8 @@ export function ScheduleView({
           <ChevronRight className="h-4 w-4" />
         </Button>
         <span className="min-w-0 text-subhead font-semibold tabular-nums max-sm:order-first max-sm:flex-1 max-sm:text-base">
-          {formatDay(range.days[0], locale)}{view !== 'today' ? ` – ${formatDay(range.days[range.days.length - 1], locale)}` : ''}
+          {view === 'today' ? formatDay(range.days[0], locale) : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+            .formatRange(new Date(`${range.days[0]}T12:00:00Z`), new Date(`${range.days[range.days.length - 1]}T12:00:00Z`))}
         </span>
         </div>
         <div className="ms-auto">
@@ -309,24 +313,19 @@ export function ScheduleView({
             </label>
           </FiltersPanel>
         </div>
-      </div>
+      </PageHeader>
       <FilterChips chips={chips} onClearAll={clearFilters} />
 
       {totals && (
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" data-testid="appointment-stats">
-          {([['booked', totals.booked], ['confirmed', totals.confirmed], ['cancelled', totals.cancelled],
-            ['completed', totals.completed], ['noShow', totals.no_show]] as const).map(([key, value]) => (
-            <div key={key} className="flex flex-col gap-1 rounded-group border border-separator bg-grouped-surface px-3 py-2.5 sm:px-4 sm:py-3.5">
-              <dt className="text-footnote font-medium text-muted-foreground">{t(`stats.${key}`)}</dt>
-              <dd className="text-title-3 font-bold tabular-nums">{value}</dd>
+        <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-2xl bg-muted/60 px-4 py-3 md:grid-cols-6" data-testid="appointment-stats">
+          {([['booked', totals.booked], ['confirmed', totals.confirmed], ['completed', totals.completed], ['cancelled', totals.cancelled],
+            ['noShow', totals.no_show],
+            ['noShowRate', totals.no_show_rate === null ? '–' : `${Math.round(totals.no_show_rate * 100)}%`]] as const).map(([key, value]) => (
+            <div key={key} className="flex min-w-0 flex-col">
+              <dt className="truncate text-xs text-muted-foreground">{t(`stats.${key}`)}</dt>
+              <dd className="text-[17px] font-semibold tabular-nums">{value}</dd>
             </div>
           ))}
-          <div className="flex flex-col gap-1 rounded-group border border-separator bg-grouped-surface px-3 py-2.5 sm:px-4 sm:py-3.5">
-            <dt className="text-footnote font-medium text-muted-foreground">{t('stats.noShowRate')}</dt>
-            <dd className="text-title-3 font-bold tabular-nums">
-              {totals.no_show_rate === null ? t('stats.notAvailable') : `${Math.round(totals.no_show_rate * 100)}%`}
-            </dd>
-          </div>
         </dl>
       )}
 
