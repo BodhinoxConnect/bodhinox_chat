@@ -243,7 +243,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                         {t('defaultBadge')}
                       </span>
                     )}
-                    <span
+                    {!(n.needs_reconnect && !n.removed) && <span
                       className={cn(
                         'rounded-full border px-2 py-0.5 text-xs',
                         n.status === 'connected'
@@ -252,7 +252,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                       )}
                     >
                       {n.status === 'connected' ? t('settings.statusConnected') : t('settings.statusDisconnected')}
-                    </span>
+                    </span>}
                   </div>
                 )}
               </div>

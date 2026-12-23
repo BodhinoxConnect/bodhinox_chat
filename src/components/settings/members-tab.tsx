@@ -33,7 +33,6 @@ import {
   Phone,
   Plus,
   Trash2,
-  Users,
 } from 'lucide-react';
 
 import {
@@ -333,20 +332,19 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
       {/* The page title and Add member sit above the tabs (TeamSection); the count is on the Members tab. */}
       {/* Roster: one section card; who is online sits under its title.
           Live: updates without a full refresh as heartbeats land. */}
-      <SettingsGroup
-        icon={Users}
-        title={tTeam('members')}
-        footer={members.length > 0 ? (
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div>
+        <h3 className="sr-only">{tTeam('members')}</h3>
+        {members.length > 0 ? (
+          <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 text-[13px] text-muted-foreground">
             {(['online', 'away', 'offline'] as const).map((status) => (
               <span key={status} className="inline-flex items-center gap-1.5">
                 <PresenceDot status={status} />
                 {presenceCounts[status]} {t(status)}
               </span>
             ))}
-          </span>
-        ) : undefined}
-      >
+          </p>
+        ) : null}
+      <SettingsGroup>
           <ul className={SETTINGS_ROW_HAIRLINE}>
             {members.map((member) => {
               const roleMeta = ROLE_META[member.role];
@@ -370,7 +368,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                   // 128px width doesn't force the name into a 50-pixel
                   // truncation. Desktop (sm+): everything inline as
                   // before.
-                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4 @2xl:px-6`}
+                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-4">
                     <Tooltip>
@@ -528,6 +526,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
             })}
           </ul>
       </SettingsGroup>
+      </div>
 
       {/* Pending invitations — admin+ only. The footer states that links
           can't be re-sent, so the missing "copy link again" doesn't read as a bug. */}
@@ -541,7 +540,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                 const inviteRoleMeta = ROLE_META[inv.role];
                 const InviteRoleIcon = inviteRoleMeta.icon;
                 return (
-                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 @2xl:px-6`}>
+                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5`}>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-foreground">

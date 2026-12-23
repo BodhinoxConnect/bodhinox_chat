@@ -52,7 +52,7 @@ const ERROR_KEYS: Record<string, string> = {
 function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly string[]; own: readonly string[] }) {
   return (
     <div className={`${SETTINGS_ROW_HAIRLINE} @container`}>
-    <div className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 @2xl:gap-6 @2xl:px-6 @2xl:py-5">
+    <div className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 @2xl:gap-6 @2xl:py-5">
       <span className="w-40 shrink-0 pt-0.5 text-sm font-medium text-foreground @2xl:w-[calc(30%-0.9rem)] @2xl:text-base">{label}</span>
       <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5">
         {builtIn.map((word) => (
@@ -244,7 +244,7 @@ function KeywordsCard({ channel, className }: { channel: Channel; className: str
       <WordRow label={t('optOut')} builtIn={BUILT_IN_OPT_OUT} own={own.optOut} />
       <WordRow label={t('optIn')} builtIn={BUILT_IN_OPT_IN} own={own.optIn} />
       {channel === 'instagram' && (
-        <GroupedListRow href={channelPath('instagram', 'subscription')} title={t('edit')} />
+        <GroupedListRow href={channelPath('instagram', 'subscription')} title={t('edit')} chevron />
       )}
       {channel === 'instagram' && data?.channels.instagram && <InstagramAllChannels data={data} />}
     </SettingsGroup>

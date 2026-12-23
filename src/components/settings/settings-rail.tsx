@@ -14,7 +14,6 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { RailTip } from '@/components/ui/rail-tip';
 import { useAuth } from '@/hooks/use-auth';
-import { SettingsTile } from './settings-tile';
 import {
   isRailSection,
   RAIL_GROUPS,
@@ -257,7 +256,7 @@ export function SettingsList(props: SettingsRailProps) {
                 <>
                   {entry.id === 'whatsapp' || entry.id === 'instagram'
                     ? <span aria-hidden className="grid size-5 shrink-0 place-items-center"><ChannelGlyph channel={entry.id} /></span>
-                    : <SettingsTile icon={entry.icon} tone={entry.tone} />}
+                    : <entry.icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
                   <span className="min-w-0 flex-1">{entry.label}</span>
                 </>
               )}

@@ -501,6 +501,18 @@ html[data-theme="rose"] {
   .settings-pane:not(:has(.settings-toolbar)) { padding-top: 1.25rem; }
 }
 /* An off switch keeps a visible grey track on the grey group boxes. */
+/* Settings icons are grey (blue only marks what is selected), also in the Khaga AI parts it shares. */
+.settings-mac [data-slot="app-icon"] {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent) !important;
+  color: var(--muted-foreground);
+}
+/* On a phone a row's name wraps instead of being cut. */
+@media (max-width: 639px) {
+  .settings-mac [data-slot="grouped-row"] .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .settings-mac [data-slot="switch"][data-unchecked] {
   background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
 }

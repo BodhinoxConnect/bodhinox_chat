@@ -92,11 +92,13 @@ export function AiQuality() {
           <>
             {view.replies.total === 0 && view.summaries === 0 && <p className="text-muted-foreground text-sm">{t('empty')}</p>}
             <dl className="-mx-4 divide-y divide-separator border-y border-separator">
+              {view.replies.total > 0 && <>
               <StatRow label={t('repliesShown')} value={n(view.replies.total)} hint={t('ignored', { count: view.replies.ignored })} />
               <StatRow label={t('accepted')} value={pct(view.replies.acceptance_rate)} hint={n(view.replies.accepted)} />
               <StatRow label={t('edited')} value={pct(view.replies.edit_rate)} hint={n(view.replies.edited)} />
               <StatRow label={t('rejected')} value={pct(view.replies.rejection_rate)} hint={n(view.replies.rejected)} />
               <StatRow label={t('medianEdit')} value={editShare(view.replies.median_edit_distance)} hint={t('medianEditHint')} />
+              </>}
               <StatRow label={t('summaries')} value={n(view.summaries)} />
               <StatRow label={t('routedToStaff')} value={n(view.routed_to_staff)} />
               <StatRow label={t('tokensThisMonth')} value={n(view.tokens_this_month)} />

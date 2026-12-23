@@ -54,7 +54,7 @@ export function IpAllowlistCard({ canEdit }: { canEdit: boolean }) {
 export function IpEntryRow({ entry, error, disabled, onRemove }: { entry: IpEntry; error?: string; disabled?: boolean; onRemove?: () => void }) {
   const t = useTranslations('Settings.security.ipAllowlist');
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 @2xl:px-6')}>
+    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
       <div className="min-w-0 flex-1">
         <p className={cn('truncate text-sm font-medium', error && 'text-destructive')}><Ltr>{entry.range}</Ltr></p>
         {entry.label && <p className="text-muted-foreground truncate text-xs"><Bdi>{entry.label}</Bdi></p>}

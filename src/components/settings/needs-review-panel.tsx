@@ -109,7 +109,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
         {items.map((item) => (
           // A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
           <div key={item.id} className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:px-6 @2xl:py-5">
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
               <div className="min-w-0 flex-1 basis-56">
                 <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">

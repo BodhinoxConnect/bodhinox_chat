@@ -439,7 +439,7 @@ export function AiConfig() {
 
         {keyMode === 'own' && (
           <SettingsGroup
-            title={<><AiSparkles className="h-4 w-4 text-primary" /> {t('connectStep')}</>}
+            title={t('connectStep')}
             footer={provider === 'gemini' ? t('geminiSecurityNotice') : t('encryptionNotice')}
             action={testButton}
             more={[{

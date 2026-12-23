@@ -167,7 +167,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
           const summary = ranges.length === 0 ? t("closed") : ranges.map((r) => `${r.start}–${r.end}`).join(", ");
           return (
             <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
-            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 @2xl:px-6">
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
               <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground">
                 <Switch
                   checked={ranges.length > 0}
@@ -190,7 +190,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
               )}
             </div>
             {isOpen && (
-            <div id={editorId} className="px-4 pb-3 @2xl:px-6">
+            <div id={editorId} className="px-4 pb-3">
               <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
                 {ranges.map((range, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">

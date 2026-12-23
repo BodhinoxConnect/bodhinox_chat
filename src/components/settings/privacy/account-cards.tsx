@@ -92,6 +92,7 @@ export function DeleteAccountCard() {
   };
 
   return (
+    <>
     <SettingsGroup
       icon={UserRoundX}
       tone="danger"
@@ -101,7 +102,8 @@ export function DeleteAccountCard() {
         <Button type="button" variant="outline" className="min-h-11 text-destructive sm:min-h-8" onClick={() => setOpen(true)}>{t('start')}</Button>
       }
     >
-      {!open ? <GroupError error={error} /> : null}
+      {!open && error ? <GroupError error={error} /> : null}
+    </SettingsGroup>
       <Sheet open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <SheetContent size="md" className="gap-4 overflow-y-auto">
           <SheetHeader className="pr-12">
@@ -139,6 +141,6 @@ export function DeleteAccountCard() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
-    </SettingsGroup>
+    </>
   );
 }

@@ -13,7 +13,7 @@ import { SettingsRow } from "./settings-row";
 
 function currencyLabel(code: string): string {
   const c = CURRENCIES.find((x) => x.code === code);
-  return c ? `${c.code} — ${c.label}` : code;
+  return c ? `${c.code} · ${c.label}` : code;
 }
 
 /**
@@ -81,7 +81,7 @@ export function CurrencyRow() {
           <SelectContent>
             {CURRENCIES.map((c) => (
               <SelectItem key={c.code} value={c.code}>
-                {c.code} — {c.label}
+                {c.code} · {c.label}
               </SelectItem>
             ))}
           </SelectContent>

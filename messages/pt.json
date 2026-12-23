@@ -676,7 +676,8 @@
       "bulkMarkUnread": "Marcar como não lida",
       "deletedMessage": "Mensagem apagada",
       "websiteVisitor": "Visitante do site",
-      "hiddenMessage": "Mensagem oculta"
+      "hiddenMessage": "Mensagem oculta",
+      "olderInHistory": "Nenhuma mensagem nas últimas 24 horas. As conversas mais antigas estão no Histórico."
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -785,7 +786,7 @@
       "sessionExpiredHint": "A sessão de 24 horas expirou. Use um modelo para retomar o contato.",
       "templates": "Modelos",
       "readOnlyPlaceholder": "Somente leitura — visualizadores podem navegar, mas não responder",
-      "sessionExpiredPlaceholder": "Janela fechada: envie um modelo para falar com ele",
+      "sessionExpiredPlaceholder": "Envie um modelo para falar com ele",
       "typeMessagePlaceholder": "Digite uma mensagem, ou / para respostas rápidas",
       "readOnlyTitle": "Somente leitura — sua função não pode enviar mensagens",
       "recording": "Gravando… {current} / {max}",
@@ -796,7 +797,7 @@
       "video": "Vídeo",
       "document": "Documento",
       "voiceNote": "Mensagem de voz",
-      "sendTemplate": "Enviar modelo",
+      "sendTemplate": "Modelo",
       "menuSend": "Enviar",
       "menuCompose": "Escrever",
       "menuFollowUp": "Acompanhamento",
@@ -838,11 +839,11 @@
         "audio": "áudio"
       },
       "uploadFailed": "Falha no upload.",
-      "sendForm": "Enviar formulário",
-      "sendProducts": "Enviar produtos",
-      "sendPaymentLink": "Enviar link de pagamento",
+      "sendForm": "Formulário",
+      "sendProducts": "Produtos",
+      "sendPaymentLink": "Link de pagamento",
       "mediaLibrary": "Biblioteca de mídia",
-      "sendStorefrontLink": "Enviar link da loja",
+      "sendStorefrontLink": "Link da loja",
       "newLineHint": "Shift+Enter para nova linha",
       "emoji": "Emoji",
       "quickRepliesLoading": "Carregando respostas rápidas…",
@@ -6738,7 +6739,7 @@
         "unavailable": "Conecte o Instagram para ativar."
       },
       "loading": "Carregando a configuração de IA…",
-      "connectStep": "Etapa 1 · Conecte o provedor",
+      "connectStep": "Conta do provedor",
       "connectedKeySaved": "Conectado · chave salva",
       "notConnected": "Ainda não conectado. Escolha um provedor, adicione a chave e teste a conexão.",
       "recommendedModel": "{model} (recomendado)",
@@ -7028,7 +7029,8 @@
       },
       "usageTitle": "Uso",
       "allLimits": "Ver todos os limites",
-      "includedTitle": "O que está incluído"
+      "includedTitle": "O que está incluído",
+      "noLimitNote": "Seu plano não tem limite onde só um número é mostrado."
     },
     "iceBreakers": {
       "title": "Iniciadores de conversa",
@@ -12138,7 +12140,6 @@
         "moveTo": "Mover para…",
         "note": "Nota interna",
         "notePlaceholder": "Visível só para sua equipe",
-        "noteHelp": "Os clientes nunca veem esta nota.",
         "saveNote": "Salvar nota",
         "conflict": "Outra pessoa alterou este pedido. Ele foi recarregado.",
         "saveError": "Não foi possível salvar o pedido",
@@ -12345,7 +12346,7 @@
       },
       "tags": {
         "label": "Etiquetas",
-        "help": "Etiquetas curtas para a sua equipe. Os clientes nunca as veem.",
+        "help": "Etiquetas curtas para a sua equipe.",
         "placeholder": "Adicionar etiqueta",
         "add": "Adicionar etiqueta",
         "remove": "Remover etiqueta {tag}",
@@ -12631,7 +12632,8 @@
         "waitingForPayment": "Aguardando pagamento",
         "cancelAmount": "Total do pedido: {amount}. Nada foi pago.",
         "refundTitle": "Cancelar e reembolsar {ref}?",
-        "refundAmount": "{amount} volta para o cliente e depois o pedido é cancelado. O estoque volta quando o reembolso for processado."
+        "refundAmount": "{amount} volta para o cliente e depois o pedido é cancelado. O estoque volta quando o reembolso for processado.",
+        "notShipped": "Ainda não enviado"
       },
       "store": {
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
@@ -12741,13 +12743,12 @@
         "variants": "{count, plural, one {# variante} other {# variantes}}",
         "noPrice": "Sem preço",
         "madeToOrder": "Sob encomenda",
-        "available": "{count} disponíveis",
+        "available": "{count} em estoque",
         "range": "{from}–{to} de {total}",
         "previous": "Página anterior",
         "next": "Próxima página"
       },
       "categories": {
-        "name": "Nome da categoria",
         "parent": "Categoria pai",
         "none": "Nível superior",
         "add": "Adicionar categoria",
@@ -12757,7 +12758,7 @@
         "archive": "Arquivar",
         "restore": "Restaurar",
         "saved": "Categoria salva",
-        "detailsHint": "Aparecem na página da categoria e nos resultados de pesquisa."
+        "loadError": "Não foi possível carregar as categorias."
       },
       "meta": {
         "description": "As variantes são vinculadas ao catálogo da Meta espelhado quando o SKU é igual ao ID de conteúdo. Importar cria apenas rascunhos; nada existente é alterado e nada é publicado até você revisar.",
@@ -12770,8 +12771,7 @@
         "import": "Importar {count} como rascunhos",
         "importHint": "O preço da Meta só é copiado quando está na moeda da loja. Revise cada rascunho antes de publicar.",
         "notImportable": "O ID de conteúdo não é um SKU válido",
-        "imported": "{count} rascunhos criados, {skipped} ignorados",
-        "close": "Fechar"
+        "imported": "{count} rascunhos criados, {skipped} ignorados"
       },
       "metaSync": {
         "title": "Sincronização completa do catálogo da Meta",
@@ -12903,14 +12903,11 @@
         "description": "Agrupe produtos em páginas que os clientes podem abrir, como Promoção de verão ou Novidades da semana. Escolha os produtos à mão ou defina regras e deixe a página se preencher sozinha.",
         "new": "Nova coleção",
         "empty": "Ainda não há coleções.",
-        "edit": "Editar",
-        "view": "Ver",
-        "published": "Publicada",
         "draft": "Oculta",
         "products": "{count, plural, one {# produto} other {# produtos}}",
         "kinds": {
           "manual": "Escolhida à mão",
-          "smart": "Inteligente (regras)"
+          "smart": "Por regras"
         },
         "dialogHint": "Os clientes veem apenas produtos publicados que podem ser comprados agora.",
         "name": "Nome",
@@ -12975,7 +12972,8 @@
         "previewIncomplete": "Complete as regras para ver quantos produtos correspondem.",
         "previewLoading": "Contando produtos…",
         "previewFailed": "Não foi possível carregar a contagem.",
-        "previewCount": "{count, plural, one {# produto corresponde} other {# produtos correspondem}}"
+        "previewCount": "{count, plural, one {# produto corresponde} other {# produtos correspondem}}",
+        "loadError": "Não foi possível carregar as coleções."
       },
       "csv": {
         "export": "Exportar CSV",
@@ -13341,7 +13339,6 @@
         "liveColumn": "Visível",
         "editPrice": "Preço de {name}",
         "editStock": "Estoque disponível de {name}",
-        "onHand": "{count} em estoque",
         "invalidPrice": "Digite um valor na moeda da loja.",
         "invalidStock": "Digite unidades inteiras.",
         "retry": "Tentar de novo",
@@ -13414,7 +13411,6 @@
       },
       "empty": "Nenhuma variante controlada corresponde.",
       "colProduct": "Produto",
-      "colSku": "SKU",
       "colOnHand": "Em mãos",
       "colReserved": "Reservado",
       "colAvailable": "Disponível",
@@ -13425,15 +13421,7 @@
       "stockLine": "Em mãos {onHand} · reservado {reserved} · disponível {available}",
       "movements": {
         "title": "Histórico de estoque",
-        "titleFor": "Histórico de estoque: {label}",
-        "showAll": "Mostrar tudo",
         "empty": "Ainda não há alterações de estoque.",
-        "colWhen": "Quando",
-        "colItem": "Item",
-        "colKind": "Alteração",
-        "colQty": "Qtd.",
-        "colAfter": "Depois",
-        "colBy": "Por",
         "after": "{onHand} em mãos, {reserved} reservadas",
         "staff": "Equipe",
         "system": "Sistema",
@@ -17028,7 +17016,9 @@
       "transferred": "Estoque movido.",
       "recent": "Movimentações recentes",
       "noTransfers": "Nenhum estoque foi movido ainda.",
-      "moved": "{quantity} de {from} para {to}"
+      "moved": "{quantity} de {from} para {to}",
+      "loadError": "Não foi possível carregar os locais.",
+      "cancel": "Cancelar"
     },
     "purchaseOrders": {
       "help": "Peça estoque a um fornecedor e receba-o em um local quando chegar. Receber soma ao estoque e avisa os clientes que pediram um alerta de reposição.",
@@ -17036,12 +17026,7 @@
       "needsCurrency": "Defina a moeda da loja em Configurações da loja antes de adicionar ordens de compra.",
       "empty": "Ainda não há ordens de compra.",
       "colSupplier": "Fornecedor",
-      "colStatus": "Status",
       "colReceived": "Recebido",
-      "colCost": "Custo",
-      "colCreated": "Criada",
-      "view": "Ver",
-      "hide": "Ocultar",
       "colItem": "Item",
       "colOrdered": "Pedido",
       "colUnitCost": "Custo unitário",
@@ -17070,7 +17055,9 @@
         "order": "Marcar como pedida",
         "close": "Fechar",
         "cancel": "Cancelar ordem"
-      }
+      },
+      "loadError": "Não foi possível carregar os pedidos de compra.",
+      "receivedOf": "{received} de {ordered} recebidos"
     },
     "priceRules": {
       "active": "Ativa",
@@ -27270,7 +27257,6 @@
       "archive": "Arquivar",
       "activeFor": "{name} visível na loja",
       "all": "Todos",
-      "categories": "Categorias",
       "viewLabel": "Visualização",
       "gridView": "Visualização em grade",
       "tableView": "Visualização em tabela",
@@ -28189,7 +28175,6 @@
         "template": "Criar modelo do espaço",
         "soon": "Em breve"
       },
-      "hoursOnInbox": "Definido na página Regras da caixa de entrada",
       "hoursEdit": "Editar horário",
       "detailsTitle": "Detalhes do espaço de trabalho",
       "regionTitle": "Região e idioma",
@@ -29381,7 +29366,7 @@
   "AiUsage": {
     "title": "Uso deste mês",
     "description": "Créditos e tokens de IA que seu espaço de trabalho usou este mês.",
-    "period": "Este mês até agora. Reinicia em {date}.",
+    "period": "Reinicia em {date}",
     "download": "Baixar CSV",
     "loadFailed": "Não foi possível carregar o uso de IA.",
     "key": {

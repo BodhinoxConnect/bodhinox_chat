@@ -130,7 +130,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const row = cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3 @2xl:px-6');
+  const row = cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3');
   const ready = data !== null && data !== 'failed';
 
   // Nothing to buy and nothing bought: no card.

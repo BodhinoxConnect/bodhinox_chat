@@ -62,7 +62,7 @@ export function SettingsPanelHead({
       </div>
       {action ? <div className="max-w-full">{action}</div> : null}
     </div>
-    {note && description ? <p className="-mt-2 mb-4 text-[13px] text-muted-foreground">{description}</p> : null}
+    {note && description ? <p className="-mt-2 mb-4 px-4 text-[13px] text-muted-foreground">{description}</p> : null}
     </>
   );
 }

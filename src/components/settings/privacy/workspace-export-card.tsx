@@ -108,10 +108,10 @@ export function WorkspaceExportCard() {
         </Button>
       ) : undefined}
     >
-      {configured ? (
+      {configured && mfa?.enabled ? (
         <StepUpFields idPrefix="export" mfa={mfa} identity={false} password="" onPassword={() => undefined} code={code} onCode={setCode} />
       ) : null}
-      <GroupError error={error} />
+      {error ? <GroupError error={error} /> : null}
       {items?.map((item) => (
         <GroupedListRow
           key={item.id}

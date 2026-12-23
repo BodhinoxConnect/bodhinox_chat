@@ -68,7 +68,7 @@ export function AiChannelsSection({ onOpenSetup }: { onOpenSetup: () => void }) 
     <div data-support-area="khaga-ai.channels">
       <SettingsPanelHead title={t('sections.ai-channels')} />
       <div className="space-y-4">
-        <p className="text-[13px] text-muted-foreground">{tw('intro')}</p>
+        <p className="px-4 text-[13px] text-muted-foreground">{tw('intro')}</p>
         <WhereAiAnswers onOpenSetup={onOpenSetup} />
       </div>
     </div>

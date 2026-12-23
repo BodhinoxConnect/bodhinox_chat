@@ -103,7 +103,7 @@ export function MemberSessionsCard() {
   return (
     <SettingsGroup icon={MonitorSmartphone} title={t('title')} footer={t('description')}>
       {sessions?.map((session) => (
-        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 @2xl:px-6')}>
+        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
           <MonitorSmartphone className="text-muted-foreground size-5 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">

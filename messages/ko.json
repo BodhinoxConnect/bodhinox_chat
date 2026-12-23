@@ -676,7 +676,8 @@
       "bulkMarkUnread": "읽지 않음으로 표시",
       "deletedMessage": "삭제된 메시지",
       "websiteVisitor": "웹사이트 방문자",
-      "hiddenMessage": "숨겨진 메시지"
+      "hiddenMessage": "숨겨진 메시지",
+      "olderInHistory": "지난 24시간 동안 메시지가 없습니다. 이전 채팅은 지난 대화에 있습니다."
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -785,7 +786,7 @@
       "sessionExpiredHint": "24시간 세션이 만료되었습니다. 다시 연결하려면 템플릿을 사용하세요.",
       "templates": "템플릿",
       "readOnlyPlaceholder": "읽기 전용 — 뷰어는 열람만 가능하고 답장할 수 없습니다",
-      "sessionExpiredPlaceholder": "창 닫힘: 템플릿을 보내 연락하세요",
+      "sessionExpiredPlaceholder": "템플릿을 보내 연락하세요",
       "typeMessagePlaceholder": "메시지를 입력하거나 /로 빠른 답장을 찾으세요",
       "readOnlyTitle": "읽기 전용 — 현재 역할로는 메시지를 보낼 수 없습니다",
       "recording": "녹음 중… {current} / {max}",
@@ -796,7 +797,7 @@
       "video": "동영상",
       "document": "문서",
       "voiceNote": "음성 메모",
-      "sendTemplate": "템플릿 보내기",
+      "sendTemplate": "템플릿",
       "menuSend": "보내기",
       "menuCompose": "작성",
       "menuFollowUp": "후속 조치",
@@ -838,11 +839,11 @@
         "audio": "오디오"
       },
       "uploadFailed": "업로드에 실패했습니다.",
-      "sendForm": "양식 보내기",
-      "sendProducts": "상품 보내기",
-      "sendPaymentLink": "결제 링크 보내기",
+      "sendForm": "양식",
+      "sendProducts": "상품",
+      "sendPaymentLink": "결제 링크",
       "mediaLibrary": "미디어 라이브러리",
-      "sendStorefrontLink": "스토어 링크 보내기",
+      "sendStorefrontLink": "스토어 링크",
       "newLineHint": "줄바꿈은 Shift+Enter",
       "emoji": "이모지",
       "quickRepliesLoading": "빠른 답장을 불러오는 중…",
@@ -6738,7 +6739,7 @@
         "unavailable": "이 기능을 켜려면 Instagram을 연결하세요."
       },
       "loading": "AI 설정을 불러오는 중…",
-      "connectStep": "1단계 · 제공업체 연결",
+      "connectStep": "제공업체 계정",
       "connectedKeySaved": "연결됨 · 키 저장됨",
       "notConnected": "아직 연결되지 않았습니다. 제공업체를 선택하고 키를 추가한 뒤 연결을 테스트하세요.",
       "recommendedModel": "{model} (추천)",
@@ -7028,7 +7029,8 @@
       },
       "usageTitle": "사용량",
       "allLimits": "모든 한도 보기",
-      "includedTitle": "포함된 기능"
+      "includedTitle": "포함된 기능",
+      "noLimitNote": "숫자가 하나만 표시된 항목은 요금제에 한도가 없습니다."
     },
     "iceBreakers": {
       "title": "대화 시작 문구",
@@ -12138,7 +12140,6 @@
         "moveTo": "변경할 상태…",
         "note": "내부 메모",
         "notePlaceholder": "팀에게만 표시됩니다",
-        "noteHelp": "고객에게는 이 메모가 보이지 않습니다.",
         "saveNote": "메모 저장",
         "conflict": "다른 사람이 이 주문을 변경해 새로 불러왔습니다.",
         "saveError": "주문을 저장하지 못했습니다",
@@ -12345,7 +12346,7 @@
       },
       "tags": {
         "label": "태그",
-        "help": "팀을 위한 짧은 라벨입니다. 고객에게는 보이지 않습니다.",
+        "help": "팀을 위한 짧은 라벨입니다.",
         "placeholder": "태그 추가",
         "add": "태그 추가",
         "remove": "태그 {tag} 삭제",
@@ -12631,7 +12632,8 @@
         "waitingForPayment": "결제 대기 중",
         "cancelAmount": "주문 합계: {amount}. 결제된 금액이 없습니다.",
         "refundTitle": "{ref}을(를) 취소하고 환불할까요?",
-        "refundAmount": "{amount}이(가) 고객에게 환불된 뒤 주문이 취소됩니다. 재고는 환불이 처리되면 돌아옵니다."
+        "refundAmount": "{amount}이(가) 고객에게 환불된 뒤 주문이 취소됩니다. 재고는 환불이 처리되면 돌아옵니다.",
+        "notShipped": "아직 배송 전"
       },
       "store": {
         "readOnly": "{source}에서 들어온 주문입니다. 변경, 배송, 환불은 {source}에서 하세요.",
@@ -12741,13 +12743,12 @@
         "variants": "옵션 {count}개",
         "noPrice": "가격 없음",
         "madeToOrder": "주문 제작",
-        "available": "{count}개 구매 가능",
+        "available": "재고 {count}개",
         "range": "{total}개 중 {from}–{to}",
         "previous": "이전 페이지",
         "next": "다음 페이지"
       },
       "categories": {
-        "name": "카테고리 이름",
         "parent": "상위 카테고리",
         "none": "최상위",
         "add": "카테고리 추가",
@@ -12757,7 +12758,7 @@
         "archive": "보관",
         "restore": "복원",
         "saved": "카테고리를 저장했습니다",
-        "detailsHint": "카테고리 페이지와 검색 결과에 표시됩니다."
+        "loadError": "카테고리를 불러오지 못했습니다."
       },
       "meta": {
         "description": "옵션은 SKU와 콘텐츠 ID가 같을 때 Meta 카탈로그 사본과 연결됩니다. 가져오기는 초안만 만들며, 기존 항목은 바뀌지 않고 검토 전에는 게시되지 않습니다.",
@@ -12770,8 +12771,7 @@
         "import": "{count}개를 초안으로 가져오기",
         "importHint": "Meta 가격은 스토어 통화와 같을 때만 복사됩니다. 게시 전에 모든 초안을 검토하세요.",
         "notImportable": "콘텐츠 ID가 올바른 SKU가 아닙니다",
-        "imported": "초안 {count}개 생성, {skipped}개 건너뜀",
-        "close": "닫기"
+        "imported": "초안 {count}개 생성, {skipped}개 건너뜀"
       },
       "metaSync": {
         "title": "Meta 카탈로그 전체 동기화",
@@ -12903,14 +12903,11 @@
         "description": "여름 세일, 이번 주 신상품처럼 고객이 열어볼 수 있는 페이지로 상품을 묶습니다. 상품을 직접 고르거나, 규칙을 정해 페이지가 스스로 채워지게 하세요.",
         "new": "새 컬렉션",
         "empty": "아직 컬렉션이 없습니다.",
-        "edit": "수정",
-        "view": "보기",
-        "published": "공개",
         "draft": "숨김",
         "products": "{count, plural, other {상품 #개}}",
         "kinds": {
           "manual": "직접 선택",
-          "smart": "스마트(규칙)"
+          "smart": "규칙으로 선택"
         },
         "dialogHint": "고객에게는 지금 구매할 수 있는 게시된 상품만 보입니다.",
         "name": "이름",
@@ -12975,7 +12972,8 @@
         "previewIncomplete": "규칙을 모두 채우면 일치하는 상품 수가 표시됩니다.",
         "previewLoading": "상품 수를 세는 중…",
         "previewFailed": "상품 수를 불러오지 못했습니다.",
-        "previewCount": "{count, plural, other {상품 #개가 일치합니다}}"
+        "previewCount": "{count, plural, other {상품 #개가 일치합니다}}",
+        "loadError": "컬렉션을 불러오지 못했습니다."
       },
       "csv": {
         "export": "CSV 내보내기",
@@ -13341,7 +13339,6 @@
         "liveColumn": "표시",
         "editPrice": "{name} 가격",
         "editStock": "{name} 보유 재고",
-        "onHand": "보유 {count}개",
         "invalidPrice": "상점 통화로 금액을 입력하세요.",
         "invalidStock": "정수로 입력하세요.",
         "retry": "다시 시도",
@@ -13414,7 +13411,6 @@
       },
       "empty": "일치하는 관리 옵션이 없습니다.",
       "colProduct": "상품",
-      "colSku": "SKU",
       "colOnHand": "보유",
       "colReserved": "예약",
       "colAvailable": "구매 가능",
@@ -13425,15 +13421,7 @@
       "stockLine": "보유 {onHand} · 예약 {reserved} · 구매 가능 {available}",
       "movements": {
         "title": "재고 내역",
-        "titleFor": "재고 내역: {label}",
-        "showAll": "전체 보기",
         "empty": "아직 재고 변경이 없습니다.",
-        "colWhen": "시간",
-        "colItem": "항목",
-        "colKind": "변경",
-        "colQty": "수량",
-        "colAfter": "변경 후",
-        "colBy": "처리자",
         "after": "보유 {onHand}, 예약 {reserved}",
         "staff": "직원",
         "system": "시스템",
@@ -17028,7 +17016,9 @@
       "transferred": "재고를 이동했습니다.",
       "recent": "최근 이동",
       "noTransfers": "아직 이동한 재고가 없습니다.",
-      "moved": "{from}에서 {to}(으)로 {quantity}개"
+      "moved": "{from}에서 {to}(으)로 {quantity}개",
+      "loadError": "위치를 불러오지 못했습니다.",
+      "cancel": "취소"
     },
     "purchaseOrders": {
       "help": "공급업체에 재고를 주문하고 도착하면 위치에 입고하세요. 입고하면 재고가 늘어나고 재입고 알림을 신청한 고객에게 알립니다.",
@@ -17036,12 +17026,7 @@
       "needsCurrency": "발주서를 추가하기 전에 스토어 설정에서 스토어 통화를 설정하세요.",
       "empty": "아직 발주서가 없습니다.",
       "colSupplier": "공급업체",
-      "colStatus": "상태",
       "colReceived": "입고됨",
-      "colCost": "비용",
-      "colCreated": "생성일",
-      "view": "보기",
-      "hide": "숨기기",
       "colItem": "상품",
       "colOrdered": "주문 수량",
       "colUnitCost": "단가",
@@ -17070,7 +17055,9 @@
         "order": "주문됨으로 표시",
         "close": "마감",
         "cancel": "발주 취소"
-      }
+      },
+      "loadError": "발주서를 불러오지 못했습니다.",
+      "receivedOf": "{ordered}개 중 {received}개 입고"
     },
     "priceRules": {
       "active": "사용",
@@ -27270,7 +27257,6 @@
       "archive": "보관",
       "activeFor": "{name} 스토어에 공개",
       "all": "전체",
-      "categories": "카테고리",
       "viewLabel": "보기",
       "gridView": "격자 보기",
       "tableView": "표 보기",
@@ -28189,7 +28175,6 @@
         "template": "워크스페이스 템플릿 만들기",
         "soon": "곧 제공"
       },
-      "hoursOnInbox": "받은 편지함 규칙 페이지에서 설정합니다",
       "hoursEdit": "운영 시간 편집",
       "detailsTitle": "워크스페이스 정보",
       "regionTitle": "지역 및 언어",
@@ -29381,7 +29366,7 @@
   "AiUsage": {
     "title": "이번 달 사용량",
     "description": "이번 달 워크스페이스에서 사용한 AI 크레딧과 토큰입니다.",
-    "period": "이번 달 현재까지. {date}에 초기화됩니다.",
+    "period": "{date}에 초기화",
     "download": "CSV 다운로드",
     "loadFailed": "AI 사용량을 불러오지 못했습니다.",
     "key": {

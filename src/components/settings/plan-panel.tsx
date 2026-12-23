@@ -27,7 +27,7 @@ export function PlanPanel() {
       <UsageMeters plan={plan} />
       <SettingsAdvanced title={t('includedTitle')}>
       <SettingsGroup testId="plan-features">
-        <div className={`${SETTINGS_ROW_HAIRLINE} gap-x-8 px-4 pt-5 sm:columns-2 @2xl:px-6 xl:columns-3`}>
+        <div className={`${SETTINGS_ROW_HAIRLINE} gap-x-8 px-4 pt-5 sm:columns-2 xl:columns-3`}>
           {FEATURE_GROUPS.map((group) => (
             <div key={group.id} className="break-inside-avoid pb-6">
               <p className="text-sm font-semibold text-foreground">{groups(group.id)}</p>

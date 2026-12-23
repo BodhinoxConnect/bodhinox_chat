@@ -42,7 +42,6 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InfoHint } from '@/components/ui/info-hint';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 import { ApiRequestLog } from './api-request-log';
-import { SettingsPanelHead } from './settings-panel-head';
 
 interface ApiKey {
   id: string;
@@ -149,7 +148,7 @@ export function ApiKeysSettings() {
   );
 
   return (
-    <section className="animate-in fade-in-50 duration-200" data-support-area="settings.api.keys">
+    <section className="animate-in fade-in-50 space-y-10 duration-200" data-support-area="settings.api.keys">
       {keys.length === 0 ? (
         <SettingsGroup
           title={groupTitle}

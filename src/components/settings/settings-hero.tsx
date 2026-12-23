@@ -30,13 +30,13 @@ export function SettingsHero({ media, title, titleTestId, meta, action, facts, c
       {/* Facts as Apple's info rows: the label on the left, the value on the right in grey. */}
       {facts.length > 0 && <dl className="border-t border-separator">
         {facts.map((fact) => (
-          <div key={fact.label} className="relative flex min-h-11 min-w-0 items-center justify-between gap-4 px-4 py-2.5 @md:px-6 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator @md:not-first:before:start-6">
+          <div key={fact.label} className="relative flex min-h-11 min-w-0 items-center justify-between gap-4 px-4 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator">
             <dt className="shrink-0 text-sm text-foreground @2xl:text-[15px]">{fact.label}</dt>
             <dd className="min-w-0 truncate text-end text-sm text-muted-foreground @2xl:text-[15px]">{fact.value}</dd>
           </div>
         ))}
       </dl>}
-      {children ? <div className="space-y-3 border-t border-separator p-4 @md:px-6">{children}</div> : null}
+      {children ? <div className="space-y-3 border-t border-separator p-4">{children}</div> : null}
     </div>
   );
 }

@@ -676,7 +676,8 @@
       "bulkMarkUnread": "Mark unread",
       "deletedMessage": "Message deleted",
       "websiteVisitor": "Website visitor",
-      "hiddenMessage": "Message hidden"
+      "hiddenMessage": "Message hidden",
+      "olderInHistory": "No messages in the last 24 hours. Older chats are in History."
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -785,7 +786,7 @@
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
-      "sessionExpiredPlaceholder": "Window closed: send a template to reach them",
+      "sessionExpiredPlaceholder": "Send a template to reach them",
       "typeMessagePlaceholder": "Type a message, or / for quick replies",
       "readOnlyTitle": "Read-only — your role can't send messages",
       "recording": "Recording… {current} / {max}",
@@ -796,7 +797,7 @@
       "video": "Video",
       "document": "Document",
       "voiceNote": "Voice note",
-      "sendTemplate": "Send template",
+      "sendTemplate": "Template",
       "menuSend": "Send",
       "menuCompose": "Compose",
       "menuFollowUp": "Follow-up",
@@ -838,11 +839,11 @@
         "audio": "audio"
       },
       "uploadFailed": "Upload failed.",
-      "sendForm": "Send form",
-      "sendProducts": "Send products",
-      "sendPaymentLink": "Send payment link",
+      "sendForm": "Form",
+      "sendProducts": "Products",
+      "sendPaymentLink": "Payment link",
       "mediaLibrary": "Media library",
-      "sendStorefrontLink": "Send storefront link",
+      "sendStorefrontLink": "Storefront link",
       "newLineHint": "Shift+Enter for a new line",
       "emoji": "Emoji",
       "quickRepliesLoading": "Loading quick replies…",
@@ -6738,7 +6739,7 @@
         "unavailable": "Connect Instagram to turn this on."
       },
       "loading": "Loading AI setup…",
-      "connectStep": "Step 1 · Connect provider",
+      "connectStep": "Provider account",
       "connectedKeySaved": "Connected · key saved",
       "notConnected": "Not connected yet. Choose a provider, add the key and test the connection.",
       "recommendedModel": "{model} (Recommended)",
@@ -7028,7 +7029,8 @@
       },
       "usageTitle": "Usage",
       "allLimits": "See all limits",
-      "includedTitle": "What's included"
+      "includedTitle": "What's included",
+      "noLimitNote": "Your plan has no limit where only one number is shown."
     },
     "iceBreakers": {
       "title": "Ice breakers",
@@ -12138,7 +12140,6 @@
         "moveTo": "Move to…",
         "note": "Internal note",
         "notePlaceholder": "Visible to your team only",
-        "noteHelp": "Customers never see this note.",
         "saveNote": "Save note",
         "conflict": "Someone else changed this order. It has been reloaded.",
         "saveError": "Couldn’t save the order",
@@ -12345,7 +12346,7 @@
       },
       "tags": {
         "label": "Tags",
-        "help": "Short labels for your team. Customers never see them.",
+        "help": "Short labels for your team.",
         "placeholder": "Add a tag",
         "add": "Add tag",
         "remove": "Remove tag {tag}",
@@ -12631,7 +12632,8 @@
         "waitingForPayment": "Waiting for payment",
         "cancelAmount": "Order total: {amount}. Nothing has been paid.",
         "refundTitle": "Cancel and refund {ref}?",
-        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed."
+        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed.",
+        "notShipped": "Not shipped yet"
       },
       "store": {
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
@@ -12741,13 +12743,12 @@
         "variants": "{count, plural, one {# variant} other {# variants}}",
         "noPrice": "No price",
         "madeToOrder": "Made to order",
-        "available": "{count} available",
+        "available": "{count} in stock",
         "range": "{from}–{to} of {total}",
         "previous": "Previous page",
         "next": "Next page"
       },
       "categories": {
-        "name": "Category name",
         "parent": "Parent category",
         "none": "Top level",
         "add": "Add category",
@@ -12757,7 +12758,7 @@
         "archive": "Archive",
         "restore": "Restore",
         "saved": "Category saved",
-        "detailsHint": "These show on the category page and in search results."
+        "loadError": "Categories could not be loaded."
       },
       "meta": {
         "description": "Variants are matched to the mirrored Meta catalogue by SKU = content ID. Importing creates draft products only; nothing existing is changed and nothing is published until you review it.",
@@ -12770,8 +12771,7 @@
         "import": "Import {count} as drafts",
         "importHint": "A Meta price is copied only when it is in the store currency. Review every draft before publishing.",
         "notImportable": "Content ID is not a valid SKU",
-        "imported": "{count} drafts created, {skipped} skipped",
-        "close": "Close"
+        "imported": "{count} drafts created, {skipped} skipped"
       },
       "metaSync": {
         "title": "Full Meta catalogue sync",
@@ -12903,14 +12903,11 @@
         "description": "Group products into pages shoppers can open, like Summer sale or New this week. Pick products by hand, or set rules and let the page fill itself.",
         "new": "Add collection",
         "empty": "No collections yet.",
-        "edit": "Edit",
-        "view": "View",
-        "published": "Live",
         "draft": "Hidden",
         "products": "{count, plural, one {# product} other {# products}}",
         "kinds": {
           "manual": "Hand-picked",
-          "smart": "Smart (rules)"
+          "smart": "By rules"
         },
         "dialogHint": "Shoppers see only published products that can be bought now.",
         "name": "Name",
@@ -12975,7 +12972,8 @@
         "previewIncomplete": "Complete the rules to see how many products match.",
         "previewLoading": "Counting products…",
         "previewFailed": "The count could not be loaded.",
-        "previewCount": "{count, plural, one {# product matches} other {# products match}}"
+        "previewCount": "{count, plural, one {# product matches} other {# products match}}",
+        "loadError": "Collections could not be loaded."
       },
       "csv": {
         "export": "Export CSV",
@@ -13341,7 +13339,6 @@
         "liveColumn": "Live",
         "editPrice": "Price of {name}",
         "editStock": "Stock on hand of {name}",
-        "onHand": "{count} on hand",
         "invalidPrice": "Enter an amount in the store currency.",
         "invalidStock": "Enter whole units.",
         "retry": "Retry",
@@ -13414,7 +13411,6 @@
       },
       "empty": "No tracked variants match.",
       "colProduct": "Product",
-      "colSku": "SKU",
       "colOnHand": "On hand",
       "colReserved": "Reserved",
       "colAvailable": "Available",
@@ -13425,15 +13421,7 @@
       "stockLine": "On hand {onHand} · reserved {reserved} · available {available}",
       "movements": {
         "title": "Stock history",
-        "titleFor": "Stock history: {label}",
-        "showAll": "Show all",
         "empty": "No stock changes yet.",
-        "colWhen": "When",
-        "colItem": "Item",
-        "colKind": "Change",
-        "colQty": "Qty",
-        "colAfter": "After",
-        "colBy": "By",
         "after": "{onHand} on hand, {reserved} reserved",
         "staff": "Staff",
         "system": "System",
@@ -17028,7 +17016,9 @@
       "transferred": "Stock moved.",
       "recent": "Recent moves",
       "noTransfers": "No stock was moved yet.",
-      "moved": "{quantity} from {from} to {to}"
+      "moved": "{quantity} from {from} to {to}",
+      "loadError": "Locations could not be loaded.",
+      "cancel": "Cancel"
     },
     "purchaseOrders": {
       "help": "Order stock from a supplier and receive it into a location when it arrives. Receiving adds to stock and tells customers who asked for a back-in-stock alert.",
@@ -17036,12 +17026,7 @@
       "needsCurrency": "Set the store currency in Store settings before adding purchase orders.",
       "empty": "No purchase orders yet.",
       "colSupplier": "Supplier",
-      "colStatus": "Status",
       "colReceived": "Received",
-      "colCost": "Cost",
-      "colCreated": "Created",
-      "view": "View",
-      "hide": "Hide",
       "colItem": "Item",
       "colOrdered": "Ordered",
       "colUnitCost": "Unit cost",
@@ -17070,7 +17055,9 @@
         "order": "Mark as ordered",
         "close": "Close",
         "cancel": "Cancel order"
-      }
+      },
+      "loadError": "Purchase orders could not be loaded.",
+      "receivedOf": "{received} of {ordered} received"
     },
     "priceRules": {
       "active": "Active",
@@ -27270,7 +27257,6 @@
       "archive": "Archive",
       "activeFor": "{name} live in the shop",
       "all": "All",
-      "categories": "Categories",
       "viewLabel": "View",
       "gridView": "Grid view",
       "tableView": "Table view",
@@ -28189,7 +28175,6 @@
         "template": "Create workspace template",
         "soon": "Soon"
       },
-      "hoursOnInbox": "Set on the Inbox rules page",
       "hoursEdit": "Edit hours",
       "detailsTitle": "Workspace details",
       "regionTitle": "Region and language",
@@ -29381,7 +29366,7 @@
   "AiUsage": {
     "title": "Usage this month",
     "description": "AI credits and tokens your workspace used this month.",
-    "period": "This month so far. Resets {date}.",
+    "period": "Resets {date}",
     "download": "Download CSV",
     "loadFailed": "Couldn't load AI usage.",
     "key": {

@@ -133,7 +133,7 @@ export function SettingsGroup({
         <GroupedList>
           <div>
             {/* Like a macOS System Settings row: the name, a grey line under it, the button on the right; no icon. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3">
               <div className="min-w-0 flex-[1_1_12rem]">
                 <h3 className={cn('text-[15px] font-medium', tone === 'danger' ? 'text-destructive' : 'text-foreground')}>{title}</h3>
                 {footer ? <div className="mt-0.5 text-[13px] text-muted-foreground">{footer}</div> : null}
@@ -183,7 +183,7 @@ export function SettingsGroup({
 function SettingsActionRow({ children }: { children: ReactNode }) {
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:px-6">
+      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 sm:col-start-2 sm:justify-end">{children}</div>
       </div>
     </div>
@@ -192,7 +192,7 @@ function SettingsActionRow({ children }: { children: ReactNode }) {
 
 /** Free content inside a group (a table, a form, a list) with the row padding. */
 export function SettingsBlock({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3.5 @2xl:px-6', className)}>{children}</div>;
+  return <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3.5', className)}>{children}</div>;
 }
 
 /** A plain group of rows with no header (for screens that title their groups themselves). */
@@ -252,7 +252,7 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5 @2xl:px-6', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center')}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center')}>
         <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1', !stacked && (hint && !folded ? 'sm:self-end' : 'sm:row-span-2'))}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
             <span className="block text-sm text-foreground @2xl:text-[15px]">{label}</span>
@@ -288,7 +288,7 @@ export function SettingsSwitchRow({ title, description, control, className }: {
   const folded = descriptionText.length > 48 ? descriptionText : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-    <div className="flex min-h-11 items-center gap-4 px-4 py-3 @2xl:px-6 @2xl:py-3.5">
+    <div className="flex min-h-11 items-center gap-4 px-4 py-3 @2xl:py-3.5">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 text-sm font-medium text-foreground @2xl:text-base">{title}</div>
@@ -325,7 +325,7 @@ export function SettingsAdvanced({ title, hint, children, className }: { title?:
     <div className={className}>
       <GroupedList>
         <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}
-          className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 @2xl:px-6">
+          className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50">
           <span className="min-w-0 flex-1">
             <span className="block text-sm text-foreground">{title ?? t('advanced')}</span>
             {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}

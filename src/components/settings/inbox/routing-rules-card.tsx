@@ -177,8 +177,8 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
                   <Switch checked={rule.enabled} disabled={busy} onCheckedChange={(on) => toggle(rule, on)}
                     aria-label={t("enabledLabel", { name: rule.name })} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{i + 1}. {rule.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="text-sm font-medium break-words text-foreground">{i + 1}. {rule.name}</p>
+                    <p className="text-xs break-words text-muted-foreground">
                       {describeConditions(rule.conditions, tags, numbers, t)} → {assigneeSummary(rule.assign_to)}
                       {rule.reassign_after_minutes ? ` · ${t("reassignSummary", { minutes: rule.reassign_after_minutes })}` : ""}
                     </p>

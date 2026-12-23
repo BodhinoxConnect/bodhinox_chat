@@ -53,7 +53,8 @@ const NAMES: Record<string, string> = {
 };
 /** An event code in words, with names spelled as names (pure): "settings.ai_master_switch" -> "Settings AI master switch". */
 export function auditWords(code: string): string {
-  const words = readableCode(code).replace(/[a-z]+/gi, (word) => NAMES[word.toLowerCase()] ?? word);
+  // "auth" and "commerce" only say which part of the app wrote the entry.
+  const words = readableCode(code.replace(/^(auth|commerce)[._](?=.)/, "")).replace(/[a-z]+/gi, (word) => NAMES[word.toLowerCase()] ?? word);
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 const isId = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value);
@@ -163,7 +164,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   const set = <K extends keyof AuditFilters>(key: K, value: AuditFilters[K]) => setFilters((f) => ({ ...f, [key]: value }));
   /** The second line: the category, then the details in words. Raw ids stay in the export. */
   const details = (entry: Entry) => [
-    tr(`chips.${categoryFor(entry.action) || "other"}`),
+    ...(categoryFor(entry.action) ? [tr(`chips.${categoryFor(entry.action)}`)] : []),
     ...Object.entries(entry.metadata).filter(([, value]) => value !== null && !isId(value)).map(([key, value]) =>
       typeof value === "boolean" ? (key === "on" || key === "enabled" ? tr(value ? "on" : "off") : `${auditWords(key)}: ${tr(value ? "yes" : "no")}`)
         : `${auditWords(key)}: ${typeof value === "string" && /^[a-z]+([._][a-z0-9]+)+$/.test(value) ? auditWords(value) : String(value)}`),
@@ -286,12 +287,13 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
                 <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] sm:items-center sm:gap-4">
                   <div className="min-w-0">
                     <p title={entry.action} className="truncate text-sm font-medium text-foreground">{auditWords(entry.action)}</p>
-                    <p className="text-[13px] break-words text-muted-foreground">{details(entry)}</p>
+                    <p className="text-[13px] break-words text-muted-foreground">
+                      {details(entry)}{entry.ip ? <>{details(entry) ? " · " : ""}<bdi dir="ltr">{entry.ip}</bdi></> : null}
+                    </p>
                   </div>
                   <div className="min-w-0 text-[13px] sm:text-end">
                     <p className="truncate text-foreground">{entry.actor ? entry.actor.name || t("formerMember") : t("system")}</p>
                     <p className="text-muted-foreground">{format.dateTime(new Date(entry.created_at), { dateStyle: "medium", timeStyle: "short" })}</p>
-                    {entry.ip && <p className="font-mono break-all text-muted-foreground" dir="ltr">{entry.ip}</p>}
                   </div>
                 </li>
               ))}

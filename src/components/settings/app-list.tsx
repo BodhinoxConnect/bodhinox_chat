@@ -59,21 +59,25 @@ export function AppList<Id extends string>({ header, footer, apps, onOpen }: {
   if (!apps.length) return null;
   return (
     <GroupedList header={header} footer={footer}>
-      {apps.map(({ id, name, text, icon: Icon, state, account }) => (
+      {apps.map(({ id, name, text, icon: Icon, state, account }) => {
+        const status = state === undefined ? null : (
+          <span className={state === 'attention' ? 'font-medium text-amber-700 dark:text-amber-300' : undefined}>
+            {state === 'ok' ? t('connected') : state === 'attention' ? t('attention') : t('notConnected')}
+          </span>
+        );
+        return (
         <GroupedListRow
           key={id}
           title={name}
-          subtitle={account || text}
+          // On a phone the state goes under the text, so a name is never cut.
+          subtitle={<>{account || text}{status && <span className="block sm:hidden">{status}</span>}</>}
           leading={<Icon aria-hidden className="size-5 text-muted-foreground" />}
-          trailing={state === undefined ? undefined : (
-            <span className={state === 'attention' ? 'font-medium text-amber-700 dark:text-amber-300' : undefined}>
-              {state === 'ok' ? t('connected') : state === 'attention' ? t('attention') : t('notConnected')}
-            </span>
-          )}
+          trailing={status && <span className="max-sm:hidden">{status}</span>}
           chevron
           onClick={() => onOpen(id)}
         />
-      ))}
+        );
+      })}
     </GroupedList>
   );
 }

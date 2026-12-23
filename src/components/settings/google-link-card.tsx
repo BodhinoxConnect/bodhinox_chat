@@ -122,7 +122,7 @@ export function GoogleLinkCard() {
         </SettingsBlock>
         {messageRow}
         <GroupedListRow
-          className="@2xl:px-6"
+         
           title={<span className={busy || !user?.email ? 'text-muted-foreground' : 'text-primary'}>{t('setPassword')}</span>}
           onClick={busy || !user?.email ? undefined : () => void sendSetPasswordLink()}
         />

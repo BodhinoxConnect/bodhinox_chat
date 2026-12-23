@@ -311,14 +311,13 @@ export function NotificationPreferences({ className }: { className?: string }) {
       ) : (
         <>
           {!loaded.email_available && <p className="px-4 text-sm text-muted-foreground">{t('emailUnavailable')}</p>}
-          {!loaded.push_available && <p className="px-4 text-sm text-muted-foreground">{tr('pushUnavailable')}</p>}
           {GROUPS.map((group) => {
             const prefs = draft.preferences.filter((p) => (group.key === 'workspace' ? !GROUPED.has(p.event) : group.events.includes(p.event)));
             if (prefs.length === 0) return null;
             const title = tr(`groups.${group.key}`);
             return (
               <div key={group.key} role="table" aria-label={title} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
-                <div role="row" className="flex items-center gap-2 px-4 py-4 sm:gap-3 @2xl:px-6">
+                <div role="row" className="flex items-center gap-2 px-4 py-4 sm:gap-3">
                   <span role="columnheader" className="flex min-w-0 flex-1 items-center gap-3.5 text-base font-semibold text-foreground">
                     <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
                   </span>
@@ -329,7 +328,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 {prefs.map((pref) => {
                   const label = events(`${pref.event}.label`);
                   return (
-                    <div role="row" key={pref.event} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-14 items-center gap-2 px-4 py-3 sm:gap-3 @2xl:px-6')}>
+                    <div role="row" key={pref.event} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-14 items-center gap-2 px-4 py-3 sm:gap-3')}>
                       <div role="cell" className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-foreground">{label}</p>
                         <p className="text-xs text-muted-foreground">{events(`${pref.event}.description`)}</p>
@@ -357,7 +356,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 control={<Switch checked={draft.quiet.enabled} disabled={saving} aria-label={tr('quietTitle')} onCheckedChange={(enabled) => setQuiet({ enabled })} />} />
               {draft.quiet.enabled && (
                 <>
-                  <div className={cn(SETTINGS_ROW_HAIRLINE, 'grid min-h-11 grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 @2xl:px-6')}>
+                  <div className={cn(SETTINGS_ROW_HAIRLINE, 'grid min-h-11 grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6')}>
                     <div>
                       <p className="text-sm font-medium text-foreground">{tr('quietBetween')}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground">{tr('quietZone', { zone: browserZone() })}</p>

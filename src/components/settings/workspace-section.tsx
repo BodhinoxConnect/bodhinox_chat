@@ -291,7 +291,6 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             facts={[
               { label: t('localTime'), value: now?.time ?? '—' },
               { label: t('openToday'), value: openToday },
-              { label: t('language'), value: saved?.default_language ? tLang(saved.default_language) : t('languageUnset') },
             ]}
           />
           <SettingsGroup icon={Building2} title={t('detailsTitle')} footer={!canEdit ? t('adminsOnly') : undefined}>
@@ -375,7 +374,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             )}
             <CurrencyRow />
             {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
-            <SettingsRow label={tHours('hours')} hint={t('hoursOnInbox')}>
+            <SettingsRow label={tHours('hours')}>
               <div className="flex flex-col items-start">
                 <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
                   // Leaving General with unsaved edits drops them; ask first, like the rail does.

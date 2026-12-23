@@ -30,7 +30,7 @@ import { MetaAdAccounts } from './meta-ad-accounts';
 import { MetaAdsSetup } from './meta-ads-setup';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
 import { META_ADS_FEATURES, useMetaConnection, type MetaAdsStatus } from './use-meta-connection';
-import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 export const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
 
@@ -87,7 +87,6 @@ export function MetaAdsCard() {
     <div className="space-y-6">
       <SettingsGroup
         footer={status?.enabled && !connection ? undefined : t('description')}
-        more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !status?.enabled || !connection, onSelect: () => void disconnect() }]}
       >
         {!status && !loadFailed && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
         {loadFailed && <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>}
@@ -107,12 +106,12 @@ export function MetaAdsCard() {
             <GroupedListRow
               title={connection.adAccountName ? <>{t('adAccount')}: <span className="font-medium">{connection.adAccountName}</span></> : t('title')}
               subtitle={connection.pageName ? <>{t('page')}: {connection.pageName}</> : undefined}
-              trailing={
+              trailing={<span className="flex items-center gap-1">{
                 connection.status === 'active' ? <Badge variant="secondary">{t('statusActive')}</Badge>
                 : connection.status === 'pending' ? <Badge variant="outline">{t('statusPending')}</Badge>
                 : connection.status === 'token_invalid' ? <Badge variant="destructive">{t('statusTokenInvalid')}</Badge>
                 : undefined
-              }
+              }<SettingsMoreMenu className="-me-2" actions={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit, onSelect: () => void disconnect() }]} /></span>}
               className="[&_.truncate]:whitespace-normal"
             />
 

@@ -70,7 +70,7 @@ export function DeviceSessionsCard() {
   return (
     <SettingsGroup icon={MonitorSmartphone} title={t('title')} footer={t('description')}>
       {sessions === null && !message && (
-        <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-3 @2xl:px-6')} aria-busy="true" aria-label={t('loading')}>
+        <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-3')} aria-busy="true" aria-label={t('loading')}>
           <div className="size-5 animate-pulse rounded bg-muted" />
           <div className="flex-1 space-y-1.5">
             <div className="h-3.5 w-1/2 animate-pulse rounded bg-muted" />
@@ -84,7 +84,7 @@ export function DeviceSessionsCard() {
         // Where it was signed in from (v1.4-p); the server sends neither while its switch is off.
         const place = [session.ip && t('ip', { ip: session.ip }), session.country && countryName(locale, session.country)].filter(Boolean).join(' · ');
         return (
-          <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3.5 px-4 py-3 @2xl:px-6')}>
+          <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3.5 px-4 py-3')}>
             <SettingsIcon icon={Icon} tone="neutral" />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
@@ -118,7 +118,7 @@ export function DeviceSessionsCard() {
       })}
       {!showAll && sessions && sessions.length > FIRST && (
         <GroupedListRow
-          className="@2xl:px-6"
+         
           title={t('showAll', { count: sessions.length })}
           trailing={<ChevronDown aria-hidden className="size-4" />}
           onClick={() => setShowAll(true)}
@@ -133,7 +133,7 @@ export function DeviceSessionsCard() {
       )}
       {others > 0 && (
         <GroupedListRow
-          className="@2xl:px-6"
+         
           destructive
           title={t('signOutOthers', { count: others })}
           onClick={busy !== null ? undefined : async () => {

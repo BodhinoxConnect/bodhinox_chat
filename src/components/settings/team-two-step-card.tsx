@@ -107,7 +107,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         </SettingsRow>
       )}
       {state.members.map((member) => (
-        <div key={member.userId} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 @2xl:px-6')}>
+        <div key={member.userId} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
           <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(member.name || member.email || ''))}>{initials(member.name || member.email || '')}</span>
           <p className="min-w-0 flex-1 truncate text-sm font-medium">
             <Bdi>{member.name || member.email}</Bdi>
