@@ -2,7 +2,7 @@
 // appointments cancelled while the calendar was disconnected; without it a reconnect leaves them, and their times stay blocked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ sync: vi.fn(async (..._args: unknown[]) => {}) }));
+const h = vi.hoisted(() => ({ sync: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}) }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: vi.fn() }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({}) }));
