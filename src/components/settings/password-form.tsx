@@ -113,6 +113,7 @@ export function PasswordForm() {
         actionAt="row"
         action={
           <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={saving} onClick={close}>{t('cancel')}</Button>
           <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={saving || !current || !next || !confirm}>
             {saving ? (
               <>
@@ -123,7 +124,6 @@ export function PasswordForm() {
               t('updatePassword')
             )}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={saving} onClick={close}>{t('cancel')}</Button>
           </div>
         }
       >

@@ -156,8 +156,8 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
                     autoFocus
                     onChange={(e) => setEditing({ id: type.id, name: e.target.value })}
                   />
-                  <Button type="submit" size="sm" variant="outline" disabled={!validName(editing.name) || busy === type.id}>{t('save')}</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{t('cancel')}</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>{t('cancel')}</Button>
+                  <Button type="submit" size="sm" disabled={!validName(editing.name) || busy === type.id}>{t('save')}</Button>
                 </form>
               ) : (
                 <>

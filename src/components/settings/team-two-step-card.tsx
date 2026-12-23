@@ -100,8 +100,8 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         <SettingsRow label={t('codeLabel')} htmlFor="team-two-step-code">
           <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void save(pending, code.trim()); }}>
             <Input id="team-two-step-code" autoComplete="one-time-code" autoFocus value={code} maxLength={100} onChange={(event) => setCode(event.target.value)} />
+            <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => { setPending(null); setCode(''); }}>{t('cancel')}</Button>
             <Button type="submit" size="sm" disabled={saving || !code.trim()}>{t('confirm')}</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setPending(null); setCode(''); }}>{t('cancel')}</Button>
           </form>
           <EmailCodeButton />
         </SettingsRow>

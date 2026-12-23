@@ -195,10 +195,9 @@ function SettingsPageInner() {
     // A store section picked in one Shop group does not carry over to another page.
     params.delete('section');
     for (const param of APP_PARAMS) params.delete(param);
-    // From the list, or from a page to one inside it (Plan to Invoices), Back returns; from pane to pane it takes its place.
-    const deeper = !rawTab || (next !== REVIEW_SECTION && next !== current && railSection(next) === current);
+    // Each section is a step, as in System Settings: the back arrow returns to the one before.
     // The page is drawn in the browser, so only the address changes; asking the server again kept people waiting.
-    window.history[deeper ? 'pushState' : 'replaceState'](null, '', `/settings?${params.toString()}`);
+    window.history[next !== current || openedApp || !rawTab ? 'pushState' : 'replaceState'](null, '', `/settings?${params.toString()}`);
     return true;
   };
   const select = (next: SettingsSection | ExtraSection) => { void go(next); };

@@ -155,7 +155,7 @@ export function WebchatAdmin({ available, initial = null }: { available: boolean
               {domainInvalid && <p role="alert" className="text-xs text-destructive">{t('domainInvalid')}</p>}
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setCreating(false)}>{t('cancel')}</Button>
+              <Button type="button" variant="outline" onClick={() => setCreating(false)}>{t('cancel')}</Button>
               <Button type="button" onClick={() => void create()} disabled={busy || !body}>
                 {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('create')}
               </Button>

@@ -601,7 +601,7 @@ function WhatsAppConfigBody() {
 
         {showTabs ? (
           <Tabs value={tab} onValueChange={(v) => setTab(v as WhatsAppTab)} className="gap-6">
-            <TabsList data-wa-tabs aria-label={t('tabs.label')} className="no-scrollbar max-w-full overflow-x-auto overflow-y-hidden">
+            <TabsList data-wa-tabs aria-label={t('tabs.label')} className="no-scrollbar max-w-full justify-start overflow-x-auto overflow-y-hidden">
               {WHATSAPP_TABS.map((id) => (
                 <TabsTrigger key={id} value={id} className="px-3">
                   {t(`tabs.${id}`)}

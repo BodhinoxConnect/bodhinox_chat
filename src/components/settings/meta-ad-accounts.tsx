@@ -92,7 +92,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
     </Button>
   ) : (
     <>
-      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" onClick={() => setAvailable(null)}>{t('cancel')}</Button>
+      <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAvailable(null)}>{t('cancel')}</Button>
       {picking && (
         <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !choice} onClick={() => void change('add', choice)}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}

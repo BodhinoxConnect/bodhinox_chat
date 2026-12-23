@@ -42,53 +42,56 @@ A tick means: follows the pattern, and looked at in the app. Notes say what was 
 
 ### Sections
 
-- [ ] Side list, open and folded
-- [ ] Search and its results
-- [ ] Save bar
-- [ ] Your profile
-- [ ] Login & security
-- [ ] Privacy & access
-- [ ] Notifications
-- [ ] General, with Currency
-- [ ] Team (members, invitations, teams, roles)
-- [ ] Plan & billing
-- [ ] Invoices
-- [ ] Billing details
-- [ ] Audit log
-- [ ] Media library
-- [ ] WhatsApp
-- [ ] Instagram
-- [ ] Website chat
-- [ ] Working hours
-- [ ] Chat assignment
-- [ ] Quick replies
-- [ ] Needs review
-- [ ] AI setup
-- [ ] AI behaviour
-- [ ] AI channels
-- [ ] AI usage
-- [ ] Integrations: the list, and a page per app
-- [ ] Payment providers: the list, and a page per provider
-- [ ] API & webhooks
-- [ ] Conversion events
-- [ ] Shop (the shell only; the pages belong to the store work)
+- [x] Side list, open and folded
+- [x] Search and its results
+- [x] Save bar
+- [x] Your profile
+- [x] Login & security
+- [x] Privacy & access
+- [x] Notifications
+- [x] General, with Currency
+- [x] Team (members, invitations, teams, roles)
+- [x] Plan & billing
+- [x] Invoices
+- [x] Billing details
+- [x] Audit log
+- [x] Media library
+- [x] WhatsApp
+- [x] Instagram
+- [x] Website chat
+- [x] Working hours
+- [x] Chat assignment
+- [x] Quick replies
+- [x] Needs review
+- [x] AI setup
+- [x] AI behaviour
+- [x] AI channels
+- [x] AI usage
+- [x] Integrations: the list, and a page per app
+- [x] Payment providers: the list, and a page per provider
+- [x] API & webhooks
+- [x] Conversion events
+- [x] Shop (the shell only; the pages belong to the store work)
 
 ### Pop-ups
 
-- [ ] Profile photo menu
-- [ ] Login phone, member channels, invite member
-- [ ] Sessions and devices
-- [ ] Account export, delete workspace, support access
-- [ ] Downgrade plan, rate card
-- [ ] Media files
-- [ ] Connect WhatsApp, embedded sign-up steps, business profile, chat links
-- [ ] Connect Instagram
-- [ ] Routing rule, quick reply, team
+All of them were changed in code to the pattern. A tick means it was also opened in the app.
+
+- [x] Invite member, a member's "More" menu
+- [x] Delete account, delete workspace, support access
+- [x] Routing rule, quick reply, team
+- [x] API key, webhook, webhook log, incoming link
+- [x] Workspace attribute
+- [x] Tracked chat link
+- [x] "More" menus, search results, the leave-without-saving alert
+- [ ] Business profile: the window opens, but its fields were not seen (they kept loading)
+- [ ] Login phone, member channels
+- [ ] Sessions and devices, account export
+- [ ] Downgrade plan, rate card (needs a plan or a charge the demo does not have)
+- [ ] Connect WhatsApp and Instagram, embedded sign-up steps (they start a real connection)
 - [ ] AI knowledge
-- [ ] CRM fields and sync log, WooCommerce
-- [ ] API key, webhook, webhook log, incoming link
-- [ ] Workspace attribute, conversion event
-- [ ] "More" menus and confirmation alerts
+- [ ] CRM fields and sync log, WooCommerce windows
+- [ ] Profile photo menu (it opens the computer's file window), media file view, conversion event
 
 ## Choices made for you
 
@@ -98,6 +101,7 @@ A tick means: follows the pattern, and looked at in the app. Notes say what was 
 - "Step 1 · Connect provider" is now "Provider account".
 - "AI tokens this month" is gone from AI behaviour's quality list: the budget on the same page and AI usage both show it.
 - WhatsApp: when a number needs reconnecting, one message explains it and says what to do. The number's own row then shows only "Reconnect needed".
+- Switching sections is now a step in the browser's history, so Back returns to the section before. Until now it left Settings.
 - The buttons beside "Delete my account" read "Delete…", so the same words do not stand twice in a row.
 
 ## Round 1
@@ -131,6 +135,23 @@ Found and fixed:
 5. "Knowledge indexing…" was explained twice on AI usage, and "nothing is sent until a person presses Send" twice on AI behaviour.
 6. The Hindi WhatsApp warning told people to fill in a form that is not there. It now matches the other languages.
 7. Website chat pointed to "Settings > Inbox", a page with another name. It says "Working hours".
+
+8. Windows squeezed their labels beside the field. Rows in a window now stack: label, field, help.
+9. The buttons of a long window (Add webhook) were far below the fold, and every window placed them differently. One footer now: always in view, at the bottom right, Cancel first.
+10. The invitation, API key and shared value windows used technical words ("plaintext", "service"). Plain sentences now.
+11. The Team page's tab said "Groups" and its heading "Teams". Both say "Teams", and only the tab shows it.
+12. On a phone, WhatsApp's first tab (Numbers) was cut off at the left and could not be reached.
+13. The back arrow left Settings instead of returning to the section before. It now steps back and forward through the sections, and asks first when there are unsaved changes. The browser's own Back does the same steps, but does not ask.
+14. Meta ads still said "Connect a Meta ad account" when one was connected.
+15. In five small forms Cancel stood after the main button, or had no outline.
+
+Hallmark's slop check, 91 files: 12 fails, 18 reflexes, 7 warnings. All read, none changed: the dash is a time range (09:30–13:00), the focus rings come from the shared controls it does not follow, the spinners show real work, and the colours it lists are the red, amber and green of a status.
+
+Second look: every section at 320px (nothing cut, no sideways scroll); in dark: Overview, General, Team, Plan & billing, Audit log, WhatsApp, AI behaviour, AI usage, Meta ads, API & webhooks.
+
+### The red "1 Issue" badge
+
+It did not come back in either round, and Settings raised no error of its own. The only page error seen was from the Next.js dev tools: "Router action dispatched before initialization", when a file is saved while a page is still loading. That is probably what the badge showed. It cannot happen in the real app.
 
 ## Sources
 

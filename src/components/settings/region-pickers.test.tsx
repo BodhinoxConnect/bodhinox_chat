@@ -67,6 +67,7 @@ vi.mock('@/lib/i18n/locale-client', () => ({
   syncLocale: async () => h.locale, saveLocale: vi.fn(), saveRegion: h.saveRegion,
 }));
 vi.mock('./settings-draft', () => ({
+  useUnsavedSections: () => new Set(),
   useSettingsDraft: (_section: string, draft: { save: () => Promise<boolean> }) => { h.save = draft.save; },
   useReloadWhenSaved: () => h.reload,
 }));

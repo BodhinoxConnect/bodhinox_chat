@@ -86,7 +86,7 @@ export function MetaAdsCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        footer={status?.enabled && !connection ? undefined : t('description')}
+        footer={connection?.status === 'active' || (status?.enabled && !connection) ? undefined : t('description')}
       >
         {!status && !loadFailed && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
         {loadFailed && <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>}
