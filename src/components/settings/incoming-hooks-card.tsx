@@ -526,7 +526,7 @@ function HookForm({ initial, busy, onSave, onTest }: {
           {result && <HookTestResult result={result} />}
         </div>
       </div>
-      <SettingsSheetFooter flush>
+      <SettingsSheetFooter cancel flush>
         <Button disabled={busy || !draft.name.trim() || !draft.phone.trim()} onClick={() => void onSave(draft.id, config)}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('save')}

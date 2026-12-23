@@ -124,7 +124,7 @@ function DisplayFieldsForm({ provider, saved, onSaved }: { provider: CrmProvider
       <p className="text-muted-foreground text-xs tabular-nums" aria-live="polite">{t('count', { count: picked.length, max: CRM_DISPLAY_FIELDS_MAX })}</p>
       <DisplayFieldsList fields={fields} picked={picked} missing={missing} query={query} onToggle={(n) => setPicked((list) => toggleDisplayField(list, n))} />
       <p className="text-muted-foreground text-xs">{t('choiceNote', { provider: CRM_PROVIDER_NAMES[provider] })}</p>
-      <SettingsSheetFooter>
+      <SettingsSheetFooter cancel>
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {t('save')}

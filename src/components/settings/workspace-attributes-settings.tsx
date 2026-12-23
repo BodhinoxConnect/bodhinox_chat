@@ -148,7 +148,7 @@ export function WorkspaceAttributesSettings() {
               {t('secretLabel')}
               <Switch checked={secret} onCheckedChange={(checked) => setSecret(checked === true)} />
             </label>
-            <SettingsSheetFooter>
+            <SettingsSheetFooter cancel>
               <Button type="submit" className="min-h-11 sm:min-h-9" disabled={busy || !key.trim() || !value || !allowed}>
                 {busy && <Loader2 className="size-4 animate-spin" />}
                 {t('save')}

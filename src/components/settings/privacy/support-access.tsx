@@ -183,7 +183,7 @@ export function SupportAccess(): React.ReactElement | null {
               </SettingsGroup>
               {message && sheetOpen ? <p role="status" className="mt-3 px-4 text-sm">{message}</p> : null}
             </div>
-            <SettingsSheetFooter flush>
+            <SettingsSheetFooter cancel flush>
               <Button type="submit" className="min-h-11" disabled={busy !== null || reason.trim().length < 10 || !email.includes('@')}>
                 {t('grant.submit')}
               </Button>
