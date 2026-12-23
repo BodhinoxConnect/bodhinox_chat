@@ -2033,7 +2033,9 @@
         "shop_spend": "스토어 구매 금액",
         "shop_order_date": "스토어 주문일",
         "shop_bought": "스토어 구매 상품",
-        "shop_rfm": "우수 고객"
+        "shop_rfm": "우수 고객",
+        "campaign_button": "캠페인 버튼을 누름",
+        "form_answer": "양식 질문에 답함"
       },
       "ops": {
         "has_any": "다음 중 하나라도 있음",
@@ -2063,7 +2065,9 @@
         "open": "열려 있음(최근 24시간 이내에 메시지를 보냄)",
         "closed": "닫힘",
         "bought": "구매함",
-        "not_bought": "구매한 적 없음"
+        "not_bought": "구매한 적 없음",
+        "tapped": "누른 버튼:",
+        "answered": "답변:"
       },
       "noLists": "아직 목록이 없습니다",
       "campaignLabel": "캠페인",
@@ -2137,7 +2141,14 @@
           "lost": "오래전에 한 번 구매했습니다. 재방문 혜택을 한 번만 보내고 더는 연락하지 마세요.",
           "big_spenders": "가장 많이 지출합니다. 할인보다 우선 구매 기회나 프리미엄 상품을 제안하세요."
         }
-      }
+      },
+      "chooseButton": "버튼 선택",
+      "noReplyButtons": "이 캠페인의 템플릿에는 답장 버튼이 없습니다",
+      "chooseForm": "양식 선택",
+      "chooseQuestion": "질문 선택",
+      "chooseAnswer": "답변 선택",
+      "buttonTapped": "\"{button}\" 버튼을 누름",
+      "notListed": "(더 이상 목록에 없음)"
     },
     "identity": {
       "title": "채널 ID",
@@ -2440,11 +2451,18 @@
         "broken": "이 세그먼트가 사용하는 라벨, 목록, 필드 또는 캠페인이 삭제되었습니다. 다시 사용하려면 세그먼트를 수정하세요.",
         "deletedItem": "삭제된 항목",
         "subscribed": "구독 중",
-        "unsubscribed": "구독 취소"
+        "unsubscribed": "구독 취소",
+        "freeze": "목록으로 고정",
+        "frozenDone": "\"{name}\" 목록을 {count, plural, other {#명}}으로 만들었습니다",
+        "frozenQueued": "\"{name}\" 목록으로 사람들을 복사하고 있습니다. 곧 준비됩니다.",
+        "freezeFailed": "세그먼트를 고정하지 못했습니다",
+        "openLists": "목록 열기"
       },
       "listsTab": {
         "emptyTitle": "아직 목록이 없습니다",
-        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요."
+        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요.",
+        "copying": "사람들을 복사하는 중…",
+        "copyFailed": "복사하지 못했습니다. 이 목록을 삭제하고 세그먼트를 다시 고정하세요."
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
@@ -2550,7 +2568,13 @@
           "updated": "업데이트됨",
           "skipped": "이미 있어 건너뜀"
         },
-        "fieldsRejected": "필드 유형에 맞지 않는 사용자 지정 값 {count}개를 건너뛰었습니다"
+        "fieldsRejected": "필드 유형에 맞지 않는 사용자 지정 값 {count}개를 건너뛰었습니다",
+        "addToList": "모두 목록에 추가",
+        "noList": "목록 없음",
+        "newList": "새 목록…",
+        "newListName": "새 목록 이름",
+        "listedCount": "{count, plural, other {#명}}을 \"{name}\"에 추가했습니다",
+        "listCreateFailed": "목록을 만들지 못했습니다"
       },
       "whatsappUser": "WhatsApp 사용자"
     },

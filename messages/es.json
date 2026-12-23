@@ -2033,7 +2033,9 @@
         "shop_spend": "Gasto en la tienda",
         "shop_order_date": "Fecha de pedido en la tienda",
         "shop_bought": "Compra en la tienda",
-        "shop_rfm": "Mejores clientes"
+        "shop_rfm": "Mejores clientes",
+        "campaign_button": "Tocó un botón de campaña",
+        "form_answer": "Respondió una pregunta de formulario"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -2063,7 +2065,9 @@
         "open": "está abierta (escribió en las últimas 24 horas)",
         "closed": "se ha cerrado",
         "bought": "compró",
-        "not_bought": "nunca compró"
+        "not_bought": "nunca compró",
+        "tapped": "tocó",
+        "answered": "respondió"
       },
       "noLists": "Aún no hay listas",
       "campaignLabel": "Campaña",
@@ -2137,7 +2141,14 @@
           "lost": "Compraron una vez, hace mucho. Prueba una oferta de regreso y luego no insistas.",
           "big_spenders": "Son los que más gastan. Ofréceles acceso anticipado o una gama prémium en lugar de un descuento."
         }
-      }
+      },
+      "chooseButton": "Elige un botón",
+      "noReplyButtons": "La plantilla de esta campaña no tiene botones de respuesta",
+      "chooseForm": "Elige un formulario",
+      "chooseQuestion": "Elige una pregunta",
+      "chooseAnswer": "Elige una respuesta",
+      "buttonTapped": "tocó \"{button}\"",
+      "notListed": "(ya no aparece)"
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2440,11 +2451,18 @@
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
-        "unsubscribed": "dado de baja"
+        "unsubscribed": "dado de baja",
+        "freeze": "Congelar como lista",
+        "frozenDone": "Lista \"{name}\" creada con {count, plural, one {# persona} other {# personas}}",
+        "frozenQueued": "Copiando personas en \"{name}\". Estará lista en breve.",
+        "freezeFailed": "No se pudo congelar el segmento",
+        "openLists": "Abrir listas"
       },
       "listsTab": {
         "emptyTitle": "Aún no hay listas",
-        "emptyText": "Elige contactos a mano para una lista y luego envíale mensajes o expórtala."
+        "emptyText": "Elige contactos a mano para una lista y luego envíale mensajes o expórtala.",
+        "copying": "Copiando personas…",
+        "copyFailed": "La copia falló. Elimina esta lista y congela el segmento de nuevo."
       },
       "fieldsTab": {
         "hint": "Los campos personalizados aparecen en cada contacto y se pueden usar en segmentos.",
@@ -2550,7 +2568,13 @@
           "updated": "Actualizados",
           "skipped": "Omitidos, ya existían"
         },
-        "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}"
+        "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}",
+        "addToList": "Añadir a todos a una lista",
+        "noList": "Ninguna lista",
+        "newList": "Lista nueva…",
+        "newListName": "Nombre de la lista nueva",
+        "listedCount": "{count, plural, one {# persona añadida} other {# personas añadidas}} a \"{name}\"",
+        "listCreateFailed": "No se pudo crear la lista"
       },
       "whatsappUser": "Usuario de WhatsApp"
     },

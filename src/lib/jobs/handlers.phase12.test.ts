@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   spendAlert: vi.fn(async () => false),
   browse: vi.fn(async () => null),
   codAnswer: vi.fn(async () => null),
+  freeze: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -67,6 +68,7 @@ vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'wha
 
 vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer }));
 
+vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
 import type { Job } from './queue';
 
@@ -83,6 +85,14 @@ describe('inbox.notification_instant_email', () => {
   it('sends for the job tenant only (v1.3-a)', async () => {
     await handleJob(job('inbox.notification_instant_email'));
     expect(h.instant).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+});
+
+describe('audience.freeze_segment', () => {
+  it('fills the list in the job tenant, with the attempt it is on (v3.1-b)', async () => {
+    const payload = { listId: RUN, segmentId: RUN };
+    await handleJob(job('audience.freeze_segment', payload));
+    expect(h.freeze).toHaveBeenCalledExactlyOnceWith(ACCOUNT, payload, { attempts: 1, maxAttempts: 3 });
   });
 });
 

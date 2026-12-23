@@ -1,5 +1,6 @@
 // POST /api/contacts/import — one batch (up to IMPORT_BATCH_SIZE rows) of a
-// CSV import: { rows: [{ phone, name?, email?, company?, tagIds? }], updateExisting? }.
+// CSV import: { rows: [{ phone, name?, email?, company?, tagIds? }], updateExisting?, listId? }.
+// listId (v3.1-b, refused while AUDIENCE_TOOLS_ENABLED is off): everyone in the batch joins that list.
 // Agents and above; the proxy enforces Origin and CSRF on every API mutation.
 
 import { NextResponse } from 'next/server';

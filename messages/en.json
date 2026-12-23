@@ -2033,7 +2033,9 @@
         "shop_spend": "Shop spend",
         "shop_order_date": "Shop order date",
         "shop_bought": "Shop purchase",
-        "shop_rfm": "Best customers"
+        "shop_rfm": "Best customers",
+        "campaign_button": "Tapped a campaign button",
+        "form_answer": "Answered a form question"
       },
       "ops": {
         "has_any": "has any of",
@@ -2063,7 +2065,9 @@
         "open": "is open (they wrote in the last 24 hours)",
         "closed": "has closed",
         "bought": "bought",
-        "not_bought": "never bought"
+        "not_bought": "never bought",
+        "tapped": "tapped",
+        "answered": "answered"
       },
       "noLists": "No lists yet",
       "campaignLabel": "Campaign",
@@ -2137,7 +2141,14 @@
           "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
           "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
         }
-      }
+      },
+      "chooseButton": "Choose a button",
+      "noReplyButtons": "This campaign's template has no reply buttons",
+      "chooseForm": "Choose a form",
+      "chooseQuestion": "Choose a question",
+      "chooseAnswer": "Choose an answer",
+      "buttonTapped": "tapped \"{button}\"",
+      "notListed": "(no longer listed)"
     },
     "identity": {
       "title": "Channel identities",
@@ -2440,11 +2451,18 @@
         "broken": "A label, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
-        "unsubscribed": "unsubscribed"
+        "unsubscribed": "unsubscribed",
+        "freeze": "Freeze as a list",
+        "frozenDone": "List \"{name}\" created with {count, plural, one {# person} other {# people}}",
+        "frozenQueued": "Copying people into \"{name}\". It will be ready shortly.",
+        "freezeFailed": "Could not freeze the segment",
+        "openLists": "Open lists"
       },
       "listsTab": {
         "emptyTitle": "No lists yet",
-        "emptyText": "Hand-pick contacts into a list, then message it or export it."
+        "emptyText": "Hand-pick contacts into a list, then message it or export it.",
+        "copying": "Copying people…",
+        "copyFailed": "The copy failed. Delete this list and freeze the segment again."
       },
       "fieldsTab": {
         "hint": "Custom fields show on every contact and can be used in segments.",
@@ -2550,7 +2568,13 @@
           "updated": "Updated",
           "skipped": "Skipped, already here"
         },
-        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
+        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}",
+        "addToList": "Add everyone to a list",
+        "noList": "No list",
+        "newList": "New list…",
+        "newListName": "Name of the new list",
+        "listedCount": "{count, plural, one {# person} other {# people}} added to \"{name}\"",
+        "listCreateFailed": "Could not create the list"
       },
       "whatsappUser": "WhatsApp user"
     },

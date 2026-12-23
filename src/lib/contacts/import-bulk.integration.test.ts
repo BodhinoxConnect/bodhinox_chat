@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import type { TenantContext } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError } from '@/lib/audience/filter';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { BulkCountChangedError, bulkContactAction } from './bulk';
 import { importContactBatch } from './import';
 
@@ -56,7 +57,7 @@ describe.skipIf(!ownerUrl || !appUrl)('contact import batches and bulk actions o
       { phone: '919876500001', name: 'Repeated in the batch' },
       { phone: '919876500002', name: 'New two' },
     ];
-    expect(await importContactBatch(a, { rows })).toEqual({ imported: 2, updated: 0, skipped: 151, tagsAssigned: 1, fieldsSet: 0, fieldsRejected: 0 });
+    expect(await importContactBatch(a, { rows })).toEqual({ imported: 2, updated: 0, skipped: 151, tagsAssigned: 1, fieldsSet: 0, fieldsRejected: 0, listed: 0 });
     const created = await owner.query("SELECT id, phone, name, company FROM contacts WHERE account_id=$1 AND phone_normalized='919876500001'", [accountA]);
     expect(created.rows[0]).toMatchObject({ phone: '+919876500001', name: "Siobhan O'Brien", company: "Kelly's" });
     // The other workspace's tag is never linked.
@@ -66,12 +67,12 @@ describe.skipIf(!ownerUrl || !appUrl)('contact import batches and bulk actions o
 
   it('updates existing contacts and tags them only when asked; blanks keep stored values', async () => {
     const asha = { phone: '14155550201', name: 'Asha Rao', tagIds: [lead] };
-    expect(await importContactBatch(a, { rows: [asha] })).toEqual({ imported: 0, updated: 0, skipped: 1, tagsAssigned: 0, fieldsSet: 0, fieldsRejected: 0 });
-    expect(await importContactBatch(a, { rows: [asha], updateExisting: true })).toEqual({ imported: 0, updated: 1, skipped: 0, tagsAssigned: 1, fieldsSet: 0, fieldsRejected: 0 });
+    expect(await importContactBatch(a, { rows: [asha] })).toEqual({ imported: 0, updated: 0, skipped: 1, tagsAssigned: 0, fieldsSet: 0, fieldsRejected: 0, listed: 0 });
+    expect(await importContactBatch(a, { rows: [asha], updateExisting: true })).toEqual({ imported: 0, updated: 1, skipped: 0, tagsAssigned: 1, fieldsSet: 0, fieldsRejected: 0, listed: 0 });
     const row = (await owner.query("SELECT id, name, company FROM contacts WHERE account_id=$1 AND phone_normalized='14155550201'", [accountA])).rows[0];
     expect(row).toMatchObject({ name: 'Asha Rao', company: 'Old Co' });
     // Same values again: nothing changes, the tag link already exists.
-    expect(await importContactBatch(a, { rows: [asha], updateExisting: true })).toEqual({ imported: 0, updated: 0, skipped: 1, tagsAssigned: 0, fieldsSet: 0, fieldsRejected: 0 });
+    expect(await importContactBatch(a, { rows: [asha], updateExisting: true })).toEqual({ imported: 0, updated: 0, skipped: 1, tagsAssigned: 0, fieldsSet: 0, fieldsRejected: 0, listed: 0 });
   });
 
   it('carries an opt-out or block from the file and never clears one', async () => {
@@ -111,6 +112,41 @@ describe.skipIf(!ownerUrl || !appUrl)('contact import batches and bulk actions o
     await expect(importContactBatch(a, { rows: [{ phone: '9876543210x' }] })).rejects.toBeInstanceOf(AudienceFilterError);
     await expect(importContactBatch(a, { rows: [{ phone: '919876500010', account_id: accountB }] })).rejects.toBeInstanceOf(AudienceFilterError);
     expect(await count("SELECT count(*)::int AS n FROM contacts WHERE phone_normalized IN ('919876500009','919876500010')", [])).toBe(0);
+  });
+
+  it('puts the whole batch into a list of the workspace (v3.1-b)', async () => {
+    const target = randomUUID(), pending = randomUUID();
+    await owner.query("INSERT INTO contact_lists(id,account_id,user_id,name,freeze_state) VALUES($1,$3,$4,'Import target',NULL),($2,$3,$4,'Being filled','pending')", [target, pending, accountA, agent]);
+    const listed = async (id: string) => (await owner.query('SELECT c.phone_normalized AS p FROM contact_list_members m JOIN contacts c ON c.id=m.contact_id WHERE m.list_id=$1 ORDER BY 1', [id])).rows.map((r) => r.p);
+    const rows = [{ phone: '919876500030' }, { phone: '919876500030' }, { phone: '14155550201' }, { phone: '917000000001' }];
+    const gone = async () => (await owner.query("DELETE FROM contacts WHERE account_id=$1 AND phone_normalized='919876500030'", [accountA])).rowCount;
+    try {
+      await expect(importContactBatch(a, { rows, listId: target })).rejects.toThrow('switched off');
+      vi.stubEnv('AUDIENCE_TOOLS_ENABLED', 'true');
+      // Another workspace's list, a missing one and one still being filled: the whole batch is refused.
+      for (const listId of [foreignList, randomUUID(), pending])
+        await expect(importContactBatch(a, { rows, listId })).rejects.toBeInstanceOf(AudienceNotFoundError);
+      expect(await gone()).toBe(0);
+      // A new contact, an unchanged one and an existing one join; the repeated row counts once.
+      expect(await importContactBatch(a, { rows, listId: target })).toMatchObject({ imported: 1, updated: 0, skipped: 3, listed: 3 });
+      expect(await listed(target)).toEqual(['14155550201', '917000000001', '919876500030']);
+      expect(await importContactBatch(a, { rows: [...rows, { phone: '917000000002', name: 'Changed' }], updateExisting: true, listId: target }))
+        .toMatchObject({ imported: 0, updated: 1, listed: 1 });
+      expect(await importContactBatch(a, { rows, listId: target })).toMatchObject({ listed: 0 });
+      expect(await importContactBatch(a, { rows })).toMatchObject({ listed: 0 });
+      expect(await listed(foreignList)).toEqual([]);
+      // Two batches into one list at the same time both finish.
+      const both = await Promise.all([10, 20].map((from) => importContactBatch(a, { listId: target,
+        rows: Array.from({ length: 10 }, (_, i) => ({ phone: `9170000000${from + i}` })) })));
+      expect(both.map((r) => r.listed)).toEqual([10, 10]);
+      await owner.query('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [accountA, agent]);
+      await expect(importContactBatch(a, { rows, listId: target })).rejects.toBeInstanceOf(ForbiddenError);
+    } finally {
+      vi.unstubAllEnvs();
+      await owner.query('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2', [accountA, agent]);
+      await owner.query('DELETE FROM contact_lists WHERE id = ANY($1::uuid[])', [[target, pending]]);
+      await gone();
+    }
   });
 
   it('acts on every contact matching a view, only when the count is still the one shown', async () => {

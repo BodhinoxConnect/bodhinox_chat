@@ -77,6 +77,8 @@ export const BULK_JOB_TYPES = [
   'analytics.reply_open_times',
   // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
   'whatsapp.template_delete',
+  // v3.1-b: one frozen segment copied into a list in a single statement (up to hundreds of thousands of rows).
+  'audience.freeze_segment',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

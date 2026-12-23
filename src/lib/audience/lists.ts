@@ -18,6 +18,8 @@ export interface ContactList {
   name: string;
   member_count: number;
   created_at: string;
+  /** v3.1-b: 'pending' while a frozen segment is being copied in, 'failed' when that could not finish; null = ready. */
+  freeze_state: 'pending' | 'failed' | null;
 }
 
 export const MAX_LIST_CHANGE = 1000;
@@ -37,15 +39,17 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 /** The filter that selects one list's members (lists reuse the audience engine). */
 export const listFilter = (listId: string): AudienceFilter => ({ conditions: [{ field: 'list', op: 'in_any', listIds: [listId] }] });
 
+/** A copy still 'pending' after 30 minutes reads as failed (its worker died); the stored state stays, so a late job still fills the list. */
 export function listLists(ctx: TenantContext): Promise<ContactList[]> {
   return withTenant(ctx, (tx) => tx.$queryRaw<ContactList[]>`
     SELECT l.id::text, l.name, l.created_at,
+      CASE WHEN l.freeze_state='pending' AND l.created_at < now() - interval '30 minutes' THEN 'failed' ELSE l.freeze_state END AS freeze_state,
       (SELECT count(*)::int FROM contact_list_members m WHERE m.account_id=l.account_id AND m.list_id=l.id) AS member_count
     FROM contact_lists l WHERE l.account_id=${ctx.accountId}::uuid ORDER BY l.name`);
 }
 
 /** Refuses when the plan has no room for one more list. */
-const requireListRoom = (tx: TenantTransaction, accountId: string) => gateLimit(tx, accountId, 'lists', async () =>
+export const requireListRoom = (tx: TenantTransaction, accountId: string) => gateLimit(tx, accountId, 'lists', async () =>
   (await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL`)[0].n);
 
 export async function createList(ctx: TenantContext, input: unknown): Promise<ContactList> {
@@ -54,7 +58,7 @@ export async function createList(ctx: TenantContext, input: unknown): Promise<Co
     await requireListRoom(tx, ctx.accountId);
     const rows = await tx.$queryRaw<ContactList[]>`
       INSERT INTO contact_lists(account_id,user_id,name) VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${name})
-      ON CONFLICT (account_id,name) DO NOTHING RETURNING id::text, name, created_at, 0 AS member_count`;
+      ON CONFLICT (account_id,name) DO NOTHING RETURNING id::text, name, created_at, 0 AS member_count, NULL::text AS freeze_state`;
     if (!rows[0]) throw new AudienceFilterError(DUPLICATE);
     return rows[0];
   });
@@ -111,7 +115,7 @@ export async function createPastedList(ctx: TenantContext, input: unknown, now =
       [list] = await tx.$queryRaw<ContactList[]>`
         INSERT INTO contact_lists(account_id,user_id,name)
         VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${base.slice(0, 100 - suffix.length) + suffix})
-        ON CONFLICT (account_id,name) DO NOTHING RETURNING id::text, name, created_at, 0 AS member_count`;
+        ON CONFLICT (account_id,name) DO NOTHING RETURNING id::text, name, created_at, 0 AS member_count, NULL::text AS freeze_state`;
     }
     if (!list) throw new AudienceFilterError(DUPLICATE);
     const members = await tx.$executeRaw`
