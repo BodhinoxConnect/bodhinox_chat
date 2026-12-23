@@ -18,7 +18,7 @@ import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { isWooOnHold, wooCodConfirmEnabled } from '@/lib/integrations/woocommerce/cod';
 import { NotDispatchedError, REFUSED_BEFORE_SENDING, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
-import { codShipmentExistsTx, openPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
+import { codShipmentExistsTx, openPrepaidOfferTx, paidUnbookedLinkTx } from '@/lib/payments/cod-prepaid-rules';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import {
   codConfirmIntentKey, codConfirmPayload, codSendPlanTx, rejectedByProvider, sendCodPlan, type CodOrderRow, type CodSendPlan,
@@ -207,7 +207,9 @@ async function runFinal(accountId: string, orderId: string, now: Date): Promise<
     const refusal = codAutoCancelRefusal({
       autoCancel: settings.autoCancel, route, questionSent: true, reminderSent,
       customerReplied: since.customer, staffHandled: since.staff,
-      orderOpen: isOpen(order), paid: order.paid_at !== null || order.amount_paid !== 0 || order.refund_state !== 'none',
+      orderOpen: isOpen(order),
+      // Also a payment link that is paid at the provider and not booked here yet: cancelling now would leave the buyer's money without an order.
+      paid: order.paid_at !== null || order.amount_paid !== 0 || order.refund_state !== 'none' || await paidUnbookedLinkTx(tx, accountId, orderId),
       shipmentLive: await codShipmentExistsTx(tx, accountId, orderId), prepaidOfferOpen: (await openPrepaidOfferTx(tx, accountId, orderId)) !== null,
     });
     await setCodTagTx(tx, accountId, orderId, 'cod_unconfirmed');

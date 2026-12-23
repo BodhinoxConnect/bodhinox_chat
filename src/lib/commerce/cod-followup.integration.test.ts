@@ -454,6 +454,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
       ['order_not_open', (id) => recordDispatch(asAdmin, id, { from: 'confirmed' })],
       ['paid', (id) => q('UPDATE orders SET paid_at=now(), amount_paid_minor=100000 WHERE id=$1', [id])],
       ['paid', (id) => q('UPDATE orders SET amount_paid_minor=500 WHERE id=$1', [id])],
+      // An ordinary payment link, paid at the provider and not booked here yet.
+      ['paid', (id) => q(`INSERT INTO payment_links(account_id,order_id,provider,reference_id,amount_minor,currency,status,paid_at)
+        VALUES($1,$2,'razorpay',$3,100000,'INR','paid',now())`, [A, id, `ref_${randomUUID()}`])],
       ['shipment_live', (id) => courier(id)],
       ['prepaid_offer_open', async (id) => {
         const ref = codPrepaidReference(id);
