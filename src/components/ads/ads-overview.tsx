@@ -83,7 +83,7 @@ function OverviewTiles({ data, to, several = false, more, setMore }: { data: Ove
   const behind = !data.insightsSyncedAt || data.insightsSyncedAt.slice(0, 10) < to;
   const prev = behind ? null : data.previous?.totals ?? null;
   const tiles: { key: string; label: string; value: string; hint?: string; change?: { pct: number; good: boolean | null } | null }[] = [
-    { key: 'spend', label: t('spend'), value: mixed ? data.spendByCurrency.map((c) => formatMoneyValue(c.spend, c.currency)).join(' · ') : money(totals.spend),
+    { key: 'spend', label: t('spend'), value: mixed ? data.spendByCurrency.map((c) => formatMoneyValue(c.spend, c.currency, true)).join(' · ') : formatMoneyValue(totals.spend, currency, true),
       change: mixed || !prev ? null : neutral(changeOf(totals.spend, prev.spend)) },
     { key: 'reach', label: t('reach'), value: formatNumber(data.reach), hint: data.reach === null ? t(several ? 'reachOneAccount' : 'reachHint') : data.frequency !== null ? t('frequency', { value: data.frequency.toFixed(2) }) : undefined },
     { key: 'impressions', label: t('impressions'), value: formatNumber(totals.impressions), change: prev && changeOf(totals.impressions, prev.impressions) },
@@ -93,7 +93,7 @@ function OverviewTiles({ data, to, several = false, more, setMore }: { data: Ove
     { key: 'linkClicks', label: t('linkClicks'), value: formatNumber(totals.linkClicks), hint: t('cpm', { value: money(cpm(totals.spend, totals.impressions)) }), change: prev && changeOf(totals.linkClicks, prev.linkClicks) },
     {
       key: 'revenue', label: t('revenue'),
-      value: data.revenueByCurrency.length ? data.revenueByCurrency.map((r) => formatMoneyValue(r.revenue, r.currency)).join(' · ') : '-',
+      value: data.revenueByCurrency.length ? data.revenueByCurrency.map((r) => formatMoneyValue(r.revenue, r.currency, true)).join(' · ') : '-',
       hint: t('sales', { count: data.revenueByCurrency.reduce((sum, r) => sum + r.sales, 0) }),
     },
     { key: 'roas', label: t('roas'), value: roas === null ? '-' : t('roasValue', { value: roas.toFixed(2) }), hint: t('roasHint') },

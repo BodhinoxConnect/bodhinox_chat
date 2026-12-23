@@ -27,22 +27,28 @@ Campaigns, Results, Rules, Conversions: being fixed in a second pass.
 - Cost per lead and per conversation need the spend of the ads bought for that result; the two lines are gone until then.
 - "Made in Bodhinox" shows "Sent to Meta": Meta's live status is not in that list's data.
 
+- Campaigns: purchases and link clicks per line; the ad account on each change; a search for conversion events.
+- "All ad accounts": every budget is shown and edited in the main account's currency.
+- Conversions: the "Outcome unknown" filter still lists events already answered.
+- Leads: the date filter and the CSV export use UTC days (`src/lib/meta-ads/leads.ts`).
+- A server list of all ads with leads; lead count and last lead date per form.
+
 ## Screens and pop-ups to redesign
 ### Leads
-- [ ] Board (toolbar, summary, stage columns, cards, card menu)
-- [ ] Lead window (new, open, won, lost, notes, tasks, payment link)
-- [ ] Pipeline settings; new pipeline; delete lead; CSV window; mark as lost
-- [ ] Quotes; Appointments; Tasks
+- [x] Board (toolbar, summary, stage columns, cards, card menu)
+- [x] Lead window (new, open, won, lost, notes, tasks, payment link)
+- [x] Pipeline settings; new pipeline; delete lead; CSV window; mark as lost
+- [x] Quotes; Appointments; Tasks
 ### Orders
-- [ ] Orders list, filters, bulk bar, row menu, attention banner; Returns; Quotes
-- [ ] Order page: summary, items, payment, shipment, returns, tax invoice, tags, timeline, edit
-- [ ] New order; counter sale; order settings; bulk dispatch
-- [ ] Payments: links, in chat, received; create link, refund, offline payment, exceptions, reconciliation
-- [ ] Abandoned carts; Customers; Reviews; Insights; Discounts
+- [x] Orders list, filters, bulk bar, row menu, attention banner; Returns; Quotes
+- [x] Order page: summary, items, payment, shipment, returns, tax invoice, tags, timeline, edit
+- [x] New order; counter sale; order settings; bulk dispatch
+- [x] Payments: links, in chat, received; create link, refund, offline payment, exceptions, reconciliation
+- [x] Abandoned carts; Customers; Reviews; Insights (Discounts belongs to Store: see ALL_SCREENS_POLISH_PLAN.md)
 ### Products
-- [ ] Products list and grid, filters, bulk edit; Categories; Collections; Stock (inventory, purchase orders, locations)
-- [ ] Product page: sections, photos, options, writer, search listing, preview
-- [ ] CSV, platform import, new arrivals, Meta link and sync; send product; product picker
+- [x] Products list and grid, filters, bulk edit; Categories; Collections; Stock (inventory, purchase orders, locations)
+- [x] Product page: sections, photos, options, writer, search listing, preview
+- [x] CSV, platform import, new arrivals, Meta link and sync; send product; product picker
 
 ## The one pattern
 1. The top bar names the page. The page does not say it again: its title is read out only, and its buttons sit in the toolbar row.
@@ -57,3 +63,14 @@ Campaigns, Results, Rules, Conversions: being fixed in a second pass.
 - Ads: after an ad is made, or an agent ad is closed, Add ad opens empty. A half-made ad you closed yourself is kept.
 - Ads: "women 25 to 40 in Jaipur" is shown where the people are chosen, not turned into settings by guesswork.
 - Repeated page titles are read out only on computers, where the top bar already names the page. Phones keep the title.
+- Money: rupees are grouped in lakhs in Ads too; tiles from 1,000 up drop the paise so the amount stays on one line.
+- Phones: names, sizes and colours wrap instead of being cut; an appointment row says the name first, then time, service and place.
+- Appointment window: the time is said once, in the heading; the main button comes first and Cancel appointment last.
+- Orders, Quotes tab: the blue button is Add quote; Add order moves to the menu.
+- Translations no screen uses any more were removed; the password hint was corrected in German, French, Chinese, Arabic and Hindi.
+
+## Rounds
+1. Checked every screen and window, fixed, then measured at 320px (dark) and looked at 1024px (light). Impeccable: 0 findings. Hallmark: no new real fault.
+2. Checked again at 320px and 1024px in light and dark, fixed what was cut off or repeated, looked again.
+
+Still open: Hindi lacks about 2,700 words and German, French, Chinese and Arabic about 4% of the daily screens (shown in English).

@@ -113,7 +113,7 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
                         <div className="h-full rounded-full bg-primary" style={{ width: `${(r.spend / maxSpend) * 100}%` }} />
                       </div>
-                      <span className="w-20 text-end tabular-nums">{formatMoneyValue(r.spend, data.currency)}</span>
+                      <span className="w-24 text-end tabular-nums">{formatMoneyValue(r.spend, data.currency)}</span>
                     </div>
                   </td>
                   <td className="py-2 pe-3 text-end tabular-nums">{formatNumber(r.impressions)}</td>
