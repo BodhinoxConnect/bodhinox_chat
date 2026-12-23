@@ -3127,7 +3127,17 @@
           "campaign": "Campaign",
           "hint": "Added to the link when someone clicks. A tag already in your link is kept.",
           "preview": "Opens {url}"
-        }
+        },
+        "fallbackLabel": "Fallback text (optional)",
+        "fallbackHint": "Used when this person has no value.",
+        "missingTitle": "When someone has no value",
+        "missingSkip": "Skip people with a missing value",
+        "missingSendEmpty": "Send with the value left empty",
+        "missingHint": "WhatsApp usually refuses a message with an empty value.",
+        "mediaSame": "Same for everyone",
+        "mediaPerPerson": "One per person, from a CSV column",
+        "mediaColumnLabel": "Column with the links",
+        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped."
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -26347,6 +26357,14 @@
       "unlisted_code": {
         "title": "Other Meta error",
         "advice": "Meta gave a reason we do not explain yet. Look up the code in Meta's documentation."
+      },
+      "campaign_missing_value": {
+        "title": "Skipped: a value was missing",
+        "advice": "This person had no value for one of the message variables and no fallback text was set. Add the value to the contact, or set a fallback text in a new campaign."
+      },
+      "campaign_media_link": {
+        "title": "Skipped: their picture or file could not be used",
+        "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
       }
     },
     "retry": {

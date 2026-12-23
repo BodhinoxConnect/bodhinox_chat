@@ -46,10 +46,13 @@ export function prefillFromBroadcast(row: SourceRow, copyName?: (name: string) =
   const variables: Record<string, VariableMapping> = {};
   for (const [key, value] of Object.entries(raw)) {
     if (key === CAMPAIGN_SEND_EXTRAS_KEY || !value || typeof value !== 'object') continue;
-    const m = value as { type?: unknown; value?: unknown };
+    const m = value as { type?: unknown; value?: unknown; fallback?: unknown };
     if (typeof m.type !== 'string' || !MAPPING_TYPES.has(m.type) || typeof m.value !== 'string') continue;
     if (csv && m.type === 'csv_column') continue;
-    variables[key] = { type: m.type as VariableMapping['type'], value: m.value };
+    variables[key] = {
+      type: m.type as VariableMapping['type'], value: m.value,
+      ...(typeof m.fallback === 'string' && m.type !== 'static' ? { fallback: m.fallback } : {}),
+    };
   }
   const type = typeof af.type === 'string' && AUDIENCE_TYPES.has(af.type) ? (af.type as AudienceConfig['type']) : 'all';
   const custom = af.customField as AudienceConfig['customField'] | undefined;

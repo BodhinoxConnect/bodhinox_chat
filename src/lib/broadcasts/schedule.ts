@@ -5,13 +5,14 @@
 // schedule fires at most once and a cancelled one never sends.
 // ============================================================
 
+import { Prisma } from '@prisma/client';
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { lostVersionUnavailable, versionTemplateUnavailable } from './ab-variants';
 import { parseSchedule } from './create-campaign';
-import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
+import { FINAL_RECIPIENT_CODES, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
@@ -76,8 +77,8 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
         AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
-        -- Meta's final refusals for a person (lib/whatsapp/send-refusals FINAL_RECIPIENT_CODES) are not retried.
-        AND (error_code IS NULL OR error_code NOT IN (131049, 131026))
+        -- Meta's final refusals for a person and our own skips (lib/whatsapp/send-refusal-codes) are not retried.
+        AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
         AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)`;
   }, getWorkerPrisma());
 }
