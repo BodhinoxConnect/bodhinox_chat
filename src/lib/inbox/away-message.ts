@@ -38,8 +38,9 @@ import { closedSince, isValidTimeZone, nextWindowKey } from './working-hours';
  * skip with its reason, decided before anything is claimed.
  *
  * v3.0-c (WORKING_HOURS_V2_ENABLED): the hours are the chat's own (number, team,
- * workspace, minus holidays). A holiday added during a closed stretch moves the
- * window key, so any claim since the stretch began also counts as sent. With
+ * workspace, minus holidays). A holiday added during a closed stretch, or the
+ * switch turned on or off in it, moves the window key, so any claim since the
+ * stretch began also counts as sent, whatever the switch says now. With
  * away_reply_mode 'note', a WhatsApp or Instagram chat gets the text as one
  * private note, written with the claim, and nothing is sent to the customer.
  */
@@ -89,17 +90,15 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     const schedule = v2 ? await scheduleFor(tx, accountId, { kind: 'conversation', conversationId }) : settings;
     const windowKey = nextWindowKey(schedule, receivedAt);
     if (!windowKey) return { outcome: 'within_hours' as const };
-    if (v2) {
-      const since = closedSince(schedule, receivedAt);
-      const zone = isValidTimeZone(schedule.timezone) ? schedule.timezone : DEFAULT_TIME_ZONE;
-      const prior = since ? await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM away_message_sends
-        WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
-          AND (sent_at AT TIME ZONE ${zone}) >= ${since}::text::timestamp LIMIT 1` : [];
-      if (prior.length) return { outcome: 'already_sent' as const };
-      // Before the number and Instagram checks: a note sends nothing.
-      if (settings.away_reply_mode === 'note' && (instagram || conversation?.channel === 'whatsapp'))
-        return { outcome: null, text, windowKey, instagram, note: true };
-    }
+    const since = closedSince(schedule, receivedAt);
+    const zone = isValidTimeZone(schedule.timezone) ? schedule.timezone : DEFAULT_TIME_ZONE;
+    const prior = since ? await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM away_message_sends
+      WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
+        AND (sent_at AT TIME ZONE ${zone}) >= ${since}::text::timestamp LIMIT 1` : [];
+    if (prior.length) return { outcome: 'already_sent' as const };
+    // Before the number and Instagram checks: a note sends nothing.
+    if (v2 && settings.away_reply_mode === 'note' && (instagram || conversation?.channel === 'whatsapp'))
+      return { outcome: null, text, windowKey, instagram, note: true };
     if (instagram) {
       // The Instagram account, the 24-hour window and Instagram's text limit,
       // checked before anything is claimed (the send repeats the checks).

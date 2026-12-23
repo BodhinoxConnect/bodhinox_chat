@@ -55,7 +55,7 @@ import { useConversationPresence } from '@/components/inbox/use-conversation-pre
 import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
-import { isArchived, parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
 import { archiveConversation, leavesArchiveList, resolveWithFollowUps } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
@@ -431,7 +431,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const folders = useInboxFolders(scope, resyncToken);
   // The member's own pending snoozes: a snoozed conversation leaves their list until the time passes
   // (or they wake it) and comes back by itself. Personal; nobody else's list changes. The Reminders
-  // folder lists snoozed conversations too.
+  // and Archived folders list snoozed conversations too (showsSnoozed).
   const [snoozeClock, setSnoozeClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setSnoozeClock(Date.now()), 60_000);
@@ -448,16 +448,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       if (r.kind === 'snooze' && at > since && at <= snoozeClock) hydrateConversation(r.conversation_id);
     }
   }, [snoozeClock, folders.reminders, hydrateConversation]);
-  const listedConversations = useMemo(() => {
-    if (folderFilter === 'reminders') return conversations;
-    const hidden = new Set(
-      folders.reminders
-        .filter((s) => s.kind === 'snooze' && Date.parse(s.remind_at) > snoozeClock)
-        .map((s) => s.conversation_id)
-    );
-    // An open conversation stays visible even if it was just snoozed.
-    return hidden.size === 0 ? conversations : conversations.filter((c) => !hidden.has(c.id) || c.id === activeConversation?.id);
-  }, [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]);
+  const listedConversations = useMemo(
+    () => withoutSnoozed(conversations, folderFilter, folders.reminders, snoozeClock, activeConversation?.id),
+    [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]
+  );
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(

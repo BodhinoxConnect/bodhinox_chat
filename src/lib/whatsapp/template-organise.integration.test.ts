@@ -26,7 +26,10 @@ import {
 } from './template-organise';
 import { runTemplateDelete } from './template-delete-job';
 import { readSentTemplates } from './sent-templates';
-import { templateSendRefusalFor } from './template-team-gate';
+import { listedApprovedTemplateIds, templateSendRefusalFor } from './template-team-gate';
+import { claimBroadcastStart } from '@/lib/broadcasts/schedule';
+import { createBroadcast } from './broadcast-core';
+import { createAdminClient } from '@/lib/data/admin';
 
 const A = randomUUID(), B = randomUUID();
 const admin = randomUUID(), agentX = randomUUID(), agentY = randomUUID(), outsider = randomUUID();
@@ -185,6 +188,42 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tidied templates on Postgre
     await owner.query('DELETE FROM order_notice_templates WHERE account_id=$1', [A]);
   });
 
+  it('names the order confirmation template', async () => {
+    await owner.query("INSERT INTO order_settings(account_id,confirmation_mode,template_name,template_language) VALUES($1,'template','tidy_one','en')", [A]);
+    const usage = await readTemplateUsage(asAdmin, [one, two]);
+    await owner.query('DELETE FROM order_settings WHERE account_id=$1', [A]);
+    expect([usage[one].places, usage[two].places]).toEqual([['store'], []]);
+  });
+
+  it('counts paused and switched-off flows, automations and sequences, but not archived ones', async () => {
+    const node = JSON.stringify([{ node_type: 'send_template', config: { template_name: 'tidy_one', language: 'en_US' } }]);
+    for (const status of ['paused', 'archived']) {
+      const flow = randomUUID(), version = randomUUID(), sequence = randomUUID();
+      await owner.query("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type) VALUES($1,$2,$3,'F','draft','manual')", [flow, A, admin]);
+      await owner.query("INSERT INTO flow_versions(id,account_id,flow_id,version,trigger_type,trigger_config,fallback_policy,channel_scope,nodes) VALUES($1,$2,$3,1,'manual','{}','{}','whatsapp',$4::jsonb)", [version, A, flow, node]);
+      await owner.query('UPDATE flows SET published_version_id=$2, status=$3 WHERE id=$1', [flow, version, status]);
+      await owner.query("INSERT INTO sequences(id,account_id,channel,name,status) VALUES($1,$2,'whatsapp',$3,$4)", [sequence, A, `S ${status}`, status]);
+      await owner.query("INSERT INTO sequence_messages(account_id,sequence_id,position,delay_amount,delay_unit,template_name,template_language) VALUES($1,$2,0,1,'days','tidy_one','en_US')", [A, sequence]);
+    }
+    const rule = randomUUID();
+    await owner.query("INSERT INTO automations(id,account_id,user_id,name,trigger_type,is_active) VALUES($1,$2,$3,'R','new_contact_created',false)", [rule, A, admin]);
+    await owner.query(`INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'send_template','{"template_name":"tidy_one","language":"en_US"}',0)`, [A, rule]);
+    const usage = await readTemplateUsage(asAdmin, [one]);
+    for (const table of ['automations', 'sequences', 'flows']) await owner.query(`DELETE FROM ${table} WHERE account_id=$1`, [A]);
+    expect(usage[one]).toMatchObject({ flows: 1, automations: 1, sequences: 1, blocking: 0 });
+  });
+
+  it('gives server code the templates the member\'s own lists show', async () => {
+    await setTemplateTeams(asAdmin, [one], [teamX]);
+    expect(await listedApprovedTemplateIds(asY, 50)).toEqual([two]);
+    expect((await listedApprovedTemplateIds(asX, 50))!.sort()).toEqual([one, two].sort());
+    await archiveTemplates(asAdmin, [two]);
+    expect(await listedApprovedTemplateIds(asX, 50)).toEqual([one]);
+    expect(await listedApprovedTemplateIds(asB, 50)).toEqual([foreign]);
+    vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', '');
+    expect(await listedApprovedTemplateIds(asY, 50)).toBeNull();
+  });
+
   it('says when a delete died with its worker, and lists the template again if a campaign needs it by then', async () => {
     await requestTemplateDeletes(asAdmin, [one]);
     expect((await listHiddenTemplates(asAdmin))[0]).not.toHaveProperty('delete_stalled');
@@ -256,6 +295,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tidied templates on Postgre
     expect(meta.remove).not.toHaveBeenCalled();
     expect(await row(one)).toMatchObject({ delete_requested_at: null, delete_error: 'in_use' });
     expect(await listed(asAdmin, true)).toContain(one);
+  });
+
+  it('makes a retried campaign or an API broadcast wait for a delete at Meta, and start nothing once the template is gone', async () => {
+    await owner.query("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,waba_id) VALUES($1,$2,$3,'enc','connected',$4)", [A, admin, `tidy-pn-${one}`, `tidy-waba-${one}`]);
+    const finished = await campaign('tidy_one', 'sent');
+    await requestTemplateDeletes(asAdmin, [one]);
+    let answer = () => {};
+    let asked = () => {};
+    const atMeta = new Promise<void>((resolve) => { asked = resolve; });
+    meta.remove.mockImplementationOnce(() => { asked(); return new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }); });
+    const deleting = runTemplateDelete(A, { templateId: one }, false);
+    await atMeta;
+    const settled: string[] = [];
+    const retry = claimBroadcastStart(A, finished, [one]).finally(() => settled.push('retry'));
+    const api = createBroadcast(createAdminClient({ accountId: A, role: 'owner' }), A, admin, { name: 'API', templateName: 'tidy_one',
+      templateLanguage: 'en_US', recipients: [{ to: '+919876500001' }] }).then(() => 'created', (error) => (error as { code?: string }).code).finally(() => settled.push('api'));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(settled).toEqual([]);
+    answer();
+    await deleting;
+    expect(await retry).toBe(false);
+    expect(await api).toBe('template_unavailable');
+    expect((await owner.query('SELECT id::text AS id, status FROM broadcasts WHERE account_id=$1', [A])).rows).toEqual([{ id: finished, status: 'sent' }]);
+    // The other order: a started campaign stops the delete.
+    const again = await campaign('tidy_two', 'sent');
+    await requestTemplateDeletes(asAdmin, [two]);
+    expect(await claimBroadcastStart(A, again, [two])).toBe(true);
+    await runTemplateDelete(A, { templateId: two }, false);
+    expect(await row(two)).toMatchObject({ delete_error: 'in_use' });
+    await owner.query('DELETE FROM whatsapp_config WHERE account_id=$1', [A]);
   });
 
   it('never deletes another workspace\'s template, even one marked there', async () => {

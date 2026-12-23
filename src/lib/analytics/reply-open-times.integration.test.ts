@@ -231,6 +231,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('business-hours first reply 
       const stats = await report(7);
       expect(stats.openCount).toBe(3);
     });
+
+    it('catches up a cursor left behind for weeks one day per transaction, and loses no wait', async () => {
+      const id = await chat(C, ownerC, at(MON - 35, '10:00'), at(MON - 35, '10:30'));
+      const last = await chat(C, ownerC, at(MON, '12:40'), at(MON, '12:50'));
+      await q('UPDATE analytics_reply_time_settings SET materialised_to=$2 WHERE account_id=$1', [C, at(MON - 38, '12:00')]);
+      const now = at(MON, '14:00');
+      expect((await runReplyOpenTimes(C, now, 500, 1)).measured).toBe(0);
+      expect(await cursorC()).toEqual(at(MON - 37, '12:00'));
+      expect((await runReplyOpenTimes(C, now)).measured).toBe(1);
+      expect(await cursorC()).toEqual(at(MON - 17, '12:00'));
+      expect((await runReplyOpenTimes(C, now)).measured).toBe(1);
+      expect(await cursorC()).toEqual(now);
+      expect([...await rowsOf(id), ...await rowsOf(last)].map((r) => r.open_secs)).toEqual([1800, 600]);
+    });
   });
 
   it('deletes rows after 400 days', async () => {

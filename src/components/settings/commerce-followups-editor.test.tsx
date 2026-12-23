@@ -50,8 +50,10 @@ describe('reminders 2 and 3 editor', () => {
     expect(savedVariableMap({ body_text: 'Hi {{1}}' }, map)).toEqual({ '1': 'customer_name' });
     // Reminders 2 and 3.
     const saved = { ...step, variable_map: map };
-    expect(fromFollowupDraft({ ...toFollowupDraft(saved), hours: '48' }, templateVariables(undefined, map))).toEqual({ ...saved, delay_minutes: 2880 });
-    expect(templateVariables(undefined, {})).toBe(0);
+    expect(fromFollowupDraft({ ...toFollowupDraft(saved), hours: '48' }, templateVariables(undefined, map, true))).toEqual({ ...saved, delay_minutes: 2880 });
+    expect(templateVariables(undefined, {}, true)).toBe(0);
+    // Set back to "Choose template": no variable rows, although the old values are still in the draft.
+    expect(templateVariables(undefined, map, false)).toBe(0);
   });
 
   it('turns a saved step into a draft and back, and refuses a delay out of range', () => {

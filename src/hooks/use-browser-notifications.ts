@@ -8,10 +8,10 @@ import type { Message } from "@/types";
 import {
   DEFAULT_NOTIFICATION_LABELS,
   buildNotificationContent,
-  claimSoundSlot,
   conversationHref,
   getNotificationPermission,
   pickContactDisplayName,
+  playInSoundSlot,
   readBrowserNotifyPref,
   shouldNotifyForMessage,
   subscribeBrowserNotifyPref,
@@ -158,7 +158,7 @@ export function useBrowserNotifications(): void {
           if (!shouldNotify) return;
           // Only a tab that can be heard takes the shared slot, so a silent tab never mutes another.
           const sound = currentMessageSound();
-          if (sound?.enabled && canPlayMessageSound(sound.volume) && claimSoundSlot()) playMessageSound(sound.volume);
+          if (sound?.enabled && canPlayMessageSound(sound.volume)) void playInSoundSlot(() => playMessageSound(sound.volume));
           // Re-check every time: the user can revoke permission in the
           // browser without the preference flipping.
           if (desktop && getNotificationPermission() === "granted") void notify(msg);

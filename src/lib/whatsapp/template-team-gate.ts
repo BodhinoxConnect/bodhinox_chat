@@ -8,7 +8,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { pickTemplateRow } from './template-body';
 import { templateOrganiseEnabled } from './template-organise-flag';
-import { templateTeamAllowsSql } from './template-visibility';
+import { templateTeamAllowsSql, templateVisibleSql } from './template-visibility';
 
 export type TemplateSendRefusal = 'team' | 'deleting';
 export type TemplateRef = { id: string } | { name: string; language?: string | null };
@@ -20,6 +20,19 @@ export const TEMPLATE_REFUSALS = {
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The approved templates this member's own screens list, newest first; null while the switch is off (nothing is hidden). For
+ * server code that hands a member templates: the server's reads, unlike the browser's, are not filtered.
+ */
+export async function listedApprovedTemplateIds(ctx: Pick<TenantContext, 'accountId' | 'userId' | 'role'>, limit: number): Promise<string[] | null> {
+  if (!templateOrganiseEnabled()) return null;
+  const rows = await withTenant(ctx, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT t.id::text AS id FROM message_templates t WHERE t.account_id = ${ctx.accountId}::uuid AND t.status = 'APPROVED'
+      AND ${Prisma.raw(templateVisibleSql('t', visibilityRestricted(ctx.role)))}
+    ORDER BY t.created_at DESC, t.id LIMIT ${limit}`));
+  return rows.map((row) => row.id);
+}
 
 /**
  * Why this member may not send the template, or null. Without a language every language of the name is checked, so leaving it

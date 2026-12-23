@@ -32,11 +32,12 @@ export function BrowserNotificationsListener() {
     let live = true;
     // A choice saved while the first load is on its way is newer than its answer.
     let soundSaved = false;
+    let quietSaved = false;
     void authFetch("/api/notifications/preferences", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok || !live) return;
         const body = (await response.json()) as { quiet_hours?: Parameters<typeof setQuietHours>[0]; message_sound?: MessageSoundView };
-        setQuietHours(body.quiet_hours ?? null);
+        if (!quietSaved) setQuietHours(body.quiet_hours ?? null);
         if (!soundSaved) setMessageSound(body.message_sound ?? null);
       })
       .catch(() => undefined);
@@ -49,7 +50,10 @@ export function BrowserNotificationsListener() {
       // Reload messages only when the shown language is not the chosen one.
       if (state.effective !== locale) router.refresh();
     });
-    const onChange = (event: Event) => setQuietHours((event as CustomEvent).detail ?? null);
+    const onChange = (event: Event) => {
+      quietSaved = true;
+      setQuietHours((event as CustomEvent).detail ?? null);
+    };
     const onSound = (event: Event) => {
       soundSaved = true;
       setMessageSound((event as CustomEvent).detail ?? null);

@@ -37,6 +37,8 @@ CREATE TABLE chat_exports (
 );
 CREATE INDEX chat_exports_member_idx ON chat_exports (account_id, requested_by, created_at DESC);
 CREATE INDEX chat_exports_due_idx ON chat_exports (expires_at) WHERE status = 'ready';
+-- A failed export that still names a file: its delete did not finish.
+CREATE INDEX chat_exports_failed_file_idx ON chat_exports (finished_at) WHERE status = 'failed' AND object_key IS NOT NULL;
 CREATE INDEX chat_exports_open_idx ON chat_exports (created_at) WHERE status IN ('queued','running');
 
 ALTER TABLE chat_exports ENABLE ROW LEVEL SECURITY;
@@ -65,6 +67,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   SELECT DISTINCT e.account_id FROM chat_exports e
   WHERE (e.status = 'ready' AND e.expires_at <= now())
      OR (e.status IN ('queued','running') AND e.created_at < now() - interval '2 hours')
+     OR (e.status = 'failed' AND e.object_key IS NOT NULL AND e.finished_at < now() - interval '2 hours')
   LIMIT 1000
 $$;
 REVOKE ALL ON FUNCTION crm_accounts_with_chat_exports_due() FROM PUBLIC;

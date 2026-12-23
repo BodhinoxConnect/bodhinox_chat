@@ -68,6 +68,8 @@ beforeEach(() => {
   });
   vi.stubGlobal('window', page);
   vi.stubGlobal('Notification', FakeNotification);
+  // No Web Locks (Node has them): the stamp alone, at once. The lock is tested in browser-notify.test.ts.
+  vi.stubGlobal('navigator', {});
   vi.stubGlobal('document', { visibilityState: 'visible' });
 });
 afterEach(() => {

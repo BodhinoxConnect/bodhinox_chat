@@ -35,7 +35,7 @@ const CHECK_BATCH = 40;
 const CHECK_PARALLEL = 4;
 /** Some file hosts answer 403 to a request that does not say what it is, although Meta would get the file. */
 const CHECK_HEADERS = { 'User-Agent': 'BodhinoxConnect-LinkCheck/1.0', Accept: '*/*' };
-/** Links that did not answer are opened again this many times, a minute apart, before those people are failed. */
+/** A link that did not answer is opened again this many times, a minute apart, before its people are failed. */
 export const MAX_LINK_RECHECKS = 3;
 export const LINK_RECHECK_DELAY_MS = 60_000;
 
@@ -81,42 +81,49 @@ export async function checkPersonMediaLink(url: string, kind: MediaHeaderKind): 
  * Checks every link the campaign's pending people have that was not checked yet, each distinct link once, and fails the people
  * whose link cannot be used. Run by the dispatch pass before it sends anything. `done` is false when the pass ran out of time
  * or the campaign was stopped; the next pass goes on where this one ended, because every handled row leaves the selection.
- * Links that did not answer (their host, or our own network, may be down for a moment) stay pending and give `waiting`, so
- * the caller tries again later; with `lastTry` those people are failed too.
+ * A link that did not answer (its host, or our own network, may be down for a moment) stays pending with one more try counted
+ * on its rows. A pass opens only the links with the fewest tries: once those are done it gives `waiting`, and the caller goes
+ * on with the next try later. So every link gets all its tries, however many others did not answer.
  */
 export async function checkCampaignMediaLinks(
   accountId: string,
   broadcastId: string,
   kind: MediaHeaderKind,
-  { deadline, assertLease, shouldStop, lastTry }:
-    { deadline: number; assertLease: () => void; shouldStop: () => Promise<boolean>; lastTry: boolean },
+  { deadline, assertLease, shouldStop }:
+    { deadline: number; assertLease: () => void; shouldStop: () => Promise<boolean> },
 ): Promise<{ done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean }> {
   const run = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   let checked = 0;
   let refused = 0;
-  const held: string[] = [];
+  let unanswered = 0;
   const finish = (result: { done: boolean; stopped?: boolean; waiting?: boolean }) => {
-    if (checked || held.length) console.info('[person-media] campaign links checked', { broadcastId, checked, refused, unanswered: held.length });
+    if (checked || unanswered) console.info('[person-media] campaign links checked', { broadcastId, checked, refused, unanswered });
     return { ...result, worked: checked > 0 };
   };
+  let round: number | undefined;
   for (;;) {
-    const links = (await run((tx) => tx.$queryRaw<{ url: string }[]>`
-      SELECT DISTINCT header_media_url AS url FROM broadcast_recipients
+    const found = await run((tx) => tx.$queryRaw<{ url: string; tries: number }[]>`
+      SELECT header_media_url AS url, min(header_media_tries)::int AS tries FROM broadcast_recipients
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
         AND header_media_url IS NOT NULL AND header_media_checked_at IS NULL
-        AND header_media_url <> ALL(${held}::text[])
-      LIMIT ${CHECK_BATCH}`)).map((row) => row.url);
-    if (!links.length) return finish(held.length ? { done: false, waiting: true } : { done: true });
+      GROUP BY header_media_url ORDER BY 2, 1 LIMIT ${CHECK_BATCH}`);
+    if (!found.length) return finish({ done: true });
+    // The first links of this pass set its round; a later round starts a minute from now.
+    const first = round === undefined;
+    round ??= found[0].tries;
+    const links = found.filter((row) => row.tries === round).map((row) => row.url);
+    if (!links.length) return finish({ done: false, waiting: true });
+    if (!first && Date.now() >= deadline) return finish({ done: false });
 
     const passed: string[] = [];
-    const heldBefore = held.length;
+    const held: string[] = [];
     const failed = new Map<string, { final: boolean; message: string; urls: string[] }>();
     for (let i = 0; i < links.length; i += CHECK_PARALLEL) {
       const slice = links.slice(i, i + CHECK_PARALLEL);
       const results = await Promise.all(slice.map((url) => checkPersonMediaLink(url, kind)));
       results.forEach((result, n) => {
         if (result.ok) { passed.push(slice[n]); return; }
-        if (!lastTry && result.message === PERSON_MEDIA_MESSAGES.unreachable) { held.push(slice[n]); return; }
+        if (round! < MAX_LINK_RECHECKS && result.message === PERSON_MEDIA_MESSAGES.unreachable) { held.push(slice[n]); return; }
         const group = failed.get(result.message) ?? { final: result.final, message: result.message, urls: [] };
         group.urls.push(slice[n]);
         failed.set(result.message, group);
@@ -133,13 +140,15 @@ export async function checkCampaignMediaLinks(
           error_code=${group.final ? MEDIA_LINK_SKIP_CODE : null}::int, outcome_uncertain_at=NULL
         WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
           AND header_media_checked_at IS NULL AND header_media_url = ANY(${group.urls}::text[])`;
+      if (held.length) await tx.$executeRaw`
+        UPDATE broadcast_recipients SET header_media_tries=${round! + 1}::int
+        WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
+          AND header_media_checked_at IS NULL AND header_media_url = ANY(${held}::text[])`;
     });
-    const handled = links.length - (held.length - heldBefore);
+    const handled = links.length - held.length;
+    unanswered += held.length;
     checked += handled;
     refused += handled - passed.length;
     if (await shouldStop()) return finish({ done: false, stopped: true });
-    // So many without an answer: more likely an outage than bad links, so the rest waits as well.
-    if (held.length >= CHECK_BATCH || (held.length && Date.now() >= deadline)) return finish({ done: false, waiting: true });
-    if (Date.now() >= deadline) return finish({ done: false });
   }
 }

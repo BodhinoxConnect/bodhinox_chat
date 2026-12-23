@@ -5,7 +5,7 @@
 // dates, campaign, custom field, who replied last) is one WHERE over
 // `conversations c LEFT JOIN contacts ct`, always with the account and the
 // member's agent visibility (inbox-scope.ts), and with the member's own
-// pending snoozes left out (except in the Reminders folder). Pages are keyset
+// pending snoozes left out (except in the Reminders folder and Archived). Pages are keyset
 // pages in the list's order: latest activity first (last_message_at DESC
 // NULLS LAST, id), or, for the open-window queue, the window closing soonest
 // first. Rows come back in the shape the browser's conversations resource
@@ -16,7 +16,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getResource } from '@/lib/data/contracts';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
-import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-filters';
+import { labelOfFilter, showsSnoozed, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { hideMessagesEnabled } from './hidden-message';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
@@ -249,9 +249,12 @@ function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
   return and(parts);
 }
 
-/** Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them). */
+/**
+ * Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them) and in Archived: an
+ * archived chat is in no other view, Reminders included, so hiding it there would hide it everywhere.
+ */
 function snoozeSql(query: InboxListQuery): Prisma.Sql {
-  return query.filter === 'reminders' ? TRUE : NOT_SNOOZED;
+  return showsSnoozed(query.filter) ? TRUE : NOT_SNOOZED;
 }
 
 /** Every condition of the query, over `FROM`. */
