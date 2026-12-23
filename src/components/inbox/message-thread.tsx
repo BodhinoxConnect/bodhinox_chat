@@ -32,6 +32,7 @@ import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
+import { NotesOnlyBar, useNotesOnly } from './notes-only';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
 import type { CallListItem } from '@/lib/calls/call-list';
@@ -407,9 +408,6 @@ export function MessageThread({
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
-  // v3.0-b: the thread shows only the team's notes; a view of this open chat, never kept.
-  const [notesOnly, setNotesOnly] = useState(false);
-  const showNotesOnly = notesOnly && features?.filters_v2 === true;
   const [resolving, setResolving] = useState(false);
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
@@ -450,6 +448,9 @@ export function MessageThread({
   // scroll into view) and which conversation the view was last positioned
   // for. Scrolled up into history, a resync or a new message keeps the place.
   const followBottomRef = useRef(true);
+  // v3.0-b: the thread shows only the team's notes, until the member leaves the chat, sends something or jumps to a message.
+  const notesOnly = useNotesOnly({ on: features?.filters_v2 === true, conversationId: conversation?.id ?? null, messages, jumpNonce: jumpRequest?.nonce ?? null, scrollRef, followBottomRef });
+  const showNotesOnly = notesOnly.showNotesOnly;
   const positionedForRef = useRef<string | null>(null);
   const lastShownIdRef = useRef<string | null>(null);
   // The conversation whose newest page is on screen; a fetch for the same
@@ -924,7 +925,6 @@ export function MessageThread({
   // a quote pulled from conversation A shouldn't bleed into conversation B.
   useEffect(() => {
     setReplyTo(null);
-    setNotesOnly(false);
   }, [conversationId]);
 
   // Reset the server-side unread_count to 0 whenever an unread count
@@ -2055,7 +2055,7 @@ export function MessageThread({
                   {notesOpen ? t('hideNotes') : t('showNotes')}
                 </DropdownMenuItem>
                 {features?.filters_v2 && (
-                  <DropdownMenuItem onClick={() => setNotesOnly((on) => !on)} className="text-sm" data-thread-notes-only>
+                  <DropdownMenuItem onClick={notesOnly.toggle} className="text-sm" data-thread-notes-only>
                     <PanelIcon icon={StickyNote} tone="amber" />
                     {showNotesOnly ? t('notesOnlyOff') : t('notesOnlyOn')}
                   </DropdownMenuItem>
@@ -2186,14 +2186,7 @@ export function MessageThread({
           notesOpen ? 'hidden sm:flex' : 'flex'
         )}
       >
-      {showNotesOnly && (
-        <div className="border-border bg-muted/40 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs" data-thread-notes-only-bar>
-          <span className="text-muted-foreground">{t('notesOnlyBar')}</span>
-          <button type="button" onClick={() => setNotesOnly(false)} className="text-primary rounded-md px-2 py-1 font-medium hover:underline pointer-coarse:min-h-11">
-            {t('showAllMessages')}
-          </button>
-        </div>
-      )}
+      {showNotesOnly && <NotesOnlyBar onShowAll={notesOnly.showAll} />}
       {/* Messages Area */}
       <div
         ref={scrollRef}

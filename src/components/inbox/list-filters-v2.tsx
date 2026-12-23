@@ -12,6 +12,8 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { createClient } from '@/lib/data/client';
 import {
   MAX_LIST_TEXT,
+  parseListDate,
+  parseListDateRange,
   type InboxListQuery,
   type ListCustomField,
   type ListCustomFieldOp,
@@ -52,11 +54,21 @@ export function useListFilterChoices(on: boolean): ListFilterChoices {
   return choices;
 }
 
-const shortDay = (day: string) => format(new Date(`${day}T00:00:00`), 'd MMM');
+const shortDay = (day: string) => (parseListDate(day) ? format(new Date(`${day}T00:00:00`), 'd MMM') : '');
 /** "1 Mar – 7 Mar"; an open end is left out. */
 export function dateRangeLabel(from: string | null, to: string | null): string {
   if (from && to && from === to) return shortDay(from);
   return `${from ? shortDay(from) : ''} – ${to ? shortDay(to) : ''}`.trim();
+}
+
+/** The oldest day the inputs take; a year still being typed ('0202-03-01') is before it. */
+const FIRST_DAY = '2000-01-01';
+/** Keeps the browser's year to four digits. */
+const LAST_DAY = '9999-12-31';
+const typedDayOk = (day: string) => day === '' || (parseListDate(day) !== null && day >= FIRST_DAY);
+/** The range two date inputs hold, the right way round; null while a date is still being typed. */
+export function typedDateRange(from: string, to: string): Pick<ListFiltersV2, 'lastFrom' | 'lastTo'> | null {
+  return typedDayOk(from) && typedDayOk(to) ? parseListDateRange(from, to) : null;
 }
 
 const LABEL = 'text-muted-foreground block space-y-1 text-xs';
@@ -64,27 +76,40 @@ const LABEL = 'text-muted-foreground block space-y-1 text-xs';
 function LastMessagePanel({ value, onChange }: { value: ListFiltersV2; onChange: (next: Partial<ListFiltersV2>) => void }) {
   const t = useTranslations('Inbox.conversationList');
   const { timeZone } = useWorkspaceTime();
+  // What the inputs show: the text as typed. Only a finished date reaches the list, since each change is a query.
+  const [draft, setDraft] = useState({ from: value.lastFrom ?? '', to: value.lastTo ?? '', applied: value });
+  if (draft.applied.lastFrom !== value.lastFrom || draft.applied.lastTo !== value.lastTo)
+    setDraft({ from: value.lastFrom ?? '', to: value.lastTo ?? '', applied: value }); // changed elsewhere: a chip or a saved view
+  const apply = (range: Pick<ListFiltersV2, 'lastFrom' | 'lastTo'>) => {
+    setDraft({ from: range.lastFrom ?? '', to: range.lastTo ?? '', applied: { ...value, ...range } });
+    onChange(range);
+  };
+  const type = (from: string, to: string) => {
+    const range = typedDateRange(from, to);
+    setDraft({ from, to, applied: range ? { ...value, ...range } : value });
+    if (range && (range.lastFrom !== value.lastFrom || range.lastTo !== value.lastTo)) onChange(range);
+  };
   // The presets only fill the two dates: a saved view keeps those dates.
   const preset = (days: number) => {
     const today = dayInZone(new Date(), timeZone);
-    onChange({ lastFrom: format(addDays(new Date(`${today}T00:00:00`), 1 - days), 'yyyy-MM-dd'), lastTo: today });
+    apply({ lastFrom: format(addDays(new Date(`${today}T00:00:00`), 1 - days), 'yyyy-MM-dd'), lastTo: today });
   };
   return (
     <div className="space-y-3" data-filter-panel="lastMessage">
       <label className={LABEL}>
         <span>{t('lastMessageFrom')}</span>
-        <Input type="date" value={value.lastFrom ?? ''} max={value.lastTo ?? undefined} onChange={(e) => onChange({ lastFrom: e.target.value || null })} />
+        <Input type="date" value={draft.from} min={FIRST_DAY} max={value.lastTo ?? LAST_DAY} aria-invalid={!typedDayOk(draft.from)} onChange={(e) => type(e.target.value, draft.to)} />
       </label>
       <label className={LABEL}>
         <span>{t('lastMessageTo')}</span>
-        <Input type="date" value={value.lastTo ?? ''} min={value.lastFrom ?? undefined} onChange={(e) => onChange({ lastTo: e.target.value || null })} />
+        <Input type="date" value={draft.to} min={value.lastFrom ?? FIRST_DAY} max={LAST_DAY} aria-invalid={!typedDayOk(draft.to)} onChange={(e) => type(draft.from, e.target.value)} />
       </label>
       <div className="flex flex-wrap gap-1.5">
         {([[1, 'presetToday'], [7, 'preset7Days'], [30, 'preset30Days']] as const).map(([days, key]) => (
           <Button key={key} type="button" variant="outline" size="sm" onClick={() => preset(days)}>{t(key)}</Button>
         ))}
         {(value.lastFrom || value.lastTo) && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ lastFrom: null, lastTo: null })}>{t('clearAll')}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => apply({ lastFrom: null, lastTo: null })}>{t('clearAll')}</Button>
         )}
       </div>
     </div>

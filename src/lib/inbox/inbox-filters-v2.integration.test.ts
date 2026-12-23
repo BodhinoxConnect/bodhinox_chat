@@ -7,6 +7,8 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { buildQuery } from '@/lib/data/builder';
+import { executeQuery } from '@/lib/repositories/crm';
 import { bulkConversationAction } from './bulk-actions';
 import { listInboxConversations, matchInboxConversations, matchingConversationIds } from './conversation-list';
 import { parseListQuery } from './inbox-filters';
@@ -133,6 +135,34 @@ describe.skipIf(!ownerUrl || !appUrl)('chat list filters v2 on PostgreSQL (v3.0-
     expect(await ids({ campaign: inB })).toEqual([]);
     expect(await ids({ campaign: randomUUID() })).toEqual([]);
     expect(await ids({})).toEqual(sorted(got, pending, other, none, gotOnY));
+  });
+
+  it('campaign on Instagram: only the chat it was sent in, when one contact has two', async () => {
+    const account = async (n: string) => (await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+      VALUES($1,$2,$3,'enc-test-token',$4) RETURNING id::text`, [A, `${n}${seed}`, `ig_${n}_${seed}`, ownerA]))[0].id as string;
+    const sentIn = await chat();
+    const onInstagram = async (contact: string, ig: string) => (await q(`INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id,last_message_at)
+      VALUES($1,$2,$3,'instagram',$4,now()) RETURNING id::text`, [A, ownerA, contact, ig]))[0].id as string;
+    const first = await onInstagram(sentIn.contact, await account('61')), second = await onInstagram(sentIn.contact, await account('62'));
+    const sent = (await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,channel,message_text) VALUES($1,$2,'IG','','sent','instagram','Hi') RETURNING id::text`, [A, ownerA]))[0].id;
+    await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at,conversation_id) VALUES($1,$2,$3,'sent',now(),$4)", [A, sent, sentIn.contact, first]);
+    expect(await ids({ campaign: sent })).toEqual([first]);
+    expect(await ids({ campaign: 'any' })).toEqual([first]);
+    expect(await ids({})).toEqual([sentIn.id, first, second].sort());
+  });
+
+  it('an agent\'s and a viewer\'s browser may read the campaign and field names the picker lists, never another workspace\'s', async () => {
+    const mine = await campaign(A);
+    await campaign(B);
+    for (const actor of [asAgent, asViewer]) {
+      // The picker's own reads (useListFilterChoices), through the browser's gateway.
+      const from = (resource: string) => buildQuery<{ id: string }[]>(resource, (spec) => executeQuery(spec, actor, true));
+      const campaigns = await from('broadcasts').select('id,name').order('created_at', { ascending: false }).limit(100);
+      expect(campaigns.error).toBeNull();
+      expect(campaigns.data?.map((row) => row.id)).toEqual([mine]);
+      const fields = await from('custom_fields').select('id,field_name').order('field_name');
+      expect(fields.data?.map((row) => row.id)).toEqual([field[A]]);
+    }
   });
 
   it('custom field: is (case and outer spaces ignored), contains (literal text), has a value', async () => {

@@ -172,12 +172,13 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   // bounds on last_message_at, so they stay a range on conversations_list_order_idx.
   if (query.lastFrom) parts.push(Prisma.sql`c.last_message_at >= (${query.lastFrom}::date::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
   if (query.lastTo) parts.push(Prisma.sql`c.last_message_at < ((${query.lastTo}::date + 1)::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
-  // Was sent a campaign, in the chat of the number the campaign went out from.
+  // Was sent a campaign, in the chat of the number it went out from; an Instagram recipient names its exact chat.
   if (query.campaign)
     parts.push(Prisma.sql`EXISTS (SELECT 1 FROM broadcast_recipients br
       JOIN broadcasts b ON b.account_id = br.account_id AND b.id = br.broadcast_id
       WHERE br.account_id = c.account_id AND br.contact_id = c.contact_id AND br.sent_at IS NOT NULL AND b.channel = c.channel
         AND (b.whatsapp_config_id IS NULL OR c.whatsapp_config_id IS NULL OR b.whatsapp_config_id = c.whatsapp_config_id)
+        AND (b.channel <> 'instagram' OR br.conversation_id IS NULL OR br.conversation_id = c.id)
         ${query.campaign === 'any' ? Prisma.empty : Prisma.sql`AND br.broadcast_id = ${query.campaign}::uuid`})`);
   if (query.customField) {
     const { id, op, value } = query.customField;

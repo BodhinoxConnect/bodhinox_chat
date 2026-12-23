@@ -1,5 +1,5 @@
 // v3.0-b: the chat list offers the extra filters and the Blocked view only while the server has them on, the picker
-// shows a category's own panel, and "notes only" leaves nothing but notes.
+// shows a category's own panel, and a half-typed date never reaches the list.
 import React, { type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
@@ -19,11 +19,9 @@ vi.mock('@/components/ui/dropdown-menu', async (original) => {
 import en from '../../../messages/en.json';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import type { InboxFeatures } from './inbox-list-api';
-import type { ConversationNoteView } from './notes/notes-panel';
 import { ConversationList } from './conversation-list';
 import { InboxFilterPicker, type FilterCategory } from './inbox-filter-picker';
-import { NO_FILTERS_V2, dateRangeLabel, listFilterCategories, listFilterChips } from './list-filters-v2';
-import { buildTimeline } from './message-thread';
+import { NO_FILTERS_V2, dateRangeLabel, listFilterCategories, listFilterChips, typedDateRange } from './list-filters-v2';
 
 const FIELD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const words = en.Inbox.conversationList as Record<string, unknown>;
@@ -82,6 +80,19 @@ describe('filter categories', () => {
     expect(dateRangeLabel(null, '2027-03-07')).toBe('– 7 Mar');
     expect(dateRangeLabel('2027-03-01', '2027-03-01')).toBe('1 Mar');
   });
+  it('waits for a finished date, and puts the range the right way round', () => {
+    for (const typing of ['20261-03-01', '0002-03-01', '0202-03-01', '1999-12-31']) {
+      expect(typedDateRange(typing, ''), typing).toBeNull();
+      expect(typedDateRange('2027-03-01', typing), typing).toBeNull();
+    }
+    expect(typedDateRange('2027-03-07', '2027-03-01')).toEqual({ lastFrom: '2027-03-01', lastTo: '2027-03-07' });
+    expect(typedDateRange('2027-03-01', '')).toEqual({ lastFrom: '2027-03-01', lastTo: null });
+    expect(typedDateRange('', '')).toEqual({ lastFrom: null, lastTo: null });
+  });
+  it('a date that is not one never breaks the list', () => {
+    expect(dateRangeLabel('20261-03-01', '2027-03-07')).toBe('– 7 Mar');
+    expect(() => listFilterChips({ value: { ...NO_FILTERS_V2, lastFrom: '20261-03-01' }, choices, t })).not.toThrow();
+  });
 });
 
 describe('InboxFilterPicker', () => {
@@ -99,10 +110,4 @@ describe('InboxFilterPicker', () => {
     expect(html).toContain('option a');
     expect(html).toMatch(/tabular-nums">2</);
   });
-});
-
-it('notes only: the timeline holds nothing but the notes, oldest first', () => {
-  const note = (id: string, created_at: string) => ({ id, created_at }) as ConversationNoteView;
-  const items = buildTimeline([], [note('late', '2027-03-02T10:00:00Z'), note('early', '2027-03-01T10:00:00Z')], false);
-  expect(items.map((item) => (item.kind === 'note' ? item.note.id : item.kind))).toEqual(['early', 'late']);
 });
