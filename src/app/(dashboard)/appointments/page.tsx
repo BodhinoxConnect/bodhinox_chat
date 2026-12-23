@@ -152,7 +152,7 @@ function AppointmentsContent() {
               <ServicesPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
             {tab === 'team' && <div className="space-y-8 pt-4">
-              <GoogleCalendarCard canEdit={abilities.manage} mode={config.config.googleCalendar ?? 'off'} />
+              <GoogleCalendarCard canEdit={abilities.manage && !locked} mode={config.config.googleCalendar ?? 'off'} refreshKey={refreshKey} />
               <Section id="staff">
                 <StaffPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>

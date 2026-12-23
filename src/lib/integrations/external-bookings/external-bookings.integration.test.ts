@@ -99,7 +99,7 @@ describe.skipIf(!fixtureDatabaseUrls())('bookings from Calendly and Zoho Booking
     process.env.ENCRYPTION_KEY ||= 'a'.repeat(64);
     process.env.APP_URL ||= 'https://crm.tenancy.test';
     vi.stubGlobal('fetch', ((input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).startsWith(API) ? calendlyFetch(input, init) : realFetch(input, init)) as typeof fetch);
+      new URL(input instanceof Request ? input.url : input).origin === API ? calendlyFetch(input, init) : realFetch(input, init)) as typeof fetch);
     calendlyFetch.mockImplementation(async (input, init) => {
       const resource = String(input).endsWith('/users/me') ? { uri: `${API}/users/U`, current_organization: `${API}/organizations/O` }
         : { uri: `${API}/webhook_subscriptions/${randomUUID()}` };

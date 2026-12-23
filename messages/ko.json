@@ -19066,7 +19066,7 @@
     },
     "googleCalendar": {
       "inCalendar": "Google Calendar에 있음",
-      "notInCalendar": "Google Calendar에 추가하지 못했습니다",
+      "notInCalendar": "Google Calendar를 업데이트하지 못했습니다",
       "eventNote": "Bodhinox Connect에서 예약됨"
     }
   },

@@ -19066,7 +19066,7 @@
     },
     "googleCalendar": {
       "inCalendar": "In Google Calendar",
-      "notInCalendar": "Could not be added to Google Calendar",
+      "notInCalendar": "Google Calendar could not be updated",
       "eventNote": "Booked in Bodhinox Connect"
     }
   },
