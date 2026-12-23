@@ -2033,7 +2033,9 @@
         "shop_spend": "Gasto en la tienda",
         "shop_order_date": "Fecha de pedido en la tienda",
         "shop_bought": "Compra en la tienda",
-        "shop_rfm": "Mejores clientes"
+        "shop_rfm": "Mejores clientes",
+        "campaign_button": "Tocó un botón de campaña",
+        "form_answer": "Respondió una pregunta de formulario"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -2063,7 +2065,9 @@
         "open": "está abierta (escribió en las últimas 24 horas)",
         "closed": "se ha cerrado",
         "bought": "compró",
-        "not_bought": "nunca compró"
+        "not_bought": "nunca compró",
+        "tapped": "tocó",
+        "answered": "respondió"
       },
       "noLists": "Aún no hay listas",
       "campaignLabel": "Campaña",
@@ -2137,7 +2141,14 @@
           "lost": "Compraron una vez, hace mucho. Prueba una oferta de regreso y luego no insistas.",
           "big_spenders": "Son los que más gastan. Ofréceles acceso anticipado o una gama prémium en lugar de un descuento."
         }
-      }
+      },
+      "chooseButton": "Elige un botón",
+      "noReplyButtons": "La plantilla de esta campaña no tiene botones de respuesta",
+      "chooseForm": "Elige un formulario",
+      "chooseQuestion": "Elige una pregunta",
+      "chooseAnswer": "Elige una respuesta",
+      "buttonTapped": "tocó \"{button}\"",
+      "notListed": "(ya no aparece)"
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2440,11 +2451,18 @@
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
-        "unsubscribed": "dado de baja"
+        "unsubscribed": "dado de baja",
+        "freeze": "Congelar como lista",
+        "frozenDone": "Lista \"{name}\" creada con {count, plural, one {# persona} other {# personas}}",
+        "frozenQueued": "Copiando personas en \"{name}\". Estará lista en breve.",
+        "freezeFailed": "No se pudo congelar el segmento",
+        "openLists": "Abrir listas"
       },
       "listsTab": {
         "emptyTitle": "Aún no hay listas",
-        "emptyText": "Elige contactos a mano para una lista y luego envíale mensajes o expórtala."
+        "emptyText": "Elige contactos a mano para una lista y luego envíale mensajes o expórtala.",
+        "copying": "Copiando personas…",
+        "copyFailed": "La copia falló. Elimina esta lista y congela el segmento de nuevo."
       },
       "fieldsTab": {
         "hint": "Los campos personalizados aparecen en cada contacto y se pueden usar en segmentos.",
@@ -2550,7 +2568,13 @@
           "updated": "Actualizados",
           "skipped": "Omitidos, ya existían"
         },
-        "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}"
+        "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}",
+        "addToList": "Añadir a todos a una lista",
+        "noList": "Ninguna lista",
+        "newList": "Lista nueva…",
+        "newListName": "Nombre de la lista nueva",
+        "listedCount": "{count, plural, one {# persona añadida} other {# personas añadidas}} a \"{name}\"",
+        "listCreateFailed": "No se pudo crear la lista"
       },
       "whatsappUser": "Usuario de WhatsApp"
     },
@@ -2931,7 +2955,21 @@
         "orders": "{count, plural, =1 {# pedido} other {# pedidos}}",
         "revenue": "Ingresos",
         "hint": "Pedidos pagados de personas que recibieron esta campaña en los 7 días anteriores a la compra, cuando fue la última campaña que recibieron. Se descuentan los reembolsos.",
-        "none": "Aún no hay pedidos"
+        "none": "Aún no hay pedidos",
+        "ordersLink": "{count, plural, =1 {# pedido} other {# pedidos}}, ver la lista",
+        "ordersTitle": "Pedidos de esta campaña",
+        "ordersEmpty": "No hay pedidos que mostrar",
+        "ordersCapped": "Se muestran los 1.000 pedidos más recientes.",
+        "beforeRefunds": "{amount} antes de reembolsos",
+        "loadMore": "Cargar más",
+        "loadFailed": "No se pudieron cargar los pedidos.",
+        "columns": {
+          "order": "Pedido",
+          "customer": "Cliente",
+          "date": "Fecha",
+          "status": "Estado",
+          "total": "Total"
+        }
       },
       "pauseReason": {
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
@@ -6372,6 +6410,34 @@
           "metaFailed": "No se eliminó: Meta no respondió. Inténtalo de nuevo.",
           "metaRefused": "No se eliminó: Meta lo rechazó. Sincroniza desde Meta e inténtalo de nuevo.",
           "switchOff": "No se eliminó: la eliminación múltiple se desactivó."
+        }
+      },
+      "aiTools": {
+        "rewrite": "Reescribir",
+        "shorter": "Más corto",
+        "longer": "Más largo",
+        "working": "La IA está reescribiendo el texto…",
+        "undo": "Deshacer",
+        "rewriteHint": "La IA solo cambia el texto de este cuadro. Tú sigues pulsando Enviar.",
+        "failed": "La ayuda de IA no respondió. Inténtalo de nuevo.",
+        "suggestCategory": "Sugerir categoría",
+        "suggested": "Sugerencia: {category}. {reason}",
+        "useCategory": "Usar esta",
+        "authNote": "Los mensajes con código de acceso usan el tipo de plantilla Autenticación.",
+        "structureTitle": "Es probable que Meta rechace esto:",
+        "issues": {
+          "variable_at_start": "El texto empieza con una variable. Pon una palabra antes.",
+          "variable_at_end": "El texto termina con una variable. Pon una palabra o un punto después.",
+          "variables_not_in_order": "Las variables deben ir numeradas en orden desde {first}, sin saltos.",
+          "missing_sample": "Añade un valor de ejemplo para {var}.",
+          "missing_header_sample": "Añade un valor de ejemplo para {var} en el encabezado.",
+          "too_many_variables": "Hay muchas variables para tan poco texto. Añade más palabras alrededor.",
+          "card": "Tarjeta {card}: {text}"
+        },
+        "confirm": {
+          "title": "Es probable que Meta rechace esta plantilla",
+          "cancel": "Corregir primero",
+          "submit": "Enviar de todos modos"
         }
       }
     },
@@ -10756,6 +10822,19 @@
         "adminOnly": "Solo los propietarios y administradores pueden organizar plantillas.",
         "invalid": "Solicitud no válida.",
         "unknownTeam": "Uno de los equipos ya no existe."
+      },
+      "aiTools": {
+        "toolInvalid": "Elige qué debe hacer la IA.",
+        "actionInvalid": "Elige Reescribir, Más corto o Más largo.",
+        "textRequired": "Escribe primero el texto.",
+        "textTooLong": "El texto es demasiado largo.",
+        "textInvalid": "El texto tiene caracteres que la ayuda de IA no puede usar.",
+        "languageInvalid": "Elige un idioma de plantilla válido.",
+        "invalid_text": "El texto tiene un marcador que la IA no puede conservar. Usa solo variables numeradas.",
+        "unreadable": "No se pudo leer la respuesta de la IA. Inténtalo de nuevo.",
+        "variables_changed": "La IA cambió tus variables, así que se conservó tu texto. Inténtalo de nuevo.",
+        "facts_changed": "La IA cambió un enlace, un número o el orden de las variables, así que se conservó tu texto. Inténtalo de nuevo.",
+        "too_long": "El texto de la IA era demasiado largo para una plantilla, así que se conservó el tuyo. Prueba con Más corto."
       }
     },
     "formsEndpoint": {
@@ -23270,8 +23349,15 @@
         "already_starting": "Esta campaña ya se está iniciando.",
         "workspace_held": "Las campañas están en espera mientras este espacio de trabajo esté suspendido. Se enviará cuando vuelva a estar activo.",
         "job_missing": "Esta campaña ya no se puede iniciar desde su programación. Duplícala para enviarla ahora.",
-        "resume_paused_first": "Primero reanuda esta campaña en pausa y luego reintenta sus destinatarios fallidos."
-      }
+        "resume_paused_first": "Primero reanuda esta campaña en pausa y luego reintenta sus destinatarios fallidos.",
+        "campaign_live": "Detén o termina esta campaña antes de archivarla.",
+        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla."
+      },
+      "labels": "Etiquetas",
+      "archive": "Archivar",
+      "unarchive": "Sacar del archivo",
+      "toastArchived": "Movida al archivo",
+      "toastUnarchived": "De vuelta en la lista"
     },
     "recipients": {
       "search": "Buscar destinatarios",
@@ -23560,6 +23646,24 @@
       "amountInvalid": "Escribe un importe entero en rupias de {min, number} a {max, number}, sin paise.",
       "save": "Guardar",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "organise": {
+      "archivedTab": "Archivadas",
+      "archivedPill": "Archivada",
+      "allLabels": "Todas las etiquetas",
+      "labelsTitle": "Etiquetas de campaña",
+      "labelsHint": "Elige etiquetas para «{name}». Solo las ve tu equipo.",
+      "newLabelPlaceholder": "Nueva etiqueta",
+      "addLabel": "Añadir",
+      "perCampaignLimit": "{count} de {max} etiquetas",
+      "workspaceLimit": "Tu espacio de trabajo ya usa {max} etiquetas distintas. Usa una de ellas o quita antes alguna de sus campañas.",
+      "save": "Guardar",
+      "saved": "Etiquetas guardadas",
+      "saveFailed": "No se pudieron guardar las etiquetas. Inténtalo de nuevo.",
+      "moreLabels": "+{count}",
+      "allArchived": "Todas las campañas están archivadas",
+      "allArchivedHint": "Siguen en el archivo. No se eliminó nada.",
+      "showArchived": "Ver archivadas"
     }
   },
   "Sales": {

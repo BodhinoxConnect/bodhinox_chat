@@ -78,6 +78,10 @@ describe('worker lanes', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
   });
 
+  it('copies a frozen segment on the bulk lane (v3.1-b)', () => {
+    expect(jobLane('audience.freeze_segment')).toBe('bulk');
+  });
+
   describe('WhatsApp calling (v2.0-a)', () => {
     afterEach(() => vi.unstubAllEnvs());
     const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });

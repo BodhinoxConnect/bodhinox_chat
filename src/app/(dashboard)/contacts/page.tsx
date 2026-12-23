@@ -75,7 +75,7 @@ import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { Bdi, Ltr } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
-import { changeListMembers, fetchLists, fetchSegmentList, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { changeListMembers, fetchLists, fetchSegmentList, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -205,6 +205,8 @@ function ContactsPeople() {
   const [builderOpen, setBuilderOpen] = useState(false);
   // v1.4-i: the builder offers the best-customer groups.
   const [rfmReady, setRfmReady] = useState(false);
+  // v3.1-b: the builder offers the campaign-button and form-answer conditions.
+  const [audienceTools, setAudienceTools] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
   // "Save as segment": the filters in use as the new segment's conditions.
   const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
@@ -369,6 +371,7 @@ function ContactsPeople() {
       const list = await fetchSegmentList();
       setSegments(list.segments);
       setRfmReady(list.rfmReady);
+      setAudienceTools(list.audienceTools);
     } catch {
       toast.error(t('segments.loadFailed'));
     }
@@ -962,7 +965,7 @@ function ContactsPeople() {
             value={listId}
             onValueChange={selectList}
             className={cn(CHIP, 'w-auto', listId && CHIP_ON)}
-            options={[{ value: '', label: t('lists.none') }, ...lists.map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
+            options={[{ value: '', label: t('lists.none') }, ...pickableLists(lists, [listId]).map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
           />
           {canEdit && listId && (
             <Button
@@ -1131,14 +1134,14 @@ function ContactsPeople() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {canEdit && lists.length > 0 && (
+            {canEdit && pickableLists(lists).length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
                   <List className="size-4" />
                   {t('lists.addToList')}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="bg-popover border-border">
-                  {lists.map((l) => (
+                  {pickableLists(lists).map((l) => (
                     <DropdownMenuItem key={l.id} onClick={() => changeSelectedMembers(l.id, 'add')}>
                       {l.name}
                     </DropdownMenuItem>
@@ -1560,7 +1563,7 @@ function ContactsPeople() {
       <ImportModal
         open={importOpen}
         onOpenChange={setImportOpen}
-        onImported={fetchContacts}
+        onImported={() => { void fetchContacts(); if (audienceTools) void loadLists(); }}
       />
 
       <SegmentBuilderDialog
@@ -1568,6 +1571,7 @@ function ContactsPeople() {
         onOpenChange={setBuilderOpen}
         segment={editingSegment}
         rfmOn={rfmReady}
+        toolsOn={audienceTools}
         initialConditions={segmentPrefill ?? undefined}
         tags={allTags}
         lists={lists}

@@ -5,10 +5,11 @@
 // in campaign and a menu (Edit, Duplicate, Export people, Delete). Counts come
 // from GET /api/segments/overview; writes go through the segment routes.
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
-import { Copy, Download, Filter, Loader2, Megaphone, MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Copy, Download, Filter, ListChecks, Loader2, Megaphone, MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
-import { fetchLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { fetchLists, freezeSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import type { RfmOverview } from '@/lib/commerce/rfm';
 import type { RfmGroup } from '@/lib/commerce/rfm-groups';
@@ -60,6 +61,8 @@ export function SegmentsTab() {
   const [cards, setCards] = useState<SegmentCard[] | null>(null);
   // v1.4-i: the automatic best-customer groups; null while the switch is off and for a viewer.
   const [rfm, setRfm] = useState<RfmOverview | null>(null);
+  // v3.1-b: "Freeze as a list" and the two new conditions; the server says so for agents and above.
+  const [toolsOn, setToolsOn] = useState(false);
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
   const [tags, setTags] = useState<Tag[]>([]);
   const [lists, setLists] = useState<ListSummary[]>([]);
@@ -76,9 +79,10 @@ export function SegmentsTab() {
       setCards([]);
       return;
     }
-    const body = (await res.json()) as { segments: SegmentCard[]; rfm?: RfmOverview | null };
+    const body = (await res.json()) as { segments: SegmentCard[]; rfm?: RfmOverview | null; audience_tools?: boolean };
     setCards(body.segments);
     setRfm(body.rfm ?? null);
+    setToolsOn(body.audience_tools === true);
   }, [t]);
 
   useEffect(() => {
@@ -133,6 +137,21 @@ export function SegmentsTab() {
     }
   }
 
+  /** Copies the people the segment matches now into a new list; a large one is filled by a job. */
+  async function freeze(card: SegmentCard) {
+    setBusy(true);
+    try {
+      const { list, queued } = await freezeSegment(card.id);
+      const link = <Link href="/contacts/lists" className="font-medium underline">{t('segmentsTab.openLists')}</Link>;
+      if (queued) toast.success(t('segmentsTab.frozenQueued', { name: list.name }), { description: link });
+      else toast.success(t('segmentsTab.frozenDone', { name: list.name, count: list.member_count }), { description: link });
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('segmentsTab.freezeFailed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (!deleting) return;
     setBusy(true);
@@ -174,6 +193,10 @@ export function SegmentsTab() {
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.listIds.map((id) => lists.find((l) => l.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ')}`;
       case 'campaign':
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts(`campaignOps.${c.op}`)}`;
+      case 'campaign_button':
+        return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
+      case 'form_answer':
+        return fieldLabel;
       case 'custom_field': {
         const name = fields.find((f) => f.id === c.fieldId)?.field_name ?? t('segmentsTab.deletedItem');
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();
@@ -276,6 +299,12 @@ export function SegmentsTab() {
                           {t('segmentsTab.duplicate')}
                         </DropdownMenuItem>
                       )}
+                      {canEdit && toolsOn && card.total !== null && (
+                        <DropdownMenuItem disabled={busy} onClick={() => void freeze(card)}>
+                          <ListChecks className="size-4" />
+                          {t('segmentsTab.freeze')}
+                        </DropdownMenuItem>
+                      )}
                       {canExport && (
                         <DropdownMenuItem onClick={() => void exportPeople(card)}>
                           <Download className="size-4" />
@@ -353,6 +382,7 @@ export function SegmentsTab() {
         onSaved={changed}
         initialConditions={prefill}
         rfmOn={Boolean(rfm?.refreshed_at)}
+        toolsOn={toolsOn}
       />
 
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

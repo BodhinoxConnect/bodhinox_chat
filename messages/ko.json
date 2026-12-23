@@ -2033,7 +2033,9 @@
         "shop_spend": "스토어 구매 금액",
         "shop_order_date": "스토어 주문일",
         "shop_bought": "스토어 구매 상품",
-        "shop_rfm": "우수 고객"
+        "shop_rfm": "우수 고객",
+        "campaign_button": "캠페인 버튼을 누름",
+        "form_answer": "양식 질문에 답함"
       },
       "ops": {
         "has_any": "다음 중 하나라도 있음",
@@ -2063,7 +2065,9 @@
         "open": "열려 있음(최근 24시간 이내에 메시지를 보냄)",
         "closed": "닫힘",
         "bought": "구매함",
-        "not_bought": "구매한 적 없음"
+        "not_bought": "구매한 적 없음",
+        "tapped": "누른 버튼:",
+        "answered": "답변:"
       },
       "noLists": "아직 목록이 없습니다",
       "campaignLabel": "캠페인",
@@ -2137,7 +2141,14 @@
           "lost": "오래전에 한 번 구매했습니다. 재방문 혜택을 한 번만 보내고 더는 연락하지 마세요.",
           "big_spenders": "가장 많이 지출합니다. 할인보다 우선 구매 기회나 프리미엄 상품을 제안하세요."
         }
-      }
+      },
+      "chooseButton": "버튼 선택",
+      "noReplyButtons": "이 캠페인의 템플릿에는 답장 버튼이 없습니다",
+      "chooseForm": "양식 선택",
+      "chooseQuestion": "질문 선택",
+      "chooseAnswer": "답변 선택",
+      "buttonTapped": "\"{button}\" 버튼을 누름",
+      "notListed": "(더 이상 목록에 없음)"
     },
     "identity": {
       "title": "채널 ID",
@@ -2440,11 +2451,18 @@
         "broken": "이 세그먼트가 사용하는 라벨, 목록, 필드 또는 캠페인이 삭제되었습니다. 다시 사용하려면 세그먼트를 수정하세요.",
         "deletedItem": "삭제된 항목",
         "subscribed": "구독 중",
-        "unsubscribed": "구독 취소"
+        "unsubscribed": "구독 취소",
+        "freeze": "목록으로 고정",
+        "frozenDone": "\"{name}\" 목록을 {count, plural, other {#명}}으로 만들었습니다",
+        "frozenQueued": "\"{name}\" 목록으로 사람들을 복사하고 있습니다. 곧 준비됩니다.",
+        "freezeFailed": "세그먼트를 고정하지 못했습니다",
+        "openLists": "목록 열기"
       },
       "listsTab": {
         "emptyTitle": "아직 목록이 없습니다",
-        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요."
+        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요.",
+        "copying": "사람들을 복사하는 중…",
+        "copyFailed": "복사하지 못했습니다. 이 목록을 삭제하고 세그먼트를 다시 고정하세요."
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
@@ -2550,7 +2568,13 @@
           "updated": "업데이트됨",
           "skipped": "이미 있어 건너뜀"
         },
-        "fieldsRejected": "필드 유형에 맞지 않는 사용자 지정 값 {count}개를 건너뛰었습니다"
+        "fieldsRejected": "필드 유형에 맞지 않는 사용자 지정 값 {count}개를 건너뛰었습니다",
+        "addToList": "모두 목록에 추가",
+        "noList": "목록 없음",
+        "newList": "새 목록…",
+        "newListName": "새 목록 이름",
+        "listedCount": "{count, plural, other {#명}}을 \"{name}\"에 추가했습니다",
+        "listCreateFailed": "목록을 만들지 못했습니다"
       },
       "whatsappUser": "WhatsApp 사용자"
     },
@@ -2931,7 +2955,21 @@
         "orders": "주문 {count, number}건",
         "revenue": "매출",
         "hint": "구매 전 7일 안에 이 캠페인을 받은 사람의 결제된 주문으로, 마지막으로 받은 캠페인이 이 캠페인인 경우입니다. 환불 금액은 제외됩니다.",
-        "none": "아직 주문이 없습니다"
+        "none": "아직 주문이 없습니다",
+        "ordersLink": "주문 {count, number}건, 목록 보기",
+        "ordersTitle": "이 캠페인의 주문",
+        "ordersEmpty": "표시할 주문이 없습니다",
+        "ordersCapped": "최근 주문 1,000건을 표시합니다.",
+        "beforeRefunds": "환불 전 {amount}",
+        "loadMore": "더 보기",
+        "loadFailed": "주문을 불러오지 못했습니다.",
+        "columns": {
+          "order": "주문",
+          "customer": "고객",
+          "date": "날짜",
+          "status": "상태",
+          "total": "합계"
+        }
       },
       "pauseReason": {
         "spam_limit": "Meta 스팸 한도(131048)로 일시중지됨: 이 번호의 최근 메시지 중 반응이 없는 메시지가 너무 많습니다. 품질이 회복된 뒤 재개하고 하루에 보내는 사람 수를 줄이세요.",
@@ -6372,6 +6410,34 @@
           "metaFailed": "삭제되지 않음: Meta가 응답하지 않았습니다. 다시 시도해 주세요.",
           "metaRefused": "삭제되지 않음: Meta가 거부했습니다. Meta에서 동기화한 뒤 다시 시도해 주세요.",
           "switchOff": "삭제되지 않음: 일괄 삭제가 꺼졌습니다."
+        }
+      },
+      "aiTools": {
+        "rewrite": "다시 쓰기",
+        "shorter": "더 짧게",
+        "longer": "더 길게",
+        "working": "AI가 텍스트를 다시 쓰는 중…",
+        "undo": "실행 취소",
+        "rewriteHint": "AI는 이 상자의 텍스트만 바꿉니다. 제출은 직접 눌러야 합니다.",
+        "failed": "AI 도움말이 응답하지 않았습니다. 다시 시도하세요.",
+        "suggestCategory": "카테고리 추천",
+        "suggested": "추천: {category}. {reason}",
+        "useCategory": "이것 사용",
+        "authNote": "로그인 코드 메시지는 인증 템플릿 유형을 사용합니다.",
+        "structureTitle": "Meta가 거부할 가능성이 높습니다:",
+        "issues": {
+          "variable_at_start": "텍스트가 변수로 시작합니다. 앞에 단어를 넣으세요.",
+          "variable_at_end": "텍스트가 변수로 끝납니다. 뒤에 단어나 마침표를 넣으세요.",
+          "variables_not_in_order": "변수 번호는 {first}부터 빠짐없이 순서대로여야 합니다.",
+          "missing_sample": "{var}의 예시 값을 추가하세요.",
+          "missing_header_sample": "머리글에 있는 {var}의 예시 값을 추가하세요.",
+          "too_many_variables": "텍스트에 비해 변수가 많습니다. 변수 주변에 단어를 더 넣으세요.",
+          "card": "카드 {card}: {text}"
+        },
+        "confirm": {
+          "title": "Meta가 이 템플릿을 거부할 가능성이 높습니다",
+          "cancel": "먼저 수정",
+          "submit": "그래도 제출"
         }
       }
     },
@@ -10756,6 +10822,19 @@
         "adminOnly": "소유자와 관리자만 템플릿을 정리할 수 있습니다.",
         "invalid": "잘못된 요청입니다.",
         "unknownTeam": "선택한 팀 중 하나가 더 이상 없습니다."
+      },
+      "aiTools": {
+        "toolInvalid": "AI가 할 일을 선택하세요.",
+        "actionInvalid": "다시 쓰기, 더 짧게, 더 길게 중에서 선택하세요.",
+        "textRequired": "먼저 텍스트를 입력하세요.",
+        "textTooLong": "텍스트가 너무 깁니다.",
+        "textInvalid": "텍스트에 AI 도움말이 사용할 수 없는 문자가 있습니다.",
+        "languageInvalid": "올바른 템플릿 언어를 선택하세요.",
+        "invalid_text": "텍스트에 AI가 유지할 수 없는 자리표시자나 표시가 있습니다. 번호가 있는 변수만 사용하세요.",
+        "unreadable": "AI 응답을 읽을 수 없습니다. 다시 시도하세요.",
+        "variables_changed": "AI가 변수를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
+        "facts_changed": "AI가 링크, 숫자 또는 변수 순서를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
+        "too_long": "AI 텍스트가 템플릿에 비해 너무 길어서 원래 텍스트를 유지했습니다. 더 짧게를 사용해 보세요."
       }
     },
     "formsEndpoint": {
@@ -23270,8 +23349,15 @@
         "already_starting": "이 캠페인은 이미 시작되는 중입니다.",
         "workspace_held": "워크스페이스가 정지된 동안에는 캠페인이 보류됩니다. 워크스페이스가 다시 활성화되면 발송됩니다.",
         "job_missing": "이 캠페인은 더 이상 예약에서 시작할 수 없습니다. 지금 보내려면 복제하세요.",
-        "resume_paused_first": "먼저 일시 중지된 이 캠페인을 재개한 다음 실패한 수신자에게 다시 시도하세요."
-      }
+        "resume_paused_first": "먼저 일시 중지된 이 캠페인을 재개한 다음 실패한 수신자에게 다시 시도하세요.",
+        "campaign_live": "보관하기 전에 이 캠페인을 중지하거나 완료하세요.",
+        "needs_review": "이 캠페인에 아직 확인이 필요한 메시지가 있습니다. 보관하기 전에 캠페인 페이지나 설정 > 검토 필요에서 확인하세요."
+      },
+      "labels": "라벨",
+      "archive": "보관",
+      "unarchive": "보관 해제",
+      "toastArchived": "보관함으로 옮겼습니다",
+      "toastUnarchived": "목록으로 되돌렸습니다"
     },
     "recipients": {
       "search": "수신자 검색",
@@ -23560,6 +23646,24 @@
       "amountInvalid": "{min, number}에서 {max, number} 사이의 루피 금액을 파이사 없이 정수로 입력하세요.",
       "save": "저장",
       "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+    },
+    "organise": {
+      "archivedTab": "보관됨",
+      "archivedPill": "보관됨",
+      "allLabels": "모든 라벨",
+      "labelsTitle": "캠페인 라벨",
+      "labelsHint": "\"{name}\"에 붙일 라벨을 선택하세요. 팀원만 볼 수 있습니다.",
+      "newLabelPlaceholder": "새 라벨",
+      "addLabel": "추가",
+      "perCampaignLimit": "라벨 {max}개 중 {count}개",
+      "workspaceLimit": "워크스페이스에서 이미 서로 다른 라벨 {max}개를 사용 중입니다. 그중 하나를 사용하거나 먼저 캠페인에서 라벨을 빼세요.",
+      "save": "저장",
+      "saved": "라벨이 저장되었습니다",
+      "saveFailed": "라벨을 저장하지 못했습니다. 다시 시도하세요.",
+      "moreLabels": "+{count}",
+      "allArchived": "모든 캠페인이 보관되었습니다",
+      "allArchivedHint": "보관함에 그대로 있습니다. 삭제된 것은 없습니다.",
+      "showArchived": "보관된 캠페인 보기"
     }
   },
   "Sales": {

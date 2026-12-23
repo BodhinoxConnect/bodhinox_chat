@@ -2033,7 +2033,9 @@
         "shop_spend": "Shop spend",
         "shop_order_date": "Shop order date",
         "shop_bought": "Shop purchase",
-        "shop_rfm": "Best customers"
+        "shop_rfm": "Best customers",
+        "campaign_button": "Tapped a campaign button",
+        "form_answer": "Answered a form question"
       },
       "ops": {
         "has_any": "has any of",
@@ -2063,7 +2065,9 @@
         "open": "is open (they wrote in the last 24 hours)",
         "closed": "has closed",
         "bought": "bought",
-        "not_bought": "never bought"
+        "not_bought": "never bought",
+        "tapped": "tapped",
+        "answered": "answered"
       },
       "noLists": "No lists yet",
       "campaignLabel": "Campaign",
@@ -2137,7 +2141,14 @@
           "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
           "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
         }
-      }
+      },
+      "chooseButton": "Choose a button",
+      "noReplyButtons": "This campaign's template has no reply buttons",
+      "chooseForm": "Choose a form",
+      "chooseQuestion": "Choose a question",
+      "chooseAnswer": "Choose an answer",
+      "buttonTapped": "tapped \"{button}\"",
+      "notListed": "(no longer listed)"
     },
     "identity": {
       "title": "Channel identities",
@@ -2440,11 +2451,18 @@
         "broken": "A label, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
-        "unsubscribed": "unsubscribed"
+        "unsubscribed": "unsubscribed",
+        "freeze": "Freeze as a list",
+        "frozenDone": "List \"{name}\" created with {count, plural, one {# person} other {# people}}",
+        "frozenQueued": "Copying people into \"{name}\". It will be ready shortly.",
+        "freezeFailed": "Could not freeze the segment",
+        "openLists": "Open lists"
       },
       "listsTab": {
         "emptyTitle": "No lists yet",
-        "emptyText": "Hand-pick contacts into a list, then message it or export it."
+        "emptyText": "Hand-pick contacts into a list, then message it or export it.",
+        "copying": "Copying people…",
+        "copyFailed": "The copy failed. Delete this list and freeze the segment again."
       },
       "fieldsTab": {
         "hint": "Custom fields show on every contact and can be used in segments.",
@@ -2550,7 +2568,13 @@
           "updated": "Updated",
           "skipped": "Skipped, already here"
         },
-        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
+        "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}",
+        "addToList": "Add everyone to a list",
+        "noList": "No list",
+        "newList": "New list…",
+        "newListName": "Name of the new list",
+        "listedCount": "{count, plural, one {# person} other {# people}} added to \"{name}\"",
+        "listCreateFailed": "Could not create the list"
       },
       "whatsappUser": "WhatsApp user"
     },
@@ -2931,7 +2955,21 @@
         "orders": "{count, plural, =1 {# order} other {# orders}}",
         "revenue": "Revenue",
         "hint": "Paid orders from people who got this campaign in the 7 days before buying, when it was the last campaign they got. Refunds are taken off.",
-        "none": "No orders yet"
+        "none": "No orders yet",
+        "ordersLink": "{count, plural, =1 {# order} other {# orders}}, show the list",
+        "ordersTitle": "Orders from this campaign",
+        "ordersEmpty": "No orders to show",
+        "ordersCapped": "Showing the newest 1,000 orders.",
+        "beforeRefunds": "{amount} before refunds",
+        "loadMore": "Load more",
+        "loadFailed": "The orders could not be loaded.",
+        "columns": {
+          "order": "Order",
+          "customer": "Customer",
+          "date": "Date",
+          "status": "Status",
+          "total": "Total"
+        }
       },
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
@@ -6372,6 +6410,34 @@
           "metaFailed": "Not deleted: Meta did not answer. Try again.",
           "metaRefused": "Not deleted: Meta refused. Run Sync from Meta, then try again.",
           "switchOff": "Not deleted: bulk delete was turned off."
+        }
+      },
+      "aiTools": {
+        "rewrite": "Rewrite",
+        "shorter": "Shorter",
+        "longer": "Longer",
+        "working": "AI is rewriting the text…",
+        "undo": "Undo",
+        "rewriteHint": "AI changes only the text in this box. You still press Submit.",
+        "failed": "The AI help did not answer. Try again.",
+        "suggestCategory": "Suggest category",
+        "suggested": "Suggested: {category}. {reason}",
+        "useCategory": "Use this",
+        "authNote": "Login-code messages use the Authentication template type.",
+        "structureTitle": "Meta is likely to reject this:",
+        "issues": {
+          "variable_at_start": "The text starts with a variable. Put a word before it.",
+          "variable_at_end": "The text ends with a variable. Put a word or a full stop after it.",
+          "variables_not_in_order": "The variables must be numbered in order from {first}, with no gaps.",
+          "missing_sample": "Add a sample value for {var}.",
+          "missing_header_sample": "Add a sample value for {var} in the header.",
+          "too_many_variables": "There are many variables for so little text. Add more words around them.",
+          "card": "Card {card}: {text}"
+        },
+        "confirm": {
+          "title": "Meta is likely to reject this template",
+          "cancel": "Fix it first",
+          "submit": "Submit anyway"
         }
       }
     },
@@ -10756,6 +10822,19 @@
         "adminOnly": "Only owners and admins can organise templates.",
         "invalid": "Invalid request.",
         "unknownTeam": "One of the teams no longer exists."
+      },
+      "aiTools": {
+        "toolInvalid": "Choose what the AI should do.",
+        "actionInvalid": "Choose Rewrite, Shorter or Longer.",
+        "textRequired": "Write the text first.",
+        "textTooLong": "The text is too long.",
+        "textInvalid": "The text has characters the AI help can't use.",
+        "languageInvalid": "Choose a valid template language.",
+        "invalid_text": "The text has a placeholder or marker the AI can't keep. Use only numbered variables.",
+        "unreadable": "The AI reply could not be read. Try again.",
+        "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
+        "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
+        "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
       }
     },
     "formsEndpoint": {
@@ -23270,8 +23349,15 @@
         "already_starting": "This campaign is already starting.",
         "workspace_held": "Campaigns are on hold while this workspace is suspended. It sends once the workspace is active again.",
         "job_missing": "This campaign can no longer be started from its schedule. Duplicate it to send it now.",
-        "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients."
-      }
+        "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients.",
+        "campaign_live": "Stop or finish this campaign before archiving it.",
+        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving."
+      },
+      "labels": "Labels",
+      "archive": "Archive",
+      "unarchive": "Take out of archive",
+      "toastArchived": "Moved to the archive",
+      "toastUnarchived": "Back in the list"
     },
     "recipients": {
       "search": "Search recipients",
@@ -23560,6 +23646,24 @@
       "amountInvalid": "Enter a whole amount in rupees from {min, number} to {max, number}, without paise.",
       "save": "Save",
       "saveFailed": "Could not save. Try again."
+    },
+    "organise": {
+      "archivedTab": "Archived",
+      "archivedPill": "Archived",
+      "allLabels": "All labels",
+      "labelsTitle": "Campaign labels",
+      "labelsHint": "Choose labels for \"{name}\". Only your team sees them.",
+      "newLabelPlaceholder": "New label",
+      "addLabel": "Add",
+      "perCampaignLimit": "{count} of {max} labels",
+      "workspaceLimit": "Your workspace already uses {max} different labels. Use one of those, or take one off its campaigns first.",
+      "save": "Save",
+      "saved": "Labels saved",
+      "saveFailed": "The labels could not be saved. Try again.",
+      "moreLabels": "+{count}",
+      "allArchived": "All campaigns are archived",
+      "allArchivedHint": "They are kept in the archive. Nothing was deleted.",
+      "showArchived": "Show archived"
     }
   },
   "Sales": {

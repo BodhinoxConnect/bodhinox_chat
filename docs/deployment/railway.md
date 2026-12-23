@@ -2546,3 +2546,30 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Changes that do not wait for a switch:** the Hindi stop button text `प्रमोशन बंद करें` is a built-in opt-out word, and the chat and campaign pages read sent templates through `GET /api/whatsapp/templates/sent`. Wording changed in the Hindi review must be changed in `src/lib/contacts/consent.ts` too (a test compares them).
 - **Team deleted:** a template limited only to that team opens to everyone. The delete question says how many templates that is.
 - **Rollback:** unset the variables on web first, then worker. Team limits stop applying and archived templates are listed again; deletes still queued stop, and one-tap templates already approved keep sending. Leave the migrations in place.
+
+### Audience tools: import into a list, freeze a segment, two retargeting conditions (v3.1-b), off by default
+
+- **Migrations (additive, three):** `20270322100000_contact_list_freeze_state` adds the empty column `freeze_state` to `contact_lists` (check NOT VALID) and `20270322100100` validates it; `20270322100200_messages_button_reply_idx` builds a partial index on `messages` with CREATE INDEX CONCURRENTLY, so message writes go on, but it reads the whole table once: deploy at a quiet hour.
+- **An interrupted index build** leaves an INVALID index: `DROP INDEX CONCURRENTLY IF EXISTS messages_button_reply_idx;`, then `prisma migrate resolve --rolled-back 20270322100200_messages_button_reply_idx` and run the job again.
+- **Check after deploy:** `SELECT indisvalid FROM pg_index WHERE indexrelid='messages_button_reply_idx'::regclass;` is true.
+- **One new switch:** `AUDIENCE_TOOLS_ENABLED` (off; exactly `true`), on both services: the web offers the tools, and the worker needs it to send campaigns and run flows whose segment uses one of the two conditions.
+- **Turn on:** only after web **and** worker show SUCCESS on this commit (an older worker does not know the `audience.freeze_segment` job or the two conditions). Set it on Bodhinox-Worker first, then on Bodhinox-Web.
+- **Check:** in an internal workspace, import a CSV of two team numbers into a new list (the result says 2 added to the list); freeze a segment (a list with today's date appears with the same count); send a campaign with a quick reply button to two team numbers, tap the button on one, and preview a segment "Tapped a campaign button": one person.
+- **A frozen list stays on "copying":** the job is waiting behind other bulk work. `SELECT status, attempts FROM jobs WHERE type='audience.freeze_segment' ORDER BY created_at DESC LIMIT 5;`. After three failed attempts the list shows that it could not be copied: delete it and freeze again. Until then a campaign or segment that names the list is refused ("This list is still being copied, or its copy failed"), so a "not in" list never lets everyone through.
+- **Rollback:** unset the variable on web, then on the worker. Lists, imports and frozen lists stay; a saved segment with one of the two conditions matches nobody and shows as needing attention. **Before rolling the code back,** delete the segments that use them (`SELECT id FROM segments WHERE filter::text LIKE '%campaign_button%' OR filter::text LIKE '%form_answer%';`): older code cannot read these filters. Leave the migrations in place.
+
+### Campaign labels, archive and the orders behind the number (v3.1-c), off by default
+
+- **Migrations (additive, four):** `20270322200000_campaign_archive` adds `broadcasts.archived_at` (NULL for every campaign) and the row trigger `broadcasts_unarchive_live`, which clears it when a campaign becomes scheduled, sending or paused. `20270322200100_broadcast_labels` creates the empty table `broadcast_labels` with forced row-level security (agents write, the worker only reads). `20270322200200` adds its foreign key to `broadcasts` NOT VALID and `20270322200300` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No job type, schedule entry, dependency, provider call or Meta permission.
+- **One new switch:** `CAMPAIGN_ORGANISE_ENABLED` (off; exactly `true`), on Bodhinox-Web only. The worker does not read it. There is no build variable.
+- **Check:** as an agent, open the menu of a sent campaign: **Labels** and **Archive** are there. Add a label, filter the list by it, archive the campaign and find it under More statuses > Archived. A sending or scheduled campaign has no Archive action. Archive answers "still need a check" while a message's outcome is unknown: settle it on the campaign page or in Settings > Needs review. An archived API campaign returns to the list with its next batch. On a campaign with sales, the order count opens the list of its orders.
+- **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
+- **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
+
+### AI help for templates (v3.1-e, feat/v3-1-e), off by default
+
+- **No migration, no job, no worker part, no build variable.**
+- **One new switch:** `TEMPLATE_AI_TOOLS_ENABLED` (off; exactly `true`) on Bodhinox-Web only. It is read at run time, so a restart is enough.
+- **Before turning on:** the workspace needs a working AI key (its own or the platform's); without one the buttons answer "The AI assistant is not set up".
+- **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
+- **Rollback:** unset the variable. Nothing is stored.

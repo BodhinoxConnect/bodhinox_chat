@@ -1047,6 +1047,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.template_delete')
       // v3.1-d: one template marked by a bulk delete (id only); re-checked under a row lock, and deleting twice at Meta is harmless.
       await (await import('@/lib/whatsapp/template-delete-job')).runTemplateDelete(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'audience.freeze_segment')
+      // A large segment frozen as a list (v3.1-b): its people are copied in one statement.
+      await (await import('@/lib/audience/freeze')).handleFreezeSegmentJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else throw new Error('Unsupported job type');
   });
 }
