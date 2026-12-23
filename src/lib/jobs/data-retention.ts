@@ -10,6 +10,8 @@
 //     outbox_events older than 7 days (outbox_cursor_idx); clients only read recent ones;
 //     send records (outbound_intents) in a final state ('accepted', 'failed') older than
 //     30 days, never 'pending', 'dispatching' or 'unknown' (uncertain sends wait for review);
+//     request ids of inbox sends (send_requests) older than 31 days, whatever their state: a day after their
+//     finished send record, so an id is never new again while that record still holds it;
 //     event feed rows (domain_events) older than 400 days (domain_events_occurred_idx);
 //   - Khaga Support (plan §3, §8), per workspace: unsent page notes and draft files older than
 //     30 days or whose author is no longer a member, and sent files 12 months after their ticket
@@ -60,6 +62,7 @@ export const DATA_RETENTION = {
   outboxEventDays: 7,
   scheduleJobDays: 2,
   outboundIntentDays: 30,
+  sendRequestDays: 31,
   domainEventDays: 400,
   supportDraftDays: 30,
   supportClosedFileMonths: 12,
@@ -144,7 +147,7 @@ async function inBatches(step: () => Promise<number>, batchSize: number = DATA_R
 
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
-  outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
+  outboundIntents: number; sendRequests: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; webPopupCodes: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
@@ -189,6 +192,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM webhook_receipts WHERE status='processed' AND created_at < now() - make_interval(days => ${DATA_RETENTION.webhookReceiptDays}::int) LIMIT ${batchSize})`));
   let outboxEvents = 0;
   let outboundIntents = 0;
+  let sendRequests = 0;
   let domainEvents = 0;
   let supportFiles = 0;
   let supportDrafts = 0;
@@ -236,6 +240,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     outboundIntents += await step('outbound_intents', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM outbound_intents WHERE id IN (
       SELECT id FROM outbound_intents WHERE account_id=${accountId}::uuid AND status IN ('accepted','failed')
         AND updated_at < now() - make_interval(days => ${DATA_RETENTION.outboundIntentDays}::int) LIMIT ${batchSize})`, db)));
+    sendRequests += await step('send_requests', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM send_requests
+      WHERE (account_id, user_id, client_request_id) IN (SELECT account_id, user_id, client_request_id FROM send_requests WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.sendRequestDays}::int) LIMIT ${batchSize})`, db)));
     domainEvents += await step('domain_events', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM domain_events WHERE id IN (
       SELECT id FROM domain_events WHERE account_id=${accountId}::uuid
         AND occurred_at < now() - make_interval(days => ${DATA_RETENTION.domainEventDays}::int) LIMIT ${batchSize})`, db)));
@@ -340,7 +347,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // v1.4-q: emailed sign-in codes, a day after they stopped working.
   const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
-  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
+  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, sendRequests, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
     apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));

@@ -71,6 +71,7 @@ import {
 } from '@/lib/whatsapp/template-body';
 
 const tSend = getT('Validation.templateSend');
+const tApi = getT('Api');
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -115,8 +116,8 @@ export function parseSendLocation(value: unknown): SendLocation | null {
  * Callers map it to their own response shape (`toErrorResponse` for
  * the dashboard route, the v1 envelope for the public endpoint).
  *
- * `send_uncertain` (409): Meta's answer to a template on the marketing route was lost. The send is listed under
- * Needs review and nothing is sent again.
+ * `send_uncertain` (409): Meta's answer to a template on the marketing route, or to any send with a requestKey, was lost.
+ * The send is listed under Needs review and nothing is sent again.
  */
 export class SendMessageError extends Error {
   readonly code: string;
@@ -183,6 +184,17 @@ export interface SendMessageParams {
   senderId?: string | null;
   /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
   source?: 'api';
+  /**
+   * The inbox's safe resend (`<member id>:<client_request_id>`): the provider call goes through one outbound intent with
+   * this key, and a lost answer is `send_uncertain`, also when Meta refused only the second part of a message sent in two
+   * (interactive-delivery.ts). `meta_error` then always means nothing was delivered.
+   */
+  requestKey?: string;
+  /**
+   * With a requestKey whose intent is 'accepted' only: stores the message that reached the customer but was never saved.
+   * It can not send. A button that starts a workflow gets a new id here, so a tap on the sent one does not start it.
+   */
+  recordOnly?: boolean;
 }
 
 export interface SendMessageResult {
@@ -504,7 +516,7 @@ export async function sendMessageToConversation(
   // The newest customer message comes from conversations.last_customer_message_at, a subquery over every
   // message: a message hidden from the team (v2.4-j) still opened the window, so an agent's
   // reply is not refused because the agent no longer sees the customer's latest message.
-  if (messageType !== 'template') {
+  if (messageType !== 'template' && !params.recordOnly) {
     const { data: windowRow, error: windowError } = await db
       .from('conversations')
       .select('last_customer_message_at')
@@ -525,7 +537,7 @@ export async function sendMessageToConversation(
   // The agent stepping in: automated replies pause (for the workspace's
   // agent_reply_pause_minutes, or until resumed when unset) before the send.
   try {
-    await pauseForAgentReplyNow(accountId, conversationId, senderId ?? null);
+    if (!params.recordOnly) await pauseForAgentReplyNow(accountId, conversationId, senderId ?? null);
   } catch {
     throw new SendMessageError('internal', 'Could not pause bot replies before sending', 503);
   }
@@ -537,7 +549,7 @@ export async function sendMessageToConversation(
 
   // A template's FLOW buttons each get a fresh form session for this send
   // (created once, not per phone-number variant).
-  const flowTokens = messageType === 'template' && templateRow
+  const flowTokens = messageType === 'template' && templateRow && !params.recordOnly
     ? await templateFlowTokens({ accountId, buttons: templateRow.buttons, contactId: contact.id, conversationId })
     : undefined;
 
@@ -548,8 +560,12 @@ export async function sendMessageToConversation(
     : null;
   const templateSendParams = () =>
     resolveTemplateMediaParams(accountId, templateRow, flowTokens ? { ...messageParams, flowTokens } : messageParams);
-  // Marketing route only: resolved before the intent, so a storage failure never looks like an unclear send.
+  // One intent for the whole send: the marketing route, and every send with a requestKey.
+  const intentKey = params.requestKey ? `inbox:${conversationId}:${params.requestKey}`
+    : route?.marketing ? `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}` : null;
+  // With an intent only: resolved before it, so a storage failure never looks like an unclear send.
   let resolvedParams: SendTimeParams | undefined;
+  let resolvedLink: string | undefined;
 
   const attempt = async (phone: string): Promise<{ id: string; route?: string }> => {
     if (messageType === 'template') {
@@ -560,7 +576,7 @@ export async function sendMessageToConversation(
         templateName: templateName!,
         language: sendLanguage,
         template: templateRow ?? undefined,
-        messageParams: route?.marketing ? resolvedParams : await templateSendParams(),
+        messageParams: intentKey ? resolvedParams : await templateSendParams(),
         params: templateParams || [],
         contextMessageId,
       };
@@ -575,7 +591,7 @@ export async function sendMessageToConversation(
         accessToken,
         to: phone,
         kind: messageType as MediaKind,
-        link: await providerMediaUrl(accountId, mediaUrl!),
+        link: resolvedLink ?? await providerMediaUrl(accountId, mediaUrl!),
         caption: contentText || undefined,
         filename: filename || undefined,
         contextMessageId,
@@ -644,17 +660,33 @@ export async function sendMessageToConversation(
   };
   try {
     let sent: { id: string; route?: string };
-    if (route?.marketing) {
-      resolvedParams = await templateSendParams();
-      // One intent for the whole send: an unclear answer is listed under Needs review, never sent again.
-      sent = await dispatchOnceOrUncertain(accountId, `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}`, runVariants);
+    if (params.recordOnly) {
+      if (!params.requestKey) throw new NotDispatchedError('recordOnly needs a requestKey');
+      // The intent is accepted, so this returns its stored result; the callback is there to make sure nothing is sent.
+      sent = await dispatchOnceOrUncertain(accountId, intentKey!, async () => { throw new NotDispatchedError('Record only'); });
+    } else if (intentKey) {
+      if (messageType === 'template') resolvedParams = await templateSendParams();
+      if (isMediaKind) resolvedLink = await providerMediaUrl(accountId, mediaUrl!);
+      await interactiveDelivery?.prepare();
+      // An unclear answer is listed under Needs review, never sent again.
+      sent = await dispatchOnceOrUncertain(accountId, intentKey, async () => {
+        try {
+          return await runVariants();
+        } catch (err) {
+          // The first part reached the customer: never "refused".
+          if (interactiveDelivery?.partlySent()) throw new UncertainDispatchError();
+          throw err;
+        }
+      });
     } else {
       sent = await runVariants();
     }
+    // An intent an admin marked as sent has no provider id.
+    if (intentKey && !sent.id) throw new UncertainDispatchError();
     waMessageId = sent.id;
     sentRoute = sent.route;
   } catch (err) {
-    if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', tSend('uncertain'), 409);
+    if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', params.requestKey ? tApi('send.uncertain') : tSend('uncertain'), 409);
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);

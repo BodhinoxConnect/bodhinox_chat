@@ -10763,7 +10763,11 @@
       "idsRequired": "É necessário informar conversation_id ou contact_id, além de message_type",
       "contactNotFound": "Contato não encontrado",
       "openConversationFailed": "Falha ao abrir uma conversa com este contato",
-      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes."
+      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
+      "requestIdInvalid": "client_request_id deve ser um UUID.",
+      "requestIdReused": "Este identificador de solicitação já foi usado para outra mensagem. Envie de novo como uma nova mensagem.",
+      "refusedBefore": "Esta mensagem foi recusada na primeira vez, então nada foi enviado.",
+      "uncertain": "Não conseguimos confirmar se a mensagem foi enviada. Verifique a conversa, ou peça a um administrador para olhar em Para revisar, antes de enviar de novo."
     },
     "templates": {
       "invalidId": "ID de modelo inválido.",

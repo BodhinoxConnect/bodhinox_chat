@@ -2573,3 +2573,12 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Before turning on:** the workspace needs a working AI key (its own or the platform's); without one the buttons answer "The AI assistant is not set up".
 - **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
 - **Rollback:** unset the variable. Nothing is stored.
+
+### Safe resend for chat sends (client_request_id)
+
+- **Migration (additive, one):** `20270324100000_send_requests` creates `send_requests` (forced row security, worker role only). It references `accounts` and `auth_users`, so it takes a brief lock on both under `lock_timeout = '5s'`. If it aborts: `prisma migrate resolve --rolled-back 20270324100000_send_requests`, then the job again.
+- **Deploy order:** the migration must be in before web (a send that carries the field fails with 500, sending nothing, without the table) **and** worker (the hourly `data.retention_sweep` deletes from it).
+- **No switch, variable, job type or dependency.** Nothing changes for a request without `client_request_id`.
+- **Check:** on a test number, post the same text twice with one `client_request_id`: one message arrives, and the second answer carries `repeated: true`. `SELECT status, count(*) FROM send_requests GROUP BY 1;` as the database owner.
+- **Watch:** `[send] request outcome not recorded` in the web log (an error name only). That row stays `claimed`: its repeats answer `send_uncertain` and never send. Do not clear `claimed` or `uncertain` rows by hand: a person checks the chat and sends a new message.
+- **Rollback:** roll the code back; leave the migration in place. The previous release ignores the field, so while it runs a repeat is a second message.
