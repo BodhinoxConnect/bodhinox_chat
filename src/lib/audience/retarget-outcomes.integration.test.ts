@@ -13,7 +13,7 @@ import { createSegment, deleteSegment, previewAudience, segmentCards } from './s
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 let a: TenantFixture, b: TenantFixture;
 const people = Object.fromEntries(['yes', 'no', 'typed', 'other', 'loose', 'address'].map((name) => [name, randomUUID()])) as Record<string, string>;
-const [campaign, otherCampaign, form, otherForm, systemForm, plainForm] = Array.from({ length: 6 }, () => randomUUID());
+const [campaign, otherCampaign, form, otherForm, systemForm, plainForm] = Array.from({ length: 6 }, (): string => randomUUID());
 let campaignB = '', formB = '', contactB = '';
 
 const tapped = (broadcastId = campaign, button = 'Yes') => ({ field: 'campaign_button', broadcastId, button, op: 'tapped' });
