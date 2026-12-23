@@ -4,7 +4,17 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ send: vi.fn(), fetch: vi.fn() }));
+const h = vi.hoisted(() => ({ send: vi.fn(), fetch: vi.fn(), beforeClaim: null as null | (() => Promise<unknown>) }));
+// What another member does between a pass's plan and its start.
+vi.mock('./schedule', async (original) => {
+  const schedule = await original<typeof import('./schedule')>();
+  return { ...schedule, claimBroadcastStart: async (...args: Parameters<typeof schedule.claimBroadcastStart>) => {
+    const act = h.beforeClaim;
+    h.beforeClaim = null;
+    await act?.();
+    return schedule.claimBroadcastStart(...args);
+  } };
+});
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: h.send,
 }));
@@ -24,7 +34,7 @@ import { loadCampaignDraft, saveCampaignDraft } from './drafts';
 import { checkCampaignMediaLinks, PERSON_MEDIA_MESSAGES } from './person-media';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { MISSING_VALUE_SKIP_MESSAGE } from './personalise-flag';
-import { prepareFailedRetry } from './schedule';
+import { prepareFailedRetry, TEMPLATE_DELETED_MESSAGE } from './schedule';
 
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
@@ -102,6 +112,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
     vi.spyOn(console, 'info').mockImplementation(() => {});
     h.send.mockReset().mockImplementation(async () => ({ messageId: `wamid.${randomUUID()}` }));
     h.fetch.mockReset().mockResolvedValue(file());
+    h.beforeClaim = null;
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   afterAll(async () => {
@@ -127,6 +138,98 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
       const stored = await byContact(id);
       expect(stored[nameless]).toMatchObject({ status: 'pending', template_params: [''], error_code: null, error_message: null, header_media_url: null, checked: false });
       expect(stored[named].template_params).toEqual([' Asha ']);
+    });
+  });
+
+  describe('a template deleted between the plan and the start', () => {
+    /** A template of its own, so its delete touches no other test. */
+    const template = async (name = `gone_${randomUUID().slice(0, 8)}`) => {
+      const id = randomUUID();
+      await q(`INSERT INTO message_templates(id,account_id,user_id,name,language,category,status,body_text)
+        VALUES($1,$2,$3,$4,'en_US','Marketing','APPROVED','Hi {{1}}')`, [id, A, userId, name]);
+      return id;
+    };
+    const drop = (id: string) => () => q('DELETE FROM message_templates WHERE id=$1', [id]);
+    const queued = (id: string) => q("SELECT payload FROM jobs WHERE dedupe_key LIKE $1 AND status='pending'", [`broadcast:${id}:next:%`]);
+    const statuses = async (id: string) => (await rows(id)).map((r) => [r.status, r.error_message]);
+    const gone = ['failed', TEMPLATE_DELETED_MESSAGE];
+
+    it('fails the pending people with the reason and settles the campaign, sending or scheduled', async () => {
+      vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', 'true');
+      for (const status of ['sending', 'scheduled']) {
+        const templateId = await template();
+        const id = await create(campaign({ templateId, failedTag: { tagId: failTagId } }));
+        await q("UPDATE broadcasts SET status=$2, scheduled_at=CASE WHEN $2='scheduled' THEN now()-interval '1 minute' END WHERE id=$1", [id, status]);
+        h.beforeClaim = drop(templateId);
+        await pass(id);
+        expect(await statuses(id)).toEqual([gone, gone, gone]);
+        expect(await broadcast(id)).toMatchObject({ status: 'failed', failed_count: 3, sent_count: 0 });
+        expect(await queued(id)).toEqual([]);
+        expect(await q('DELETE FROM contact_tags WHERE tag_id=$1 RETURNING 1', [failTagId])).toHaveLength(3);
+      }
+      expect(h.send).not.toHaveBeenCalled();
+    });
+
+    it('settles as sent when others already got it, and leaves an open send to reconciliation', async () => {
+      const templateId = await template();
+      const id = await create(campaign({ templateId }));
+      const [first, second] = await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY id', [id]);
+      await q("UPDATE broadcast_recipients SET status='sent' WHERE id=$1", [first.id]);
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [A, `${A}:broadcast:${id}:${second.id}:919800000000`]);
+      h.beforeClaim = drop(templateId);
+      await pass(id);
+      expect(h.send).not.toHaveBeenCalled();
+      expect(await broadcast(id)).toMatchObject({ status: 'sent', failed_count: 2 });
+      expect(await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 AND outcome_uncertain_at IS NOT NULL', [id])).toEqual([{ id: second.id }]);
+    });
+
+    it('fails only the version whose template is gone; the other version is still sent, once', async () => {
+      vi.stubEnv('CAMPAIGN_AB_TEST_ENABLED', 'true');
+      const templateId = await template();
+      const id = await create(campaign({ templateId, abTest: { templateId: text2Id, variables: { '1': nameField() } } }));
+      const versions = await q('SELECT DISTINCT variant_id FROM broadcast_recipients WHERE broadcast_id=$1', [id]);
+      expect(versions).toHaveLength(2);
+      h.beforeClaim = drop(templateId);
+      await pass(id);
+      expect(h.send).not.toHaveBeenCalled();
+      expect((await broadcast(id)).status).toBe('sending');
+      const [next] = await queued(id);
+      await pass(id, next.payload);
+      expect(h.send.mock.calls.every(([args]) => args.templateName === 'hello_two')).toBe(true);
+      const done = await statuses(id);
+      expect(done.filter(([status]) => status === 'sent')).toHaveLength(h.send.mock.calls.length);
+      expect(done.filter(([status]) => status === 'failed').every(([, reason]) => reason === TEMPLATE_DELETED_MESSAGE)).toBe(true);
+      expect((await broadcast(id)).status).toBe('sent');
+    });
+
+    it('changes nothing when the campaign was paused, cancelled or had finished, even with the template gone', async () => {
+      for (const status of ['paused', 'cancelled']) {
+        const templateId = await template();
+        const id = await create(campaign({ templateId }));
+        h.beforeClaim = async () => { await drop(templateId)(); await q('UPDATE broadcasts SET status=$2 WHERE id=$1', [id, status]); };
+        await pass(id);
+        expect((await statuses(id)).map(([s]) => s)).toEqual(['pending', 'pending', 'pending']);
+        expect((await broadcast(id)).status).toBe(status);
+      }
+      const templateId = await template();
+      const finished = await create(campaign({ templateId }));
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='Earlier' WHERE broadcast_id=$1", [finished]);
+      await q("UPDATE broadcasts SET status='sent' WHERE id=$1", [finished]);
+      h.beforeClaim = drop(templateId);
+      await pass(finished, { scope: 'failed', retryId: randomUUID() });
+      expect(await statuses(finished)).toEqual(Array(3).fill(['failed', 'Earlier']));
+      expect((await broadcast(finished)).status).toBe('sent');
+      expect(h.send).not.toHaveBeenCalled();
+    });
+
+    it('leaves an ordinary campaign that was not claimed as it is while its template exists', async () => {
+      const id = await create(campaign());
+      h.beforeClaim = () => q("UPDATE broadcasts SET status='paused' WHERE id=$1", [id]);
+      await pass(id);
+      expect((await statuses(id)).map(([s]) => s)).toEqual(['pending', 'pending', 'pending']);
+      expect((await broadcast(id)).status).toBe('paused');
+      expect(await queued(id)).toEqual([]);
+      expect(h.send).not.toHaveBeenCalled();
     });
   });
 
@@ -385,6 +488,36 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
       await pass(id);
       await pass(id, { scope: 'failed', retryId: randomUUID() });
       expect(h.send).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['failed', 'pending'])('"Retry failed" over 1,000 people with links left completes once and sends to nobody twice (one more %s person)', async (last) => {
+      const id = await create(photos([link('one'), link('two'), link('last')]));
+      // The oldest 1,000 are failed: two with a link, the others without one. The last person is beyond the pass's cap.
+      await q("UPDATE broadcast_recipients SET status=CASE WHEN header_media_url=$2 THEN $3 ELSE 'failed' END, created_at=now() + CASE WHEN header_media_url=$2 THEN interval '1 hour' ELSE '0' END WHERE broadcast_id=$1", [id, link('last'), last]);
+      await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,created_at)
+        SELECT $1,$2,$3,'failed',now() - interval '1 hour' FROM generate_series(1,998)`, [A, id, named]);
+      const clock = Date.now.bind(Date);
+      // The first link takes longer than a pass may open links.
+      h.fetch.mockImplementationOnce(async () => { vi.spyOn(Date, 'now').mockImplementation(() => clock() + 60_000); return file(); });
+      await pass(id, { scope: last === 'pending' ? 'all' : 'failed', retryId: randomUUID() });
+      vi.mocked(Date.now).mockRestore();
+      expect(h.send).toHaveBeenCalledTimes(1);
+      const seen: [string, number][] = [];
+      const ran = [`broadcast:${id}:initial`];
+      for (;;) {
+        // The worst order: a pass of pending people first.
+        const [next] = await q(`SELECT dedupe_key, payload FROM jobs WHERE tenant_id=$1 AND type='broadcast.dispatch' AND payload->>'broadcastId'=$2
+          AND dedupe_key<>ALL($3::text[]) ORDER BY payload->>'scope'='pending' DESC, created_at LIMIT 1`, [A, id, ran]);
+        if (!next) break;
+        ran.push(next.dedupe_key);
+        await pass(id, next.payload);
+        seen.push([(await broadcast(id)).status, h.send.mock.calls.length]);
+      }
+      // It settles only once everyone was sent to, and the pass after that changes nothing.
+      expect(seen).toEqual(last === 'pending' ? [['sending', 2], ['sent', 3]] : [['sent', 2], ['sent', 2]]);
+      const urls = h.send.mock.calls.map(([args]) => args.messageParams.headerMediaUrl).sort();
+      // A failed person beyond the cap needs another "Retry failed", as in any campaign.
+      expect(urls).toEqual(last === 'pending' ? [link('last'), link('one'), link('two')] : [link('one'), link('two')]);
     });
 
     it('checks an unreachable link again on "Retry failed" and then sends that person their file', async () => {

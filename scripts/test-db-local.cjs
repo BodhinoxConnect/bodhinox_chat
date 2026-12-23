@@ -5,7 +5,7 @@
 //
 //   node scripts/test-db-local.cjs setup   start the container, migrate, set role logins (app, auth, worker, platform)
 //   node scripts/test-db-local.cjs run     setup, then run the database tests against it
-//   node scripts/test-db-local.cjs stop    stop the container (data is thrown away)
+//   node scripts/test-db-local.cjs stop    remove the container and its own volume (data is thrown away)
 
 const { execFileSync, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -97,7 +97,8 @@ function setup() {
 
 const command = process.argv[2] ?? 'setup';
 if (command === 'stop') {
-  spawnSync('docker', ['rm', '-f', CONTAINER], { stdio: 'inherit' });
+  // -v takes this container's own anonymous volume with it; without it every stop leaves a full database on the disk.
+  spawnSync('docker', ['rm', '-f', '-v', CONTAINER], { stdio: 'inherit' });
   fs.rmSync(ENV_FILE, { force: true });
 } else {
   const env = setup();

@@ -27,6 +27,10 @@ const h = vi.hoisted(() => ({
   mediaCalls: [] as unknown[][],
   linksLeft: undefined as undefined | string[],
   planOnly: [] as unknown[],
+  remaining: 0,
+  claimOk: true,
+  deletedTemplate: null as null | { left: boolean },
+  deletedCalls: [] as unknown[][],
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -45,7 +49,8 @@ vi.mock('@/lib/broadcasts/schedule', () => ({
   broadcastDispatchable: async () => true,
   lockBroadcastDelivery: async () => true,
   unlockBroadcastDelivery: async () => { h.unlocked += 1; },
-  claimBroadcastStart: async () => { h.claimed += 1; return true; },
+  claimBroadcastStart: async () => { h.claimed += 1; return h.claimOk; },
+  failDeletedTemplatePeople: async (...args: unknown[]) => { h.deletedCalls.push(args); return h.deletedTemplate; },
   prepareFailedRetry: async (_account: string, _broadcast: string, retryId: string) => { h.steps.push(`prepare:${retryId}`); return 1; },
 }));
 vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false }));
@@ -70,7 +75,7 @@ vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
     h.planOnly.push(args[4]);
     h.steps.push('plan');
     if (h.planError) throw h.planError;
-    return { plan: { phoneNumberId: 'pn-1', templateName: 'promo', templateLanguage: 'en_US', ...(h.mediaKind ? { personMediaKind: h.mediaKind } : {}) }, remaining: 0 };
+    return { plan: { phoneNumberId: 'pn-1', templateName: 'promo', templateLanguage: 'en_US', ...(h.mediaKind ? { personMediaKind: h.mediaKind } : {}) }, remaining: h.remaining };
   },
 }));
 vi.mock('@/lib/whatsapp/broadcast-core', () => {
@@ -106,6 +111,7 @@ function reset() {
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
     windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
     mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
+    remaining: 0, claimOk: true, deletedTemplate: null, deletedCalls: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
@@ -387,6 +393,34 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     expect(h.planOnly).toEqual([undefined, left]);
   });
 
+  it('queues the pass of pending people only after the last links pass, so the campaign settles once', async () => {
+    const left = ['33333333-3333-4333-8333-333333333333'];
+    const run = (payload: unknown) => { h.enqueued = []; return handleJob({ ...job, payload } as unknown as Job); };
+    const queued = () => h.enqueued.map((args) => (args as unknown[])[1]);
+    const links = { broadcastId: BROADCAST, scope: 'failed', throttles: 0, recipientIds: left, pendingAfter: true };
+    const pending = { broadcastId: BROADCAST, scope: 'pending', throttles: 0 };
+    h.linksLeft = left;
+    h.remaining = 5;
+    await run({ broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT });
+    expect(queued()).toEqual([links]);
+    // Still links left: handed on again.
+    h.remaining = 0;
+    await run(links);
+    expect(queued()).toEqual([links]);
+    h.linksLeft = undefined;
+    await run(links);
+    expect(queued()).toEqual([pending]);
+    // Everyone of the links pass was handled meanwhile.
+    h.planError = new BroadcastError('nothing_to_resume', 'Nobody left', 400);
+    await run(links);
+    expect(queued()).toEqual([pending]);
+    // Without links left the pass is queued as before, with the same payload.
+    h.planError = null;
+    h.remaining = 5;
+    await run({ broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT });
+    expect(queued()).toEqual([{ broadcastId: BROADCAST, scope: 'pending', retryId: ACCOUNT, throttles: 0 }]);
+  });
+
   it('sends nothing once stopped; a closed send window gets its own wait', async () => {
     h.mediaPhase = { done: false, worked: true, stopped: true };
     await handleJob(job);
@@ -401,5 +435,27 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     await handleJob(job);
     expect(h.mediaCalls).toEqual([]);
     expect(h.delivered).toBe(2);
+  });
+});
+
+describe('broadcast.dispatch that could not start', () => {
+  beforeEach(() => { reset(); h.claimOk = false; });
+
+  it('only returns when the campaign was paused, cancelled or taken', async () => {
+    await handleJob(job);
+    expect([h.claimed, h.delivered, h.finalized, h.enqueued.length, h.unlocked]).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  it('settles the campaign when its template was deleted, and goes on with people who are left', async () => {
+    h.deletedTemplate = { left: false };
+    await handleJob(job);
+    expect([h.delivered, h.finalized, h.enqueued.length]).toEqual([0, 1, 0]);
+    h.deletedTemplate = { left: true };
+    await handleJob(job);
+    expect(h.enqueued.map((args) => (args as unknown[])[1])).toEqual([{ broadcastId: BROADCAST, scope: 'pending', throttles: 0 }]);
+    // "Retry failed" leaves pending people to their own pass.
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed' } } as unknown as Job);
+    expect(h.enqueued).toHaveLength(1);
+    expect(h.deletedCalls.map((args) => (args[3] as { pending: boolean }).pending)).toEqual([true, true, false]);
   });
 });
