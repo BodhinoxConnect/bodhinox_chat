@@ -18,6 +18,7 @@ vi.mock('@/lib/auth/client', () => ({
 }));
 
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
+import { currentMessageSound, MESSAGE_SOUND_EVENT, setMessageSound } from '@/lib/notifications/message-sound-store';
 import { BrowserNotificationsListener } from './browser-notifications-listener';
 
 const reload = vi.fn();
@@ -94,4 +95,26 @@ it('a failed locale answer changes nothing', async () => {
   renderToStaticMarkup(<BrowserNotificationsListener />);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(reload).not.toHaveBeenCalled();
+});
+
+it('turns the sound off when another tab did, in this workspace only, even before the first load answered', async () => {
+  const channels: { onmessage?: (event: { data: unknown }) => void }[] = [];
+  const target = Object.assign(new EventTarget(), {
+    location: { reload }, sessionStorage: window.sessionStorage,
+    BroadcastChannel: class { onmessage = undefined; constructor() { channels.push(this); } close() {} },
+  });
+  vi.stubGlobal('window', target);
+  const on = { enabled: true, volume: 40 };
+  await load(null, null, { message_sound: on });
+  expect(currentMessageSound()).toEqual(on);
+  channels[0].onmessage!({ data: { accountId: 'b', enabled: false, volume: 40 } });
+  expect(currentMessageSound()).toEqual(on);
+  channels[0].onmessage!({ data: { accountId: 'a', enabled: false, volume: 40 } });
+  expect(currentMessageSound()).toEqual({ enabled: false, volume: 40 });
+
+  const late = load(null, null, { message_sound: on });
+  target.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: { enabled: false, volume: 10 } }));
+  await late;
+  expect(currentMessageSound()).toEqual({ enabled: false, volume: 10 });
+  setMessageSound(null);
 });

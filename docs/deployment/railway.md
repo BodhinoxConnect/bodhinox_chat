@@ -2452,3 +2452,14 @@ No order edit while a payment is still being booked (fix-m, wave 35.1, `feat/fix
 - **Behaviour change with the variable unset:** none a person can see. `GET` and `PUT /api/inbox/settings` carry `away_reply_mode` (`customer`) and `working_hours_v2_available` (false); Settings > Inbox makes one extra request that answers 404.
 - **Check:** in an internal workspace with an away message, add today as a holiday and write from a test phone: one away reply arrives, a second message gets none. Remove the holiday, choose **Write it as a private note**, and write from another test phone outside working hours: the chat shows the note and the phone gets nothing.
 - **Rollback:** unset the variable on web and worker. Everything returns to the one workspace schedule and away replies go to customers again; a customer may get one extra away reply on the day it is turned off. Stored holidays, hours and shifts are kept and ignored. Leave the migrations in place.
+
+### Message sound and default alerts for new members (v3.0-g), off by default
+
+- **Migrations (additive, two):** `20270319300000_message_sound` adds `sound_enabled`, `sound_volume` and `alert_defaults_applied_at` to `member_preferences`; `20270319300100_member_alert_defaults` adds `member_default_alerts` and `member_defaults_since` to `workspace_alert_settings`. All columns are nullable without a default, so each lock is brief. No new table.
+- **One new switch:** `MESSAGE_SOUND_ENABLED` (off; exactly `true`), on Bodhinox-Web only. The worker does not read it. No job type, schedule entry, dependency or build variable.
+- **Push keys:** the sound needs none. Alerts when the app is closed still need the VAPID keys on web and worker.
+- **Before turning it on:** confirm the VAPID keys are set on web and worker, and listen to the chime once in a real desktop browser and on a phone (also after locking it): the automated tests use a fake audio device.
+- **Turn on:** set it on Bodhinox-Web. Existing members hear nothing until they turn the sound on themselves. A member's first load after that marks them as looked at, so only people who join after an admin saved defaults ever get them.
+- **Check:** in an internal workspace, turn on **Message sound** in Settings > Notifications, press **Test**, open another page of the app and send three quick messages from a phone: one chime. With two tabs open, turn the sound off in one: the other is silent too. Then save **Default alerts for new members**, invite a test member, and see those choices in their Settings > Notifications.
+- **Watch:** `[message-sound] load failed` in the web log (fixed text only), and `member_alert_defaults.updated` in Settings > Audit log.
+- **Rollback:** unset the variable. The sound stops and no defaults are applied; alerts already applied stay as the member's own choices. Leave the migrations in place.

@@ -1852,6 +1852,12 @@ model member_preferences {
   region_format String?
   /// v1.1-k (20270209500000_push_preview): show the contact's name and message in this member's push alerts.
   push_preview Boolean @default(false)
+  /// v3.0-g (20270319300000): play a sound for new customer messages; NULL = never chosen (off).
+  sound_enabled Boolean?
+  /// v3.0-g (20270319300000): 0 to 100; NULL = never chosen (70).
+  sound_volume Int? @db.SmallInt
+  /// v3.0-g (20270319300000): when the workspace's default alerts were looked at for this member, once.
+  alert_defaults_applied_at DateTime? @db.Timestamptz(6)
   @@id([account_id, user_id])
 }
 
@@ -4124,6 +4130,10 @@ model workspace_alert_settings {
   spend_alert_prior_period String?
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v3.0-g (20270319300100): default alerts for new members ({ events, sound, sound_volume }); NULL = none.
+  member_default_alerts Json? @db.JsonB
+  /// v3.0-g (20270319300100): when defaults were first saved; only members who joined after it get them.
+  member_defaults_since DateTime? @db.Timestamptz(6)
 }
 
 /// v1.3-c (20270215300000): failing calls on the workspace's own AI key, counts per reason code.
