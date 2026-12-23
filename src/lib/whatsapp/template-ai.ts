@@ -577,6 +577,7 @@ export function buildTemplateRewritePrompt(
       `Write in the language with code "${req.language}", in the same script as the text.`,
       'Keep every placeholder such as {{1}} exactly as written, each the same number of times and in the same order. Do not start or end the text with a placeholder. Never put two placeholders next to each other.',
       'Markers such as [[K1]] stand for links and numbers: keep each one exactly once and unchanged.',
+      'Keep every web address and @name unchanged.',
       'Write numbers as digits, in the same order as in the text.',
       `The text must be at most ${templateBodyLimit(req.kind)} characters.`,
       'Keep the line breaks. No markdown.',

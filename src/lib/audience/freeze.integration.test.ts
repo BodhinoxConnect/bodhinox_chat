@@ -1,15 +1,20 @@
 // Freezing a segment as a list (v3.1-b) on PostgreSQL: the list is the segment at that moment, large ones go through
 // the job exactly once, and nobody freezes or fills another workspace's list.
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCampaign } from '@/lib/broadcasts/create-campaign';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
-import { AudienceFilterError, AudienceNotFoundError } from './filter';
+import { AudienceFilterError, AudienceNotFoundError, compileAudienceFilter, LIST_NOT_READY, type AudienceFilter } from './filter';
 import { FREEZE_JOB, freezeSegment, handleFreezeSegmentJob } from './freeze';
-import { deleteList, listLists } from './lists';
-import { createSegment, deleteSegment } from './segments';
+import { bulkContactAction } from '@/lib/contacts/bulk';
+import { previewCampaignAudience } from '@/lib/commerce/email-campaigns';
+import { withTenant } from '@/lib/db/tenant';
+import { changeListMembers, deleteList, listLists } from './lists';
+import { contactInSegment } from './membership';
+import { createSegment, deleteSegment, previewAudience } from './segments';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const now = new Date('2027-03-22T10:00:00Z');
@@ -154,6 +159,70 @@ describe.skipIf(!fixtureDatabaseUrls())('freeze a segment as a list on PostgreSQ
     await q('UPDATE segments SET filter=$2::jsonb WHERE id=$1', [segment.id, JSON.stringify({ conditions: [{ field: 'tags', op: 'has_any', tagIds: [randomUUID()] }] })]);
     await expect(freezeSegment(a.users.agent.context, segment.id, now)).rejects.toBeInstanceOf(AudienceFilterError);
     expect(await lists()).toBe(0);
+  });
+
+  it('never reads "not in" an unfinished or failed list as everyone: refused, matching nobody, unknown to a flow', async () => {
+    const ctx = a.users.agent.context;
+    const { segment, people } = await seed('Kappa');
+    const { list } = await freezeSegment(ctx, segment.id, now, 0);
+    const filterOf = (op: 'in_any' | 'in_none'): AudienceFilter => ({ conditions: [{ field: 'company', op: 'contains', value: 'Kappa' }, { field: 'list', op, listIds: [list.id] }] });
+    const save = async (op: 'in_any' | 'in_none') => (await q<{ id: string }>(`INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb) RETURNING id`,
+      [a.accountId, a.context.userId, `Kappa ${op}`, JSON.stringify(filterOf(op))]))[0].id;
+    const [notIn, isIn] = [await save('in_none'), await save('in_any')];
+    const [{ id: templateId }] = await q<{ id: string }>(`INSERT INTO message_templates(account_id,user_id,name,body_text,status)
+      VALUES($1,$2,'freeze_not_in','Hi','APPROVED') RETURNING id`, [a.accountId, a.context.userId]);
+    const send = (audience: object) => createCampaign(ctx, { name: 'Not in', templateId, audience, variables: {} });
+    const matched = () => withTenant(ctx, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT c.id::text FROM contacts c WHERE ${compileAudienceFilter(a.accountId, filterOf('in_none'))}`));
+    const inSegment = (id: string) => withTenant(ctx, (tx) => contactInSegment(tx, a.accountId, id, people[0]));
+
+    for (const state of ['pending', 'failed']) {
+      await q('UPDATE contact_lists SET freeze_state=$2 WHERE id=$1', [list.id, state]);
+      expect(await matched()).toEqual([]);
+      expect([await inSegment(notIn), await inSegment(isIn)]).toEqual([null, null]);
+      await expect(previewAudience(ctx, { segmentId: notIn })).rejects.toThrow(LIST_NOT_READY);
+      await expect(send({ type: 'segment', segmentId: notIn })).rejects.toThrow(LIST_NOT_READY);
+      await expect(send({ type: 'list', listId: list.id })).rejects.toThrow(LIST_NOT_READY);
+      await expect(freezeSegment(ctx, notIn, now)).rejects.toThrow(LIST_NOT_READY);
+      // The shop's email campaigns compile the filter without the check above.
+      expect((await previewCampaignAudience(a.context, notIn)).audience).toBe(0);
+    }
+    await q("UPDATE contact_lists SET freeze_state='pending' WHERE id=$1", [list.id]);
+    await handleFreezeSegmentJob(a.accountId, { listId: list.id, segmentId: segment.id }, first);
+    const late = await addContact('Kappa late');
+    expect((await matched()).map((r) => r.id)).toEqual([late]);
+    expect([await inSegment(notIn), await inSegment(isIn)]).toEqual([false, true]);
+    expect((await previewAudience(ctx, { segmentId: notIn })).total).toBe(1);
+  });
+
+  it('refuses to change the members of an unfinished or failed list, without waiting for the copy', async () => {
+    const ctx = a.users.agent.context;
+    const { segment, people } = await seed('Lambda');
+    const extra = await addContact('Other');
+    const { list } = await freezeSegment(ctx, segment.id, now, 0);
+    const scope = { contactIds: [extra] };
+    const refused = async () => {
+      await expect(changeListMembers(ctx, list.id, { add: [extra] })).rejects.toThrow(LIST_NOT_READY);
+      for (const type of ['add_to_list', 'remove_from_list'])
+        await expect(bulkContactAction(ctx, { scope, action: { type, listId: list.id }, expected: 1 })).rejects.toThrow(LIST_NOT_READY);
+    };
+    // The running copy holds the row.
+    const copy = await fixtureOwnerPool().connect();
+    try {
+      await copy.query('BEGIN');
+      await copy.query('SELECT 1 FROM contact_lists WHERE id=$1 FOR UPDATE', [list.id]);
+      await refused();
+    } finally {
+      await copy.query('ROLLBACK');
+      copy.release();
+    }
+    await q("UPDATE contact_lists SET freeze_state='failed' WHERE id=$1", [list.id]);
+    await refused();
+    expect(await members(list.id)).toEqual([]);
+    await q("UPDATE contact_lists SET freeze_state='pending' WHERE id=$1", [list.id]);
+    await handleFreezeSegmentJob(a.accountId, { listId: list.id, segmentId: segment.id }, first);
+    expect(await members(list.id)).toEqual(people);
+    expect(await changeListMembers(ctx, list.id, { add: [extra] })).toEqual({ added: 1, removed: 0 });
+    expect(await bulkContactAction(ctx, { scope, action: { type: 'remove_from_list', listId: list.id }, expected: 1 })).toEqual({ matched: 1, changed: 1 });
   });
 
   it('leaves opted-out and blocked people of a frozen list out of a campaign', async () => {

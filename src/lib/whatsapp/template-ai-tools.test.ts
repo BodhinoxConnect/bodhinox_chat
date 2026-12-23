@@ -44,6 +44,20 @@ describe('rewriteTemplateText', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['drops a bare domain', 'Hi {{1}}, book your next visit at myclinic.in today.', 'Hello {{1}}, book your next visit today.'],
+    ['drops an @name', 'Hi {{1}}, follow @myclinic for news today.', 'Hello {{1}}, follow us for news today.'],
+    ['merges two links', 'Hi {{1}}, see myclinic.in or ask at myclinic.in today.', 'Hello {{1}}, see or ask at myclinic.in today.'],
+  ])('refuses a reply that %s, which has no marker', async (_name, text, reply) => {
+    expect((await rewrite(json(reply), text)).result).toEqual({ ok: false, reason: 'facts_changed', usage });
+  });
+
+  it('accepts a reply that keeps a bare domain and an @name', async () => {
+    const text = 'Hi {{1}}, book at myclinic.in or write to @myclinic today.';
+    const reply = 'Hello {{1}}, write to @myclinic or book at Myclinic.in.';
+    expect((await rewrite(json(reply), text)).result).toEqual({ ok: true, text: reply, usage });
+  });
+
   it('refuses a variable moved to the end, but not one that was already there', async () => {
     expect((await rewrite(json('Ready for you, {{1}}'), 'Hi {{1}}, it is ready')).result).toMatchObject({ reason: 'variables_changed' });
     expect((await rewrite(json('Ready for you, {{1}}'), 'It is ready, {{1}}')).result).toMatchObject({ ok: true });
