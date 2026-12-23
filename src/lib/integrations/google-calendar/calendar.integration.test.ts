@@ -544,9 +544,12 @@ describe.skipIf(!databases)('Google Calendar for Bookings (real database)', { ti
       await refreshCalendarBusy(a.accountId, scope, mode);
       return count('POST', '/freeBusy') - before;
     };
-    // Two slot lists at once make one call.
-    await Promise.all([refreshCalendarBusy(a.accountId, scope, 'list'), refreshCalendarBusy(a.accountId, scope, 'list')]);
-    expect(count('POST', '/freeBusy')).toBe(1);
+    // Slot lists at the same time make one call, also when one ends before another asks for its turn.
+    for (let round = 1; round <= 5; round++) {
+      await stale();
+      await Promise.all(Array.from({ length: 4 }, () => refreshCalendarBusy(a.accountId, scope, 'list')));
+      expect(count('POST', '/freeBusy')).toBe(round);
+    }
     await aged(240);
     expect(await reads('list')).toBe(0);
     await aged(360);

@@ -133,9 +133,10 @@ export async function refreshCalendarBusy(accountId: string, scope: BusyScope, m
     const now = Date.now();
     const age = (at: Date | null) => (at ? now - at.getTime() : Number.POSITIVE_INFINITY);
     // One member can be linked to more than one practitioner: each calendar is read once, the oldest first.
+    const freshMs = mode === 'book' ? BUSY_BOOKING_FRESH_MS : BUSY_FRESH_MS;
     const connections = [...new Map(rows.map((r) => [r.connection_id, r])).values()];
     const stale = connections.filter((c) => c.status === 'active'
-      && age(c.busy_fetched_at) > (mode === 'book' ? BUSY_BOOKING_FRESH_MS : BUSY_FRESH_MS)
+      && age(c.busy_fetched_at) > freshMs
       && (mode === 'book' || age(c.last_read_error_at) > BUSY_ERROR_PAUSE_MS))
       .sort((a, b) => age(b.busy_fetched_at) - age(a.busy_fetched_at) || a.connection_id.localeCompare(b.connection_id))
       .slice(0, mode === 'list' ? MAX_REFRESH_PER_CALL : undefined);
@@ -143,17 +144,25 @@ export async function refreshCalendarBusy(accountId: string, scope: BusyScope, m
     const claimed = ids.length ? (await calendarWorker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`UPDATE calendar_connections
         SET busy_claimed_until = now() + interval '15 seconds'
       WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND (busy_claimed_until IS NULL OR busy_claimed_until < now())
+        -- Not when another request finished reading it since we looked.
+        AND (busy_fetched_at IS NULL OR busy_fetched_at < now() - ${freshMs}::int * interval '1 millisecond')
       RETURNING id::text AS id`)).map((r) => r.id) : [];
     const read = new Map(await Promise.all(claimed.map(async (id) =>
       [id, await readCalendar(accountId, id, horizonDays, fetcher).catch(() => null)] as const)));
     if (mode === 'list') return { unchecked: [] };
+    // Read, or being read, by another request: judge by what is saved now, not by what we saw before.
+    const theirs = ids.filter((id) => !read.has(id));
+    const saved = new Map(theirs.length ? (await calendarWorker(accountId, (tx) => tx.$queryRaw<Pick<Candidate, 'connection_id' | 'busy_fetched_at' | 'busy_to'>[]>`
+      SELECT id::text AS connection_id, busy_fetched_at, busy_to FROM calendar_connections
+      WHERE account_id=${accountId}::uuid AND id = ANY(${theirs}::uuid[])`)).map((r) => [r.connection_id, r]) : []);
 
     const checked = (r: Candidate): boolean => {
       if (r.status !== 'active') return false;
-      let coveredTo = r.busy_to;
+      const { busy_fetched_at: fetchedAt, busy_to: savedTo } = saved.get(r.connection_id) ?? r;
+      let coveredTo = savedTo;
       if (read.has(r.connection_id)) coveredTo = read.get(r.connection_id) ?? null;
       // Someone else is reading it right now: what is saved counts while it is no older than a slot list allows.
-      else if (age(r.busy_fetched_at) > BUSY_FRESH_MS) return false;
+      else if (age(fetchedAt) > BUSY_FRESH_MS) return false;
       return coveredTo !== null && (!scope.startAt || scope.startAt < coveredTo);
     };
     return { unchecked: rows.filter((r) => !checked(r)).map((r) => r.staff_id) };
