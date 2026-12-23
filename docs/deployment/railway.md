@@ -2478,3 +2478,13 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** on a test number with a linked catalogue, open a product in WhatsApp, use "Message business" and send: the chat shows the product above the message. Unlink the catalogue in Bodhinox and reload: it says "Product not found".
 - **Watch:** nothing new is logged. `[webhook] reply context parent not found` now also appears for product questions (it logs Meta's message id only). A carousel Meta refuses logs `[send-product] WhatsApp rejected` with its numbers only and is not retried.
 - **Rollback:** unset the variables (redeploy web for the build variable). The cards and the tab disappear; the column and stored ids stay. Leave the migration in place.
+
+### Phone app settings
+
+`GET /api/account/mobile-config` tells the phone app which features to show a member and the oldest app version still supported. No migration, job, dependency or build variable, and nothing changes in the web app.
+
+- **Variable (Bodhinox-Web only, optional):** `MOBILE_MIN_VERSION`, exactly `x.y.z`. Unset: no minimum. Set it only after that version can be downloaded from the stores, because older apps then ask their members to update.
+- **Leave unset for now:** `AI_MEMBER_IMAGES_ENABLED`. It only reports a feature whose route does not exist yet.
+- **Switches:** the answer follows the feature switches already set on Bodhinox-Web. A switch turned on for the worker only does not show here.
+- **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
+- **Rollback:** unset the variable, or roll back the web service.
