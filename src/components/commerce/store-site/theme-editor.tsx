@@ -421,10 +421,10 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
           options={[...pages, { value: MANAGE_PAGES, label: t("managePages"), group: t("tabs.pages") }]} />
         <ExamplePicker chosen={example} onChange={onExample} />
         <Button type="button" size="icon" variant="ghost" aria-pressed={board} aria-label={t("board.title")} title={t("board.title")} className={cn(board && "bg-primary-soft text-primary")} onClick={() => onBoard(!board)}><LayoutGrid /></Button>
-        <Button type="button" size="icon" variant="ghost" aria-pressed={walking} aria-label={t("browse.switch")} title={t("browse.switch")} className={cn(walking && "bg-primary-soft text-primary")} onClick={() => onWalk(!walking)}><MousePointerClick /></Button>
-        {phone && canEdit && <div className="flex items-center sm:hidden">{history}</div>}
+        <Button type="button" size="icon" variant="ghost" aria-pressed={walking} aria-label={t("browse.switch")} title={t("browse.switch")} className={cn(walking && "bg-primary-soft text-primary", phone && !previewing && "max-[359px]:hidden")} onClick={() => onWalk(!walking)}><MousePointerClick /></Button>
+        {phone && canEdit && <div className={cn("flex items-center sm:hidden", previewing && "max-[359px]:hidden")}>{history}</div>}
         {phone && (
-          <Button type="button" variant="outline" className="ml-auto" onClick={() => onPreview(!previewing)}>{previewing ? <Pencil /> : <Eye />}{previewing ? t("edit") : t("preview")}</Button>
+          <Button type="button" variant="outline" className="ml-auto max-[359px]:px-2.5" onClick={() => onPreview(!previewing)}>{previewing ? <Pencil /> : <Eye />}<span className="max-[359px]:sr-only">{previewing ? t("edit") : t("preview")}</span></Button>
         )}
       </div>
 

@@ -191,7 +191,6 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
     <>
       <PanelHeader title={own?.title ?? design?.name ?? t(`pageNames.${sectionPage}` as never)} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <GroupTitle>{t("header")}</GroupTitle>
         <Row icon={PanelTop} label={t("header")} detail={doc.theme.announcement} lead={<Gap />} active={selection?.kind === "header"} onClick={() => select({ kind: "header" })} />
         <GroupTitle>{t("tabs.sections")}</GroupTitle>
         <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={said}>
@@ -213,7 +212,7 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
             <AiChangeDialog open={changing} onOpenChange={setChanging} />
           </div>
         )}
-        <GroupTitle>{t("footer")}</GroupTitle>
+        <div aria-hidden className="h-3" />
         <Row icon={PanelBottom} label={t("footer")} lead={<Gap />} active={selection?.kind === "footer"} onClick={() => select({ kind: "footer" })} />
       </div>
     </>

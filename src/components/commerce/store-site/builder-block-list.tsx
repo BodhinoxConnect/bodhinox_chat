@@ -115,7 +115,7 @@ export function Row({ icon: Icon, picture, label, detail, active, muted, lead, n
           : <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden />}
         <span className={cn("min-w-0 flex-1 truncate", muted && "opacity-55")}>
           <span className="font-medium">{label}</span>
-          {detail && <span className={cn("ml-1.5", active ? "opacity-80" : "text-muted-foreground")}>{detail}</span>}
+          {detail && <span className={cn("ml-1.5 max-[359px]:ml-0 max-[359px]:block max-[359px]:truncate max-[359px]:text-xs", active ? "opacity-80" : "text-muted-foreground")}>{detail}</span>}
         </span>
       </button>}
       {children}
