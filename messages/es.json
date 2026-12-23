@@ -6411,6 +6411,34 @@
           "metaRefused": "No se eliminó: Meta lo rechazó. Sincroniza desde Meta e inténtalo de nuevo.",
           "switchOff": "No se eliminó: la eliminación múltiple se desactivó."
         }
+      },
+      "aiTools": {
+        "rewrite": "Reescribir",
+        "shorter": "Más corto",
+        "longer": "Más largo",
+        "working": "La IA está reescribiendo el texto…",
+        "undo": "Deshacer",
+        "rewriteHint": "La IA solo cambia el texto de este cuadro. Tú sigues pulsando Enviar.",
+        "failed": "La ayuda de IA no respondió. Inténtalo de nuevo.",
+        "suggestCategory": "Sugerir categoría",
+        "suggested": "Sugerencia: {category}. {reason}",
+        "useCategory": "Usar esta",
+        "authNote": "Los mensajes con código de acceso usan el tipo de plantilla Autenticación.",
+        "structureTitle": "Es probable que Meta rechace esto:",
+        "issues": {
+          "variable_at_start": "El texto empieza con una variable. Pon una palabra antes.",
+          "variable_at_end": "El texto termina con una variable. Pon una palabra o un punto después.",
+          "variables_not_in_order": "Las variables deben ir numeradas en orden desde {first}, sin saltos.",
+          "missing_sample": "Añade un valor de ejemplo para {var}.",
+          "missing_header_sample": "Añade un valor de ejemplo para {var} en el encabezado.",
+          "too_many_variables": "Hay muchas variables para tan poco texto. Añade más palabras alrededor.",
+          "card": "Tarjeta {card}: {text}"
+        },
+        "confirm": {
+          "title": "Es probable que Meta rechace esta plantilla",
+          "cancel": "Corregir primero",
+          "submit": "Enviar de todos modos"
+        }
       }
     },
     "roles": {
@@ -10794,6 +10822,19 @@
         "adminOnly": "Solo los propietarios y administradores pueden organizar plantillas.",
         "invalid": "Solicitud no válida.",
         "unknownTeam": "Uno de los equipos ya no existe."
+      },
+      "aiTools": {
+        "toolInvalid": "Elige qué debe hacer la IA.",
+        "actionInvalid": "Elige Reescribir, Más corto o Más largo.",
+        "textRequired": "Escribe primero el texto.",
+        "textTooLong": "El texto es demasiado largo.",
+        "textInvalid": "El texto tiene caracteres que la ayuda de IA no puede usar.",
+        "languageInvalid": "Elige un idioma de plantilla válido.",
+        "invalid_text": "El texto tiene un marcador que la IA no puede conservar. Usa solo variables numeradas.",
+        "unreadable": "No se pudo leer la respuesta de la IA. Inténtalo de nuevo.",
+        "variables_changed": "La IA cambió tus variables, así que se conservó tu texto. Inténtalo de nuevo.",
+        "facts_changed": "La IA cambió un enlace, un número o el orden de las variables, así que se conservó tu texto. Inténtalo de nuevo.",
+        "too_long": "El texto de la IA era demasiado largo para una plantilla, así que se conservó el tuyo. Prueba con Más corto."
       }
     },
     "formsEndpoint": {

@@ -6411,6 +6411,34 @@
           "metaRefused": "Não excluído: a Meta recusou. Sincronize da Meta e tente novamente.",
           "switchOff": "Não excluído: a exclusão em massa foi desativada."
         }
+      },
+      "aiTools": {
+        "rewrite": "Reescrever",
+        "shorter": "Mais curto",
+        "longer": "Mais longo",
+        "working": "A IA está reescrevendo o texto…",
+        "undo": "Desfazer",
+        "rewriteHint": "A IA muda apenas o texto desta caixa. Você ainda precisa clicar em Enviar.",
+        "failed": "A ajuda de IA não respondeu. Tente de novo.",
+        "suggestCategory": "Sugerir categoria",
+        "suggested": "Sugestão: {category}. {reason}",
+        "useCategory": "Usar esta",
+        "authNote": "Mensagens com código de login usam o tipo de modelo Autenticação.",
+        "structureTitle": "A Meta provavelmente vai rejeitar isto:",
+        "issues": {
+          "variable_at_start": "O texto começa com uma variável. Coloque uma palavra antes dela.",
+          "variable_at_end": "O texto termina com uma variável. Coloque uma palavra ou um ponto depois dela.",
+          "variables_not_in_order": "As variáveis devem ser numeradas em ordem a partir de {first}, sem pular números.",
+          "missing_sample": "Adicione um valor de exemplo para {var}.",
+          "missing_header_sample": "Adicione um valor de exemplo para {var} no cabeçalho.",
+          "too_many_variables": "Há muitas variáveis para tão pouco texto. Adicione mais palavras em volta delas.",
+          "card": "Cartão {card}: {text}"
+        },
+        "confirm": {
+          "title": "A Meta provavelmente vai rejeitar este modelo",
+          "cancel": "Corrigir primeiro",
+          "submit": "Enviar mesmo assim"
+        }
       }
     },
     "roles": {
@@ -10794,6 +10822,19 @@
         "adminOnly": "Só proprietários e administradores podem organizar modelos.",
         "invalid": "Solicitação inválida.",
         "unknownTeam": "Uma das equipes não existe mais."
+      },
+      "aiTools": {
+        "toolInvalid": "Escolha o que a IA deve fazer.",
+        "actionInvalid": "Escolha Reescrever, Mais curto ou Mais longo.",
+        "textRequired": "Escreva o texto primeiro.",
+        "textTooLong": "O texto é longo demais.",
+        "textInvalid": "O texto tem caracteres que a ajuda de IA não pode usar.",
+        "languageInvalid": "Escolha um idioma de modelo válido.",
+        "invalid_text": "O texto tem um marcador que a IA não consegue manter. Use apenas variáveis numeradas.",
+        "unreadable": "Não foi possível ler a resposta da IA. Tente de novo.",
+        "variables_changed": "A IA mudou suas variáveis, então seu texto foi mantido. Tente de novo.",
+        "facts_changed": "A IA mudou um link, um número ou a ordem das variáveis, então seu texto foi mantido. Tente de novo.",
+        "too_long": "O texto da IA ficou longo demais para um modelo, então o seu foi mantido. Tente Mais curto."
       }
     },
     "formsEndpoint": {

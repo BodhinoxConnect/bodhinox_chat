@@ -6411,6 +6411,34 @@
           "metaRefused": "삭제되지 않음: Meta가 거부했습니다. Meta에서 동기화한 뒤 다시 시도해 주세요.",
           "switchOff": "삭제되지 않음: 일괄 삭제가 꺼졌습니다."
         }
+      },
+      "aiTools": {
+        "rewrite": "다시 쓰기",
+        "shorter": "더 짧게",
+        "longer": "더 길게",
+        "working": "AI가 텍스트를 다시 쓰는 중…",
+        "undo": "실행 취소",
+        "rewriteHint": "AI는 이 상자의 텍스트만 바꿉니다. 제출은 직접 눌러야 합니다.",
+        "failed": "AI 도움말이 응답하지 않았습니다. 다시 시도하세요.",
+        "suggestCategory": "카테고리 추천",
+        "suggested": "추천: {category}. {reason}",
+        "useCategory": "이것 사용",
+        "authNote": "로그인 코드 메시지는 인증 템플릿 유형을 사용합니다.",
+        "structureTitle": "Meta가 거부할 가능성이 높습니다:",
+        "issues": {
+          "variable_at_start": "텍스트가 변수로 시작합니다. 앞에 단어를 넣으세요.",
+          "variable_at_end": "텍스트가 변수로 끝납니다. 뒤에 단어나 마침표를 넣으세요.",
+          "variables_not_in_order": "변수 번호는 {first}부터 빠짐없이 순서대로여야 합니다.",
+          "missing_sample": "{var}의 예시 값을 추가하세요.",
+          "missing_header_sample": "머리글에 있는 {var}의 예시 값을 추가하세요.",
+          "too_many_variables": "텍스트에 비해 변수가 많습니다. 변수 주변에 단어를 더 넣으세요.",
+          "card": "카드 {card}: {text}"
+        },
+        "confirm": {
+          "title": "Meta가 이 템플릿을 거부할 가능성이 높습니다",
+          "cancel": "먼저 수정",
+          "submit": "그래도 제출"
+        }
       }
     },
     "roles": {
@@ -10794,6 +10822,19 @@
         "adminOnly": "소유자와 관리자만 템플릿을 정리할 수 있습니다.",
         "invalid": "잘못된 요청입니다.",
         "unknownTeam": "선택한 팀 중 하나가 더 이상 없습니다."
+      },
+      "aiTools": {
+        "toolInvalid": "AI가 할 일을 선택하세요.",
+        "actionInvalid": "다시 쓰기, 더 짧게, 더 길게 중에서 선택하세요.",
+        "textRequired": "먼저 텍스트를 입력하세요.",
+        "textTooLong": "텍스트가 너무 깁니다.",
+        "textInvalid": "텍스트에 AI 도움말이 사용할 수 없는 문자가 있습니다.",
+        "languageInvalid": "올바른 템플릿 언어를 선택하세요.",
+        "invalid_text": "텍스트에 AI가 유지할 수 없는 자리표시자나 표시가 있습니다. 번호가 있는 변수만 사용하세요.",
+        "unreadable": "AI 응답을 읽을 수 없습니다. 다시 시도하세요.",
+        "variables_changed": "AI가 변수를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
+        "facts_changed": "AI가 링크, 숫자 또는 변수 순서를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
+        "too_long": "AI 텍스트가 템플릿에 비해 너무 길어서 원래 텍스트를 유지했습니다. 더 짧게를 사용해 보세요."
       }
     },
     "formsEndpoint": {

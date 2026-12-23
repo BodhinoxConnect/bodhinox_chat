@@ -2564,3 +2564,11 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** as an agent, open the menu of a sent campaign: **Labels** and **Archive** are there. Add a label, filter the list by it, archive the campaign and find it under More statuses > Archived. A sending or scheduled campaign has no Archive action. Archive answers "still need a check" while a message's outcome is unknown: settle it on the campaign page or in Settings > Needs review. An archived API campaign returns to the list with its next batch. On a campaign with sales, the order count opens the list of its orders.
 - **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
 - **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
+
+### AI help for templates (v3.1-e, feat/v3-1-e), off by default
+
+- **No migration, no job, no worker part, no build variable.**
+- **One new switch:** `TEMPLATE_AI_TOOLS_ENABLED` (off; exactly `true`) on Bodhinox-Web only. It is read at run time, so a restart is enough.
+- **Before turning on:** the workspace needs a working AI key (its own or the platform's); without one the buttons answer "The AI assistant is not set up".
+- **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
+- **Rollback:** unset the variable. Nothing is stored.

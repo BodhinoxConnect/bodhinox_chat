@@ -49,6 +49,15 @@ describe.each([['en', en], ['es', es], ['pt', pt], ['ko', ko]] as const)('%s tem
     }
   })
 
+  it.each(['default', 'hi'] as const)('no entry is flagged by the structure check in the editor (%s wording)', async (wording) => {
+    const { listLibraryTemplates } = await loadFor(locale, messages)
+    const { checkTemplateStructure } = await import('./template-ai')
+    for (const tpl of listLibraryTemplates(wording)) {
+      const issues = checkTemplateStructure({ kind: 'standard', body_text: tpl.body_text, body_samples: tpl.sample_values.body })
+      expect(issues, tpl.slug).toEqual([])
+    }
+  })
+
   it('refuses to submit an entry that still has its placeholder link or number', async () => {
     const { listLibraryTemplates, libraryTemplatePayload, validateTemplatePayload, templateLanguageForAppLocale, LIBRARY_URL_PLACEHOLDER, LIBRARY_PHONE_PLACEHOLDER } =
       await loadFor(locale, messages)
