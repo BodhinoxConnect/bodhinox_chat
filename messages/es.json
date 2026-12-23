@@ -19111,6 +19111,7 @@
         "calendly_token_invalid": "Calendly no aceptó este token. Cree uno nuevo e inténtelo de nuevo.",
         "calendly_not_allowed": "Este token no puede crear webhooks. Revise sus permisos y su rol en Calendly.",
         "calendly_exists": "Calendly ya envía reservas a esta dirección. Inténtelo de nuevo.",
+        "calendly_connected": "Otra conexión de este espacio ya recibe estas reservas de Calendly, así que cada una se guardaría dos veces. Quite primero esa conexión y vuelva a conectar.",
         "calendly_url_refused": "Calendly rechazó nuestra dirección. Contacte con soporte.",
         "calendly_unavailable": "Calendly no respondió. Inténtelo de nuevo en unos minutos."
       }

@@ -31,13 +31,16 @@ export interface ExternalBookingInput {
   accountId: string;
   connection: { id: string; provider: ExternalBookingSource; serviceId: string; locationId: string; enabled: boolean };
   booking: ExternalBooking;
-  /** The customer, or null when there is no usable number: the booking is saved and nobody is messaged. */
-  contactId: string | null;
+  /**
+   * The customer, or null when there is no usable number: the booking is saved and nobody is messaged. Undefined: not
+   * looked up, so a new booking is not saved and the answer is needs_contact.
+   */
+  contactId: string | null | undefined;
   now: Date;
 }
 
 export interface ExternalBookingResult {
-  outcome: 'created' | 'moved' | 'cancelled' | 'duplicate' | 'tombstoned' | 'skipped' | 'ignored';
+  outcome: 'created' | 'moved' | 'cancelled' | 'duplicate' | 'tombstoned' | 'skipped' | 'ignored' | 'needs_contact';
   reason?: ExternalBookingProblem;
   appointmentId?: string;
 }
@@ -161,6 +164,8 @@ export async function upsertExternalBooking(tx: TenantTransaction, input: Extern
   // A new booking. Moves and cancels above stay open on a locked plan, so a customer already booked is never told a wrong time.
   const target = await newBookingTarget(tx, input, startAt);
   if ('problem' in target) return skipped(target.problem);
+  // Nothing has been written on this path yet.
+  if (input.contactId === undefined) return { outcome: 'needs_contact' };
   const { endAt } = target;
 
   const id = randomUUID();
