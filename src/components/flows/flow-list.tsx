@@ -1266,7 +1266,7 @@ export function AutomationRail({ entries, folders = null, folderActive = "all", 
       : "text-foreground/85 hover:bg-muted/60 [[data-rail-group]_&]:hover:bg-card/70",
   );
   return (
-    <nav aria-label={tFolders("railLabel")} data-folder-rail="" className="border-border bg-card hidden w-[212px] shrink-0 flex-col border-r xl:flex">
+    <nav aria-label={tFolders("railLabel")} data-folder-rail="" className="border-border bg-card hidden w-[200px] shrink-0 flex-col border-r xl:flex">
       <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-2">
         <ul className="space-y-px">
           {entries.map((entry) => (
