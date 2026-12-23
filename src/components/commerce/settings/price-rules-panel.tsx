@@ -35,7 +35,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DatePicker } from "@/components/ui/date-picker";
 
-type Result<T> = { ok: true; value: T } | { ok: false; code?: string; error?: string };
+type Result<T> = { ok: true; value: T } | { ok: false; status: number; code?: string; error?: string };
 type Option = { id: string; name: string };
 
 async function call<T>(url: string, key: string, method = "GET", body?: unknown): Promise<Result<T>> {
@@ -43,7 +43,7 @@ async function call<T>(url: string, key: string, method = "GET", body?: unknown)
     : { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.ok && json[key] !== undefined) return { ok: true, value: json[key] as T };
-  return { ok: false, code: typeof json.code === "string" ? json.code : undefined, error: typeof json.error === "string" ? json.error : undefined };
+  return { ok: false, status: res.status, code: typeof json.code === "string" ? json.code : undefined, error: typeof json.error === "string" ? json.error : undefined };
 }
 
 const minor = (value: string, currency: string): number | null => {

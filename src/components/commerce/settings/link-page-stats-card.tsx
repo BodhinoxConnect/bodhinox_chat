@@ -10,6 +10,7 @@ import { authFetch } from "@/lib/auth/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LinkPageStats } from "@/lib/commerce/link-page-analytics";
+import { LoadFailedCard, loadFailed } from "./card-load";
 
 const RANGES = [7, 30, 90] as const;
 
@@ -17,12 +18,19 @@ export function LinkPageStatsCard() {
   const t = useTranslations("Commerce.settings.marketing.linkPageStats");
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [stats, setStats] = useState<LinkPageStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    loadStats(days).then((s) => { if (live && s) setStats(s); });
+    loadStats(days).then((res) => {
+      if (!live) return;
+      setFailed(loadFailed(res));
+      if (res?.stats) setStats(res.stats);
+    });
     return () => { live = false; };
-  }, [days]);
+  }, [days, attempt]);
+  if (failed) return <LoadFailedCard title={t("title")} onRetry={() => setAttempt((n) => n + 1)} />;
   if (!stats) return null;
 
   const labelOf = (row: LinkPageStats["targets"][number]) => row.kind === "shop" ? t("shopLabel")
@@ -69,8 +77,8 @@ export function LinkPageStatsCard() {
   );
 }
 
-async function loadStats(days: number): Promise<LinkPageStats | null> {
+async function loadStats(days: number): Promise<{ ok: boolean; status: number; stats?: LinkPageStats } | null> {
   const res = await authFetch(`/api/commerce/link-page/stats?days=${days}`, { cache: "no-store" }).catch(() => null);
-  if (!res?.ok) return null;
-  return ((await res.json()) as { stats: LinkPageStats }).stats;
+  if (!res?.ok) return res;
+  return { ok: true, status: res.status, stats: ((await res.json()) as { stats: LinkPageStats }).stats };
 }
