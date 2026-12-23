@@ -21,10 +21,11 @@ const view = (state: ResolveCardState, canEdit = true) =>
 
 describe('ResolveCard', () => {
   it('sends the stored settings without any inbox behaviour setting but the changed one', () => {
-    const stored = { ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, ...DEFAULT_INBOX_BEHAVIOUR };
+    const stored = { ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'note' as const, ...DEFAULT_INBOX_BEHAVIOUR };
     const body = resolveBody(stored, { resolve_handback_enabled: false });
     expect(INBOX_BEHAVIOUR_KEYS.filter((key) => key in body)).toEqual(['resolve_handback_enabled']);
     expect(body).toMatchObject({ timezone: stored.timezone, instagram_away_message_enabled: true, resolve_handback_enabled: false });
+    expect(body).not.toHaveProperty('away_reply_mode');
     expect(stored.resolve_handback_enabled).toBe(true);
   });
 

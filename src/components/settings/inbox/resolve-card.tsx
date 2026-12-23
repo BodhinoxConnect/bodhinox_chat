@@ -13,7 +13,7 @@ import { useTranslations } from 'next-intl';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
 type ResolveSettings = Pick<WorkspaceInboxSettings, 'resolve_handback_enabled' | 'resolve_summary_enabled'>;
@@ -28,7 +28,7 @@ async function readSettings(): Promise<Answer> {
 /** The PUT body: the stored settings without the inbox behaviour settings (kept as stored), plus the changed one. */
 export function resolveBody(stored: WorkspaceInboxSettings, patch: Partial<ResolveSettings>): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, ...patch };
 }
 
