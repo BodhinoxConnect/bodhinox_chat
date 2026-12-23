@@ -22377,9 +22377,8 @@
     "actionsFor": "Actions for {name}",
     "writer": {
       "title": "Get an ad ready in minutes",
-      "subtitle": "Fill in the blanks. Khaga Ads Manager writes three versions and you pick one.",
-      "sentence": "Write an ad for <business></business>. The offer is <offer></offer>. I want to reach <people></people>.",
-      "sentenceWebsite": "It opens <website></website>.",
+      "subtitle": "Khaga writes three versions and you pick one.",
+      "ask": "What do you want to advertise?",
       "write": "Write 3 ads",
       "labels": {
         "business": "What the ad is for",
@@ -22388,7 +22387,6 @@
         "website": "Website address"
       },
       "hints": {
-        "business": "your product or business",
         "offer": "e.g. 20% off this week",
         "people": "e.g. young parents in Pune",
         "website": "https://"
