@@ -599,6 +599,8 @@ channel, so an existing endpoint never receives an Instagram event.
 `broadcast.completed` and `template.status_updated` are WhatsApp events.
 Order, payment-link, appointment, `contact.*`, `ticket.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
+In an appointment event `source` is `staff`, `public`, `flow`, `calendly` or `zoho_bookings` (the last two: made in that
+booking app; Bodhinox cannot reschedule them).
 
 ```bash
 curl -X POST https://your-crm.example.com/api/v1/webhooks \

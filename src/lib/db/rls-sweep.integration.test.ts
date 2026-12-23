@@ -72,6 +72,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "contacts.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "conversations.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
+  "external_booking_connections.token_prefix": "first characters of the booking-app address, returned to admins only; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
   "shop_domains.token": "DNS verification value, published in the seller's public TXT record and shown to them; not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
@@ -709,6 +710,34 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
       FROM pg_class c WHERE c.oid = $1::regclass`, [table]);
     expect(rows).toEqual([{ name: table, forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
+  });
+
+  it("[TEN-01] covers the booking app tables (v2.2-h): forced RLS, no hash or signing key for the app role, only the worker writes refs and looks up an address", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'external_booking_connections_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['external_booking_connections','external_booking_refs']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "external_booking_connections", forced: true, scoped: true, app_inserts: true, worker_inserts: false, others_read: false,
+        policies: ["external_booking_connections_migration_owner", "tenant_read", "tenant_write", "worker_touch"] },
+      { name: "external_booking_refs", forced: true, scoped: true, app_inserts: false, worker_inserts: true, others_read: false, policies: ["tenant_read", "worker_write"] },
+    ]);
+    const own = await pool.query(`SELECT p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' AS ok FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      WHERE p.polname = 'external_booking_connections_migration_owner'`);
+    expect(own.rows).toEqual([{ ok: true }]);
+    const secrets = await pool.query(`SELECT column_name AS name, has_column_privilege('bodhinox_app', 'external_booking_connections', column_name, 'SELECT') AS app_reads,
+        has_column_privilege('bodhinox_app', 'external_booking_connections', column_name, 'UPDATE') AS app_updates
+      FROM unnest(ARRAY['signing_key_enc','token_hash']) AS column_name ORDER BY 1`);
+    expect(secrets.rows).toEqual(["signing_key_enc", "token_hash"].map((name) => ({ name, app_reads: false, app_updates: false })));
+    const find = await pool.query(`SELECT prosecdef AS definer, proconfig AS config, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_auth', oid, 'EXECUTE') AS auth, has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid = 'resolve_external_booking_connection(text)'::regprocedure`);
+    expect(find.rows).toEqual([{ definer: true, config: ["search_path=public, pg_temp"], app: false, auth: false, worker: true }]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

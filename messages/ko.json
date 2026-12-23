@@ -18495,7 +18495,9 @@
     "source": {
       "staff": "직원",
       "public": "예약 페이지",
-      "flow": "WhatsApp 플로우"
+      "flow": "WhatsApp 플로우",
+      "calendly": "Calendly",
+      "zoho_bookings": "Zoho Bookings"
     },
     "schedule": {
       "day": "일",
@@ -18551,7 +18553,8 @@
       "evidenceCustomerJoined": "Zoom: 고객이 {time}에 참여함 ({minutes}분)",
       "evidenceGuestJoined": "Zoom: 게스트가 {time}에 참여함 ({minutes}분)",
       "evidenceNoJoin": "Zoom: 참여 기록 없음",
-      "evidenceNote": "Zoom 참석 기록은 참고용 증거일 뿐입니다. 결과는 여전히 직원이 기록합니다."
+      "evidenceNote": "Zoom 참석 기록은 참고용 증거일 뿐입니다. 결과는 여전히 직원이 기록합니다.",
+      "externalReadOnly": "{app}에서 만든 예약입니다. 그곳에서 일정을 변경하거나 취소하면 여기에 반영됩니다. 여기에서 취소하면 {app}에서도 취소하세요."
     },
     "cancelReasons": {
       "customer": "고객 요청",
@@ -18817,7 +18820,8 @@
       "not_yet_supported": "아직 사용할 수 없는 옵션입니다.",
       "not_found": "예약을 찾을 수 없습니다.",
       "invalid": "입력 내용을 확인하고 다시 시도하세요.",
-      "feature_unavailable": "현재 요금제에는 예약 기능이 없습니다."
+      "feature_unavailable": "현재 요금제에는 예약 기능이 없습니다.",
+      "external_read_only": "다른 앱에서 만든 예약입니다. 해당 앱에서 변경하거나 취소하세요."
     },
     "fieldErrors": {
       "invalid": "이 항목을 확인하세요.",
@@ -18951,6 +18955,81 @@
       "move": "Move",
       "moved": "Booking moved",
       "hint": "Drag a booking to move it (press and hold on touch screens), or focus it and use the arrow keys, then Enter."
+    },
+    "externalBookings": {
+      "title": "예약 앱",
+      "description": "Calendly 또는 Zoho Bookings에서 만든 예약이 읽기 전용으로 여기에 표시되고, 확인 메시지와 알림이 전송됩니다.",
+      "add": "예약 앱 연결",
+      "loadFailed": "예약 앱을 불러오지 못했습니다.",
+      "empty": "연결된 예약 앱이 없습니다.",
+      "provider": "예약 앱",
+      "name": "이름",
+      "service": "서비스",
+      "location": "위치",
+      "targetHelp": "이 앱의 예약은 이 서비스와 위치로 저장됩니다.",
+      "needsTarget": "먼저 서비스와 위치를 추가하세요.",
+      "phoneField": "전화번호 질문(선택 사항)",
+      "phoneFieldHelp": "전화번호를 묻는 질문의 정확한 문구입니다. 기본 전화번호 필드를 사용하려면 비워 두세요.",
+      "country": "기본 국가 코드",
+      "countryHelp": "국가 코드 없이 입력된 번호에 추가됩니다.",
+      "token": "Calendly 개인 액세스 토큰",
+      "tokenHelp": "Calendly에서 {scopes} 권한으로 만드세요. 연결할 때 한 번만 사용하며 저장하지 않습니다.",
+      "connect": "연결",
+      "connected": "예약 앱이 연결되었습니다",
+      "enabledFor": "{name}에서 예약 받기",
+      "lastReceived": "마지막으로 받은 예약: {time}",
+      "neverReceived": "아직 받은 예약이 없습니다",
+      "scopeUser": "토큰을 만든 멤버의 예약만 받습니다.",
+      "templateHint": "최근 24시간 동안 메시지를 보내지 않은 고객에게는 위에서 선택한 확인 템플릿이 전송됩니다.",
+      "remove": "제거",
+      "removeFor": "{name} 제거",
+      "removeConfirm": "{name}을(를) 제거할까요?",
+      "removeCalendly": "새 예약이 더 이상 들어오지 않습니다. Calendly는 다음 예약 이후 자동으로 전송을 중단합니다. 이미 저장된 예약은 유지되고 알림도 계속 전송되지만 이후 변경 사항은 들어오지 않으므로 여기에서 취소하세요.",
+      "removeZoho": "새 예약이 더 이상 들어오지 않습니다. Zoho Bookings의 스크립트도 삭제하세요. 이미 저장된 예약은 유지되고 알림도 계속 전송되지만 이후 변경 사항은 들어오지 않으므로 여기에서 취소하세요.",
+      "addressTitle": "Zoho Bookings에서 마무리하기",
+      "addressDesc": "Zoho Bookings에서 이벤트마다 스크립트를 하나씩 사용자 지정 함수로 추가하세요.",
+      "urlShownOnce": "이 주소는 비밀이며 한 번만 표시됩니다. 지금 복사하세요.",
+      "copyAddress": "주소 복사",
+      "copyScript": "스크립트 복사",
+      "copied": "복사됨",
+      "copyFailed": "복사하지 못했습니다. 텍스트를 선택해 복사하세요.",
+      "done": "완료",
+      "snippetHelp": "Zoho Bookings에서 사용자 지정 함수 세 개를 만들고 각각 스크립트를 하나씩 붙여 넣으세요.",
+      "providers": {
+        "calendly": "Calendly",
+        "zoho_bookings": "Zoho Bookings"
+      },
+      "snippets": {
+        "booked": "예약이 만들어질 때",
+        "rescheduled": "예약 일정이 변경될 때",
+        "cancelled": "예약이 취소될 때"
+      },
+      "problems": {
+        "no_phone": "예약에 전화번호가 없어 고객 없이 저장되었으며 메시지는 전송되지 않습니다.",
+        "invalid_phone": "전화번호를 읽을 수 없어 고객 없이 저장되었으며 메시지는 전송되지 않습니다.",
+        "no_time": "정확한 시작 시간이 없는 예약이 들어와 저장하지 않았습니다.",
+        "bad_time": "8시간보다 길거나 시작 전에 끝나는 예약이라 저장하지 않았습니다.",
+        "no_id": "ID가 없는 예약이 들어와 저장하지 않았습니다.",
+        "unknown_event": "앱에서 알 수 없는 이벤트를 보냈습니다.",
+        "contact_limit": "요금제의 연락처 한도에 도달해 예약이 고객 없이 저장되었습니다.",
+        "plan_locked": "요금제에 예약 기능이 없어 예약을 저장하지 않았습니다.",
+        "target_missing": "선택한 서비스 또는 위치가 더 이상 없어 예약을 저장하지 않았습니다."
+      },
+      "errors": {
+        "invalid_name": "80자 이내의 이름을 입력하세요.",
+        "invalid_provider": "예약 앱을 선택하세요.",
+        "service_not_found": "서비스를 찾을 수 없습니다. 다른 서비스를 선택하세요.",
+        "location_not_found": "위치를 찾을 수 없습니다. 다른 위치를 선택하세요.",
+        "invalid_country_code": "91과 같은 국가 코드를 입력하세요.",
+        "invalid_phone_field": "질문은 120자까지 입력할 수 있습니다.",
+        "connection_limit": "예약 앱은 최대 10개까지 연결할 수 있습니다.",
+        "calendly_token_invalid": "Calendly가 이 토큰을 허용하지 않았습니다. 새로 만들어 다시 시도하세요.",
+        "calendly_not_allowed": "이 토큰으로는 웹훅을 만들 수 없습니다. Calendly에서 권한과 역할을 확인하세요.",
+        "calendly_exists": "Calendly가 이미 이 주소로 예약을 보내고 있습니다. 다시 시도하세요.",
+        "calendly_connected": "여기의 다른 연결이 이미 이 Calendly 예약을 받고 있어 예약마다 두 번 저장됩니다. 먼저 그 연결을 제거한 다음 다시 연결하세요.",
+        "calendly_url_refused": "Calendly가 주소를 거부했습니다. 지원팀에 문의하세요.",
+        "calendly_unavailable": "Calendly가 응답하지 않습니다. 몇 분 후 다시 시도하세요."
+      }
     }
   },
   "AppointmentSettings": {
@@ -19045,7 +19124,8 @@
       "invalid": "선택 내용을 확인하고 다시 시도하세요.",
       "not_yet_supported": "이 서비스는 아직 온라인으로 예약할 수 없습니다.",
       "forbidden": "요청이 차단되었습니다. 페이지를 새로고침하고 다시 시도하세요.",
-      "error": "문제가 발생했습니다. 다시 시도하세요."
+      "error": "문제가 발생했습니다. 다시 시도하세요.",
+      "external_read_only": "다른 앱에서 만든 예약입니다. 해당 앱에서 변경하거나 취소하세요."
     },
     "payInAdvance": "선결제",
     "paymentNotice": "이 서비스는 선결제입니다. WhatsApp으로 코드를 보내면 안전한 결제 링크를 보내 드리며, 결제가 확인되면 예약이 확정됩니다.",

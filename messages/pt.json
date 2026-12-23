@@ -18495,7 +18495,9 @@
     "source": {
       "staff": "Equipe",
       "public": "Página de agendamento",
-      "flow": "Fluxo do WhatsApp"
+      "flow": "Fluxo do WhatsApp",
+      "calendly": "Calendly",
+      "zoho_bookings": "Zoho Bookings"
     },
     "schedule": {
       "day": "Dia",
@@ -18551,7 +18553,8 @@
       "evidenceCustomerJoined": "Zoom: o cliente entrou às {time} ({minutes} min)",
       "evidenceGuestJoined": "Zoom: um convidado entrou às {time} ({minutes} min)",
       "evidenceNoJoin": "Zoom: nenhuma entrada registrada",
-      "evidenceNote": "A presença no Zoom é apenas uma evidência. A equipe ainda registra o resultado."
+      "evidenceNote": "A presença no Zoom é apenas uma evidência. A equipe ainda registra o resultado.",
+      "externalReadOnly": "Feito no {app}. Reagende ou cancele por lá e ele será atualizado aqui. Se cancelar aqui, cancele também no {app}."
     },
     "cancelReasons": {
       "customer": "A pedido do cliente",
@@ -18817,7 +18820,8 @@
       "not_yet_supported": "Esta opção ainda não está disponível.",
       "not_found": "Agendamento não encontrado.",
       "invalid": "Verifique os dados e tente de novo.",
-      "feature_unavailable": "Agendamentos não estão incluídos no seu plano."
+      "feature_unavailable": "Agendamentos não estão incluídos no seu plano.",
+      "external_read_only": "Este agendamento foi feito em outro aplicativo. Altere ou cancele por lá."
     },
     "fieldErrors": {
       "invalid": "Verifique este campo.",
@@ -18951,6 +18955,81 @@
       "move": "Move",
       "moved": "Booking moved",
       "hint": "Drag a booking to move it (press and hold on touch screens), or focus it and use the arrow keys, then Enter."
+    },
+    "externalBookings": {
+      "title": "Aplicativos de agendamento",
+      "description": "Os agendamentos feitos no Calendly ou no Zoho Bookings aparecem aqui somente para leitura, com sua confirmação e seus lembretes.",
+      "add": "Conectar um aplicativo de agendamento",
+      "loadFailed": "Não foi possível carregar os aplicativos de agendamento.",
+      "empty": "Nenhum aplicativo de agendamento conectado.",
+      "provider": "Aplicativo de agendamento",
+      "name": "Nome",
+      "service": "Serviço",
+      "location": "Local",
+      "targetHelp": "Os agendamentos deste aplicativo são salvos neste serviço e local.",
+      "needsTarget": "Primeiro adicione um serviço e um local.",
+      "phoneField": "Pergunta do número de telefone (opcional)",
+      "phoneFieldHelp": "O texto exato da pergunta que pede o número de telefone. Deixe em branco para usar o campo de telefone habitual.",
+      "country": "Código do país padrão",
+      "countryHelp": "Adicionado aos números digitados sem código do país.",
+      "token": "Token de acesso pessoal do Calendly",
+      "tokenHelp": "Crie-o no Calendly com as permissões {scopes}. Ele é usado uma única vez para conectar e não é salvo.",
+      "connect": "Conectar",
+      "connected": "Aplicativo de agendamento conectado",
+      "enabledFor": "Receber agendamentos de {name}",
+      "lastReceived": "Último agendamento recebido: {time}",
+      "neverReceived": "Nenhum agendamento recebido ainda",
+      "scopeUser": "Só são recebidos os agendamentos do membro que criou o token.",
+      "templateHint": "Clientes que não escreveram nas últimas 24 horas recebem o modelo de confirmação escolhido acima.",
+      "remove": "Remover",
+      "removeFor": "Remover {name}",
+      "removeConfirm": "Remover {name}?",
+      "removeCalendly": "Novos agendamentos deixam de chegar aqui. O Calendly para de enviar sozinho após o próximo agendamento. Os agendamentos já salvos permanecem e seus lembretes continuam sendo enviados, mas alterações posteriores não chegam mais: cancele-os aqui.",
+      "removeZoho": "Novos agendamentos deixam de chegar aqui. Exclua também os scripts no Zoho Bookings. Os agendamentos já salvos permanecem e seus lembretes continuam sendo enviados, mas alterações posteriores não chegam mais: cancele-os aqui.",
+      "addressTitle": "Conclua no Zoho Bookings",
+      "addressDesc": "Adicione um script para cada evento, como função personalizada no Zoho Bookings.",
+      "urlShownOnce": "Este endereço é secreto e aparece apenas uma vez. Copie agora.",
+      "copyAddress": "Copiar endereço",
+      "copyScript": "Copiar script",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar. Selecione o texto e copie.",
+      "done": "Concluir",
+      "snippetHelp": "No Zoho Bookings, crie três funções personalizadas e cole um script em cada uma.",
+      "providers": {
+        "calendly": "Calendly",
+        "zoho_bookings": "Zoho Bookings"
+      },
+      "snippets": {
+        "booked": "Quando um agendamento é feito",
+        "rescheduled": "Quando um agendamento é reagendado",
+        "cancelled": "Quando um agendamento é cancelado"
+      },
+      "problems": {
+        "no_phone": "O agendamento não tinha número de telefone, então foi salvo sem cliente e nenhuma mensagem é enviada.",
+        "invalid_phone": "Não foi possível ler o número de telefone, então o agendamento foi salvo sem cliente e nenhuma mensagem é enviada.",
+        "no_time": "Um agendamento chegou sem horário de início exato e não foi salvo.",
+        "bad_time": "Um agendamento durava mais de 8 horas ou terminava antes de começar e não foi salvo.",
+        "no_id": "Um agendamento chegou sem identificador e não foi salvo.",
+        "unknown_event": "O aplicativo enviou um evento que não conhecemos.",
+        "contact_limit": "Seu plano não comporta mais contatos, então o agendamento foi salvo sem cliente.",
+        "plan_locked": "Seu plano não inclui agendamentos, então ele não foi salvo.",
+        "target_missing": "O serviço ou local escolhido não existe mais, então o agendamento não foi salvo."
+      },
+      "errors": {
+        "invalid_name": "Digite um nome de até 80 caracteres.",
+        "invalid_provider": "Escolha um aplicativo de agendamento.",
+        "service_not_found": "Esse serviço não foi encontrado. Escolha outro.",
+        "location_not_found": "Esse local não foi encontrado. Escolha outro.",
+        "invalid_country_code": "Digite um código de país, por exemplo 91.",
+        "invalid_phone_field": "A pergunta pode ter até 120 caracteres.",
+        "connection_limit": "Você pode conectar até 10 aplicativos de agendamento.",
+        "calendly_token_invalid": "O Calendly não aceitou este token. Crie outro e tente novamente.",
+        "calendly_not_allowed": "Este token não pode criar webhooks. Verifique as permissões e sua função no Calendly.",
+        "calendly_exists": "O Calendly já envia agendamentos para este endereço. Tente novamente.",
+        "calendly_connected": "Outra conexão daqui já recebe estes agendamentos do Calendly, e cada um seria salvo duas vezes. Remova essa conexão primeiro e conecte novamente.",
+        "calendly_url_refused": "O Calendly recusou nosso endereço. Fale com o suporte.",
+        "calendly_unavailable": "O Calendly não respondeu. Tente novamente em alguns minutos."
+      }
     }
   },
   "AppointmentSettings": {
@@ -19045,7 +19124,8 @@
       "invalid": "Confira suas escolhas e tente novamente.",
       "not_yet_supported": "Este serviço ainda não pode ser agendado online.",
       "forbidden": "Esta solicitação foi bloqueada. Recarregue a página e tente novamente.",
-      "error": "Algo deu errado. Tente novamente."
+      "error": "Algo deu errado. Tente novamente.",
+      "external_read_only": "Este agendamento foi feito em outro aplicativo. Altere ou cancele por lá."
     },
     "payInAdvance": "Pagamento antecipado",
     "paymentNotice": "Este serviço é pago antecipadamente. Depois de enviar o código pelo WhatsApp, enviamos um link de pagamento seguro; a reserva é confirmada quando o pagamento for recebido.",

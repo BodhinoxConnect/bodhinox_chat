@@ -18495,7 +18495,9 @@
     "source": {
       "staff": "Staff",
       "public": "Booking page",
-      "flow": "WhatsApp flow"
+      "flow": "WhatsApp flow",
+      "calendly": "Calendly",
+      "zoho_bookings": "Zoho Bookings"
     },
     "schedule": {
       "day": "Day",
@@ -18551,7 +18553,8 @@
       "evidenceCustomerJoined": "Zoom: customer joined at {time} ({minutes} min)",
       "evidenceGuestJoined": "Zoom: a guest joined at {time} ({minutes} min)",
       "evidenceNoJoin": "Zoom: no join recorded",
-      "evidenceNote": "Zoom attendance is evidence only. Staff still record the outcome."
+      "evidenceNote": "Zoom attendance is evidence only. Staff still record the outcome.",
+      "externalReadOnly": "Made in {app}. Reschedule or cancel it there, and it updates here. If you cancel it here, cancel it in {app} too."
     },
     "cancelReasons": {
       "customer": "Customer asked",
@@ -18817,7 +18820,8 @@
       "not_yet_supported": "This option is not available yet.",
       "not_found": "Appointment not found.",
       "invalid": "Check the details and try again.",
-      "feature_unavailable": "Appointments are not included in your plan."
+      "feature_unavailable": "Appointments are not included in your plan.",
+      "external_read_only": "This booking was made in another app. Change or cancel it there."
     },
     "fieldErrors": {
       "invalid": "Check this field.",
@@ -18951,6 +18955,81 @@
       "move": "Move",
       "moved": "Booking moved",
       "hint": "Drag a booking to move it (press and hold on touch screens), or focus it and use the arrow keys, then Enter."
+    },
+    "externalBookings": {
+      "title": "Booking apps",
+      "description": "Bookings made in Calendly or Zoho Bookings appear here as read-only appointments, with your confirmation and reminders.",
+      "add": "Connect a booking app",
+      "loadFailed": "Couldn't load booking apps.",
+      "empty": "No booking app is connected.",
+      "provider": "Booking app",
+      "name": "Name",
+      "service": "Service",
+      "location": "Location",
+      "targetHelp": "Bookings from this app are saved under this service and location.",
+      "needsTarget": "Add a service and a location first.",
+      "phoneField": "Phone number question (optional)",
+      "phoneFieldHelp": "The exact text of the question that asks for the phone number. Leave it blank to use the usual phone field.",
+      "country": "Default country code",
+      "countryHelp": "Added to numbers typed without a country code.",
+      "token": "Calendly personal access token",
+      "tokenHelp": "Create it in Calendly with the scopes {scopes}. It is used once to connect and is not saved.",
+      "connect": "Connect",
+      "connected": "Booking app connected",
+      "enabledFor": "Receive bookings from {name}",
+      "lastReceived": "Last booking received {time}",
+      "neverReceived": "No booking received yet",
+      "scopeUser": "Only the bookings of the member who made the token are received.",
+      "templateHint": "Customers who have not written in the last 24 hours get the confirmation template chosen above.",
+      "remove": "Remove",
+      "removeFor": "Remove {name}",
+      "removeConfirm": "Remove {name}?",
+      "removeCalendly": "New bookings stop arriving here. Calendly stops sending on its own after the next booking. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",
+      "removeZoho": "New bookings stop arriving here. Also delete the scripts in Zoho Bookings. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",
+      "addressTitle": "Finish in Zoho Bookings",
+      "addressDesc": "Add one script for each event, as a custom function in Zoho Bookings.",
+      "urlShownOnce": "This address is a secret and is shown only once. Copy it now.",
+      "copyAddress": "Copy address",
+      "copyScript": "Copy script",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy. Select the text and copy it.",
+      "done": "Done",
+      "snippetHelp": "In Zoho Bookings, create three custom functions and paste one script into each.",
+      "providers": {
+        "calendly": "Calendly",
+        "zoho_bookings": "Zoho Bookings"
+      },
+      "snippets": {
+        "booked": "When a booking is made",
+        "rescheduled": "When a booking is rescheduled",
+        "cancelled": "When a booking is cancelled"
+      },
+      "problems": {
+        "no_phone": "The booking had no phone number, so it was saved without a customer and no message is sent.",
+        "invalid_phone": "The phone number could not be read, so the booking was saved without a customer and no message is sent.",
+        "no_time": "A booking came without an exact start time and was not saved.",
+        "bad_time": "A booking was longer than 8 hours or ended before it started, and was not saved.",
+        "no_id": "A booking came without an ID and was not saved.",
+        "unknown_event": "The app sent an event we do not know.",
+        "contact_limit": "Your plan has no room for more contacts, so the booking was saved without a customer.",
+        "plan_locked": "Appointments are not included in your plan, so the booking was not saved.",
+        "target_missing": "The chosen service or location no longer exists, so the booking was not saved."
+      },
+      "errors": {
+        "invalid_name": "Enter a name of up to 80 characters.",
+        "invalid_provider": "Choose a booking app.",
+        "service_not_found": "That service was not found. Choose another.",
+        "location_not_found": "That location was not found. Choose another.",
+        "invalid_country_code": "Enter a country code such as 91.",
+        "invalid_phone_field": "The question can have up to 120 characters.",
+        "connection_limit": "You can connect up to 10 booking apps.",
+        "calendly_token_invalid": "Calendly did not accept this token. Create a new one and try again.",
+        "calendly_not_allowed": "This token may not create webhooks. Check its scopes and your role in Calendly.",
+        "calendly_exists": "Calendly already sends bookings to this address. Try again.",
+        "calendly_connected": "Another connection here already receives these Calendly bookings, so each one would be saved twice. Remove that connection first, then connect again.",
+        "calendly_url_refused": "Calendly refused our address. Contact support.",
+        "calendly_unavailable": "Calendly did not answer. Try again in a few minutes."
+      }
     }
   },
   "AppointmentSettings": {
@@ -19045,7 +19124,8 @@
       "invalid": "Check your choices and try again.",
       "not_yet_supported": "This service cannot be booked online yet.",
       "forbidden": "This request was blocked. Reload the page and try again.",
-      "error": "Something went wrong. Try again."
+      "error": "Something went wrong. Try again.",
+      "external_read_only": "This booking was made in another app. Change or cancel it there."
     },
     "payInAdvance": "Pay in advance",
     "paymentNotice": "This service is paid in advance. After you send the WhatsApp code, we send you a secure payment link; the booking is confirmed once the payment is received.",

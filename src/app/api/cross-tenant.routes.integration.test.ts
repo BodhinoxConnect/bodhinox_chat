@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -103,6 +103,7 @@ const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_
 const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
+const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
@@ -364,6 +365,8 @@ export const CASES: Case[] = [
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/regenerate', method: 'POST', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
+  { route: 'appointments/external-connections/[id]', method: 'PATCH', params: extra('externalBooking'), body: () => ({ enabled: false }), env: EXTERNAL_BOOKINGS_ON },
+  { route: 'appointments/external-connections/[id]', method: 'DELETE', params: extra('externalBooking'), env: EXTERNAL_BOOKINGS_ON },
   { route: 'account/api-keys/[id]', method: 'DELETE', params: id('apiKeyId') },
   { route: 'account/members/[id]', method: 'PATCH', params: (b) => ({ id: b.users.agent.userId }), body: () => ({ role: 'viewer' }) },
   { route: 'account/members/[id]', method: 'DELETE', params: (b) => ({ id: b.users.agent.userId }) },
@@ -518,6 +521,7 @@ export const EXEMPT: Record<string, string> = {
   'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'hooks/in/[token]': 'public webhook link: the secret token picks the workspace, no session (incoming-hooks.integration.test.ts)',
+  'hooks/bookings/[provider]/[token]': 'public booking-app address: the secret token picks the workspace, no session (external-bookings.integration.test.ts)',
   'invitations/[token]/redeem': 'invitation token, not a tenant id',
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',
   'crm/actions/[operation]': 'fixed RPCs: covered in cross-tenant.contracts.integration.test.ts',
@@ -714,7 +718,8 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
-  'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices'];
+  'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
+  'external_booking_connections'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -822,6 +827,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       [a, `p15 crm ${tag}`]),
     incomingHook: await one("INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping) VALUES($1,$2,$3,'bhk_p15test','save_contact','{\"phone\":\"phone\"}')",
       [a, `p15 hook ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
+    externalBooking: await one(`INSERT INTO external_booking_connections(account_id,provider,name,token_hash,token_prefix,service_id,location_id)
+      SELECT $1,'zoho_bookings',$2,$3,'bhk_p15test',s.id,l.id FROM appointment_services s JOIN appointment_locations l ON l.account_id=s.account_id WHERE s.account_id=$1 LIMIT 1`,
+      [a, `p15 booking ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
     webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",
       [a, u, t.contactId, webWidget]),
     whatsappPayRequest: await one(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,
@@ -1125,6 +1133,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
     { route: 'account/webhooks/[id]', method: 'DELETE', as: 'agent', params: id('webhookEndpointId'), target: id('webhookEndpointId') },
     { route: 'account/incoming-hooks/[id]', method: 'DELETE', as: 'agent', params: extra('incomingHook'), env: INCOMING_HOOKS_ON, target: extra('incomingHook') },
+    { route: 'appointments/external-connections/[id]', method: 'DELETE', as: 'agent', params: extra('externalBooking'), env: EXTERNAL_BOOKINGS_ON, target: extra('externalBooking') },
     { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', as: 'agent', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON,
       target: (a) => ({ provider: 'hubspot', id: a.extra.crmLog }) },
     { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },
