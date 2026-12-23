@@ -170,7 +170,7 @@ function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }
           </Button>
         </>}
       </div>
-      <SettingsSheetFooter>
+      <SettingsSheetFooter cancel>
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {t('save')}

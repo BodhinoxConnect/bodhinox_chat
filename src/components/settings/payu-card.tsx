@@ -16,11 +16,12 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
 import { authFetch } from "@/lib/auth/client";
-import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "./settings-row";
+import { SettingsGroup, SettingsLoading, SettingsRow, SettingsSwitchRow } from "./settings-row";
 
 export interface PayuStatus {
   enabled: true;
@@ -44,7 +45,8 @@ export function PayuCard() {
   const confirm = useConfirm();
   const canEdit = useCan("edit-settings");
   const [status, setStatus] = useState<PayuStatus | null>(null);
-  const [hidden, setHidden] = useState(true);
+  const [load, setLoad] = useState<"loading" | "off" | "failed" | "ready">("loading");
+  const [retry, setRetry] = useState(0);
   const [form, setForm] = useState({ merchantKey: "", salt: "", clientId: "", clientSecret: "", merchantId: "" });
   const [mode, setMode] = useState<"test" | "live">("test");
   const [saving, setSaving] = useState(false);
@@ -57,16 +59,19 @@ export function PayuCard() {
     authFetch(PAYU_ENDPOINT, { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((json: PayuStatus | { enabled: false }) => {
-        if (!live || !json.enabled) return;
+        if (!live) return;
+        if (!json.enabled) { setLoad("off"); return; }
         setStatus(json);
-        setHidden(false);
+        setLoad("ready");
         if (json.mode) setMode(json.mode);
       })
-      .catch(() => { /* hidden: PayU is optional */ });
+      .catch(() => { if (live) setLoad("failed"); });
     return () => { live = false; };
-  }, []);
+  }, [retry]);
 
-  if (hidden || !status) return null;
+  if (load === "loading") return <SettingsLoading />;
+  if (load === "failed") return <InlineError message={t("loadFailed")} onRetry={() => { setLoad("loading"); setRetry((n) => n + 1); }} />;
+  if (!status) return null;
 
   const field = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
 

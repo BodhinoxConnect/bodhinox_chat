@@ -251,7 +251,7 @@
     },
     "activityFeed": {
       "title": "Activité récente",
-      "viewAll": "Tout afficher →",
+      "viewAll": "Tout afficher",
       "noActivity": "Aucune activité pour le moment",
       "showingOf": "{visible} sur {totalLoaded}{plus} affichés",
       "show": "Afficher",
@@ -3862,7 +3862,6 @@
     "spendHint": "Il s’agit d’une estimation à partir des chiffres quotidiens de Meta, et non de votre solde ou de votre facture. Meta vous facture directement et les chiffres peuvent avoir un jour de retard. Vous êtes averti une fois par mois.",
     "spendSoFar": "Ce mois-ci jusqu’à présent : environ {amount}",
     "spendUnavailable": "Disponible dès que Meta signale des frais pour votre compte WhatsApp.",
-    "save": "Enregistrer",
     "saved": "Alertes d’utilisation enregistrées",
     "failed": "Impossible d’enregistrer les alertes d’utilisation",
     "invalidThresholds": "Utilisez des nombres entiers de 10 à 99, chacun une seule fois.",
