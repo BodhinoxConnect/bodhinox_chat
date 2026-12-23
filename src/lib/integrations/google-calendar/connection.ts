@@ -128,6 +128,11 @@ export function readCalendarState(secret: string, cookie: string | null | undefi
   }
 }
 
+/** Before the member is sent to Google: a plan without appointments could not save the connection afterwards. */
+export async function requireCalendarPlan(actor: CalendarActor): Promise<void> {
+  await withTenant(actor, (tx) => requireFeature(tx, actor.accountId, 'appointments'));
+}
+
 /** The Google consent URL (offline access so a refresh token is issued) and the signed state cookie value. */
 export function startCalendarConnect(actor: CalendarActor): { authorizeUrl: string; cookie: string } {
   const config = requireConfig();
@@ -171,16 +176,16 @@ export async function finishCalendarConnect(actor: CalendarActor, input: { code:
     throw new CalendarConnectionError(error instanceof SheetsHttpError && error.status >= 400 && error.status < 500 ? 'auth' : 'provider_unreachable');
   }
   if (!REQUIRED_CALENDAR_SCOPES.every((scope) => grant.scopes.includes(scope))) {
-    await revokeToken(grant.refreshToken ?? grant.accessToken, fetcher);
+    await revokeUnused(grant.refreshToken ?? grant.accessToken, idTokenEmail(grant.idToken), fetcher);
     throw new CalendarConnectionError('missing_scopes');
   }
   if (!grant.refreshToken) {
-    await revokeToken(grant.accessToken, fetcher);
+    await revokeUnused(grant.accessToken, idTokenEmail(grant.idToken), fetcher);
     throw new CalendarConnectionError('no_refresh_token');
   }
   const email = idTokenEmail(grant.idToken);
   if (!email) {
-    await revokeToken(grant.refreshToken, fetcher);
+    await revokeUnused(grant.refreshToken, null, fetcher);
     throw new CalendarConnectionError('no_email');
   }
   const refreshToken = grant.refreshToken;
@@ -198,19 +203,42 @@ export async function finishCalendarConnect(actor: CalendarActor, input: { code:
     await auditTx(tx, accountId, userId, 'integrations.google_calendar_connect', row.id, { replaced: replaced > 0 });
     await queueComingAppointments(tx, accountId, { userId }, row.id);
     return ownDto(tx, accountId, userId);
+  }).catch(async (error: unknown) => {
+    // Nothing was saved, so nobody here could ever remove this grant.
+    await revokeUnused(refreshToken, email, fetcher);
+    throw error;
   });
-  // Another Google account now: the old one's grant is of no use any more. For the same account this would end the new one too.
-  if (previous && previous.google_email !== email) await revokeStored(previous.token, fetcher);
+  // Another Google account now: the old one's grant is of no use any more.
+  if (previous && previous.google_email !== email) await revokeStored(previous.token, previous.google_email, fetcher);
   return dto;
 }
 
-/** Best effort: an undecryptable token cannot be revoked. */
-async function revokeStored(encrypted: string, fetcher: typeof fetch): Promise<void> {
+/**
+ * Google ends a person's WHOLE grant to this app, not one token, so it is revoked only when no stored connection, of any
+ * member in any workspace, still uses that Google account. Call it after the row was removed. An account without a verified
+ * email (null) can have no stored connection. Best effort: when this cannot be checked, the grant stays.
+ */
+async function revokeUnused(token: string, googleEmail: string | null, fetcher: typeof fetch): Promise<void> {
   try {
-    await revokeToken(decrypt(encrypted), fetcher);
-  } catch {
-    // The row is gone either way.
+    if (googleEmail) {
+      const [row] = await getWorkerPrisma().$queryRaw<{ used: boolean }[]>`SELECT google_calendar_account_in_use(${googleEmail}) AS used`;
+      if (row?.used !== false) return;
+    }
+    await revokeToken(token, fetcher);
+  } catch (error) {
+    console.warn('[google calendar] grant not revoked', { error: error instanceof Error ? error.name : 'unknown' });
   }
+}
+
+/** An undecryptable token cannot be revoked; the row is gone either way. */
+async function revokeStored(encrypted: string, googleEmail: string, fetcher: typeof fetch): Promise<void> {
+  let token: string;
+  try {
+    token = decrypt(encrypted);
+  } catch {
+    return;
+  }
+  await revokeUnused(token, googleEmail, fetcher);
 }
 
 /**
@@ -244,13 +272,14 @@ export async function queueRelinkedPractitioner(tx: TenantTransaction, accountId
 }
 
 /**
- * Removes the member's own connection (row security checks it) and revokes the grant at Google best-effort. The events
+ * Removes the member's own connection (row security checks it) and revokes the grant at Google best-effort, unless another
+ * connection still uses the same Google account. The events
  * already in the calendar stay. Allowed while the switch is off, so a stored token can always be cleared.
  */
 export async function disconnectCalendar(actor: CalendarActor, fetcher: typeof fetch = fetch): Promise<CalendarConnectionDto> {
   const { accountId, userId } = actor;
-  const [stored] = await calendarWorker(accountId, (tx) => tx.$queryRaw<{ id: string; token: string }[]>`
-    SELECT id::text AS id, refresh_token_encrypted AS token FROM calendar_connections
+  const [stored] = await calendarWorker(accountId, (tx) => tx.$queryRaw<{ id: string; google_email: string; token: string }[]>`
+    SELECT id::text AS id, google_email, refresh_token_encrypted AS token FROM calendar_connections
     WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`);
   const { dto, removed } = await withTenant({ accountId, userId, role: actor.role }, async (tx) => {
     const gone = await tx.$queryRaw<{ id: string }[]>`DELETE FROM calendar_connections
@@ -259,7 +288,7 @@ export async function disconnectCalendar(actor: CalendarActor, fetcher: typeof f
     return { dto: await ownDto(tx, accountId, userId), removed: gone.map((r) => r.id) };
   });
   for (const id of removed) forgetCalendarAccessToken(id);
-  if (stored && removed.includes(stored.id)) await revokeStored(stored.token, fetcher);
+  if (stored && removed.includes(stored.id)) await revokeStored(stored.token, stored.google_email, fetcher);
   return dto;
 }
 
