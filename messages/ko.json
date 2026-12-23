@@ -11536,14 +11536,12 @@
       "nextLabel": "다음 버튼 텍스트",
       "newScreenTitle": "추가 정보",
       "newScreenButton": "계속",
-      "fields": "항목",
-      "noFields": "이 화면은 비어 있습니다. 아래에서 항목을 추가하세요.",
-      "palette": "항목 유형",
-      "addField": "항목 추가",
-      "untitledField": "제목 없는 항목",
-      "moveFieldUp": "항목 위로 이동",
-      "moveFieldDown": "항목 아래로 이동",
-      "removeField": "항목 삭제",
+      "fields": "질문",
+      "noFields": "이 화면은 비어 있습니다. 아래에서 질문을 추가하세요.",
+      "untitledField": "제목 없는 질문",
+      "moveFieldUp": "질문 위로 이동",
+      "moveFieldDown": "질문 아래로 이동",
+      "removeField": "삭제",
       "textLabel": "텍스트",
       "questionLabel": "질문",
       "charCount": "{count} / {max}",
@@ -11577,14 +11575,19 @@
       "number": "번호",
       "numberDefault": "기본 번호",
       "numberUnavailable": "더 이상 연결되지 않은 번호",
-      "numberSameWaba": "게시된 양식은 같은 WhatsApp Business 계정의 번호로만 옮길 수 있습니다."
+      "numberSameWaba": "게시된 양식은 같은 WhatsApp Business 계정의 번호로만 옮길 수 있습니다.",
+      "addQuestion": "질문 추가",
+      "moreOptions": "옵션 더 보기",
+      "typesTyped": "직접 입력",
+      "typesChoices": "선택형",
+      "typesText": "텍스트만"
     },
     "preview": {
       "label": "WhatsApp 양식 미리보기",
       "back": "이전 화면",
       "successDefault": "감사합니다. 응답이 전송되었습니다.",
       "restart": "처음부터",
-      "emptyScreen": "이 화면에는 아직 항목이 없습니다.",
+      "emptyScreen": "이 화면에는 아직 질문이 없습니다.",
       "optional": "선택",
       "choose": "선택하세요",
       "managedBy": "비즈니스에서 관리",
@@ -21297,7 +21300,8 @@
       "automation": "자동화",
       "forms": "양식",
       "results": "성과",
-      "setup": "초기 설정"
+      "setup": "초기 설정",
+      "manage": "관리"
     },
     "table": {
       "level": "표시",
@@ -21448,7 +21452,8 @@
         "OrderCreated": "주문 생성"
       },
       "loadMore": "더 보기",
-      "emptyBody": "광고에서 시작된 채팅이 리드나 구매가 되면 Meta로 보내지고 여기에 표시됩니다."
+      "emptyBody": "광고에서 시작된 채팅이 리드나 구매가 되면 Meta로 보내지고 여기에 표시됩니다.",
+      "reviewCount": "확인이 필요한 전환 {count}건"
     },
     "tokenInvalid": "Meta 액세스가 만료되어 결과가 더 이상 업데이트되지 않습니다. 관리자가 설정 > 광고에서 다시 연결해야 합니다.",
     "openSettings": "설정 > 광고 열기",
@@ -22416,8 +22421,10 @@
       "empty": "아직 광고를 보고 메시지를 보낸 사람이 없습니다.",
       "noName": "이름 없음",
       "new": "신규",
-      "clicks": "{count, plural, other {광고 클릭 #회}}"
-    }
+      "clicks": "{count, plural, other {광고 클릭 #회}}",
+      "yourForms": "내 양식"
+    },
+    "viewsLabel": "광고 보기"
   },
   "Appointments": {
     "title": "예약",

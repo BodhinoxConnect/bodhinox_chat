@@ -1,12 +1,13 @@
 'use client';
 
 // "Ready-made ads" on the Ads tab (admins who can add ads): fill in the blanks and Khaga writes
-// three versions of the ad (POST /api/meta-ads/ai, one AI message per press). Nothing is made at
+// three versions of the ad (one line until it is opened; what was typed and written stays while closed) (POST /api/meta-ads/ai, one AI message per press). Nothing is made at
 // Meta here: "Use this" opens Add ad with the text filled in. The website is not read by the AI,
 // it only becomes the ad's link. Ready ideas fill the offer; "Choose a product" (only with a
 // catalogue the user can read) fills what the ad is for, and the price as the offer if it is empty.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { OptionSelect } from '@/components/ui/option-select';
 import type { AdTone } from '@/lib/ai/ad-creative';
 import { authFetch } from '@/lib/auth/client';
+import { cn } from '@/lib/utils';
 
 const KINDS = ['whatsapp', 'instagram_direct', 'messenger', 'lead_form', 'website'] as const;
 type WriterKind = (typeof KINDS)[number];
@@ -38,6 +40,7 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
   const t = useTranslations('Ads.writer');
   const tc = useTranslations('Ads.create');
   const locale = useLocale();
+  const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<WriterKind>('whatsapp');
   const [tone, setTone] = useState<AdTone>('direct');
   const [hasProducts, setHasProducts] = useState(false);
@@ -104,13 +107,18 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
   };
 
   return (
-    <section data-support-area="ads.writer" data-testid="ad-writer" data-ai={busy ? 'busy' : ''} aria-labelledby="ad-writer-title" className="rounded-group p-5 sm:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <KhagaIcon className="size-11 shrink-0" activity={busy ? 'thinking' : 'idle'} />
-        <div className="min-w-0 flex-1 basis-44">
-          <h2 id="ad-writer-title" className="text-xl font-semibold tracking-tight text-foreground">{t('title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
-        </div>
+    <section data-support-area="ads.writer" data-testid="ad-writer" data-ai={busy ? 'busy' : ''} aria-labelledby="ad-writer-title" className="rounded-group">
+      <h2 id="ad-writer-title">
+        <button type="button" aria-expanded={open} aria-controls="ad-writer-body" onClick={() => setOpen(!open)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-[inherit] px-4 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <KhagaIcon className="size-8 shrink-0" activity={busy ? 'thinking' : 'idle'} />
+          <span className="min-w-0 flex-1 text-[15px] font-semibold text-foreground">{t('title')}</span>
+          <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', open ? 'rotate-90' : 'rtl:-scale-x-100')} />
+        </button>
+      </h2>
+      <div id="ad-writer-body" hidden={!open} className="px-4 pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
         {/* What to write and how. */}
         <div className="flex flex-wrap items-center gap-2">
           <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
@@ -169,6 +177,7 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
             <p className="text-xs text-muted-foreground">{tc('ai.copyHelp')}</p>
           </div>
         )}
+      </div>
       </div>
     </section>
   );

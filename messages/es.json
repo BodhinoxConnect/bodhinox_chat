@@ -11536,14 +11536,12 @@
       "nextLabel": "Texto del botón siguiente",
       "newScreenTitle": "Más detalles",
       "newScreenButton": "Continuar",
-      "fields": "Campos",
-      "noFields": "Esta pantalla está vacía. Agrega un campo abajo.",
-      "palette": "Tipos de campo",
-      "addField": "Agregar un campo",
-      "untitledField": "Campo sin título",
-      "moveFieldUp": "Subir campo",
-      "moveFieldDown": "Bajar campo",
-      "removeField": "Quitar campo",
+      "fields": "Preguntas",
+      "noFields": "Esta pantalla está vacía. Agrega una pregunta abajo.",
+      "untitledField": "Pregunta sin título",
+      "moveFieldUp": "Subir pregunta",
+      "moveFieldDown": "Bajar pregunta",
+      "removeField": "Quitar",
       "textLabel": "Texto",
       "questionLabel": "Pregunta",
       "charCount": "{count} / {max}",
@@ -11577,14 +11575,19 @@
       "number": "Número",
       "numberDefault": "Número predeterminado",
       "numberUnavailable": "El número ya no está conectado",
-      "numberSameWaba": "Un formulario publicado solo puede pasar a un número de la misma cuenta de WhatsApp Business."
+      "numberSameWaba": "Un formulario publicado solo puede pasar a un número de la misma cuenta de WhatsApp Business.",
+      "addQuestion": "Agregar pregunta",
+      "moreOptions": "Más opciones",
+      "typesTyped": "Respuestas escritas",
+      "typesChoices": "Opciones para elegir",
+      "typesText": "Solo texto"
     },
     "preview": {
       "label": "Vista previa del formulario de WhatsApp",
       "back": "Pantalla anterior",
       "successDefault": "Gracias, tus respuestas se enviaron.",
       "restart": "Empezar de nuevo",
-      "emptyScreen": "Esta pantalla aún no tiene campos.",
+      "emptyScreen": "Esta pantalla aún no tiene preguntas.",
       "optional": "opcional",
       "choose": "Seleccionar",
       "managedBy": "Gestionado por la empresa",
@@ -21297,7 +21300,8 @@
       "automation": "Automatización",
       "forms": "Formularios",
       "results": "Resultados",
-      "setup": "Puesta en marcha"
+      "setup": "Puesta en marcha",
+      "manage": "Administrar"
     },
     "table": {
       "level": "Mostrar",
@@ -21448,7 +21452,8 @@
         "OrderCreated": "Pedido creado"
       },
       "loadMore": "Cargar más",
-      "emptyBody": "Cuando un chat de un anuncio se convierte en lead o compra, se envía a Meta y aparece aquí."
+      "emptyBody": "Cuando un chat de un anuncio se convierte en lead o compra, se envía a Meta y aparece aquí.",
+      "reviewCount": "{count} conversiones necesitan tu respuesta"
     },
     "tokenInvalid": "El acceso a Meta caducó, así que los resultados ya no se actualizan. Un administrador debe volver a conectar en Configuración > Anuncios.",
     "openSettings": "Abrir Configuración > Anuncios",
@@ -22416,8 +22421,10 @@
       "empty": "Todavía nadie te ha escrito desde un anuncio.",
       "noName": "Sin nombre",
       "new": "Nuevo",
-      "clicks": "{count, plural, one {# clic en anuncios} other {# clics en anuncios}}"
-    }
+      "clicks": "{count, plural, one {# clic en anuncios} other {# clics en anuncios}}",
+      "yourForms": "Tus formularios"
+    },
+    "viewsLabel": "Vistas de anuncios"
   },
   "Appointments": {
     "title": "Citas",

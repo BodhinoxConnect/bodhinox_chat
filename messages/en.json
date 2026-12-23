@@ -11536,14 +11536,12 @@
       "nextLabel": "Next button text",
       "newScreenTitle": "More details",
       "newScreenButton": "Continue",
-      "fields": "Fields",
-      "noFields": "This screen is empty. Add a field below.",
-      "palette": "Field types",
-      "addField": "Add a field",
-      "untitledField": "Untitled field",
-      "moveFieldUp": "Move field up",
-      "moveFieldDown": "Move field down",
-      "removeField": "Remove field",
+      "fields": "Questions",
+      "noFields": "This screen is empty. Add a question below.",
+      "untitledField": "Untitled question",
+      "moveFieldUp": "Move question up",
+      "moveFieldDown": "Move question down",
+      "removeField": "Remove",
       "textLabel": "Text",
       "questionLabel": "Question",
       "charCount": "{count} / {max}",
@@ -11577,14 +11575,19 @@
       "number": "Number",
       "numberDefault": "Default number",
       "numberUnavailable": "Number no longer connected",
-      "numberSameWaba": "A published form can only move to a number of the same WhatsApp Business account."
+      "numberSameWaba": "A published form can only move to a number of the same WhatsApp Business account.",
+      "addQuestion": "Add question",
+      "moreOptions": "More options",
+      "typesTyped": "Typed answers",
+      "typesChoices": "Choices",
+      "typesText": "Text only"
     },
     "preview": {
       "label": "WhatsApp form preview",
       "back": "Previous screen",
       "successDefault": "Thanks, your answers were sent.",
       "restart": "Start again",
-      "emptyScreen": "No fields on this screen yet.",
+      "emptyScreen": "No questions on this screen yet.",
       "optional": "optional",
       "choose": "Select",
       "managedBy": "Managed by the business",
@@ -21297,7 +21300,8 @@
       "automation": "Automation",
       "forms": "Forms",
       "results": "Results",
-      "setup": "Setup"
+      "setup": "Setup",
+      "manage": "Manage"
     },
     "table": {
       "level": "Show",
@@ -21448,7 +21452,8 @@
         "OrderCreated": "Order created"
       },
       "loadMore": "Load more",
-      "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here."
+      "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here.",
+      "reviewCount": "{count} conversions need your answer"
     },
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
     "openSettings": "Open Settings > Ads",
@@ -22416,8 +22421,10 @@
       "empty": "No one has messaged you from an ad yet.",
       "noName": "No name",
       "new": "New",
-      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}"
-    }
+      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}",
+      "yourForms": "Your forms"
+    },
+    "viewsLabel": "Ads views"
   },
   "Appointments": {
     "title": "Appointments",

@@ -12,7 +12,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import type { LeadDto } from '@/lib/meta-ads/leads';
-import { LeadsTable, createRequestSequencer, leadSummary } from './leads-table';
+import { LeadsSwitch, LeadsTable, createRequestSequencer, leadSummary } from './leads-table';
 
 const render = (canManage: boolean, initialFormId?: string) =>
   renderToStaticMarkup(
@@ -40,14 +40,22 @@ describe('LeadsTable', () => {
     }
   });
 
-  it('starts on form answers, with a switch to people from chats', () => {
+  it('starts on form answers', () => {
     auth.role = 'agent';
     for (const html of [render(false), render(false, '555')]) {
-      expect(html).toContain('Ads.chatLeads.fromForms');
-      expect(html).toContain('Ads.chatLeads.fromChats');
       expect(html).toContain('Ads.broadcastLeads');
       expect(html).not.toContain('Ads.chatLeads.message');
     }
+  });
+
+  it('switches between form answers, people from chats and the forms themselves', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+        <LeadsSwitch value="list" onChange={() => {}} />
+      </NextIntlClientProvider>,
+    );
+    for (const key of ['fromForms', 'fromChats', 'yourForms']) expect(html).toContain(`Ads.chatLeads.${key}`);
+    expect(html).toMatch(/aria-checked="true"[^>]*>Ads\.chatLeads\.yourForms/);
   });
 
   it('keeps CSV export to admins', () => {

@@ -1,12 +1,12 @@
 'use client';
 
-// The Ads Overview tab: KPI tiles for the selected range and ad account, the
+// Ads > Results: KPI tiles for the selected range and ad account, the
 // daily trend (switchable metric), the split by platform and the top
 // campaigns. Reads GET /api/meta-ads/overview (stored rows only). The tiles also
 // show above the ads list (AdsPerformance).
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { AdsBreakdowns } from '@/components/ads/ads-breakdowns';
@@ -124,17 +124,14 @@ function OverviewTiles({ data, more, setMore }: { data: Overview; more: boolean;
   );
 }
 
-/** "Performance" above the ads list: the same numbers as Results, with the account and dates beside the title. */
-export function AdsPerformance({ range, adAccountId, controls }: { range: AdsRange; adAccountId: string | null; controls: ReactNode }) {
+/** The numbers above the ads list: the same tiles as Results. */
+export function AdsPerformance({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
   const t = useTranslations('Ads.overview');
   const tAds = useTranslations('Ads');
   const { data, failed, load, more, setMore } = useOverview(range, adAccountId);
   return (
     <section data-support-area="ads.performance" data-testid="ads-performance" aria-labelledby="ads-performance-title" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="ads-performance-title" className="text-xl font-semibold tracking-tight text-foreground">{t('performance')}</h2>
-        {controls}
-      </div>
+      <h2 id="ads-performance-title" className="sr-only">{t('performance')}</h2>
       {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} />
         : data ? <OverviewTiles data={data} more={more} setMore={setMore} />
         // About the size of the tiles, so the list below stays put.

@@ -1,32 +1,21 @@
 'use client';
 
-// The Ads page's views listed on the left from lg, in the same list as Contacts (contacts-shell.tsx) with plain
+// The Ads page's four pages listed on the left from lg, in the same list as Contacts (contacts-shell.tsx) with plain
 // icons, blue only for the open view: folded to icons or open, remembered in this browser. Below lg the page
 // shows its tab row instead.
 
 import { useState } from 'react';
-import { ChartColumn, ChevronsLeft, ChevronsRight, ClipboardList, Inbox, Layers, ListTree, Megaphone, Send, Settings2, Zap, type LucideIcon } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Inbox, Layers, Megaphone, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { RAIL_ICON_ROW, RAIL_ROW, RAIL_SHEET, RAIL_TOGGLE } from '@/components/contacts/contacts-shell';
 import { RailTip } from '@/components/ui/rail-tip';
 import { cn } from '@/lib/utils';
 
-export type AdsTab = 'ads' | 'results' | 'leads' | 'forms' | 'audiences' | 'conversions' | 'setup' | 'campaigns' | 'rules';
+export const ADS_TABS = ['ads', 'leads', 'audiences', 'rules'] as const;
+export type AdsTab = (typeof ADS_TABS)[number];
 
-const ITEMS: { tab: AdsTab; icon: LucideIcon }[] = [
-  { tab: 'ads', icon: Megaphone },
-  { tab: 'results', icon: ChartColumn },
-  { tab: 'leads', icon: Inbox },
-  { tab: 'forms', icon: ClipboardList },
-  { tab: 'audiences', icon: Layers },
-  { tab: 'conversions', icon: Send },
-  { tab: 'setup', icon: Settings2 },
-];
-const MORE: typeof ITEMS = [
-  { tab: 'campaigns', icon: ListTree },
-  { tab: 'rules', icon: Zap },
-];
+const ICONS: Record<AdsTab, LucideIcon> = { ads: Megaphone, leads: Inbox, audiences: Layers, rules: Zap };
 const COLLAPSED_KEY = 'bodhinox.ads.rail-collapsed';
 
 export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: AdsTab) => void }) {
@@ -41,7 +30,8 @@ export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: Ad
     try { window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
   };
 
-  const row = ({ tab, icon: Icon }: (typeof ITEMS)[number]) => {
+  const row = (tab: AdsTab) => {
+    const Icon = ICONS[tab];
     const active = tab === value;
     const label = t(`tabs.${tab}`);
     const picture = <Icon aria-hidden className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />;
@@ -70,8 +60,7 @@ export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: Ad
 
   return collapsed ? (
     <nav aria-label={t('tabsLabel')} data-testid="ads-rail" className={cn(RAIL_SHEET, 'w-11 items-center py-2')}>
-      <ul className="flex w-full flex-col items-center gap-1">{ITEMS.map(row)}</ul>
-      <ul className="border-separator mt-2 flex w-full flex-col items-center gap-1 border-t pt-2">{MORE.map(row)}</ul>
+      <ul className="flex w-full flex-col items-center gap-1">{ADS_TABS.map(row)}</ul>
       <div className="min-h-0 flex-1" />
       <RailTip label={ts('expandSidebar')}>
         <button type="button" onClick={() => collapse(false)} aria-label={ts('expandSidebar')} className={RAIL_TOGGLE}>
@@ -82,9 +71,7 @@ export function AdsRail({ value, onChange }: { value: AdsTab; onChange: (tab: Ad
   ) : (
     <nav aria-label={t('tabsLabel')} data-testid="ads-rail" className={cn(RAIL_SHEET, 'w-[200px]')}>
       <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <ul className="space-y-px">{ITEMS.map(row)}</ul>
-        <p aria-hidden className="text-muted-foreground mt-4 px-2 pb-1 text-xs font-semibold">{ts('more')}</p>
-        <ul className="space-y-px">{MORE.map(row)}</ul>
+        <ul className="space-y-px">{ADS_TABS.map(row)}</ul>
       </div>
       <div className="flex shrink-0 justify-end px-2 py-1.5">
         <button type="button" onClick={() => collapse(true)} aria-label={ts('collapseSidebar')} title={ts('collapseSidebar')} className={RAIL_TOGGLE}>

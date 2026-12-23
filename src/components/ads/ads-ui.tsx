@@ -4,9 +4,9 @@
 // chip (Meta's delivery status in plain words), the loading placeholder and a
 // row's "more" menu.
 
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
@@ -69,6 +69,28 @@ export function LoadingRows({ rows = 5, label }: { rows?: number; label?: string
         </div>
       ))}
     </div>
+  );
+}
+
+/** One line that opens what is under it. What is inside loads only once it is open. */
+export function AdsFold({ icon, title, detail, defaultOpen = false, testId, children }: {
+  icon: LucideIcon; title: string; detail?: string; defaultOpen?: boolean; testId?: string; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <section data-testid={testId} className="space-y-3">
+      <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
+        className={cn(GROUP_SURFACE, 'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-start outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50')}>
+        <AdsIcon icon={icon} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-foreground">{title}</span>
+          {detail && <span className="block text-[13px] text-muted-foreground">{detail}</span>}
+        </span>
+        <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', open ? 'rotate-90' : 'rtl:-scale-x-100')} />
+      </button>
+      {open && <div id={id}>{children}</div>}
+    </section>
   );
 }
 

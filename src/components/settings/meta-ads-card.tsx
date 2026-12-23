@@ -30,6 +30,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 import { NumberSelect } from './numbers/number-select';
 import { MetaAdAccounts } from './meta-ad-accounts';
+import { MetaAdsSetup } from './meta-ads-setup';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
 import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
@@ -85,7 +86,7 @@ export function MetaAdsCard() {
   const t = useTranslations('Settings.metaAds');
   const confirm = useConfirm();
   const { canEditSettings: canEdit } = useAuth();
-  const { numbers } = useWhatsAppNumbers();
+  const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
   const [status, setStatus] = useState<Status | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -348,6 +349,11 @@ export function MetaAdsCard() {
 
       {status?.enabled && connection?.status === 'active' && (
         <CapiSettings key={connection.capiWhatsappConfigId ?? ''} connection={connection} canEdit={canEdit} busy={busy} numbers={numbers} onSave={saveCapi} />
+      )}
+
+      {status?.enabled && (connection?.status === 'active' || connection?.status === 'token_invalid') && (
+        <MetaAdsSetup key={connection.status} connection={connection} canEdit={canEdit}
+          whatsappNumbers={numbersLoading ? null : numbers.filter((n) => !n.removed).length} />
       )}
     </div>
   );

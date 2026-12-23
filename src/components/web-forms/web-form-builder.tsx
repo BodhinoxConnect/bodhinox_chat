@@ -22,13 +22,14 @@ import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
-import { FieldEditor, FieldErrors } from "@/components/forms/field-editor";
+import { FieldErrors } from "@/components/forms/field-editor";
 import { FormPreview } from "@/components/forms/form-preview";
+import { QuestionList } from "@/components/forms/question-list";
 import {
   canAddScreen, dropIndexedErrors, errorsByPath, formatAnswer, moveItem, newField, newScreen, optionTitles, unplacedErrors,
 } from "@/components/forms/form-editing";
 import { FORM_LIMITS, isInputField, validateFormDefinition } from "@/lib/whatsapp/forms/definition";
-import { FORM_FIELD_TYPES, type FormDefinition, type FormField, type FormFieldType, type FormScreen } from "@/lib/whatsapp/forms/types";
+import type { FormDefinition, FormFieldType, FormScreen } from "@/lib/whatsapp/forms/types";
 import {
   listWebFormResponses, updateWebForm, type ApiError, type WebForm, type WebFormDraftRow, type WebFormStatus,
 } from "./web-form-api";
@@ -112,10 +113,8 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
   const updateScreen = (index: number, patch: Partial<FormScreen>) =>
     setDefinition((def) => ({ ...def, screens: def.screens.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
 
-  function addField(type: FormFieldType) {
-    const field = newField(draft.definition, type, { label: tType(type), option: (n) => tf("optionN", { n }) });
-    updateScreen(current, { fields: [...screen.fields, field] });
-  }
+  const createField = (type: FormFieldType) =>
+    newField(draft.definition, type, { label: tType(type), option: (n) => tf("optionN", { n }) });
   function addScreen() {
     const next = newScreen(draft.definition, { title: tf("newScreenTitle"), button: tf("newScreenButton") });
     setDefinition((def) => ({ ...def, screens: [...def.screens, next] }));
@@ -264,32 +263,12 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
                 <FieldErrors id="wf-screen-errors" messages={[...screenErr("id"), ...screenErr("fields")]} />
               </section>
 
-              <section className="space-y-3">
-                {screen.fields.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{tf("noFields")}</p>
-                )}
-                {screen.fields.map((field: FormField, i: number) => (
-                  <FieldEditor key={`${current}-${i}`} field={field} path={`${screenPath}.fields.${i}`} errors={errorMap} readOnly={readOnly}
-                    customFields={customFields} isFirst={i === 0} isLast={i === screen.fields.length - 1}
-                    onChange={(next) => updateScreen(current, { fields: screen.fields.map((f, j) => (j === i ? next : f)) })}
-                    onRemove={() => { updateScreen(current, { fields: screen.fields.filter((_, j) => j !== i) }); setErrors(dropIndexedErrors); }}
-                    onMove={(delta) => { updateScreen(current, { fields: moveItem(screen.fields, i, i + delta) }); setErrors(dropIndexedErrors); }} />
-                ))}
+              <section aria-label={tf("fields")}>
+                <QuestionList key={screen.id} fields={screen.fields} path={screenPath} errors={errorMap} readOnly={readOnly}
+                  customFields={customFields} createField={createField}
+                  onChange={(fields) => updateScreen(current, { fields })}
+                  onRestructure={(fields) => { updateScreen(current, { fields }); setErrors(dropIndexedErrors); }} />
               </section>
-
-              {!readOnly && (
-                <section className="space-y-2">
-                  <h3 className="text-sm font-semibold text-foreground">{tf("addField")}</h3>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                    {FORM_FIELD_TYPES.map((type) => (
-                      <Button key={type} variant="outline" size="sm" className="justify-start"
-                        disabled={screen.fields.length >= FORM_LIMITS.maxFieldsPerScreen} onClick={() => addField(type)}>
-                        {tType(type)}
-                      </Button>
-                    ))}
-                  </div>
-                </section>
-              )}
 
               <section className="space-y-1.5 rounded-xl border border-border bg-card p-4">
                 <Label htmlFor="wf-success">{tf("successMessage")}</Label>

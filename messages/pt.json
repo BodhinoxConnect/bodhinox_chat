@@ -11536,14 +11536,12 @@
       "nextLabel": "Texto do botão de avançar",
       "newScreenTitle": "Mais detalhes",
       "newScreenButton": "Continuar",
-      "fields": "Campos",
-      "noFields": "Esta tela está vazia. Adicione um campo abaixo.",
-      "palette": "Tipos de campo",
-      "addField": "Adicionar um campo",
-      "untitledField": "Campo sem título",
-      "moveFieldUp": "Mover campo para cima",
-      "moveFieldDown": "Mover campo para baixo",
-      "removeField": "Remover campo",
+      "fields": "Perguntas",
+      "noFields": "Esta tela está vazia. Adicione uma pergunta abaixo.",
+      "untitledField": "Pergunta sem título",
+      "moveFieldUp": "Mover pergunta para cima",
+      "moveFieldDown": "Mover pergunta para baixo",
+      "removeField": "Remover",
       "textLabel": "Texto",
       "questionLabel": "Pergunta",
       "charCount": "{count} / {max}",
@@ -11577,14 +11575,19 @@
       "number": "Número",
       "numberDefault": "Número padrão",
       "numberUnavailable": "Número não está mais conectado",
-      "numberSameWaba": "Um formulário publicado só pode passar para um número da mesma conta do WhatsApp Business."
+      "numberSameWaba": "Um formulário publicado só pode passar para um número da mesma conta do WhatsApp Business.",
+      "addQuestion": "Adicionar pergunta",
+      "moreOptions": "Mais opções",
+      "typesTyped": "Respostas digitadas",
+      "typesChoices": "Opções para escolher",
+      "typesText": "Só texto"
     },
     "preview": {
       "label": "Prévia do formulário do WhatsApp",
       "back": "Tela anterior",
       "successDefault": "Obrigado, suas respostas foram enviadas.",
       "restart": "Recomeçar",
-      "emptyScreen": "Esta tela ainda não tem campos.",
+      "emptyScreen": "Esta tela ainda não tem perguntas.",
       "optional": "opcional",
       "choose": "Selecionar",
       "managedBy": "Gerenciado pela empresa",
@@ -21297,7 +21300,8 @@
       "automation": "Automação",
       "forms": "Formulários",
       "results": "Resultados",
-      "setup": "Configuração inicial"
+      "setup": "Configuração inicial",
+      "manage": "Gerenciar"
     },
     "table": {
       "level": "Mostrar",
@@ -21448,7 +21452,8 @@
         "OrderCreated": "Pedido criado"
       },
       "loadMore": "Carregar mais",
-      "emptyBody": "Quando uma conversa de um anúncio vira lead ou compra, ela é enviada à Meta e listada aqui."
+      "emptyBody": "Quando uma conversa de um anúncio vira lead ou compra, ela é enviada à Meta e listada aqui.",
+      "reviewCount": "{count} conversões precisam da sua resposta"
     },
     "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configurações > Anúncios.",
     "openSettings": "Abrir Configurações > Anúncios",
@@ -22416,8 +22421,10 @@
       "empty": "Ninguém enviou mensagem por um anúncio ainda.",
       "noName": "Sem nome",
       "new": "Novo",
-      "clicks": "{count, plural, one {# clique em anúncio} other {# cliques em anúncios}}"
-    }
+      "clicks": "{count, plural, one {# clique em anúncio} other {# cliques em anúncios}}",
+      "yourForms": "Seus formulários"
+    },
+    "viewsLabel": "Visualizações de anúncios"
   },
   "Appointments": {
     "title": "Agendamentos",

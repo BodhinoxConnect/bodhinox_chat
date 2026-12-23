@@ -41,6 +41,8 @@ export interface LeadsTableProps {
   canManage: boolean;
   /** Start filtered to one lead form (Forms tab > View leads). */
   initialFormId?: string;
+  /** Answers to forms, or people who came from a chat ad. */
+  source?: 'forms' | 'chats';
 }
 
 type Filters = { formId: string; adId: string; from: string; to: string };
@@ -113,7 +115,18 @@ function Facts({ items }: { items: [key: string, label: string, value: string][]
   );
 }
 
-export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
+/** What the Leads page shows: answers to forms, people from chats, or the forms themselves. */
+export type LeadsView = 'forms' | 'chats' | 'list';
+
+export function LeadsSwitch({ value, onChange }: { value: LeadsView; onChange: (view: LeadsView) => void }) {
+  const t = useTranslations('Ads.chatLeads');
+  return (
+    <SegmentedControl aria-label={t('sourceLabel')} value={value} onValueChange={onChange}
+      options={[{ value: 'forms', label: t('fromForms') }, { value: 'chats', label: t('fromChats') }, { value: 'list', label: t('yourForms') }]} />
+  );
+}
+
+export function LeadsTable({ canManage, initialFormId, source = 'forms' }: LeadsTableProps) {
   const t = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
@@ -121,7 +134,6 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
-  const [source, setSource] = useState<'forms' | 'chats'>('forms');
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
@@ -261,9 +273,6 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
-      <SegmentedControl aria-label={t('chatLeads.sourceLabel')} value={source} onValueChange={setSource}
-        options={[{ value: 'forms', label: t('chatLeads.fromForms') }, { value: 'chats', label: t('chatLeads.fromChats') }]} />
-
       {source === 'chats' ? <ChatLeadsList canSegment={canSegment} /> : (
       <>
         <div className="flex flex-wrap items-center gap-2">
