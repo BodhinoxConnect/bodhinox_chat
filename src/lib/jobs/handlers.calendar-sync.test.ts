@@ -1,4 +1,4 @@
-// v2.2-g: the appointments.calendar_sync job reaches its handler with both marks. `sweep` is what removes the events of
+// v2.2-g: the appointments.calendar_sync job reaches its handler with its marks. `sweep` is what removes the events of
 // appointments cancelled while the calendar was disconnected; without it a reconnect leaves them, and their times stay blocked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,9 +20,9 @@ describe('appointments.calendar_sync job', () => {
   beforeEach(() => h.sync.mockClear());
 
   it.each([
-    [{}, { unchecked: false, sweep: false }],
-    [{ unchecked: true }, { unchecked: true, sweep: false }],
-    [{ sweep: true }, { unchecked: false, sweep: true }],
+    [{}, { unchecked: false, sweep: false, late: 0 }],
+    [{ unchecked: true }, { unchecked: true, sweep: false, late: 0 }],
+    [{ sweep: true, late: 2 }, { unchecked: false, sweep: true, late: 2 }],
   ])('passes %j on', async (payload, marks) => {
     await run(payload);
     expect(h.sync).toHaveBeenCalledExactlyOnceWith(ACCOUNT, { appointmentId: APPOINTMENT, version: 2, ...marks }, { attempts: 1, maxAttempts: 5 });

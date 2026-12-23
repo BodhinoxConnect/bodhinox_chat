@@ -28,6 +28,8 @@ export const appointmentKeys = {
   calendarSync: (id: string, version: number) => `appt-gcal:${id}:v${version}`,
   /** The same job, queued for a coming appointment when its practitioner connects a calendar or is linked to another member. */
   calendarSyncConnect: (id: string, cause: string) => `appt-gcal:${id}:connect:${cause}`,
+  /** The same job, queued hours after Google failed every attempt; `claim` is the run that gave up. */
+  calendarSyncLate: (id: string, claim: string) => `appt-gcal:${id}:late:${claim}`,
 } as const;
 
 /** Prefix shared by every reminder key of one appointment (retirement queries). */

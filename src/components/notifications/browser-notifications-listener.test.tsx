@@ -19,6 +19,7 @@ vi.mock('@/lib/auth/client', () => ({
 
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import { currentMessageSound, MESSAGE_SOUND_EVENT, setMessageSound } from '@/lib/notifications/message-sound-store';
+import { isQuietNow, setQuietHours } from '@/lib/notifications/quiet-hours-store';
 import { BrowserNotificationsListener } from './browser-notifications-listener';
 
 const reload = vi.fn();
@@ -95,6 +96,31 @@ it('a failed locale answer changes nothing', async () => {
   renderToStaticMarkup(<BrowserNotificationsListener />);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(reload).not.toHaveBeenCalled();
+});
+
+it('follows quiet hours saved in another tab, in this workspace only, even before the first load answered', async () => {
+  const channels: { onmessage?: (event: { data: unknown }) => void }[] = [];
+  const target = Object.assign(new EventTarget(), {
+    location: { reload }, sessionStorage: window.sessionStorage,
+    BroadcastChannel: class { onmessage = undefined; constructor() { channels.push(this); } close() {} },
+  });
+  vi.stubGlobal('window', target);
+  const at = (enabled: boolean) => ({ enabled, start: '00:00', end: '23:59', time_zone: 'UTC', allow_mentions: true });
+  const noon = new Date('2026-12-23T12:00:00Z');
+  await load(null, null, { quiet_hours: at(false) });
+  expect(isQuietNow(noon)).toBe(false);
+  channels[0].onmessage!({ data: { accountId: 'b', quiet_hours: at(true) } });
+  expect(isQuietNow(noon)).toBe(false);
+  channels[0].onmessage!({ data: { accountId: 'a', quiet_hours: at(true) } });
+  expect(isQuietNow(noon)).toBe(true);
+  // The sound choice is not touched by it.
+  expect(currentMessageSound()).toBeNull();
+
+  const late = load(null, null, { quiet_hours: at(false) });
+  channels[1].onmessage!({ data: { accountId: 'a', quiet_hours: at(true) } });
+  await late;
+  expect(isQuietNow(noon)).toBe(true);
+  setQuietHours(null);
 });
 
 it('turns the sound off when another tab did, in this workspace only, even before the first load answered', async () => {

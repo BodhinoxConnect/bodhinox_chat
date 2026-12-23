@@ -3,6 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
+const h = vi.hoisted(() => ({ effects: [] as { run: () => void; deps?: readonly unknown[] }[] }));
+// Effects do not run in a static render: they are noted here, so a test can see when one would run again.
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>();
+  return { ...react, useEffect: (run: () => void, deps?: readonly unknown[]) => { h.effects.push({ run, deps }); } };
+});
+
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn(async () => new Response('{}', { status: 200 })) }));
 vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -57,7 +64,28 @@ describe('Google Calendar card', () => {
   });
 
   it('is not there, and asks nothing, while the feature was never set up', () => {
-    expect(render(<ConfirmProvider><GoogleCalendarCard canEdit mode="off" /></ConfirmProvider>)).toBe('');
+    expect(render(<ConfirmProvider><GoogleCalendarCard canEdit mode="off" refreshKey={0} /></ConfirmProvider>)).toBe('');
+  });
+
+  it('shows the notes in full, also on a phone', () => {
+    const row = /<div data-slot="grouped-row"[^>]*>/.exec(card({ ...connected, is_practitioner: false }))?.[0];
+    expect(row).toContain('truncate]:whitespace-normal');
+  });
+
+  it('asks again when the practitioners changed', async () => {
+    const { authFetch } = await import('@/lib/auth/client');
+    const loads = (refreshKey: number) => {
+      h.effects = [];
+      render(<ConfirmProvider><GoogleCalendarCard canEdit mode="on" refreshKey={refreshKey} /></ConfirmProvider>);
+      return h.effects.filter(({ run }) => {
+        vi.mocked(authFetch).mockClear();
+        run();
+        return vi.mocked(authFetch).mock.calls.length > 0;
+      });
+    };
+    const [before] = loads(1), [after] = loads(2);
+    expect(before.deps).toContain(1);
+    expect(after.deps).toContain(2);
   });
 
   it('has a text for every outcome', () => {

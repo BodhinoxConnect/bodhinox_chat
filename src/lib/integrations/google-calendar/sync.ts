@@ -17,16 +17,25 @@ import { isExternalBookingSource, type AppointmentSource, type AppointmentStatus
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { leaseFetch } from '@/lib/jobs/lease';
-import { buildEventBody, calendarCall, CalendarHttpError, eventId, eventsPath, type CalendarRequest } from './api';
+import { buildEventBody, calendarCall, CalendarHttpError, eventId, eventsPath, type Block, type CalendarRequest } from './api';
+import { releaseOwnBusy } from './busy';
 import { googleCalendarConfig, WRITE_TIMEOUT_MS } from './config';
 import { calendarAccessToken, calendarWorker, forgetCalendarAccessToken } from './connection';
 
 export const CALENDAR_SYNC_JOB = 'appointments.calendar_sync';
 /**
  * `unchecked`: Google could not be read when this version was booked, so the practitioner is told. `sweep`: the calendar was
- * just connected, so the event of a cancelled appointment may still be in it from before, with no record of it here.
+ * just connected, so the event of a cancelled appointment may still be in it from before, with no record of it here. `late`:
+ * how many times the job was queued again after Google failed every attempt.
  */
-export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean; sweep?: boolean }
+export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean; sweep?: boolean; late?: number }
+/**
+ * Hours to wait before trying again when Google failed every attempt of a job. A cancelled appointment gets no further change,
+ * so nothing else would ever remove its event.
+ */
+const LATE_HOURS = [1, 6, 24];
+/** The first deletes of an event whose create got no answer do not trust a 404: Google may still be making it. */
+const UNCLEAR_CREATE_TRIES = 3;
 
 /** A condition worth another try (another run holds the row, Google is busy or unclear): the job backs off and runs again. */
 export class CalendarSyncRetry extends Error {
@@ -319,17 +328,27 @@ async function writeDone(w: Work): Promise<void> {
         synced_start_at=${deleted ? null : w.appt.start_at}::timestamptz, synced_end_at=${deleted ? null : w.appt.end_at}::timestamptz,
         last_error_code=NULL, claim_id=NULL, claimed_until=NULL
       WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
-    // The saved busy times are from before this change: the next slot list or booking reads Google again.
-    if (written) await tx.$executeRaw`UPDATE calendar_connections SET busy_fetched_at=NULL
-      WHERE account_id=${w.accountId}::uuid AND id=${w.plan.connectionId}::uuid`;
+    if (!written) return;
+    const { start_at, end_at, synced_start_at, synced_end_at } = w.appt;
+    await releaseOwnBusy(tx, w.accountId, w.plan.connectionId, [[start_at.getTime(), end_at.getTime()],
+      ...(synced_start_at && synced_end_at ? [[synced_start_at.getTime(), synced_end_at.getTime()] as Block] : [])]);
   });
 }
 
-/** Releases the claim after a failure; `final` also marks the event as a problem staff can see. */
-async function writeFailure(w: Work, code: string, final: boolean): Promise<void> {
-  await calendarWorker(w.accountId, (tx) => tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL, last_error_code=${code},
-      sync_state=CASE WHEN ${final}::boolean THEN 'error' ELSE sync_state END
-    WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`);
+/** Releases the claim after a failure; `final` also marks the event as a problem staff can see, and `again` queues a late try. */
+async function writeFailure(w: Work, code: string, final: boolean, again: CalendarSyncPayload | null): Promise<void> {
+  await calendarWorker(w.accountId, async (tx) => {
+    const written = await tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL, last_error_code=${code},
+        sync_state=CASE WHEN ${final}::boolean THEN 'error' ELSE sync_state END
+      WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
+    const late = again?.late ?? 0;
+    if (!written || !again || late >= LATE_HOURS.length) return;
+    const payload: CalendarSyncPayload = { appointmentId: again.appointmentId, version: again.version, ...(again.sweep ? { sweep: true } : {}), late: late + 1 };
+    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+      VALUES(${CALENDAR_SYNC_JOB},${w.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${appointmentKeys.calendarSyncLate(w.appt.id, w.claim)},
+        now() + ${LATE_HOURS[late]}::int * interval '1 hour')
+      ON CONFLICT(dedupe_key) DO NOTHING`;
+  });
 }
 
 /** The code to save, and whether another try can help. */
@@ -344,17 +363,22 @@ function classify(error: unknown): { code: string; retry: boolean } {
 }
 
 /** One decision and its call. Returns whether to look again: the appointment changed meanwhile, or it moved to another calendar. */
-async function runPass(accountId: string, payload: CalendarSyncPayload, first: boolean, lastAttempt: boolean, fetcher: typeof fetch): Promise<boolean> {
+async function runPass(accountId: string, payload: CalendarSyncPayload, first: boolean, meta: { attempts: number; maxAttempts: number },
+  fetcher: typeof fetch): Promise<boolean> {
+  const lastAttempt = meta.attempts >= meta.maxAttempts;
   const w = await prepare(accountId, payload, first, fetcher);
   if (!w) return false;
   try {
-    if (w.plan.kind === 'delete') await deleteEvent(w, w.plan.eventId);
-    else if (w.plan.kind === 'sweep') await sweepEvents(w, w.plan.generation);
+    if (w.plan.kind === 'delete') {
+      const result = await deleteEvent(w, w.plan.eventId);
+      if (result === 'missing' && w.appt.sync_state === 'pending' && meta.attempts < UNCLEAR_CREATE_TRIES && !lastAttempt)
+        throw new CalendarSyncRetry('create_unclear');
+    } else if (w.plan.kind === 'sweep') await sweepEvents(w, w.plan.generation);
     else await upsertEvent(w, w.plan);
   } catch (error) {
     const { code, retry } = classify(error);
     console.warn('[google calendar] event could not be written', { code });
-    await writeFailure(w, code, !retry || lastAttempt);
+    await writeFailure(w, code, !retry || lastAttempt, retry && lastAttempt ? payload : null);
     if (retry && !lastAttempt) throw new CalendarSyncRetry(code);
     return false;
   }
@@ -367,6 +391,5 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
 export async function handleCalendarSyncJob(accountId: string, payload: CalendarSyncPayload, meta: { attempts: number; maxAttempts: number },
   fetcher: typeof fetch = leaseFetch): Promise<void> {
   if (!googleCalendarConfig()) return;
-  const lastAttempt = meta.attempts >= meta.maxAttempts;
-  if (await runPass(accountId, payload, true, lastAttempt, fetcher)) await runPass(accountId, payload, false, lastAttempt, fetcher);
+  if (await runPass(accountId, payload, true, meta, fetcher)) await runPass(accountId, payload, false, meta, fetcher);
 }
