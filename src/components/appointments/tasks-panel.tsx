@@ -107,7 +107,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
             <DialogHeader><DialogTitle>{t('tasks.add')}</DialogTitle></DialogHeader>
             <Input autoFocus aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
             <FormRows>
-              <FormRow label={t('tasks.due')}><DatePicker label={t('tasks.due')} value={due} onChange={setDue} /></FormRow>
+              <FormRow label={t('tasks.due')}><DatePicker label={t('tasks.due')} value={due} onChange={setDue} variant="field" /></FormRow>
               <FormRow label={t('tasks.assignee')}>
                 <OptionSelect aria-label={t('tasks.assignee')} className="w-48" value={assignee} onValueChange={setAssignee}
                   options={[{ value: '', label: t('tasks.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />

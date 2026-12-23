@@ -277,8 +277,8 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                 options={DATE_PRESETS.map((p) => ({ value: p, label: tl(`date.${p}`) }))} />
               {datePreset === "custom" && (
                 <div className="grid grid-cols-2 gap-2">
-                  <DatePicker label={tl("dateFrom")} value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} className="w-full" />
-                  <DatePicker label={tl("dateTo")} value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} className="w-full" />
+                  <DatePicker label={tl("dateFrom")} value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} variant="field" className="w-full" />
+                  <DatePicker label={tl("dateTo")} value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} variant="field" className="w-full" />
                 </div>
               )}
             </FilterField>

@@ -61,7 +61,7 @@ describe('MyTasks', () => {
     const html = render([task({})]);
     expect(rows(html)).toHaveLength(1);
     expect(buttons(rows(html)[0])).toEqual([]);
-    expect(buttons(html)).not.toContain('New task');
+    expect(buttons(html)).not.toContain('Add task');
   });
 
   it('marks only the task a reminder link names', () => {

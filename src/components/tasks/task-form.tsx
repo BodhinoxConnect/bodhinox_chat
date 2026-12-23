@@ -111,10 +111,10 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
           </div>
           <FormRows>
             <FormRow label={t('form.due')} htmlFor="task-due">
-              <DatePicker id="task-due" label={t('form.due')} value={due} onChange={(v) => setDue(v)} />
+              <DatePicker id="task-due" label={t('form.due')} value={due} onChange={(v) => setDue(v)} variant="field" />
             </FormRow>
             <FormRow label={t('form.remindDate')} htmlFor="task-remind-day">
-              <DatePicker id="task-remind-day" label={t('form.remindDate')} value={remindDay} onChange={(v) => setRemindDay(v)} />
+              <DatePicker id="task-remind-day" label={t('form.remindDate')} value={remindDay} onChange={(v) => setRemindDay(v)} variant="field" />
             </FormRow>
             {remindDay && (
               <FormRow label={t('form.remindTime')} htmlFor="task-remind-time">

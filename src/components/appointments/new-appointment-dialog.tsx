@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
 import type { Slot } from '@/lib/appointments/types';
@@ -113,16 +113,16 @@ export function NewAppointmentDialog({
           <GroupedList footer={preferred ? ts('requestedTime', {
             when: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
               .format(new Date(`${preferred.date}T${preferred.time}:00Z`)),
-          }) : undefined}>
+          }) : services.length === 0 ? t('create.noServices') : undefined}>
             <GroupedListField htmlFor="appt-service" label={t('create.service')}>
-              <OptionSelect id="appt-service" value={serviceId} className={rowSelect}
+              <OptionSelect id="appt-service" value={serviceId} disabled={services.length === 0} className={rowSelect}
                 onValueChange={(v) => { setServiceId(v); setLocationId(''); setStaffId(''); setSlot(null); }}
-                options={[{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: s.name }))]} />
+                options={[{ value: '', label: t('create.choose') }, ...services.map((s) => ({ value: s.id, label: s.name }))]} />
             </GroupedListField>
             <GroupedListField htmlFor="appt-location" label={t('create.location')}>
               <OptionSelect id="appt-location" value={locationId} disabled={!serviceId} className={rowSelect}
                 onValueChange={(v) => { setLocationId(v); setStaffId(''); setSlot(null); }}
-                options={[{ value: '', label: '—' }, ...choices.locations.map((l) => ({ value: l.id, label: l.name }))]} />
+                options={[{ value: '', label: t('create.choose') }, ...choices.locations.map((l) => ({ value: l.id, label: l.name }))]} />
             </GroupedListField>
             <GroupedListField htmlFor="appt-staff" label={t('create.practitioner')}>
               <OptionSelect id="appt-staff" value={staffId} disabled={!locationId || staffHere.length === 0} className={rowSelect}
@@ -140,7 +140,8 @@ export function NewAppointmentDialog({
           )}
         </div>
         <DialogFooter className="mx-0 mb-0 flex-row justify-end border-t-0">
-          <Button type="button" disabled={busy || !slot || !contactId} onClick={() => void book()}>{t('create.book')}</Button>
+          <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>{t('create.cancel')}</DialogClose>
+          <Button type="button" disabled={busy || !slot || !contactId} onClick={() => void book()}>{t('create.title')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

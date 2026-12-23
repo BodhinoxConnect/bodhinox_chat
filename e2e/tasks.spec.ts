@@ -12,7 +12,7 @@ test('an agent adds a task with a reminder, opens it from its link and marks it 
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByTestId('my-tasks')).toBeVisible();
 
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('button', { name: 'Add task' }).click();
   const form = page.getByTestId('task-form');
   await form.getByLabel('Title', { exact: true }).fill(title);
   await form.getByLabel('Note', { exact: true }).fill('Ask which size they need');

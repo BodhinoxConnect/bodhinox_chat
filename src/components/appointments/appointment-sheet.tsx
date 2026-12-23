@@ -6,6 +6,7 @@
  * with "mark resolved" for blocked or uncertain sends. Every change sends the
  * version it was based on; a 409 asks the user to reload instead of guessing.
  */
+import { TaskCheck } from '@/components/tasks/task-check';
 import { formatMoney } from '@/lib/format/money';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -381,12 +382,10 @@ export function AppointmentSheet({
                 <ul className="space-y-1">
                   {detail.tasks.map((task) => (
                     <li key={task.id} className="flex items-center gap-2">
+                      {abilities.manage && task.status === 'open' && <TaskCheck label={t('tasks.markDone')} onClick={() => void taskDone(task.id)} />}
                       {SYSTEM_TASK_KINDS.has(task.kind) && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{t(`tasks.kinds.${task.kind}`)}</span>}
                       <span className="flex-1 truncate">{task.title}</span>
                       <span className="text-xs text-muted-foreground">{t(`tasks.statuses.${task.status}`)}</span>
-                      {abilities.manage && task.status === 'open' && (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => void taskDone(task.id)}>{t('tasks.markDone')}</Button>
-                      )}
                     </li>
                   ))}
                 </ul>
@@ -394,7 +393,7 @@ export function AppointmentSheet({
                   <div className="flex flex-wrap items-end gap-2">
                     <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="flex-1"
                       value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-                    <DatePicker label={t('tasks.due')} value={taskDue} onChange={(v) => setTaskDue(v)} className="w-36" />
+                    <DatePicker label={t('tasks.due')} value={taskDue} onChange={(v) => setTaskDue(v)} variant="field" className="w-36" />
                     <Button type="button" size="sm" variant="outline" disabled={busy || !taskTitle.trim()} onClick={() => void addTask()}>{t('sheet.createTask')}</Button>
                   </div>
                 )}

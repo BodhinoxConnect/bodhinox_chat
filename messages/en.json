@@ -421,7 +421,7 @@
         "attention": "Needs attention",
         "notConnected": "Not connected",
         "instagramHint": "Connect an account to answer messages and comments.",
-        "apiStatus": "WhatsApp Business API status:",
+        "apiStatus": "WhatsApp Business API:",
         "live": "Live",
         "currentPlan": "Current plan:",
         "viewPlans": "View plans"
@@ -17833,7 +17833,7 @@
     },
     "posts": {
       "title": "Blog",
-      "add": "New article",
+      "add": "Add article",
       "search": "Search articles",
       "statusLabel": "Status",
       "status": {
@@ -17908,7 +17908,7 @@
     },
     "discountsPage": {
       "title": "Discounts",
-      "new": "New discount",
+      "new": "Add discount",
       "loading": "Loading discounts",
       "loadError": "Could not load your discounts.",
       "needsSetup": "Choose your store currency first.",
@@ -22653,8 +22653,10 @@
       "date": "Date",
       "slot": "Time",
       "noSlots": "No free times on this day.",
-      "book": "Book",
-      "booked": "Appointment booked"
+      "booked": "Appointment booked",
+      "choose": "Choose",
+      "cancel": "Cancel",
+      "noServices": "Add a service first: the “...” menu, then Services."
     },
     "services": {
       "title": "Services",
@@ -22905,8 +22907,8 @@
       "attention": "Needs attention",
       "outcomeDue": "Outcome due",
       "taskDue": "Task",
-      "noBookingsToday": "No bookings today",
-      "noBookings": "No bookings in these dates",
+      "noBookingsToday": "No appointments today",
+      "noBookings": "No appointments in these dates",
       "settingsMessages": "Messages and reminders",
       "settingsDeals": "Leads",
       "bookingSettings": "Booking settings",
@@ -29869,7 +29871,7 @@
         "menu": "Quotes",
         "pageTitle": "Quotes",
         "intro": "Send a quote with GST as a PDF on WhatsApp, with a payment link.",
-        "new": "New quote",
+        "new": "Add quote",
         "builderHint": "Add items; GST is worked out for each line.",
         "item": "Item",
         "qty": "Qty",
@@ -31614,7 +31616,7 @@
       "noDate": "No date"
     },
     "empty": "No tasks here.",
-    "add": "New task",
+    "add": "Add task",
     "edit": "Edit task",
     "markDone": "Mark done",
     "cancel": "Cancel task",

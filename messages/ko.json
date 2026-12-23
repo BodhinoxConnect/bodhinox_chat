@@ -421,7 +421,7 @@
         "attention": "확인 필요",
         "notConnected": "연결 안 됨",
         "instagramHint": "계정을 연결하고 메시지와 댓글에 답하세요.",
-        "apiStatus": "WhatsApp Business API 상태:",
+        "apiStatus": "WhatsApp Business API:",
         "live": "사용 중",
         "currentPlan": "현재 요금제:",
         "viewPlans": "요금제 보기"
@@ -17833,7 +17833,7 @@
     },
     "posts": {
       "title": "블로그",
-      "add": "새 글",
+      "add": "글 추가",
       "search": "글 검색",
       "statusLabel": "상태",
       "status": {
@@ -17908,7 +17908,7 @@
     },
     "discountsPage": {
       "title": "할인",
-      "new": "새 할인",
+      "new": "할인 추가",
       "loading": "할인 불러오는 중",
       "loadError": "할인을 불러오지 못했습니다.",
       "needsSetup": "먼저 스토어 통화를 선택하세요.",
@@ -22653,8 +22653,10 @@
       "date": "날짜",
       "slot": "시간",
       "noSlots": "이 날에는 빈 시간이 없습니다.",
-      "book": "예약",
-      "booked": "예약했습니다"
+      "booked": "예약했습니다",
+      "choose": "선택",
+      "cancel": "취소",
+      "noServices": "먼저 서비스를 추가하세요: “...” 메뉴의 서비스."
     },
     "services": {
       "title": "서비스",
@@ -22905,8 +22907,8 @@
       "attention": "Needs attention",
       "outcomeDue": "Outcome due",
       "taskDue": "Task",
-      "noBookingsToday": "No bookings today",
-      "noBookings": "No bookings in these dates",
+      "noBookingsToday": "오늘 예약이 없습니다",
+      "noBookings": "이 기간에 예약이 없습니다",
       "settingsMessages": "Messages and reminders",
       "settingsDeals": "Leads",
       "bookingSettings": "예약 설정",
@@ -29869,7 +29871,7 @@
         "menu": "Quotes",
         "pageTitle": "Quotes",
         "intro": "Send a quote with GST as a PDF on WhatsApp, with a payment link.",
-        "new": "New quote",
+        "new": "견적 추가",
         "builderHint": "Add items; GST is worked out for each line.",
         "item": "Item",
         "qty": "Qty",
@@ -31614,7 +31616,7 @@
       "noDate": "날짜 없음"
     },
     "empty": "여기에는 할 일이 없습니다.",
-    "add": "새 할 일",
+    "add": "할 일 추가",
     "edit": "할 일 편집",
     "markDone": "완료로 표시",
     "cancel": "할 일 취소",

@@ -52,11 +52,11 @@ export function ReconciliationReport() {
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor="recon-from" className="mb-1 block text-xs text-muted-foreground">{t("from")}</Label>
-          <DatePicker id="recon-from" label={t("from")} value={from} onChange={(v) => setFrom(v)} className="w-40" />
+          <DatePicker id="recon-from" label={t("from")} value={from} onChange={(v) => setFrom(v)} variant="field" className="w-40" />
         </div>
         <div>
           <Label htmlFor="recon-to" className="mb-1 block text-xs text-muted-foreground">{t("to")}</Label>
-          <DatePicker id="recon-to" label={t("to")} value={to} onChange={(v) => setTo(v)} className="w-40" />
+          <DatePicker id="recon-to" label={t("to")} value={to} onChange={(v) => setTo(v)} variant="field" className="w-40" />
         </div>
         <Button variant="outline" onClick={() => void load({ from, to })} disabled={loading || !from || !to}>{t("apply")}</Button>
       </div>

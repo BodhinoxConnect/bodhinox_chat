@@ -421,7 +421,7 @@
         "attention": "Requiere atención",
         "notConnected": "Sin conectar",
         "instagramHint": "Conecta una cuenta para responder mensajes y comentarios.",
-        "apiStatus": "Estado de la API de WhatsApp Business:",
+        "apiStatus": "API de WhatsApp Business:",
         "live": "Activa",
         "currentPlan": "Plan actual:",
         "viewPlans": "Ver planes"
@@ -17833,7 +17833,7 @@
     },
     "posts": {
       "title": "Blog",
-      "add": "Artículo nuevo",
+      "add": "Añadir artículo",
       "search": "Buscar artículos",
       "statusLabel": "Estado",
       "status": {
@@ -17908,7 +17908,7 @@
     },
     "discountsPage": {
       "title": "Descuentos",
-      "new": "Nuevo descuento",
+      "new": "Añadir descuento",
       "loading": "Cargando descuentos",
       "loadError": "No se pudieron cargar los descuentos.",
       "needsSetup": "Primero elige la moneda de la tienda.",
@@ -22653,8 +22653,10 @@
       "date": "Fecha",
       "slot": "Hora",
       "noSlots": "No hay horarios libres este día.",
-      "book": "Reservar",
-      "booked": "Cita reservada"
+      "booked": "Cita reservada",
+      "choose": "Elegir",
+      "cancel": "Cancelar",
+      "noServices": "Primero agrega un servicio: menú “...” y luego Servicios."
     },
     "services": {
       "title": "Servicios",
@@ -22905,8 +22907,8 @@
       "attention": "Needs attention",
       "outcomeDue": "Outcome due",
       "taskDue": "Task",
-      "noBookingsToday": "No bookings today",
-      "noBookings": "No bookings in these dates",
+      "noBookingsToday": "No hay citas hoy",
+      "noBookings": "No hay citas en estas fechas",
       "settingsMessages": "Messages and reminders",
       "settingsDeals": "Leads",
       "bookingSettings": "Ajustes de reserva",
@@ -29869,7 +29871,7 @@
         "menu": "Quotes",
         "pageTitle": "Quotes",
         "intro": "Send a quote with GST as a PDF on WhatsApp, with a payment link.",
-        "new": "New quote",
+        "new": "Añadir cotización",
         "builderHint": "Add items; GST is worked out for each line.",
         "item": "Item",
         "qty": "Qty",
@@ -31614,7 +31616,7 @@
       "noDate": "Sin fecha"
     },
     "empty": "No hay tareas aquí.",
-    "add": "Nueva tarea",
+    "add": "Añadir tarea",
     "edit": "Editar tarea",
     "markDone": "Marcar como hecha",
     "cancel": "Cancelar tarea",
