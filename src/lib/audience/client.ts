@@ -42,6 +42,11 @@ export async function fetchLists(): Promise<ListSummary[]> {
   return (await fetchListsInfo()).lists;
 }
 
+/** The lists a picker may offer: not one still being copied from a frozen segment or whose copy failed, unless it is already chosen. */
+export function pickableLists(lists: ListSummary[], chosen: readonly (string | undefined)[] = []): ListSummary[] {
+  return lists.filter((list) => !list.freeze_state || chosen.includes(list.id));
+}
+
 /** The lists, and whether the audience tools (v3.1-b) may be offered. */
 export async function fetchListsInfo(): Promise<{ lists: ListSummary[]; audienceTools: boolean }> {
   const res = await authFetch('/api/lists', { cache: 'no-store' });

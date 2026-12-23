@@ -75,7 +75,7 @@ import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { Bdi, Ltr } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
-import { changeListMembers, fetchLists, fetchSegmentList, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { changeListMembers, fetchLists, fetchSegmentList, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -965,7 +965,7 @@ function ContactsPeople() {
             value={listId}
             onValueChange={selectList}
             className={cn(CHIP, 'w-auto', listId && CHIP_ON)}
-            options={[{ value: '', label: t('lists.none') }, ...lists.map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
+            options={[{ value: '', label: t('lists.none') }, ...pickableLists(lists, [listId]).map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
           />
           {canEdit && listId && (
             <Button
@@ -1134,14 +1134,14 @@ function ContactsPeople() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {canEdit && lists.length > 0 && (
+            {canEdit && pickableLists(lists).length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
                   <List className="size-4" />
                   {t('lists.addToList')}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="bg-popover border-border">
-                  {lists.map((l) => (
+                  {pickableLists(lists).map((l) => (
                     <DropdownMenuItem key={l.id} onClick={() => changeSelectedMembers(l.id, 'add')}>
                       {l.name}
                     </DropdownMenuItem>

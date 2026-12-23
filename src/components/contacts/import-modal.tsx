@@ -24,7 +24,7 @@ import {
   type CsvTable,
   type ImportTarget,
 } from '@/lib/contacts/import-mapping';
-import { createList, fetchListsInfo, type ListSummary } from '@/lib/audience/client';
+import { createList, fetchListsInfo, pickableLists, type ListSummary } from '@/lib/audience/client';
 import { csvCell } from '@/lib/audience/csv-cell';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { cn } from '@/lib/utils';
@@ -171,7 +171,7 @@ export function ImportListField({ lists, choice, onChoice, newName, onNewName, d
         options={[
           { value: '', label: tm('noList') },
           // A list a frozen segment is still being copied into cannot take people yet.
-          ...lists.filter((list) => !list.freeze_state).map((list) => ({ value: list.id, label: list.name })),
+          ...pickableLists(lists).map((list) => ({ value: list.id, label: list.name })),
           { value: NEW_LIST, label: tm('newList') },
         ]} />
       {choice === NEW_LIST && (

@@ -28,7 +28,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
-import { fetchRetargetOptions, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
@@ -325,7 +325,7 @@ export function SegmentBuilderDialog({
                       onValueChange={(v) => update(index, { ...c, op: v as 'in_any' | 'in_none' })}
                       options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
                     <div className="flex flex-wrap gap-1">
-                      {lists.map((list) => {
+                      {pickableLists(lists, c.listIds).map((list) => {
                         const on = c.listIds.includes(list.id);
                         return (
                           <button key={list.id} type="button" aria-pressed={on}
@@ -335,7 +335,7 @@ export function SegmentBuilderDialog({
                           </button>
                         );
                       })}
-                      {lists.length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
+                      {pickableLists(lists, c.listIds).length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
                     </div>
                   </>
                 )}

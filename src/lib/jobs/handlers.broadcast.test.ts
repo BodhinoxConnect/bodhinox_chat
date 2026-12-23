@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   mediaKind: null as null | string,
   mediaPhase: { done: true, worked: false } as { done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean },
   mediaCalls: [] as unknown[][],
+  linksLeft: undefined as undefined | string[],
+  planOnly: [] as unknown[],
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -53,7 +55,7 @@ vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unk
 const claim = async () => 1;
 vi.mock('@/lib/broadcasts/cost-cap', () => ({ makeCostClaimer: async (...args: unknown[]) => { h.claimers.push(args); return claim; } }));
 vi.mock('@/lib/broadcasts/person-media', () => ({
-  MAX_LINK_RECHECKS: 3, LINK_RECHECK_DELAY_MS: 60_000,
+  LINK_RECHECK_DELAY_MS: 60_000,
   checkCampaignMediaLinks: async (...args: unknown[]) => { h.steps.push('links'); h.mediaCalls.push(args); return h.mediaPhase; },
 }));
 vi.mock('@/lib/broadcasts/send-window', () => ({
@@ -64,7 +66,8 @@ vi.mock('@/lib/broadcasts/instagram', () => ({
   deliverInstagramBroadcast: async (...args: unknown[]) => { h.igCalls.push(args); return h.igPass; },
 }));
 vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
-  planBroadcastResume: async () => {
+  planBroadcastResume: async (...args: unknown[]) => {
+    h.planOnly.push(args[4]);
     h.steps.push('plan');
     if (h.planError) throw h.planError;
     return { plan: { phoneNumberId: 'pn-1', templateName: 'promo', templateLanguage: 'en_US', ...(h.mediaKind ? { personMediaKind: h.mediaKind } : {}) }, remaining: 0 };
@@ -84,7 +87,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => {
       if (h.halted) return { sent: 1, throttled: false, halted: h.halted, haltedTemplate: h.haltedTemplate };
       if (h.timedOut) return { sent: 3, throttled: false, timedOut: true };
       if (h.stopped) return { sent: 0, throttled: false, stopped: true };
-      return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false };
+      return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false, ...(h.linksLeft ? { linksLeft: h.linksLeft } : {}) };
     },
     finalizeBroadcastStatus: async () => { h.finalized += 1; },
   };
@@ -102,7 +105,7 @@ function reset() {
     planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
     windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
-    mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [],
+    mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
@@ -361,23 +364,27 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
       expect.objectContaining({ tenantId: ACCOUNT, requeueCompleted: true, dedupeKey: `broadcast:${BROADCAST}:media:job-1` })]]);
   });
 
-  it('waits a minute for links that did not answer, a bounded number of times', async () => {
-    const lastTry = () => (h.mediaCalls.at(-1)![3] as { lastTry: boolean }).lastTry;
-    const run = (linkRechecks?: number) => handleJob({ ...job, payload: { ...job.payload, ...(linkRechecks ? { linkRechecks } : {}) } } as unknown as Job);
+  it('waits a minute for links that did not answer', async () => {
     h.mediaPhase = { done: false, worked: false, waiting: true };
     const before = Date.now();
-    await run();
-    expect(lastTry()).toBe(false);
-    await run(2);
-    expect(lastTry()).toBe(false);
+    await handleJob(job);
     expect(h.delivered).toBe(0);
-    expect(h.enqueued.map((call) => (call as unknown[])[1])).toEqual([1, 3].map((linkRechecks) => ({ broadcastId: BROADCAST, scope: 'pending', linkRechecks })));
+    expect((h.enqueued[0] as unknown[])[1]).toEqual({ broadcastId: BROADCAST, scope: 'pending' });
     expect(((h.enqueued[0] as unknown[])[2] as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(before + 60_000);
-    // The last try may still run out of time: the next pass stays the last try.
-    h.mediaPhase = { done: false, worked: true };
-    await run(3);
-    expect(lastTry()).toBe(true);
-    expect((h.enqueued[2] as unknown[])[1]).toEqual({ broadcastId: BROADCAST, scope: 'pending', linkRechecks: 3 });
+  });
+
+  it('queues a next pass for the people whose link "Retry failed" had no time to open, and only for them', async () => {
+    const left = ['33333333-3333-4333-8333-333333333333'];
+    h.linksLeft = left;
+    const before = Date.now();
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT } } as unknown as Job);
+    expect((h.deliverOptions!.linkDeadline as number) - before).toBeLessThan(31_000);
+    expect(h.enqueued).toEqual([['broadcast.dispatch', { broadcastId: BROADCAST, scope: 'failed', throttles: 0, recipientIds: left },
+      expect.objectContaining({ tenantId: ACCOUNT, dedupeKey: `broadcast:${BROADCAST}:links:job-1` })]]);
+    // That pass plans those people only.
+    h.linksLeft = undefined;
+    await handleJob({ ...job, payload: (h.enqueued[0] as unknown[])[1] } as unknown as Job);
+    expect(h.planOnly).toEqual([undefined, left]);
   });
 
   it('sends nothing once stopped; a closed send window gets its own wait', async () => {

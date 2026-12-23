@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
@@ -29,6 +31,14 @@ describe('fixed CRM resource authorization', () => {
     expect(sql.text).toContain("sender_type = 'customer'");
     expect(sql.text).toContain('session_message.account_id = t.account_id');
     expect(() => validateWrite('conversations', { last_customer_message_at: '2026-10-19T12:00:00Z' }, tenant, true, 'update')).toThrow(/cannot be changed/);
+  });
+  it('knows every column the presence hook asks for (v3.0-d: manual_busy)', () => {
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/use-presence.ts'), 'utf8');
+    const projection = /from\("member_presence"\)\s*\.select\("([^"]+)"\)/.exec(hook)?.[1];
+    expect(projection).toContain('manual_busy');
+    const spec = validateQuery('member_presence', { projection }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('manual_busy');
+    expect(() => validateWrite('member_presence', { manual_busy: true }, tenant, true, 'update')).toThrow();
   });
   it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
     const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);

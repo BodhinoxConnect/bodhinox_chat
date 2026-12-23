@@ -1,8 +1,9 @@
 /**
  * The queued delete of one template (v3.1-d, bulk delete): once at Meta, then our row. The payload holds the template id only.
  *
- * The row stays locked across the Meta call. createCampaign takes the same row FOR SHARE, so it either commits first (this job
- * then sees the campaign and stops) or waits and finds no template. Deleting again after an unclear answer is safe: it names one
+ * The row stays locked across the Meta call. Whatever starts a campaign (createCampaign, the public API's createBroadcast, a
+ * pass through claimBroadcastStart) takes the same row FOR SHARE, so it either commits first (this job then sees the campaign
+ * and stops) or waits and finds no template. Deleting again after an unclear answer is safe: it names one
  * Meta template id, and nothing is sent to a customer. Logs carry a fixed category, never the name, Meta's text or a token.
  */
 import { Prisma } from '@prisma/client';

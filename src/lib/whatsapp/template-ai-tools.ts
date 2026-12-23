@@ -9,7 +9,7 @@
  */
 
 import type { AiUsage, ChatMessage } from '@/lib/ai/types';
-import { maskKept, restoreKept, rewriteGuard } from '@/lib/ai/assist/rewrite';
+import { dropsTappable, maskKept, restoreKept, rewriteGuard } from '@/lib/ai/assist/rewrite';
 import {
   buildTemplateCategoryPrompt,
   buildTemplateRewritePrompt,
@@ -62,6 +62,8 @@ export async function rewriteTemplateText(
   if (!sameVariables(mask.masked, output)) return { ok: false, reason: 'variables_changed', usage };
   if (rewriteGuard(mask.masked, mask.kept, output, []).length) return { ok: false, reason: 'facts_changed', usage };
   const text = restoreKept(output, mask.kept);
+  // A bare domain (myclinic.in) or an @name has no marker, so the guard above cannot see one go missing.
+  if (dropsTappable(req.text, text)) return { ok: false, reason: 'facts_changed', usage };
   if (text.length > templateBodyLimit(req.kind)) return { ok: false, reason: 'too_long', usage };
   if (
     (startsWithVariable(text) && !startsWithVariable(req.text)) ||

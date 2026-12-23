@@ -28,16 +28,16 @@ Each must be exactly `true`; unset means off.
 
 ## What the owner must do or decide
 
-1. **Audience tools:** set the switch only when web and worker both show SUCCESS on this release, worker first. Then follow the check in `docs/deployment/railway.md`, "Audience tools". Read the first limit below before using a frozen list to leave people out.
+1. **Audience tools:** set the switch only when web and worker both show SUCCESS on this release, worker first. Then follow the check in `docs/deployment/railway.md`, "Audience tools".
 2. **Tidy campaign list:** look at the label chips, the label filter at phone width and the orders window in a browser before the switch. Nobody has checked them visually yet.
 3. **AI help for templates:** try it once with a real AI key after turning it on; it was tested only with the AI provider faked. Two numbers differ from the master plan: the output limit is 8,192 tokens (plan: 1,500) and the variable check warns below 1.5 words per variable (plan: 3).
 
 ## Known limits
 
-- **v3.1-b, found while combining, not fixed:** a list that is still being copied, or whose copy failed, is empty but can still be picked in the segment builder. A segment with "not in" that list then leaves nobody out, so a campaign to it could reach the people it was meant to skip. Until this is refused, wait for the copy to finish before using the list.
+- **v3.1-b:** a list that is still being copied, or whose copy failed, cannot be used yet. The list pickers leave it out and its members cannot be changed. A campaign, preview, freeze or new segment that names it is refused; a saved segment with "not in" that list matches nobody, and a flow gets no answer for the segment. A scheduled send that starts before the copy is done is refused too, not delayed.
 - **v3.1-b:** a segment that grows between the size check and the copy can copy slightly more than 5,000 people in the request. An import into a new list that adds nobody leaves the empty list, with a warning. If the background queue is over 30 minutes behind, a waiting list shows as failed until its job fills it. A copy running longer than the 90-second job lease was not tested, and the screens were not checked in a browser.
 - **v3.1-c:** a send left open by a crashed worker blocks archiving until an admin settles it in Settings > Needs review. An API campaign archived between batches comes back to the list with its next batch; the screen does not say so. If a campaign is cancelled and archived just before the worker records a send already started, a later unknown outcome leaves it archived, but it still shows in Needs review. The orders window shows the newest 1,000 orders. Audience pickers, the combined report, the wizard and the public API still list archived campaigns.
-- **v3.1-e:** Suggest category sends the header, body, footer and button texts to the AI provider as written. How the editor applies a rewrite, Undo, the locks during a rewrite and the "Use this" button have no automated test. The words-per-variable limit is our own estimate, because Meta publishes none; it only warns.
+- **v3.1-e:** a rewrite that drops or changes a web address or an @name is refused, and that try is still charged. Suggest category sends the header, body, footer and button texts to the AI provider as written. How the editor applies a rewrite, Undo, the locks during a rewrite and the "Use this" button have no automated test. The words-per-variable limit is our own estimate, because Meta publishes none; it only warns.
 - **Languages:** the new texts exist in English, Spanish, Korean, Portuguese and Hindi. The other 12 languages show them in English.
 
 ## Combining the batches

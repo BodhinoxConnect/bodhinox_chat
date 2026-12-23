@@ -8,14 +8,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const h = vi.hoisted(() => ({
   files: new Map<string, Buffer>(), deleted: [] as string[], aborted: 0, reads: [] as string[], mails: [] as Record<string, string>[], mailError: null as Error | null, undeletable: '',
+  onStored: null as null | (() => Promise<unknown>), onWrite: null as null | (() => Promise<unknown>),
 }));
 vi.mock('@/lib/storage/server', async (original) => ({
   ...(await original<typeof import('@/lib/storage/server')>()),
   privateObjectSink: (key: string) => {
     const chunks: Buffer[] = [];
     return {
-      write: async (chunk: Uint8Array) => { chunks.push(Buffer.from(chunk)); },
-      finish: async () => { const file = Buffer.concat(chunks); h.files.set(key, file); return file.length; },
+      write: async (chunk: Uint8Array) => { await h.onWrite?.(); chunks.push(Buffer.from(chunk)); },
+      finish: async () => { const file = Buffer.concat(chunks); h.files.set(key, file); await h.onStored?.(); return file.length; },
       abort: async () => { h.aborted += 1; },
     };
   },
@@ -96,7 +97,7 @@ describe('chat export v2, worker side (v3.0-f)', { timeout: 120_000 }, () => {
   });
   beforeEach(() => {
     h.files.clear();
-    Object.assign(h, { deleted: [], aborted: 0, reads: [], mails: [], mailError: null, undeletable: '' });
+    Object.assign(h, { deleted: [], aborted: 0, reads: [], mails: [], mailError: null, undeletable: '', onStored: null, onWrite: null });
     vi.stubEnv('CHAT_EXPORT_V2_ENABLED', 'true');
     vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
@@ -251,6 +252,41 @@ describe('chat export v2, worker side (v3.0-f)', { timeout: 120_000 }, () => {
     expect((await row(second.id)).status).toBe('expired');
     h.undeletable = '';
     expect(await runChatExportSweep(A)).toEqual({ failed: 0, expired: 1 });
+  });
+
+  it('takes the file of a failed export later when its own delete failed, or its worker stopped first', async () => {
+    const c = await chat();
+    const who = await member();
+    const { id } = await requestChatExport(who, c, { format: 'csv' });
+    const key = `${A}/chat-exports/${id}.csv`;
+    // Closed (an erasure, the two-hour limit) right after the file was stored, and storage refuses the delete.
+    h.undeletable = key;
+    h.onStored = () => q("UPDATE chat_exports SET status='failed', error='no_access', finished_at=now() WHERE id=$1", [id]);
+    await runChatExportJob(A, { exportId: id });
+    h.onStored = null;
+    expect([...h.files.keys()]).toEqual([key]);
+    expect(await row(id)).toMatchObject({ status: 'failed', object_key: key });
+    h.undeletable = '';
+    // Not while the build could still be going.
+    await runChatExportSweep(A);
+    expect(h.files.size).toBe(1);
+    await q("UPDATE chat_exports SET finished_at=now() - interval '121 minutes' WHERE id=$1", [id]);
+    await q("DELETE FROM jobs WHERE type='inbox.chat_export_sweep' AND tenant_id=$1", [A]);
+    await scheduleChatExportSweeps(Date.now(), true);
+    expect((await one("SELECT count(*)::int AS n FROM jobs WHERE type='inbox.chat_export_sweep' AND tenant_id=$1", [A])).n).toBe(1);
+    await runChatExportSweep(A);
+    expect(h.files.size).toBe(0);
+    expect(await row(id)).toMatchObject({ status: 'failed', object_key: null });
+  });
+
+  it('stores nothing once the request was closed while it was being built', async () => {
+    const c = await chat();
+    const { id } = await requestChatExport(await member(), c, { format: 'csv' });
+    h.onWrite = () => q("UPDATE chat_exports SET status='failed', error='no_access', finished_at=now() WHERE id=$1", [id]);
+    await runChatExportJob(A, { exportId: id });
+    h.onWrite = null;
+    expect([h.files.size, h.aborted]).toEqual([0, 1]);
+    expect(await row(id)).toMatchObject({ status: 'failed', error: 'no_access', object_key: null });
   });
 
   it('puts the files in a zip, up to the size limit, and only from this workspace', async () => {

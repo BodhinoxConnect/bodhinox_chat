@@ -22,12 +22,13 @@ Each must be exactly `true`; unset means off.
 
 ## Live at merge, without a switch
 
-- The Hindi stop text `प्रमोशन बंद करें` is a built-in opt-out word: a customer who sends exactly that is opted out.
+- The Hindi stop text `प्रमोशन बंद करें` is a built-in opt-out word on WhatsApp and Instagram: a customer who sends exactly that is opted out. Members see it in the lists of built-in words: the opt-out hint in Automation > Basics and "Always included" under the consent keywords in Settings.
 - Chat and campaign pages read the templates of sent messages through `GET /api/whatsapp/templates/sent`.
 - The store rule, follow-up and order confirmation editors keep a saved template that is not in the list.
+- In the store rule and follow-up editors, setting the template back to "Choose template" removes its variable rows, as before this wave.
 - Export chat makes one extra request, which answers 404, and then downloads the same CSV.
 - The worker looks once an hour for export files past their time, and erasing a contact also looks for prepared exports of its chats. There are none until the switch has been on.
-- The failures report no longer shows a code for our own skips (negative codes), only the reason.
+- The failures report and the combined campaign report show no code for our own skips (negative codes), only the reason.
 
 ## What the owner must do or decide
 
@@ -39,8 +40,8 @@ Each must be exactly `true`; unset means off.
 ## Known limits
 
 - **v3.0-f:** an agent may have to export again after a message is hidden, although the file was clean. Deleting a contact or chat without erasure blocks the download at once, but the file stays until its 24 hours are over. The emailed link shows a plain 401 to someone not signed in. Expired and failed rows (ids and counts only) stay until the workspace is deleted. A chat with more than 5,000 calls in the range lists the newest 5,000 without saying so. If a file is missing in storage, the audit log still shows a download.
-- **v3.1-a:** links that do not answer delay the whole campaign by about three minutes; after that only those people are failed, and "Retry failed" can take them. A host that keeps answering 401 or 403 to our check stays refused, even if Meta could open the file. With the fallback switch on, a request without a choice (an old browser tab) skips people with a missing value. If a template's header type changes between scheduling and start, links are checked against the old type. The new wizard controls were not checked in a real browser.
-- **v3.1-d:** an API campaign never ends, so it is listed before a delete but does not block it; settings that use a template are also only listed. Deleting the last team a template is limited to opens it to everyone; the question says how many. The delete at Meta was tested only with Meta faked. The checkout template picker shows blank when its saved template is archived, but keeps it. A chat asks for at most 100 different template names at a time. The browser suite now runs with `TEMPLATE_ORGANISE_ENABLED` on.
+- **v3.1-a:** links that do not answer delay the whole campaign by about three minutes, longer when many time out (each gets four tries of up to 5 seconds, four links at a time); after that only those people are failed, and "Retry failed" can take them. A host that keeps answering 401 or 403 to our check stays refused, even if Meta could open the file. With the fallback switch on, a request without a choice (an old browser tab) skips people with a missing value. If a template's header type changes between scheduling and start, links are checked against the old type. The new wizard controls were not checked in a real browser.
+- **v3.1-d:** an API campaign never ends, so it is listed before a delete but does not block it; settings that use a template, and paused or switched-off flows, automations and sequences, are also only listed; draft campaigns are not listed, because a draft sends nothing. Deleting the last team a template is limited to opens it to everyone; the question says how many. The delete at Meta was tested only with Meta faked. The checkout template picker shows blank when its saved template is archived, but keeps it. A chat asks for at most 100 different template names at a time. The browser suite now runs with `TEMPLATE_ORGANISE_ENABLED` on.
 
 ## Combining the batches
 

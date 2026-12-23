@@ -40,7 +40,7 @@ import {
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
-import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS, MAX_LINK_RECHECKS } from '@/lib/broadcasts/person-media';
+import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
@@ -353,20 +353,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           accountId,
           broadcastId,
           scope,
-          // The wake-up of a held "Retry failed": only the people that pass held.
-          scope === 'failed' ? heldRecipientIds(job.payload) : undefined
+          // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
+          scope === 'pending' ? undefined : heldRecipientIds(job.payload)
         );
         // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
         // cannot be used are failed with the reason, and the rest is planned again without them.
         if (scope === 'pending' && plan.personMediaKind) {
-          // Passes so far that ended with links that did not answer; at the cap those people are failed.
-          const rechecks = Number.isInteger(job.payload.linkRechecks) ? (job.payload.linkRechecks as number) : 0;
           const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
-            { deadline: deadline!, assertLease, shouldStop, lastTry: rechecks >= MAX_LINK_RECHECKS });
+            { deadline: deadline!, assertLease, shouldStop });
           if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
           if (!phase.done) {
-            const linkRechecks = phase.waiting ? rechecks + 1 : rechecks;
-            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending', ...(linkRechecks ? { linkRechecks } : {}) }, {
+            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
               runAt: phase.waiting ? new Date(Date.now() + LINK_RECHECK_DELAY_MS) : nextPassAt(),
               requeueCompleted: true,
@@ -377,7 +374,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope));
         }
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
-        if (!(await claimBroadcastStart(accountId, broadcastId))) return;
+        const templateIds = [plan.templateRow, ...[...(plan.versions?.values() ?? [])].map((version) => version.templateRow)]
+          .flatMap((row) => (row?.id ? [row.id] : []));
+        if (!(await claimBroadcastStart(accountId, broadcastId, templateIds))) return;
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()
           ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
@@ -396,6 +395,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // "Retry failed" opens the links itself: for as long as a pass of pending people may take, then in a next pass.
+          linkDeadline: Date.now() + BROADCAST_PASS_BUDGET_MS,
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
@@ -445,6 +446,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             }
           );
           return;
+        }
+        // "Retry failed" with links still to check: those people only, so nobody just refused is tried again.
+        if (result.linksLeft?.length) {
+          const { retryId: _applied, ...rest } = job.payload;
+          void _applied;
+          await enqueueJob('broadcast.dispatch', { ...rest, scope, throttles: 0, recipientIds: result.linksLeft }, {
+            tenantId: accountId,
+            runAt: nextPassAt(),
+            requeueCompleted: true,
+            dedupeKey: `broadcast:${broadcastId}:links:${job.id}`,
+          });
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
         // When everyone it reached is held for quiet hours, another pass now would only find the same people.

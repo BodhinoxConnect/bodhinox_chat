@@ -7,7 +7,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { applyInboundLifecycle } from './lifecycle';
-import { createRoutingRule, pickRoutingRule, runReassign, type AssignTo, type RoutingConditions } from './routing';
+import { createRoutingRule, parseRoutingRuleInput, pickRoutingRule, runReassign, updateRoutingRule, type AssignTo, type RoutingConditions } from './routing';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 /** Monday 5 January 2026, 12:00 in India (the test workspace's zone below). */
@@ -86,6 +86,24 @@ describe.skipIf(!fixtureDatabaseUrls())('routing v2 (real database)', { timeout:
     vi.stubEnv('ROUTING_V2_ENABLED', 'true');
     await q('DELETE FROM custom_fields WHERE id=$1', [plan]);
     expect(await route()).toBe(owner);
+  });
+
+  it('lets a rule with contact conditions be turned off and renamed while the switch is off, but not change them', async () => {
+    const plan = await field(account(), owner);
+    const saved = await rule({ contact_fields: [{ field: 'city', op: 'equals', value: 'pune' }, { custom_field_id: plan, op: 'is_set' }] }, to(agent));
+    const other = await rule({}, to(agent));
+    const put = (id: string, change: object, tenant = pair.a.users.admin.context) =>
+      updateRoutingRule(tenant, id, parseRoutingRuleInput({ ...saved, ...change }, true));
+    vi.stubEnv('ROUTING_V2_ENABLED', '');
+    expect(await put(saved.id, { enabled: false, name: 'Paused' })).toMatchObject({ enabled: false, name: 'Paused', conditions: saved.conditions });
+    await expect(put(saved.id, { conditions: { contact_fields: [{ field: 'city', op: 'equals', value: 'delhi' }] } })).rejects.toMatchObject({ code: 'invalid_conditions' });
+    await expect(put(other.id, {})).rejects.toMatchObject({ code: 'invalid_conditions' });
+    await expect(put(saved.id, {}, pair.b.users.admin.context)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    // Its custom field is gone: the sheet cannot remove the condition now, so the rule can still be turned off.
+    await q('DELETE FROM custom_fields WHERE id=$1', [plan]);
+    expect((await put(saved.id, { enabled: false })).enabled).toBe(false);
+    vi.stubEnv('ROUTING_V2_ENABLED', 'true');
+    await expect(put(saved.id, { enabled: false })).rejects.toMatchObject({ code: 'unknown_field' });
   });
 
   it("refuses another workspace's custom field, and reads no facts of its contact", async () => {

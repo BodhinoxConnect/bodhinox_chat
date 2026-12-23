@@ -222,6 +222,7 @@ describe('list filters v2 (v3.0-b)', () => {
     expect(matchesInboxFilter(conversation, 'blocked', now)).toBe(false);
   });
 });
+
 describe("the member's snoozed chats in the list", () => {
   const chats = [{ id: 'asleep' }, { id: 'awake' }, { id: 'reminded' }];
   const reminders = [

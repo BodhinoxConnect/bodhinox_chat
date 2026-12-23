@@ -131,7 +131,10 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
     }
     case 'list': {
       const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=${accountId}::uuid AND m.contact_id=c.id AND m.list_id IN (${ids(c.listIds)}))`;
-      return c.op === 'in_any' ? member : Prisma.sql`NOT ${member}`;
+      if (c.op === 'in_any') return member;
+      // A frozen segment still being copied, or whose copy failed (v3.1-b), has no members yet: match nobody, or in_none would match every contact.
+      const unready = Prisma.sql`EXISTS(SELECT 1 FROM contact_lists l WHERE l.account_id=${accountId}::uuid AND l.id IN (${ids(c.listIds)}) AND l.freeze_state IS NOT NULL)`;
+      return Prisma.sql`(NOT ${unready} AND NOT ${member})`;
     }
     case 'campaign': {
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
@@ -291,6 +294,15 @@ export function assertAudienceToolsReady(filter: AudienceFilter): void {
     throw new AudienceFilterError('Audience tools are switched off');
 }
 
+/** Throws when the filter names a list a frozen segment is still being copied into, or whose copy failed (v3.1-b): its members are not known. */
+export async function assertListsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
+  if (!listIds.length) return;
+  const unready = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM contact_lists
+    WHERE account_id=${accountId}::uuid AND id IN (${ids(listIds)}) AND freeze_state IS NOT NULL LIMIT 1`);
+  if (unready.length) throw new AudienceFilterError(LIST_NOT_READY);
+}
+
 /** A form-answer condition must name one of this workspace's own forms, a choice question in it and one of its options. */
 async function assertFormAnswers(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   const answers = filter.conditions.flatMap((c) => (c.field === 'form_answer' ? [c] : []));
@@ -337,6 +349,7 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (listIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM contact_lists WHERE account_id=${accountId}::uuid AND id IN (${ids(listIds)})`);
     if (found.length !== listIds.length) throw new AudienceFilterError('Some lists in this filter are unavailable in this workspace');
+    await assertListsReady(tx, accountId, filter);
   }
   const linkIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'chat_link' ? c.linkIds : [])))];
   if (linkIds.length) {
@@ -352,6 +365,9 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
     if (found.length !== fieldIds.length) throw new AudienceFilterError('Some custom fields in this filter are unavailable in this workspace');
   }
 }
+
+/** Shown for a list with a freeze_state (v3.1-b), wherever its members would be read or changed. */
+export const LIST_NOT_READY = 'This list is still being copied, or its copy failed. Wait until it is done, or delete the list and freeze the segment again';
 
 /** Invalid filter input; the message is safe to show (HTTP 400). */
 export class AudienceFilterError extends Error {}

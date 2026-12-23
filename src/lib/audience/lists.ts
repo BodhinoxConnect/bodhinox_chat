@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { checkPastedNumbers, PASTE_LIMITS } from '@/lib/broadcast-csv';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { AudienceFilterError, type AudienceFilter } from './filter';
+import { AudienceFilterError, LIST_NOT_READY, type AudienceFilter } from './filter';
 import { pageContacts, type ContactPage } from './segments';
 import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { gateLimit, requireContactRoom } from '@/lib/billing/limits';
@@ -147,6 +147,20 @@ export async function deleteList(ctx: TenantContext, id: string): Promise<boolea
 }
 
 /**
+ * Locks a list whose members are about to change; false when it is not this account's. A list a frozen segment is still
+ * being copied into, or whose copy failed (v3.1-b), is refused without waiting for the copy, which holds the row.
+ */
+export async function lockListForChange(tx: TenantTransaction, accountId: string, id: string): Promise<boolean> {
+  const locked = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM contact_lists WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND freeze_state IS NULL FOR UPDATE`;
+  if (locked.length) return true;
+  const unready = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM contact_lists WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND freeze_state IS NOT NULL`;
+  if (unready.length) throw new AudienceFilterError(LIST_NOT_READY);
+  return false;
+}
+
+/**
  * Add and/or remove contacts. Only contacts of this account are added;
  * duplicates are ignored. Returns null when the list is not this account's.
  */
@@ -157,9 +171,7 @@ export async function changeListMembers(
 ): Promise<{ added: number; removed: number } | null> {
   const change = parse(changeSchema, input);
   return withTenant(ctx, async (tx) => {
-    const list = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM contact_lists WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
-    if (!list[0]) return null;
+    if (!await lockListForChange(tx, ctx.accountId, id)) return null;
     const added = change.add?.length
       ? await tx.$executeRaw`
           INSERT INTO contact_list_members(account_id,list_id,contact_id)

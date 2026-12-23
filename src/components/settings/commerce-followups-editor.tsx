@@ -103,7 +103,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
 
   if (!view?.enabled) return null;
   const steps = view.steps;
-  const count = templateVariables(templates.find((x) => keyOf(x.name, x.language) === draft.template), draft.map);
+  const count = templateVariables(templates.find((x) => keyOf(x.name, x.language) === draft.template), draft.map, !!draft.template);
   const edit = (index: number) => {
     setDraft(toFollowupDraft(steps[index]));
     setOpen(index);

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/data/client';
 import { createPastedList, estimateInstagramAudience, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
-import { audienceReach, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { audienceReach, fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, readCampaignCsv, recheckedCsv, withCsvCountryCode } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -163,13 +163,14 @@ export function Step2SelectAudience({
   ] satisfies AudienceOption[]).filter((option) => (channel !== 'instagram' || option.type !== 'csv')
     && (option.type !== 'paste' || (hasListTools && channel === 'whatsapp'))), [t, channel, hasListTools]);
   const [segments, setSegments] = useState<SegmentSummary[] | null>(null);
-  const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [allLists, setLists] = useState<ListSummary[] | null>(null);
+  const lists = allLists && pickableLists(allLists, [audience.listId]);
 
   // Lazy-load saved segments and lists only when that audience type is active.
   useEffect(() => {
     if (audience.type === 'segment' && !segments) fetchSegments().then(setSegments).catch(() => setSegments([]));
-    if (audience.type === 'list' && !lists) fetchLists().then(setLists).catch(() => setLists([]));
-  }, [audience.type, segments, lists]);
+    if (audience.type === 'list' && !allLists) fetchLists().then(setLists).catch(() => setLists([]));
+  }, [audience.type, segments, allLists]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);

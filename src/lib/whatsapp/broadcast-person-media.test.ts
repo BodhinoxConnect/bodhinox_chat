@@ -83,6 +83,17 @@ describe('a file per person in a dispatch pass', () => {
     expect(mocks.check.mock.calls).toEqual([[link(0), 'image'], [link(1), 'image'], [link(2), 'image']]);
   });
 
+  it('stops opening links when their time is up, leaves those people as they are, and does not settle the campaign', async () => {
+    const unchecked = { mediaChecked: false };
+    const people = [person(0, unchecked), person(1, unchecked), person(2, { ...unchecked, headerMediaUrl: link(0) }), person(3)];
+    // One link is always opened; the person sharing it and the one already checked still get their message.
+    expect(await deliverBroadcast(db, plan(people), { ...options, linkDeadline: 0 })).toEqual({ throttled: false, sent: 3, linksLeft: ['r1'] });
+    expect(mocks.check.mock.calls).toEqual([[link(0), 'image']]);
+    expect(sentLinks().map(([, url]) => url)).toEqual([link(0), link(0), link(3)]);
+    expect(row('r1')).toEqual([]);
+    expect(row('b')).toEqual([]);
+  });
+
   it('leaves a person with a bad link as they are once the campaign was stopped', async () => {
     expect(await deliverBroadcast(db, plan([person(0, { headerMediaUrl: null })]), { ...options, shouldStop: async () => true })).toMatchObject({ stopped: true, sent: 0 });
     expect(updates).toEqual([]);

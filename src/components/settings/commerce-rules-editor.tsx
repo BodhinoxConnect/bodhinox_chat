@@ -64,14 +64,16 @@ export function templateVariableCount(body: string | null | undefined): number {
 /**
  * How many variables a chosen template has. One missing from the list (archived, or no longer approved) counts what is saved
  * for it: otherwise saving anything else about the rule would drop its values and Meta would refuse every later send.
+ * With no template chosen (`chosen` false) there are none.
  */
-export function templateVariables(template: { body_text: string | null } | undefined, saved: Record<string, string>): number {
+export function templateVariables(template: { body_text: string | null } | undefined, saved: Record<string, string>, chosen: boolean): number {
+  if (!chosen) return 0;
   return template ? templateVariableCount(template.body_text) : Math.max(0, ...Object.keys(saved).map(Number));
 }
 
 /** The variable map to save: only the variables the template has, each with a field. */
 export function savedVariableMap(template: { body_text: string | null } | undefined, map: Record<string, string>): Record<string, string> {
-  const count = templateVariables(template, map);
+  const count = templateVariables(template, map, true);
   return Object.fromEntries(Object.entries(map).filter(([n, field]) => Number(n) <= count && field));
 }
 
@@ -238,7 +240,7 @@ export function CommerceRulesEditor({
 
   const draft = open ? (drafts[open] ?? toDraft(undefined)) : null;
   const template = draft ? templateByKey.get(draft.templateKey) : undefined;
-  const count = templateVariables(template, draft?.variableMap ?? {});
+  const count = templateVariables(template, draft?.variableMap ?? {}, !!draft?.templateKey);
   const disabled = !canEditSettings || (open !== null && busy === open);
   const id = `${source}-${open ?? ''}`;
 
