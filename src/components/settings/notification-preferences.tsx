@@ -9,7 +9,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import type { NotificationPreference } from '@/lib/notifications/preferences';
 import { currentPushSubscription, disablePush, enablePush, pushSupported, type PushStatus } from '@/lib/notifications/push-client';
-import type { MessageSoundView } from '@/lib/notifications/message-sound-store';
+import { publishQuietHours, type MessageSoundView } from '@/lib/notifications/message-sound-store';
 import { QUIET_HOURS_EVENT } from '@/lib/notifications/quiet-hours-store';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
@@ -214,7 +214,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
         body: JSON.stringify(preferencesBody(draft, { ...quiet, time_zone: browserZone() }, Boolean(loaded?.preview.available))),
       });
       if (!response.ok) throw new Error('save');
-      apply(toLoaded((await response.json()) as Answer));
+      const stored = toLoaded((await response.json()) as Answer);
+      apply(stored);
+      publishQuietHours(stored.quiet);
       setShowErrors(false);
       toast.success(tr('saved'));
       return true;

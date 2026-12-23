@@ -291,8 +291,8 @@ describe.skipIf(!fixtureDatabaseUrls())('working hours v2 (real database)', { ti
     const tomorrow = () => new Date(Date.now() + 86_400_000);
     const week = () => ({ [WEEKDAYS[(tomorrow().getUTCDay() + 6) % 7]]: [{ start: '09:00', end: '18:00' }] });
     const holidayTomorrow = () => addHoliday(admin, { name: 'Added late', date: tomorrow().toISOString().slice(0, 10), yearly: false });
-    const customer = async () => {
-      const c = await chat();
+    const customer = async (existing?: Awaited<ReturnType<typeof chat>>) => {
+      const c = existing ?? (await chat());
       return async () => {
         const [message] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text)
           VALUES($1,$2,'customer','text','hello') RETURNING id::text AS id`, [account(), c.conversationId]);
@@ -301,6 +301,22 @@ describe.skipIf(!fixtureDatabaseUrls())('working hours v2 (real database)', { ti
     };
     const claims = (id: string) => q<{ window_key: string }>('SELECT window_key FROM away_message_sends WHERE conversation_id=$1', [id]);
     const notes = (id: string) => q<{ body: string }>('SELECT body FROM conversation_notes WHERE conversation_id=$1', [id]);
+
+    it.each([['off', undefined], ['on', 'true']])('switch %s: a first reply on an ordinary WhatsApp chat is sent, a second in the same closed stretch is not', async (_name, value) => {
+      if (value) process.env.WORKING_HOURS_V2_ENABLED = value;
+      else delete process.env.WORKING_HOURS_V2_ENABLED;
+      await settings(week(), { away: true });
+      // Another chat's reply in this stretch, and this chat's own from a stretch before, do not count.
+      expect((await (await customer())()).outcome).toBe('sent');
+      const c = await chat();
+      await q("INSERT INTO away_message_sends(account_id,conversation_id,window_key,sent_at) VALUES($1,$2,'open:earlier',now()-interval '8 days')", [account(), c.conversationId]);
+      const write = await customer(c);
+      expect((await write()).outcome).toBe('sent');
+      expect(h.send).toHaveBeenCalledTimes(2);
+      expect((await write()).outcome).toBe('already_sent');
+      expect(h.send).toHaveBeenCalledTimes(2);
+      expect(await claims(c.conversationId)).toHaveLength(2);
+    });
 
     it('sends once, also when a holiday added meanwhile moves the next opening; the next stretch sends again', async () => {
       await settings(week(), { away: true });
@@ -326,6 +342,18 @@ describe.skipIf(!fixtureDatabaseUrls())('working hours v2 (real database)', { ti
       await holidayTomorrow();
       expect((await write()).outcome).toBe('already_sent');
       expect(h.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends no second reply when the switch is turned off after a holiday moved the next opening', async () => {
+      await settings(week(), { away: true });
+      await holidayTomorrow();
+      const write = await customer();
+      const { outcome, conversationId } = await write();
+      expect(outcome).toBe('sent');
+      delete process.env.WORKING_HOURS_V2_ENABLED;
+      expect((await write()).outcome).toBe('already_sent');
+      expect(h.send).toHaveBeenCalledTimes(1);
+      expect(await claims(conversationId)).toHaveLength(1);
     });
 
     it('note mode writes one private note and sends nothing; switch off sends as today', async () => {

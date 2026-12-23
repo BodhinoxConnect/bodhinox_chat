@@ -59,7 +59,7 @@ import { callSummaryRows, type CallSummaryRow } from './calls';
 import { commerceStats, type CommerceDay } from './commerce';
 import { adsReportRows, type AdsReportRow } from '@/lib/meta-ads/reports';
 import { productStats, type ProductStatsRow } from './products';
-import { AGENT_ATTRIBUTION_CUTOFF } from './queries';
+import { AGENT_ATTRIBUTION_CUTOFF, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { parseRange, workspaceTimezone, type AnalyticsRange, type RangeInput } from './range';
 import { PDF_MAX_ROWS, toPdf } from './report-pdf';
@@ -282,7 +282,8 @@ export interface AgentDayRow {
 /**
  * Per agent per local day with any activity: conversations replied in,
  * replies, first responses (the customer waits the agent answered, counted on
- * the day the wait started; first-reply.ts) with their median, and conversations resolved while assigned to the agent.
+ * the day the wait started; first-reply.ts) with their median, and conversations resolved while assigned to the agent
+ * (also when the resolve handed the chat back to the bot).
  */
 export function agentDayRows(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<AgentDayRow[]> {
   return tx.$queryRaw<AgentDayRow[]>(Prisma.sql`
@@ -305,10 +306,9 @@ export function agentDayRows(tx: TenantTransaction, accountId: string, range: An
         AND m.sender_type='agent' AND (${isReply('m')})
       GROUP BY 1, 2
     ), res AS (
-      SELECT assigned_agent_id AS agent_id, ${localDay('resolved_at', range)} AS day, count(*)::int AS resolved
-      FROM conversations
-      WHERE account_id=${accountId}::uuid AND resolved_at >= ${from(range)} AND resolved_at < ${to(range)}
-        AND assigned_agent_id IS NOT NULL
+      SELECT ${resolvedAgentOf(accountId, 'c')} AS agent_id, ${localDay('c.resolved_at', range)} AS day, count(*)::int AS resolved
+      FROM conversations c
+      WHERE c.account_id=${accountId}::uuid AND c.resolved_at >= ${from(range)} AND c.resolved_at < ${to(range)}
       GROUP BY 1, 2
     ), k AS (
       SELECT agent_id, day FROM rep UNION SELECT agent_id, day FROM fr_t UNION SELECT agent_id, day FROM res

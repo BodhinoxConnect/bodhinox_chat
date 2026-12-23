@@ -28580,7 +28580,7 @@
     "settings": {
       "title": "Después de resolver un chat",
       "handback": "Devolver el chat al bot al resolverlo",
-      "handbackHint": "Las respuestas automáticas se reanudan y, si la IA responde en este canal, el chat deja de estar asignado. No se envía nada: el bot responde solo al próximo mensaje del cliente.",
+      "handbackHint": "Las respuestas automáticas se reanudan y, si la IA responde en este canal, el chat deja de estar asignado. Resolver no envía nada por sí mismo: el bot responde al próximo mensaje del cliente, y una secuencia o un flujo que siga en espera en el chat continúa.",
       "summary": "Escribir una nota con un resumen de IA al resolver un chat",
       "summaryHint": "Una nota privada para tu equipo, solo para chats con 6 mensajes o más. Cada resumen usa créditos de IA, y los resúmenes de IA deben estar activados en los ajustes de IA.",
       "saved": "Guardado"

@@ -123,6 +123,19 @@ describe('other tabs', () => {
     expect(FakeChannel.open.size).toBe(0);
   });
 
+  it('hear saved quiet hours too, as their own event', async () => {
+    const other = await tab('a');
+    const mine = await tab('a');
+    const quiet = vi.fn();
+    window.addEventListener('bodhinox:quiet-hours', (event) => quiet((event as CustomEvent).detail));
+    const view = { enabled: true, start: '22:00', end: '07:00', time_zone: 'UTC', allow_mentions: true };
+    mine.store.publishQuietHours(view);
+    expect(quiet.mock.calls).toEqual([[view], [view]]);
+    expect(mine.heard).not.toHaveBeenCalled();
+    other.leave();
+    mine.leave();
+  });
+
   it('are left out in a browser without BroadcastChannel', async () => {
     vi.stubGlobal('window', new EventTarget());
     const store = await load();

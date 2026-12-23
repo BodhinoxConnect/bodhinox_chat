@@ -114,8 +114,9 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
 /**
  * v3.0-a: gives chats a member just resolved back to the bot, as resumeFromInbox does for one: automated replies are
  * unpaused, and where the AI answers the chat's channel the assignee is released and the reply count starts again.
- * Without AI on the channel the assignee stays. It sends and queues nothing: the bot answers only the next inbound
- * message. Pass the ids the resolve changed (their visibility is already checked). Returns the chats it changed.
+ * Without AI on the channel the assignee stays. It sends and queues nothing itself: the bot answers from the next inbound
+ * message on. As after Resume, what the pause was holding goes on: a sequence sends its next step, and a flow run that was
+ * still waiting (a team reply on WhatsApp or Instagram already ended it) continues. Pass the ids the resolve changed (their visibility is already checked). Returns the chats it changed.
  */
 export async function handBackOnResolve(tx: TenantTransaction, accountId: string, ids: readonly string[]): Promise<string[]> {
   if (!ids.length) return [];

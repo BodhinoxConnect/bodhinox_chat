@@ -6,6 +6,10 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { memberDetail, teamStats } from '@/lib/analytics/insights';
+import { agentLeaderboard, conversationStats } from '@/lib/analytics/queries';
+import { parseRange } from '@/lib/analytics/range';
+import { agentDayRows } from '@/lib/analytics/reports';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { bulkConversationAction } from './bulk-actions';
 import { resolveWithFollowUps } from './conversation-actions';
@@ -108,6 +112,40 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('resolve hands back to the b
       expect((await resolve(chat.id)).handedBack).toEqual([chat.id]);
       expect(await row(chat.id)).toEqual(kept);
     }
+  });
+
+  it('keeps the credit for the resolve with the member who held the chat, in every per-member figure', async () => {
+    vi.stubEnv('RESOLVE_HANDBACK_ENABLED', 'true');
+    await ai(true);
+    const team = (await q("INSERT INTO teams(account_id,name) VALUES($1,'Resolvers') RETURNING id::text", [A])).rows[0].id;
+    await q('INSERT INTO team_members(account_id,team_id,user_id) VALUES($1,$2,$3)', [A, team, agentA]);
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+    const credit = (user: string) => withTenant(asAgent, async (tx) => {
+      const range = parseRange({ from: day(1), to: day(0) }, 'UTC');
+      const member = (await teamStats(tx, A, range)).find((r) => r.userId === user)!;
+      return {
+        leaderboard: (await agentLeaderboard(tx, A, range)).find((r) => r.userId === user)!.resolved,
+        report: (await agentDayRows(tx, A, range)).filter((r) => r.userId === user).reduce((sum, r) => sum + r.resolved, 0),
+        team: member.resolved, newChats: member.newC, detail: (await memberDetail(tx, A, range, user))!.totals.resolved,
+        byTeam: (await conversationStats(tx, A, range, { teamId: team })).resolution.resolved,
+      };
+    }, getPrisma());
+    const plus = (figures: Awaited<ReturnType<typeof credit>>, n: number) =>
+      Object.fromEntries(Object.entries(figures).map(([key, value]) => [key, value + n]));
+    const before = await credit(agentA), other = await credit(otherA);
+    // Resolved by a teammate: the credit goes to who held it, as without the handback.
+    const chat = await heldChat();
+    expect((await resolve(chat.id, { ...asAgent, userId: otherA })).handedBack).toEqual([chat.id]);
+    expect((await row(chat.id)).assigned).toBeNull();
+    expect(await credit(agentA)).toEqual(plus(before, 1));
+    expect(await credit(otherA)).toEqual({ ...other, byTeam: other.byTeam + 1 });
+    // Unassigned by hand later, not by the resolve: nobody's, as before this switch.
+    vi.stubEnv('RESOLVE_HANDBACK_ENABLED', '');
+    const kept = await heldChat();
+    await resolve(kept.id);
+    expect(await credit(agentA)).toEqual(plus(before, 2));
+    await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [kept.id]);
+    expect(await credit(agentA)).toEqual(plus(before, 1));
   });
 
   it('does nothing more than close when the workspace turned it off', async () => {

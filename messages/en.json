@@ -28580,7 +28580,7 @@
     "settings": {
       "title": "After a chat is resolved",
       "handback": "Hand the chat back to the bot when it is resolved",
-      "handbackHint": "Automatic replies start again and, where the AI answers this channel, the chat is no longer assigned to anyone. Nothing is sent: the bot answers only the customer's next message.",
+      "handbackHint": "Automatic replies start again and, where the AI answers this channel, the chat is no longer assigned to anyone. Resolving sends nothing by itself: the bot answers the customer's next message, and a sequence or flow still waiting in the chat goes on.",
       "summary": "Write an AI summary note when a chat is resolved",
       "summaryHint": "A private note for your team, only for chats with 6 or more messages. Each summary uses AI credits, and AI summaries must be on in the AI settings.",
       "saved": "Saved"

@@ -90,6 +90,18 @@ const to = (range: AnalyticsRange) => Prisma.sql`${range.to.toISOString()}::time
 export const agentOf = (senderId: string, at: string, assignee: string) => Prisma.sql`COALESCE(${Prisma.raw(senderId)},
   CASE WHEN ${Prisma.raw(at)} < ${AGENT_ATTRIBUTION_CUTOFF}::timestamptz THEN ${Prisma.raw(assignee)} END)`;
 /**
+ * Resolves that gave the chat back to the bot (v3.0-a, handBackOnResolve): closed and unassigned in one transaction, so
+ * the two rows of the handling log share the time the chat was resolved. to_user_id is who held the chat.
+ */
+const handedBackSql = (accountId: string) => Prisma.sql`SELECT r.conversation_id, r.created_at, r.to_user_id
+  FROM conversation_handling_events r JOIN conversation_handling_events u ON u.account_id=r.account_id
+    AND u.conversation_id=r.conversation_id AND u.created_at=r.created_at AND u.kind='unassigned' AND u.from_user_id=r.to_user_id
+  WHERE r.account_id=${accountId}::uuid AND r.kind='resolved'`;
+/** The member credited with a resolved conversation: its assignee, or who held it when the resolve handed it back. */
+export const resolvedAgentOf = (accountId: string, c: string) => Prisma.sql`COALESCE(${Prisma.raw(c)}.assigned_agent_id,
+  (SELECT h.to_user_id FROM (${handedBackSql(accountId)}) h
+    WHERE h.conversation_id=${Prisma.raw(c)}.id AND h.created_at=${Prisma.raw(c)}.resolved_at LIMIT 1))`;
+/**
  * CTE `dn`: the workspace default number (the is_default row, or the only
  * number), NULL when there is none. Same rule as markBroadcastReply.
  */
@@ -158,11 +170,14 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
   if (filters.channel != null && filters.channel !== 'whatsapp' && filters.channel !== 'instagram')
     throw new AnalyticsInputError('Invalid channel');
   const filtered = Boolean(filters.whatsappConfigId || filters.teamId || filters.channel);
+  const teamMembers = Prisma.sql`SELECT tm.user_id FROM team_members tm
+    WHERE tm.account_id=${accountId}::uuid AND tm.team_id=${filters.teamId}::uuid`;
   const scopeFilter = Prisma.sql`
     ${filters.channel ? Prisma.sql`AND COALESCE(c.channel, 'whatsapp')=${filters.channel}` : Prisma.empty}
     ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}
-    ${filters.teamId ? Prisma.sql`AND c.assigned_agent_id IN (
-      SELECT tm.user_id FROM team_members tm WHERE tm.account_id=${accountId}::uuid AND tm.team_id=${filters.teamId}::uuid)` : Prisma.empty}`;
+    ${filters.teamId ? Prisma.sql`AND (c.assigned_agent_id IN (${teamMembers}) OR (c.assigned_agent_id IS NULL
+      AND (c.id, c.resolved_at) IN (SELECT h.conversation_id, h.created_at FROM (${handedBackSql(accountId)}) h
+        WHERE h.to_user_id IN (${teamMembers}))))` : Prisma.empty}`;
   const rows = await tx.$queryRaw<{ stats: ConversationStats }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, scope AS (
       SELECT c.id, c.contact_id, c.created_at, c.lifecycle_state, c.last_message_at, c.resolved_at,
@@ -251,9 +266,9 @@ export async function agentLeaderboard(tx: TenantTransaction, accountId: string,
       SELECT agent_id, count(*) AS n, ${pct(0.5, Prisma.sql`secs`)} AS median, ${pct(0.5, Prisma.sql`open_secs`)} AS open_median
       FROM first_responses WHERE agent_id IS NOT NULL GROUP BY agent_id
     ), resolved_totals AS (
-      SELECT assigned_agent_id AS agent_id, count(*) AS resolved FROM conversations
-      WHERE account_id=${accountId}::uuid AND resolved_at >= ${from(range)} AND resolved_at < ${to(range)}
-        AND assigned_agent_id IS NOT NULL GROUP BY assigned_agent_id
+      SELECT ${resolvedAgentOf(accountId, 'c')} AS agent_id, count(*) AS resolved FROM conversations c
+      WHERE c.account_id=${accountId}::uuid AND c.resolved_at >= ${from(range)} AND c.resolved_at < ${to(range)}
+      GROUP BY 1
     )
     SELECT COALESCE(json_agg(json_build_object(
       'userId', am.user_id, 'name', p.full_name, 'role', am.role,
