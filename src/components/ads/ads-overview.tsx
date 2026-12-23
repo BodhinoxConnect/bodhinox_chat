@@ -105,7 +105,7 @@ function OverviewTiles({ data, to, several = false, more, setMore }: { data: Ove
     <dl className="grid grid-cols-2 max-[359px]:grid-cols-1 lg:grid-cols-4">
       {tiles.filter((tile) => more || HEADLINE_TILES.includes(tile.key)).map((tile) => (
         <div key={tile.key} className="border-separator -ms-px -mt-px min-w-0 border-s border-t px-4 py-4 sm:px-5">
-          <dt className="truncate text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
+          <dt className="text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
           <dd className="mt-1 text-xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums text-foreground sm:text-[28px]">{tile.value}</dd>
           {tile.change && (
             <dd className={cn('mt-0.5 text-xs font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">

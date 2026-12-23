@@ -592,11 +592,11 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
                           )}
                           <span className="min-w-0">
                             <span className="block truncate font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal">{p.name}</span>
-                            <span className="block truncate text-xs text-muted-foreground">
+                            <span className="block truncate max-sm:whitespace-normal text-xs text-muted-foreground">
                               {[p.category_name, t("variants", { count: p.variant_count })].filter(Boolean).join(" · ")}
                             </span>
                             {/* Phones: the figures under the name instead of columns off the edge. */}
-                            <span className="block truncate text-xs text-muted-foreground tabular-nums sm:hidden">
+                            <span className="block truncate max-sm:whitespace-normal text-xs text-muted-foreground tabular-nums sm:hidden">
                               <span className="font-medium text-foreground">{price(p)}</span> · {p.status === "published" ? stockText(p, t).text : p.status === "archived" ? tStatus("archived") : tl("hidden")}
                             </span>
                           </span>
