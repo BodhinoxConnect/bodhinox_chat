@@ -294,7 +294,7 @@ function SettingsPageInner() {
     plan: (
       <div data-support-area="settings.plan" className="space-y-8" key={accountId}>
         <div>
-          <SettingsPanelHead title={t('sections.plan')} />
+          <SettingsPanelHead title={t('sections.plan')} action={<HelpLink section="billing" />} />
           <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
         </div>
         {!hidden.has('invoices') && (
@@ -305,7 +305,6 @@ function SettingsPageInner() {
         )}
         <PlanPanel />
         <RateCardEditor />
-        <HelpLink section="billing" />
       </div>
     ),
     invoices: (

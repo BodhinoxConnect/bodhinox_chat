@@ -9,9 +9,8 @@ import { useTranslations } from 'next-intl';
 import { FEATURE_GROUPS } from '@/lib/billing/entitlements-catalogue';
 import { usePlanState } from '@/lib/billing/client';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { UsageMeters } from './billing/usage-meters';
-import { SETTINGS_ROW_HAIRLINE, SettingsAdvanced, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsAdvanced, SettingsGroup, SettingsLoading } from './settings-row';
 
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
@@ -19,7 +18,7 @@ export function PlanPanel() {
   const tp = useTranslations('Plan');
   const { plan, reload } = usePlanState();
 
-  if (plan === undefined) return <PageLoading rows={4} />;
+  if (plan === undefined) return <SettingsLoading rows={4} />;
   if (plan === null) return <InlineError message={t('loadFailed')} onRetry={reload} />;
 
   return (

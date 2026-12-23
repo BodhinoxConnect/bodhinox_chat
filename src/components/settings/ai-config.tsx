@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { PageLoading } from '@/components/ui/page-loading';
+import { SettingsLoading } from './settings-row';
 import {
   Select,
   SelectContent,
@@ -382,9 +382,7 @@ export function AiConfig() {
 
   if (loading || profileLoading) {
     return (
-      <div role="status" aria-label={t('loading')}>
-        <PageLoading rows={5} />
-      </div>
+      <SettingsLoading rows={5} />
     );
   }
 

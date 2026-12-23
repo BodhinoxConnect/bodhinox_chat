@@ -48,7 +48,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
@@ -69,7 +68,7 @@ import {
   PresenceDot,
 } from '@/components/presence/presence-dot';
 import { InviteMemberDialog } from './invite-member-dialog';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
@@ -321,7 +320,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
 
   if (loading) {
     return (
-      <PageLoading rows={5} />
+      <SettingsLoading rows={5} />
     );
   }
 

@@ -4800,7 +4800,7 @@
     },
     "gallery": {
       "searchLabel": "템플릿 검색",
-      "searchPlaceholder": "이름 또는 설명으로 검색",
+      "searchPlaceholder": "템플릿 검색",
       "categoriesLabel": "템플릿 카테고리",
       "all": "전체",
       "useThis": "사용하기",
@@ -5886,7 +5886,7 @@
       "removedToast": "{name}을(를) 제거했습니다",
       "updatedToast": "{name}을(를) {role}(으)로 변경했습니다",
       "pendingInvitations": "대기 중인 초대",
-      "inviteHint": "보안을 위해 초대 URL 원문은 생성 시 한 번만 표시됩니다 — 다시 공유하려면 아래에서 초대를 삭제하고 새로 추가하세요.",
+      "inviteHint": "초대 링크는 만들 때 한 번만 표시됩니다. 다시 공유하려면 초대를 삭제하고 새로 추가하세요.",
       "noPendingTitle": "대기 중인 초대가 없습니다.",
       "noPendingDesc": "위의 <bold>멤버 추가</bold>를 클릭해 공유 가능한 링크를 생성하세요.",
       "untitledInvite": "제목 없는 초대",
@@ -5965,13 +5965,13 @@
       "inviteLink": "초대 링크",
       "copy": "복사",
       "saveLinkNow": "지금 이 링크를 저장하세요.",
-      "saveLinkHint": "원문은 저장되지 않으며, 이 대화상자를 닫으면 URL이 사라집니다. 다시 공유하려면 이 초대를 취소하고 새로 만드세요.",
+      "saveLinkHint": "지금 링크를 복사하세요. 이 창을 닫으면 다시 표시되지 않습니다. 나중에 공유하려면 이 초대를 삭제하고 새로 만드세요.",
       "sendViaWhatsApp": "WhatsApp으로 보내기",
       "done": "완료",
       "dialogTitle": "팀원 초대",
       "networkError": "서버에 연결할 수 없습니다. 다시 시도할까요?",
       "fallbackAccountName": "우리 Bodhinox Connect 계정",
-      "dialogDesc": "일회용 초대 링크를 생성합니다. WhatsApp, Slack 등 원하는 채널로 공유하세요 — 이메일 서비스가 필요하지 않습니다.",
+      "dialogDesc": "한 번만 쓸 수 있는 링크를 만들어 WhatsApp, Slack 등 원하는 곳에 공유하세요. 이메일은 발송되지 않습니다.",
       "roleLabel": "역할",
       "validForLabel": "링크 유효 기간",
       "days1": "1일",
@@ -5979,8 +5979,8 @@
       "days30": "30일",
       "labelTitle": "라벨",
       "optional": "(선택)",
-      "labelPlaceholder": "예: Sara — 지원팀",
-      "labelHint": "아래 대기 목록에서 링크를 누구에게 보냈는지 기억하는 데 도움이 됩니다.",
+      "labelPlaceholder": "예: Sara, 지원팀",
+      "labelHint": "대기 중인 초대 목록에 표시됩니다.",
       "cancel": "취소",
       "creating": "만드는 중...",
       "generateLink": "링크 생성",
@@ -6334,8 +6334,7 @@
         "conversations": "대화",
         "calls": "통화",
         "advanced": "고급"
-      },
-      "reconnectDesc": "Meta가 이 번호의 액세스 토큰을 거부하여 이 번호로는 아무것도 보내지 않으며 진행 중인 캠페인이 일시 중지되었습니다. 연결을 해제하고 \"{action}\" 버튼으로 다시 연결한 뒤 캠페인을 재개하세요."
+      }
     },
     "sections": {
       "overview": "개요",
@@ -6652,7 +6651,7 @@
       "creating": "만드는 중…",
       "createKey": "키 생성",
       "copyTitle": "API 키 복사",
-      "copyDesc": "전체 키가 표시되는 것은 이번이 마지막입니다. 안전한 곳에 보관하세요 — 분실하면 취소하고 새로 만드세요.",
+      "copyDesc": "전체 키는 지금 한 번만 표시됩니다. 안전한 곳에 보관하세요. 잃어버리면 취소하고 새로 만드세요.",
       "apiKeyLabel": "API 키",
       "copy": "복사",
       "copySuccess": "API 키가 복사되었습니다",
@@ -6929,7 +6928,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "값",
       "secretLabel": "비밀",
-      "secretHint": "비밀 값은 암호화되어 저장되고 다시 표시되지 않으며 자동화 웹훅 단계에서만 사용됩니다. 고객 메시지에는 쓰이지 않습니다. 기존 키를 저장하면 덮어씁니다.",
+      "secretHint": "자동화 웹훅에서 사용되며 고객 메시지에는 쓰이지 않습니다. 비밀 값은 암호화되고 다시 표시되지 않습니다. 기존 키를 저장하면 덮어씁니다.",
       "save": "저장",
       "empty": "아직 속성이 없습니다.",
       "hidden": "숨김",
@@ -19101,10 +19100,10 @@
   "AiFlowGenerator": {
     "button": "Khaga로 만들기",
     "title": "Khaga로 플로우 만들기",
-    "description": "챗봇이 할 일을 설명해 주세요. 활성화하기 전에 검토하고 수정할 수 있는 초안 플로우를 만들어 드립니다.",
+    "description": "무엇을 해야 하는지 편하게 적어 주세요.",
     "goalLabel": "목표",
     "goalPlaceholder": "예: 안녕이라고 말하는 고객에게 인사하고, 주문 조회와 상담원 연결 중 무엇을 원하는지 물은 뒤 주문 번호를 받습니다.",
-    "draftNote": "플로우는 초안으로 저장되며 자동으로 활성화되지 않습니다. 시도할 때마다 AI 크레딧 1/4개가 사용됩니다.",
+    "draftNote": "초안으로 저장되며 자동으로 켜지지 않습니다. 시도할 때마다 AI 크레딧의 1/4이 사용됩니다.",
     "ideasLabel": "또는 아이디어로 시작하기",
     "ideas": {
       "orders": {
@@ -22115,7 +22114,8 @@
       "deleteBody": "Bodhinox가 더 이상 확인하지 않습니다. 이미 일시중지한 광고는 그대로 일시중지됩니다.",
       "deleteAction": "삭제",
       "duplicate": "복제",
-      "copyName": "{name} (사본)"
+      "copyName": "{name} (사본)",
+      "alertMe": "나에게 알림"
     },
     "preview": {
       "title": "미리보기",
@@ -28274,7 +28274,7 @@
     "team": {
       "tabs": "팀 섹션",
       "members": "멤버",
-      "groups": "그룹",
+      "groups": "팀 목록",
       "permissions": "권한",
       "seats": "{total}석 중 {used}석 사용 중",
       "seatsOnPlan": "{plan} 요금제 {total}석 중 {used}석 사용 중"
@@ -29338,7 +29338,7 @@
     "alwaysOn": "항상 켜짐",
     "setUp": "설정",
     "edit": "편집",
-    "loadFailed": "WhatsApp 기본 설정을 불러오지 못했습니다.",
+    "loadFailed": "답장을 불러오지 못했습니다.",
     "createFailed": "설정하지 못했습니다. 다시 시도하세요.",
     "whatsapp": {
       "defaultReply": "기본 응답",

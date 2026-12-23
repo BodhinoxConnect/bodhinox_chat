@@ -11,6 +11,8 @@ import { SECTION_TONE, type SettingsSection } from './settings-sections';
 import { Button } from '@/components/ui/button';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { InfoHint, isLongText } from '@/components/ui/info-hint';
+import { PageLoading } from '@/components/ui/page-loading';
+import { SheetFooter } from '@/components/ui/sheet';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -196,6 +198,16 @@ export function SettingsBlock({ children, className }: { children: ReactNode; cl
 }
 
 /** A plain group of rows with no header (for screens that title their groups themselves). */
+/** The buttons of a Settings window: bottom right, cancel first, and in view while a long form scrolls. `flush` when the window has no padding of its own. */
+export function SettingsSheetFooter({ flush, children }: { flush?: boolean; children: ReactNode }) {
+  return <SheetFooter className={cn('sticky z-10 flex-row flex-wrap justify-end border-t border-separator bg-popover/70 px-4 py-3 backdrop-blur-xl', flush ? 'bottom-0' : '-bottom-4 -mx-4 -mb-4')}>{children}</SheetFooter>;
+}
+
+/** A page or card that is still loading: grey rows inside the card they will become. */
+export function SettingsLoading({ rows }: { rows?: number }) {
+  return <SettingsGroup><SettingsBlock><PageLoading rows={rows} /></SettingsBlock></SettingsGroup>;
+}
+
 export function SettingsPanel({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn('overflow-hidden rounded-group border border-separator bg-grouped-surface', className)}>
@@ -215,8 +227,8 @@ function textOf(node: ReactNode): string {
 /**
  * A label/control row, ManyChat's three columns when the row is wide (title | control | hint, a quarter,
  * two fifths, a third), so the hint stays in view instead of folding. Narrower, the hint sits under the title
- * with the control on the right (a sentence-long hint folds behind an info button); below 640px all stack.
- * The row measures its own width (a container query), so one in a pop-up keeps the narrow layout.
+ * with the control on the right (a sentence-long hint folds behind an info button); on a phone or in a pop-up all stack.
+ * The row measures its own width (a container query).
  */
 export function SettingsRow({
   label,
@@ -252,8 +264,8 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center')}>
-        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1', !stacked && (hint && !folded ? 'sm:self-end' : 'sm:row-span-2'))}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5', !stacked && '@xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @xl:items-center')}>
+        <div className={cn('flex min-w-0 items-center gap-1', !stacked && '@xl:col-start-1 @xl:row-start-1', !stacked && (hint && !folded ? '@xl:self-end' : '@xl:row-span-2'))}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
             <span className="block text-sm text-foreground @2xl:text-[15px]">{label}</span>
           </Label>
@@ -261,13 +273,13 @@ export function SettingsRow({
         </div>
         {/* The hint is rendered once (so an id inside it stays unique) and moves: under the title, or the third column. */}
         {hint ? (
-          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground @2xl:text-[13px]', !stacked && 'sm:col-start-1 sm:row-start-2 sm:self-start', folded && !stacked ? 'sr-only' : 'block')}>
+          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground @2xl:text-[13px]', !stacked && '@xl:col-start-1 @xl:row-start-2 @xl:self-start', folded && !stacked ? 'sr-only' : 'block')}>
             {hint}
           </span>
         ) : null}
-        <div className={cn('flex min-w-0 flex-col [&>*:not([data-slot=switch])]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end', !stacked && hint && 'sm:row-span-2')}>
+        <div className={cn('flex min-w-0 flex-col [&>*:not([data-slot=switch])]:w-full', !stacked && '@xl:col-start-2 @xl:row-start-1 @xl:items-end', !stacked && hint && '@xl:row-span-2')}>
           {control}
-          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-end')}>{error}</p> : null}
+          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && '@xl:text-end')}>{error}</p> : null}
         </div>
       </div>
     </div>

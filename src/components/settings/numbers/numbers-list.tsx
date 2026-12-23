@@ -99,6 +99,8 @@ export function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<Wh
 interface NumbersListProps {
   numbers: WhatsAppNumberDto[];
   selectedId: string | null;
+  /** The number whose reconnect steps the page already shows above the list: its row says only that it is needed. */
+  explainedId?: string;
   canEdit: boolean;
   onSelect: (id: string) => void;
   /** After a change: reload the list (and the form when the selected number went away). */
@@ -107,7 +109,7 @@ interface NumbersListProps {
   action?: ReactNode;
 }
 
-export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged, action }: NumbersListProps) {
+export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelect, onChanged, action }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -286,7 +288,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                 {n.needs_reconnect && !n.removed && (
                   <div role="status" data-testid="whatsapp-number-reconnect" className="flex flex-wrap items-center gap-2 text-xs text-red-600 dark:text-red-400">
                     <span className="font-medium">{t('settings.reconnectNeeded')}</span>
-                    <span>{t('settings.reconnectHint')}</span>
+                    {n.id !== explainedId && <span>{t('settings.reconnectHint')}</span>}
                     {canEdit && canReconnect && (
                       <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={() => reconnectRef.current?.()}>
                         {t('settings.reconnectWithFacebook')}

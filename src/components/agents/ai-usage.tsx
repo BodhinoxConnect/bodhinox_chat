@@ -165,7 +165,6 @@ export function AiUsageCard() {
               </p>
               {data.tokens.limit !== null && <Meter pct={sharePct(data.tokens.used, data.tokens.limit)} label={t('tokens')} />}
               <RunOut at={data.tokens.runs_out_at} text={(date) => t('tokensRunOut', { date })} />
-              <p className="text-footnote text-muted-foreground">{t('tokensHint')}</p>
             </section>
           </div>
 

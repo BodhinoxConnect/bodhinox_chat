@@ -24,7 +24,6 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PreviewLanguageItems } from './preview-languages';
 import { formatDate } from '@/lib/format/date';
@@ -42,7 +41,7 @@ import { CurrencyRow } from './deals-settings';
 import { EmailTestCard } from './email-test-card';
 import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SettingsAdvanced, SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsAdvanced, SettingsGroup, SettingsLoading, SettingsRow } from './settings-row';
 import { SettingsHero } from './settings-hero';
 import { CopyValue } from './numbers/number-summary-card';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
@@ -276,7 +275,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
           <SettingsGroup icon={TriangleAlert} tone="danger" title={t('dangerTitle')}><WorkspaceActions /></SettingsGroup>
         </div>
       ) : !draft ? (
-        <PageLoading rows={4} />
+        <SettingsLoading rows={4} />
       ) : (
         <div className="space-y-8">
           <SettingsHero

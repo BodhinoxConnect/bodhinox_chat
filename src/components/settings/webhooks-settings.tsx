@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -51,7 +51,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InfoHint } from '@/components/ui/info-hint';
 import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 export function WebhooksSettings() {
   const { canEditSettings } = useAuth();
@@ -160,7 +160,7 @@ export function WebhooksSettings() {
 
   if (loading) {
     return (
-      <PageLoading rows={3} />
+      <SettingsLoading rows={3} />
     );
   }
 
@@ -506,9 +506,9 @@ function CreateWebhookDialog({
                 {t('copy')}
               </Button>
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button onClick={close}>{t('done')}</Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         ) : (
           <>
@@ -558,11 +558,10 @@ function CreateWebhookDialog({
                 <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} disabled={submitting} onChange={setChannels} />
               )}
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={close}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -570,7 +569,7 @@ function CreateWebhookDialog({
                 {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('create')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

@@ -24,9 +24,9 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu } from '@/components/settings/settings-row';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '@/components/settings/settings-row';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
@@ -365,13 +365,13 @@ export function CommerceRulesEditor({
                 )}
               </div>
               {canEditSettings && (
-                <SheetFooter className="flex-row justify-end">
+                <SettingsSheetFooter flush>
                   <Button type="button" variant="outline" onClick={close}>{t('cancel')}</Button>
                   <Button type="button" disabled={disabled || !draft.templateKey} onClick={() => void save(open)}>
                     {busy === open && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('save')}
                   </Button>
-                </SheetFooter>
+                </SettingsSheetFooter>
               )}
             </>
           )}

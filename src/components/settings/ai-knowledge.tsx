@@ -13,7 +13,7 @@ import { useTranslations } from 'next-intl';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSheetFooter } from './settings-row';
 
 interface DocSummary {
   id: string;
@@ -231,7 +231,7 @@ export function AiKnowledgeCard({
           <SheetHeader className="p-0 pr-8">
             <SheetTitle>{editing === 'new' ? t('addDoc') : t('editDoc')}</SheetTitle>
           </SheetHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <form className="flex flex-1 flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="kb-title">{t('editDocTitle')}</Label>
               <Input
@@ -253,10 +253,12 @@ export function AiKnowledgeCard({
                 disabled={saving}
               />
             </div>
-            <Button type="submit" className="min-h-11 w-full" disabled={saving}>
-              {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-              {t('saveDoc')}
-            </Button>
+            <SettingsSheetFooter>
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving}>
+                {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {t('saveDoc')}
+              </Button>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

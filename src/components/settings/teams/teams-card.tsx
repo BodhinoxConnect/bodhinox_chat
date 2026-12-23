@@ -15,10 +15,10 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PageLoading } from "@/components/ui/page-loading";
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "../settings-row";
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from "../settings-row";
 import { InlineError } from "@/components/ui/inline-error";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authFetch } from "@/lib/auth/client";
@@ -92,7 +92,7 @@ export function TeamsCard({ canEdit }: { canEdit: boolean }) {
   return (
     <SettingsGroup
       icon={UsersRound}
-      title={t("title")}
+      title={<span className="sr-only">{t("title")}</span>}
       footer={t("description")}
       action={!loading && !loadFailed ? (
         <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => setEditing("new")}>
@@ -203,12 +203,12 @@ function TeamDialog({ team, members, onClose, onSaved }: {
             </div>
           </fieldset>
         </div>
-        <SheetFooter className="flex-row flex-wrap justify-end p-0">
+        <SettingsSheetFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button>
           <Button type="button" onClick={save} disabled={saving || !name.trim()}>
             {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
           </Button>
-        </SheetFooter>
+        </SettingsSheetFooter>
       </SheetContent>
     </Sheet>
   );

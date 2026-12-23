@@ -15,14 +15,13 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import { formatDate } from '@/lib/format/date';
 import type { NeedsReviewItem, NeedsReviewPage } from '@/lib/needs-review/review';
 import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading } from './settings-row';
 
 export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const t = useTranslations('NeedsReview');
@@ -99,7 +98,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   const next = () => void load(Math.floor((items?.length ?? 0) / pageSize));
   const head = <SettingsPanelHead title={t('title')} description={t('subtitle')} note />;
   if (failed && !items) return <div>{head}<InlineError message={t('failed')} onRetry={() => void load(0)} /></div>;
-  if (!items) return <div>{head}<PageLoading rows={4} /></div>;
+  if (!items) return <div>{head}<SettingsLoading rows={4} /></div>;
   if (!items.length) return <div>{head}<EmptyState icon={CircleCheck} title={t('empty')} body={t('emptyBody')} /></div>;
 
   return (

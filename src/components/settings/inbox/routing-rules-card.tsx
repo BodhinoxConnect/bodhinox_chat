@@ -19,7 +19,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -30,7 +30,7 @@ import { createClient } from "@/lib/data/client";
 import { MAX_KEYWORDS, MAX_ROUTING_RULES, type AssignTo, type RoutingRule, type RoutingRuleInput } from "@/lib/inbox/routing-contract";
 import { NumberSelect } from "../numbers/number-select";
 import { numberLabel, useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers";
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "../settings-row";
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
@@ -476,12 +476,12 @@ function RuleDialog({ rule, members, teams, tags, numbers, describeAssignee, onC
             )}
           </section>
         </div>
-        <SheetFooter className="flex-row flex-wrap justify-end p-0">
+        <SettingsSheetFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button>
           <Button type="button" onClick={save} disabled={saving || !ready}>
             {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
           </Button>
-        </SheetFooter>
+        </SettingsSheetFooter>
       </SheetContent>
     </Sheet>
   );

@@ -4800,7 +4800,7 @@
     },
     "gallery": {
       "searchLabel": "Buscar modelos",
-      "searchPlaceholder": "Buscar por nome ou descrição",
+      "searchPlaceholder": "Buscar modelos",
       "categoriesLabel": "Categorias de modelos",
       "all": "Todos",
       "useThis": "Usar este",
@@ -5886,7 +5886,7 @@
       "removedToast": "{name} removido",
       "updatedToast": "{name} atualizado para {role}",
       "pendingInvitations": "Convites pendentes",
-      "inviteHint": "Por segurança, a URL do convite em texto puro só é exibida uma vez, na criação — para compartilhar de novo, exclua o convite abaixo e adicione outro.",
+      "inviteHint": "O link de convite aparece só uma vez, ao ser criado. Para compartilhar de novo, exclua o convite e adicione outro.",
       "noPendingTitle": "Nenhum convite pendente.",
       "noPendingDesc": "Clique em <bold>Adicionar membro</bold> acima para gerar um link compartilhável.",
       "untitledInvite": "Convite sem título",
@@ -5965,13 +5965,13 @@
       "inviteLink": "Link do convite",
       "copy": "Copiar",
       "saveLinkNow": "Salve este link agora.",
-      "saveLinkHint": "Nunca armazenamos o texto puro — ao fechar esta janela, a URL desaparece. Para compartilhar de novo, revogue este convite e crie outro.",
+      "saveLinkHint": "Copie o link agora. Ele não aparece de novo depois que você fechar. Para compartilhar mais tarde, exclua este convite e crie outro.",
       "sendViaWhatsApp": "Enviar pelo WhatsApp",
       "done": "Concluído",
       "dialogTitle": "Convidar um colega",
       "networkError": "Não foi possível conectar ao servidor. Tentar novamente?",
       "fallbackAccountName": "nossa conta do Bodhinox Connect",
-      "dialogDesc": "Gere um link de convite de uso único. Compartilhe pelo WhatsApp, Slack ou qualquer outro canal — não é preciso serviço de e-mail.",
+      "dialogDesc": "Crie um link que funciona uma única vez e compartilhe pelo WhatsApp, Slack ou onde quiser. Nenhum e-mail é enviado.",
       "roleLabel": "Função",
       "validForLabel": "Link válido por",
       "days1": "1 dia",
@@ -5979,8 +5979,8 @@
       "days30": "30 dias",
       "labelTitle": "Rótulo",
       "optional": "(opcional)",
-      "labelPlaceholder": "ex.: Sara — equipe de suporte",
-      "labelHint": "Ajuda você a lembrar para quem enviou o link na lista de pendentes abaixo.",
+      "labelPlaceholder": "ex.: Sara, equipe de suporte",
+      "labelHint": "Aparece na lista de convites pendentes.",
       "cancel": "Cancelar",
       "creating": "Criando...",
       "generateLink": "Gerar link",
@@ -6334,8 +6334,7 @@
         "conversations": "Conversas",
         "calls": "Chamadas",
         "advanced": "Avançado"
-      },
-      "reconnectDesc": "A Meta recusou o token de acesso deste número, então nada é enviado por ele e as campanhas em andamento estão pausadas. Desconecte-o, conecte-o de novo com \"{action}\" e retome as campanhas."
+      }
     },
     "sections": {
       "overview": "Visão geral",
@@ -6652,7 +6651,7 @@
       "creating": "Criando…",
       "createKey": "Criar chave",
       "copyTitle": "Copie sua chave de API",
-      "copyDesc": "Esta é a única vez em que a chave completa é exibida. Guarde-a em um lugar seguro — se perdê-la, revogue-a e crie outra.",
+      "copyDesc": "Esta é a única vez que a chave completa aparece. Guarde-a em um lugar seguro. Se a perder, revogue-a e crie outra.",
       "apiKeyLabel": "Chave de API",
       "copy": "Copiar",
       "copySuccess": "Chave de API copiada",
@@ -6929,7 +6928,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "Valor",
       "secretLabel": "Secreto",
-      "secretHint": "Valores secretos são armazenados criptografados, nunca mais exibidos e usados apenas em etapas de webhook de automações, nunca em mensagens a clientes. Salvar uma chave existente a substitui.",
+      "secretHint": "Usado em webhooks de automações, nunca em mensagens a clientes. Um valor secreto é criptografado e não aparece de novo. Salvar uma chave existente a substitui.",
       "save": "Salvar",
       "empty": "Ainda não há atributos.",
       "hidden": "Oculto",
@@ -19101,10 +19100,10 @@
   "AiFlowGenerator": {
     "button": "Criar com Khaga",
     "title": "Criar um fluxo com Khaga",
-    "description": "Descreva o que o chatbot deve fazer. Criamos um rascunho de fluxo que você pode revisar e editar antes de ativar.",
+    "description": "Diga o que ele deve fazer, com suas palavras.",
     "goalLabel": "Objetivo",
     "goalPlaceholder": "ex.: cumprimentar clientes que dizem oi, perguntar se querem rastrear um pedido ou falar com alguém e coletar o número do pedido.",
-    "draftNote": "O fluxo é salvo como rascunho e nunca é ativado automaticamente. Cada tentativa usa um quarto de crédito de IA.",
+    "draftNote": "Salvo como rascunho, nunca ativado sozinho. Cada tentativa usa um quarto de crédito de IA.",
     "ideasLabel": "Ou comece com uma ideia",
     "ideas": {
       "orders": {
@@ -22115,7 +22114,8 @@
       "deleteBody": "O Bodhinox deixa de verificá-la. Os anúncios que ela já pausou continuam pausados.",
       "deleteAction": "Excluir",
       "duplicate": "Duplicar",
-      "copyName": "{name} (cópia)"
+      "copyName": "{name} (cópia)",
+      "alertMe": "Me avisar"
     },
     "preview": {
       "title": "Prévia",
@@ -28274,7 +28274,7 @@
     "team": {
       "tabs": "Seções da equipe",
       "members": "Membros",
-      "groups": "Grupos",
+      "groups": "Equipes",
       "permissions": "Permissões",
       "seats": "{used} de {total} assentos em uso",
       "seatsOnPlan": "{used} de {total} assentos em uso no plano {plan}"
@@ -29338,7 +29338,7 @@
     "alwaysOn": "Sempre ativo",
     "setUp": "Configurar",
     "edit": "Editar",
-    "loadFailed": "Não foi possível carregar seus básicos do WhatsApp.",
+    "loadFailed": "Não foi possível carregar suas respostas.",
     "createFailed": "Não foi possível configurar. Tente de novo.",
     "whatsapp": {
       "defaultReply": "Resposta padrão",

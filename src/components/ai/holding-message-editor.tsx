@@ -6,9 +6,9 @@
 
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
 import { GROUP_SURFACE, ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
 import { Button } from '@/components/ui/button';
+import { useSettingsDraft } from '@/components/settings/settings-draft';
 import { groupedControl } from '@/components/ui/grouped-list';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,6 +40,13 @@ export function HoldingMessageEditor({ value, defaultText, busy, onSave }: Holdi
   const count = [...text.replace(/\r\n/g, '\n').trim()].length;
   const error = parsed.ok ? null : parsed.error === 'too_long' ? t('errors.too_long', { max: HOLDING_MESSAGE_MAX_CHARS }) : t('errors.content');
 
+  useSettingsDraft('ai:holding', {
+    dirty: !unchanged,
+    saving: busy,
+    save: () => (parsed.ok ? onSave(parsed.value) : undefined),
+    discard: () => setText(value ?? ''),
+  });
+
   return (
     <section className="flex flex-col gap-1.5" aria-labelledby={`${id}-title`}>
       <div className="px-4">
@@ -59,15 +66,9 @@ export function HoldingMessageEditor({ value, defaultText, busy, onSave }: Holdi
         </div>
         <div className={cn(ROW_HAIRLINE, 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5')}>
           <span className="text-footnote text-muted-foreground tabular-nums">{t('counter', { count, max: HOLDING_MESSAGE_MAX_CHARS })}</span>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {value !== null && (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(null)}>{t('reset')}</Button>
-            )}
-            <Button size="sm" disabled={busy || unchanged || !parsed.ok} onClick={() => { if (parsed.ok) void onSave(parsed.value); }}>
-              {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-              {t('save')}
-            </Button>
-          </div>
+          {value !== null && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(null)}>{t('reset')}</Button>
+          )}
         </div>
       </div>
     </section>

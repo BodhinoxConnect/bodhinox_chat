@@ -22,7 +22,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceAttribute } from '@/lib/workspace/attributes';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 export function WorkspaceAttributesSettings() {
   const t = useTranslations('Settings.workspaceAttributes');
@@ -133,7 +133,7 @@ export function WorkspaceAttributesSettings() {
             <SheetTitle>{t('add')}</SheetTitle>
             <SheetDescription>{t('secretHint')}</SheetDescription>
           </SheetHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <form className="flex flex-1 flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="workspace-attribute-key">{t('keyLabel')}</Label>
               <Input id="workspace-attribute-key" placeholder={t('keyPlaceholder')} value={key} maxLength={40}
@@ -148,10 +148,12 @@ export function WorkspaceAttributesSettings() {
               {t('secretLabel')}
               <Switch checked={secret} onCheckedChange={(checked) => setSecret(checked === true)} />
             </label>
-            <Button type="submit" className="min-h-11 w-full" disabled={busy || !key.trim() || !value || !allowed}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {t('save')}
-            </Button>
+            <SettingsSheetFooter>
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={busy || !key.trim() || !value || !allowed}>
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                {t('save')}
+              </Button>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

@@ -20,7 +20,7 @@ Started 24 December 2026. Covers everything under `/settings`. UI only: no serve
 - **Page**: one title. Back and forward arrows beside it.
 - **Groups**: a small heading, then one rounded group of rows. Title and short help on the left, one control on the right, both centred.
 - **Many things on one page**: a list with a status on each row; a row opens its own page (`&app=`).
-- **Saving**: a switch or a choice saves at once. Anything typed waits for the one Save bar at the bottom, which saves everything changed on the page. A form with keys or passwords keeps its own Connect button.
+- **Saving**: a switch or a choice saves at once. Anything typed waits for the one Save bar at the bottom, which saves everything changed on the page. A form with keys or passwords keeps its own Connect button. Two exceptions: on General and Your profile, choices wait for the bar too, because they are saved together with the typed fields beside them.
 - **Rare things**: behind one "Advanced" row. It opens by itself when a link or the search points inside it.
 - **Destructive things**: last on the page.
 
@@ -89,6 +89,48 @@ A tick means: follows the pattern, and looked at in the app. Notes say what was 
 - [ ] API key, webhook, webhook log, incoming link
 - [ ] Workspace attribute, conversion event
 - [ ] "More" menus and confirmation alerts
+
+## Choices made for you
+
+- Icons on the phone's settings list are grey too, like the laptop's.
+- Usage on Plan & billing is a plain list instead of coloured tiles. "No limit" is said once, under the list.
+- The Team page has no second "Members" heading: the tab above already says it.
+- "Step 1 · Connect provider" is now "Provider account".
+- "AI tokens this month" is gone from AI behaviour's quality list: the budget on the same page and AI usage both show it.
+- WhatsApp: when a number needs reconnecting, one message explains it and says what to do. The number's own row then shows only "Reconnect needed".
+- The buttons beside "Delete my account" read "Delete…", so the same words do not stand twice in a row.
+
+## Round 1
+
+Checked: every section at laptop width, every section at 320px for cut words and sideways scroll, General in dark, Hallmark's slop check on the changed files.
+
+Found and fixed:
+
+1. Rows, headings and hairlines started at three different distances from the edge. One now: 16px.
+2. Empty cards showed as a thin line (Privacy). Gone.
+3. Default language stood twice on General; its hours row repeated its own name.
+4. Audit log lines began with machine prefixes ("auth", "commerce") and the word "Other".
+5. A number that needs reconnecting also said "Connected".
+6. "Push notifications are not set up" was said twice.
+7. AI quality listed five zero rows with no replies to count.
+8. Names were cut at 320px on Integrations, Chat assignment and Team. They wrap now.
+9. Coloured icons remained on several pages. Grey now.
+
+Hallmark: 56 files, 11 fails, 14 reflexes, 5 warnings. Most came from shared parts it misreads; the real one was a long dash in the currency list, now a dot.
+
+## Round 2
+
+Method: Impeccable's audit, polish and clarify lists read against the pages, plus a script that compares every label with its help text for repeated words. Impeccable's own detector does not start on this Windows laptop.
+
+Found and fixed:
+
+1. Loading rows stood loose on the page, then jumped into a card. They now load inside the card (ten pages).
+2. The help button stood alone at the bottom of Plan & billing. It is in the header, as on Privacy.
+3. Usage alerts and the holding message had their own Save buttons. They use the Save bar.
+4. WhatsApp explained the same problem twice, with two different remedies.
+5. "Knowledge indexing…" was explained twice on AI usage, and "nothing is sent until a person presses Send" twice on AI behaviour.
+6. The Hindi WhatsApp warning told people to fill in a form that is not there. It now matches the other languages.
+7. Website chat pointed to "Settings > Inbox", a page with another name. It says "Working hours".
 
 ## Sources
 

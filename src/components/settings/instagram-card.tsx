@@ -43,7 +43,7 @@ import { GroupedListRow } from '@/components/ui/grouped-list';
 import { PageLoading } from '@/components/ui/page-loading';
 import { cn } from '@/lib/utils';
 import { useLimitUsage } from '@/lib/billing/client';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSwitchRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSwitchRow } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
@@ -121,7 +121,7 @@ export function InstagramCard() {
       <div className="space-y-6">
         <ChannelEnableRow channel="instagram" />
         {/* Instagram off for this workspace: only the switch above, nothing is loaded. */}
-        {enabled === null ? <PageLoading rows={2} /> : enabled ? <InstagramCardBody /> : null}
+        {enabled === null ? <SettingsLoading rows={2} /> : enabled ? <InstagramCardBody /> : null}
       </div>
     </section>
   );

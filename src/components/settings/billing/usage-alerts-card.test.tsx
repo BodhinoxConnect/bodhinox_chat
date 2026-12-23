@@ -21,7 +21,7 @@ const wrap = (node: React.ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{ UsageAlerts: en.UsageAlerts, UiKit: en.UiKit }} timeZone="UTC">{node}</NextIntlClientProvider>,
 );
 const form = (v: UsageAlertsView, draft: UsageAlertsDraft = usageAlertsDraft(v), error: React.ComponentProps<typeof UsageAlertsForm>['error'] = null) =>
-  wrap(<UsageAlertsForm view={v} draft={draft} error={error} saving={false} onChange={() => {}} onSave={() => {}} />);
+  wrap(<UsageAlertsForm view={v} draft={draft} error={error} saving={false} onChange={() => {}} />);
 const input = (html: string, id: string) => html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))?.[0] ?? '';
 
 /** Every Button the form renders, so its click handlers can be run without a DOM. */
@@ -32,7 +32,7 @@ function buttons(onChange: (next: Partial<UsageAlertsDraft>) => void) {
     if (child.type === Button) found.push(child.props as React.ComponentProps<typeof Button>);
     walk(child.props.children);
   });
-  const Probe = () => { const v = view(); const tree = UsageAlertsForm({ view: v, draft: usageAlertsDraft(v), error: null, saving: false, onChange, onSave: () => {} }); walk(tree); return tree; };
+  const Probe = () => { const v = view(); const tree = UsageAlertsForm({ view: v, draft: usageAlertsDraft(v), error: null, saving: false, onChange }); walk(tree); return tree; };
   wrap(<Probe />);
   return found;
 }

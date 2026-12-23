@@ -4800,7 +4800,7 @@
     },
     "gallery": {
       "searchLabel": "Search templates",
-      "searchPlaceholder": "Search by name or description",
+      "searchPlaceholder": "Search templates",
       "categoriesLabel": "Template categories",
       "all": "All",
       "useThis": "Use this",
@@ -5886,7 +5886,7 @@
       "removedToast": "Removed {name}",
       "updatedToast": "Updated {name} to {role}",
       "pendingInvitations": "Pending invitations",
-      "inviteHint": "The plaintext invite URL is only shown once at creation for security — to re-share, delete the invite below and add a new one.",
+      "inviteHint": "An invitation link is shown only once, when you create it. To share it again, delete the invitation and add a new one.",
       "noPendingTitle": "No pending invitations.",
       "noPendingDesc": "Click <bold>Add member</bold> above to generate a shareable link.",
       "untitledInvite": "Untitled invite",
@@ -5965,13 +5965,13 @@
       "inviteLink": "Invite link",
       "copy": "Copy",
       "saveLinkNow": "Save this link now.",
-      "saveLinkHint": "We never store the plaintext — once you close this dialog the URL is gone. To re-share, revoke this invite and create a new one.",
+      "saveLinkHint": "Copy the link now. It is not shown again after you close this. To share it later, delete this invitation and create a new one.",
       "sendViaWhatsApp": "Send via WhatsApp",
       "done": "Done",
       "dialogTitle": "Invite a teammate",
       "networkError": "Could not reach the server. Try again?",
       "fallbackAccountName": "our Bodhinox Connect account",
-      "dialogDesc": "Generate a one-time invite link. Share it via WhatsApp, Slack, or any channel you like — no email service required.",
+      "dialogDesc": "Create a link that works once, then share it on WhatsApp, Slack or anywhere else. No email is sent.",
       "roleLabel": "Role",
       "validForLabel": "Link valid for",
       "days1": "1 day",
@@ -5979,8 +5979,8 @@
       "days30": "30 days",
       "labelTitle": "Label",
       "optional": "(optional)",
-      "labelPlaceholder": "e.g. Sara — support team",
-      "labelHint": "Helps you remember who you sent the link to in the pending list below.",
+      "labelPlaceholder": "e.g. Sara, support team",
+      "labelHint": "Shown in the list of pending invitations.",
       "cancel": "Cancel",
       "creating": "Creating...",
       "generateLink": "Generate link",
@@ -6334,8 +6334,7 @@
         "conversations": "Conversations",
         "calls": "Calls",
         "advanced": "Advanced"
-      },
-      "reconnectDesc": "Meta refused this number's access token, so nothing sends from it and its running campaigns are paused. Disconnect it, connect it again with \"{action}\", then resume the campaigns."
+      }
     },
     "sections": {
       "overview": "Overview",
@@ -6652,7 +6651,7 @@
       "creating": "Creating…",
       "createKey": "Add key",
       "copyTitle": "Copy your API key",
-      "copyDesc": "This is the only time the full key is shown. Store it somewhere safe — if you lose it, revoke it and create a new one.",
+      "copyDesc": "This is the only time the full key is shown. Store it somewhere safe. If you lose it, revoke it and create a new one.",
       "apiKeyLabel": "API key",
       "copy": "Copy",
       "copySuccess": "API key copied",
@@ -6929,7 +6928,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "Value",
       "secretLabel": "Secret",
-      "secretHint": "Secret values are stored encrypted, never shown again, and only used in automation webhook steps — never in customer messages. Saving an existing key replaces it.",
+      "secretHint": "Used in automation webhooks, never in customer messages. A secret value is encrypted and not shown again. Saving a key that exists replaces it.",
       "save": "Save",
       "empty": "No attributes yet.",
       "hidden": "Hidden",
@@ -19101,10 +19100,10 @@
   "AiFlowGenerator": {
     "button": "Build with Khaga",
     "title": "Build a flow with Khaga",
-    "description": "Describe what the chatbot should do. We build a draft flow you can review and edit before activating it.",
+    "description": "Say what it should do, in your own words.",
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
-    "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
+    "draftNote": "Saved as a draft, never set live by itself. Each attempt uses a quarter of an AI credit.",
     "ideasLabel": "Or start from an idea",
     "ideas": {
       "orders": {
@@ -22115,7 +22114,8 @@
       "deleteBody": "Bodhinox stops checking it. Ads it already paused stay paused.",
       "deleteAction": "Delete",
       "duplicate": "Duplicate",
-      "copyName": "{name} (copy)"
+      "copyName": "{name} (copy)",
+      "alertMe": "Alert me"
     },
     "preview": {
       "title": "Preview",
@@ -28274,7 +28274,7 @@
     "team": {
       "tabs": "Team sections",
       "members": "Members",
-      "groups": "Groups",
+      "groups": "Teams",
       "permissions": "Permissions",
       "seats": "{used} of {total} seats used",
       "seatsOnPlan": "{used} of {total} seats used on the {plan} plan"
@@ -29338,7 +29338,7 @@
     "alwaysOn": "Always on",
     "setUp": "Set up",
     "edit": "Edit",
-    "loadFailed": "Couldn’t load your WhatsApp basics.",
+    "loadFailed": "Couldn’t load your replies.",
     "createFailed": "Couldn’t set it up. Try again.",
     "whatsapp": {
       "defaultReply": "Default reply",

@@ -11,6 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Loader2, Search } from "lucide-react";
+
+import { PageLoading } from "@/components/ui/page-loading";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
@@ -278,7 +280,9 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
         <div>
           {failed ? (
             <InlineError message={t("loadFailed")} onRetry={() => void fetchPage(query, null)} />
-          ) : entries.length === 0 && !loading ? (
+          ) : entries.length === 0 && loading ? (
+            <div className="p-2"><PageLoading rows={5} /></div>
+          ) : entries.length === 0 ? (
             <EmptyState icon={Search} title={tr("noMatch")} body={tr("noMatchHint")}
               action={filtered ? <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setFilters(EMPTY)}>{tr("clear")}</Button> : undefined} />
           ) : (
@@ -302,7 +306,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        {loading && <Loader2 className="size-4 animate-spin text-primary" aria-label={tr("loading")} />}
+        {loading && entries.length > 0 && <Loader2 className="size-4 animate-spin text-primary" aria-label={tr("loading")} />}
         {cursor && !loading && (
           <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => fetchPage(query, cursor)}>{t("loadMore")}</Button>
         )}

@@ -12,9 +12,9 @@ import { Loader2, UserRoundX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
-import { SettingsGroup, SettingsRow } from '../settings-row';
+import { SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
 
 const reloadInto = (path: string) => window.location.assign(path);
 
@@ -99,7 +99,7 @@ export function DeleteAccountCard() {
       title={t('title')}
       footer={t('description')}
       action={
-        <Button type="button" variant="outline" className="min-h-11 text-destructive sm:min-h-8" onClick={() => setOpen(true)}>{t('start')}</Button>
+        <Button type="button" variant="outline" aria-label={t('title')} className="min-h-11 text-destructive sm:min-h-8" onClick={() => setOpen(true)}>{t('start')}</Button>
       }
     >
       {!open && error ? <GroupError error={error} /> : null}
@@ -132,13 +132,13 @@ export function DeleteAccountCard() {
               <GroupError error={error} />
             </SettingsGroup>
           </div>
-          <SheetFooter>
+          <SettingsSheetFooter flush>
+            <Button variant="outline" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
             <Button variant="destructive" className="min-h-11" onClick={submit} disabled={busy || confirmText.trim() !== keyword}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('confirm')}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
     </>

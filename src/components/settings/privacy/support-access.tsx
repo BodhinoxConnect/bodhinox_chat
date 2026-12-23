@@ -13,11 +13,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { TenantSupportGrant } from '@/lib/platform/support';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from '../settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
 
 const DURATIONS = [60, 240, 1440] as const;
 const ERROR_CODES = ['invalid', 'not_found', 'grant_open', 'not_pending', 'not_active', 'request_expired'];
@@ -183,11 +183,11 @@ export function SupportAccess(): React.ReactElement | null {
               </SettingsGroup>
               {message && sheetOpen ? <p role="status" className="mt-3 px-4 text-sm">{message}</p> : null}
             </div>
-            <SheetFooter>
+            <SettingsSheetFooter flush>
               <Button type="submit" className="min-h-11" disabled={busy !== null || reason.trim().length < 10 || !email.includes('@')}>
                 {t('grant.submit')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

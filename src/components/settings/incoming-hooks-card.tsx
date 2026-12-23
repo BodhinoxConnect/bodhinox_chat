@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { templateVariableCount } from './commerce-rules-editor';
 import { NumberSelect } from './numbers/number-select';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 const API = '/api/account/incoming-hooks';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -309,9 +309,9 @@ function IncomingHooksCardInner() {
             <SheetDescription>{t('addressDesc')}</SheetDescription>
           </SheetHeader>
           {address && <HookAddress url={address} />}
-          <SheetFooter className="flex-row flex-wrap justify-end p-0">
+          <SettingsSheetFooter>
             <Button onClick={() => setAddress(null)}>{t('done')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
 
@@ -526,12 +526,12 @@ function HookForm({ initial, busy, onSave, onTest }: {
           {result && <HookTestResult result={result} />}
         </div>
       </div>
-      <SheetFooter className="flex-row flex-wrap justify-end">
+      <SettingsSheetFooter flush>
         <Button disabled={busy || !draft.name.trim() || !draft.phone.trim()} onClick={() => void onSave(draft.id, config)}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('save')}
         </Button>
-      </SheetFooter>
+      </SettingsSheetFooter>
     </>
   );
 }

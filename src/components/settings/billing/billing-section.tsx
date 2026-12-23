@@ -17,7 +17,6 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import { invalidatePlan, usePlanState } from '@/lib/billing/client';
 import { AddOnsCard } from './add-ons-card';
@@ -31,7 +30,7 @@ import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
 import { UsageAlertsCard } from './usage-alerts-card';
-import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { SettingsBlock, SettingsGroup, SettingsLoading, SettingsSwitchRow } from '../settings-row';
 
 const POLL_MS = 3_000;
 const POLL_LIMIT = 20;
@@ -230,7 +229,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       </div>
     );
-  if (!overview) return <PageLoading rows={view === 'plan' ? 2 : 4} />;
+  if (!overview) return <SettingsLoading rows={view === 'plan' ? 2 : 4} />;
   if (!overview.configured)
     return view === 'plan'
       // Without platform billing the plan card still names the workspace's plan.

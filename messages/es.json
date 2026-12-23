@@ -4800,7 +4800,7 @@
     },
     "gallery": {
       "searchLabel": "Buscar plantillas",
-      "searchPlaceholder": "Buscar por nombre o descripción",
+      "searchPlaceholder": "Buscar plantillas",
       "categoriesLabel": "Categorías de plantillas",
       "all": "Todas",
       "useThis": "Usar esta",
@@ -5886,7 +5886,7 @@
       "removedToast": "{name} eliminado",
       "updatedToast": "{name} actualizado a {role}",
       "pendingInvitations": "Invitaciones pendientes",
-      "inviteHint": "Por seguridad, la URL de la invitación en texto plano solo se muestra una vez, al crearla. Para volver a compartirla, elimina la invitación abajo y añade una nueva.",
+      "inviteHint": "El enlace de invitación se muestra solo una vez, al crearlo. Para compartirlo de nuevo, elimina la invitación y añade otra.",
       "noPendingTitle": "No hay invitaciones pendientes.",
       "noPendingDesc": "Haz clic en <bold>Añadir miembro</bold> arriba para generar un enlace para compartir.",
       "untitledInvite": "Invitación sin título",
@@ -5965,13 +5965,13 @@
       "inviteLink": "Enlace de invitación",
       "copy": "Copiar",
       "saveLinkNow": "Guarda este enlace ahora.",
-      "saveLinkHint": "Nunca almacenamos el texto plano: cuando cierres este diálogo, la URL desaparece. Para volver a compartirla, revoca esta invitación y crea una nueva.",
+      "saveLinkHint": "Copia el enlace ahora. No se vuelve a mostrar al cerrar esto. Para compartirlo más tarde, elimina esta invitación y crea otra.",
       "sendViaWhatsApp": "Enviar por WhatsApp",
       "done": "Listo",
       "dialogTitle": "Invitar a un compañero",
       "networkError": "No se pudo conectar con el servidor. ¿Intentar de nuevo?",
       "fallbackAccountName": "nuestra cuenta de Bodhinox Connect",
-      "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras; no se necesita servicio de correo.",
+      "dialogDesc": "Crea un enlace que funciona una sola vez y compártelo por WhatsApp, Slack o donde quieras. No se envía ningún correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
       "days1": "1 día",
@@ -5979,8 +5979,8 @@
       "days30": "30 días",
       "labelTitle": "Etiqueta",
       "optional": "(opcional)",
-      "labelPlaceholder": "p. ej. Sara — equipo de soporte",
-      "labelHint": "Te ayuda a recordar a quién enviaste el enlace en la lista de pendientes de abajo.",
+      "labelPlaceholder": "p. ej. Sara, equipo de soporte",
+      "labelHint": "Se muestra en la lista de invitaciones pendientes.",
       "cancel": "Cancelar",
       "creating": "Creando...",
       "generateLink": "Generar enlace",
@@ -6334,8 +6334,7 @@
         "conversations": "Conversaciones",
         "calls": "Llamadas",
         "advanced": "Avanzado"
-      },
-      "reconnectDesc": "Meta rechazó el token de acceso de este número, así que no se envía nada desde él y sus campañas en curso están en pausa. Desconéctalo, vuelve a conectarlo con \"{action}\" y reanuda las campañas."
+      }
     },
     "sections": {
       "overview": "Resumen",
@@ -6652,7 +6651,7 @@
       "creating": "Creando…",
       "createKey": "Crear clave",
       "copyTitle": "Copia tu clave de API",
-      "copyDesc": "Esta es la única vez que se muestra la clave completa. Guárdala en un lugar seguro; si la pierdes, revócala y crea una nueva.",
+      "copyDesc": "Es la única vez que se muestra la clave completa. Guárdala en un lugar seguro. Si la pierdes, revócala y crea otra.",
       "apiKeyLabel": "Clave de API",
       "copy": "Copiar",
       "copySuccess": "Clave de API copiada",
@@ -6929,7 +6928,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "Valor",
       "secretLabel": "Secreto",
-      "secretHint": "Los valores secretos se guardan cifrados, no se vuelven a mostrar y solo se usan en pasos de webhook de automatizaciones, nunca en mensajes a clientes. Guardar una clave existente la reemplaza.",
+      "secretHint": "Se usan en webhooks de automatizaciones, nunca en mensajes a clientes. Un valor secreto se cifra y no se vuelve a mostrar. Guardar una clave existente la reemplaza.",
       "save": "Guardar",
       "empty": "Aún no hay atributos.",
       "hidden": "Oculto",
@@ -19101,10 +19100,10 @@
   "AiFlowGenerator": {
     "button": "Crear con Khaga",
     "title": "Crear un flujo con Khaga",
-    "description": "Describe lo que debe hacer el chatbot. Creamos un borrador de flujo que puedes revisar y editar antes de activarlo.",
+    "description": "Di qué debe hacer, con tus propias palabras.",
     "goalLabel": "Objetivo",
     "goalPlaceholder": "p. ej., saludar a los clientes que escriben hola, preguntar si quieren rastrear un pedido o hablar con alguien, y pedir el número de pedido.",
-    "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
+    "draftNote": "Se guarda como borrador y nunca se activa solo. Cada intento usa un cuarto de crédito de IA.",
     "ideasLabel": "O empieza con una idea",
     "ideas": {
       "orders": {
@@ -22115,7 +22114,8 @@
       "deleteBody": "Bodhinox deja de comprobarla. Los anuncios que ya pausó siguen en pausa.",
       "deleteAction": "Eliminar",
       "duplicate": "Duplicar",
-      "copyName": "{name} (copia)"
+      "copyName": "{name} (copia)",
+      "alertMe": "Avisarme"
     },
     "preview": {
       "title": "Vista previa",
@@ -28274,7 +28274,7 @@
     "team": {
       "tabs": "Secciones del equipo",
       "members": "Miembros",
-      "groups": "Grupos",
+      "groups": "Equipos",
       "permissions": "Permisos",
       "seats": "{used} de {total} puestos en uso",
       "seatsOnPlan": "{used} de {total} puestos en uso en el plan {plan}"
@@ -29338,7 +29338,7 @@
     "alwaysOn": "Siempre activo",
     "setUp": "Configurar",
     "edit": "Editar",
-    "loadFailed": "No se pudieron cargar tus básicos de WhatsApp.",
+    "loadFailed": "No se pudieron cargar tus respuestas.",
     "createFailed": "No se pudo configurar. Inténtalo de nuevo.",
     "whatsapp": {
       "defaultReply": "Respuesta predeterminada",

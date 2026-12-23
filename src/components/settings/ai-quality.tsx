@@ -3,8 +3,7 @@
 /**
  * Settings -> AI assistant -> quality (Phase 13): how staff used the AI's
  * suggestions over the last 30 days (accepted as written, edited, rejected,
- * median edit size), how often guards fired, how assessments were made and
- * this month's AI tokens. Admins with 'ai.settings' only (GET /api/ai/quality).
+ * median edit size), how often guards fired and how assessments were made. Admins with 'ai.settings' only (GET /api/ai/quality).
  * Counts only: no suggestion text or customer content is shown here.
  */
 
@@ -99,9 +98,8 @@ export function AiQuality() {
               <StatRow label={t('rejected')} value={pct(view.replies.rejection_rate)} hint={n(view.replies.rejected)} />
               <StatRow label={t('medianEdit')} value={editShare(view.replies.median_edit_distance)} hint={t('medianEditHint')} />
               </>}
-              <StatRow label={t('summaries')} value={n(view.summaries)} />
+              {(view.replies.total > 0 || view.summaries > 0) && <StatRow label={t('summaries')} value={n(view.summaries)} />}
               <StatRow label={t('routedToStaff')} value={n(view.routed_to_staff)} />
-              <StatRow label={t('tokensThisMonth')} value={n(view.tokens_this_month)} />
             </dl>
             <div className="text-muted-foreground text-sm">
               {t('assessments', { model: view.assessments.model, keyword: view.assessments.deterministic })}
@@ -127,7 +125,6 @@ export function AiQuality() {
                 </ul>
               )}
             </div>
-            <p className="text-muted-foreground text-xs">{t('autonomyNote')}</p>
           </>
         )}
       </SettingsBlock>

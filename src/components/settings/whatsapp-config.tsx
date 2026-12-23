@@ -15,10 +15,9 @@ import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup, SettingsSwitchRow } from './settings-row';
+import { SettingsGroup, SettingsSwitchRow, SettingsLoading } from './settings-row';
 import { IceBreakersCard } from './ice-breakers-card';
 import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -33,6 +32,7 @@ import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import { ConsentPolicySection } from './consent-policy-section';
+import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
@@ -116,7 +116,7 @@ export function WhatsAppConfig() {
       <div className="space-y-6">
         <ChannelEnableRow channel="whatsapp" />
         {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
-        {enabled === null ? <PageLoading rows={4} /> : enabled ? <WhatsAppConfigBody /> : null}
+        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody /> : null}
       </div>
     </section>
   );
@@ -407,13 +407,16 @@ function WhatsAppConfigBody() {
     }
   }
 
-  if (loading) return <PageLoading rows={4} />;
+  if (loading) return <SettingsLoading rows={4} />;
 
   const showResetBanner = resetReason === 'token_corrupted';
   // An admin disconnected this number: a reconnect hint, not an error.
   const numberDisconnected = resetReason === 'number_disconnected' || Boolean(selectedNumber?.removed);
   // The number itself is connected but the page's check with Meta failed: a warning, not "not connected".
   const checkFailed = connectionStatus !== 'connected' && !numberDisconnected && selectedNumber?.status === 'connected';
+  // The number's own row offers "Reconnect with Facebook" where that is set up; otherwise the banner explains it.
+  const needsReconnect = checkFailed && Boolean(selectedNumber?.needs_reconnect);
+  const rowReconnects = needsReconnect && canEditSettings && embeddedSignupPublicConfig() !== null;
   // The page's header button: once a number exists it reads "Add number".
   const addAction = tn('chooser.addNumber');
 
@@ -509,6 +512,7 @@ function WhatsAppConfigBody() {
     <NumbersList
       numbers={numbers}
       selectedId={config?.id ?? null}
+      explainedId={needsReconnect && !rowReconnects ? config?.id : undefined}
       canEdit={canEditSettings}
       onSelect={(id) => {
         if (accountId) void fetchConfig(accountId, id);
@@ -575,9 +579,9 @@ function WhatsAppConfigBody() {
                       : t('notConnected')}
               </AlertTitle>
             </div>
-            {connectionStatus !== 'connected' && (
+            {connectionStatus !== 'connected' && !rowReconnects && (
               <AlertDescription className="text-muted-foreground">
-                {numberDisconnected ? t('numberDisconnectedHint', { action: addAction }) : t('notConnectedDesc', { action: addAction })}
+                {needsReconnect ? tn('settings.reconnectHint') : t(numberDisconnected ? 'numberDisconnectedHint' : 'notConnectedDesc', { action: addAction })}
               </AlertDescription>
             )}
             {connectionStatus !== 'connected' && (statusMessage || statusMeta) && (

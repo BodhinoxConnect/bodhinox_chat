@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
@@ -25,7 +25,7 @@ import { CommerceFollowupsEditor } from './commerce-followups-editor';
 import { CommerceRulesEditor } from './commerce-rules-editor';
 import { codOf, WooCodConfirm, type CodTemplate } from './woocommerce-cod-confirm';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSheetFooter } from './settings-row';
 
 interface WooStore {
   id: string;
@@ -306,9 +306,9 @@ function WooCommerceCardInner() {
               </div>
             </div>
           )}
-          <SheetFooter className="flex-row flex-wrap justify-end p-0">
+          <SettingsSheetFooter>
             <Button onClick={() => setCreated(null)}>{t('done')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
     </section>

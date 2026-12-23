@@ -12,14 +12,13 @@ import { currentPushSubscription, disablePush, enablePush, pushSupported, type P
 import { QUIET_HOURS_EVENT } from '@/lib/notifications/quiet-hours-store';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BrowserNotificationRows } from './browser-notifications-card';
 import { FailureSummaryCard } from './failure-summary-card';
 import { InstantAlertsCard } from './instant-alerts-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
 import { TimePicker } from '@/components/ui/date-picker';
 
@@ -305,7 +304,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
     <section data-support-area="settings.notifications" className={cn('space-y-6', className)}>
       <SettingsPanelHead title={t('title')} description={t('description')} note />
       {loading ? (
-        <PageLoading rows={5} />
+        <SettingsLoading rows={5} />
       ) : error || !draft || !loaded ? (
         <InlineError message={t('loadFailed')} onRetry={() => setRetry((v) => v + 1)} />
       ) : (

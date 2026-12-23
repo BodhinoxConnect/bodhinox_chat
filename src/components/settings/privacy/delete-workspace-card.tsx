@@ -10,9 +10,9 @@ import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
-import { SettingsBlock, SettingsGroup, SettingsRow } from '../settings-row';
+import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
 
 /** Type-to-confirm: the typed name matches a workspace name that has loaded (never two empty strings). */
 export function deletionNameConfirmed(typed: string, workspaceName: string): boolean {
@@ -142,13 +142,13 @@ export function DeleteWorkspaceRow({
               <GroupError error={error} />
             </SettingsGroup>
           </div>
-          <SheetFooter>
+          <SettingsSheetFooter flush>
+            <Button variant="outline" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
             <Button variant="destructive" className="min-h-11" onClick={submit} disabled={busy || !deletionNameConfirmed(confirmName, workspaceName)}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('confirm')}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
     </>
