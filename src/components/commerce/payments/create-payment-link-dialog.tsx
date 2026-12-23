@@ -146,10 +146,13 @@ export function CreatePaymentLinkDialog({
           {created ? (
             <Button variant="outline" onClick={() => onOpenChange(false)}>{t("done")}</Button>
           ) : (
+            <>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
             <Button onClick={() => void submit()} disabled={busy || !amount.trim() || !/^[A-Z]{3}$/.test(currency) || !requestId}>
               {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("submit")}
             </Button>
+            </>
           )}
         </SheetFooter>
       </SheetContent>

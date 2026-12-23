@@ -170,7 +170,7 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
         <SheetFooter className="flex-row items-center gap-2 border-t border-border/70">
           <span className="me-auto min-w-0">
             <span className="block text-xs text-muted-foreground">{t("total")}</span>
-            <strong className="block text-[17px] font-semibold tabular-nums" aria-live="polite">{money(total)}</strong>
+            <strong className="block text-[17px] font-semibold tabular-nums" aria-live="polite">{currency ? money(total) : "—"}</strong>
           </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tOrders("cancel")}</Button>
           <Button disabled={busy || !requestId} onClick={() => void submit()}>

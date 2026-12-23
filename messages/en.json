@@ -11989,8 +11989,6 @@
           "unavailable": "Last sync failed: WhatsApp was unavailable. It will retry automatically.",
           "too_many_products": "Last sync stopped at 10,000 products. Larger catalogues are only partly shown."
         },
-        "cart": "Cart",
-        "visible": "Catalogue button",
         "settingsSaved": "Settings saved.",
         "settingsError": "Settings could not be saved.",
         "syncNow": "Sync now",
@@ -12002,7 +12000,8 @@
         "unlinkConfirm": "Unlink",
         "unlinked": "Catalogue unlinked.",
         "unlinkError": "The catalogue could not be unlinked.",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "actions": "More for {name}"
       },
       "connect": {
         "title": "Connect a catalogue",
@@ -12026,7 +12025,7 @@
         "connectedSettingsPending": "Catalogue connected and products are syncing. WhatsApp did not turn on the cart and catalogue button just now: switch them on from the catalogue card in a minute."
       },
       "products": {
-        "title": "Products",
+        "title": "WhatsApp sync",
         "description": "Your WhatsApp catalogue products, kept in sync with Meta Commerce Manager.",
         "listTitle": "Products",
         "search": "Search by name or content ID",
@@ -18165,8 +18164,8 @@
       "colStatus": "Status",
       "colActions": "Actions",
       "sourceFlow": "Flow",
-      "sourceConversation": "Conversation",
-      "sourceOrder": "Order",
+      "sourceConversation": "Open chat",
+      "sourceOrder": "Open order",
       "sourceManual": "Manual",
       "copy": "Copy link",
       "copied": "Link copied.",
@@ -18193,7 +18192,8 @@
       "unknownHelp": "Razorpay did not confirm the link yet. Use “Check status” on the Payments page before creating another.",
       "failed": "Could not create the link.",
       "copy": "Copy link",
-      "copyFailed": "Could not copy."
+      "copyFailed": "Could not copy.",
+      "cancel": "Cancel"
     },
     "tabs": {
       "links": "Payment links",

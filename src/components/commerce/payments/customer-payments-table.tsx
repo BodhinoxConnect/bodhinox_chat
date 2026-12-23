@@ -140,7 +140,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
                 <TableHead>{t("colSource")}</TableHead>
                 <TableHead>{t("colSettlement")}</TableHead>
                 {!orderId && <TableHead>{t("colFor")}</TableHead>}
-                <TableHead className="text-right">{t("colActions")}</TableHead>
+                <TableHead><span className="sr-only">{t("colActions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody data-support-redact="">
@@ -156,7 +156,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
                   <TableCell className="text-xs">
                     {p.source === "offline"
                       ? <span>{t("offline", { method: t(`methods.${p.method ?? "other"}`) })}{p.offline_reference ? ` · ${p.offline_reference}` : ""}</span>
-                      : <span className="font-mono">{p.provider_payment_id}</span>}
+                      : <span className="block max-w-36 truncate font-mono" title={p.provider_payment_id ?? undefined}>{p.provider_payment_id}</span>}
                   </TableCell>
                   <TableCell>{paymentBadge(p)}</TableCell>
                   {!orderId && (
@@ -204,7 +204,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
                   <TableHead>{t("colAmount")}</TableHead>
                   <TableHead>{tr("colReason")}</TableHead>
                   <TableHead>{tr("colStatus")}</TableHead>
-                  <TableHead className="text-right">{t("colActions")}</TableHead>
+                  <TableHead><span className="sr-only">{t("colActions")}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody data-support-redact="">

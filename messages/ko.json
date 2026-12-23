@@ -11989,8 +11989,6 @@
           "unavailable": "마지막 동기화 실패: WhatsApp을 사용할 수 없었습니다. 자동으로 다시 시도합니다.",
           "too_many_products": "마지막 동기화가 상품 10,000개에서 멈췄습니다. 더 큰 카탈로그는 일부만 표시됩니다."
         },
-        "cart": "장바구니",
-        "visible": "카탈로그 버튼",
         "settingsSaved": "설정을 저장했습니다.",
         "settingsError": "설정을 저장할 수 없습니다.",
         "syncNow": "지금 동기화",
@@ -12002,7 +12000,8 @@
         "unlinkConfirm": "연결 해제",
         "unlinked": "카탈로그 연결을 해제했습니다.",
         "unlinkError": "카탈로그 연결을 해제할 수 없습니다.",
-        "cancel": "취소"
+        "cancel": "취소",
+        "actions": "{name} 더 보기"
       },
       "connect": {
         "title": "카탈로그 연결",
@@ -12026,7 +12025,7 @@
         "connectedSettingsPending": "카탈로그가 연결되었고 상품을 동기화하는 중입니다. WhatsApp이 방금 장바구니와 카탈로그 버튼을 켜지 못했습니다. 잠시 후 카탈로그 카드에서 켜 주세요."
       },
       "products": {
-        "title": "상품",
+        "title": "WhatsApp 동기화",
         "description": "Meta Commerce Manager와 동기화되는 WhatsApp 카탈로그 상품입니다.",
         "listTitle": "상품",
         "search": "이름 또는 콘텐츠 ID로 검색",
@@ -18165,8 +18164,8 @@
       "colStatus": "상태",
       "colActions": "작업",
       "sourceFlow": "플로우",
-      "sourceConversation": "대화",
-      "sourceOrder": "주문",
+      "sourceConversation": "채팅 열기",
+      "sourceOrder": "주문 열기",
       "sourceManual": "수동",
       "copy": "링크 복사",
       "copied": "링크를 복사했습니다.",
@@ -18193,7 +18192,8 @@
       "unknownHelp": "Razorpay가 아직 링크를 확인하지 않았습니다. 새로 만들기 전에 결제 페이지에서 “상태 확인”을 사용하세요.",
       "failed": "링크를 만들지 못했습니다.",
       "copy": "링크 복사",
-      "copyFailed": "복사하지 못했습니다."
+      "copyFailed": "복사하지 못했습니다.",
+      "cancel": "취소"
     },
     "tabs": {
       "links": "결제 링크",

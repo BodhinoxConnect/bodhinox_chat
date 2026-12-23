@@ -179,7 +179,7 @@ export function CounterSale() {
           <div className="flex items-center gap-3 rounded-2xl bg-muted p-3 max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:shadow-md">
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">{t("estimate")}</p>
-              <p className="text-lg font-semibold tabular-nums" aria-live="polite">{money(estimate)}</p>
+              <p className="text-lg font-semibold tabular-nums" aria-live="polite">{currency ? money(estimate) : "—"}</p>
             </div>
             <Button size="lg" className="pointer-coarse:h-11" disabled={busy || cart.length === 0 || (!walkIn && !contact) || !requestId} onClick={() => void pay()}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("takePayment")}

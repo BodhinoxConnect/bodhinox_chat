@@ -11989,8 +11989,6 @@
           "unavailable": "La última sincronización falló: WhatsApp no estaba disponible. Se reintentará automáticamente.",
           "too_many_products": "La última sincronización se detuvo en 10.000 productos. Los catálogos más grandes se muestran solo en parte."
         },
-        "cart": "Carrito",
-        "visible": "Botón del catálogo",
         "settingsSaved": "Configuración guardada.",
         "settingsError": "No se pudo guardar la configuración.",
         "syncNow": "Sincronizar ahora",
@@ -12002,7 +12000,8 @@
         "unlinkConfirm": "Desvincular",
         "unlinked": "Catálogo desvinculado.",
         "unlinkError": "No se pudo desvincular el catálogo.",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "actions": "Más para {name}"
       },
       "connect": {
         "title": "Conectar un catálogo",
@@ -12026,7 +12025,7 @@
         "connectedSettingsPending": "Catálogo conectado y los productos se están sincronizando. WhatsApp no activó ahora el carrito ni el botón del catálogo: actívalos desde la tarjeta del catálogo en un minuto."
       },
       "products": {
-        "title": "Productos",
+        "title": "Sincronización con WhatsApp",
         "description": "Los productos de tu catálogo de WhatsApp, sincronizados con Meta Commerce Manager.",
         "listTitle": "Productos",
         "search": "Buscar por nombre o ID de contenido",
@@ -18165,8 +18164,8 @@
       "colStatus": "Estado",
       "colActions": "Acciones",
       "sourceFlow": "Flujo",
-      "sourceConversation": "Conversación",
-      "sourceOrder": "Pedido",
+      "sourceConversation": "Abrir chat",
+      "sourceOrder": "Abrir pedido",
       "sourceManual": "Manual",
       "copy": "Copiar enlace",
       "copied": "Enlace copiado.",
@@ -18193,7 +18192,8 @@
       "unknownHelp": "Razorpay aún no ha confirmado el enlace. Usa «Comprobar el estado» en la página de Pagos antes de crear otro.",
       "failed": "No se pudo crear el enlace.",
       "copy": "Copiar enlace",
-      "copyFailed": "No se pudo copiar."
+      "copyFailed": "No se pudo copiar.",
+      "cancel": "Cancelar"
     },
     "tabs": {
       "links": "Enlaces de pago",
