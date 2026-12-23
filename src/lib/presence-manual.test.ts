@@ -101,6 +101,22 @@ describe('available, busy, away (v3.0-d, while the server has the status route)'
     expect(mod.isManualAway()).toBe(true);
   });
 
+  it('two refused saves at once go back to the stored status, not to the first unsaved one', async () => {
+    const stored = async () => json({ status: 'available', on_shift: true });
+    authFetch.mockImplementationOnce(stored);
+    await mod.refreshManualAway();
+    const refuse: (() => void)[] = [];
+    authFetch.mockImplementation(() => new Promise<Response>((resolve) => { refuse.push(() => resolve(json({}, 429))); }));
+    const saving = [mod.setManualStatus('away'), mod.setManualStatus('busy')];
+    refuse.forEach((answer) => answer());
+    expect(await Promise.all(saving)).toEqual([false, false]);
+    expect(mod.isManualAway()).toBe(false);
+    // A save that worked stays, also when the refusal of the later one is answered first.
+    authFetch.mockImplementationOnce(async () => json({ status: 'away', on_shift: true })).mockImplementationOnce(async () => json({}, 429));
+    expect(await Promise.all([mod.setManualStatus('away'), mod.setManualStatus('busy')])).toEqual([true, false]);
+    expect(mod.isManualAway()).toBe(true);
+  });
+
   it('keeps what it knows when the status route fails for another reason than 404', async () => {
     authFetch.mockImplementationOnce(async () => json({ status: 'away', on_shift: true }));
     await mod.refreshManualAway();

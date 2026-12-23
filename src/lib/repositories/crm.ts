@@ -303,8 +303,9 @@ export async function executeInTransaction(
     ...query.values
   );
   if (spec.count && spec.operation !== 'select') count = raw.length;
-  // v3.0-d: a chat assigned by hand (the inbox picker, "assign to me") may give its contact an owner.
-  if (browser && spec.resource === 'conversations' && spec.operation === 'update' && contactOwnerAutoEnabled()) {
+  // v3.0-d: a chat assigned by hand (the inbox picker, "assign to me", taking over from the AI) may give its contact an
+  // owner. Not for the worker role: flows, automations and the AI hand-off assign with it.
+  if (!worker && spec.resource === 'conversations' && spec.operation === 'update' && contactOwnerAutoEnabled()) {
     const assignee = (spec.values as Row | undefined)?.assigned_agent_id;
     if (typeof assignee === 'string')
       await ownerFromAssignment(tx as unknown as TenantTransaction, context,

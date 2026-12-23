@@ -128,6 +128,9 @@ describe.skipIf(!fixtureDatabaseUrls())('member status (real database)', { timeo
     // Choosing a status does not bring them back either.
     expect(await writeManualStatus(agent.context, 'busy')).toEqual({ status: 'busy', on_shift: false });
     expect((await row(agent.userId)).last_seen_at).toEqual(old);
+    // Nor does the Away switch of an older tab.
+    for (const away of [true, false]) expect(await writeManualAway(agent.context, away)).toBe(away);
+    expect((await row(agent.userId)).last_seen_at).toEqual(old);
 
     vi.stubEnv('AGENT_STATUS_V2_ENABLED', '');
     await beat(agent.context);

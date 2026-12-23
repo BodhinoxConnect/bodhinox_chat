@@ -21,6 +21,18 @@ let state: ManualState = { status: 'available', available: false, onShift: true 
 let loading: Promise<void> | null = null;
 /** Counts saves: a read that began before one must not put the old value back. */
 let saves = 0;
+/** The last status the server answered with: what a refused save goes back to, never another unsaved one. */
+let confirmed: ManualStatus = 'available';
+/** The save `confirmed` is from: the late answer of an earlier one does not replace it. */
+let confirmedBy = 0;
+/** The latest refused save: when it was also the last one, the answer of an earlier save still shows. */
+let refused = 0;
+
+/** What a read says. */
+function confirm(next: Partial<ManualState>): void {
+  if (next.status) confirmed = next.status;
+  set(next);
+}
 
 function set(next: Partial<ManualState>): void {
   const merged = { ...state, ...next };
@@ -43,7 +55,7 @@ export function refreshManualAway(): Promise<void> {
       const current = await authFetch(STATUS_URL, { cache: 'no-store' });
       if (current.ok) {
         const next = fromStatusBody((await current.json()) as { status?: unknown; on_shift?: unknown });
-        if (saves === before) set(next);
+        if (saves === before) confirm(next);
         return;
       }
       if (current.status !== 404) return;
@@ -51,7 +63,7 @@ export function refreshManualAway(): Promise<void> {
       if (response.ok) {
         const body = (await response.json()) as { away?: unknown };
         if (typeof body.away === 'boolean' && saves === before)
-          set({ status: body.away ? 'away' : 'available', available: false, onShift: true });
+          confirm({ status: body.away ? 'away' : 'available', available: false, onShift: true });
       }
     } catch {
       // Offline or signed out: keep the last known value.
@@ -72,17 +84,21 @@ export function isStatusV2Available(): boolean {
 }
 
 async function save(next: ManualStatus, url: string, body: object, read: (answer: Record<string, unknown>) => Partial<ManualState>): Promise<boolean> {
-  const before = state.status;
   const mine = ++saves;
   set({ status: next });
   try {
     const response = await authFetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) throw new Error('Status not saved');
     const answer = read((await response.json()) as Record<string, unknown>);
-    if (saves === mine) set(answer);
+    if (saves === mine || (saves === refused && mine > confirmedBy)) set(answer);
+    if (answer.status && mine > confirmedBy) {
+      confirmed = answer.status;
+      confirmedBy = mine;
+    }
     return true;
   } catch {
-    if (saves === mine) set({ status: before });
+    refused = Math.max(refused, mine);
+    if (saves === mine) set({ status: confirmed });
     return false;
   }
 }

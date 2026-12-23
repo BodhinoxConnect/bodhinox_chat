@@ -7,8 +7,9 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { bulkConversationAction } from '@/lib/inbox/bulk-actions';
 import { loadInboxSettings, saveInboxSettings } from '@/lib/inbox/inbox-settings';
-import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
+import { applyInboundLifecycle, claimOnAgentReply } from '@/lib/inbox/lifecycle';
 import { createRoutingRule, runReassign } from '@/lib/inbox/routing';
+import { createScopedClient } from '@/lib/data/server';
 import { executeQuery } from '@/lib/repositories/crm';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { ownerFromAssignment } from './owner-auto';
@@ -105,6 +106,24 @@ describe.skipIf(!fixtureDatabaseUrls())('automatic contact owner (real database)
     expect(await runReassign(account(), job)).toBe('reassigned');
     expect(await ownerOf(c.contactId)).toBe(agent.userId);
     expect(await activity(c.contactId)).toHaveLength(1);
+  });
+
+  it('claiming a chat by replying, and taking it over from the AI, set it; the worker client of flows does not', async () => {
+    const { agent } = users();
+    const replied = await chat(), taken = await chat(), flow = await chat();
+    expect(await claimOnAgentReply(agent.context, replied.conversationId)).toBe(true);
+    expect(await ownerOf(replied.contactId)).toBe(agent.userId);
+    expect(await activity(replied.contactId)).toEqual([auto(agent.userId, agent.userId)]);
+
+    // As POST /api/ai/autoreply/[conversationId] writes with assign_to_me, and as the assign action of flows does.
+    const take = async (c: typeof taken, worker: boolean) => {
+      const db = createScopedClient(worker ? { accountId: account(), role: 'owner' } : agent.context, undefined, worker);
+      expect((await db.from('conversations').update({ bot_paused: true, assigned_agent_id: agent.userId }).eq('id', c.conversationId).eq('account_id', account())).error).toBeNull();
+      expect((await q('SELECT assigned_agent_id::text AS id FROM conversations WHERE id=$1', [c.conversationId]))[0].id).toBe(agent.userId);
+    };
+    await take(taken, false);
+    await take(flow, true);
+    expect([await ownerOf(taken.contactId), await ownerOf(flow.contactId)]).toEqual([agent.userId, null]);
   });
 
   it('two assignments at once set the owner once', async () => {

@@ -46,20 +46,24 @@ export async function readManualAway(context: TenantContext): Promise<boolean> {
 
 /**
  * Sets the caller's own switch. On: status 'away' at once. Off: status 'online' and last_seen_at
- * now, so the member is assignable again without waiting for the next heartbeat.
+ * now, so the member is assignable again without waiting for the next heartbeat. With AGENT_STATUS_V2_ENABLED
+ * (v3.0-d; a tab from before it still writes here) not outside their shift, as in writeManualStatus.
  */
 export async function writeManualAway(context: TenantContext, away: boolean): Promise<boolean> {
   const ctx = own(context);
   const status = away ? 'away' : 'online';
-  const rows = await withTenant(ctx, (tx) => tx.$queryRaw<{ manual_away: boolean }[]>`
+  return withTenant(ctx, async (tx) => {
+    const seen = away || !agentStatusV2Enabled() || await isOpen(tx, ctx.accountId, { kind: 'member', userId: ctx.userId });
+    const rows = await tx.$queryRaw<{ manual_away: boolean }[]>`
     INSERT INTO member_presence(account_id,user_id,status,last_seen_at,manual_away)
-    VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${status},now(),${away})
+    VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${status},CASE WHEN ${seen}::boolean THEN now() ELSE to_timestamp(0) END,${away})
     ON CONFLICT(account_id,user_id) DO UPDATE
       SET manual_away=EXCLUDED.manual_away,status=EXCLUDED.status,
         manual_busy=CASE WHEN EXCLUDED.manual_away THEN false ELSE member_presence.manual_busy END,
-        last_seen_at=CASE WHEN EXCLUDED.manual_away THEN member_presence.last_seen_at ELSE now() END
-    RETURNING manual_away`);
-  return rows[0].manual_away;
+        last_seen_at=CASE WHEN EXCLUDED.manual_away OR NOT ${seen}::boolean THEN member_presence.last_seen_at ELSE now() END
+    RETURNING manual_away`;
+    return rows[0].manual_away;
+  });
 }
 
 // ---------------------------------------------------------------- v3.0-d: available, busy, away

@@ -127,6 +127,24 @@ describe.skipIf(!fixtureDatabaseUrls())('routing v2 (real database)', { timeout:
     expect(new Set([await pick(MONDAY_NOON), await pick(MONDAY_NOON), await pick(MONDAY_NOON)])).toEqual(new Set([owner, admin, agent]));
   });
 
+  it('passes a rule for one member who is off shift, and the round robin of automations skips them', async () => {
+    await rule({}, to(agent));
+    await rule({}, everyone());
+    await shift(agent, 'tue', 60, 120);
+    expect(new Set([await pick(MONDAY_NOON), await pick(MONDAY_NOON), await pick(MONDAY_NOON)])).toEqual(new Set([owner, admin]));
+    expect(await pick(new Date('2026-01-05T20:00:00Z'))).toBe(agent);
+
+    // The automations pick is always "now": a minute-long shift twelve hours away is off shift at any time of day.
+    await q('DELETE FROM agent_shifts WHERE account_id=$1', [account()]);
+    const [{ day, minute }] = await q<{ day: string; minute: number }>(`SELECT lower(to_char(t,'Dy')) AS day,(extract(hour FROM t)*60+extract(minute FROM t))::int AS minute
+      FROM (SELECT (now() AT TIME ZONE 'Asia/Kolkata') + interval '12 hours' AS t) later`);
+    await shift(agent, day, Math.min(minute, 1438), Math.min(minute, 1438) + 1);
+    const turns = async () => new Set([await nextRoundRobinAgent(account()), await nextRoundRobinAgent(account()), await nextRoundRobinAgent(account())]);
+    expect(await turns()).toEqual(new Set([owner, admin]));
+    vi.stubEnv('ROUTING_V2_ENABLED', '');
+    expect(await turns()).toEqual(new Set([owner, admin, agent]));
+  });
+
   it('the reassign hand-off passes a member who is off shift', async () => {
     const { id } = await rule({}, everyone(), 5);
     await shift(admin, 'tue', 60, 120);

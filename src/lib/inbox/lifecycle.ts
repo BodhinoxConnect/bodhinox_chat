@@ -175,7 +175,10 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       try {
         const member = await fromLink('message');
         await tx.$executeRaw`RELEASE SAVEPOINT inbound_link`;
-        if (member) return { ...result, state: 'assigned', routedTo: member };
+        if (member) {
+          await ownerFromAssignment(tx, { accountId }, [conversationId], member);
+          return { ...result, state: 'assigned', routedTo: member };
+        }
       } catch (error) {
         await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_link`;
         if (!isAssigneeRefusal(error)) throw error;
@@ -262,10 +265,14 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
  */
 export async function claimOnAgentReply(tenant: TenantContext, conversationId: string): Promise<boolean> {
   if (!tenant.userId || !tenant.role || tenant.role === 'viewer') return false;
-  const updated = await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE conversations SET assigned_agent_id=${tenant.userId}::uuid
+  const { userId } = tenant;
+  return withTenant(tenant, async (tx) => {
+    const updated = await tx.$executeRaw`UPDATE conversations SET assigned_agent_id=${userId}::uuid
     WHERE account_id=${tenant.accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL
-      AND status<>'closed' AND lifecycle_state IN ('requesting','bot')`);
-  return updated > 0;
+      AND status<>'closed' AND lifecycle_state IN ('requesting','bot')`;
+    if (updated) await ownerFromAssignment(tx, tenant, [conversationId], userId);
+    return updated > 0;
+  });
 }
 
 /** Resolve one batch of idle conversations. Worker only. Returns how many it resolved. */
