@@ -83,6 +83,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
@@ -361,6 +362,7 @@ export const CASES: Case[] = [
   { route: 'segments/[id]', method: 'PATCH', params: extra('segment'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'segments/[id]', method: 'DELETE', params: extra('segment') },
   { route: 'segments/[id]/contacts', method: 'GET', params: extra('segment') },
+  { route: 'segments/[id]/freeze', method: 'POST', params: extra('segment'), env: AUDIENCE_TOOLS_ON },
   // Media
   { route: 'media/library/[id]', method: 'DELETE', params: extra('media') },
   // Account settings
