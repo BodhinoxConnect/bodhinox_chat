@@ -45,7 +45,9 @@ admins get an alert 7 days before a key expires. An expired key answers
 
 **Settings → API keys → Renew** makes a new secret for the same key
 (same id, scopes and limits), shown once. The **old secret keeps working
-for 24 hours**, so you can swap it without downtime, and then stops.
+for 24 hours**, so you can swap it without downtime, and then stops. If
+the key was due to expire sooner than that, the old secret stops on that
+date.
 Renewing again inside those 24 hours replaces only the newest secret; the
 old one keeps its original end time. If a key leaked, **revoke** it
 instead: that stops both secrets and every token at once.
@@ -82,7 +84,10 @@ curl -X POST https://your-crm.example.com/api/v1/token \
 - A token cannot be exchanged for another token (`401`).
 - It dies with its key: revoking or expiring the key ends its tokens on
   the next request, and a scope removed from the key is gone from them too.
-  It never outlasts the secret's own expiry date or 24-hour limit.
+  It is never given a longer life than the secret that asked for it.
+- One exception: when a second renewal replaces a secret, tokens already
+  made with that secret work until their own end (15 minutes at most).
+  Revoking the key ends them at once.
 - Calls with a token count against the **key's** rate limit and follow the
   key's allowed IP addresses.
 - **Browsers:** `/api/v1` sends no CORS headers, so a web page on another

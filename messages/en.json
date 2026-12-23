@@ -6628,6 +6628,7 @@
       "renewTitle": "Renew \"{name}\"",
       "renewDesc": "A new secret is made. The old one keeps working for 24 hours, then stops.",
       "renewDescPending": "A new secret is made. The secret you got at the last renewal stops now. The older one still works until {date}.",
+      "renewDescExpiring": "A new secret is made. The old one keeps working until {date}, when this key was due to expire, then stops.",
       "renewLeakHint": "If the key leaked, revoke it instead.",
       "renewing": "Renewing…",
       "renewSuccess": "Renewed \"{name}\"",

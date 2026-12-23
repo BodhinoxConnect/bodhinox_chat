@@ -6628,6 +6628,7 @@
       "renewTitle": "\"{name}\" 갱신",
       "renewDesc": "새 비밀 키를 만듭니다. 이전 비밀 키는 24시간 동안 계속 작동한 뒤 중지됩니다.",
       "renewDescPending": "새 비밀 키를 만듭니다. 지난 갱신에서 받은 비밀 키는 지금 바로 중지됩니다. 그 이전 비밀 키는 {date}까지 계속 작동합니다.",
+      "renewDescExpiring": "새 비밀 키를 만듭니다. 이전 비밀 키는 이 키의 원래 만료 시각인 {date}까지 작동한 뒤 중지됩니다.",
       "renewLeakHint": "키가 유출되었다면 갱신하지 말고 취소하세요.",
       "renewing": "갱신 중…",
       "renewSuccess": "\"{name}\"을(를) 갱신했습니다",

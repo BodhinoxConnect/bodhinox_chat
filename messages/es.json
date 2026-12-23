@@ -6628,6 +6628,7 @@
       "renewTitle": "Renovar \"{name}\"",
       "renewDesc": "Se crea un secreto nuevo. El anterior sigue funcionando 24 horas y luego deja de funcionar.",
       "renewDescPending": "Se crea un secreto nuevo. El secreto que recibiste en la última renovación deja de funcionar ahora. El más antiguo sigue funcionando hasta el {date}.",
+      "renewDescExpiring": "Se crea un secreto nuevo. El anterior sigue funcionando hasta el {date}, cuando esta clave iba a caducar, y luego deja de funcionar.",
       "renewLeakHint": "Si la clave se ha filtrado, revócala en su lugar.",
       "renewing": "Renovando…",
       "renewSuccess": "\"{name}\" renovada",

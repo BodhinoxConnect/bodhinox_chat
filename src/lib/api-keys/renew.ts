@@ -1,5 +1,6 @@
 /**
- * Renew an API key (v3.2-c): a new secret on the same key, with the old one working for another 24 hours.
+ * Renew an API key (v3.2-c): a new secret on the same key, with the old one working for another 24 hours,
+ * or until the key's previous expiry date when that is sooner: a secret never outlives the date it was given.
  *
  * The caller's own role runs the update, so the admin-only write policy on api_keys applies. A key that is revoked,
  * expired, or in another workspace is not found: an expired secret can therefore never come back through the
@@ -43,7 +44,9 @@ export async function renewApiKey(
       WITH expiry AS (SELECT now() + make_interval(days => ${expiresInDays}::int) AS at)
       UPDATE api_keys SET
         previous_key_hash = CASE WHEN ${current.pending} THEN previous_key_hash ELSE key_hash END,
-        previous_key_expires_at = CASE WHEN ${current.pending} THEN previous_key_expires_at ELSE now() + make_interval(hours => ${GRACE_HOURS}::int) END,
+        previous_key_expires_at = CASE WHEN ${current.pending} THEN previous_key_expires_at
+          -- expires_at is still the old date here; LEAST skips a NULL (no expiry).
+          ELSE LEAST(now() + make_interval(hours => ${GRACE_HOURS}::int), expires_at) END,
         key_hash = ${hash}, key_prefix = ${prefix}, expires_at = expiry.at,
         -- The admin has just chosen a date this close: no reminder for it.
         expiry_reminded_for = CASE WHEN expiry.at <= now() + interval '7 days' THEN expiry.at END

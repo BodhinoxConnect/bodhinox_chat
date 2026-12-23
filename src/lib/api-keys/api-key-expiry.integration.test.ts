@@ -116,6 +116,17 @@ describe.skipIf(!fixtureDatabaseUrls())('API key expiry, renewal and tokens on P
     ]);
   });
 
+  it('the old secret never outlives the expiry date it was given', async () => {
+    const { id, secret } = await newKey(a, ['contacts:read'], { expires: '1 hour' });
+    const end = (await row(id)).expires_at;
+    const { key, plaintext } = await renew(a, id);
+    const after = await row(id);
+    expect(after.previous_key_expires_at).toEqual(end);
+    expect(after.expires_at.getTime()).toBeGreaterThan(end.getTime());
+    expect(key.previous_key_expires_at).toBe(end.toISOString());
+    expect([await status(secret), await status(plaintext)]).toEqual([200, 200]);
+  });
+
   it('two renewals at the same time both hold: the oldest secret and the last one work', async () => {
     const { id, secret } = await newKey(a);
     const both = await Promise.all([renew(a, id), renew(a, id)]);

@@ -2,8 +2,10 @@
 // POST /api/v1/token — exchange an API key for a 15-minute token (v3.2-c, API_KEY_EXPIRY_ENABLED).
 //
 // Body (optional): { "scopes": ["contacts:read"] }, a subset of the key's scopes; without it, all of them.
-// Requires a key and no scope. A token cannot be exchanged for another one, and it never outlives the
-// secret that asked for it. Nothing is stored. Switch off: 404.
+// Requires a key and no scope. A token cannot be exchanged for another one, and its end is never
+// later than that of the secret that asked for it. A token names the key, not the secret: one made with a secret
+// that a second renewal then replaces works until its own end (15 minutes at most); revoking the key ends it at once.
+// Nothing is stored. Switch off: 404.
 // ============================================================
 
 import { mintApiToken, API_TOKEN_TTL_SECONDS } from '@/lib/api-keys/token';

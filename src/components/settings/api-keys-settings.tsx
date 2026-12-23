@@ -414,6 +414,9 @@ function RenewKeyDialog({
   const [submitting, setSubmitting] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const oldSecretUntil = oldSecretEnd(apiKey);
+  const time = (iso: string) => formatWith(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // The current secret gets 24 hours, but never more than the key had left.
+  const endsSooner = apiKey.expires_at && new Date(apiKey.expires_at).getTime() - Date.now() < DAY_MS ? apiKey.expires_at : null;
 
   function change(next: boolean) {
     // Closing now would lose the one view of the new secret.
@@ -458,8 +461,8 @@ function RenewKeyDialog({
               </SheetTitle>
               <SheetDescription className="text-muted-foreground">
                 {oldSecretUntil
-                  ? t('renewDescPending', { date: formatWith(oldSecretUntil, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })
-                  : t('renewDesc')}
+                  ? t('renewDescPending', { date: time(oldSecretUntil) })
+                  : endsSooner ? t('renewDescExpiring', { date: time(endsSooner) }) : t('renewDesc')}
               </SheetDescription>
             </SheetHeader>
 
