@@ -6,6 +6,6 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 CREATE POLICY own_delete ON calendar_connections FOR DELETE TO bodhinox_app
-  USING (account_id = app_account_id() AND user_id = app_user_id());
+  USING (account_id = app_account_id() AND user_id = app_user_id()); -- additive-exception: the table is new in 20270318100000 of the same release, so it is empty and nothing writes to it yet
 ALTER TABLE appointment_calendar_events ADD COLUMN warned_version integer;
 COMMIT;

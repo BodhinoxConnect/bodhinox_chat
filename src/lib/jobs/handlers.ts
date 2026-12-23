@@ -840,7 +840,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'appointments.calendar_sync')
       // The Google Calendar event of one appointment: its id is fixed in advance, so a repeat never makes a second event.
       await (await import('@/lib/integrations/google-calendar/sync')).handleCalendarSyncJob(accountId,
-        { appointmentId: uuid(job.payload.appointmentId), version: positive(job.payload.version), unchecked: job.payload.unchecked === true },
+        { appointmentId: uuid(job.payload.appointmentId), version: positive(job.payload.version), unchecked: job.payload.unchecked === true,
+          sweep: job.payload.sweep === true },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'meetings.zoom_event')
       // One verified, minimised Zoom event: attendance evidence only, never an appointment status.
