@@ -42,6 +42,8 @@ describe('safer personalised campaigns in Step 3', () => {
     expect(step3({ mediaPerPersonEnabled: true })).toContain('personalize.mediaPerPerson');
     expect(step3({ mediaPerPersonEnabled: true, csvColumns: [] })).not.toMatch(NEW);
     expect(step3({ mediaPerPersonEnabled: true, template: { ...template, header_type: undefined } })).not.toMatch(NEW);
+    // The server takes a file per person for an approved template only.
+    expect(step3({ mediaPerPersonEnabled: true, template: { ...template, status: 'PENDING' } })).not.toMatch(NEW);
   });
 
   it('replaces the shared link with the column once one is chosen, and needs no shared link then', () => {

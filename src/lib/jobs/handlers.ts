@@ -40,7 +40,7 @@ import {
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
-import { checkCampaignMediaLinks } from '@/lib/broadcasts/person-media';
+import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS, MAX_LINK_RECHECKS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
@@ -347,12 +347,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
         // cannot be used are failed with the reason, and the rest is planned again without them.
         if (scope === 'pending' && plan.personMediaKind) {
-          const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind, { deadline: deadline!, assertLease, shouldStop });
+          // Passes so far that ended with links that did not answer; at the cap those people are failed.
+          const rechecks = Number.isInteger(job.payload.linkRechecks) ? (job.payload.linkRechecks as number) : 0;
+          const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
+            { deadline: deadline!, assertLease, shouldStop, lastTry: rechecks >= MAX_LINK_RECHECKS });
           if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
           if (!phase.done) {
-            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
+            const linkRechecks = phase.waiting ? rechecks + 1 : rechecks;
+            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending', ...(linkRechecks ? { linkRechecks } : {}) }, {
               tenantId: accountId,
-              runAt: nextPassAt(),
+              runAt: phase.waiting ? new Date(Date.now() + LINK_RECHECK_DELAY_MS) : nextPassAt(),
               requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:media:${job.id}`,
             });

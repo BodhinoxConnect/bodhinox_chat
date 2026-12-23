@@ -473,6 +473,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const personMediaKind=mediaColumn&&templateKindOf(template)==='standard'&&isMediaHeaderKind(template.header_type)?template.header_type:null;
     let sampleMedia:string|undefined;
     if(mediaColumn){
+      if(input.headerMediaUrl)invalid('Choose one header file for everyone or one per person, not both');
       if(!personMediaKind)invalid('This template has no picture, video or document header');
       if(awaiting)invalid('A picture or file per person needs an approved template');
       sampleMedia=csvSendRows(input.audience,mediaColumn).sendRows.find(row=>row.media)?.media??undefined;
