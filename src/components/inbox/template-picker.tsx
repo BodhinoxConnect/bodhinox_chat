@@ -5,6 +5,7 @@ import { createClient } from "@/lib/data/client";
 import type { MessageTemplate } from "@/types";
 import { templateOnNumber } from "@/components/templates/template-manager-helpers";
 import { Button } from "@/components/ui/button";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { GroupedList, GroupedListField, groupedControl } from "@/components/ui/grouped-list";
 import {
@@ -169,6 +170,8 @@ export function TemplatePicker({
   const [loaded, setLoaded] = useState<MessageTemplate[]>([]);
   const templates = useMemo(() => loaded.filter((tpl) => templateOnNumber(tpl, numberWabaId)), [loaded, numberWabaId]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
   const [search, setSearch] = useState("");
   // The list's category filter and the row the pointer or keyboard is on (its template fills the phone).
@@ -217,8 +220,9 @@ export function TemplatePicker({
       if (cancelled) return;
       if (error) {
         console.error("Failed to fetch templates:", error);
-        setLoaded([]);
+        setFailed(true);
       } else {
+        setFailed(false);
         setLoaded((data as MessageTemplate[]) ?? []);
       }
       setLoading(false);
@@ -227,7 +231,7 @@ export function TemplatePicker({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   function resetSelection() {
     setSelected(null);
@@ -371,6 +375,8 @@ export function TemplatePicker({
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
+            ) : failed ? (
+              <InlineError onRetry={() => setAttempt((n) => n + 1)} />
             ) : templates.length === 0 ? (
               <div className="p-6 text-center">
                 <p className="text-sm text-popover-foreground">{t("noApprovedTemplates")}</p>

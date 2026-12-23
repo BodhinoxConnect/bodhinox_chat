@@ -51,7 +51,7 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await page.getByRole('switch', { name: /Test two messages/ }).click();
   await pick(page, A);
   await next(page);
-  await page.getByRole('button', { name: /All Contacts/ }).click();
+  await page.getByRole('button', { name: /All contacts/ }).click();
   await next(page);
   await value(page).fill('Alpha');
   await next(page);
@@ -64,7 +64,7 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await value(page).fill('Bravo');
   await next(page);
   await page.getByPlaceholder('e.g., Summer Promo').fill(name);
-  await page.getByRole('button', { name: 'Save as Draft' }).click();
+  await page.getByRole('button', { name: 'Save as draft' }).click();
   await expect(page).toHaveURL(/\/broadcasts$/);
 
   // The draft holds both versions.

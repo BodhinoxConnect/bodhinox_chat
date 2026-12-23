@@ -2878,7 +2878,6 @@
   },
   "ResetPasswordPage": {
     "title": "Neues Passwort wählen",
-    "desc": "Geben Sie ein neues Passwort für Ihr Konto ein.",
     "passwordLabel": "Neues Passwort",
     "passwordPlaceholder": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen.",
     "confirmPasswordLabel": "Neues Passwort bestätigen",

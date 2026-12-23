@@ -16,6 +16,7 @@ import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { ContactsPage } from './contacts-header';
@@ -35,14 +36,15 @@ export function ListsTab() {
   const canExport = canEditSettings && planAllows(plan, 'contact_export');
 
   const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
 
   /** Reads the lists again after a change on this page. */
   const load = useCallback(async () => {
     const loaded = await fetchLists().catch(() => null);
-    if (!loaded) toast.error(tp('lists.loadFailed'));
-    setLists(loaded ?? []);
-  }, [tp]);
+    setFailed(!loaded);
+    setLists(loaded);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -51,14 +53,12 @@ export function ListsTab() {
         if (live) setLists(loaded);
       })
       .catch(() => {
-        if (!live) return;
-        toast.error(tp('lists.loadFailed'));
-        setLists([]);
+        if (live) setFailed(true);
       });
     return () => {
       live = false;
     };
-  }, [tp]);
+  }, []);
 
   const view = (list: ListSummary) => router.push(`/contacts?list=${list.id}`);
 
@@ -87,7 +87,9 @@ export function ListsTab() {
 
   return (
     <ContactsPage data-support-area="contacts.lists" title={tSide('lists')} primaryAction={newButton('default')}>
-      {lists === null ? (
+      {failed ? (
+        <InlineError message={tp('lists.loadFailed')} onRetry={() => { setFailed(false); void load(); }} />
+      ) : lists === null ? (
         <PageLoading rows={4} />
       ) : lists.length === 0 ? (
         <EmptyState

@@ -26,6 +26,7 @@ import { DeletePicture, ManageGroup, ManageRow } from './manage-rows';
 import { AskWindow } from './profile-section';
 import { OptionSelect } from '@/components/ui/option-select';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 
 const TYPE_ICON = { text: Type, number: Hash, date: CalendarDays, choice: ListChecks } satisfies Record<CustomFieldType, LucideIcon>;
@@ -38,7 +39,7 @@ export function CustomFieldsTab({ createOpen, onCreateOpenChange, onCount }: {
 }) {
   const t = useTranslations('Contacts.redesign');
   const canEdit = useCan('edit-settings');
-  const { fields, loading, reload } = useCustomFields();
+  const { fields, loading, failed, reload } = useCustomFields();
   const [editing, setEditing] = useState<{ field: CustomFieldSummary | null } | null>(null);
   const [deleting, setDeleting] = useState<CustomFieldSummary | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,8 +54,8 @@ export function CustomFieldsTab({ createOpen, onCreateOpenChange, onCount }: {
   };
 
   useEffect(() => {
-    if (!loading) onCount?.(fields.length);
-  }, [loading, fields.length, onCount]);
+    if (!loading && !failed) onCount?.(fields.length);
+  }, [loading, failed, fields.length, onCount]);
 
   const typeName = (type: CustomFieldType) => t(`fieldsTab.types.${type}`);
 
@@ -80,6 +81,8 @@ export function CustomFieldsTab({ createOpen, onCreateOpenChange, onCount }: {
       )}
       {loading ? (
         <PageLoading rows={4} />
+      ) : failed && fields.length === 0 ? (
+        <InlineError onRetry={() => void reload()} />
       ) : fields.length === 0 ? (
         <EmptyState
           icon={FileText}

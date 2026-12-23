@@ -1472,7 +1472,8 @@ function ContactsPeople() {
                                 </span>
                                 <LeadScoreCell entry={leadScores[contact.id]} />
                               </span>
-                              {sub && <span className="truncate text-xs font-normal text-muted-foreground">{sub}</span>}
+                              {/* From xl the City column shows it already. */}
+                              {sub && <span className={cn('truncate text-xs font-normal text-muted-foreground', !contact.email && show('city') && 'xl:hidden')}>{sub}</span>}
                               {/* Narrow screens: the hidden Channels and Tags columns, stacked under the name. */}
                               {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
                                 <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">

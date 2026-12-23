@@ -215,7 +215,7 @@ export function TemplateAiDialog({
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm" role="alert">
                 <p className="font-medium">{t('notConfiguredTitle')}</p>
                 <p className="mt-1 text-muted-foreground">{t('notConfiguredHint')}</p>
-                <Link href="/agents" className="mt-2 inline-block text-primary underline">
+                <Link href="/settings?tab=ai-setup" className="mt-2 inline-block text-primary underline">
                   {t('openAgentSetup')}
                 </Link>
               </div>

@@ -2877,7 +2877,6 @@
   },
   "ResetPasswordPage": {
     "title": "اختر كلمة مرور جديدة",
-    "desc": "أدخل كلمة مرور جديدة لحسابك.",
     "passwordLabel": "كلمة المرور الجديدة",
     "passwordPlaceholder": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
     "confirmPasswordLabel": "تأكيد كلمة المرور الجديدة",

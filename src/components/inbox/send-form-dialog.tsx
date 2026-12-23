@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { InlineError } from "@/components/ui/inline-error";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
@@ -62,19 +63,25 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   // One id per send: a double click or a retry after an unknown outcome
   // never sends twice; a definite refusal gets a new one (see above).
   const [requestId, setRequestId] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!open) return;
     setRequestId(crypto.randomUUID());
     let cancelled = false;
     authFetch("/api/whatsapp/forms", { cache: "no-store" })
-      .then(async (res) => (res.ok ? ((await res.json()) as { forms?: PublishedForm[] }).forms ?? [] : []))
-      .catch(() => [] as PublishedForm[])
-      .then((list) => !cancelled && setForms(list.filter((f) => f.status === "published")));
+      .then(async (res) => (res.ok ? ((await res.json()) as { forms?: PublishedForm[] }).forms ?? [] : null))
+      .catch(() => null)
+      .then((list) => {
+        if (cancelled) return;
+        setFailed(!list);
+        if (list) setForms(list.filter((f) => f.status === "published"));
+      });
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const ready = Boolean(formId && body.trim() && cta.trim() && requestId) && !sending;
 
@@ -150,7 +157,8 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
                     {(forms ?? []).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {forms !== null && forms.length === 0 && <p className="text-muted-foreground px-1 text-[12px]">{t("noForms")}</p>}
+                {failed && <InlineError className="py-3" onRetry={() => setAttempt((n) => n + 1)} />}
+                {!failed && forms !== null && forms.length === 0 && <p className="text-muted-foreground px-1 text-[12px]">{t("noForms")}</p>}
               </div>
 
               <div className="space-y-1">

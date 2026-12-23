@@ -2878,7 +2878,6 @@
   },
   "ResetPasswordPage": {
     "title": "Choisissez un nouveau mot de passe",
-    "desc": "Saisissez un nouveau mot de passe pour votre compte.",
     "passwordLabel": "Nouveau mot de passe",
     "passwordPlaceholder": "Au moins 8 caractères, dont une majuscule, un chiffre et un caractère spécial.",
     "confirmPasswordLabel": "Confirmer le nouveau mot de passe",

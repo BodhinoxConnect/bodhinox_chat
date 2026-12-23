@@ -42,7 +42,8 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
     <div className={cn('flex flex-wrap items-center', compact ? 'justify-center px-2 py-2' : 'justify-between gap-3 px-4 py-3', className)}>
       <p className={compact && totalPages > 1 ? 'sr-only' : 'text-muted-foreground text-[13px] tabular-nums'}>{summary}</p>
       {totalPages > 1 && (
-        <nav aria-label={labels.nav} className={cn('flex flex-wrap items-center', compact ? 'gap-0.5' : 'gap-1')}>
+        <nav aria-label={labels.nav} // Phones: the buttons share one full row, so the next arrow never drops to a line of its own.
+          className={cn('flex flex-wrap items-center max-sm:w-full max-sm:justify-between max-sm:gap-0', compact ? 'gap-0.5' : 'gap-1')}>
           <button
             type="button"
             disabled={page === 0}

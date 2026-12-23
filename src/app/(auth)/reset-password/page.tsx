@@ -161,7 +161,7 @@ export default function ResetPasswordPage() {
 
   return (
     <>
-      <AuthHeader title={t('title')}>{t('desc')}</AuthHeader>
+      <AuthHeader title={t('title')} />
       <div>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {error && <AuthError>{error}</AuthError>}

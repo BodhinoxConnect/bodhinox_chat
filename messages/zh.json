@@ -2878,7 +2878,6 @@
   },
   "ResetPasswordPage": {
     "title": "设置新密码",
-    "desc": "为您的账户输入新密码。",
     "passwordLabel": "新密码",
     "passwordPlaceholder": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
     "confirmPasswordLabel": "确认新密码",

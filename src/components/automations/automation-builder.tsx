@@ -1344,9 +1344,11 @@ function TriggerCard({
                 label={triggerLabel}
                 onChange={onTypeChange}
               />
-              <p className="text-muted-foreground mt-1 text-[11px]">
-                {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}
-              </p>
+              {t.has(`triggers.${type}.hint`) && (
+                <p className="text-muted-foreground mt-1 text-[11px]">
+                  {t(`triggers.${type}.hint`)}
+                </p>
+              )}
             </div>
             {type === 'keyword_match' && (
               <KeywordMatchConfig

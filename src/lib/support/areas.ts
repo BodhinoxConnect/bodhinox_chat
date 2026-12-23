@@ -123,7 +123,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.profile.timeline": { crumbs: ["Contact profile", "Timeline"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.activity": { crumbs: ["Contact profile", "Activity"], files: ["src/components/contacts/contact-timeline.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.sidebar": { crumbs: ["Contact profile", "Sidebar"], files: ["src/components/contacts/contact-profile.tsx"] },
-  "contacts.profile.labels": { crumbs: ["Contact profile", "Labels"], files: ["src/components/contacts/contact-profile.tsx"] },
+  "contacts.profile.labels": { crumbs: ["Contact profile", "Tags"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.messaging": { crumbs: ["Contact profile", "Messaging"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.messaging.identities": { crumbs: ["Contact profile", "Messaging", "Linked identities"], files: ["src/components/contacts/contact-identities.tsx", "src/components/contacts/link-identity-dialog.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.conversations": { crumbs: ["Contact profile", "Conversations"], files: ["src/components/contacts/contact-profile.tsx"] },

@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import { InlineError } from '@/components/ui/inline-error';
 import { toast } from 'sonner';
 import {
   Users,
@@ -126,11 +127,16 @@ export function Step2SelectAudience({
   const [segments, setSegments] = useState<SegmentSummary[] | null>(null);
   const [lists, setLists] = useState<ListSummary[] | null>(null);
 
+  // The list that could not be read, so it never looks like an empty one. Retry asks again.
+  const [failed, setFailed] = useState<AudienceConfig['type'] | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const loadError = <InlineError className="py-3" onRetry={() => { setFailed(null); setAttempt((n) => n + 1); }} />;
+
   // Lazy-load saved segments and lists only when that audience type is active.
   useEffect(() => {
-    if (audience.type === 'segment' && !segments) fetchSegments().then(setSegments).catch(() => setSegments([]));
-    if (audience.type === 'list' && !lists) fetchLists().then(setLists).catch(() => setLists([]));
-  }, [audience.type, segments, lists]);
+    if (audience.type === 'segment' && !segments) fetchSegments().then(setSegments).catch(() => setFailed('segment'));
+    if (audience.type === 'list' && !lists) fetchLists().then(setLists).catch(() => setFailed('list'));
+  }, [audience.type, segments, lists, attempt]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -153,14 +159,15 @@ export function Step2SelectAudience({
       setLoadingTags(true);
       try {
         const db = createClient();
-        const { data } = await db.from('tags').select('*').order('name');
-        setTags(data ?? []);
+        const { data, error } = await db.from('tags').select('*').order('name');
+        if (error) setFailed('tags');
+        else setTags(data ?? []);
       } finally {
         setLoadingTags(false);
       }
     }
     fetchTags();
-  }, []);
+  }, [attempt]);
 
   // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
@@ -169,17 +176,18 @@ export function Step2SelectAudience({
       setLoadingFields(true);
       try {
         const db = createClient();
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_fields')
           .select('*')
           .order('field_name');
-        setCustomFields(data ?? []);
+        if (error) setFailed('custom_field');
+        else setCustomFields(data ?? []);
       } finally {
         setLoadingFields(false);
       }
     }
     fetchFields();
-  }, [audience.type]);
+  }, [audience.type, attempt]);
 
   const fetchEstimatedCount = useCallback(async () => {
     setLoadingCount(true);
@@ -376,7 +384,7 @@ export function Step2SelectAudience({
           <label htmlFor="audience-segment" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectSegment')}
           </label>
-          {segments === null ? (
+          {failed === 'segment' ? loadError : segments === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : segments.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noSegments')}</p>
@@ -401,7 +409,7 @@ export function Step2SelectAudience({
           <label htmlFor="audience-list" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectList')}
           </label>
-          {lists === null ? (
+          {failed === 'list' ? loadError : lists === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : lists.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noLists')}</p>
@@ -426,7 +434,7 @@ export function Step2SelectAudience({
           <p className="mb-3 text-sm font-medium text-foreground">{t('selectAudience.selectTags')}</p>
           {loadingTags ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : tags.length === 0 ? (
+          ) : failed === 'tags' ? loadError : tags.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('selectAudience.noTagsFound')}
             </p>
@@ -462,9 +470,9 @@ export function Step2SelectAudience({
           <p className="text-sm font-medium text-foreground">{t('selectAudience.method.customField')}</p>
           {loadingFields ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : customFields.length === 0 ? (
+          ) : failed === 'custom_field' ? loadError : customFields.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t('selectAudience.errorLoadFields')}
+              {t('selectAudience.noFields')}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">

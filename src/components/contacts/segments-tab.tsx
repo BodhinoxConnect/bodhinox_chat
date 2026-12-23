@@ -22,6 +22,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { Tag } from '@/types';
 import { ContactsPage } from './contacts-header';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { downloadContactsCsv, useCustomFields } from './contacts-client';
 import { formatDay } from './format';
@@ -53,6 +54,7 @@ export function SegmentsTab() {
   const { fields } = useCustomFields();
 
   const [cards, setCards] = useState<SegmentCard[] | null>(null);
+  const [failed, setFailed] = useState(false);
   // v1.4-i: the automatic best-customer groups; null while the switch is off and for a viewer.
   const [rfm, setRfm] = useState<RfmOverview | null>(null);
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
@@ -67,14 +69,14 @@ export function SegmentsTab() {
   const load = useCallback(async () => {
     const res = await authFetch('/api/segments/overview', { cache: 'no-store' }).catch(() => null);
     if (!res?.ok) {
-      toast.error(t('segmentsTab.loadFailed'));
-      setCards([]);
+      setFailed(true);
       return;
     }
+    setFailed(false);
     const body = (await res.json()) as { segments: SegmentCard[]; rfm?: RfmOverview | null };
     setCards(body.segments);
     setRfm(body.rfm ?? null);
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -227,7 +229,9 @@ export function SegmentsTab() {
           onCreate={(group: RfmGroup) => startNew([{ field: 'shop_rfm', op: 'in_any', groups: [group] }])}
         />
       )}
-      {cards === null ? (
+      {failed ? (
+        <InlineError message={t('segmentsTab.loadFailed')} onRetry={() => { setFailed(false); setCards(null); void load(); }} />
+      ) : cards === null ? (
         <PageLoading rows={4} />
       ) : cards.length === 0 ? (
         <EmptyState

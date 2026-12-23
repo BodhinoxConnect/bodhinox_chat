@@ -10,7 +10,7 @@ test('an agent schedules a campaign, sees when it will start and cancels it', as
   // With one channel there is no Details step: the wizard opens on the template, and the name is asked once, at Send.
   await page.getByRole('button', { name: /e2e_template/ }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: /All Contacts/ }).click();
+  await page.getByRole('button', { name: /All contacts/ }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
@@ -20,8 +20,8 @@ test('an agent schedules a campaign, sees when it will start and cancels it', as
   const tomorrow = new Date(Date.now() + 86_400_000);
   const local = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
   await page.getByLabel('Send at').fill(local);
-  await page.getByRole('button', { name: 'Schedule Campaign' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Schedule Campaign' }).click();
+  await page.getByRole('button', { name: 'Schedule campaign' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Schedule campaign' }).click();
 
   await expect(page).toHaveURL(/\/broadcasts\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/^Scheduled for /)).toBeVisible();

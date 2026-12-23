@@ -723,8 +723,8 @@
       "resolveFailed": "No se pudo actualizar la conversación. Inténtalo de nuevo.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automatización",
-      "senderBroadcast": "Difusión",
-      "senderBroadcastNamed": "Difusión · {name}",
+      "senderBroadcast": "Campaña",
+      "senderBroadcastNamed": "Campaña · {name}",
       "senderTeam": "Tu equipo",
       "senderFormerMember": "Antiguo miembro",
       "steppedIn": "{by} intervino · {owner} atiende este chat",
@@ -959,7 +959,7 @@
       "fillPlaceholders": "Completa las variables para renderizar esta plantilla. Meta exige que todas las variables estén definidas.",
       "pickTemplate": "Elige una plantilla aprobada de WhatsApp para enviar a este contacto.",
       "noApprovedTemplates": "No hay plantillas aprobadas",
-      "noApprovedTemplatesHint": "Aprueba una plantilla en el Administrador de WhatsApp de Meta y luego sincronízala desde Configuración → Plantillas.",
+      "noApprovedTemplatesHint": "Aprueba una plantilla en el Administrador de WhatsApp de Meta y luego sincronízala en la página Plantillas.",
       "preview": "Vista previa",
       "headerValuePlaceholder": "Valor para la variable del encabezado",
       "bodyValuePlaceholder": "Valor para {val}",
@@ -1029,7 +1029,7 @@
       "notSet": "Sin definir",
       "addAddress": "Añadir campo de dirección",
       "manageTags": "Gestionar etiquetas",
-      "noAvailableTags": "Primero añade etiquetas en Ajustes → Campos y etiquetas.",
+      "noAvailableTags": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas.",
       "flowAnswers": "Respuestas de flujos",
       "flowAnswersHint": "Respuestas recientes de los flujos. No reemplazan los datos del contacto.",
       "flow": "Flujo",
@@ -2006,7 +2006,7 @@
       "toastImported_plural": "{count} contactos importados",
       "toastTagsAssigned": "{count} asignación de etiqueta aplicada",
       "toastTagsAssigned_plural": "{count} asignaciones de etiqueta aplicadas",
-      "toastTagsSkipped": "Etiquetas desconocidas omitidas (créalas primero en Configuración): {sample}{more}",
+      "toastTagsSkipped": "Etiquetas desconocidas omitidas (créalas antes en Contactos, en Etiquetas): {sample}{more}",
       "toastSkipped": "{count} duplicado omitido",
       "toastSkipped_plural": "{count} duplicados omitidos",
       "toastInvalidPhone": "{count} contacto no tenía un número de teléfono utilizable",
@@ -3363,8 +3363,7 @@
           "hint": "La primera vez que este contacto te escribe (también funciona con contactos agregados manualmente)"
         },
         "keyword_match": {
-          "label": "Palabra clave",
-          "hint": "El mensaje contiene palabra(s) clave específica(s)"
+          "label": "Palabra clave"
         },
         "interactive_reply": {
           "label": "Respuesta de botón / lista",
@@ -3384,8 +3383,7 @@
           "label": "Según un horario"
         },
         "ad_click": {
-          "label": "Anuncio de clic a WhatsApp",
-          "hint": "El cliente te escribe desde un anuncio que abre WhatsApp"
+          "label": "Anuncio de clic a WhatsApp"
         },
         "appointment_booked": {
           "label": "Cita reservada",
@@ -3395,8 +3393,7 @@
           "label": "Cita cancelada"
         },
         "appointment_rescheduled": {
-          "label": "Cita reprogramada",
-          "hint": "Una cita confirmada pasa a otra hora"
+          "label": "Cita reprogramada"
         },
         "appointment_completed": {
           "label": "Cita completada",
@@ -3439,8 +3436,7 @@
           "label": "Etapa del lead cambiada"
         },
         "cart_abandoned": {
-          "label": "Carrito abandonado",
-          "hint": "Un cliente deja un carrito sin pedir"
+          "label": "Carrito abandonado"
         }
       },
       "triggerGroups": {
@@ -3619,7 +3615,7 @@
         "tags": "Contactos con las etiquetas seleccionadas",
         "customField": "Contactos que coinciden con un campo personalizado",
         "tagsLegend": "Coincide con cualquier etiqueta seleccionada",
-        "tagsNone": "Primero crea una etiqueta de contacto en Configuración.",
+        "tagsNone": "Primero añade una etiqueta en Contactos.",
         "fieldLabel": "Campo personalizado del destinatario",
         "fieldChoose": "Elige un campo personalizado",
         "comparisonLabel": "Comparación del destinatario",
@@ -3628,7 +3624,7 @@
         "opContains": "Contiene",
         "valueLabel": "Valor del campo del destinatario",
         "valuePlaceholder": "Valor que debe coincidir",
-        "limitHint": "Elige destinatarios para mensajes, etiquetas, cambios en contactos y negocios. Cada ejecución admite hasta 10.000 contactos; reduce las selecciones más grandes con un filtro."
+        "limitHint": "Elige destinatarios para mensajes, etiquetas, cambios en contactos y leads. Cada ejecución admite hasta 10.000 contactos; reduce las selecciones más grandes con un filtro."
       },
       "quick": {
         "when": "Cuando",
@@ -3640,7 +3636,6 @@
         "lastRun": "Última ejecución",
         "runLog": "Registro de ejecuciones",
         "adClickInstagram": "Anuncio de clic a Instagram",
-        "adClickInstagramHint": "El cliente te escribe desde un anuncio que abre Instagram Direct",
         "whenColumn": "Cuando ocurra esto",
         "performColumn": "Realizar estas acciones"
       }
@@ -5164,7 +5159,7 @@
         "help": "Empieza cuando se agrega esta etiqueta a un contacto, ya sea una persona, una regla, un flujo o la API.",
         "tag": "Etiqueta",
         "pick": "Elige una etiqueta",
-        "none": "Aún no hay etiquetas. Crea una en Configuración › Campos y etiquetas.",
+        "none": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas.",
         "loading": "Cargando etiquetas…",
         "missing": "Una etiqueta que se eliminó",
         "conversationNote": "Se ejecuta en la conversación donde se agregó la etiqueta, o en la conversación más reciente del contacto. Un contacto sin conversación se omite."
@@ -11392,8 +11387,8 @@
         "draftName": "Nombre de la plantilla: {name}",
         "reviewHint": "Revisa la redacción y los valores de ejemplo antes de enviarla.",
         "notConfiguredTitle": "Khaga AI aún no está configurada",
-        "notConfiguredHint": "Un administrador debe elegir un proveedor en Agentes → Configuración del agente para que Khaga AI pueda redactar plantillas.",
-        "openAgentSetup": "Abrir configuración del agente",
+        "notConfiguredHint": "Un administrador debe añadir un modelo en Configuración › Configuración de IA antes de que Khaga AI pueda escribir plantillas.",
+        "openAgentSetup": "Abrir Configuración",
         "invalidDraft": "Khaga AI no pudo generar una plantilla válida. Prueba a redactar tu objetivo de otra forma.",
         "failed": "No se pudo redactar un borrador. Inténtalo de nuevo.",
         "cancel": "Cancelar",

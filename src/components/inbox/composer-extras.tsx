@@ -43,9 +43,9 @@ export function useQuickReplyList(enabled: boolean): QuickReply[] | null {
       try {
         const res = await authFetch("/api/quick-replies", { cache: "no-store" });
         const data = (await res.json().catch(() => ({}))) as { quick_replies?: QuickReply[] };
-        if (!cancelled) setItems(res.ok ? (data.quick_replies ?? []) : []);
+        if (!cancelled && res.ok) setItems(data.quick_replies ?? []);
       } catch {
-        if (!cancelled) setItems([]);
+        // Stays unloaded, so the next "/" asks again.
       }
     })();
     return () => {
