@@ -2772,6 +2772,14 @@
         "default": null,
         "reference": null,
         "definition": "header_media_checked_at timestamptz"
+      },
+      {
+        "name": "header_media_tries",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "header_media_tries smallint NOT NULL DEFAULT 0"
       }
     ],
     "automations": [

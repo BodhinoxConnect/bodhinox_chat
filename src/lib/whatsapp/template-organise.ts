@@ -45,9 +45,10 @@ interface TemplateKey { id: string; name: string; language: string | null }
 type UseKind = keyof TemplateUsage;
 
 /**
- * What uses each template now: active flows (their published version), automations and sequences, as the automation health
- * check counts them (automations/doctor/signals.ts templateSignal), and campaigns. Each flow, rule, sequence or campaign
- * counts once, for the copy its send would pick (attribute).
+ * What uses each template: flows (their published version), automations and sequences, switched on or not (archived flows and
+ * sequences left out), because one that is paused now would find the template gone when it is resumed; and campaigns, drafts left out:
+ * a draft sends nothing until a member picks its template again. Each flow, rule, sequence or campaign counts once, for the
+ * copy its send would pick (attribute).
  */
 export async function templateUsage(tx: TenantTransaction, accountId: string, rows: readonly TemplateKey[]): Promise<Record<string, TemplateUsage>> {
   const usage: Record<string, TemplateUsage> = Object.fromEntries(
@@ -58,15 +59,15 @@ export async function templateUsage(tx: TenantTransaction, accountId: string, ro
     SELECT DISTINCT kind, id, template, language FROM (
       SELECT 'flows' AS kind, f.id::text AS id, btrim(e.node->'config'->>'template_name') AS template, e.node->'config'->>'language' AS language
       FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id, jsonb_array_elements(v.nodes) AS e(node)
-      WHERE f.account_id=${accountId}::uuid AND f.status='active' AND e.node->>'node_type'='send_template'
+      WHERE f.account_id=${accountId}::uuid AND f.status<>'archived' AND e.node->>'node_type'='send_template'
       UNION ALL
       SELECT 'automations', a.id::text, btrim(s.step_config->>'template_name'), s.step_config->>'language'
       FROM automations a JOIN automation_steps s ON s.account_id=a.account_id AND s.automation_id=a.id
-      WHERE a.account_id=${accountId}::uuid AND a.is_active AND s.step_type='send_template'
+      WHERE a.account_id=${accountId}::uuid AND s.step_type='send_template'
       UNION ALL
       SELECT 'sequences', q.id::text, btrim(m.template_name), m.template_language
       FROM sequences q JOIN sequence_messages m ON m.account_id=q.account_id AND m.sequence_id=q.id
-      WHERE q.account_id=${accountId}::uuid AND q.status='active' AND m.active
+      WHERE q.account_id=${accountId}::uuid AND q.status<>'archived'
       UNION ALL
       SELECT 'apiCampaigns', b.id::text, b.template_name, b.template_language
       FROM broadcasts b
@@ -124,6 +125,8 @@ async function templatePlaces(tx: TenantTransaction, accountId: string, rows: re
       SELECT 'store', follow_up_template, follow_up_template_language FROM shop_products WHERE account_id=${accountId}::uuid AND follow_up_template IS NOT NULL
       UNION ALL
       SELECT 'store', template_name, language FROM order_notice_templates WHERE account_id=${accountId}::uuid
+      UNION ALL
+      SELECT 'store', template_name, template_language FROM order_settings WHERE account_id=${accountId}::uuid
       UNION ALL
       SELECT 'store', v.template, v.language FROM shop_marketing_settings m,
         LATERAL (VALUES (m.browse_reminder_template_name, m.browse_reminder_language), (m.winback_template_name, m.winback_language)) AS v(template, language)

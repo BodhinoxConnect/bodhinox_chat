@@ -316,6 +316,13 @@ export async function createBroadcast(
       if (trackedButtonIndex(templateRow) >= 0) assertFeature(plan, 'click_tracking');
       assertWithinLimit(plan, 'campaign_recipients', deduped.length);
       await requireCampaignSendRoom(tx, accountId, deduped.length, plan);
+      // The delete job (template-delete-job.ts) locks this row while it checks for campaigns and asks Meta: either it sees
+      // this campaign and stops, or this waits and finds the template gone.
+      if (templateRow?.id) {
+        const kept = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM message_templates
+          WHERE account_id=${accountId}::uuid AND id=${templateRow.id}::uuid FOR SHARE`;
+        if (!kept.length) throw new BroadcastError('template_unavailable', `Template "${templateName}" was deleted; use another template`, 422);
+      }
       const rows = await tx.$queryRaw<{ broadcast_id: string; recipient_id: string; contact_id: string }[]>`
         SELECT broadcast_id::text, recipient_id::text, contact_id::text FROM create_broadcast_with_recipients(
           ${accountId}::uuid, ${auditUserId}::uuid, ${name || `API broadcast (${templateName})`},
@@ -335,6 +342,7 @@ export async function createBroadcast(
     }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) throw new BroadcastError('plan_limit', error.message, 402);
+    if (error instanceof BroadcastError) throw error;
     console.error('[broadcast-core] create broadcast failed', error instanceof Error ? error.name : 'unknown');
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);
   }
@@ -471,6 +479,11 @@ export async function deliverBroadcast(
      */
     deadline?: number;
     /**
+     * Epoch ms (v3.1-a). Once passed, links not checked yet are no longer opened: those people are left as they are and
+     * returned in `linksLeft`. At least one link is opened, so every pass makes progress.
+     */
+    linkDeadline?: number;
+    /**
      * Waits for this number's next bulk send slot (lib/whatsapp/send-pacing), shared by every campaign
      * and automation sending from it. Called before each recipient; omitted (tests), no pacing.
      */
@@ -490,7 +503,9 @@ export async function deliverBroadcast(
   /** With guardHeldUntil: the recipient rows held. */
   guardHeld?: string[];
   /** With guardHeldUntil: whether anyone was handled this pass (sent, failed or skipped), not only held. */
-  progressed?: boolean }> {
+  progressed?: boolean;
+  /** Recipient rows whose link was not opened in time; the campaign is not settled until a next pass took them. */
+  linksLeft?: string[] }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
   if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
   for (const version of plan.versions?.values() ?? [])
@@ -535,6 +550,7 @@ export async function deliverBroadcast(
   let guardSkipped = false;
   // v3.1-a: links checked in this pass, so one shared by several people is opened once.
   const linkChecks = new Map<string, PersonMediaCheck>();
+  const linksLeft: string[] = [];
   const done = <T,>(result: T) => {
     if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
     return { ...result, ...(guardHeldUntil ? { guardHeldUntil, guardHeld, progressed: index > 0 || guardSkipped } : {}) };
@@ -552,6 +568,10 @@ export async function deliverBroadcast(
       let check: PersonMediaCheck = { ok: true };
       if (!link) check = { ok: false, final: true, message: PERSON_MEDIA_MESSAGES.missing };
       else if (!recipient.mediaChecked) {
+        if (options.linkDeadline !== undefined && linkChecks.size && !linkChecks.has(link) && Date.now() >= options.linkDeadline) {
+          linksLeft.push(recipient.recipientRowId);
+          continue;
+        }
         check = linkChecks.get(link) ?? await checkPersonMediaLink(link, plan.personMediaKind);
         linkChecks.set(link, check);
       }
@@ -800,6 +820,8 @@ export async function deliverBroadcast(
     }
   }
 
+  // Not finished while links are left: the campaign stays 'sending' for the next pass, and completes once.
+  if (linksLeft.length) return done({ throttled: false, sent, linksLeft });
   await finalizeBroadcastStatus(db, plan.broadcastId);
   return done({ throttled: false, sent });
 }

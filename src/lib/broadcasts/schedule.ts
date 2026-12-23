@@ -86,14 +86,29 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
 /**
  * Move a campaign into `sending` for a dispatch pass. False when it was
  * cancelled or paused, or is scheduled for later; the caller then sends nothing.
+ *
+ * `templateIds`: the templates the pass will send. They are locked first, as createCampaign does, because "Retry failed"
+ * starts a finished campaign, which does not hold up a template's delete (template-delete-job.ts): either that job sees
+ * the campaign sending and stops, or this finds the template gone and nothing is sent.
  */
-export async function claimBroadcastStart(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
-    UPDATE broadcasts SET status='sending', updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
-      AND (status<>'scheduled' OR scheduled_at<=now())
-    RETURNING id`, getWorkerPrisma());
-  return rows.length > 0;
+export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = []): Promise<boolean> {
+  const wanted = [...new Set(templateIds)];
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    if (wanted.length) {
+      const kept = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM message_templates
+        WHERE account_id=${accountId}::uuid AND id = ANY(${wanted}::uuid[]) ORDER BY id FOR SHARE`;
+      if (kept.length < wanted.length) {
+        console.warn('[broadcasts] not started: its template was deleted', { broadcastId });
+        return false;
+      }
+    }
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE broadcasts SET status='sending', updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
+        AND (status<>'scheduled' OR scheduled_at<=now())
+      RETURNING id`;
+    return rows.length > 0;
+  }, getWorkerPrisma());
 }
 
 /** 404 when the campaign is not in this workspace, so a foreign id is answered like an unknown one. */

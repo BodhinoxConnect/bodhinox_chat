@@ -243,11 +243,22 @@ async function markReady(accountId: string, exportId: string, key: string, built
     expires_at=now() + make_interval(hours => ${CHAT_EXPORT_LINK_HOURS}::int)
     WHERE account_id=${accountId}::uuid AND id=${exportId}::uuid AND status='running'`);
   if (marked !== 0) return true;
-  // Timed out by the sweep, or gone. Remove the file unless another run of this job already made it ready.
+  // Closed by the sweep or an erasure, or gone. Remove the file unless another run of this job already made it ready.
   const now = await asWorker(accountId, (tx) => tx.$queryRaw<{ status: string }[]>`
     SELECT status FROM chat_exports WHERE account_id=${accountId}::uuid AND id=${exportId}::uuid`);
-  if (now[0]?.status !== 'ready') await deleteChatExportFile(accountId, key).catch(() => undefined);
+  if (now[0]?.status !== 'ready') await removeFailedFile(accountId, exportId, key);
   return false;
+}
+
+/** The file of a failed export. A failed delete keeps the key on the row, so the sweep tries again. */
+async function removeFailedFile(accountId: string, exportId: string, key: string): Promise<void> {
+  try {
+    await deleteChatExportFile(accountId, key);
+    await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET object_key=NULL
+      WHERE account_id=${accountId}::uuid AND id=${exportId}::uuid AND status='failed'`);
+  } catch {
+    console.error('[chat-export] file of a failed export left for the sweep');
+  }
 }
 
 export async function runChatExportJob(accountId: string, payload: Record<string, unknown>,
@@ -273,6 +284,10 @@ export async function runChatExportJob(accountId: string, payload: Record<string
     if (!role || !hasMinRole(role, 'agent')) return await markFailed(accountId, exportId, 'no_access');
     sink = chatExportSink(accountId, key, chatExportContentType(extension));
     const built = await buildChatExport({ accountId, userId: run.requested_by, role, clientIp: null }, run, sink);
+    // Named on the row before it is stored: from here on the sweep can find the file, whatever happens to this worker.
+    const named = await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET object_key=${key}
+      WHERE account_id=${accountId}::uuid AND id=${exportId}::uuid AND status='running'`);
+    if (!named) return await sink.abort().catch(() => undefined);
     const size = await sink.finish();
     stored = true;
     if (!(await markReady(accountId, exportId, key, built, size))) return;
@@ -284,7 +299,7 @@ export async function runChatExportJob(accountId: string, payload: Record<string
     console.error('[chat-export] build failed', { format: run.format, attempt: attempt.attempts });
     if (attempt.attempts >= attempt.maxAttempts) {
       await markFailed(accountId, exportId, 'build_failed');
-      if (stored) await deleteChatExportFile(accountId, key).catch(() => undefined);
+      if (stored) await removeFailedFile(accountId, exportId, key);
     }
     throw error;
   }
@@ -356,14 +371,16 @@ export async function scheduleChatExportSweeps(now: number = Date.now(), force =
 }
 
 /**
- * Deletes files past their time and fails stuck requests. The file goes first: a failed delete leaves the row for the next
+ * Deletes files past their time, fails stuck requests, and deletes a file a failed export still names two hours later (its
+ * own delete failed, or its worker stopped before it). The file goes first: a failed delete leaves the row for the next
  * sweep. One that fails does not hold up the others; the job then ends as failed, so it is tried again.
  */
 export async function runChatExportSweep(accountId: string): Promise<{ failed: number; expired: number }> {
   const due = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string; status: string; object_key: string | null; format: ChatExportFormat; include_media: boolean }[]>`
     SELECT id::text AS id, status, object_key, format, include_media FROM chat_exports
     WHERE account_id=${accountId}::uuid AND ((status='ready' AND expires_at <= now())
-      OR (status IN ('queued','running') AND created_at < now() - interval '2 hours'))
+      OR (status IN ('queued','running') AND created_at < now() - interval '2 hours')
+      OR (status='failed' AND object_key IS NOT NULL AND finished_at < now() - interval '2 hours'))
     ORDER BY created_at LIMIT 500`);
   let failed = 0, expired = 0, errors = 0;
   for (const row of due) {
@@ -372,9 +389,13 @@ export async function runChatExportSweep(accountId: string): Promise<{ failed: n
         await deleteChatExportFile(accountId, row.object_key ?? chatExportObjectKey(accountId, row.id, row.include_media ? 'zip' : row.format));
         expired += await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='expired', object_key=NULL
           WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='ready'`);
+      } else if (row.status === 'failed') {
+        await deleteChatExportFile(accountId, row.object_key!);
+        await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET object_key=NULL
+          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='failed'`);
       } else {
         // Failed first, so a build still going finds the row closed and removes its own file; then a file whose worker
-        // stopped before it could mark the row.
+        // stopped before it could mark the row. The row keeps the key, so a later sweep looks once more.
         const closed = await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE chat_exports SET status='failed', error='timed_out', finished_at=now()
           WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('queued','running')`);
         failed += closed;

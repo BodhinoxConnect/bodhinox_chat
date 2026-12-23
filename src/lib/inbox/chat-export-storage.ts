@@ -43,8 +43,8 @@ export async function deleteChatExportFile(accountId: string, key: string): Prom
 /**
  * Removes the exports of chats that no longer exist (contact erasure), whatever the switch says. Found by the missing
  * chat, so a repeated erasure finishes what an earlier one could not. Waiting requests are failed first: a build still
- * going finds its row closed and removes its own file. A ready file expires now, so one that storage does not delete here
- * is taken by the hourly sweep. Returns how many files were not deleted.
+ * going finds its row closed and removes its own file. A ready file expires now, and a failed export keeps its key, so one
+ * that storage does not delete here is taken by the hourly sweep. Returns how many files were not deleted.
  */
 export async function removeChatExportsOfDeletedChats(accountId: string): Promise<number> {
   const scope = { accountId, role: 'owner' as const };
