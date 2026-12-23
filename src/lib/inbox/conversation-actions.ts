@@ -14,6 +14,7 @@ import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { handBackOnResolve } from '@/lib/inbox/automation-pause';
 import { archivedSql, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { notSpamSql } from '@/lib/inbox/spam/config';
 import { queueResolveSummary } from '@/lib/inbox/resolve-summary-queue';
 import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
@@ -22,7 +23,7 @@ import { toZonedIso } from '@/lib/time/workspace-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
 
 export class ConversationActionError extends Error {
-  constructor(readonly code: 'not_found' | 'invalid_request' | 'not_resolved', readonly status: number) {
+  constructor(readonly code: 'not_found' | 'invalid_request' | 'not_resolved' | 'spam_chat', readonly status: number) {
     super(code);
     this.name = 'ConversationActionError';
   }
@@ -160,17 +161,18 @@ export async function resolveWithFollowUps(
 }
 
 /**
- * v3.0-a: archive resolved chats (an open one is left alone; the chat also counts as read), or take them out of the
- * archive. Status, assignee and pause stay as they are. Returns the ids it changed.
+ * v3.0-a: archive resolved chats (an open or a spam one is left alone; the chat also counts as read), or take them out of
+ * the archive. Status, assignee and pause stay as they are. Returns the ids it changed. GREATEST: now() is when this
+ * transaction began, which can be before a resolve that committed meanwhile, and archivedSql needs archived_at >= resolved_at.
  */
 export async function archiveConversations(tx: TenantTransaction, accountId: string, ids: readonly string[], archived: boolean): Promise<string[]> {
   const wanted = checkedIds(ids);
   if (!wanted.length) return [];
   const rows = archived
     ? await tx.$queryRaw<{ id: string }[]>`
-      UPDATE conversations SET archived_at = now(), unread_count = 0, updated_at = now()
+      UPDATE conversations SET archived_at = GREATEST(now(), resolved_at), unread_count = 0, updated_at = now()
       WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND status = 'closed'
-        AND NOT ${archivedSql('conversations')} AND ${conversationVisible('conversations')}
+        AND NOT ${archivedSql('conversations')} ${notSpamSql('conversations')} AND ${conversationVisible('conversations')}
       RETURNING id::text AS id`
     : await tx.$queryRaw<{ id: string }[]>`
       UPDATE conversations SET archived_at = NULL, updated_at = now()

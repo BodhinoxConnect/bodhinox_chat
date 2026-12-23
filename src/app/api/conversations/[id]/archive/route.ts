@@ -3,7 +3,7 @@
 //   that); false takes it out. Status, assignee and pause stay as they are. Audited as inbox.archive / inbox.unarchive.
 //   200 { archived, archived_at }; 400 invalid_request; 401; 403 forbidden (viewer, or a failed Origin/CSRF check);
 //   404 not_available while INBOX_ARCHIVE_ENABLED is off, not_found for another workspace's or a hidden chat;
-//   409 not_resolved (only a resolved chat can be archived); 429.
+//   409 not_resolved (only a resolved chat can be archived), spam_chat (a spam chat stays in Spam); 429.
 //   Origin/CSRF is checked here as well as in src/proxy.ts.
 
 import { NextResponse } from 'next/server';
@@ -14,6 +14,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
 import { ConversationActionError, archiveConversations } from '@/lib/inbox/conversation-actions';
 import { archivedSql, inboxArchiveEnabled } from '@/lib/inbox/resolve-flags';
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -38,11 +39,13 @@ export async function POST(request: Request, context: Context) {
     const archived = body.archived;
     const accountId = session.accountId;
     const answer = await withTenant({ accountId, userId: session.userId, role: session.role }, async (tx) => {
-      const [chat] = await tx.$queryRaw<{ status: string }[]>`SELECT conversations.status FROM conversations
+      const [chat] = await tx.$queryRaw<{ status: string; spam: boolean }[]>`SELECT conversations.status,
+          conversations.spam_at IS NOT NULL AS spam FROM conversations
         WHERE conversations.id=${id}::uuid AND conversations.account_id=${accountId}::uuid AND ${conversationVisible('conversations')}
         FOR UPDATE`;
       if (!chat) throw new ConversationActionError('not_found', 404);
       if (archived && chat.status !== 'closed') throw new ConversationActionError('not_resolved', 409);
+      if (archived && chat.spam && spamProtectionEnabled()) throw new ConversationActionError('spam_chat', 409);
       const changed = await archiveConversations(tx, accountId, [id], archived);
       if (changed.length)
         await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)

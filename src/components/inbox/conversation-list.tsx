@@ -2084,7 +2084,7 @@ export function ConversationList({
           labels={labels ?? []}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
-          archive={features?.archive ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
+          archive={features?.archive && filter !== 'spam' ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
         />
       )}
       <ConfirmDialog
@@ -2106,7 +2106,7 @@ export function ConversationList({
           y={rowMenu.y}
           conversation={rowMenu.conversation}
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
-          archiveOn={features?.archive === true}
+          archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2145,7 +2145,7 @@ export function RowContextMenu({
   conversation: Conversation;
   /** Pinned to the front of the avatar strip (stored for this member). */
   pinned: boolean;
-  /** v3.0-a: chats can be archived here (features.archive). */
+  /** v3.0-a: chats can be archived here (features.archive), and this one is not spam. */
   archiveOn?: boolean;
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
@@ -2248,7 +2248,7 @@ export function BulkBar({
   labels: ConversationLabel[];
   onSelectAll: () => void;
   onAction: (action: BulkAction, label: string) => void;
-  /** v3.0-a: the archive button to offer; null while the switch is off. */
+  /** v3.0-a: the archive button to offer; null while the switch is off and in the Spam view. */
   archive?: 'archive' | 'unarchive' | null;
 }) {
   const t = useTranslations('Inbox.conversationList');

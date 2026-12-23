@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const CONVERSATION = '33333333-3333-4333-8333-333333333333';
-const h = vi.hoisted(() => ({ role: 'agent', mutationOk: true, limited: false, sessions: 0, transactions: 0 }));
+const h = vi.hoisted(() => ({ role: 'agent', mutationOk: true, limited: false, sessions: 0, transactions: 0, rows: [] as unknown[] }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -20,11 +20,11 @@ vi.mock('@/lib/rate-limit', async (original) => ({
   checkRateLimit: async () => ({ success: !h.limited }),
   rateLimitResponse: () => Response.json({ error: 'rate_limited' }, { status: 429 }),
 }));
-// Every transaction finds nothing: another workspace's chat, or a hidden one.
+// Unless h.rows is set, every transaction finds nothing: another workspace's chat, or a hidden one.
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, run: (tx: unknown) => unknown) => {
     h.transactions += 1;
-    return run({ $queryRaw: async () => [], $executeRaw: async () => 0 });
+    return run({ $queryRaw: async () => h.rows, $executeRaw: async () => 0 });
   },
 }));
 
@@ -35,7 +35,7 @@ const call = (body: unknown = BODY, id = CONVERSATION) => POST(
 const BODY = { archived: true };
 
 beforeEach(() => {
-  Object.assign(h, { role: 'agent', mutationOk: true, limited: false, sessions: 0, transactions: 0 });
+  Object.assign(h, { role: 'agent', mutationOk: true, limited: false, sessions: 0, transactions: 0, rows: [] });
   vi.stubEnv('INBOX_ARCHIVE_ENABLED', 'true');
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -66,6 +66,15 @@ describe('POST /api/conversations/{id}/archive', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('Cache-Control')).toContain('no-store');
     expect(await res.json()).toMatchObject({ code: 'not_found' });
+  });
+  it('answers 409 for an open chat, and for a spam chat while spam protection is on', async () => {
+    h.rows = [{ status: 'open', spam: false }];
+    expect(await (await call()).json()).toMatchObject({ code: 'not_resolved' });
+    h.rows = [{ status: 'closed', spam: true }];
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'spam_chat' });
   });
   it.each([{}, { archived: 'yes' }, null])('refuses a body without a true or false (%j)', async (body) => {
     const res = await call(body);
