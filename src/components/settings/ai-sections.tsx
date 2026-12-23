@@ -15,11 +15,13 @@ import { KnowledgePanel } from '@/components/ai/knowledge';
 import { AgentSetupWizard } from '@/components/ai/setup-wizard';
 import { AiConfig } from './ai-config';
 import { AiQuality } from './ai-quality';
+import { SettingsAdvanced } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
 
 /** The provider (own key or Bodhinox AI), then the business profile wizard. */
 export function AiSetupSection({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings');
+  const tWizard = useTranslations('AgentSetup');
   const router = useRouter();
   const providerRef = useRef<HTMLDivElement>(null);
   return (
@@ -29,6 +31,8 @@ export function AiSetupSection({ canEdit }: { canEdit: boolean }) {
         <div ref={providerRef} className="scroll-mt-16" data-support-area="khaga-ai.setup.provider">
           <AiConfig />
         </div>
+        {/* The guided business profile: gone through once, so it stays folded below the provider. */}
+        <SettingsAdvanced title={tWizard('title')} hint={tWizard('description')}>
         <AgentSetupWizard
           canEdit={canEdit}
           knowledgeSlot={<KnowledgePanel canEdit={canEdit} />}
@@ -36,6 +40,7 @@ export function AiSetupSection({ canEdit }: { canEdit: boolean }) {
           onOpenProvider={() => providerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           onFinished={() => router.push('/agents')}
         />
+        </SettingsAdvanced>
       </div>
     </div>
   );
@@ -62,11 +67,8 @@ export function AiChannelsSection({ onOpenSetup }: { onOpenSetup: () => void }) 
   return (
     <div data-support-area="khaga-ai.channels">
       <SettingsPanelHead title={t('sections.ai-channels')} />
-      <div className="space-y-3">
-        <div className="px-4">
-          <h2 className="text-headline font-semibold">{tw('title')}</h2>
-          <p className="text-subhead text-muted-foreground">{tw('intro')}</p>
-        </div>
+      <div className="space-y-4">
+        <p className="text-[13px] text-muted-foreground">{tw('intro')}</p>
         <WhereAiAnswers onOpenSetup={onOpenSetup} />
       </div>
     </div>

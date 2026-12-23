@@ -38,8 +38,7 @@ export function SettingsPanelHead({
       className={cn(
         // macOS System Settings toolbar: back and forward arrows, then the pane's name in small bold type. It stays at
         // the top while the pane scrolls under it.
-        // It sticks 1.5rem above the scroll area's top so its background also covers the page padding there.
-        'settings-toolbar sticky -top-6 z-20 -mt-8 mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-8 pb-2',
+        'settings-toolbar sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-5 pb-3',
         className,
       )}
     >

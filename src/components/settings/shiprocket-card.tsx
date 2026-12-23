@@ -189,14 +189,9 @@ export function ShiprocketCard() {
     // Save or Connect sits under the fields it saves; the webhook token and Disconnect sit in the group's more menu.
     <SettingsGroup
       actionAt="row"
-      title={
-        <span className="inline-flex items-center gap-2">
-          {t("title")}
-          {connected && (reconnect
-            ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>
-            : <Badge variant="secondary" className="normal-case">{t("connectedBadge")}</Badge>)}
-        </span>
-      }
+      title={connected && (reconnect
+        ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>
+        : <Badge variant="secondary" className="normal-case">{t("connectedBadge")}</Badge>)}
       footer={status && (status.available || connected) ? (!canEdit ? <>{description} {t("adminOnly")}</> : description) : undefined}
       action={canEdit && status?.available ? (
         <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>

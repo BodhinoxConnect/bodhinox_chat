@@ -15,7 +15,6 @@ import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
@@ -46,6 +45,18 @@ export const AUDIT_CHIPS = ["", "team", "channels", "billing", "security", "inte
 const EMPTY: AuditFilters = { q: "", category: "", actor: "", action: "", ip: "", from: "", to: "" };
 /** The "any" choice of a filter menu (an empty filter). */
 const ANY = "__any__";
+
+/** Names an event code writes in small letters. */
+const NAMES: Record<string, string> = {
+  ai: "AI", api: "API", ip: "IP", url: "URL", sms: "SMS", id: "ID", csv: "CSV", crm: "CRM", mfa: "two-step sign-in", sso: "SSO", whatsapp: "WhatsApp", instagram: "Instagram",
+  shopify: "Shopify", woocommerce: "WooCommerce", razorpay: "Razorpay", payu: "PayU", zoom: "Zoom", meta: "Meta", google: "Google", webchat: "website chat",
+};
+/** An event code in words, with names spelled as names (pure): "settings.ai_master_switch" -> "Settings AI master switch". */
+export function auditWords(code: string): string {
+  const words = readableCode(code).replace(/[a-z]+/gi, (word) => NAMES[word.toLowerCase()] ?? word);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+const isId = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value);
 
 /** A complete IPv4 or IPv6 address (pure): a half-typed one is not sent, so it never causes a refusal. */
 export function isIpText(value: string): boolean {
@@ -150,8 +161,13 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
     return m ? m.full_name || m.email || m.user_id : id;
   };
   const set = <K extends keyof AuditFilters>(key: K, value: AuditFilters[K]) => setFilters((f) => ({ ...f, [key]: value }));
-  const details = (entry: Entry) =>
-    Object.entries(entry.metadata).map(([key, value]) => `${readableCode(key)}: ${value === null ? "-" : String(value)}`).join(" · ");
+  /** The second line: the category, then the details in words. Raw ids stay in the export. */
+  const details = (entry: Entry) => [
+    tr(`chips.${categoryFor(entry.action) || "other"}`),
+    ...Object.entries(entry.metadata).filter(([, value]) => value !== null && !isId(value)).map(([key, value]) =>
+      typeof value === "boolean" ? (key === "on" || key === "enabled" ? tr(value ? "on" : "off") : `${auditWords(key)}: ${tr(value ? "yes" : "no")}`)
+        : `${auditWords(key)}: ${typeof value === "string" && /^[a-z]+([._][a-z0-9]+)+$/.test(value) ? auditWords(value) : String(value)}`),
+  ].join(" · ");
   const filtered = JSON.stringify(query) !== JSON.stringify(EMPTY);
 
   const exportCsv = async () => {
@@ -194,8 +210,8 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
 
       {/* One card: search, person, chips and More filters on a toolbar along its top, the entries below. */}
       <div className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
-        <div className="space-y-3 border-b border-separator px-4 py-3 sm:px-6 sm:py-4">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,12rem)]">
+        <div className="space-y-3 border-b border-separator px-4 py-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
             <label className="relative block min-w-0">
               <span className="sr-only">{tr("search")}</span>
               <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -210,7 +226,6 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
                 {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name || m.email || m.user_id}</SelectItem>)}
               </SelectContent>
             </Select>
-            <IpFilter value={filters.ip} onChange={(v) => set("ip", v)} />
           </div>
 
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("categories")}>
@@ -230,16 +245,16 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
 
           <details className="text-sm">
             <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">{tr("moreFilters")}</summary>
-            <div className="grid gap-3 pt-3 sm:grid-cols-3">
+            <div className="grid gap-3 pt-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="audit-action">{t("action")}</Label>
                 <Select value={filters.action || ANY} onValueChange={(v) => set("action", !v || v === ANY ? "" : String(v))}>
                   <SelectTrigger id="audit-action" className="min-h-11 w-full bg-card sm:min-h-9">
-                    <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : readableCode(v))}</SelectValue>
+                    <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : auditWords(v))}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={ANY}>{t("anyAction")}</SelectItem>
-                    {actions.map((a) => <SelectItem key={a} value={a}>{readableCode(a)}</SelectItem>)}
+                    {actions.map((a) => <SelectItem key={a} value={a}>{auditWords(a)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -250,6 +265,10 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
               <div className="space-y-1.5">
                 <Label htmlFor="audit-to">{t("to")}</Label>
                 <DatePicker id="audit-to" label={t("to")} value={filters.to} onChange={(v) => set("to", v)} variant="field" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{tr("ip")}</Label>
+                <IpFilter value={filters.ip} onChange={(v) => set("ip", v)} />
               </div>
             </div>
           </details>
@@ -264,14 +283,12 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
           ) : (
             <ul className="divide-y divide-border">
               {entries.map((entry) => (
-                <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-3 sm:px-6 sm:py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-center sm:gap-4">
+                <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] sm:items-center sm:gap-4">
                   <div className="min-w-0">
-                    <p title={entry.action} className="truncate text-sm font-medium text-foreground sm:text-base">{readableCode(entry.action)}</p>
-                    {/* A second line only for real details; the raw resource id stays in the export. */}
-                    {details(entry) ? <p className="text-sm break-words text-muted-foreground">{details(entry)}</p> : null}
+                    <p title={entry.action} className="truncate text-sm font-medium text-foreground">{auditWords(entry.action)}</p>
+                    <p className="text-[13px] break-words text-muted-foreground">{details(entry)}</p>
                   </div>
-                  <Badge variant="outline" className="w-fit">{tr(`chips.${categoryFor(entry.action) || "other"}`)}</Badge>
-                  <div className="min-w-0 text-sm sm:text-end">
+                  <div className="min-w-0 text-[13px] sm:text-end">
                     <p className="truncate text-foreground">{entry.actor ? entry.actor.name || t("formerMember") : t("system")}</p>
                     <p className="text-muted-foreground">{format.dateTime(new Date(entry.created_at), { dateStyle: "medium", timeStyle: "short" })}</p>
                     {entry.ip && <p className="font-mono break-all text-muted-foreground" dir="ltr">{entry.ip}</p>}

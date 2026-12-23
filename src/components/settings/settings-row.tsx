@@ -1,8 +1,8 @@
 'use client';
 
-import { cloneElement, isValidElement, useId, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
@@ -95,8 +95,8 @@ export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon:
  * the single primary action and `more` the rest. Children are rows (SettingsRow, SettingsSwitchRow,
  * GroupedListRow) or a padded block (SettingsBlock). `actionAt="row"` puts the action in a last row's middle
  * column, under the fields it submits (ManyChat's way for a form); lists keep it in the header.
- * With an `icon` the group is a section card: its header moves inside the card (icon tile, title, the
- * footer as a description in view, the action on the right) and the rows follow under a hairline.
+ * With an `icon` the footer is a description under the title, always in view; a group with no rows of its own
+ * (only a title and an action) is then one row: the title and description on the left, the action on the right.
  */
 export function SettingsGroup({
   id,
@@ -112,7 +112,7 @@ export function SettingsGroup({
   icon,
   tone,
 }: {
-  /** Turns the group into a section card with this icon. */
+  /** Shows the footer as a description under the title (see above); the icon itself is not drawn. */
   icon?: LucideIcon;
   tone?: 'accent' | 'danger';
   id?: string;
@@ -127,7 +127,7 @@ export function SettingsGroup({
   className?: string;
 }) {
   const hasMore = !!more && more.some((m) => !m.hidden);
-  if (icon) {
+  if (icon && !Children.toArray(children).length) {
     return (
       <div id={id} data-testid={testId} className={cn('@container', id && 'scroll-mt-4', className)}>
         <GroupedList>
@@ -146,18 +146,17 @@ export function SettingsGroup({
               ) : null}
             </div>
           </div>
-          {children}
           {action && actionAt === 'row' ? <SettingsActionRow>{action}</SettingsActionRow> : null}
         </GroupedList>
       </div>
     );
   }
   // A sentence-long note folds behind an info button beside the title; a short one stays under the group.
-  const note = title && isLongText(footer, 60) ? footer : null;
+  const note = !icon && title && isLongText(footer, 60) ? footer : null;
   const headerAction = actionAt === 'header' ? action : null;
   const header = title || headerAction || hasMore ? (
     <div className="flex min-h-9 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-base font-semibold text-foreground [&_svg]:size-4">{note ? (
+      <span className={cn('inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-base font-semibold [&_svg]:size-4', tone === 'danger' ? 'text-destructive' : 'text-foreground')}>{note ? (
         // The title keeps its own element so it still reads (and is found) as itself beside the info button.
         <><span className="inline-flex min-w-0 items-center gap-1.5">{title}</span><InfoHint text={note} className="-my-1.5" /></>
       ) : title}</span>
@@ -167,11 +166,12 @@ export function SettingsGroup({
           {headerAction}
         </span>
       ) : null}
+      {icon && footer ? <span className="basis-full pb-1 text-[13px] font-normal text-muted-foreground">{footer}</span> : null}
     </div>
   ) : undefined;
   return (
     <div id={id} data-testid={testId} className={cn(id && 'scroll-mt-4', className)}>
-      <GroupedList header={header} footer={note ? undefined : footer}>
+      <GroupedList header={header} footer={note || icon ? undefined : footer}>
         {children}
         {action && actionAt === 'row' ? <SettingsActionRow>{action}</SettingsActionRow> : null}
       </GroupedList>
@@ -253,7 +253,7 @@ export function SettingsRow({
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
       <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5 @2xl:px-6', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center')}>
-        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1 sm:self-end')}>
+        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1', !stacked && (hint && !folded ? 'sm:self-end' : 'sm:row-span-2'))}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
             <span className="block text-sm text-foreground @2xl:text-[15px]">{label}</span>
           </Label>
@@ -298,6 +298,42 @@ export function SettingsSwitchRow({ title, description, control, className }: {
       </div>
       <div className="shrink-0">{control}</div>
     </div>
+    </div>
+  );
+}
+
+/**
+ * Rarely used settings behind one "Advanced" row. The content stays in the page while closed, so a link, a hash or
+ * the settings search that points inside it (`settings:reveal`) opens it.
+ */
+export function SettingsAdvanced({ title, hint, children, className }: { title?: string; hint?: string; children: ReactNode; className?: string }) {
+  const t = useTranslations('Settings');
+  const [open, setOpen] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  useEffect(() => {
+    const show = (id: string) => {
+      const target = id ? document.getElementById(id) : null;
+      if (target && bodyRef.current?.contains(target)) setOpen(true);
+    };
+    show(window.location.hash.slice(1));
+    const onReveal = (event: Event) => show(String((event as CustomEvent).detail ?? ''));
+    window.addEventListener('settings:reveal', onReveal);
+    return () => window.removeEventListener('settings:reveal', onReveal);
+  }, []);
+  return (
+    <div className={className}>
+      <GroupedList>
+        <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}
+          className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 @2xl:px-6">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-foreground">{title ?? t('advanced')}</span>
+            {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
+          </span>
+          <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open ? 'rotate-90' : 'rtl:-scale-x-100')} />
+        </button>
+      </GroupedList>
+      <div ref={bodyRef} id={bodyId} hidden={!open} className="mt-6 space-y-8">{children}</div>
     </div>
   );
 }

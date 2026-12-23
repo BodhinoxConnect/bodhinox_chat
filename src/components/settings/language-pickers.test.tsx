@@ -22,6 +22,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'u' }, profile: { full_name: 'A', email: 'a@example.test' }, refreshProfile: vi.fn() }) }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: () => '', timeZone: 'UTC', format: () => '' }) }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }));
+// Cards of their own under the form, tested apart.
+vi.mock('./add-workspace-card', () => ({ AddWorkspaceCard: () => null }));
+vi.mock('./email-test-card', () => ({ EmailTestCard: () => null }));
+vi.mock('./deals-settings', () => ({ CurrencyRow: () => null }));
+vi.mock('./privacy/delete-workspace-card', () => ({ DeleteWorkspaceRow: () => null }));
+vi.mock('./privacy/account-cards', () => ({ LeaveWorkspaceRow: () => null }));
 vi.mock('@/lib/data/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: () => ({ then: () => undefined }) }));
 vi.mock('@/lib/i18n/locale-client', () => ({ syncLocale: () => h.now, saveLocale: vi.fn(), saveRegion: vi.fn() }));

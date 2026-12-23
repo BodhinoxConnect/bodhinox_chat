@@ -149,11 +149,11 @@ function WooCommerceCardInner() {
   return (
     <section>
       {loading ? (
-        <SettingsGroup title={t('title')}><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
+        <SettingsGroup><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
       ) : (
         <div className="space-y-6">
           {stores.length > 0 && (
-            <SettingsGroup title={t('title')} footer={t('description')}>
+            <SettingsGroup footer={t('description')}>
               {stores.map((store) => (
                 <div key={store.id} className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')}>
                   <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
@@ -197,7 +197,7 @@ function WooCommerceCardInner() {
 
           {/* With no store yet this is the WooCommerce card; Connect sits under the fields it submits. */}
           <SettingsGroup
-            title={stores.length === 0 ? t('title') : t('connectTitle')}
+            title={stores.length === 0 ? undefined : t('connectTitle')}
             footer={stores.length === 0 ? `${t('description')} ${t('empty')}` : undefined}
             actionAt="row"
             action={

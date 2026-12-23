@@ -188,9 +188,9 @@ function TeamDialog({ team, members, onClose, onSaved }: {
           </div>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-foreground">{t("members")}</legend>
-            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-md border border-border p-2">
+            <div className="divide-y divide-separator rounded-group border border-separator bg-grouped-surface px-3">
               {members.map((member) => (
-                <label key={member.user_id} className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                <label key={member.user_id} className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-foreground">
                   <Checkbox
                     checked={selected.includes(member.user_id)}
                     onCheckedChange={(on) => setSelected((list) => (on === true

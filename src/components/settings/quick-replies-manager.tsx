@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SettingsPanelHead } from "./settings-panel-head";
@@ -175,7 +176,7 @@ export function QuickRepliesManager() {
 
       {/* One card: search and the one Add button on a toolbar along its top, the list below. */}
       <SettingsGroup>
-        <div className={`${SETTINGS_ROW_HAIRLINE} flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 sm:py-4`}>
+        <div className={`${SETTINGS_ROW_HAIRLINE} flex flex-wrap items-center gap-3 px-4 py-3`}>
           {items.length > 0 && (
             <label className="relative block min-w-0 flex-1 sm:max-w-sm">
               <span className="sr-only">{tSearch("search")}</span>
@@ -201,7 +202,7 @@ export function QuickRepliesManager() {
           visible.map((qr) => (
             <div
               key={qr.id}
-              className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-3 px-4 py-3 sm:px-6 sm:py-4`}
+              className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-3 px-4 py-3`}
             >
               {qr.kind === "interactive" ? (
                 <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -209,7 +210,7 @@ export function QuickRepliesManager() {
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground sm:text-base">{qr.title}</p>
+                <p className="truncate text-sm font-medium text-foreground">{qr.title}</p>
                 <p className="truncate text-sm text-muted-foreground">
                   {qr.kind === "interactive" && qr.interactive_payload
                     ? interactivePayloadPreviewText(qr.interactive_payload)
@@ -247,18 +248,13 @@ export function QuickRepliesManager() {
                   className="bg-muted text-foreground"
                 />
               </div>
-              <div className="flex gap-2">
-                <KindTab
-                  active={draft.kind === "text"}
-                  label={t("kindText")}
-                  onClick={() => setDraft({ ...draft, kind: "text" })}
-                />
-                <KindTab
-                  active={draft.kind === "interactive"}
-                  label={t("kindInteractive")}
-                  onClick={() => setDraft({ ...draft, kind: "interactive" })}
-                />
-              </div>
+              <SegmentedControl<QuickReply["kind"]>
+                value={draft.kind}
+                onValueChange={(kind) => setDraft({ ...draft, kind })}
+                aria-label={t("kindLabel")}
+                className="w-full"
+                options={[{ value: "text", label: t("kindText") }, { value: "interactive", label: t("kindInteractive") }]}
+              />
               {draft.kind === "text" ? (
                 <Textarea
                   value={draft.content_text}
@@ -292,29 +288,5 @@ export function QuickRepliesManager() {
         </SheetContent>
       </Sheet>
     </div>
-  );
-}
-
-function KindTab({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={
-        active
-          ? "flex-1 rounded-md border border-primary bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary"
-          : "flex-1 rounded-md border border-border bg-muted px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-      }
-    >
-      {label}
-    </button>
   );
 }

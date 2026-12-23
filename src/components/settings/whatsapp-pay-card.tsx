@@ -172,11 +172,10 @@ export function WhatsAppPayCard() {
 
   if (!data) return null;
   return (
-    <div className="space-y-4" data-testid="whatsapp-pay-card">
+    <div className="space-y-6" data-testid="whatsapp-pay-card">
       <div className="px-1">
-        <h3 className="text-sm font-semibold">{t("title")}</h3>
-        <p className="text-muted-foreground text-xs">{t("intro")}</p>
-        {!data.razorpay_connected && <p className="pt-1 text-xs text-amber-600 dark:text-amber-400">{t("razorpayNeeded")}</p>}
+        <p className="text-muted-foreground text-[13px]">{t("intro")}</p>
+        {!data.razorpay_connected && <p className="pt-1 text-[13px] text-amber-700 dark:text-amber-400">{t("razorpayNeeded")}</p>}
       </div>
       {data.numbers.map((n) => (
         <NumberPaySettings key={n.whatsapp_config_id} number={n} canEdit={canEdit}

@@ -2,7 +2,7 @@
 import { authFetch } from '@/lib/auth/client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   CheckCircle2,
@@ -17,7 +17,8 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { GroupedListRow } from '@/components/ui/grouped-list';
+import { SettingsGroup, SettingsSwitchRow } from './settings-row';
 import { IceBreakersCard } from './ice-breakers-card';
 import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -76,7 +77,6 @@ const WHATSAPP_TABS = ['numbers', 'links', 'conversations', 'calls', 'advanced']
 type WhatsAppTab = (typeof WHATSAPP_TABS)[number];
 
 function useWhatsAppTab() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const fromUrl = searchParams.get('section');
   // Local state switches at once; the address follows with replace, so Back leaves the page, not the tab.
@@ -88,8 +88,8 @@ function useWhatsAppTab() {
     const params = new URLSearchParams(window.location.search);
     if (next === 'numbers') params.delete('section');
     else params.set('section', next);
-    router.replace(`/settings?${params.toString()}`, { scroll: false });
-  }, [router]);
+    window.history.replaceState(null, '', `/settings?${params.toString()}`);
+  }, []);
   // A settings search result whose card sits on another tab opens that tab before it scrolls.
   useEffect(() => {
     const reveal = (event: Event) => {
@@ -623,11 +623,8 @@ function WhatsAppConfigBody() {
                   Hidden for a removed number: it has no token, so the route answers 409. */}
               {config && selectedNumber && !selectedNumber.removed && (
                 <SettingsGroup>
-                  <SettingsRow label={t('businessProfileTitle')} hint={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}>
-                    <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setProfileOpen(true)}>
-                      {canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
-                    </Button>
-                  </SettingsRow>
+                  <GroupedListRow title={t('businessProfileTitle')} subtitle={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}
+                    trailing={canEditSettings ? undefined : t('businessProfileView')} chevron onClick={() => setProfileOpen(true)} />
                   <BusinessProfileDialog
                     key={selectedNumber.id}
                     numberId={selectedNumber.id}

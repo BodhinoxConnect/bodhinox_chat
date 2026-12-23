@@ -149,9 +149,8 @@ export function CourierCard({ provider }: { provider: CourierCardProvider }) {
     // Save or Connect sits under the fields it saves; Test and Disconnect sit in the group's more menu.
     <SettingsGroup
       actionAt="row"
-      title={
+      title={status &&
         <span className="inline-flex flex-wrap items-center gap-2">
-          {name}
           {status && !connected && <Badge variant="outline" className="normal-case">{t("betaBadge")}</Badge>}
           {connected && (reconnect
             ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>

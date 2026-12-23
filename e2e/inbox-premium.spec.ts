@@ -156,7 +156,7 @@ test.describe('inbox premium', () => {
     await login(page, users.admin);
     await page.goto('/settings?tab=inbox');
 
-    // Time zone, the days and Save sit in separate groups of the one working-hours section.
+    // The hours and the time zone are saved from the page's Save bar.
     const card = page.getByTestId('working-hours');
     await expect(card.locator('#inbox-timezone')).toBeEditable();
     await card.locator('#inbox-timezone').fill('Asia/Kolkata');
@@ -166,7 +166,7 @@ test.describe('inbox premium', () => {
     await card.getByRole('button', { name: label('Edit hours for Monday', 'Settings.workingHours.editDay') }).click();
     await card.getByLabel(label('Opens on Monday', 'Settings.workingHours.opensAt')).first().fill('08:00');
     await card.getByLabel(label('Closes on Monday', 'Settings.workingHours.closesAt')).first().fill('18:00');
-    await card.getByRole('button', { name: label('Save', 'Settings.workingHours.save') }).click();
+    await page.getByRole('button', { name: label('Save', 'SettingsRedesign.saveBar.save'), exact: true }).click();
 
     const db = await testDatabase();
     try {

@@ -94,7 +94,7 @@ export function GoogleSheetsCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <SettingsGroup
-      title={<>{t('title')}
+      title={(state?.connected || needsAttention) && <>
           {state?.connected && <Badge variant="secondary">{t('statusConnected')}</Badge>}
           {needsAttention && <Badge variant="outline">{t('statusAttention')}</Badge>}</>}
       footer={state?.available && !canEdit ? <>{t('description')} {t('readOnly')}</> : t('description')}

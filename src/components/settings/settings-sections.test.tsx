@@ -59,9 +59,11 @@ describe('SettingsRail', () => {
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
     expect(html).not.toContain('Settings.sections.overview');
-    for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media', 'deals',
+    for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media',
       'conversion-events', 'shop-store', 'shop-selling', 'shop-customers', 'shop-other', 'ai-setup', 'ai-channels', 'ai-usage']) expect(html).toContain(`Settings.sections.${section}`);
     expect(html).toContain('Settings.sections.ai<');
+    // Currency is part of General; invoices and billing details open from Plan & billing.
+    for (const section of ['deals', 'invoices', 'billing-details']) expect(html).not.toContain(`Settings.sections.${section}<`);
     // No Appearance or "All channels" page any more.
     expect(html).not.toContain('Settings.sections.appearance');
     expect(html).not.toContain('Settings.sections.channels');
@@ -108,6 +110,9 @@ describe('redesign sections', () => {
     expect(railSection('connections')).toBe('integrations');
     expect(railSection('ads')).toBe('integrations');
     expect(railSection('api')).toBe('api');
+    expect(railSection('deals')).toBe('workspace');
+    expect(railSection('invoices')).toBe('plan');
+    expect(railSection('billing-details')).toBe('plan');
     for (const tab of ['payments', 'connections', 'ads', 'deals', 'media', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment', 'shop-store'])
       expect(resolveSection(tab)).toBe(tab);
   });
@@ -143,12 +148,12 @@ describe('redesign sections', () => {
 });
 
 describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
-  it('is a Channels tab reachable at ?tab=webchat, never its own rail entry', () => {
+  it('is a Channels entry of its own, reachable at ?tab=webchat', () => {
     expect(SETTINGS_SECTIONS).toContain('webchat');
-    expect(SECTION_META.webchat).toMatchObject({ parent: 'channels', group: 'workspace' });
+    expect(SECTION_META.webchat).toMatchObject({ group: 'channels' });
     expect(resolveSection('webchat')).toBe('webchat');
-    expect(railSection('webchat')).toBe('channels');
-    expect(render()).not.toContain('Settings.sections.webchat');
+    expect(railSection('webchat')).toBe('webchat');
+    expect(render(new Set(['webchat']))).not.toContain('Settings.sections.webchat');
   });
 
   it('is hidden unless the channel state carries webchat (switch off, or state not loaded)', () => {
@@ -158,7 +163,7 @@ describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
     expect(webchatHidden(today)).toBe(true);
     expect(webchatHidden({ ...today, webchat: { available: false, unavailableReason: 'plan' } })).toBe(false);
     expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
-    // An old ?tab=webchat link while hidden opens Settings › Channels.
-    expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('channels');
+    // An old ?tab=webchat link while hidden opens WhatsApp, the first channel.
+    expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('whatsapp');
   });
 });

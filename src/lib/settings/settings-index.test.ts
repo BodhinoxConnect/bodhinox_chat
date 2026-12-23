@@ -60,6 +60,7 @@ describe('settings index', () => {
       ['src', 'components', 'settings', 'inbox-settings.tsx'],
       ['src', 'components', 'settings', 'inbox', 'working-hours-card.tsx'],
       ['src', 'components', 'settings', 'consent-keywords-card.tsx'],
+      ['src', 'components', 'settings', 'consent-policy-section.tsx'],
     ];
     const source = files.map((parts) => readFileSync(join(process.cwd(), ...parts), 'utf8')).join('\n');
     for (const entry of SETTINGS_INDEX) if (entry.anchor) expect(source, entry.anchor).toContain(`id="${entry.anchor}"`);

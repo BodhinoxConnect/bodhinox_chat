@@ -67,11 +67,10 @@ describe('incoming webhook links card', () => {
     expect(html).toContain('No phone number was found');
   });
 
-  it('adds the card to Integrations only while the build switch is on', () => {
-    const section = () => render(<ConfirmProvider><IntegrationsSection onOpenApi={() => {}} /></ConfirmProvider>);
+  it('lists it in Integrations only while the build switch is on', () => {
+    const section = () => render(<ConfirmProvider><IntegrationsSection onOpenApp={() => {}} /></ConfirmProvider>);
     expect(section()).not.toMatch(/incomingHooks|Incoming webhook/);
     vi.stubEnv('NEXT_PUBLIC_INCOMING_HOOKS_ENABLED', 'true');
-    const html = section();
-    expect(html).toContain('id="integration-incomingHooks"');
+    expect(section()).toMatch(/Incoming webhook/);
   });
 });

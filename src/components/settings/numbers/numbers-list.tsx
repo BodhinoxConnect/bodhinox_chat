@@ -201,6 +201,8 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
         {numbers.map((n) => {
           const explain = n.id === firstLiveId;
           const selected = n.id === selectedId;
+          // Only the number being shown lists its own settings, so several numbers stay a short list. Problems always show.
+          const open = !n.removed && (selected || numbers.length === 1);
           const busy = busyId === n.id;
           return (
             <div
@@ -292,9 +294,9 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                     )}
                   </div>
                 )}
-                {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
+                {n.coexistence && open && <CoexistenceStatus coexistence={n.coexistence} />}
               </div>
-              {!n.removed && (
+              {open && (
                 <div className="mt-2 divide-y divide-separator border-t border-separator empty:hidden">
                   <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />
                   <NumberMarketingRouteRow number={n} canEdit={canEdit} explain={explain} />

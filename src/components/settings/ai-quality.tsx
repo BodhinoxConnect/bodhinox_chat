@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { InlineError } from '@/components/ui/inline-error';
+import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import { SettingsBlock, SettingsGroup } from './settings-row';
 
@@ -46,12 +47,14 @@ export function flagLabelKey(flag: string): string | null {
   return null;
 }
 
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function StatRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border p-3">
-      <div className="text-muted-foreground text-xs">{label}</div>
-      <div className="text-foreground mt-1 text-xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="text-muted-foreground mt-0.5 text-xs">{hint}</div>}
+    <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
+      <dt className="min-w-0 text-sm text-foreground">
+        {label}
+        {hint && <span className="block text-[13px] text-muted-foreground">{hint}</span>}
+      </dt>
+      <dd className="shrink-0 text-sm text-muted-foreground tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -78,28 +81,26 @@ export function AiQuality() {
 
   return (
     <SettingsGroup title={t('title')} footer={t('description', { days: view?.window_days ?? 30 })}>
-      <SettingsBlock className="space-y-5">
+      <SettingsBlock className="space-y-5 @2xl:px-4">
         {loadFailed && (
           <InlineError message={t('loadFailed')} onRetry={() => void load()} />
         )}
         {!view && !loadFailed && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="status" aria-label={t('loading')}>
-            {Array.from({ length: 8 }, (_, i) => <div key={i} className="h-[4.5rem] animate-pulse rounded-lg bg-muted" />)}
-          </div>
+          <div role="status" aria-label={t('loading')}><PageLoading rows={6} /></div>
         )}
         {view && (
           <>
             {view.replies.total === 0 && view.summaries === 0 && <p className="text-muted-foreground text-sm">{t('empty')}</p>}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Tile label={t('repliesShown')} value={n(view.replies.total)} hint={t('ignored', { count: view.replies.ignored })} />
-              <Tile label={t('accepted')} value={pct(view.replies.acceptance_rate)} hint={n(view.replies.accepted)} />
-              <Tile label={t('edited')} value={pct(view.replies.edit_rate)} hint={n(view.replies.edited)} />
-              <Tile label={t('rejected')} value={pct(view.replies.rejection_rate)} hint={n(view.replies.rejected)} />
-              <Tile label={t('medianEdit')} value={editShare(view.replies.median_edit_distance)} hint={t('medianEditHint')} />
-              <Tile label={t('summaries')} value={n(view.summaries)} />
-              <Tile label={t('routedToStaff')} value={n(view.routed_to_staff)} />
-              <Tile label={t('tokensThisMonth')} value={n(view.tokens_this_month)} />
-            </div>
+            <dl className="-mx-4 divide-y divide-separator border-y border-separator">
+              <StatRow label={t('repliesShown')} value={n(view.replies.total)} hint={t('ignored', { count: view.replies.ignored })} />
+              <StatRow label={t('accepted')} value={pct(view.replies.acceptance_rate)} hint={n(view.replies.accepted)} />
+              <StatRow label={t('edited')} value={pct(view.replies.edit_rate)} hint={n(view.replies.edited)} />
+              <StatRow label={t('rejected')} value={pct(view.replies.rejection_rate)} hint={n(view.replies.rejected)} />
+              <StatRow label={t('medianEdit')} value={editShare(view.replies.median_edit_distance)} hint={t('medianEditHint')} />
+              <StatRow label={t('summaries')} value={n(view.summaries)} />
+              <StatRow label={t('routedToStaff')} value={n(view.routed_to_staff)} />
+              <StatRow label={t('tokensThisMonth')} value={n(view.tokens_this_month)} />
+            </dl>
             <div className="text-muted-foreground text-sm">
               {t('assessments', { model: view.assessments.model, keyword: view.assessments.deterministic })}
             </div>

@@ -6451,7 +6451,8 @@
         "qrSvg": "Download QR code (SVG)",
         "copied": "Copied",
         "copyFailed": "Couldn't copy. Try again."
-      }
+      },
+      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device."
     },
     "appearance": {
       "active": "Active",
@@ -6840,7 +6841,8 @@
       "delete": "Delete quick reply",
       "variablesTitle": "Customer details",
       "variablesHint": "Tap one to add it. It is filled in for the customer when the reply is inserted, and you can still edit the text before sending. Add a backup word for a missing detail, like {example}.",
-      "variablesCustomHint": "For a custom field, write {example}."
+      "variablesCustomHint": "For a custom field, write {example}.",
+      "kindLabel": "Kind of reply"
     },
     "rail": {
       "sections": {
@@ -18112,7 +18114,7 @@
       "statusRow": "Status",
       "whatsappPay": {
         "title": "WhatsApp Pay",
-        "intro": "Customers pay inside WhatsApp. Create the Razorpay payment configuration in WhatsApp Manager, connect Razorpay above, then enter the configuration name here.",
+        "intro": "Customers pay inside WhatsApp. Create the Razorpay payment configuration in WhatsApp Manager, connect Razorpay here in Payment providers, then enter the configuration name below.",
         "enabled": "Pay in chat",
         "configurationName": "Configuration name",
         "configurationHelp": "Exactly as shown in WhatsApp Manager under Payment configurations.",
@@ -18134,7 +18136,7 @@
         "checkAgain": "Check again",
         "saved": "WhatsApp Pay settings saved.",
         "saveFailed": "Could not save the WhatsApp Pay settings.",
-        "razorpayNeeded": "Connect Razorpay above before turning on pay in chat.",
+        "razorpayNeeded": "Connect Razorpay before turning on pay in chat.",
         "numberDisconnected": "This number is disconnected. Reconnect it to use WhatsApp Pay."
       },
       "payu": {
@@ -28290,7 +28292,11 @@
         "other": "Other"
       },
       "ip": "IP address",
-      "ipIncomplete": "Type the whole address to filter by it."
+      "ipIncomplete": "Type the whole address to filter by it.",
+      "on": "Turned on",
+      "off": "Turned off",
+      "yes": "Yes",
+      "no": "No"
     },
     "team": {
       "tabs": "Team sections",
@@ -28346,7 +28352,8 @@
           "text": "Send events to your own systems as they happen."
         },
         "metaAds": {
-          "name": "Meta ads"
+          "name": "Meta ads",
+          "text": "Run ads that open a WhatsApp chat."
         },
         "apiKeys": {
           "name": "API keys",
@@ -28363,9 +28370,25 @@
         "crm": {
           "name": "CRM",
           "text": "Send new contacts to your CRM."
+        },
+        "mailchimp": {
+          "text": "Send contacts to your email audience."
+        },
+        "payu": {
+          "text": "Send payment links through PayU."
+        },
+        "whatsappPay": {
+          "text": "Let customers pay inside WhatsApp."
         }
       },
-      "connect": "Connect"
+      "connect": "Connect",
+      "groups": {
+        "shops": "Online shops",
+        "delivery": "Meetings and delivery",
+        "marketing": "Ads, sheets and contacts",
+        "tools": "Other tools"
+      },
+      "healthHint": "Last activity and errors of each connection"
     },
     "quickReplies": {
       "search": "Search quick replies",
@@ -29294,7 +29317,8 @@
       "shop-other": "Other",
       "workspace-attributes": "Workspace attributes",
       "webchat": "Website chat",
-      "handoff-reminder": "Reminder for chats waiting for a person"
+      "handoff-reminder": "Reminder for chats waiting for a person",
+      "consent-policy": "Opt-out strength and privacy wording"
     }
   },
   "Workspaces": {

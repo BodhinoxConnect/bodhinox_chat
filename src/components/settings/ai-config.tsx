@@ -33,6 +33,7 @@ import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
 import { cn } from "@/lib/utils";
+import { useSettingsDraft } from "./settings-draft";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from "./settings-row";
 import { clampPhoneAppPause } from "@/lib/inbox/pause-state";
 
@@ -269,6 +270,12 @@ export function AiConfig() {
     handoff_agent_id: handoffAgentId || null,
   };
 
+  // What the saved setup would send, taken once each load has filled the form: a difference is an unsaved change.
+  const bodyJson = JSON.stringify(buildBody());
+  const [savedJson, setSavedJson] = useState<string | null>(null);
+  if (loading && savedJson !== null) setSavedJson(null);
+  if (!loading && savedJson === null) setSavedJson(bodyJson);
+
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);
@@ -329,6 +336,13 @@ export function AiConfig() {
       setSaving(false);
     }
   };
+
+  // Changes to a saved setup wait for the page's Save bar. A first setup has its own button below: keeping the
+  // offered choice is not a change, but it still has to be saved.
+  useSettingsDraft('ai-setup:provider', {
+    dirty: canEdit && configured && savedJson !== null && bodyJson !== savedJson,
+    saving, save: handleSave, discard: () => { void fetchConfig(); },
+  });
 
   const handleRemove = async () => {
     const ok = await confirm({
@@ -396,7 +410,7 @@ export function AiConfig() {
 
   return (
     <div>
-      <div className="space-y-6">
+      <div className="space-y-8">
         {!canEdit && (
           <p className={cn(GROUP_SURFACE, 'px-4 py-3 text-[15px] text-muted-foreground')}>
             {t('adminOnlyConfig')}
@@ -671,12 +685,14 @@ export function AiConfig() {
           semanticSearch={semanticSearch}
         />
 
-        <div className="flex justify-end border-t border-separator pt-4">
-          <Button onClick={handleSave} disabled={disabled} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:min-w-32">
-            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-            {t('save')}
-          </Button>
-        </div>
+        {canEdit && !configured && (
+          <div className="flex justify-end">
+            <Button onClick={handleSave} disabled={disabled} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:min-w-32">
+              {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {t('save')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

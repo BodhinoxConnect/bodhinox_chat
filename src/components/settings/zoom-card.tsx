@@ -130,7 +130,6 @@ export function ZoomCard() {
 
   return (
     <SettingsGroup
-      title={t("title")}
       footer={t("description")}
       action={state?.available && state.status !== "active" && canEdit ? (
         <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy}>

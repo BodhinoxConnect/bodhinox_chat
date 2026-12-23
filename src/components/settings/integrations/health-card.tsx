@@ -22,9 +22,8 @@ const STATE_VARIANT: Record<HealthState, 'secondary' | 'destructive' | 'outline'
   disconnected: 'outline',
 };
 
-export function IntegrationHealthCard(): React.ReactElement {
-  const t = useTranslations('Settings.integrationHealth');
-  const format = useFormatter();
+/** The stored state of every connection, for the list of apps and the details below it. */
+export function useIntegrationHealth() {
   const [rows, setRows] = useState<IntegrationHealthRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -46,10 +45,18 @@ export function IntegrationHealthCard(): React.ReactElement {
     void load();
   }, [load]);
 
+  return { rows, failed, loading, load };
+}
+
+export function IntegrationHealthCard({ rows, failed, loading, load, hrefFor }: ReturnType<typeof useIntegrationHealth> & {
+  /** Where a connection is put right. */
+  hrefFor: (row: IntegrationHealthRow) => string;
+}): React.ReactElement {
+  const t = useTranslations('Settings.integrationHealth');
+  const format = useFormatter();
   const when = (value: string | null) => (value ? format.relativeTime(new Date(value), new Date()) : t('never'));
   return (
     <SettingsGroup
-      title={t('title')}
       footer={t('description')}
       action={
         <Button type="button" variant="ghost" size="icon" onClick={() => void load()} disabled={loading} aria-label={t('refresh')}>
@@ -79,7 +86,7 @@ export function IntegrationHealthCard(): React.ReactElement {
                 </div>
                 <Badge variant={STATE_VARIANT[row.state]}>{t(`states.${row.state}`)}</Badge>
                 {row.state !== 'ok' && (
-                  <Link href={row.href} className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
+                  <Link href={hrefFor(row)} className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
                     {t('fix')}
                   </Link>
                 )}

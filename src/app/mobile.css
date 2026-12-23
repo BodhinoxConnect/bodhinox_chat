@@ -286,7 +286,6 @@
 /* ---- Settings on phones and tablets: the list first, then one pane with a round Back button (settings/page.tsx) ---- */
 @media (max-width: 1023px) {
   [data-settings-view="list"] .settings-mac, [data-settings-view="pane"] .settings-sidebar { display: none; }
-  .settings-scroll { display: flex; flex-direction: column; gap: 20px; }
   .settings-sidebar::before { content: attr(data-title); display: block; margin-bottom: 14px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
   .settings-sidebar .settings-group { overflow: hidden; border-radius: 26px; background: var(--card); }
   .settings-sidebar .settings-group:not(:has(button)) { display: none; }

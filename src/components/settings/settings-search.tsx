@@ -64,7 +64,7 @@ export function SettingsSearch({ entries, onOpen }: {
 
   return (
     <div className="relative w-full">
-      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Search className="pointer-events-none absolute start-3 lg:start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input
         type="search"
         role="combobox"
@@ -77,12 +77,12 @@ export function SettingsSearch({ entries, onOpen }: {
         value={query}
         onChange={(e) => { setQuery(e.target.value); setActive(0); }}
         onKeyDown={onKeyDown}
-        className="h-11 rounded-full border-transparent bg-foreground/[0.06] ps-9 shadow-none focus-visible:bg-grouped-surface lg:h-8"
+        className="h-11 rounded-full border-transparent bg-foreground/[0.06] ps-9 shadow-none focus-visible:bg-grouped-surface lg:h-8 lg:ps-8 lg:text-[13px]"
       />
       {open && (
-        <div className="settings-pop absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
+        <div className="settings-pop absolute inset-x-0 top-full z-40 lg:end-auto lg:w-80 mt-1 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
           {results.length ? (
-            <ul id={listId} role="listbox" aria-label={t('label')} className="max-h-80 overflow-y-auto py-1">
+            <ul id={listId} role="listbox" aria-label={t('label')} className="slim-scroll max-h-80 overflow-y-auto py-1">
               {results.map((entry, i) => {
                 const parent = sectionOf(entry);
                 return (

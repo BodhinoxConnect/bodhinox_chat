@@ -4,8 +4,8 @@
  * Settings › General: the workspace name, link, time zone and default language,
  * one draft saved from the shared Unsaved changes bar. Working hours are the
  * same saved setting as Inbox rules › Working hours, so they are edited there
- * only and this page links to it. Then the owner's email check, Add another
- * workspace, and Leave / Delete workspace in their own last card.
+ * only and this page links to it. The default currency is a row here too (deals-settings.tsx; ?tab=deals lands on it).
+ * Then Add another workspace, the owner's email check behind Advanced, and Leave / Delete workspace last.
  *
  * Storage is reused, never duplicated: name and default language live on the
  * workspace (PUT /api/account/workspace); time zone is an inbox setting
@@ -28,6 +28,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PreviewLanguageItems } from './preview-languages';
 import { formatDate } from '@/lib/format/date';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -37,10 +38,11 @@ import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import { WEEKDAYS, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
 import { AddWorkspaceCard } from './add-workspace-card';
+import { CurrencyRow } from './deals-settings';
 import { EmailTestCard } from './email-test-card';
 import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsAdvanced, SettingsGroup, SettingsRow } from './settings-row';
 import { SettingsHero } from './settings-hero';
 import { CopyValue } from './numbers/number-summary-card';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
@@ -106,11 +108,12 @@ function useNowIn(timeZone: string | undefined) {
   };
 }
 
-export function WorkspaceSection() {
+export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
   const tLang = useTranslations('SettingsRedesign.languages');
   const tLeave = useTranslations('SettingsRedesign.saveBar');
+  const { accountRole } = useAuth();
   const confirm = useConfirm();
   const router = useRouter();
   const shownLocale = useLocale();
@@ -158,6 +161,12 @@ export function WorkspaceSection() {
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
   }, []);
+
+  // The old Currency page's link opens this page at the currency row.
+  const loaded = draft !== null;
+  useEffect(() => {
+    if (focus && loaded) document.getElementById(focus)?.scrollIntoView({ block: 'center' });
+  }, [focus, loaded]);
 
   const errors: Record<string, FieldError> = draft ? workspaceErrors(draft, saved?.slug) : {};
   if (slugTaken && !errors.slug) errors.slug = 'slugTaken';
@@ -260,8 +269,9 @@ export function WorkspaceSection() {
       {loadFailed ? (
         <div className="space-y-8">
           <InlineError message={t('loadFailed')} />
-          <EmailTestCard />
+          <SettingsGroup title={t('regionTitle')}><CurrencyRow /></SettingsGroup>
           <AddWorkspaceCard />
+          {accountRole === 'owner' ? <SettingsAdvanced><EmailTestCard /></SettingsAdvanced> : null}
           {/* Leaving or deleting the workspace must not depend on the card above loading. */}
           <SettingsGroup icon={TriangleAlert} tone="danger" title={t('dangerTitle')}><WorkspaceActions /></SettingsGroup>
         </div>
@@ -363,6 +373,7 @@ export function WorkspaceSection() {
                 </div>
               </SettingsRow>
             )}
+            <CurrencyRow />
             {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
             <SettingsRow label={tHours('hours')} hint={t('hoursOnInbox')}>
               <div className="flex flex-col items-start">
@@ -379,8 +390,8 @@ export function WorkspaceSection() {
             </SettingsRow>
           </SettingsGroup>
 
-          <EmailTestCard />
           <AddWorkspaceCard />
+          {accountRole === 'owner' ? <SettingsAdvanced><EmailTestCard /></SettingsAdvanced> : null}
 
           {/* Leave and Delete workspace: their own last card, at the bottom of the page. */}
           <SettingsGroup icon={TriangleAlert} tone="danger" title={t('dangerTitle')}>

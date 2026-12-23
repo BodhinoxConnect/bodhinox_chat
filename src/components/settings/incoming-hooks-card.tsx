@@ -32,7 +32,6 @@ import { cn } from '@/lib/utils';
 import { templateVariableCount } from './commerce-rules-editor';
 import { NumberSelect } from './numbers/number-select';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
-import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 const API = '/api/account/incoming-hooks';
@@ -260,7 +259,6 @@ function IncomingHooksCardInner() {
 
   return (
     <section>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       <SettingsGroup
         title={t('links')}
         footer={t('footer')}

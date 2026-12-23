@@ -86,7 +86,6 @@ export function MetaAdsCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={connection ? t('title') : undefined}
         footer={status?.enabled && !connection ? undefined : t('description')}
         more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !status?.enabled || !connection, onSelect: () => void disconnect() }]}
       >

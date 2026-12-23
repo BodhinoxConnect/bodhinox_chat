@@ -3,15 +3,14 @@
 // GST billing profile: who invoices are addressed to. Admins only; the server
 // validates the GSTIN checksum and that it matches the state.
 
-import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authFetch } from '@/lib/auth/client';
 import type { BillingProfileView } from './types';
+import { useSettingsDraft } from '../settings-draft';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
 type Form = Record<'legal_name' | 'gstin' | 'address_line1' | 'address_line2' | 'city' | 'state_code' | 'postal_code' | 'country' | 'email', string>;
@@ -27,8 +26,10 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
   const [saving, setSaving] = useState(false);
   const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const formRef = useRef<HTMLFormElement>(null);
+  const save = async () => {
+    // The browser points at the first field that is missing or wrong.
+    if (!formRef.current?.reportValidity()) return;
     setSaving(true);
     try {
       const res = await authFetch('/api/billing/profile', {
@@ -49,6 +50,11 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
     }
   };
 
+  // Saved from the page's Save bar; Enter in a field saves too.
+  useSettingsDraft('billing-details:profile', {
+    dirty: JSON.stringify(form) !== JSON.stringify(toForm(profile)), saving, save, discard: () => setForm(toForm(profile)),
+  });
+
   const field = (key: keyof Form, opts: { required?: boolean; maxLength: number; type?: string; autoComplete?: string; hint?: string }) => (
     <SettingsRow label={t(`fields.${key}`)} htmlFor={`billing-${key}`} hint={opts.hint}>
       <Input id={`billing-${key}`} value={form[key]} onChange={set(key)} required={opts.required} maxLength={opts.maxLength}
@@ -57,12 +63,9 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
   );
 
   return (
-    <form onSubmit={save}>
+    <form ref={formRef} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {/* The Billing details page's head carries the title and description. */}
-      <SettingsGroup
-        actionAt="row"
-        action={<Button type="submit" size="sm" variant="outline" disabled={saving} className="min-h-11 sm:min-h-8">{saving && <Loader2 className="size-4 animate-spin" />}{t('save')}</Button>}
-      >
+      <SettingsGroup>
         {field('legal_name', { required: true, maxLength: 200, autoComplete: 'organization' })}
         {field('gstin', { maxLength: 15 })}
         {field('email', { required: true, maxLength: 254, type: 'email', autoComplete: 'email' })}
@@ -73,6 +76,8 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
         {field('state_code', { maxLength: 2, hint: t('stateHint') })}
         {field('country', { required: true, maxLength: 2, autoComplete: 'country' })}
       </SettingsGroup>
+      {/* Fields only submit on Enter when the form has a submit button; the visible one is in the Save bar. */}
+      <button type="submit" hidden disabled={saving} />
     </form>
   );
 }

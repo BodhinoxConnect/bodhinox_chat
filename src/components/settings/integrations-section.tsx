@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * Settings › Integrations: every integration's full settings card, one under the other, under one page
- * title, with the Meta ad account (its connect flow) among them. Old links keep working: ?tab=connections
- * and ?tab=ads open this section at Zoom and at Meta ads. Payment providers and API & webhooks have their
- * own entries in the left list (Connections).
+ * Settings › Integrations: a short list of apps with the state of each; an app opens on its own page (`&app=`,
+ * app-list.tsx). Old links keep working: ?tab=connections opens the list, ?tab=ads opens Meta ads, and a sign-in
+ * that comes back opens its app. Payment providers and API & webhooks have their own entries in the left list.
  */
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { FeatureLocked } from '@/components/billing/feature-locked';
@@ -18,11 +18,14 @@ import { AutomationToolsCard, useAutomationTools } from './automation-tools-card
 import { IncomingHooksCard } from './incoming-hooks-card';
 import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { CrmCard, useCrmConnections } from './integrations/crm-card';
-import { EmailToolsCard } from './integrations/email-tools-card';
+import { EmailToolsCard, loadConnection as loadMailchimp } from './integrations/email-tools-card';
 import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
-import { IntegrationHealthCard } from './integrations/health-card';
+import { IntegrationHealthCard, useIntegrationHealth } from './integrations/health-card';
+import { AppList, useOpenApp, type SettingsApp } from './app-list';
+import { SettingsAdvanced } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
+import { authFetch } from '@/lib/auth/client';
 import { CourierCard } from './courier-card';
 import { ShiprocketCard } from './shiprocket-card';
 import { ShopifyCard } from './shopify-card';
@@ -39,60 +42,147 @@ export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationK
   return 'disconnected';
 }
 
-export function IntegrationsSection({ focus, onOpenSection }: {
+export type IntegrationApp = 'shopify' | 'woocommerce' | 'zoom' | 'shiprocket' | 'delhivery' | 'shipway' | 'meta-ads' | 'sheets'
+  | 'crm' | 'mailchimp' | 'incomingHooks' | 'automationTools';
+
+/** The page that shows a stored connection (pure); null for one that lives in another section. */
+export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): IntegrationApp | null {
+  switch (row.kind) {
+    case 'shopify': case 'woocommerce': case 'crm': return row.kind;
+    case 'meetings': return 'zoom';
+    case 'courier': return row.label === 'delhivery' || row.label === 'shipway' ? row.label : 'shiprocket';
+    case 'meta_ads': return 'meta-ads';
+    default: return null;
+  }
+}
+
+/** Google Sheets' and Mailchimp's own state: the health list does not hold them. */
+function useOtherStates() {
+  const [sheets, setSheets] = useState<HealthState | null | undefined>();
+  // Mailchimp hides itself (undefined) while its server switch is off, and for people who are not admins.
+  const [mailchimp, setMailchimp] = useState<HealthState | null | undefined>();
+  useEffect(() => {
+    let live = true;
+    void authFetch('/api/integrations/google-sheets', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { connected?: boolean; status?: string | null } | null) => {
+        if (live && data) setSheets(data.status === 'error' || data.status === 'revoked' ? 'attention' : data.connected ? 'ok' : null);
+      })
+      .catch(() => {});
+    if (emailToolsUiEnabled()) {
+      void loadMailchimp().then((connection) => {
+        if (live && connection !== undefined) setMailchimp(connection === null ? null : connection.status === 'key_invalid' ? 'attention' : 'ok');
+      });
+    }
+    return () => { live = false; };
+  }, []);
+  return { sheets, mailchimp };
+}
+
+export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
   focus?: 'connections' | 'ads' | null;
-  /** No longer used: the app grid that opened API & webhooks and Ads is gone (the left list links them). */
-  onOpenApi?: () => void;
-  /** Opens another Settings section (the automation tools card links to API & webhooks). */
-  onOpenSection?: (section: 'api' | 'ads') => void;
+  /** Opens another Settings section (the automation tools page links to API & webhooks). */
+  onOpenSection?: (section: 'api') => void;
+  /** Opens an app's page. */
+  onOpenApp: (app: IntegrationApp) => void;
 }) {
-  const t = useTranslations('SettingsRedesign.integrations');
-  const { accountId, canEditSettings } = useAuth();
-  const plan = usePlan();
+  const app = useOpenApp() ?? (focus === 'ads' ? 'meta-ads' : null);
+  const { accountId } = useAuth();
   const automationTools = useAutomationTools();
   // v2.1-d: shown only while GET /api/integrations/crm answers.
   const crm = useCrmConnections();
+  const { canEditSettings } = useAuth();
+  const plan = usePlan();
+  const t = useTranslations('SettingsRedesign.integrations');
 
-  // An old link to Meetings & shipping or Ads lands on that card.
-  useEffect(() => {
-    if (!focus) return;
-    const id = window.setTimeout(() => {
-      document.getElementById(focus === 'ads' ? 'integration-meta-ads' : 'integration-zoom')?.scrollIntoView({ block: 'start' });
-    }, 150);
-    return () => window.clearTimeout(id);
-  }, [focus]);
+  const page = (id: IntegrationApp, title: string, body: ReactNode) => (
+    <>
+      <SettingsPanelHead title={title} />
+      <div id={`integration-${id}`} tabIndex={-1} className="space-y-6 outline-none" data-support-area={id === 'meta-ads' ? 'settings.ads' : undefined}>{body}</div>
+    </>
+  );
+  /** Null for an app that is unknown, switched off or still being asked for: the list shows then. */
+  const open = (): ReactNode => {
+    switch (app) {
+      case 'shopify': return page(app, t('apps.shopify.name'), <ShopifyCard />);
+      case 'woocommerce': return page(app, t('apps.woocommerce.name'), <WooCommerceCard />);
+      case 'zoom': return page(app, t('apps.zoom.name'), <ZoomCard />);
+      case 'shiprocket': return page(app, t('apps.shiprocket.name'), <ShiprocketCard />);
+      case 'delhivery': return page(app, 'Delhivery', <CourierCard provider="delhivery" />);
+      case 'shipway': return page(app, 'Shipway', <CourierCard provider="shipway" />);
+      case 'meta-ads': return page(app, t('apps.metaAds.name'), <>{!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}<MetaAdsCard /></>);
+      // Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED.
+      case 'sheets': return page(app, t('apps.sheets.name'), <GoogleSheetsCard canEdit={canEditSettings} />);
+      case 'crm': return crm.providers && page(app, t('apps.crm.name'), <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />);
+      // v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED.
+      case 'mailchimp': return emailToolsUiEnabled() && page(app, 'Mailchimp', <EmailToolsCard />);
+      case 'incomingHooks': return incomingHooksUiEnabled() && page(app, t('apps.incomingHooks.name'), <IncomingHooksCard />);
+      case 'automationTools': return automationTools && page(app, t('apps.automationTools.name'),
+        <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />);
+      default: return null;
+    }
+  };
 
   return (
     <div data-support-area="settings.integrations" key={accountId}>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
-      <div className="space-y-10">
-        <IntegrationHealthCard />
-        <div id="integration-shopify" tabIndex={-1} className="scroll-mt-4 outline-none"><ShopifyCard /></div>
-        <div id="integration-woocommerce" tabIndex={-1} className="scroll-mt-4 outline-none"><WooCommerceCard /></div>
-        <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>
-        <div id="integration-shiprocket" tabIndex={-1} className="scroll-mt-4 outline-none"><ShiprocketCard /></div>
-        <div id="integration-delhivery" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="delhivery" /></div>
-        <div id="integration-shipway" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="shipway" /></div>
-        <div id="integration-meta-ads" tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none" data-support-area="settings.ads">
-          {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
-          <MetaAdsCard />
-        </div>
-        {/* Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED. */}
-        <div id="integration-sheets" tabIndex={-1} className="scroll-mt-4 outline-none"><GoogleSheetsCard canEdit={canEditSettings} /></div>
-        {crm.providers && (
-          <div id="integration-crm" tabIndex={-1} className="scroll-mt-4 outline-none">
-            <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />
-          </div>
-        )}
-        {/* v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED; the card hides itself while the server switch is off. */}
-        {emailToolsUiEnabled() && <div id="integration-mailchimp" tabIndex={-1} className="scroll-mt-4 outline-none"><EmailToolsCard /></div>}
-        {incomingHooksUiEnabled() && <div id="integration-incomingHooks" tabIndex={-1} className="scroll-mt-4 outline-none"><IncomingHooksCard /></div>}
-        {automationTools && (
-          <div id="integration-automationTools" tabIndex={-1} className="scroll-mt-4 outline-none">
-            <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />
-          </div>
-        )}
-      </div>
+      {open() || <IntegrationList crm={!!crm.providers} automationTools={!!automationTools} onOpen={onOpenApp} />}
     </div>
+  );
+}
+
+function IntegrationList({ crm, automationTools, onOpen }: { crm: boolean; automationTools: boolean; onOpen: (app: IntegrationApp) => void }) {
+  const t = useTranslations('SettingsRedesign.integrations');
+  const tHealth = useTranslations('Settings.integrationHealth');
+  const health = useIntegrationHealth();
+  const { sheets, mailchimp } = useOtherStates();
+
+  type App = SettingsApp<IntegrationApp>;
+  /** An app whose state the health list holds: the worst of its connections, and the account of the only one. */
+  const stored = (id: IntegrationApp, name: string, icon: App['icon'], text?: string): App => {
+    if (!health.rows) return { id, name, icon, text };
+    const mine = health.rows.filter((row) => appForRow(row) === id);
+    const kind = mine[0]?.kind ?? null;
+    // A meeting's or courier's label is only the provider's own name again.
+    const named = kind !== 'meetings' && kind !== 'courier' && mine.length === 1;
+    return { id, name, icon, text, state: stateFor(mine, kind), account: named ? mine[0].label : null };
+  };
+
+  const shops = [
+    stored('shopify', t('apps.shopify.name'), ShoppingBag, t('apps.shopify.text')),
+    stored('woocommerce', t('apps.woocommerce.name'), ShoppingCart, t('apps.woocommerce.text')),
+  ];
+  const delivery = [
+    stored('zoom', t('apps.zoom.name'), Video, t('apps.zoom.text')),
+    stored('shiprocket', t('apps.shiprocket.name'), Truck, t('apps.shiprocket.text')),
+    stored('delhivery', 'Delhivery', Truck, t('apps.shiprocket.text')),
+    stored('shipway', 'Shipway', Truck, t('apps.shiprocket.text')),
+  ];
+  const marketing: App[] = [
+    stored('meta-ads', t('apps.metaAds.name'), Megaphone, t('apps.metaAds.text')),
+    { id: 'sheets', name: t('apps.sheets.name'), text: t('apps.sheets.text'), icon: FileSpreadsheet, state: sheets },
+    ...(crm ? [stored('crm', t('apps.crm.name'), Contact, t('apps.crm.text'))] : []),
+    ...(mailchimp !== undefined ? [{ id: 'mailchimp' as const, name: 'Mailchimp', text: t('apps.mailchimp.text'), icon: Mail, state: mailchimp }] : []),
+  ];
+  const tools: App[] = [
+    ...(incomingHooksUiEnabled() ? [{ id: 'incomingHooks' as const, name: t('apps.incomingHooks.name'), text: t('apps.incomingHooks.text'), icon: Webhook }] : []),
+    ...(automationTools ? [{ id: 'automationTools' as const, name: t('apps.automationTools.name'), text: t('apps.automationTools.text'), icon: Workflow }] : []),
+  ];
+
+  return (
+    <>
+      <SettingsPanelHead title={t('title')} />
+      <div className="space-y-8">
+        <AppList header={t('groups.shops')} apps={shops} onOpen={onOpen} />
+        <AppList header={t('groups.delivery')} apps={delivery} onOpen={onOpen} />
+        <AppList header={t('groups.marketing')} apps={marketing} onOpen={onOpen} />
+        <AppList header={t('groups.tools')} apps={tools} onOpen={onOpen} />
+        <SettingsAdvanced title={tHealth('title')} hint={t('healthHint')}>
+          <IntegrationHealthCard {...health} hrefFor={(row) => {
+            const app = appForRow(row);
+            return app ? `/settings?tab=integrations&app=${app}` : row.kind === 'razorpay' ? '/settings?tab=payments&app=razorpay' : row.href;
+          }} />
+        </SettingsAdvanced>
+      </div>
+    </>
   );
 }

@@ -134,7 +134,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   inbox: ['away-message', 'reply-target', 'assignment', 'quick-replies'],
   assignment: ['routing', 'assignment-mode', 'visibility', 'automation-pause'],
   whatsapp: ['templates', 'whatsapp-numbers', 'instagram'],
-  webchat: ['channels', 'whatsapp', 'instagram'],
+  webchat: ['whatsapp', 'instagram'],
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],

@@ -32,6 +32,7 @@ import {
   MessagesSquare,
   ChartColumn,
   MessageSquareReply,
+  MessageCircleHeart,
 } from 'lucide-react';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import type { Channel } from '@/types';
@@ -186,7 +187,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     id: 'notifications',
     label: 'Notifications',
     icon: Bell,
-    group: 'workspace',
+    group: 'you',
   },
   privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'you' },
   workspace: { id: 'workspace', label: 'Workspace', icon: Building2, group: 'workspace' },
@@ -216,7 +217,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     group: 'inbox',
   },
   'ai-setup': { id: 'ai-setup', label: 'AI setup', icon: AiSparkles, group: 'khaga' },
-  ai: { id: 'ai', label: 'AI behaviour', icon: AiSparkles, group: 'khaga' },
+  ai: { id: 'ai', label: 'AI behaviour', icon: MessageCircleHeart, group: 'khaga' },
   'ai-channels': { id: 'ai-channels', label: 'AI channels', icon: MessageSquareReply, group: 'khaga' },
   'ai-usage': { id: 'ai-usage', label: 'AI usage', icon: ChartColumn, group: 'khaga' },
   // Tags and custom fields live in Contacts; an old ?tab=fields (or tags) link opens Contacts › Tags.
@@ -228,12 +229,13 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     href: '/contacts/tags',
   },
   'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'connections' },
-  // The id stays 'deals' so old links work; the rail calls it Currency.
+  // Currency is a row of General; ?tab=deals opens General there.
   deals: {
     id: 'deals',
     label: 'Currency',
     icon: Coins,
     group: 'workspace',
+    parent: 'workspace',
   },
   members: {
     id: 'members',
@@ -247,9 +249,10 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   // The Meta ad account card is one of the Integrations (its connect flow lives only here); ?tab=ads opens it there.
   ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'connections', parent: 'integrations' },
   api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'connections' },
-  plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'workspace' },
-  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'workspace' },
-  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'workspace' },
+  plan: { id: 'plan', label: 'Plan & billing', icon: Gauge, group: 'workspace' },
+  // Opened from Plan & billing; each keeps its own page and link.
+  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'workspace', parent: 'plan' },
+  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'workspace', parent: 'plan' },
   'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
   'shop-store': { id: 'shop-store', label: 'Store', icon: Store, group: 'shop' },
   'shop-selling': { id: 'shop-selling', label: 'Selling', icon: ShoppingCart, group: 'shop' },
@@ -274,8 +277,8 @@ export const RAIL_GROUPS: {
   group: SectionMeta['group'];
   sections: readonly SettingsSection[];
 }[] = [
-  { group: 'you', sections: ['profile', 'security', 'privacy'] },
-  { group: 'workspace', sections: ['workspace', 'members', 'notifications', 'deals', 'plan', 'invoices', 'billing-details', 'audit-log', 'media'] },
+  { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
+  { group: 'workspace', sections: ['workspace', 'members', 'plan', 'audit-log', 'media'] },
   { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },

@@ -3,7 +3,7 @@
 // Settings → Plan & usage, under the Your plan card (BillingSection view="plan"): the
 // usage of the plan's limits, then what the plan includes, by group. Read-only; the plan changes from the Your plan card.
 
-import { BadgeCheck, Check, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { FEATURE_GROUPS } from '@/lib/billing/entitlements-catalogue';
@@ -11,7 +11,7 @@ import { usePlanState } from '@/lib/billing/client';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { UsageMeters } from './billing/usage-meters';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsAdvanced, SettingsGroup } from './settings-row';
 
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
@@ -25,7 +25,8 @@ export function PlanPanel() {
   return (
     <div className="animate-in fade-in-50 space-y-8 duration-200">
       <UsageMeters plan={plan} />
-      <SettingsGroup testId="plan-features" icon={BadgeCheck} title={t('includedTitle')}>
+      <SettingsAdvanced title={t('includedTitle')}>
+      <SettingsGroup testId="plan-features">
         <div className={`${SETTINGS_ROW_HAIRLINE} gap-x-8 px-4 pt-5 sm:columns-2 @2xl:px-6 xl:columns-3`}>
           {FEATURE_GROUPS.map((group) => (
             <div key={group.id} className="break-inside-avoid pb-6">
@@ -52,6 +53,7 @@ export function PlanPanel() {
           ))}
         </div>
       </SettingsGroup>
+      </SettingsAdvanced>
     </div>
   );
 }

@@ -19,6 +19,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ data: h.channels, loading: false, error: false, refresh: vi.fn(), save: vi.fn() }),
 }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn(), forward: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn() }));
 

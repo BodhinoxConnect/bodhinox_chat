@@ -24,9 +24,10 @@ export const WAIT = 'border-amber-500/20 bg-amber-500/10 text-amber-800 dark:tex
 
 export function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('min-w-0 space-y-1 px-4 py-3 sm:border-l sm:border-separator sm:first:border-l-0', className)}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="min-w-0 text-sm text-foreground">{children}</div>
+    // A System Settings info row: the name on the left, the value on the right.
+    <div className={cn('mx-4 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-separator py-2', className)}>
+      <p className="text-sm text-foreground">{label}</p>
+      <div className="ms-auto min-w-0 max-w-full text-end text-sm text-muted-foreground">{children}</div>
     </div>
   );
 }
@@ -64,15 +65,11 @@ export function SummaryCard({ label, testId, children }: { label: string; testId
   );
 }
 
-export function SummaryRow({ children }: { children: ReactNode }) {
-  return <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">{children}</div>;
-}
-
-/** The name takes two columns, so it and the ids show in full. */
+/** The card's first row: whose details these are. */
 export function SummaryName({ label, name, initial }: { label: string; name: string; initial: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 px-4 py-3 @md:col-span-2">
-      <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-lg font-semibold text-white">
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08] text-base font-semibold text-muted-foreground">
         {initial}
       </span>
       <span className="min-w-0">
@@ -115,57 +112,48 @@ export function NumberSummaryCard({
 
   return (
     <SummaryCard label={t('title', { name })}>
-      {/* Name takes two columns; limit and quality fill the rest, so 4-up, 2-up and 1-up all pack without holes. */}
-      <SummaryRow>
-        <SummaryName label={t('displayName')} name={name} initial={name.trim().charAt(0).toUpperCase() || '#'} />
-        <Cell label={t('limit')} className="sm:border-l-0 @3xl:border-l">{tierText(number.messaging_limit_tier, tn)}</Cell>
-        <Cell label={t('quality')}>
-          <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>
-        </Cell>
-      </SummaryRow>
+      <SummaryName label={t('displayName')} name={name} initial={name.trim().charAt(0).toUpperCase() || '#'} />
+      <Cell label={t('limit')}>{tierText(number.messaging_limit_tier, tn)}</Cell>
+      <Cell label={t('quality')}>
+        <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>
+      </Cell>
       {showProblems && (
         <>
-          <div className="mx-4 border-t border-separator" />
-          <SummaryRow>
-            {showNameStatus && (
-              <Cell label={t('nameStatus')}>
-                <span className={cn(PILL, declined ? BAD : WAIT)}>{declined ? t('declined') : t('inReview')}</span>
-              </Cell>
-            )}
-            {!registered && (
-              <Cell label={t('registration')}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn(PILL, WAIT)}>{t('notRegistered')}</span>
-                  <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
-                    {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-                    {t('verify')}
-                  </Button>
-                </div>
-                {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
-              </Cell>
-            )}
-          </SummaryRow>
+          {showNameStatus && (
+            <Cell label={t('nameStatus')}>
+              <span className={cn(PILL, declined ? BAD : WAIT)}>{declined ? t('declined') : t('inReview')}</span>
+            </Cell>
+          )}
+          {!registered && (
+            <Cell label={t('registration')}>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className={cn(PILL, WAIT)}>{t('notRegistered')}</span>
+                <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
+                  {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+                  {t('verify')}
+                </Button>
+              </div>
+              {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
+            </Cell>
+          )}
         </>
       )}
       {/* WhatsApp account status from the health sync; shown once known. */}
       {(number.payment_method_status || number.business_verification_status || number.account_review_status) && (
         <>
-          <div className="mx-4 border-t border-separator" />
-          <SummaryRow>
-            {number.payment_method_status && (
-              <Cell label={tn('settings.payment')}>
-                <span data-testid="whatsapp-number-payment" className={cn(PILL, number.payment_method_status === 'added' ? GOOD : BAD)}>
-                  {tn(`settings.paymentStatus.${number.payment_method_status === 'added' ? 'added' : 'missing'}`)}
-                </span>
-              </Cell>
-            )}
-            {number.business_verification_status && (
-              <Cell label={tn('settings.businessVerification')}>{tn(`settings.accountStatus.${accountStatusKey(number.business_verification_status)}`)}</Cell>
-            )}
-            {number.account_review_status && (
-              <Cell label={tn('settings.accountReview')}>{tn(`settings.accountStatus.${accountStatusKey(number.account_review_status)}`)}</Cell>
-            )}
-          </SummaryRow>
+          {number.payment_method_status && (
+            <Cell label={tn('settings.payment')}>
+              <span data-testid="whatsapp-number-payment" className={cn(PILL, number.payment_method_status === 'added' ? GOOD : BAD)}>
+                {tn(`settings.paymentStatus.${number.payment_method_status === 'added' ? 'added' : 'missing'}`)}
+              </span>
+            </Cell>
+          )}
+          {number.business_verification_status && (
+            <Cell label={tn('settings.businessVerification')}>{tn(`settings.accountStatus.${accountStatusKey(number.business_verification_status)}`)}</Cell>
+          )}
+          {number.account_review_status && (
+            <Cell label={tn('settings.accountReview')}>{tn(`settings.accountStatus.${accountStatusKey(number.account_review_status)}`)}</Cell>
+          )}
         </>
       )}
       {(hasIds || registrationDetails) && (

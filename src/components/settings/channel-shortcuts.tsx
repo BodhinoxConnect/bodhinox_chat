@@ -45,7 +45,7 @@ export function ChannelShortcuts({ channel }: { channel: Channel }) {
     <SettingsGroup className="mt-10" title={t('shortcuts')}>
       {CHANNEL_SHORTCUTS[channel].map(({ id, href, icon: Icon, label }) => (
         <GroupedListRow key={id} href={href} title={label(labels)}
-          leading={<span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground" aria-hidden><Icon className="size-4" /></span>} />
+          leading={<Icon aria-hidden className="size-5 text-muted-foreground" />} />
       ))}
     </SettingsGroup>
   );

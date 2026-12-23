@@ -178,7 +178,6 @@ export function ShopifyCard() {
     <div className="space-y-6">
       <SettingsGroup
         actionAt="row"
-        title={t("title")}
         footer={t("description")}
         action={state?.configured && !installed && canEdit ? (
           <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>

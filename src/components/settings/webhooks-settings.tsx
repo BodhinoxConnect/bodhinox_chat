@@ -50,7 +50,6 @@ const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InfoHint } from '@/components/ui/info-hint';
-import { SettingsPanelHead } from './settings-panel-head';
 import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
@@ -316,7 +315,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t('logEmpty')}</p>
         ) : (
-          <ul className="divide-border max-h-80 divide-y overflow-y-auto text-xs">
+          <ul className="divide-border divide-y text-xs">
             {rows.map((row) => (
               <li key={row.id} className="flex items-center gap-2 py-2">
                 <Badge

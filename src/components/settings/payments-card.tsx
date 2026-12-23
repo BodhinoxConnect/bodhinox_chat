@@ -108,14 +108,9 @@ export function PaymentsCard() {
       {/* Connect or replace sits under the key fields it saves; Disconnect sits in the group's more menu. */}
       <SettingsGroup
         actionAt="row"
-        title={
-          <span className="inline-flex items-center gap-2">
-            {t("razorpay")}
-            {status?.connected && (
-              <Badge variant={status.mode === "live" ? "default" : "secondary"} className="normal-case">{status.mode === "live" ? t("live") : t("test")}</Badge>
-            )}
-          </span>
-        }
+        title={status?.connected && (
+          <Badge variant={status.mode === "live" ? "default" : "secondary"} className="normal-case">{status.mode === "live" ? t("live") : t("test")}</Badge>
+        )}
         footer={canEdit ? `${t("description")} ${t("keysHelp")}` : t("adminOnly")}
         action={canEdit ? (
           <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>

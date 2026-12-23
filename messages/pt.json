@@ -6451,7 +6451,8 @@
         "qrSvg": "Baixar código QR (SVG)",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar. Tente novamente."
-      }
+      },
+      "emailPending": "Procure em {email} um link de confirmação. Seu e-mail atual continua ativo até você confirmar. Ao confirmar, todos os dispositivos são desconectados."
     },
     "appearance": {
       "active": "Ativo",
@@ -6840,7 +6841,8 @@
       "delete": "Excluir resposta rápida",
       "variablesTitle": "Dados do cliente",
       "variablesHint": "Toque em um para adicioná-lo. Ele é preenchido com os dados do cliente quando a resposta é inserida, e você ainda pode editar o texto antes de enviar. Adicione uma palavra reserva para um dado que falte, como {example}.",
-      "variablesCustomHint": "Para um campo personalizado, escreva {example}."
+      "variablesCustomHint": "Para um campo personalizado, escreva {example}.",
+      "kindLabel": "Tipo de resposta"
     },
     "rail": {
       "sections": {
@@ -18112,7 +18114,7 @@
       "statusRow": "Status",
       "whatsappPay": {
         "title": "WhatsApp Pay",
-        "intro": "Os clientes pagam dentro do WhatsApp. Crie a configuração de pagamento Razorpay no WhatsApp Manager, conecte o Razorpay acima e informe aqui o nome da configuração.",
+        "intro": "Os clientes pagam dentro do WhatsApp. Crie a configuração de pagamento Razorpay no WhatsApp Manager, conecte o Razorpay em Provedores de pagamento e informe abaixo o nome da configuração.",
         "enabled": "Pagar no chat",
         "configurationName": "Nome da configuração",
         "configurationHelp": "Exatamente como aparece no WhatsApp Manager, em Configurações de pagamento.",
@@ -18134,7 +18136,7 @@
         "checkAgain": "Verificar de novo",
         "saved": "Configurações do WhatsApp Pay salvas.",
         "saveFailed": "Não foi possível salvar as configurações do WhatsApp Pay.",
-        "razorpayNeeded": "Conecte o Razorpay acima antes de ativar o pagamento no chat.",
+        "razorpayNeeded": "Conecte o Razorpay antes de ativar o pagamento no chat.",
         "numberDisconnected": "Este número está desconectado. Reconecte-o para usar o WhatsApp Pay."
       },
       "payu": {
@@ -28290,7 +28292,11 @@
         "other": "Outros"
       },
       "ip": "Endereço IP",
-      "ipIncomplete": "Digite o endereço completo para filtrar por ele."
+      "ipIncomplete": "Digite o endereço completo para filtrar por ele.",
+      "on": "Ativado",
+      "off": "Desativado",
+      "yes": "Sim",
+      "no": "Não"
     },
     "team": {
       "tabs": "Seções da equipe",
@@ -28346,7 +28352,8 @@
           "text": "Envie eventos para seus sistemas assim que acontecem."
         },
         "metaAds": {
-          "name": "Anúncios da Meta"
+          "name": "Anúncios da Meta",
+          "text": "Veicule anúncios que abrem uma conversa no WhatsApp."
         },
         "apiKeys": {
           "name": "Chaves de API",
@@ -28363,9 +28370,25 @@
         "crm": {
           "name": "CRM",
           "text": "Envie os novos contatos para o seu CRM."
+        },
+        "mailchimp": {
+          "text": "Envie contatos para o seu público de e-mail."
+        },
+        "payu": {
+          "text": "Envie links de pagamento pelo PayU."
+        },
+        "whatsappPay": {
+          "text": "Permita pagar dentro do WhatsApp."
         }
       },
-      "connect": "Conectar"
+      "connect": "Conectar",
+      "groups": {
+        "shops": "Lojas online",
+        "delivery": "Reuniões e entregas",
+        "marketing": "Anúncios, planilhas e contatos",
+        "tools": "Outras ferramentas"
+      },
+      "healthHint": "Última atividade e erros de cada conexão"
     },
     "quickReplies": {
       "search": "Buscar respostas rápidas",
@@ -29294,7 +29317,8 @@
       "shop-other": "Outros",
       "workspace-attributes": "Atributos do espaço de trabalho",
       "webchat": "Chat do site",
-      "handoff-reminder": "Lembrete de chats aguardando uma pessoa"
+      "handoff-reminder": "Lembrete de chats aguardando uma pessoa",
+      "consent-policy": "Alcance do descadastro e texto de privacidade"
     }
   },
   "Workspaces": {

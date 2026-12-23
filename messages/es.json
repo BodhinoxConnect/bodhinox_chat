@@ -6451,7 +6451,8 @@
         "qrSvg": "Descargar código QR (SVG)",
         "copied": "Copiado",
         "copyFailed": "No se pudo copiar. Inténtalo de nuevo."
-      }
+      },
+      "emailPending": "Busca en {email} un enlace de confirmación. Tu correo actual sigue activo hasta que confirmes. Al confirmar se cierra la sesión en todos los dispositivos."
     },
     "appearance": {
       "active": "Activo",
@@ -6840,7 +6841,8 @@
       "delete": "Eliminar respuesta rápida",
       "variablesTitle": "Datos del cliente",
       "variablesHint": "Toca uno para añadirlo. Se rellena con los datos del cliente al insertar la respuesta y aún puedes editar el texto antes de enviarlo. Añade una palabra de respaldo para un dato que falte, como {example}.",
-      "variablesCustomHint": "Para un campo personalizado, escribe {example}."
+      "variablesCustomHint": "Para un campo personalizado, escribe {example}.",
+      "kindLabel": "Tipo de respuesta"
     },
     "rail": {
       "sections": {
@@ -18112,7 +18114,7 @@
       "statusRow": "Estado",
       "whatsappPay": {
         "title": "WhatsApp Pay",
-        "intro": "Los clientes pagan dentro de WhatsApp. Crea la configuración de pago de Razorpay en WhatsApp Manager, conecta Razorpay arriba y escribe aquí el nombre de la configuración.",
+        "intro": "Los clientes pagan dentro de WhatsApp. Crea la configuración de pago de Razorpay en WhatsApp Manager, conecta Razorpay en Proveedores de pago y escribe abajo el nombre de la configuración.",
         "enabled": "Pagar en el chat",
         "configurationName": "Nombre de la configuración",
         "configurationHelp": "Exactamente como aparece en WhatsApp Manager, en Configuraciones de pago.",
@@ -18134,7 +18136,7 @@
         "checkAgain": "Comprobar de nuevo",
         "saved": "Ajustes de WhatsApp Pay guardados.",
         "saveFailed": "No se pudieron guardar los ajustes de WhatsApp Pay.",
-        "razorpayNeeded": "Conecta Razorpay arriba antes de activar el pago en el chat.",
+        "razorpayNeeded": "Conecta Razorpay antes de activar el pago en el chat.",
         "numberDisconnected": "Este número está desconectado. Vuelve a conectarlo para usar WhatsApp Pay."
       },
       "payu": {
@@ -28290,7 +28292,11 @@
         "other": "Otros"
       },
       "ip": "Dirección IP",
-      "ipIncomplete": "Escribe la dirección completa para filtrar por ella."
+      "ipIncomplete": "Escribe la dirección completa para filtrar por ella.",
+      "on": "Activado",
+      "off": "Desactivado",
+      "yes": "Sí",
+      "no": "No"
     },
     "team": {
       "tabs": "Secciones del equipo",
@@ -28346,7 +28352,8 @@
           "text": "Envía eventos a tus propios sistemas en cuanto ocurren."
         },
         "metaAds": {
-          "name": "Anuncios de Meta"
+          "name": "Anuncios de Meta",
+          "text": "Publica anuncios que abren un chat de WhatsApp."
         },
         "apiKeys": {
           "name": "Claves de API",
@@ -28363,9 +28370,25 @@
         "crm": {
           "name": "CRM",
           "text": "Envía los contactos nuevos a tu CRM."
+        },
+        "mailchimp": {
+          "text": "Envía contactos a tu audiencia de correo."
+        },
+        "payu": {
+          "text": "Envía enlaces de pago con PayU."
+        },
+        "whatsappPay": {
+          "text": "Permite pagar dentro de WhatsApp."
         }
       },
-      "connect": "Conectar"
+      "connect": "Conectar",
+      "groups": {
+        "shops": "Tiendas online",
+        "delivery": "Reuniones y envíos",
+        "marketing": "Anuncios, hojas y contactos",
+        "tools": "Otras herramientas"
+      },
+      "healthHint": "Última actividad y errores de cada conexión"
     },
     "quickReplies": {
       "search": "Buscar respuestas rápidas",
@@ -29294,7 +29317,8 @@
       "shop-other": "Otros",
       "workspace-attributes": "Atributos del espacio de trabajo",
       "webchat": "Chat del sitio web",
-      "handoff-reminder": "Recordatorio de chats que esperan a una persona"
+      "handoff-reminder": "Recordatorio de chats que esperan a una persona",
+      "consent-policy": "Alcance de la baja y texto de privacidad"
     }
   },
   "Workspaces": {

@@ -6,14 +6,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ fetch: vi.fn(), loaded: null as unknown }));
+const h = vi.hoisted(() => ({ fetch: vi.fn(), loaded: null as unknown, query: '' }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/auth/client', async (original) => ({ ...(await original<typeof import('@/lib/auth/client')>()), authFetch: h.fetch }));
 // Static markup runs no effects, so the section's state is set here; what fills it is loadAutomationTools, tested below.
 vi.mock('./automation-tools-card', async (original) => ({ ...(await original<typeof import('./automation-tools-card')>()), useAutomationTools: () => h.loaded }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/settings', useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/settings', useSearchParams: () => new URLSearchParams(h.query),
 }));
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
@@ -47,7 +47,8 @@ describe('automation tools card', () => {
   });
 
   it.each(['en', 'es', 'ko', 'pt', 'hi'])('has every text (%s)', (locale) => {
-    const { tools, copied, copyFailed, open, ...texts } = messages(locale).AutomationTools;
+    // The page head and the Integrations row carry the title and what it is for.
+    const { tools, copied, copyFailed, open, title, description, ...texts } = messages(locale).AutomationTools;
     const html = markup({ zapier: 'https://tools.example.com' }, locale).replaceAll('&#x27;', "'");
     for (const text of Object.values(texts)) expect(html).toContain(text);
     for (const id of AUTOMATION_TOOL_IDS) {
@@ -55,7 +56,7 @@ describe('automation tools card', () => {
       expect(html).toContain(tools[id].text);
     }
     expect(html).toContain(open.replace('{tool}', 'Zapier'));
-    expect(copied && copyFailed).toBeTruthy();
+    expect(copied && copyFailed && title && description).toBeTruthy();
   });
 
   it('reads a 404 (switch off), an error and a failed request as nothing to show', async () => {
@@ -69,11 +70,13 @@ describe('automation tools card', () => {
     expect(await loadAutomationTools()).toEqual(data());
   });
 
-  it('adds the card to Integrations only once there is something to show', () => {
-    const section = () => render(<ConfirmProvider><IntegrationsSection onOpenApi={() => {}} /></ConfirmProvider>);
+  it('lists it in Integrations only once there is something to show, and opens it on its own page', () => {
+    const section = () => render(<ConfirmProvider><IntegrationsSection onOpenSection={() => {}} onOpenApp={() => {}} /></ConfirmProvider>);
     expect(section()).not.toMatch(/automationTools|Automation tools/);
     h.loaded = data();
-    const html = section();
-    expect(html).toContain('id="integration-automationTools"');
+    expect(section()).toContain('Automation tools');
+    expect(section()).not.toContain('https://crm.test/api/v1');
+    h.query = 'app=automationTools';
+    expect(section()).toContain('https://crm.test/api/v1');
   });
 });

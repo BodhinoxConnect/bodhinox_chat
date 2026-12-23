@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -20,6 +20,7 @@ import { AUTO_REPLY_LEAD_FIELDS, autoReplyGoalsProblem } from '@/lib/ai/goal-rul
 import { AI_GOAL_LIMITS, AI_GOAL_TYPES, type AiGoal, type AiGoalType } from '@/lib/flows/types';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
+import { useSettingsDraft } from './settings-draft';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
 
 /** A new goal of the given type with empty fields (the form fills them in). */
@@ -70,17 +71,13 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
     if (await onSave(cleaned)) toast.success(tg('saved'));
   };
 
+  // Saved from the page's Save bar.
+  useSettingsDraft('ai:instagram-goals', { dirty, saving: busy, save, discard: () => setGoals(initial) });
+
   return (
     <SettingsGroup
       title={<span id="ai-instagram-goals-title">{tg('title')}</span>}
       footer={`${tg('description')} ${tg('onlyInstagram')}`}
-      actionAt="row"
-      action={
-        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !dirty} onClick={() => void save()}>
-          {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-          {tg('save')}
-        </Button>
-      }
     >
       {goals.length === 0 && (
         <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{tg('empty')}</div>

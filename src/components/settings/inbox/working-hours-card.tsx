@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -29,6 +29,7 @@ import {
   type TimeRange,
   type Weekday,
 } from "@/lib/inbox/working-hours";
+import { useSettingsDraft } from "../settings-draft";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
 import { TimeZonePicker } from "../time-zone-picker";
@@ -58,6 +59,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const tDay = useTranslations("Weekdays");
   const [settings, setSettings] = useState<WorkspaceInboxSettings>({ ...DEFAULT_INBOX_SETTINGS, instagram_away_message_enabled: false, ...DEFAULT_INBOX_BEHAVIOUR });
   // The Instagram away switch shows only when the workspace uses Instagram (or it is already on).
+  const [stored, setStored] = useState<WorkspaceInboxSettings | null>(null);
   const { data: channels } = useWorkspaceChannels();
   const showInstagram = Boolean(channels?.channels.instagram.enabled) || settings.instagram_away_message_enabled;
   const hasAwayText = Boolean(settings.away_message?.trim());
@@ -77,6 +79,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((json: { settings: WorkspaceInboxSettings }) => {
         if (!live) return;
+        setStored(json.settings);
         setSettings(json.settings);
         setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
         setSla(fromLimit(json.settings.sla_first_response_minutes));
@@ -106,6 +109,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : t("saveFailed"));
+      setStored(json.settings);
       setSettings(json.settings);
       followTimeZone(json.settings.timezone);
       setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
@@ -117,6 +121,20 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       setSaving(false);
     }
   };
+
+  // Saved from the page's Save bar: the hours, the away message and the two limits are one record.
+  useSettingsDraft("inbox:hours", {
+    dirty: canEdit && stored !== null && (JSON.stringify(settings) !== JSON.stringify(stored)
+      || autoResolve !== fromLimit(stored.auto_resolve_after_hours) || sla !== fromLimit(stored.sla_first_response_minutes)),
+    saving,
+    save,
+    discard: () => {
+      if (!stored) return;
+      setSettings(stored);
+      setAutoResolve(fromLimit(stored.auto_resolve_after_hours));
+      setSla(fromLimit(stored.sla_first_response_minutes));
+    },
+  });
 
   if (loading || loadFailed)
     return (
@@ -130,7 +148,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     );
 
   return (
-    <div className="space-y-6" data-testid="working-hours">
+    <div className="space-y-8" data-testid="working-hours">
       <SettingsGroup footer={t("hoursHint")}>
         <SettingsRow label={t("timezone")} htmlFor="inbox-timezone">
           {/* The workspace time zone (one value, also in Settings > Workspace). */}
@@ -149,8 +167,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
           const summary = ranges.length === 0 ? t("closed") : ranges.map((r) => `${r.start}–${r.end}`).join(", ");
           return (
             <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
-            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 @2xl:grid @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:gap-x-6 @2xl:px-6 @2xl:py-5">
-              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm font-medium text-foreground @2xl:w-auto @2xl:text-base">
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 @2xl:px-6">
+              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground">
                 <Switch
                   checked={ranges.length > 0}
                   disabled={!editable}
@@ -159,9 +177,9 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                 />
                 {tDay(day)}
               </label>
-              <p className="min-w-0 flex-1 text-sm text-muted-foreground tabular-nums">{summary}</p>
+              <p className="min-w-0 flex-1 text-end text-sm text-muted-foreground tabular-nums">{summary}</p>
               {canEdit && (
-                <div className="ml-auto @2xl:ml-0">
+                <div className="shrink-0">
                   <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8"
                     aria-expanded={isOpen} aria-controls={editorId} disabled={!editable}
                     aria-label={isOpen ? undefined : t("editDay", { day: tDay(day) })}
@@ -172,8 +190,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
               )}
             </div>
             {isOpen && (
-            <div id={editorId} className="px-4 pb-3 @2xl:grid @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:gap-x-6 @2xl:px-6 @2xl:pb-5">
-              <div className="min-w-0 space-y-1.5 @2xl:col-span-2 @2xl:col-start-2">
+            <div id={editorId} className="px-4 pb-3 @2xl:px-6">
+              <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
                 {ranges.map((range, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
                     <TimePicker label={t("opensAt", { day: tDay(day) })} value={range.start} onChange={(v) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: v } : r)))} disabled={!editable} className="min-w-0 flex-1 sm:w-32 sm:flex-none" />
@@ -242,16 +260,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         )}
       </SettingsGroup>
 
-      {/* One Save for this card and the hours and away message above it (one PUT): the page's filled button. */}
-      <SettingsGroup
-        footer={canEdit ? undefined : t("adminsOnly")}
-        actionAt="row"
-        action={canEdit ? (
-          <Button type="button" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
-            {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
-          </Button>
-        ) : undefined}
-      >
+      <SettingsGroup footer={canEdit ? undefined : t("adminsOnly")}>
         <SettingsRow label={t("slaLabel")} htmlFor="inbox-sla" hint={t("slaHint")}>
           <Input id="inbox-sla" type="number" inputMode="numeric" min={1} max={10080} step={1}
             placeholder={t("off")} value={sla} disabled={!editable}
