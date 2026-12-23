@@ -18,7 +18,10 @@ export const URL_PROVIDER: ReadonlyMap<string, ExternalBookingProvider> = new Ma
 export const MAX_BODY_BYTES = 262_144;
 export const MAX_CONNECTIONS = 10;
 export const LIMIT_PER_MINUTE = { limit: 300, windowMs: 60_000 } as const;
+/** Per IP and web process, for addresses that are not known yet (guesses). */
 export const LIMIT_PER_IP = { limit: 600, windowMs: 60_000 } as const;
+/** The same for known addresses. High, because a booking app sends every workspace's bookings from a few addresses. */
+export const LIMIT_PER_IP_KNOWN = { limit: 3000, windowMs: 60_000 } as const;
 export const HOUR_MS = 3_600_000;
 export const SIGNATURE_TOLERANCE_S = 300;
 

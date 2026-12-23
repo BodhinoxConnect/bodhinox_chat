@@ -5,7 +5,7 @@
 // A connection that is switched off still receives: bookings it saved before keep moving and cancelling, new ones are
 // not saved. An address we do not know answers 410 to Calendly, which then deletes its subscription, and 404 to Zoho.
 import {
-  externalBookingsEnabled, HOUR_MS, LIMIT_PER_IP, LIMIT_PER_MINUTE, MAX_BODY_BYTES, URL_PROVIDER,
+  externalBookingsEnabled, HOUR_MS, LIMIT_PER_IP, LIMIT_PER_IP_KNOWN, LIMIT_PER_MINUTE, MAX_BODY_BYTES, URL_PROVIDER,
 } from '@/lib/integrations/external-bookings/config';
 import { mapCalendlyInvitee, verifyCalendlySignature } from '@/lib/integrations/external-bookings/calendly';
 import { loadDeliverySettings, processExternalBooking, recordProblem, resolveConnectionByToken } from '@/lib/integrations/external-bookings/receive';
@@ -23,8 +23,9 @@ const notFound = () => answer({ error: 'Not found' }, 404);
 const tooLarge = () => answer({ error: 'payload_too_large' }, 413);
 
 /**
- * Addresses (hashed) that named a connection since this process started. The per-IP limit is for guesses only: the booking
- * apps send every workspace's bookings from a few shared addresses, and each connection has its own limits below.
+ * Addresses (hashed) that named a connection since this process started. They have their own, higher per-IP limit, so
+ * guesses cannot use it up: the booking apps send every workspace's bookings from a few shared IPs. Each connection also
+ * has its own limits below, but those need the body and the database first.
  */
 const knownAddresses = new Set<string>();
 const MAX_KNOWN = 10_000;
@@ -68,10 +69,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const provider = URL_PROVIDER.get(app);
   if (!provider || !TOKEN_RE.test(token)) return notFound();
   const address = hashHookToken(token);
-  if (!knownAddresses.has(address)) {
-    const perIp = checkLocalRateLimit(`bookingHookIp:${requestIpKey(request)}`, LIMIT_PER_IP);
-    if (!perIp.success) return rateLimitResponse(perIp);
-  }
+  const perIp = knownAddresses.has(address)
+    ? checkLocalRateLimit(`bookingHookKnownIp:${requestIpKey(request)}`, LIMIT_PER_IP_KNOWN)
+    : checkLocalRateLimit(`bookingHookIp:${requestIpKey(request)}`, LIMIT_PER_IP);
+  if (!perIp.success) return rateLimitResponse(perIp);
   if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge();
   try {
     const raw = await readCapped(request);

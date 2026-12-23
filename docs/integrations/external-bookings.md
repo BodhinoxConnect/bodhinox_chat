@@ -20,15 +20,24 @@ with country code in the booking form. Without a usable number the booking is sa
 3. A token of an organization owner or admin brings the bookings of the whole organization. Any other token brings only that
    member's bookings; the card says so.
 4. Bookings can come in through one connection only. A second connection for the same organization is refused, also when
-   the first is switched off, unless both are single members and not the same one. To change the service or widen from one
-   member to the organization, remove the old connection first. Another workspace may connect the same Calendly account;
-   it then saves the bookings and messages the customers on its own.
+   the first is switched off, unless both are single members and not the same one. Only to widen from one member to the
+   organization must the old connection be removed first. Another workspace may connect the same Calendly account; it then
+   saves the bookings and messages the customers on its own.
 
 The phone number is taken from Calendly's text reminder number, else from the first answered question that mentions a phone,
 mobile or WhatsApp number. To use one exact question, write its text in **Phone number question**.
 
 Switching a connection off stops new bookings; the ones already saved still move and cancel. Removing it stops both: check
 the saved bookings and cancel here what was cancelled there. Calendly deletes its side by itself after its next delivery.
+
+## Changing the service or location
+
+Edit the connection; do not remove it. New bookings use the new service and location. The card has no edit button
+yet: an admin's `PATCH /api/appointments/external-connections/<id>` with `service_id` or `location_id` does it.
+
+Remove a connection only when it is no longer used, or when it must be made anew: its address leaked, Calendly switched
+its subscription off, or a Calendly connection is widened as above. Removing it drops the ids of its bookings, so later changes and cancels no longer reach those appointments, also
+after connecting the same app again.
 
 ## Zoho Bookings
 
@@ -72,4 +81,4 @@ as its webhook for new bookings.
 | Longer than 8 hours | Such bookings are not saved |
 | Event we do not know | Zoho: the script's event must be `booked`, `rescheduled` or `cancelled` |
 | No room for more contacts, or appointments not in the plan | Change the plan |
-| Service or location no longer exists | Remove the connection and connect again with another service or location |
+| Service or location no longer exists | [Edit the connection](#changing-the-service-or-location) to use another service or location |
