@@ -12226,7 +12226,8 @@
           "store_disconnected": "the store is disconnected",
           "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there.",
           "plugin_outdated": "the plugin is too old. Update it to version 1.3.0 or newer",
-          "customer_confirmed": "the customer answered in the meantime"
+          "customer_confirmed": "the customer answered in the meantime",
+          "cancel_withdrawn": "the automatic cancel was turned off, or the order was confirmed, paid or moved on"
         },
         "codFollowupReasons": {
           "tag_only_source": "not cancelled: orders of this store are never cancelled automatically",
@@ -12236,7 +12237,8 @@
           "order_not_open": "not cancelled: the order had already moved on",
           "paid": "not cancelled: money was already recorded",
           "shipment_live": "not cancelled: there is a courier shipment",
-          "prepaid_offer_open": "not cancelled: a pay-now offer is open"
+          "prepaid_offer_open": "not cancelled: a pay-now offer is open",
+          "staff_handled": "not cancelled: your team wrote to the customer or changed the order"
         },
         "lateAnswers": {
           "yes": "they want the order",
@@ -13899,13 +13901,14 @@
           "finalGap": "Wait for an answer after the reminder (hours)",
           "range": "From {min} to {max}",
           "autoCancel": "Cancel the order automatically when there is still no answer",
-          "autoCancelHelp": "Only when the question and the reminder were sent, the customer wrote nothing since, and the order is still open, not paid, without a courier shipment and without an open pay-now offer. Otherwise the order is only tagged cod_unconfirmed.",
+          "autoCancelHelp": "Only when the question and the reminder were sent, neither the customer nor your team wrote in the chat since, your team did not change the order, and the order is still open, not paid, without a courier shipment and without an open pay-now offer. Otherwise the order is only tagged cod_unconfirmed.",
           "shopDoesNotAsk": "Your shop does not ask customers to confirm cash on delivery orders. Turn that on first.",
           "noTemplate": "No COD confirmation template is set. Without it, no reminder is sent outside the 24-hour window, and the order is not cancelled.",
           "notes": {
             "template": "Outside the 24-hour window the reminder uses the COD confirmation template.",
-            "woocommerce": "WooCommerce orders are cancelled only with version 1.3.0 or newer of the WordPress plugin.",
-            "shopify": "Shopify orders are never cancelled automatically."
+            "woocommerce": "WooCommerce orders are cancelled only with version 1.3.0 or newer of the WordPress plugin. An order that is still Processing there can be cancelled even if you already shipped it, so change its status in WooCommerce when you ship.",
+            "shopify": "Shopify orders are never cancelled automatically.",
+            "keep": "To keep one order, for example after a phone call, give it the tag cod_confirmed."
           },
           "save": "Save",
           "saved": "Saved",

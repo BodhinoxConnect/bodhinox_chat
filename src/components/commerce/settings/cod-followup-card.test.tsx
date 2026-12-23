@@ -54,6 +54,6 @@ describe("COD follow-up card", () => {
     const html = form({ shop_asks: false, has_template: false }, { locale });
     expect(html).not.toContain("codFollowup.");
     const texts = messages(locale).Commerce.settings.marketing.codFollowup;
-    for (const text of [texts.title, texts.enabled, texts.autoCancel, texts.autoCancelHelp, texts.noTemplate, texts.notes.woocommerce, texts.notes.shopify]) expect(html).toContain(text);
+    for (const text of [texts.title, texts.enabled, texts.autoCancel, texts.autoCancelHelp, texts.noTemplate, texts.notes.woocommerce, texts.notes.shopify, texts.notes.keep]) expect(html).toContain(text);
   });
 });

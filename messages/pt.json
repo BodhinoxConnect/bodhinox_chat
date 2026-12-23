@@ -12226,7 +12226,8 @@
           "store_disconnected": "a loja está desconectada",
           "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá.",
           "plugin_outdated": "o plugin é muito antigo. Atualize para a versão 1.3.0 ou mais recente",
-          "customer_confirmed": "o cliente respondeu nesse meio-tempo"
+          "customer_confirmed": "o cliente respondeu nesse meio-tempo",
+          "cancel_withdrawn": "o cancelamento automático foi desativado, ou o pedido foi confirmado, pago ou avançou"
         },
         "codFollowupReasons": {
           "tag_only_source": "não cancelado: pedidos desta loja nunca são cancelados automaticamente",
@@ -12236,7 +12237,8 @@
           "order_not_open": "não cancelado: o pedido já tinha avançado",
           "paid": "não cancelado: já havia dinheiro registrado",
           "shipment_live": "não cancelado: há um envio pela transportadora",
-          "prepaid_offer_open": "não cancelado: há uma oferta de pagamento aberta"
+          "prepaid_offer_open": "não cancelado: há uma oferta de pagamento aberta",
+          "staff_handled": "não cancelado: sua equipe escreveu ao cliente ou alterou o pedido"
         },
         "lateAnswers": {
           "yes": "quer o pedido",
@@ -13899,13 +13901,14 @@
           "finalGap": "Esperar uma resposta depois do lembrete (horas)",
           "range": "De {min} a {max}",
           "autoCancel": "Cancelar o pedido automaticamente se ainda não houver resposta",
-          "autoCancelHelp": "Somente quando a pergunta e o lembrete foram enviados, o cliente não escreveu nada desde então e o pedido continua aberto, não pago, sem envio pela transportadora e sem oferta de pagamento aberta. Caso contrário, o pedido só recebe a etiqueta cod_unconfirmed.",
+          "autoCancelHelp": "Somente quando a pergunta e o lembrete foram enviados, nem o cliente nem sua equipe escreveram no chat desde então, sua equipe não alterou o pedido e ele continua aberto, não pago, sem envio pela transportadora e sem oferta de pagamento aberta. Caso contrário, o pedido só recebe a etiqueta cod_unconfirmed.",
           "shopDoesNotAsk": "Sua loja não pede que os clientes confirmem pedidos com pagamento na entrega. Ative isso primeiro.",
           "noTemplate": "Nenhum modelo de confirmação de pagamento na entrega foi definido. Sem ele, nenhum lembrete é enviado fora da janela de 24 horas e o pedido não é cancelado.",
           "notes": {
             "template": "Fora da janela de 24 horas, o lembrete usa o modelo de confirmação de pagamento na entrega.",
-            "woocommerce": "Pedidos do WooCommerce só são cancelados com a versão 1.3.0 ou mais recente do plugin do WordPress.",
-            "shopify": "Pedidos da Shopify nunca são cancelados automaticamente."
+            "woocommerce": "Pedidos do WooCommerce só são cancelados com a versão 1.3.0 ou mais recente do plugin do WordPress. Um pedido que ainda está em Processando lá pode ser cancelado mesmo que você já o tenha enviado: altere o status no WooCommerce ao enviar.",
+            "shopify": "Pedidos da Shopify nunca são cancelados automaticamente.",
+            "keep": "Para manter um pedido, por exemplo após uma ligação, adicione a etiqueta cod_confirmed."
           },
           "save": "Salvar",
           "saved": "Salvo",

@@ -12226,7 +12226,8 @@
           "store_disconnected": "la tienda está desconectada",
           "status_kept": "el pedido se cambió en la tienda después de la respuesta, así que solo se añadió una nota y su estado no cambió. Revísalo allí.",
           "plugin_outdated": "el plugin es demasiado antiguo. Actualízalo a la versión 1.3.0 o posterior",
-          "customer_confirmed": "el cliente respondió mientras tanto"
+          "customer_confirmed": "el cliente respondió mientras tanto",
+          "cancel_withdrawn": "la cancelación automática se desactivó, o el pedido se confirmó, se pagó o avanzó"
         },
         "codFollowupReasons": {
           "tag_only_source": "no se canceló: los pedidos de esta tienda nunca se cancelan automáticamente",
@@ -12236,7 +12237,8 @@
           "order_not_open": "no se canceló: el pedido ya había avanzado",
           "paid": "no se canceló: ya había dinero registrado",
           "shipment_live": "no se canceló: hay un envío con mensajería",
-          "prepaid_offer_open": "no se canceló: hay una oferta de pago abierta"
+          "prepaid_offer_open": "no se canceló: hay una oferta de pago abierta",
+          "staff_handled": "no se canceló: tu equipo escribió al cliente o cambió el pedido"
         },
         "lateAnswers": {
           "yes": "quiere el pedido",
@@ -13899,13 +13901,14 @@
           "finalGap": "Esperar una respuesta después del recordatorio (horas)",
           "range": "De {min} a {max}",
           "autoCancel": "Cancelar el pedido automáticamente si sigue sin haber respuesta",
-          "autoCancelHelp": "Solo si se enviaron la pregunta y el recordatorio, el cliente no ha escrito nada desde entonces y el pedido sigue abierto, sin pagar, sin envío con mensajería y sin una oferta de pago abierta. En otro caso, el pedido solo se etiqueta como cod_unconfirmed.",
+          "autoCancelHelp": "Solo si se enviaron la pregunta y el recordatorio, ni el cliente ni tu equipo han escrito en el chat desde entonces, tu equipo no ha cambiado el pedido y este sigue abierto, sin pagar, sin envío con mensajería y sin una oferta de pago abierta. En otro caso, el pedido solo se etiqueta como cod_unconfirmed.",
           "shopDoesNotAsk": "Tu tienda no pide a los clientes que confirmen los pedidos contra reembolso. Actívalo primero.",
           "noTemplate": "No hay plantilla de confirmación contra reembolso. Sin ella no se envía ningún recordatorio fuera de la ventana de 24 horas y el pedido no se cancela.",
           "notes": {
             "template": "Fuera de la ventana de 24 horas, el recordatorio usa la plantilla de confirmación contra reembolso.",
-            "woocommerce": "Los pedidos de WooCommerce solo se cancelan con la versión 1.3.0 o posterior del plugin de WordPress.",
-            "shopify": "Los pedidos de Shopify nunca se cancelan automáticamente."
+            "woocommerce": "Los pedidos de WooCommerce solo se cancelan con la versión 1.3.0 o posterior del plugin de WordPress. Un pedido que allí sigue en Procesando puede cancelarse aunque ya lo hayas enviado: cambia su estado en WooCommerce al enviarlo.",
+            "shopify": "Los pedidos de Shopify nunca se cancelan automáticamente.",
+            "keep": "Para conservar un pedido, por ejemplo tras una llamada, ponle la etiqueta cod_confirmed."
           },
           "save": "Guardar",
           "saved": "Guardado",

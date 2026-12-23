@@ -121,6 +121,7 @@ export function CodFollowupForm({ view, draft, canEdit, busy, onChange, onSave }
           <li>{t("notes.template")}</li>
           {view.woo_available && <li>{t("notes.woocommerce")}</li>}
           <li>{t("notes.shopify")}</li>
+          <li>{t("notes.keep")}</li>
         </ul>
         {canEdit && (
           <Button type="button" onClick={onSave} disabled={busy}>

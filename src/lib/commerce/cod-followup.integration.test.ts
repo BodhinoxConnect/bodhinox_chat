@@ -369,6 +369,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
     expect(h.text).toHaveBeenCalledTimes(1);
     expect(h.text.mock.calls[0][0]).toMatchObject({ contactId: order.buyer.id, serviceMessage: true, text: expect.stringContaining('already passed') });
     expect(await intent(order.id, 'cod_late_reply')).toBe('accepted');
+    // A Yes after a No is recorded too, without a second reply.
+    const changedMind = await reminded();
+    await final(changedMind.id);
+    h.text.mockClear();
+    for (const choice of ['no', 'yes', 'no'] as const) expect((await tap(changedMind, choice)).outcome).toBe('late');
+    expect((await events(changedMind.id)).filter((e) => e.kind === 'cod_late_answer').map((e) => e.detail).sort()).toEqual(['no', 'yes']);
+    expect(h.text).toHaveBeenCalledTimes(1);
     // Somebody else's tap is still nobody's answer.
     const stranger = await person();
     expect(await tap({ id: order.id, buyer: stranger }, 'yes')).toEqual({ handled: false, outcome: 'ignored' });
@@ -387,6 +394,58 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
       expect(await orderRow(id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['cod_unconfirmed'] });
       expect(await events(id)).toEqual([{ kind: 'cod_unconfirmed', detail: 'customer_replied', actor: 'system' }]);
     }
+  });
+
+  it('leaves an order that staff took over alone', async () => {
+    await settings({ auto: true });
+    const wrote = await reminded();
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'agent','text','we call you')", [A, wrote.buyer.conversation]);
+    const changed = await reminded();
+    await q("INSERT INTO order_events(account_id,order_id,kind,actor,actor_user_id) VALUES($1,$2,'feedback','staff',$3)", [A, changed.id, agent]);
+    for (const { id } of [wrote, changed]) {
+      expect(await final(id)).toBe('staff_handled');
+      expect(await orderRow(id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['cod_unconfirmed'] });
+    }
+
+    // Confirmed by phone: the tag stops the reminder and the last step.
+    const byPhone = (id: string) => q("UPDATE orders SET tags='{vip,cod_confirmed}' WHERE id=$1", [id]);
+    const before = await codOrder(), between = await codOrder(), after = await reminded();
+    await ask(before.id);
+    await ask(between.id);
+    await byPhone(before.id);
+    await byPhone(after.id);
+    h.interactive.mockClear();
+    h.beforeDispatch = () => byPhone(between.id);
+    expect([await remind(before.id), await remind(between.id), await final(after.id)]).toEqual(['staff_confirmed', 'answered', 'staff_confirmed']);
+    expect(h.interactive).not.toHaveBeenCalled();
+    expect(await orderRow(after.id)).toEqual({ status: 'confirmed', cod_confirmation: 'pending', tags: ['vip', 'cod_confirmed'] });
+  });
+
+  it('announces no cancel in the reminder once the customer wrote', async () => {
+    await settings({ auto: true });
+    const order = await codOrder();
+    await ask(order.id);
+    await writes(order.buyer.conversation, 'yes, send it');
+    expect(await remind(order.id)).toBe('sent');
+    expect(h.interactive.mock.calls.at(-1)![0].payload.body).not.toContain('will be cancelled');
+  });
+
+  it('tries again, once, when the check before the reminder could not read', async () => {
+    const order = await codOrder();
+    await ask(order.id);
+    h.interactive.mockClear();
+    h.beforeDispatch = () => q('REVOKE SELECT ON orders FROM bodhinox_worker');
+    try {
+      await expect(remind(order.id)).rejects.toThrow('cod_check_failed');
+    } finally {
+      await q('GRANT SELECT ON orders TO bodhinox_worker');
+    }
+    expect(h.interactive).not.toHaveBeenCalled();
+    expect([await intent(order.id, 'cod_reminder'), await ledger(order.id)]).toEqual(['failed', undefined]);
+    expect(await remind(order.id)).toBe('sent');
+    expect(await remind(order.id)).toBe('already_sent');
+    expect(h.interactive).toHaveBeenCalledTimes(1);
+    expect(await ledger(order.id)).toEqual({ status: 'sent', reason: null });
   });
 
   it('never cancels an order that shipped, was paid, or may be paid online', async () => {
@@ -482,6 +541,46 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the follow-up of an unanswe
       h.safeFetch.mockResolvedValueOnce(ok({ code: 'bodhinox_invalid' }, 400));
       expect(await cancelInStore(old.id)).toBe('plugin_outdated');
       expect(await cancelEvents(old.id)).toEqual([['store_cancel_failed', 'plugin_outdated']]);
+    });
+
+    it('counts an answer as always when the store did not cancel', async () => {
+      const answerJobs = async (id: string) => (await q("SELECT 1 FROM jobs WHERE type='commerce.store_cod_answer' AND payload->>'orderId'=$1", [id])).length;
+      const old = await requested(), kept = await requested();
+      h.safeFetch.mockResolvedValueOnce(ok({ code: 'bodhinox_invalid' }, 400)).mockResolvedValueOnce(ok({ ok: true, result: 'saved', status_kept: true }));
+      expect([await cancelInStore(old.id), await cancelInStore(kept.id)]).toEqual(['plugin_outdated', 'status_kept']);
+      expect(await tap(old, 'yes')).toEqual({ handled: true, outcome: 'confirmed' });
+      expect(await orderRow(old.id)).toEqual({ status: 'confirmed', cod_confirmation: 'confirmed', tags: ['cod_confirmed'] });
+      expect(await tap(kept, 'no')).toEqual({ handled: true, outcome: 'declined' });
+      expect(await orderRow(kept.id)).toEqual({ status: 'confirmed', cod_confirmation: 'declined', tags: ['cod_cancelled'] });
+      expect([await answerJobs(old.id), await answerJobs(kept.id)]).toEqual([1, 1]);
+
+      // Unclear to us, but the store did cancel and its webhook moved our copy: the Yes is late, not lost.
+      const unclear = await requested();
+      h.safeFetch.mockResolvedValueOnce(ok('', 503));
+      expect(await cancelInStore(unclear.id, { attempts: 8, maxAttempts: 8 })).toBe('store_unreachable');
+      await q("UPDATE orders SET status='cancelled' WHERE id=$1", [unclear.id]);
+      expect(await tap(unclear, 'yes')).toEqual({ handled: true, outcome: 'late' });
+      expect(await kinds(unclear.id)).toContain('cod_late_answer');
+
+      const done = await requested();
+      expect(await cancelInStore(done.id)).toBe('saved');
+      expect(await tap(done, 'yes')).toEqual({ handled: true, outcome: 'late' });
+    });
+
+    it('withdraws a queued cancel when an admin turned it off, staff confirmed the order, or it moved on', async () => {
+      const cases: ((id: string) => Promise<unknown>)[] = [
+        () => settings({ auto: false }), () => settings({ enabled: false, auto: true }),
+        (id) => q("UPDATE orders SET tags='{cod_confirmed}' WHERE id=$1", [id]), (id) => q('UPDATE orders SET paid_at=now() WHERE id=$1', [id]),
+        (id) => q("UPDATE orders SET status='dispatched' WHERE id=$1", [id]),
+      ];
+      for (const change of cases) {
+        await settings({ auto: true });
+        const order = await requested();
+        await change(order.id);
+        expect(await cancelInStore(order.id)).toBe('cancel_withdrawn');
+        expect(await cancelEvents(order.id)).toEqual([['store_cancel_failed', 'cancel_withdrawn']]);
+      }
+      expect(h.safeFetch).not.toHaveBeenCalled();
     });
 
     it('sends nothing when the customer said yes first, or while a switch is off', async () => {

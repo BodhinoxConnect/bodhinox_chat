@@ -27,6 +27,10 @@ export const codLateReplyIntentKey = (orderId: string) => `order:${orderId}:cod_
 export const COD_TAGS = ['cod_confirmed', 'cod_cancelled', 'cod_unconfirmed'] as const;
 export type CodTag = (typeof COD_TAGS)[number];
 
+/** Staff put cod_confirmed on an order whose question is still open: the customer confirmed another way (by phone), so nothing more happens. */
+export const staffConfirmedCod = (order: { cod_confirmation: string | null; tags: string[] }): boolean =>
+  order.cod_confirmation === 'pending' && order.tags.includes('cod_confirmed' satisfies CodTag);
+
 /** Sets the order's one cod_* tag and keeps the staff's own tags in order. Nothing when they already fill the 10 places. */
 export async function setCodTagTx(tx: TenantTransaction, accountId: string, orderId: string, tag: CodTag): Promise<void> {
   const ours = [...COD_TAGS] as string[];
@@ -94,10 +98,12 @@ export interface CodAutoCancelFacts {
   paid: boolean;
   shipmentLive: boolean;
   prepaidOfferOpen: boolean;
+  /** A team member wrote to the customer or changed the order since the question: the order is theirs to decide. */
+  staffHandled: boolean;
 }
 
 export type CodCancelRefusal = 'auto_cancel_off' | 'tag_only_source' | 'question_not_sent' | 'reminder_not_sent' | 'customer_replied'
-  | 'order_not_open' | 'paid' | 'shipment_live' | 'prepaid_offer_open';
+  | 'order_not_open' | 'paid' | 'shipment_live' | 'prepaid_offer_open' | 'staff_handled';
 
 /** Why an unanswered order is only tagged, or null: every condition holds and it may be cancelled. */
 export function codAutoCancelRefusal(facts: CodAutoCancelFacts): CodCancelRefusal | null {
@@ -110,5 +116,6 @@ export function codAutoCancelRefusal(facts: CodAutoCancelFacts): CodCancelRefusa
   if (facts.paid) return 'paid';
   if (facts.shipmentLive) return 'shipment_live';
   if (facts.prepaidOfferOpen) return 'prepaid_offer_open';
+  if (facts.staffHandled) return 'staff_handled';
   return null;
 }

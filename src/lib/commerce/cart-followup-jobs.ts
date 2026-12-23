@@ -564,7 +564,8 @@ export function codConfirmPayload(orderId: string, ref: string) {
  * message; `beforeSend` runs inside the intent, directly before the provider call, and may still refuse with NotDispatchedError.
  */
 export async function sendCodPlan(accountId: string, orderId: string, key: string, p: CodSend,
-  opts: { payload?: ReturnType<typeof codConfirmPayload>; beforeSend?: () => Promise<void> } = {}): Promise<Outcome | null> {
+  opts: { payload?: ReturnType<typeof codConfirmPayload>; beforeSend?: () => Promise<void>;
+    /** Claims the key again after an attempt that provably sent nothing. */ retryRejected?: boolean } = {}): Promise<Outcome | null> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   let conversationId = p.conversationId;
@@ -589,7 +590,7 @@ export async function sendCodPlan(accountId: string, orderId: string, key: strin
     await dispatchOnce(accountId, key, async () => {
       await opts.beforeSend?.();
       return engineSendInteractive({ ...base, orderNotice: true, payload: opts.payload ?? codConfirmPayload(orderId, p.ref) });
-    });
+    }, { retryRejected: opts.retryRejected });
   } else {
     const template = p.template;
     const body = followupBodyValues(template, p.values);
@@ -600,7 +601,7 @@ export async function sendCodPlan(accountId: string, orderId: string, key: strin
         ...base, serviceMessage: true, templateName: template.name, language: template.language ?? undefined, params: body,
         bodyValuesOnly: false, messageParams: { body, ...(buttonParams ? { buttonParams } : {}) },
       });
-    });
+    }, { retryRejected: opts.retryRejected });
   }
   return null;
 }
@@ -675,8 +676,9 @@ type Claim = { kind: 'not_ours' } | { kind: 'late'; choice: 'yes' | 'no'; ref: s
  * finds the answer already stored and only re-runs the one reply, which
  * dispatchOnce sends once. A later tap that contradicts the stored answer is ignored.
  * A new answer on a WooCommerce order is queued for its store in the same transaction.
- * v3.1-f: once the order was cancelled automatically (or its store was asked to), a tap is a late answer: one order event for
- * staff and one reply; neither the stored answer nor the order changes.
+ * v3.1-f: once the order was cancelled automatically (or its store was asked to and did not refuse), a tap is a late answer: one
+ * order event per choice for staff and one reply; neither the stored answer nor the order changes. When the store did not cancel,
+ * the order is still alive and the tap counts as always.
  */
 export async function handleCodConfirmReply(
   input: CodConfirmReplyInput,
@@ -693,11 +695,14 @@ export async function handleCodConfirmReply(
       FROM orders WHERE account_id=${accountId}::uuid AND id=${parsed.orderId}::uuid FOR UPDATE`;
     if (codFollowupEnabled() && order && order.contact_id === input.contactId && order.payment_method === 'cod') {
       const [cancelled] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM order_events WHERE account_id=${accountId}::uuid
-        AND order_id=${order.id}::uuid AND kind IN ('cod_auto_cancelled','cod_auto_cancel_requested') LIMIT 1`;
+        AND order_id=${order.id}::uuid AND (kind='cod_auto_cancelled' OR (kind='cod_auto_cancel_requested'
+          AND (${order.status === 'cancelled'} OR NOT EXISTS (SELECT 1 FROM order_events s WHERE s.account_id=${accountId}::uuid AND s.order_id=${order.id}::uuid
+            AND (s.kind='store_cancel_failed' OR (s.kind='store_cancel_saved' AND s.detail='status_kept')))))) LIMIT 1`;
       if (cancelled) {
         await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,detail,actor)
           SELECT ${accountId}::uuid,${order.id}::uuid,'cod_late_answer',${parsed.choice},'customer'
-          WHERE NOT EXISTS (SELECT 1 FROM order_events WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND kind='cod_late_answer')`;
+          WHERE NOT EXISTS (SELECT 1 FROM order_events WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND kind='cod_late_answer'
+            AND detail=${parsed.choice})`;
         return { kind: 'late', choice: parsed.choice, ref: codReference(order) };
       }
     }

@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 
-import { codFollowupEnabled, setCodTagTx } from '@/lib/commerce/cod-followup-rules';
+import { codFollowupEnabled, codFollowupSettingsTx, setCodTagTx, staffConfirmedCod } from '@/lib/commerce/cod-followup-rules';
 import { worker } from '@/lib/commerce/order-followup';
 import { safeFetch, type SafeFetchResult } from '@/lib/webhooks/safe-fetch';
-import { wooCodConfirmEnabled, type CodDeclinedStatus } from './cod';
+import { isWooOnHold, wooCodConfirmEnabled, type CodDeclinedStatus } from './cod';
 import { resolveWooStore } from './stores';
 
 /**
@@ -42,8 +42,9 @@ export function codAnswerBody(input: { orderId: string; answer: 'confirmed' | 'd
 
 export type CodAnswerFailure = 'store_unreachable' | 'store_redirected' | 'signature_refused' | 'plugin_missing' | 'order_not_found'
   | 'store_blocked' | 'store_bad_answer' | 'store_disconnected'
-  /** v3.1-f, for a cancel only: the plugin does not know 'unanswered' yet; the buyer confirmed after all, so nothing was sent. */
-  | 'plugin_outdated' | 'customer_confirmed';
+  /** v3.1-f, for a cancel only: the plugin does not know 'unanswered' yet; the buyer confirmed after all, so nothing was sent; or
+   * the workspace turned the cancel off, staff confirmed the order, or it was paid or moved on. */
+  | 'plugin_outdated' | 'customer_confirmed' | 'cancel_withdrawn';
 
 /** What the store's answer means. status_kept: saved as a note, the status left alone. `final`: trying again cannot help. `invalidIsFinal`: the message
  * uses a word that plugins before 1.3.0 refuse. */
@@ -136,14 +137,17 @@ export async function handleStoreCodCancelJob(
 ): Promise<'saved' | 'status_kept' | CodAnswerFailure | null> {
   if (!wooCodConfirmEnabled() || !codFollowupEnabled()) return null;
   const { orderId } = payload;
-  const [order] = await worker(accountId, (tx) => tx.$queryRaw<{ external_id: string | null; external_store_id: string | null;
-    cod_confirmation: string | null; requested_at: Date | null; late_yes: boolean }[]>`
-    SELECT o.external_id, o.external_store_id, o.cod_confirmation,
+  const { order, settings } = await worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ external_id: string | null; external_store_id: string | null; source: string; status: string;
+      external_status: string | null; paid_at: Date | null; tags: string[]; cod_confirmation: string | null; requested_at: Date | null; late_yes: boolean }[]>`
+    SELECT o.external_id, o.external_store_id, o.source, o.status, o.external_status, o.paid_at, o.tags, o.cod_confirmation,
       (SELECT max(e.created_at) FROM order_events e WHERE e.account_id=o.account_id AND e.order_id=o.id AND e.kind='cod_auto_cancel_requested') AS requested_at,
       EXISTS (SELECT 1 FROM order_events e WHERE e.account_id=o.account_id AND e.order_id=o.id AND e.kind='cod_late_answer' AND e.detail='yes') AS late_yes
     FROM orders o WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND o.source='woocommerce'
       AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.account_id=o.account_id AND e.order_id=o.id
-        AND e.kind IN ('store_cancel_saved','store_cancel_failed'))`);
+        AND e.kind IN ('store_cancel_saved','store_cancel_failed'))`;
+    return { order: row, settings: await codFollowupSettingsTx(tx, accountId) };
+  });
   if (!order?.requested_at) return null;
 
   const record = (kind: 'store_cancel_saved' | 'store_cancel_failed', detail: CodAnswerFailure | 'status_kept' | null, cancelled = false) =>
@@ -159,6 +163,9 @@ export async function handleStoreCodCancelJob(
     return code;
   };
   if (order.cod_confirmation !== 'pending' || order.late_yes) return fail('customer_confirmed');
+  // Tries can be hours apart. Already cancelled here: an earlier try may have done it, so the store is asked how it ended.
+  const waiting = ['new', 'confirmed', 'cancelled'].includes(order.status) || isWooOnHold(order);
+  if (!settings?.enabled || !settings.autoCancel || order.paid_at || !waiting || staffConfirmedCod(order)) return fail('cancel_withdrawn');
   const target = await orderStore(accountId, order);
   if (!target) return fail('store_disconnected');
 
