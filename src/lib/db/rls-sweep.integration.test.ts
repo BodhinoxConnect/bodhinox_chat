@@ -700,6 +700,35 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
+  it("[TEN-01] covers the reply time tables (v3.0-e): forced RLS, admins write only the setting, only the worker writes seconds and the cursor", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(COALESCE(pg_get_expr(p.polqual, p.polrelid), 'app_account_id()') LIKE '%app_account_id()%'
+            AND COALESCE(pg_get_expr(p.polwithcheck, p.polrelid), 'app_account_id()') LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'reply_time_settings_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0
+          AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS worker_updates,
+        has_any_column_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['analytics_reply_time_settings','first_reply_open_times']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "analytics_reply_time_settings", forced: true, scoped: true, app_reads: true, app_deletes: false,
+        policies: ["app_insert", "app_update", "reply_time_settings_owner", "tenant_read", "worker_cursor"],
+        app_updates: ["default_measure", "updated_at", "updated_by"], worker_updates: ["materialised_to"], app_inserts: true, worker_inserts: false },
+      { name: "first_reply_open_times", forced: true, scoped: true, app_reads: true, app_deletes: false, policies: ["tenant_read", "worker_write"],
+        app_updates: [], worker_updates: ["account_id", "conversation_id", "measured_at", "open_secs", "reply_at", "wait_at"], app_inserts: false, worker_inserts: true },
+    ]);
+    const list = await pool.query(`SELECT prosecdef AS definer, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid = 'crm_accounts_measuring_reply_open_times()'::regprocedure`);
+    expect(list.rows).toEqual([{ definer: true, app: false, worker: true }]);
+  });
+
   it.each(["flow_wording_cursors", "flow_wording_stats"])("[TEN-01] covers %s (v2.4-i, left-c): forced RLS, members read, only the worker writes", async (table) => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -738,6 +767,19 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_function_privilege('bodhinox_auth', oid, 'EXECUTE') AS auth, has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
       FROM pg_proc WHERE oid = 'resolve_external_booking_connection(text)'::regprocedure`);
     expect(find.rows).toEqual([{ definer: true, config: ["search_path=public, pg_temp"], app: false, auth: false, worker: true }]);
+  });
+
+  it("[TEN-01] covers the template team limits (v3.1-d): forced RLS, a tenant policy, admins write, the worker only reads", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT pg_get_expr(polwithcheck, polrelid) LIKE '%app_write_allowed(%admin%' FROM pg_policy WHERE polrelid = c.oid AND polname = 'tenant_write') AS admin_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AND has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_writes
+      FROM pg_class c WHERE c.oid = 'template_team_limits'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "tenant_write"], admin_writes: true, app: true, worker_reads: true, worker_writes: false }]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

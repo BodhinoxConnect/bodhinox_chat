@@ -86,6 +86,17 @@ export function shiftWeekOf(rows: ShiftRow[]): ShiftWeek {
   return week;
 }
 
+/** isOpen for several members at once: those on shift at `at`. Switch off: all of them, without a query. */
+export async function membersOnShift(tx: TenantTransaction, accountId: string, userIds: readonly string[], at: Date = new Date()): Promise<Set<string>> {
+  if (!workingHoursV2Enabled() || !userIds.length) return new Set(userIds);
+  const rows = await tx.$queryRaw<(ShiftRow & { user_id: string })[]>`SELECT user_id::text AS user_id,weekday,start_minute::int AS start_minute,
+    end_minute::int AS end_minute FROM agent_shifts WHERE account_id=${accountId}::uuid AND user_id=ANY(${[...userIds]}::uuid[])`;
+  if (!rows.length) return new Set(userIds);
+  const { timezone } = await readInboxSettings(tx, accountId);
+  const byMember = Map.groupBy(rows, (row) => row.user_id.toLowerCase());
+  return new Set(userIds.filter((id) => isOnShift(shiftWeekOf(byMember.get(id.toLowerCase()) ?? []), timezone, at)));
+}
+
 /** The one question routing, reports and status ask. Switch off: the workspace week for chat scopes, true for a member. */
 export async function isOpen(tx: TenantTransaction, accountId: string, scope: HoursScope, at: Date = new Date()): Promise<boolean> {
   if (scope.kind !== 'member') return isWithinWorkingHours(await scheduleFor(tx, accountId, scope), at);

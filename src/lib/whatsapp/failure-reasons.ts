@@ -32,7 +32,9 @@ export type FailureReasonId =
   // v1.3-l: Bodhinox's own refusals, and a template Meta is still syncing.
   | 'template_syncing' | 'instagram_window_closed' | 'workspace_suspended' | 'plan_limit' | 'bot_paused'
   | 'number_disconnected' | 'instagram_disconnected' | 'connection_lost'
-  | 'no_code' | 'unlisted_code';
+  | 'no_code' | 'unlisted_code'
+  // v3.1-a: people a campaign skipped (send-refusal-codes MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE).
+  | 'campaign_missing_value' | 'campaign_media_link';
 
 export interface FailureReason {
   id: FailureReasonId;
@@ -99,6 +101,8 @@ export const FAILURE_REASONS: Record<FailureReasonId, FailureReason> = {
   connection_lost: r('connection_lost', 'our_side', 'never'),
   no_code: r('no_code', 'unknown', 'never'),
   unlisted_code: r('unlisted_code', 'unknown', 'never'),
+  campaign_missing_value: r('campaign_missing_value', 'our_side', 'never'),
+  campaign_media_link: r('campaign_media_link', 'media', 'never'),
 };
 
 /** Meta error code -> reason. Codes 200..299 (permission errors) are matched by range in failureReasonFor. */
@@ -162,6 +166,9 @@ export const FAILURE_CODE_REASON: Readonly<Record<number, FailureReasonId>> = {
   133000: 'number_not_registered',
   133006: 'number_not_registered',
   2494100: 'account_maintenance',
+  // Bodhinox's own campaign skips; Meta's codes are never negative.
+  [-4701]: 'campaign_missing_value',
+  [-4702]: 'campaign_media_link',
 };
 
 /**

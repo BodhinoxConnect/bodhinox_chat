@@ -2,10 +2,11 @@ import { cn } from "@/lib/utils";
 import type { PresenceStatus } from "@/lib/presence";
 
 // Single source of truth for presence colours. Semantic accents
-// (emerald / amber / muted), mirroring the role-chip palette already
+// (emerald / red / amber / muted), mirroring the role-chip palette already
 // used across settings, so they're intentionally not tokenized.
 export const PRESENCE_DOT_CLASS: Record<PresenceStatus, string> = {
   online: "bg-emerald-500",
+  busy: "bg-red-500",
   away: "bg-amber-500",
   offline: "bg-muted-foreground/50",
 };

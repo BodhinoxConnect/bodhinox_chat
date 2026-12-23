@@ -1,37 +1,69 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ImageDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 
+import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { cn } from '@/lib/utils';
+import { useChartPictures } from './context';
 import type { Delta } from './format';
 
-/** A titled card in the 12-column analytics grid. `span` is its width from 1000px up. */
-export function InsightCard({ title, sub, tools, span = 12, children, className }: {
+/**
+ * A titled card in the 12-column analytics grid. `span` is its width from 1000px up. `picture` (chart cards) adds
+ * "Download picture" while the server allows it (v3.0-e).
+ */
+export function InsightCard({ title, sub, tools, span = 12, picture, children, className }: {
   title: string;
   sub?: string;
   tools?: ReactNode;
   span?: 4 | 6 | 8 | 12;
+  picture?: boolean;
   children: ReactNode;
   className?: string;
 }) {
+  const card = useRef<HTMLElement>(null);
+  const pictures = useChartPictures() && picture;
   const spans = { 4: 'min-[1000px]:col-span-4', 6: 'min-[1000px]:col-span-6', 8: 'min-[1000px]:col-span-8', 12: '' };
   return (
-    <section aria-label={title} className={cn('col-span-12 flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-4 sm:p-5', spans[span], className)}>
+    <section ref={card} aria-label={title} className={cn('col-span-12 flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-4 sm:p-5', spans[span], className)}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
           {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
         </div>
-        {tools}
+        {pictures ? <div className="flex min-w-0 flex-wrap items-start gap-2">{tools}<PictureButton title={title} card={card} /></div> : tools}
       </header>
       <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+function PictureButton({ title, card }: { title: string; card: RefObject<HTMLElement | null> }) {
+  const t = useTranslations('Analytics.insights.picture');
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    if (!card.current) return;
+    setBusy(true);
+    try {
+      await (await import('./chart-picture')).downloadCardPicture(card.current, title);
+    } catch {
+      toast.error(t('failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button data-no-picture="" size="icon-sm" variant="outline" className="shrink-0" disabled={busy} aria-label={t('download')} title={t('download')}
+      onClick={() => void download()}>
+      <ImageDown aria-hidden />
+    </Button>
   );
 }
 

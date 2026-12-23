@@ -36,8 +36,21 @@ export const MESSAGE_LOG_KIND = 'message_log' as const;
 export const RUN_KINDS = [...REPORT_KINDS, SAVED_REPORT_KIND, MESSAGE_LOG_KIND] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
+/** The formats offered while Excel files are off. */
 export const REPORT_FORMATS = ['csv', 'pdf'] as const;
-export type ReportFormat = (typeof REPORT_FORMATS)[number];
+/** Excel files (v3.0-e); offered only while REPORT_XLSX_ENABLED is on. */
+export const XLSX_FORMAT = 'xlsx' as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number] | typeof XLSX_FORMAT;
+
+/** The formats a request, schedule or saved report may ask for now. */
+export function reportFormats(xlsxOn: boolean): ReportFormat[] {
+  return xlsxOn ? [...REPORT_FORMATS, XLSX_FORMAT] : [...REPORT_FORMATS];
+}
+
+/** False only for xlsx while Excel files are off (it is then refused like an unknown format). */
+export function formatAvailable(format: ReportFormat, xlsxOn: boolean): boolean {
+  return format !== XLSX_FORMAT || xlsxOn;
+}
 
 export type ShareRole = 'viewer' | 'agent' | 'admin';
 export const SHARE_ROLES: readonly ShareRole[] = ['viewer', 'agent', 'admin'];
@@ -90,6 +103,12 @@ export function isRunKind(value: unknown): value is RunKind {
   return typeof value === 'string' && (RUN_KINDS as readonly string[]).includes(value);
 }
 
+/** Any format a stored run, schedule or saved report may carry; whether it may be asked for now is formatAvailable. */
 export function isReportFormat(value: unknown): value is ReportFormat {
-  return value === 'csv' || value === 'pdf';
+  return value === 'csv' || value === 'pdf' || value === XLSX_FORMAT;
+}
+
+/** A stored format column, csv when unset. */
+export function storedFormat(value: unknown): ReportFormat {
+  return isReportFormat(value) ? value : 'csv';
 }

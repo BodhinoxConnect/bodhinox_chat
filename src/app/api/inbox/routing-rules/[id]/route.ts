@@ -1,5 +1,6 @@
 // PUT /api/inbox/routing-rules/{id} (admins and owners) — replaces a rule's name,
 //   enabled, conditions, assign_to and reassign_after_minutes (position is kept).
+//   While ROUTING_V2_ENABLED is off, contact conditions are taken only as the rule already has them.
 //   200 { rule }; 400 { error, code }; 404 { code: 'not_found' } (also another workspace's id).
 // DELETE /api/inbox/routing-rules/{id} (admins and owners) — 200 { ok: true }; 404.
 
@@ -19,7 +20,7 @@ export async function PUT(request: Request, context: Context) {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`routingRules:${ctx.userId}`, RATE_LIMITS.send);
     if (!limit.success) return rateLimitResponse(limit);
-    const input = parseRoutingRuleInput(await request.json().catch(() => null));
+    const input = parseRoutingRuleInput(await request.json().catch(() => null), true);
     return NextResponse.json({ rule: await updateRoutingRule(tenantOf(ctx), id, input) }, { headers: noStore });
   } catch (error) {
     return routingError(error);

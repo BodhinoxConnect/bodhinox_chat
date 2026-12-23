@@ -86,3 +86,20 @@ it('rate limits requests per member', async () => {
   for (let i = 0; i < 10; i++) expect((await post({ kind: 'campaign_daily' })).status).toBe(202);
   expect((await post({ kind: 'campaign_daily' })).status).toBe(429);
 });
+
+it('offers Excel, and accepts it, only while REPORT_XLSX_ENABLED is on (v3.0-e)', async () => {
+  const formats = async () => (await (await GET(new Request('http://x/api/analytics/reports'))).json()).formats;
+  try {
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    expect(await formats()).toEqual(['csv', 'pdf']);
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    expect(await formats()).toEqual(['csv', 'pdf', 'xlsx']);
+    expect((await post({ kind: 'campaign_daily', format: 'xlsx' })).status).toBe(202);
+    expect(h.requests).toEqual([expect.objectContaining({ format: 'xlsx' })]);
+    // The refusal itself is requestReport's (reports.test.ts).
+    h.fail = new ReportError('invalid_format', 400);
+    expect((await post({ kind: 'campaign_daily', format: 'xlsx' })).status).toBe(400);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

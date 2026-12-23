@@ -18,9 +18,16 @@
 //   FIRST_REPLY_WINDOW after the range end a wait that started inside it. A
 //   wait with no reply in that window is unanswered.
 //
+// Business-hours first reply time (v3.0-e) is a second measure of the same waits:
+// only the seconds the chat's hours were open. The worker works it out once per
+// answered wait, with the hours in force then, and stores it in
+// first_reply_open_times (reply-open-times.ts); it is never recomputed. Waits
+// from before the workspace started measuring have none.
+//
 // firstRepliesSql emits CTEs ending in
-//   first_replies(conversation_id, wait_at, reply_at, replier_type, replier_id, secs)
+//   first_replies(conversation_id, wait_at, reply_at, replier_type, replier_id, secs, open_secs)
 // with replier_type 'agent' | 'ai' | NULL (unanswered) and secs NULL when unanswered.
+// open_secs is NULL unless asked for (`open`) and measured.
 
 import { Prisma } from '@prisma/client';
 
@@ -35,9 +42,10 @@ export const isFirstReplyMessage = (m: string) => Prisma.raw(
 /**
  * CTEs fr_msgs, fr_waits and first_replies for waits starting in [from, to).
  * `conversations` optionally narrows the scan (e.g. `AND m.conversation_id IN (SELECT id FROM scope)`).
+ * `open` joins the stored business-hours seconds; callers pass replyOpenTimesEnabled().
  */
 export function firstRepliesSql(accountId: string, from: Prisma.Sql, to: Prisma.Sql,
-  conversations: Prisma.Sql = Prisma.empty): Prisma.Sql {
+  conversations: Prisma.Sql = Prisma.empty, open = false): Prisma.Sql {
   return Prisma.sql`
     fr_msgs AS (
       SELECT m.conversation_id, m.created_at, m.sender_id,
@@ -57,8 +65,11 @@ export function firstRepliesSql(accountId: string, from: Prisma.Sql, to: Prisma.
     ), first_replies AS (
       SELECT w.conversation_id, w.wait_at, a.reply_at, a.kind AS replier_type,
         CASE WHEN a.kind='agent' THEN a.sender_id END AS replier_id,
-        extract(epoch FROM (a.reply_at - w.wait_at))::float8 AS secs
+        extract(epoch FROM (a.reply_at - w.wait_at))::float8 AS secs,
+        ${open ? Prisma.sql`o.open_secs::float8` : Prisma.sql`NULL::float8`} AS open_secs
       FROM fr_waits w LEFT JOIN fr_answers a ON a.conversation_id=w.conversation_id AND a.seg=w.seg+1
+        ${open ? Prisma.sql`LEFT JOIN first_reply_open_times o ON o.account_id=${accountId}::uuid AND o.conversation_id=w.conversation_id
+          AND o.wait_at=w.wait_at AND o.reply_at=a.reply_at` : Prisma.empty}
       WHERE w.wait_at >= ${from} AND w.wait_at < ${to}
     )`;
 }

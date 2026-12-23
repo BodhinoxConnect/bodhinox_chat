@@ -149,6 +149,21 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
     expect(await owner(botChat)).toEqual({ assigned_agent_id: id('agent'), lifecycle_state: 'assigned' });
   });
 
+  it('makes the link\'s member the contact owner in both modes, once (v3.0-d)', async () => {
+    vi.stubEnv('CONTACT_OWNER_AUTO_ENABLED', 'true');
+    await q(`INSERT INTO workspace_inbox_settings(account_id,auto_contact_owner) VALUES($1,true)
+      ON CONFLICT (account_id) DO UPDATE SET auto_contact_owner=true`, [a.accountId]);
+    try {
+      for (const assignMode of ['if_unassigned', 'always']) {
+        const link = await makeLink({ assignTo: member('agent'), assignMode }), c = await chat();
+        expect(await applyInboundLifecycle(await message(c, link.code))).toMatchObject({ routedTo: id('agent') });
+        expect(await q('SELECT owner_id FROM contacts WHERE id=$1', [c.contactId])).toEqual([{ owner_id: id('agent') }]);
+      }
+    } finally {
+      await q('UPDATE workspace_inbox_settings SET auto_contact_owner=false WHERE account_id=$1', [a.accountId]);
+    }
+  });
+
   it('assigns when the bot hands over within 24 hours, not later', async () => {
     const link = await makeLink({ assignTo: member('agent') });
     for (const [hours, expected] of [[23, id('agent')], [25, id('owner')]] as const) {

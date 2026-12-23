@@ -47,6 +47,7 @@ import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
+import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
@@ -243,10 +244,10 @@ export default function BroadcastDetailPage() {
   useEffect(() => {
     if (!guardedTemplate) return;
     let live = true;
-    void createClient().from('message_templates').select('category').eq('name', guardedTemplate).limit(1)
-      .then(({ data }) => { if (live) setMarketing(String(data?.[0]?.category ?? '').toUpperCase() === 'MARKETING'); });
+    void fetchSentTemplates({ broadcast: broadcastId }, [guardedTemplate]).catch(() => [])
+      .then((rows) => { if (live) setMarketing(String(rows[0]?.category ?? '').toUpperCase() === 'MARKETING'); });
     return () => { live = false; };
-  }, [guardedTemplate]);
+  }, [guardedTemplate, broadcastId]);
 
   const filteredRecipients = useMemo(() => {
     const q = recipientQuery.trim().toLowerCase();

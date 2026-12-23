@@ -19,6 +19,7 @@ import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled } from './cost-cap-flag';
+import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -56,8 +57,23 @@ export const draftSchema = z.object({
     sendExtras: z.record(z.string().max(64), z.unknown()).optional(),
   }).nullish(),
   audience: draftAudience,
+  /** People with a missing value: skipped or sent empty; checked when the campaign is created. */
+  missingValues: z.enum(['skip', 'send_empty']).optional(),
+  /** The CSV column with each person's own header file; checked when the campaign is created. */
+  headerMediaColumn: z.string().trim().max(64).optional(),
 }).strict();
 export type CampaignDraft = z.infer<typeof draftSchema>;
+
+/** Fallback texts leave with their switch, so a draft can still become a campaign. */
+function keptMappings(variables: NonNullable<CampaignDraft['variables']>): NonNullable<CampaignDraft['variables']> {
+  if (campaignFallbackValuesEnabled()) return variables;
+  return Object.fromEntries(Object.entries(variables).map(([key, mapping]) => {
+    if (mapping.type === 'static') return [key, mapping];
+    const { fallback: _fallback, ...rest } = mapping;
+    void _fallback;
+    return [key, rest as typeof mapping];
+  }));
+}
 
 /** The draft row's fields shown in lists; CSV rows travel separately. */
 function stateOf(draft: CampaignDraft) {
@@ -74,7 +90,9 @@ function stateOf(draft: CampaignDraft) {
     sendWindow: draft.sendWindow ?? null,
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
-    ...(draft.abTest && campaignAbTestEnabled() ? { abTest: draft.abTest } : {}),
+    ...(draft.abTest && campaignAbTestEnabled() ? { abTest: { ...draft.abTest, variables: keptMappings(draft.abTest.variables) } } : {}),
+    ...(draft.missingValues && campaignFallbackValuesEnabled() ? { missingValues: draft.missingValues } : {}),
+    ...(draft.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: draft.headerMediaColumn } : {}),
     audience,
   };
 }
@@ -104,7 +122,7 @@ export async function saveCampaignDraft(scope: TenantContext, raw: unknown, draf
     }
     const { csvContacts: _csv, csvFileName: _file, ...audienceFilter } = draft.audience;
     void _csv; void _file;
-    const variables = draft.channel === 'instagram' ? {} : draft.variables ?? {};
+    const variables = draft.channel === 'instagram' ? {} : keptMappings(draft.variables ?? {});
     const text = draft.channel === 'instagram' ? (draft.text ?? '').slice(0, 1000) : null;
     let id: string;
     if (draftId) {
@@ -168,6 +186,8 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
+      ...(state.missingValues && campaignFallbackValuesEnabled() ? { missingValues: state.missingValues as CampaignDraft['missingValues'] } : {}),
+      ...(state.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: state.headerMediaColumn as string } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.

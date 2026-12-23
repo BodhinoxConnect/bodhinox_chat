@@ -15,7 +15,7 @@ vi.mock('@aws-sdk/client-s3', async (original) => ({
   },
 }));
 
-import { REPORT_PART_BYTES, reportFileSink, reportObjectKey } from './report-storage';
+import { REPORT_PART_BYTES, reportContentType, reportFileSink, reportObjectKey } from './report-storage';
 
 const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', R = '33333333-3333-4333-8333-333333333333';
 const key = reportObjectKey(A, R, 'csv');
@@ -56,5 +56,15 @@ describe('reportFileSink', () => {
   it("refuses another workspace's key", () => {
     expect(() => reportFileSink(B, key)).toThrow();
     expect(s3.sent).toEqual([]);
+  });
+});
+
+describe('Excel files (v3.0-e)', () => {
+  it('have their own key and content type, and stay inside the workspace', () => {
+    expect(reportObjectKey(A, R, 'xlsx')).toBe(`${A}/reports/${R}.xlsx`);
+    expect(reportContentType('xlsx')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(() => reportObjectKey(A, R, 'exe' as never)).toThrow();
+    expect(() => reportFileSink(B, reportObjectKey(A, R, 'xlsx'))).toThrow();
+    expect(() => reportFileSink(A, `${A}/reports/${R}.xls`)).toThrow();
   });
 });

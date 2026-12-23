@@ -59,7 +59,10 @@
     "availability": {
       "available": "Available",
       "away": "Away",
-      "awayHint": "New chats aren't assigned to you"
+      "awayHint": "New chats aren't assigned to you",
+      "busy": "Busy",
+      "busyHint": "New chats aren't assigned to you",
+      "offShift": "Your shift is over. You show as offline and get no automatic chats."
     },
     "campaigns": "Campaigns",
     "sales": "Sales",
@@ -548,7 +551,26 @@
       "bulkConfirmMatching": "This changes every conversation that matches the filter, including ones not loaded yet.",
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
       "loadingMore": "Loading more",
-      "websiteVisitor": "Website visitor"
+      "websiteVisitor": "Website visitor",
+      "lastMessage": "Last message",
+      "lastMessageFrom": "From",
+      "lastMessageTo": "To",
+      "presetToday": "Today",
+      "preset7Days": "Last 7 days",
+      "preset30Days": "Last 30 days",
+      "lastReplyBy": "Who replied last",
+      "lastReplyAny": "Anyone",
+      "lastReplyCustomer": "Customer",
+      "lastReplyTeam": "Team",
+      "campaign": "Campaign",
+      "anyCampaignReset": "Any chat",
+      "anyCampaign": "Got any campaign",
+      "customField": "Custom field",
+      "customFieldIs": "Is",
+      "customFieldContains": "Contains",
+      "customFieldSet": "Has a value",
+      "customFieldValue": "Value",
+      "applyFilter": "Apply"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -644,7 +666,11 @@
       "blockBody": "No automated messages, flows or AI replies will reach them and this conversation will be resolved. You can unblock them at any time.",
       "cancel": "Cancel",
       "blockConfirm": "Block",
-      "loadFailed": "Couldn't load these messages."
+      "loadFailed": "Couldn't load these messages.",
+      "notesOnlyOn": "Show notes only",
+      "notesOnlyOff": "Show all messages",
+      "notesOnlyBar": "Showing notes only",
+      "showAllMessages": "Show all messages"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -1276,7 +1302,8 @@
       "failed": "Failed",
       "title": "Folders",
       "spam": "Spam",
-      "fromAds": "From ads"
+      "fromAds": "From ads",
+      "blocked": "Blocked"
     },
     "history": {
       "title": "Chat history",
@@ -1604,6 +1631,63 @@
       "hidden": "Message hidden from the team",
       "shown": "Message visible to the team again",
       "failed": "Could not change this message. Try again."
+    },
+    "chatExport": {
+      "title": "Export chat",
+      "description": "Save this chat as a file.",
+      "format": "Format",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "Plain text"
+      },
+      "from": "From",
+      "to": "To",
+      "rangeHint": "Leave empty for the whole chat.",
+      "media": "Include photos and files (zip)",
+      "mediaHint": "The newest files, up to {mb, number} MB or 500 files.",
+      "download": "Download",
+      "prepare": "Prepare export",
+      "recent": "Recent exports",
+      "withFiles": "with files",
+      "range": {
+        "all": "Whole chat",
+        "between": "{from} – {to}",
+        "from": "From {from}",
+        "to": "Until {to}"
+      },
+      "status": {
+        "queued": "Preparing",
+        "running": "Preparing",
+        "ready": "Ready",
+        "failed": "Failed",
+        "expired": "Expired"
+      },
+      "skipped": "{count, plural, one {# file left out (size limit or no longer stored)} other {# files left out (size limit or no longer stored)}}",
+      "truncated": "Only the newest messages are included.",
+      "expires": "Link expires {time}",
+      "saved": "Saved as {name}",
+      "preparing": "We are preparing the file. It will appear below.",
+      "longChat": "This chat is long. We are preparing the file; it will appear below.",
+      "errors": {
+        "not_found": "This chat or export is no longer available to you.",
+        "invalid_request": "Check the dates and try again.",
+        "too_large": "This chat is too long to download at once.",
+        "too_many_pending": "You already have 3 exports in preparation. Wait for one to finish.",
+        "storage_not_configured": "Exports cannot be prepared because file storage is not set up on this server.",
+        "email_unavailable": "Email is not set up on this server. Export without the email link.",
+        "not_ready": "This export is not ready, or its link has expired.",
+        "not_available": "Your access has changed since this file was made. Export the chat again.",
+        "rate_limited": "Too many requests. Try again in a minute.",
+        "failed": "Could not export this chat. Try again."
+      },
+      "email": {
+        "option": "Email me a link when it is ready",
+        "hint": "Goes to your sign-in address. The link works for {hours, number} hours and needs you to sign in.",
+        "subject": "Your chat export is ready",
+        "body": "The chat export you asked for is ready. Sign in to download it:",
+        "footer": "Only you can open this link. It stops working 24 hours after the file was made."
+      }
     },
     "productInquiry": {
       "label": "Asked about this product",
@@ -3043,7 +3127,17 @@
           "campaign": "Campaign",
           "hint": "Added to the link when someone clicks. A tag already in your link is kept.",
           "preview": "Opens {url}"
-        }
+        },
+        "fallbackLabel": "Fallback text (optional)",
+        "fallbackHint": "Used when this person has no value.",
+        "missingTitle": "When someone has no value",
+        "missingSkip": "Skip people with a missing value",
+        "missingSendEmpty": "Send with the value left empty",
+        "missingHint": "WhatsApp usually refuses a message with an empty value.",
+        "mediaSame": "Same for everyone",
+        "mediaPerPerson": "One per person, from a CSV column",
+        "mediaColumnLabel": "Column with the links",
+        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped."
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -5894,7 +5988,13 @@
         "savedToast": "Login phone saved for {name}",
         "removedToast": "Login phone removed for {name}",
         "loadFailed": "Couldn’t load the login phone. Close this and try again."
-      }
+      },
+      "setAvailable": "Set as available",
+      "setBusy": "Set as busy",
+      "setAway": "Set as away",
+      "statusSaved": "Status of {name} changed",
+      "statusFailed": "Could not change the status",
+      "busyCount": "{count} busy"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -6115,7 +6215,18 @@
         "expiry": "Code expires after (minutes)",
         "expiryHint": "Optional, {min} to {max} minutes. Shown as a footer.",
         "buttonText": "Copy button text",
-        "buttonTextPlaceholder": "Copy code"
+        "buttonTextPlaceholder": "Copy code",
+        "typeLabel": "How the code is entered",
+        "typeCopyCode": "Copy code",
+        "typeOneTap": "One-tap autofill",
+        "oneTapNote": "Works only on Android, when your own app does the handshake with WhatsApp first. Other phones show the copy code button.",
+        "autofillText": "Autofill button text",
+        "autofillPlaceholder": "Autofill",
+        "packageName": "App {n}: package name",
+        "signatureHash": "App {n}: signature hash",
+        "signatureHashPlaceholder": "11-character hash",
+        "addApp": "Add an app",
+        "removeApp": "Remove app {n}"
       },
       "lto": {
         "text": "Offer headline",
@@ -6200,6 +6311,68 @@
         "title": "Edit an approved template?",
         "body": "The template goes back to Meta for review and can't be sent until it is approved again. Meta allows one edit of an approved template in 24 hours and ten in 30 days.",
         "confirm": "Save and resubmit"
+      },
+      "organise": {
+        "selectAll": "Select all shown",
+        "selectNamed": "Select {name}",
+        "barLabel": "Actions for the selected templates",
+        "selected": "{count, plural, one {# selected} other {# selected}}",
+        "selectedMax": "{count} selected (the most at once)",
+        "archive": "Archive",
+        "limitTeams": "Limit to teams",
+        "delete": "Delete",
+        "clear": "Clear",
+        "cancel": "Cancel",
+        "failed": "That did not work. Please try again.",
+        "archivedToast": "{count, plural, one {# template archived} other {# templates archived}}",
+        "unarchivedToast": "{name} is back in the list",
+        "archivedCount": "Archived ({count})",
+        "archivedHelp": "Archived templates are hidden from lists and pickers. Automations, flows, sequences and campaigns that already use them keep sending.",
+        "archivedEmpty": "No archived templates.",
+        "back": "Back to templates",
+        "unarchive": "Unarchive",
+        "unarchiveNamed": "Unarchive {name}",
+        "deleteNamed": "Delete {name}",
+        "beingDeleted": "Being deleted ({count})",
+        "deleteTitle": "{count, plural, one {Delete # template?} other {Delete # templates?}}",
+        "deleteBody": "They are deleted at Meta too. This cannot be undone. It runs in the background and can take a few minutes.",
+        "checkingUse": "Checking what uses them…",
+        "usedBy": "Used by {list}. It will stop sending there.",
+        "useFlows": "{count, plural, one {# flow} other {# flows}}",
+        "useAutomations": "{count, plural, one {# automation} other {# automations}}",
+        "useSequences": "{count, plural, one {# sequence} other {# sequences}}",
+        "useApiCampaigns": "{count, plural, one {# API campaign} other {# API campaigns}}",
+        "places": {
+          "store": "store messages",
+          "appointments": "appointment messages",
+          "payments": "payment reminders",
+          "leads": "lead follow-ups",
+          "hooks": "incoming hooks",
+          "calls": "call messages",
+          "aiAgents": "AI agents",
+          "loginCode": "store login codes"
+        },
+        "deleteStalled": "The delete stopped before it finished.",
+        "tryAgain": "Try again",
+        "tryAgainNamed": "Delete {name} again",
+        "cannotDelete": "Cannot delete: a scheduled, running or paused campaign uses it.",
+        "deleteConfirm": "{count, plural, one {Delete # template} other {Delete # templates}}",
+        "deleteQueued": "{count, plural, one {# template is being deleted} other {# templates are being deleted}}",
+        "deleteRefused": "{count, plural, one {# template was not deleted: a campaign uses it} other {# templates were not deleted: a campaign uses them}}",
+        "teamsTitle": "{count, plural, one {Limit # template to teams} other {Limit # templates to teams}}",
+        "teamsBody": "Agents and viewers outside the chosen teams cannot see or send them. Owners and admins always can. This replaces the current choice. Tick no team to open them to everyone.",
+        "noTeams": "There are no teams yet. Create one in Settings first.",
+        "openToEveryone": "Open to everyone",
+        "saveTeams": "Save teams",
+        "teamsSaved": "{count, plural, one {Teams saved for # template} other {Teams saved for # templates}}",
+        "teamsBadge": "Teams: {teams}",
+        "deleteErrors": {
+          "inUse": "Not deleted: a campaign uses it.",
+          "notConfigured": "Not deleted: the WhatsApp number it belongs to is not connected.",
+          "metaFailed": "Not deleted: Meta did not answer. Try again.",
+          "metaRefused": "Not deleted: Meta refused. Run Sync from Meta, then try again.",
+          "switchOff": "Not deleted: bulk delete was turned off."
+        }
       }
     },
     "roles": {
@@ -7302,7 +7475,27 @@
       "channelWebchat": "Website chat",
       "widget": "Website widget",
       "anyWidget": "Any widget",
-      "deletedWidget": "deleted widget"
+      "deletedWidget": "deleted widget",
+      "fields": "Contact details",
+      "fieldLabel": "Contact field",
+      "opLabel": "Comparison",
+      "field_name": "Name",
+      "field_email": "Email",
+      "field_company": "Company",
+      "field_city": "City",
+      "field_phone": "Phone",
+      "op_equals": "is",
+      "op_not_equals": "is not",
+      "op_contains": "contains",
+      "op_starts_with": "starts with",
+      "op_is_set": "is filled in",
+      "op_is_not_set": "is empty",
+      "fieldValue": "Value",
+      "addField": "Add condition",
+      "removeField": "Remove condition",
+      "deletedField": "Deleted field",
+      "fieldsSummary": "{count, plural, one {# contact condition} other {# contact conditions}}",
+      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off."
     },
     "teams": {
       "title": "Teams",
@@ -7315,6 +7508,7 @@
       "delete": "Delete {name}",
       "add": "Add team",
       "deleteConfirm": "Delete the team “{name}”? Routing rules that send conversations to it will stop matching until you edit them.",
+      "deleteOpensTemplates": "{count, plural, one {# message template is limited to this team only. Everyone will be able to use it.} other {# message templates are limited to this team only. Everyone will be able to use them.}}",
       "deleteFailed": "Could not delete the team.",
       "deleted": "Team deleted",
       "addTitle": "New team",
@@ -9881,7 +10075,15 @@
       "flowButtonBadAction": "Button {n}: this form button type isn't supported.",
       "ttlInvalid": "The delivery time limit must be a whole number of seconds.",
       "ttlRange": "The delivery time limit for this category must be between {min} and {max} seconds.",
-      "ttlMarketing": "Marketing templates use Meta's default delivery time limit. Remove the limit and try again."
+      "ttlMarketing": "Marketing templates use Meta's default delivery time limit. Remove the limit and try again.",
+      "authOneTapOff": "One-tap autofill codes are not available yet. Choose the copy code button.",
+      "authOneTapOnly": "Autofill text and Android apps are only for one-tap autofill codes.",
+      "authOneTapTextEmpty": "The autofill button text cannot be blank.",
+      "authOneTapTextTooLong": "The autofill button text exceeds {max} chars (got {got}).",
+      "authOneTapApps": "One-tap autofill needs 1 to {max} Android apps.",
+      "authOneTapPackage": "App {n}: enter a valid Android package name, like com.example.app (at most {max} characters).",
+      "authOneTapHash": "App {n}: the signature hash must be exactly {length} characters: letters, digits, +, / or =.",
+      "authOneTapDuplicate": "App {n} is listed twice."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",
@@ -10121,7 +10323,8 @@
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
       "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
       "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
-      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved."
+      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved.",
+      "invalid_contact_owner_auto": "The automatic contact owner must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10135,7 +10338,8 @@
       "limit": "A workspace can have at most 50 routing rules.",
       "not_found": "That rule no longer exists.",
       "unknown_team": "That team no longer exists.",
-      "unknown_widget": "That website widget no longer exists."
+      "unknown_widget": "That website widget no longer exists.",
+      "unknown_field": "One of the custom fields no longer exists."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -10221,7 +10425,8 @@
       "savedReportNotFound": "Report not found.",
       "tooManySavedReports": "This workspace already has 50 saved reports. Delete one first.",
       "invalidSavedSchedule": "Choose how often (daily, weekly or monthly) and a time of day.",
-      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead."
+      "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead.",
+      "invalidReplyMeasure": "Choose clock time or business hours."
     },
     "meetings": {
       "not_configured": "Zoom is not available on this deployment.",
@@ -10276,6 +10481,10 @@
       "invalid_shifts": "Check the shift times: up to 4 a day, each with a different start, and an end that differs from the start.",
       "unknown_member": "That person is not a member of this workspace.",
       "not_found": "That item no longer exists. Reload the page."
+    },
+    "presence": {
+      "invalid_status": "Choose available, busy or away.",
+      "unknown_member": "That person is not a member of this workspace."
     }
   },
   "Api": {
@@ -10540,7 +10749,14 @@
         "invalidDraft": "The AI could not produce a valid template: {reason}",
         "unreadable": "The AI reply could not be read as a template. Try again or rephrase the goal."
       },
-      "submitRaced": "Another submit already sent this template to Meta. Reload to see its current status."
+      "submitRaced": "Another submit already sent this template to Meta. Reload to see its current status.",
+      "organise": {
+        "team": "This template is limited to other teams.",
+        "deleting": "This template is being deleted.",
+        "adminOnly": "Only owners and admins can organise templates.",
+        "invalid": "Invalid request.",
+        "unknownTeam": "One of the teams no longer exists."
+      }
     },
     "formsEndpoint": {
       "required": "{label} is required.",
@@ -10833,7 +11049,9 @@
       "methodTitle": "Who gets the next chat",
       "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
       "method_round_robin": "In turn",
-      "method_fewest_open": "The agent with the fewest open chats"
+      "method_fewest_open": "The agent with the fewest open chats",
+      "ownerAuto": "Make the assignee the contact's owner",
+      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced."
     },
     "visibility": {
       "title": "What agents can see",
@@ -11288,7 +11506,8 @@
         "ltoExpires": "Offer ends soon",
         "emptyBody": "Your message text appears here.",
         "cards": "Carousel cards",
-        "cardN": "Card {n}"
+        "cardN": "Card {n}",
+        "autofill": "Autofill"
       },
       "language": {
         "label": "Template languages",
@@ -11340,7 +11559,10 @@
         },
         "preview": "Preview",
         "previewNamed": "Preview the {title} template",
-        "previewOf": "Preview of {title}"
+        "previewOf": "Preview of {title}",
+        "wordingLabel": "Message wording",
+        "wordingDefault": "Default",
+        "wordingHi": "Hindi (हिन्दी)"
       },
       "ai": {
         "title": "Write a template with Khaga AI",
@@ -16668,7 +16890,8 @@
       "format": "Format",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "PDF shows at most 2,000 rows. Characters the PDF font cannot show (for example Korean) appear as \"?\"; use CSV for the complete report.",
       "scheduledRun": "Scheduled",
@@ -16744,7 +16967,9 @@
         "privacy": "Every download is recorded. Shared reports contain counts and names only, never message content.",
         "details": "{kind} ({format}). Opens until {expires}."
       },
-      "truncatedLog": "cut short at the size or time limit"
+      "truncatedLog": "cut short at the size or time limit",
+      "truncatedXlsx": "first 50,000 rows only",
+      "xlsxNote": "Excel files hold at most 50,000 rows. Use CSV for longer reports."
     },
     "templates": {
       "action": "Analytics",
@@ -17251,7 +17476,26 @@
         "unnamed": "Unnamed member",
         "adminsOnly": "Only owners and admins can receive reports. Each one is checked again when the report is sent.",
         "stopSending": "Stop sending",
-        "saveSchedule": "Save schedule"
+        "saveSchedule": "Save schedule",
+        "exportXlsx": "Export Excel"
+      },
+      "replyMeasure": {
+        "label": "First reply measured in",
+        "clock": "Clock time",
+        "open": "Business hours",
+        "since": "Business hours measured since {date}. Updated every 15 minutes.",
+        "dash": "A dash means nothing was measured in this period.",
+        "startHint": "First reply times can also be measured in business hours only, starting today. Earlier days are not measured.",
+        "start": "Start measuring",
+        "useDefault": "Use as default",
+        "saveFailed": "The setting could not be saved. Try again.",
+        "named": "{name} (business hours)",
+        "column": "Median first reply (business hours)",
+        "seconds": "Median first reply, business hours (seconds)"
+      },
+      "picture": {
+        "download": "Download picture",
+        "failed": "The picture could not be made. Try again."
       }
     },
     "openRecords": "Open {name}",
@@ -26207,6 +26451,14 @@
       "unlisted_code": {
         "title": "Other Meta error",
         "advice": "Meta gave a reason we do not explain yet. Look up the code in Meta's documentation."
+      },
+      "campaign_missing_value": {
+        "title": "Skipped: a value was missing",
+        "advice": "This person had no value for one of the message variables and no fallback text was set. Add the value to the contact, or set a fallback text in a new campaign."
+      },
+      "campaign_media_link": {
+        "title": "Skipped: their picture or file could not be used",
+        "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
       }
     },
     "retry": {

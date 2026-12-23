@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
@@ -30,11 +32,29 @@ describe('fixed CRM resource authorization', () => {
     expect(sql.text).toContain('session_message.account_id = t.account_id');
     expect(() => validateWrite('conversations', { last_customer_message_at: '2026-10-19T12:00:00Z' }, tenant, true, 'update')).toThrow(/cannot be changed/);
   });
+  it('knows every column the presence hook asks for (v3.0-d: manual_busy)', () => {
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/use-presence.ts'), 'utf8');
+    const projection = /from\("member_presence"\)\s*\.select\("([^"]+)"\)/.exec(hook)?.[1];
+    expect(projection).toContain('manual_busy');
+    const spec = validateQuery('member_presence', { projection }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('manual_busy');
+    expect(() => validateWrite('member_presence', { manual_busy: true }, tenant, true, 'update')).toThrow();
+  });
   it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
     const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
     expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
     for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+  });
+  it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+      expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+    for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
+      expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);
+      expect(() => validateWrite('broadcast_recipients', values, tenant, false, 'update', true)).not.toThrow();
+    }
+    expect(() => validateQuery('broadcast_recipients', { projection: 'id,header_media_url,header_media_checked_at' }, tenant)).not.toThrow();
+    expect(() => validateQuery('broadcasts', { projection: 'id,missing_value_mode,person_media_kind' }, tenant)).not.toThrow();
   });
   it('requires validated routes for every browser automation and step mutation', () => {
     for (const resource of ['automations', 'automation_steps', 'flows', 'flow_nodes']) {

@@ -117,6 +117,9 @@ const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
 const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
 const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
+// Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
+const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
+const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -196,6 +199,8 @@ export const CASES: Case[] = [
   { route: 'conversations/[id]/pin', method: 'PUT', params: id('conversationId') },
   { route: 'conversations/[id]/pin', method: 'DELETE', params: id('conversationId'), as: 'viewer' },
   { route: 'conversations/[id]/export', method: 'GET', params: id('conversationId') },
+  { route: 'conversations/[id]/export', method: 'GET', params: id('conversationId'), query: () => 'format=txt', env: CHAT_EXPORT_ON, as: 'agent' },
+  { route: 'conversations/[id]/exports', method: 'POST', params: id('conversationId'), body: () => ({ format: 'csv' }), env: CHAT_EXPORT_QUEUE_ON, as: 'agent' },
   // Deal team notes (Sales pipeline): another workspace's deal is not found; its notes cannot be read, added to or deleted.
   { route: 'deals/[id]', method: 'GET', params: rid('deals') },
   { route: 'pipelines/[id]/board', method: 'GET', params: rid('pipelines') },
@@ -525,6 +530,7 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
 /** Dynamic routes outside tenant-session id semantics, with the reason. */
 export const EXEMPT: Record<string, string> = {
   'auth/[action]': 'pre-session auth endpoints',
+  'chat-exports/[id]/download': 'needs a finished export, which needs object storage; another member\'s and another workspace\'s export is not_found: src/lib/inbox/chat-export.integration.test.ts',
   'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'hooks/in/[token]': 'public webhook link: the secret token picks the workspace, no session (incoming-hooks.integration.test.ts)',

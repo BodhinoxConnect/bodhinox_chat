@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isReportKind, isRunKind, REPORT_KINDS, requestableKinds, shareRolesFor } from './report-kinds';
-import { runKindAvailable } from './report-switches';
+import { formatAvailable, isReportFormat, isReportKind, isRunKind, REPORT_KINDS, reportFormats, requestableKinds, shareRolesFor, storedFormat } from './report-kinds';
+import { reportXlsxEnabled, runKindAvailable } from './report-switches';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -35,5 +35,19 @@ describe('the message log export kind', () => {
     expect(requestableKinds(false)).not.toContain('ticket_summary');
     expect(requestableKinds(false, true)).toContain('ticket_summary');
     expect(shareRolesFor('ticket_summary')).toEqual(['admin']);
+  });
+});
+
+describe('Excel files (v3.0-e)', () => {
+  it('are on only for exactly true', () => {
+    expect([undefined, '', '1', 'TRUE', 'true'].map((REPORT_XLSX_ENABLED) => reportXlsxEnabled({ REPORT_XLSX_ENABLED }))).toEqual([false, false, false, false, true]);
+  });
+
+  it('are offered only while on, but a stored xlsx run always keeps its format', () => {
+    expect(reportFormats(false)).toEqual(['csv', 'pdf']);
+    expect(reportFormats(true)).toEqual(['csv', 'pdf', 'xlsx']);
+    expect([formatAvailable('xlsx', false), formatAvailable('xlsx', true), formatAvailable('pdf', false)]).toEqual([false, true, true]);
+    expect([isReportFormat('xlsx'), isReportFormat('xls'), isReportFormat(null)]).toEqual([true, false, false]);
+    expect(['xlsx', 'pdf', null, 'doc'].map(storedFormat)).toEqual(['xlsx', 'pdf', 'csv', 'csv']);
   });
 });

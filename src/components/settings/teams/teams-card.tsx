@@ -24,6 +24,14 @@ import { Label } from "@/components/ui/label";
 import { authFetch } from "@/lib/auth/client";
 
 interface Member { user_id: string; full_name: string; email: string | null }
+
+/** How many message templates are limited to this team alone: deleting it opens them to everyone (v3.1-d). 0 with the switch off (404). */
+async function templatesOnlyFor(teamId: string): Promise<number> {
+  const res = await authFetch("/api/whatsapp/templates/organise").catch(() => null);
+  const data = res?.ok ? ((await res.json().catch(() => null)) as { limits?: { team_ids: string[] }[] } | null) : null;
+  return (data?.limits ?? []).filter((limit) => limit.team_ids.length === 1 && limit.team_ids[0] === teamId).length;
+}
+
 export interface TeamView { id: string; name: string; member_ids: string[] }
 
 const ENDPOINT = "/api/teams";
@@ -76,7 +84,9 @@ export function TeamsCard({ canEdit }: { canEdit: boolean }) {
   };
 
   const remove = async (team: TeamView) => {
-    if (!(await confirm({ title: t("deleteConfirm", { name: team.name }), confirmLabel: t("delete", { name: team.name }), destructive: true }))) return;
+    const opened = await templatesOnlyFor(team.id);
+    const body = opened > 0 ? t("deleteOpensTemplates", { count: opened }) : undefined;
+    if (!(await confirm({ title: t("deleteConfirm", { name: team.name }), body, confirmLabel: t("delete", { name: team.name }), destructive: true }))) return;
     setBusy(true);
     try {
       await call(`${ENDPOINT}/${team.id}`, { method: "DELETE" }, t("deleteFailed"));

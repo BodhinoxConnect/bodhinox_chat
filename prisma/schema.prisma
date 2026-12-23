@@ -59,6 +59,7 @@ model contacts {
   sms_opted_out_at DateTime? @db.Timestamptz(6)
   privacy_consent_at DateTime? @db.Timestamptz(6)
   privacy_policy_version String?
+  /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   @@unique([account_id, id])
 }
 
@@ -349,6 +350,11 @@ model message_templates {
   waba_id String?
   /// 20270216500000_template_send_ttl: seconds Meta keeps trying to deliver (src/lib/whatsapp/template-ttl.ts); NULL = Meta's default, -1 = 30 days.
   message_send_ttl_seconds Int?
+  /// 20270321300000 (v3.1-d): archived_at hides it from members' lists; delete_requested_at marks it for the delete job; delete_error is why that stopped.
+  archived_at DateTime? @db.Timestamptz(6)
+  archived_by String? @db.Uuid
+  delete_requested_at DateTime? @db.Timestamptz(6)
+  delete_error String?
   @@unique([account_id, id])
 }
 
@@ -475,6 +481,10 @@ model broadcasts {
   cost_cap_hit String?
   /// 20270314400000: an admin chose to send people without a price, uncounted.
   cost_unpriced_allowed Boolean @default(false)
+  /// 20270321200000: people with a missing value and no fallback text: skip or send_empty; NULL = sent empty (lib/broadcasts/create-campaign).
+  missing_value_mode String?
+  /// 20270321200000: each person gets their own header file of this kind (image, video, document); NULL = one header for everyone.
+  person_media_kind String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -574,6 +584,12 @@ model broadcast_recipients {
   variant_id String? @db.Uuid
   /// 20270314400200: the list price (paise) this person was counted at; NULL = not counted, 0 = counted without a price.
   cost_claimed_minor Decimal? @db.Decimal(14, 4)
+  /// 20270321200200: this person's own header picture or file (lib/broadcasts/person-media); fixed at creation.
+  header_media_url String?
+  /// 20270321200200: when the worker checked that link; NULL = not checked yet.
+  header_media_checked_at DateTime? @db.Timestamptz(6)
+  /// 20270321200200: how often that link was opened without an answer.
+  header_media_tries Int @db.SmallInt @default(0)
   @@unique([account_id, id])
 }
 
@@ -845,6 +861,8 @@ model member_presence {
   last_seen_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270119000000: the member's own Away switch; touch_presence keeps status 'away' while it is set.
   manual_away Boolean @default(false)
+  /// v3.0-d (20270320200000_agent_status_v2): Busy, set by the member or an admin; never true together with manual_away.
+  manual_busy Boolean @default(false)
   @@id([account_id, user_id])
 }
 
@@ -1780,6 +1798,8 @@ model workspace_inbox_settings {
   resolve_summary_enabled Boolean @default(false)
   /// v3.0-c (20270319200100_away_reply_mode): 'customer' | 'note', who gets the away reply (acts only while WORKING_HOURS_V2_ENABLED is on).
   away_reply_mode String @default("customer")
+  /// v3.0-d (20270320200100_auto_contact_owner): the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on).
+  auto_contact_owner Boolean @default(false)
 }
 
 model routing_rules {
@@ -2182,7 +2202,7 @@ model report_runs {
   created_at DateTime @db.Timestamptz(6) @default(now())
   finished_at DateTime? @db.Timestamptz(6)
   expires_at DateTime @db.Timestamptz(6) @default(dbgenerated("(now() + '30 days'::interval)"))
-  /// Phase 12: 'csv' | 'pdf'.
+  /// Phase 12: 'csv' | 'pdf'; v3.0-e: 'xlsx'.
   format String @default("csv")
   /// Phase 12: the schedule that produced the run (worker only).
   schedule_id String? @db.Uuid
@@ -2197,6 +2217,7 @@ model report_schedules {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
+  /// 'csv' | 'pdf' | 'xlsx' (v3.0-e)
   format String @default("csv")
   /// 'daily' | 'weekly' | 'monthly'
   cadence String
@@ -2235,6 +2256,7 @@ model analytics_saved_reports {
   range_preset String
   from_day DateTime? @db.Date
   to_day DateTime? @db.Date
+  /// 'csv' | 'pdf' | 'xlsx' (v3.0-e)
   format String @default("csv")
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
@@ -7042,4 +7064,77 @@ model agent_shifts {
   end_minute Int @db.SmallInt
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, user_id, weekday, start_minute])
+}
+
+/// v3.0-e (20270320300000_reply_open_times): one row per workspace that measures first replies in business hours.
+model analytics_reply_time_settings {
+  account_id String @id @db.Uuid
+  /// 'clock' | 'open': what the reports show first.
+  default_measure String @default("clock")
+  /// The workspace-local day measuring started; earlier waits never get the measure.
+  open_since DateTime @db.Date
+  /// Worker cursor: replies before it are measured.
+  materialised_to DateTime @db.Timestamptz(6)
+  started_by String? @db.Uuid
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v3.0-e: the open seconds of one answered wait, frozen when measured (worker writes, the app reads).
+model first_reply_open_times {
+  account_id String @db.Uuid
+  conversation_id String @db.Uuid
+  wait_at DateTime @db.Timestamptz(6)
+  reply_at DateTime @db.Timestamptz(6)
+  open_secs Int
+  measured_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, conversation_id, wait_at])
+  @@index([account_id, wait_at], map: "first_reply_open_times_wait_idx")
+}
+
+/// v3.0-f (20270321100000_chat_exports): one prepared chat export; its requester can download the file for 24 hours.
+/// RLS: a member reads and asks for their own rows only; the worker writes the rest. No customer content.
+/// Partial indexes chat_exports_due_idx (expires_at, ready) and chat_exports_open_idx (created_at, queued/running) and the checks are owned by the SQL.
+model chat_exports {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  requested_by String @db.Uuid
+  /// csv | xlsx | txt
+  format String
+  range_from DateTime? @db.Date
+  range_to DateTime? @db.Date
+  timezone String
+  include_media Boolean @default(false)
+  email_requested Boolean @default(false)
+  /// queued | running | ready | failed | expired
+  status String @default("queued")
+  object_key String?
+  masked Boolean?
+  includes_hidden Boolean?
+  message_count Int?
+  call_count Int?
+  media_count Int?
+  media_skipped Int?
+  truncated Boolean @default(false)
+  byte_size BigInt?
+  error String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  finished_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, requested_by, created_at(sort: Desc)], map: "chat_exports_member_idx")
+}
+
+/// 20270321300100_template_team_limits: the teams a template is limited to (v3.1-d); no row = everyone. Composite FKs to
+/// message_templates and teams, both ON DELETE CASCADE; forced RLS (members read, admins write, the worker reads).
+model template_team_limits {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  template_id String @db.Uuid
+  team_id String @db.Uuid
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, template_id, team_id])
+  @@index([account_id, team_id], map: "template_team_limits_team_idx")
 }

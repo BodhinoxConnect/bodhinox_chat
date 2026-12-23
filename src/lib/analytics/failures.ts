@@ -160,8 +160,10 @@ export function buildReport(rows: { code: number | null; uncertain: boolean; cha
   retried: Map<number, number> | null): FailureReport {
   const merged = new Map<string, FailureReasonRow>();
   for (const row of rows) {
-    const code = row.code === null || row.code === undefined ? null : Number(row.code);
-    const reason = failureReasonFor(code, { uncertain: row.uncertain });
+    const raw = row.code === null || row.code === undefined ? null : Number(row.code);
+    const reason = failureReasonFor(raw, { uncertain: row.uncertain });
+    // Our own skips have a negative code that means nothing to a reader; the reason says it.
+    const code = raw !== null && raw < 0 ? null : raw;
     const key = `${code ?? ''}|${reason.id}`;
     const entry = merged.get(key) ?? {
       code, reason: reason.id, group: reason.group, retry: reason.retry, action: reason.action ?? null,

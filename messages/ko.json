@@ -59,7 +59,10 @@
     "availability": {
       "available": "대화 가능",
       "away": "자리 비움",
-      "awayHint": "새 채팅이 배정되지 않습니다"
+      "awayHint": "새 채팅이 배정되지 않습니다",
+      "busy": "바쁨",
+      "busyHint": "새 채팅이 배정되지 않습니다",
+      "offShift": "근무 시간이 끝났습니다. 오프라인으로 표시되며 자동 배정 채팅을 받지 않습니다."
     },
     "campaigns": "캠페인",
     "sales": "판매",
@@ -548,7 +551,26 @@
       "bulkConfirmMatching": "아직 불러오지 않은 대화를 포함해 필터와 일치하는 모든 대화가 변경됩니다.",
       "bulkConfirmResolve": "해결된 대화는 열림 보기에서 빠집니다.",
       "loadingMore": "더 불러오는 중",
-      "websiteVisitor": "웹사이트 방문자"
+      "websiteVisitor": "웹사이트 방문자",
+      "lastMessage": "마지막 메시지",
+      "lastMessageFrom": "시작일",
+      "lastMessageTo": "종료일",
+      "presetToday": "오늘",
+      "preset7Days": "최근 7일",
+      "preset30Days": "최근 30일",
+      "lastReplyBy": "마지막으로 답장한 사람",
+      "lastReplyAny": "누구나",
+      "lastReplyCustomer": "고객",
+      "lastReplyTeam": "팀",
+      "campaign": "캠페인",
+      "anyCampaignReset": "모든 채팅",
+      "anyCampaign": "캠페인을 받은 채팅",
+      "customField": "맞춤 필드",
+      "customFieldIs": "일치",
+      "customFieldContains": "포함",
+      "customFieldSet": "값 있음",
+      "customFieldValue": "값",
+      "applyFilter": "적용"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -644,7 +666,11 @@
       "blockBody": "자동 메시지, 플로우, AI 답장이 더 이상 전송되지 않고 이 대화는 해결됨으로 표시됩니다. 언제든지 차단을 해제할 수 있습니다.",
       "cancel": "취소",
       "blockConfirm": "차단",
-      "loadFailed": "메시지를 불러오지 못했습니다."
+      "loadFailed": "메시지를 불러오지 못했습니다.",
+      "notesOnlyOn": "메모만 보기",
+      "notesOnlyOff": "모든 메시지 보기",
+      "notesOnlyBar": "메모만 표시 중",
+      "showAllMessages": "모든 메시지 보기"
     },
     "sessionTimer": {
       "expired": "만료됨",
@@ -1276,7 +1302,8 @@
       "failed": "실패",
       "title": "폴더",
       "spam": "스팸",
-      "fromAds": "광고에서 온 채팅"
+      "fromAds": "광고에서 온 채팅",
+      "blocked": "차단됨"
     },
     "history": {
       "title": "채팅 기록",
@@ -1604,6 +1631,63 @@
       "hidden": "메시지를 팀에서 숨겼습니다",
       "shown": "메시지가 다시 팀에 표시됩니다",
       "failed": "이 메시지를 변경할 수 없습니다. 다시 시도하세요."
+    },
+    "chatExport": {
+      "title": "채팅 내보내기",
+      "description": "이 채팅을 파일로 저장합니다.",
+      "format": "형식",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "일반 텍스트"
+      },
+      "from": "시작일",
+      "to": "종료일",
+      "rangeHint": "전체 채팅을 내보내려면 비워 두세요.",
+      "media": "사진과 파일 포함(zip)",
+      "mediaHint": "최신 파일부터 최대 {mb, number}MB 또는 500개까지 포함됩니다.",
+      "download": "다운로드",
+      "prepare": "내보내기 준비",
+      "recent": "최근 내보내기",
+      "withFiles": "파일 포함",
+      "range": {
+        "all": "전체 채팅",
+        "between": "{from} – {to}",
+        "from": "{from}부터",
+        "to": "{to}까지"
+      },
+      "status": {
+        "queued": "준비 중",
+        "running": "준비 중",
+        "ready": "준비 완료",
+        "failed": "실패",
+        "expired": "만료됨"
+      },
+      "skipped": "{count, plural, other {파일 #개 제외됨(크기 제한 또는 더 이상 저장되어 있지 않음)}}",
+      "truncated": "최신 메시지만 포함되어 있습니다.",
+      "expires": "링크 만료: {time}",
+      "saved": "{name}(으)로 저장했습니다",
+      "preparing": "파일을 준비하고 있습니다. 아래에 표시됩니다.",
+      "longChat": "채팅이 길어 파일을 준비하고 있습니다. 아래에 표시됩니다.",
+      "errors": {
+        "not_found": "이 채팅 또는 내보내기에 더 이상 접근할 수 없습니다.",
+        "invalid_request": "날짜를 확인하고 다시 시도하세요.",
+        "too_large": "채팅이 너무 길어 한 번에 다운로드할 수 없습니다.",
+        "too_many_pending": "이미 준비 중인 내보내기가 3개 있습니다. 하나가 끝날 때까지 기다려 주세요.",
+        "storage_not_configured": "이 서버에 파일 저장소가 설정되어 있지 않아 내보내기를 준비할 수 없습니다.",
+        "email_unavailable": "이 서버에 이메일이 설정되어 있지 않습니다. 이메일 링크 없이 내보내세요.",
+        "not_ready": "이 내보내기는 아직 준비되지 않았거나 링크가 만료되었습니다.",
+        "not_available": "파일이 만들어진 뒤 접근 권한이 변경되었습니다. 채팅을 다시 내보내세요.",
+        "rate_limited": "요청이 너무 많습니다. 1분 후 다시 시도하세요.",
+        "failed": "이 채팅을 내보낼 수 없습니다. 다시 시도하세요."
+      },
+      "email": {
+        "option": "준비되면 이메일로 링크 받기",
+        "hint": "로그인 이메일 주소로 보냅니다. 링크는 {hours, number}시간 동안 유효하며 로그인이 필요합니다.",
+        "subject": "채팅 내보내기가 준비되었습니다",
+        "body": "요청하신 채팅 내보내기가 준비되었습니다. 로그인하여 다운로드하세요:",
+        "footer": "이 링크는 본인만 열 수 있습니다. 파일이 만들어진 후 24시간이 지나면 작동하지 않습니다."
+      }
     },
     "productInquiry": {
       "label": "이 상품에 대해 문의함",
@@ -3043,7 +3127,17 @@
           "campaign": "캠페인",
           "hint": "누군가 클릭할 때 링크에 추가됩니다. 링크에 이미 있는 태그는 그대로 둡니다.",
           "preview": "{url} 열기"
-        }
+        },
+        "fallbackLabel": "대체 텍스트(선택 사항)",
+        "fallbackHint": "이 사람에게 값이 없을 때 사용됩니다.",
+        "missingTitle": "값이 없는 사람이 있을 때",
+        "missingSkip": "값이 없는 사람 건너뛰기",
+        "missingSendEmpty": "값을 비워 두고 보내기",
+        "missingHint": "WhatsApp은 보통 값이 비어 있는 메시지를 거부합니다.",
+        "mediaSame": "모두에게 동일",
+        "mediaPerPerson": "CSV 열에서 사람마다 하나씩",
+        "mediaColumnLabel": "링크가 있는 열",
+        "mediaColumnHint": "각 셀에는 파일로 바로 연결되는 공개 https 링크가 있어야 합니다: {formats}, 최대 {max}MB. 작동하는 링크가 없는 사람은 건너뜁니다."
       },
       "scheduleSend": {
         "title": "검토 및 전송",
@@ -5894,7 +5988,13 @@
         "savedToast": "{name}님의 로그인 전화번호를 저장했습니다",
         "removedToast": "{name}님의 로그인 전화번호를 삭제했습니다",
         "loadFailed": "로그인 전화번호를 불러오지 못했습니다. 닫고 다시 시도하세요."
-      }
+      },
+      "setAvailable": "대화 가능으로 설정",
+      "setBusy": "바쁨으로 설정",
+      "setAway": "자리 비움으로 설정",
+      "statusSaved": "{name}님의 상태를 변경했습니다",
+      "statusFailed": "상태를 변경하지 못했습니다",
+      "busyCount": "{count} 바쁨"
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -6115,7 +6215,18 @@
         "expiry": "코드 만료 시간(분)",
         "expiryHint": "선택 사항, {min}~{max}분. 바닥글로 표시됩니다.",
         "buttonText": "복사 버튼 문구",
-        "buttonTextPlaceholder": "코드 복사"
+        "buttonTextPlaceholder": "코드 복사",
+        "typeLabel": "코드 입력 방식",
+        "typeCopyCode": "코드 복사",
+        "typeOneTap": "원탭 자동 완성",
+        "oneTapNote": "Android에서 자사 앱이 먼저 WhatsApp과 핸드셰이크를 마친 경우에만 작동합니다. 다른 휴대전화에는 코드 복사 버튼이 표시됩니다.",
+        "autofillText": "자동 완성 버튼 텍스트",
+        "autofillPlaceholder": "자동 완성",
+        "packageName": "앱 {n}: 패키지 이름",
+        "signatureHash": "앱 {n}: 서명 해시",
+        "signatureHashPlaceholder": "11자 해시",
+        "addApp": "앱 추가",
+        "removeApp": "앱 {n} 제거"
       },
       "lto": {
         "text": "혜택 제목",
@@ -6200,6 +6311,68 @@
         "title": "승인된 템플릿을 수정할까요?",
         "body": "템플릿이 다시 Meta 검토로 넘어가며, 다시 승인될 때까지 보낼 수 없습니다. Meta는 승인된 템플릿의 수정을 24시간에 1회, 30일에 10회까지 허용합니다.",
         "confirm": "저장 후 재제출"
+      },
+      "organise": {
+        "selectAll": "표시된 항목 모두 선택",
+        "selectNamed": "{name} 선택",
+        "barLabel": "선택한 템플릿 작업",
+        "selected": "{count, plural, other {#개 선택됨}}",
+        "selectedMax": "{count}개 선택됨(한 번에 선택 가능한 최대)",
+        "archive": "보관",
+        "limitTeams": "팀 제한",
+        "delete": "삭제",
+        "clear": "선택 해제",
+        "cancel": "취소",
+        "failed": "완료하지 못했습니다. 다시 시도해 주세요.",
+        "archivedToast": "{count, plural, other {템플릿 #개를 보관했습니다}}",
+        "unarchivedToast": "{name} 템플릿이 목록에 다시 표시됩니다",
+        "archivedCount": "보관됨({count})",
+        "archivedHelp": "보관한 템플릿은 목록과 선택 창에 나타나지 않습니다. 이미 사용 중인 자동화, 플로우, 시퀀스, 캠페인은 계속 발송합니다.",
+        "archivedEmpty": "보관한 템플릿이 없습니다.",
+        "back": "템플릿으로 돌아가기",
+        "unarchive": "보관 해제",
+        "unarchiveNamed": "{name} 보관 해제",
+        "deleteNamed": "{name} 삭제",
+        "beingDeleted": "삭제 중({count})",
+        "deleteTitle": "{count, plural, other {템플릿 #개를 삭제할까요?}}",
+        "deleteBody": "Meta에서도 삭제됩니다. 되돌릴 수 없습니다. 백그라운드에서 진행되며 몇 분 걸릴 수 있습니다.",
+        "checkingUse": "사용 중인 곳을 확인하는 중…",
+        "usedBy": "사용 중: {list}. 해당 위치에서 더 이상 발송되지 않습니다.",
+        "useFlows": "{count, plural, other {플로우 #개}}",
+        "useAutomations": "{count, plural, other {자동화 #개}}",
+        "useSequences": "{count, plural, other {시퀀스 #개}}",
+        "useApiCampaigns": "{count, plural, other {API 캠페인 #개}}",
+        "places": {
+          "store": "스토어 메시지",
+          "appointments": "예약 메시지",
+          "payments": "결제 알림",
+          "leads": "리드 후속 메시지",
+          "hooks": "수신 훅",
+          "calls": "통화 메시지",
+          "aiAgents": "AI 에이전트",
+          "loginCode": "스토어 로그인 코드"
+        },
+        "deleteStalled": "삭제가 끝나기 전에 중단되었습니다.",
+        "tryAgain": "다시 시도",
+        "tryAgainNamed": "{name} 다시 삭제",
+        "cannotDelete": "삭제할 수 없음: 예약, 진행 또는 일시중지된 캠페인에서 사용 중입니다.",
+        "deleteConfirm": "{count, plural, other {템플릿 #개 삭제}}",
+        "deleteQueued": "{count, plural, other {템플릿 #개를 삭제하는 중입니다}}",
+        "deleteRefused": "{count, plural, other {템플릿 #개는 캠페인에서 사용 중이라 삭제하지 않았습니다}}",
+        "teamsTitle": "{count, plural, other {템플릿 #개를 팀으로 제한}}",
+        "teamsBody": "선택한 팀에 속하지 않은 상담원과 뷰어는 이 템플릿을 보거나 보낼 수 없습니다. 소유자와 관리자는 항상 가능합니다. 현재 설정을 대체합니다. 모두에게 공개하려면 팀을 선택하지 마세요.",
+        "noTeams": "아직 팀이 없습니다. 먼저 설정에서 팀을 만드세요.",
+        "openToEveryone": "모두에게 공개",
+        "saveTeams": "팀 저장",
+        "teamsSaved": "{count, plural, other {템플릿 #개의 팀을 저장했습니다}}",
+        "teamsBadge": "팀: {teams}",
+        "deleteErrors": {
+          "inUse": "삭제되지 않음: 캠페인에서 사용 중입니다.",
+          "notConfigured": "삭제되지 않음: 템플릿이 속한 WhatsApp 번호가 연결되어 있지 않습니다.",
+          "metaFailed": "삭제되지 않음: Meta가 응답하지 않았습니다. 다시 시도해 주세요.",
+          "metaRefused": "삭제되지 않음: Meta가 거부했습니다. Meta에서 동기화한 뒤 다시 시도해 주세요.",
+          "switchOff": "삭제되지 않음: 일괄 삭제가 꺼졌습니다."
+        }
       }
     },
     "roles": {
@@ -7302,7 +7475,27 @@
       "channelWebchat": "웹사이트 채팅",
       "widget": "웹사이트 위젯",
       "anyWidget": "모든 위젯",
-      "deletedWidget": "삭제된 위젯"
+      "deletedWidget": "삭제된 위젯",
+      "fields": "연락처 정보",
+      "fieldLabel": "연락처 필드",
+      "opLabel": "비교 방식",
+      "field_name": "이름",
+      "field_email": "이메일",
+      "field_company": "회사",
+      "field_city": "도시",
+      "field_phone": "전화번호",
+      "op_equals": "일치",
+      "op_not_equals": "일치하지 않음",
+      "op_contains": "포함",
+      "op_starts_with": "다음으로 시작",
+      "op_is_set": "입력됨",
+      "op_is_not_set": "비어 있음",
+      "fieldValue": "값",
+      "addField": "조건 추가",
+      "removeField": "조건 삭제",
+      "deletedField": "삭제된 필드",
+      "fieldsSummary": "{count, plural, other {연락처 조건 #개}}",
+      "fieldsOff": "연락처 정보 조건이 현재 꺼져 있습니다. 다시 켜질 때까지 이 규칙은 어떤 채팅에도 적용되지 않습니다. 규칙의 나머지 부분은 변경하거나 규칙을 끌 수 있습니다."
     },
     "teams": {
       "title": "팀",
@@ -7315,6 +7508,7 @@
       "delete": "{name} 삭제",
       "add": "팀 추가",
       "deleteConfirm": "“{name}” 팀을 삭제할까요? 이 팀으로 대화를 보내는 라우팅 규칙은 수정할 때까지 적용되지 않습니다.",
+      "deleteOpensTemplates": "{count, plural, other {이 팀에만 제한된 메시지 템플릿이 #개 있습니다. 삭제하면 모든 사람이 사용할 수 있게 됩니다.}}",
       "deleteFailed": "팀을 삭제하지 못했습니다.",
       "deleted": "팀이 삭제되었습니다",
       "addTitle": "새 팀",
@@ -9881,7 +10075,15 @@
       "flowButtonBadAction": "버튼 {n}: 지원하지 않는 양식 버튼 유형입니다.",
       "ttlInvalid": "전송 시간 제한은 초 단위의 정수여야 합니다.",
       "ttlRange": "이 카테고리의 전송 시간 제한은 {min}초에서 {max}초 사이여야 합니다.",
-      "ttlMarketing": "마케팅 템플릿은 Meta의 기본 전송 시간 제한을 사용합니다. 제한을 제거하고 다시 시도하세요."
+      "ttlMarketing": "마케팅 템플릿은 Meta의 기본 전송 시간 제한을 사용합니다. 제한을 제거하고 다시 시도하세요.",
+      "authOneTapOff": "원탭 자동 완성 코드는 아직 사용할 수 없습니다. 코드 복사 버튼을 선택하세요.",
+      "authOneTapOnly": "자동 완성 텍스트와 Android 앱은 원탭 자동 완성 코드에만 사용할 수 있습니다.",
+      "authOneTapTextEmpty": "자동 완성 버튼 텍스트를 비워 둘 수 없습니다.",
+      "authOneTapTextTooLong": "자동 완성 버튼 텍스트가 {max}자를 초과합니다(현재 {got}자).",
+      "authOneTapApps": "원탭 자동 완성에는 Android 앱이 1~{max}개 필요합니다.",
+      "authOneTapPackage": "앱 {n}: com.example.app과 같은 올바른 Android 패키지 이름을 입력하세요(최대 {max}자).",
+      "authOneTapHash": "앱 {n}: 서명 해시는 영문자, 숫자, +, /, =로 된 정확히 {length}자여야 합니다.",
+      "authOneTapDuplicate": "앱 {n}이(가) 중복되었습니다."
     },
     "interactive": {
       "buttonCount": "인터랙티브 버튼 메시지에는 버튼이 1-{max}개 필요합니다(현재 {got}개).",
@@ -10121,7 +10323,8 @@
       "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요.",
       "invalid_away_mode": "부재 답장을 고객에게 보낼지 비공개 메모로 남길지 선택하세요.",
       "invalid_resolve_handback": "해결된 채팅을 봇에게 다시 넘길지 선택하세요.",
-      "invalid_resolve_summary": "채팅을 해결할 때 요약 메모를 작성할지 선택하세요."
+      "invalid_resolve_summary": "채팅을 해결할 때 요약 메모를 작성할지 선택하세요.",
+      "invalid_contact_owner_auto": "연락처 소유자 자동 지정은 켜짐 또는 꺼짐이어야 합니다."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10135,7 +10338,8 @@
       "limit": "워크스페이스당 배정 규칙은 최대 50개입니다.",
       "not_found": "해당 규칙이 더 이상 존재하지 않습니다.",
       "unknown_team": "해당 팀이 더 이상 존재하지 않습니다.",
-      "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다."
+      "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다.",
+      "unknown_field": "사용자 지정 필드 중 하나가 더 이상 존재하지 않습니다."
     },
     "notes": {
       "invalidRequest": "메모를 JSON 객체로 보내 주세요.",
@@ -10221,7 +10425,8 @@
       "savedReportNotFound": "보고서를 찾을 수 없습니다.",
       "tooManySavedReports": "이 워크스페이스에는 이미 저장된 보고서가 50개 있습니다. 먼저 하나를 삭제하세요.",
       "invalidSavedSchedule": "빈도(매일, 매주, 매월)와 시간을 선택하세요.",
-      "scheduleFormatLocked": "이 예약은 저장된 보고서를 해당 보고서의 파일 형식으로 보냅니다. 저장된 보고서에서 파일 형식을 변경하세요."
+      "scheduleFormatLocked": "이 예약은 저장된 보고서를 해당 보고서의 파일 형식으로 보냅니다. 저장된 보고서에서 파일 형식을 변경하세요.",
+      "invalidReplyMeasure": "실제 경과 시간 또는 근무 시간을 선택하세요."
     },
     "meetings": {
       "not_configured": "이 배포에서는 Zoom을 사용할 수 없습니다.",
@@ -10276,6 +10481,10 @@
       "invalid_shifts": "근무 시간을 확인하세요. 하루 최대 4개이며, 시작 시간은 서로 달라야 하고 종료 시간은 시작 시간과 달라야 합니다.",
       "unknown_member": "이 워크스페이스의 멤버가 아닙니다.",
       "not_found": "해당 항목이 더 이상 존재하지 않습니다. 페이지를 새로고침하세요."
+    },
+    "presence": {
+      "invalid_status": "대화 가능, 바쁨, 자리 비움 중에서 선택하세요.",
+      "unknown_member": "이 워크스페이스의 멤버가 아닙니다."
     }
   },
   "Api": {
@@ -10540,7 +10749,14 @@
         "invalidDraft": "AI가 유효한 템플릿을 만들지 못했습니다: {reason}",
         "unreadable": "AI 응답을 템플릿으로 읽을 수 없습니다. 다시 시도하거나 목적을 바꿔 표현해 보세요."
       },
-      "submitRaced": "다른 제출 요청이 이미 이 템플릿을 Meta에 보냈습니다. 새로고침하여 현재 상태를 확인하세요."
+      "submitRaced": "다른 제출 요청이 이미 이 템플릿을 Meta에 보냈습니다. 새로고침하여 현재 상태를 확인하세요.",
+      "organise": {
+        "team": "이 템플릿은 다른 팀으로 제한되어 있습니다.",
+        "deleting": "이 템플릿은 삭제 중입니다.",
+        "adminOnly": "소유자와 관리자만 템플릿을 정리할 수 있습니다.",
+        "invalid": "잘못된 요청입니다.",
+        "unknownTeam": "선택한 팀 중 하나가 더 이상 없습니다."
+      }
     },
     "formsEndpoint": {
       "required": "{label} 항목은 필수입니다.",
@@ -10833,7 +11049,9 @@
       "methodTitle": "다음 채팅을 받을 상담원",
       "methodHelp": "채팅을 균등하게 나눌 때와, 여러 상담원이나 팀에 채팅을 나누는 규칙에 적용됩니다.",
       "method_round_robin": "순서대로",
-      "method_fewest_open": "진행 중인 채팅이 가장 적은 상담원"
+      "method_fewest_open": "진행 중인 채팅이 가장 적은 상담원",
+      "ownerAuto": "담당자를 연락처 소유자로 지정",
+      "ownerAutoHint": "연락처에 소유자가 없을 때만 적용됩니다. 직접 지정한 소유자는 바뀌지 않습니다."
     },
     "visibility": {
       "title": "상담원이 볼 수 있는 대화",
@@ -11288,7 +11506,8 @@
         "ltoExpires": "곧 종료되는 혜택",
         "emptyBody": "메시지 내용이 여기에 표시됩니다.",
         "cards": "캐러셀 카드",
-        "cardN": "카드 {n}"
+        "cardN": "카드 {n}",
+        "autofill": "자동 완성"
       },
       "language": {
         "label": "템플릿 언어",
@@ -11340,7 +11559,10 @@
         },
         "preview": "미리 보기",
         "previewNamed": "{title} 템플릿 미리 보기",
-        "previewOf": "{title} 미리 보기"
+        "previewOf": "{title} 미리 보기",
+        "wordingLabel": "메시지 언어",
+        "wordingDefault": "기본값",
+        "wordingHi": "힌디어(हिन्दी)"
       },
       "ai": {
         "title": "Khaga AI로 템플릿 작성",
@@ -16668,7 +16890,8 @@
       "format": "형식",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "PDF에는 최대 2,000행이 표시됩니다. PDF 글꼴로 표시할 수 없는 문자(예: 한국어)는 \"?\"로 나타납니다. 전체 보고서는 CSV를 사용하세요.",
       "scheduledRun": "예약됨",
@@ -16744,7 +16967,9 @@
         "privacy": "모든 다운로드는 기록됩니다. 공유 보고서에는 메시지 내용 없이 집계와 이름만 들어 있습니다.",
         "details": "{kind} ({format}). {expires}까지 열 수 있습니다."
       },
-      "truncatedLog": "크기 또는 시간 제한으로 일부만 포함"
+      "truncatedLog": "크기 또는 시간 제한으로 일부만 포함",
+      "truncatedXlsx": "처음 50,000행만",
+      "xlsxNote": "Excel 파일에는 최대 50,000행이 들어갑니다. 더 긴 보고서는 CSV를 사용하세요."
     },
     "templates": {
       "action": "분석",
@@ -17251,7 +17476,26 @@
         "unnamed": "이름 없는 구성원",
         "adminsOnly": "소유자와 관리자만 보고서를 받을 수 있습니다. 보고서를 보낼 때 다시 확인합니다.",
         "stopSending": "발송 중지",
-        "saveSchedule": "일정 저장"
+        "saveSchedule": "일정 저장",
+        "exportXlsx": "Excel 내보내기"
+      },
+      "replyMeasure": {
+        "label": "첫 응답 측정 기준",
+        "clock": "실제 경과 시간",
+        "open": "근무 시간",
+        "since": "{date}부터 근무 시간 기준으로 측정합니다. 15분마다 업데이트됩니다.",
+        "dash": "대시(–)는 이 기간에 측정된 값이 없다는 뜻입니다.",
+        "startHint": "첫 응답 시간을 오늘부터 근무 시간 기준으로도 측정할 수 있습니다. 이전 날짜는 측정되지 않습니다.",
+        "start": "측정 시작",
+        "useDefault": "기본값으로 사용",
+        "saveFailed": "설정을 저장하지 못했습니다. 다시 시도하세요.",
+        "named": "{name}(근무 시간)",
+        "column": "첫 응답 중앙값(근무 시간)",
+        "seconds": "첫 응답 중앙값, 근무 시간(초)"
+      },
+      "picture": {
+        "download": "그림 다운로드",
+        "failed": "그림을 만들지 못했습니다. 다시 시도하세요."
       }
     },
     "openRecords": "{name} 열기",
@@ -26207,6 +26451,14 @@
       "unlisted_code": {
         "title": "기타 Meta 오류",
         "advice": "Meta가 아직 설명하지 않는 이유를 보냈습니다. Meta 문서에서 코드를 찾아보세요."
+      },
+      "campaign_missing_value": {
+        "title": "건너뜀: 값이 없음",
+        "advice": "이 사람에게 메시지 변수 중 하나의 값이 없었고 대체 텍스트도 설정되지 않았습니다. 연락처에 값을 추가하거나 새 캠페인에서 대체 텍스트를 설정하세요."
+      },
+      "campaign_media_link": {
+        "title": "건너뜀: 이미지 또는 파일을 사용할 수 없음",
+        "advice": "이 사람의 링크가 없거나, 공개되지 않았거나, WhatsApp이 허용하는 파일이 아닙니다. CSV에서 링크를 수정한 후 이 사람들에게 새 캠페인을 보내세요."
       }
     },
     "retry": {

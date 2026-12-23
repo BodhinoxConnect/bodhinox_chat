@@ -55,13 +55,14 @@ export function useConversationReports() {
 export function OverviewTab() {
   const t = useTranslations('Analytics.insights.overview');
   const tc = useTranslations('Analytics.channel');
+  const tm = useTranslations('Analytics.insights.replyMeasure');
   const format = useFormatter();
   const duration = useDuration();
   const delta = useDelta();
   const hourLabel = useHourLabel();
   const labels = useBucketLabels();
   const { accountRole } = useAuth();
-  const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
+  const { channel, setChannel, query, range, rangeQuery, measure } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
   const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean; messageLog?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
@@ -70,10 +71,11 @@ export function OverviewTab() {
 
   const o = overview.data, tr = trends.data;
   const n = (v: number) => format.number(v);
+  const reply = (r: OverviewReport['current']) => (measure === 'open' ? r.firstResponse.openMedianSeconds : r.firstResponse.medianSeconds);
   const stats = [
     { label: t('stats.new'), value: o ? n(o.current.started.total) : '–', delta: o && delta(o.current.started.total, o.previous.started.total), href: '/inbox?filter=open' },
     { label: t('stats.resolved'), value: o ? n(o.current.resolution.resolved) : '–', delta: o && delta(o.current.resolution.resolved, o.previous.resolution.resolved), href: '/inbox?filter=closed' },
-    { label: t('stats.firstResponse'), value: o ? duration(o.current.firstResponse.medianSeconds) : '–', delta: o && delta(o.current.firstResponse.medianSeconds, o.previous.firstResponse.medianSeconds, true), href: '/inbox?filter=waiting' },
+    { label: measure === 'open' ? tm('named', { name: t('stats.firstResponse') }) : t('stats.firstResponse'), value: o ? duration(reply(o.current)) : '–', delta: o && delta(reply(o.current), reply(o.previous), true), href: '/inbox?filter=waiting' },
     { label: t('stats.resolution'), value: o ? duration(o.current.resolution.medianSeconds) : '–', delta: o && delta(o.current.resolution.medianSeconds, o.previous.resolution.medianSeconds, true), href: '/analytics/conversations' },
     { label: t('stats.messages'), value: tr ? n(tr.trend.totals.msgs) : '–', delta: tr && delta(tr.trend.totals.msgs, tr.previousMessages.msgs), href: '/analytics/campaigns' },
   ];
@@ -93,7 +95,7 @@ export function OverviewTab() {
     <div className="space-y-4" data-support-area="analytics.overview">
       <StatRow stats={stats} loading={overview.loading} />
       <Grid>
-        <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
+        <InsightCard picture span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
           tools={series.length > 0 && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[250px]">
             {tr && (
@@ -110,7 +112,7 @@ export function OverviewTab() {
             {attention.data && <AttentionList counts={attention.data.attention} />}
           </Loadable>
         </InsightCard>
-        <InsightCard span={4} title={t('splitTitle')} sub={t('splitSub')}>
+        <InsightCard picture span={4} title={t('splitTitle')} sub={t('splitSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-40">
             <DonutWithKey donut={<Donut label={t('splitTitle')} segments={split} centre={n(splitSum)} sub={t('conversations')} format={n} onPick={pick} />}>
               {split.map((s) => (
@@ -120,7 +122,7 @@ export function OverviewTab() {
             </DonutWithKey>
           </Loadable>
         </InsightCard>
-        <InsightCard span={8} title={t('busiestTitle')}
+        <InsightCard picture span={8} title={t('busiestTitle')}
           sub={tr && tr.trend.totals.newC ? t('busiestSub', { hour: hourLabel(busiest) }) : t('busiestNone')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-16">
             <Heatmap values={hours.length ? hours : Array(24).fill(0)} hourLabel={hourLabel}

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -27,7 +27,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
-import { MAX_KEYWORDS, MAX_ROUTING_RULES, type AssignTo, type RoutingRule, type RoutingRuleInput } from "@/lib/inbox/routing-contract";
+import {
+  CONTACT_FIELD_KEYS, FIELD_OPS, MAX_FIELD_CONDITIONS, MAX_FIELD_VALUE, MAX_KEYWORDS, MAX_ROUTING_RULES,
+  type AssignTo, type ContactFieldCondition, type ContactFieldKey, type FieldOp, type RoutingRule, type RoutingRuleInput,
+} from "@/lib/inbox/routing-contract";
 import { NumberSelect } from "../numbers/number-select";
 import { useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "../settings-row";
@@ -37,6 +40,7 @@ import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 interface Member { user_id: string; full_name: string; email: string | null; role: string }
 interface Tag { id: string; name: string }
 interface Team { id: string; name: string }
+interface CustomField { id: string; field_name: string }
 type HoursChoice = "any" | "within" | "outside";
 type ChannelChoice = "any" | "whatsapp" | "instagram" | "webchat";
 
@@ -54,6 +58,25 @@ export function widgetOptions(widgets: readonly { id: string; name: string }[], 
     ...(stored && !widgets.some((widget) => widget.id === stored) ? [{ value: stored, label: labels.deleted }] : []),
   ];
 }
+
+/** v3.0-d: one contact condition as the sheet edits it; field is a contact field's key or a custom field's id. */
+export interface FieldRow { field: string; op: FieldOp; value: string }
+
+const isContactField = (field: string): field is ContactFieldKey => (CONTACT_FIELD_KEYS as readonly string[]).includes(field);
+const needsValue = (op: FieldOp) => op !== "is_set" && op !== "is_not_set";
+
+export const toFieldRows = (conditions: readonly ContactFieldCondition[] | undefined): FieldRow[] =>
+  (conditions ?? []).map((c) => ({ field: "field" in c ? c.field : c.custom_field_id, op: c.op, value: c.value ?? "" }));
+
+export const toFieldConditions = (rows: readonly FieldRow[]): ContactFieldCondition[] => rows.map((row) => ({
+  ...(isContactField(row.field) ? { field: row.field } : { custom_field_id: row.field }),
+  op: row.op,
+  ...(needsValue(row.op) ? { value: row.value.trim() } : {}),
+}));
+
+/** A row without the value it needs would be refused; dropping it would make the rule match more than was asked. */
+export const fieldRowsComplete = (rows: readonly FieldRow[]): boolean =>
+  rows.every((row) => !needsValue(row.op) || (row.field === "phone" ? /\d/.test(row.value) : row.value.trim() !== ""));
 
 const ENDPOINT = "/api/inbox/routing-rules";
 const json = { "content-type": "application/json" };
@@ -78,6 +101,9 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  // v3.0-d: conditions on contact fields, offered while the server says so (ROUTING_V2_ENABLED).
+  const [fieldsAvailable, setFieldsAvailable] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loading, setLoading] = useState(canEdit);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,7 +118,14 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
         authFetch("/api/teams", { cache: "no-store" }),
       ]);
       if (!ruleRes.ok || !memberRes.ok) throw new Error();
-      setRules(((await ruleRes.json()) as { rules: RoutingRule[] }).rules);
+      const answer = (await ruleRes.json()) as { rules: RoutingRule[]; routing_v2_available?: boolean };
+      const fieldsOn = answer.routing_v2_available === true;
+      if (fieldsOn || answer.rules.some((rule) => rule.conditions.contact_fields?.length)) {
+        const fieldRes = await createClient().from("custom_fields").select("id, field_name").order("field_name");
+        setCustomFields((fieldRes.data ?? []) as CustomField[]);
+      }
+      setFieldsAvailable(fieldsOn);
+      setRules(answer.rules);
       setMembers(((await memberRes.json()) as { members: Member[] }).members.filter((m) => m.role !== "viewer"));
       setTags((tagRes.data ?? []) as Tag[]);
       // Teams are optional here: without them the team option is simply not offered.
@@ -180,6 +213,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
                     <p className="truncate text-sm font-medium text-foreground">{i + 1}. {rule.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
                       {assigneeSummary(rule.assign_to)}
+                      {rule.conditions.contact_fields?.length ? ` · ${t("fieldsSummary", { count: rule.conditions.contact_fields.length })}` : ""}
                       {rule.reassign_after_minutes ? ` · ${t("reassignSummary", { minutes: rule.reassign_after_minutes })}` : ""}
                     </p>
                   </div>
@@ -198,6 +232,8 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
                 members={members}
                 teams={teams}
                 tags={tags}
+                fieldsAvailable={fieldsAvailable}
+                customFields={customFields}
                 numbers={numbers}
                 onClose={() => setEditing(null)}
                 onSaved={(saved) => {
@@ -212,11 +248,55 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
+/** v3.0-d: up to five conditions on the contact's fields; read-only while the switch is off and the rule has some. */
+function ContactFieldRows({ rows, customFields, readOnly, onChange }: {
+  rows: FieldRow[]; customFields: CustomField[]; readOnly: boolean; onChange: (rows: FieldRow[]) => void;
+}) {
+  const t = useTranslations("Settings.routingRules");
+  const patch = (index: number, next: Partial<FieldRow>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...next } : row)));
+  const fieldOptions = (stored: string) => [
+    ...CONTACT_FIELD_KEYS.map((key) => ({ value: key as string, label: t(`field_${key}`) })),
+    ...customFields.map((field) => ({ value: field.id, label: field.field_name })),
+    ...(isContactField(stored) || customFields.some((field) => field.id === stored) ? [] : [{ value: stored, label: t("deletedField") }]),
+  ];
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium text-foreground">{t("fields")}</p>
+      {readOnly && <p className="text-xs text-muted-foreground">{t("fieldsOff")}</p>}
+      {rows.map((row, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2">
+          <OptionSelect className="min-w-32 flex-1" aria-label={t("fieldLabel")} value={row.field} disabled={readOnly}
+            onValueChange={(field) => patch(i, { field })} options={fieldOptions(row.field)} />
+          <OptionSelect className="min-w-32 flex-1" aria-label={t("opLabel")} value={row.op} disabled={readOnly}
+            onValueChange={(op) => patch(i, { op: op as FieldOp })} options={FIELD_OPS.map((op) => ({ value: op, label: t(`op_${op}`) }))} />
+          {needsValue(row.op) && (
+            <Input className="min-w-32 flex-1 bg-muted" aria-label={t("fieldValue")} placeholder={t("fieldValue")} value={row.value}
+              maxLength={MAX_FIELD_VALUE} disabled={readOnly} onChange={(e) => patch(i, { value: e.target.value })} />
+          )}
+          {!readOnly && (
+            <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-9" aria-label={t("removeField")}
+              onClick={() => onChange(rows.filter((_, other) => other !== i))}>
+              <X className="size-4" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {!readOnly && rows.length < MAX_FIELD_CONDITIONS && (
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { field: "city", op: "equals", value: "" }])}>
+          <Plus className="size-3.5" /> {t("addField")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields, numbers, onClose, onSaved }: {
   rule: RoutingRule | null;
   members: Member[];
   teams: Team[];
   tags: Tag[];
+  fieldsAvailable: boolean;
+  customFields: CustomField[];
   numbers: ReturnType<typeof useWhatsAppNumbers>["numbers"];
   onClose: () => void;
   onSaved: (rule: RoutingRule) => void;
@@ -243,6 +323,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
   }, [showWebchat]);
   const [hours, setHours] = useState<HoursChoice>(
     rule?.conditions.within_working_hours === undefined ? "any" : rule.conditions.within_working_hours ? "within" : "outside");
+  const [fieldRows, setFieldRows] = useState<FieldRow[]>(() => toFieldRows(rule?.conditions.contact_fields));
   const [mode, setMode] = useState<AssignTo["mode"]>(rule?.assign_to.mode ?? "member");
   const [assignees, setAssignees] = useState<string[]>(
     rule ? (rule.assign_to.mode === "member" ? [rule.assign_to.user_id] : rule.assign_to.mode === "team" ? [] : rule.assign_to.user_ids) : []);
@@ -266,6 +347,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
           ...(channel === "any" ? {} : { channel }),
           ...(channel === "webchat" && widgetId ? { web_widget_id: widgetId } : {}),
           ...(hours === "any" ? {} : { within_working_hours: hours === "within" }),
+          ...(fieldRows.length ? { contact_fields: toFieldConditions(fieldRows) } : {}),
         },
         assign_to: mode === "member" ? { mode, user_id: assignees[0] ?? "" }
           : mode === "team" ? { mode, team_id: teamId } : { mode, user_ids: assignees },
@@ -349,6 +431,9 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
                   { value: "outside", label: t("hoursOutside") },
                 ]} />
             </div>
+            {(fieldsAvailable || fieldRows.length > 0) && (
+              <ContactFieldRows rows={fieldRows} customFields={customFields} readOnly={!fieldsAvailable} onChange={setFieldRows} />
+            )}
           </fieldset>
 
           <fieldset className="space-y-2">
@@ -395,7 +480,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
         </div>
         <SheetFooter className="flex-row flex-wrap justify-end p-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button>
-          <Button type="button" onClick={save} disabled={saving || !name.trim() || (mode === "team" ? !teamId : assignees.length === 0)}>
+          <Button type="button" onClick={save} disabled={saving || !name.trim() || !fieldRowsComplete(fieldRows) || (mode === "team" ? !teamId : assignees.length === 0)}>
             {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
           </Button>
         </SheetFooter>

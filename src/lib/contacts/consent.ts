@@ -20,8 +20,9 @@ import type { DataClient } from '@/lib/data/types';
 // own words in any language (instagram_consent_settings, Stage 5), and so can WhatsApp ones
 // (consent_settings, v1.1-h) while WHATSAPP_CONSENT_SETTINGS_ENABLED is on.
 // Client components import this file: keep it free of server imports.
-// 'STOP PROMOTIONS' is the label of Meta's marketing opt-out quick-reply button.
-const OPT_OUT = new Set(['STOP', 'STOP ALL', 'STOP PROMOTIONS', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT']);
+// 'STOP PROMOTIONS' is the label of Meta's marketing opt-out quick-reply button; the Hindi one is that button in our Hindi
+// template library (template-library-hi.json). Meta returns the label as the payload, so a new wording must be added here.
+const OPT_OUT = new Set(['STOP', 'STOP ALL', 'STOP PROMOTIONS', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT', 'प्रमोशन बंद करें']);
 const OPT_IN = new Set(['START', 'SUBSCRIBE', 'UNSTOP', 'OPT IN', 'OPTIN']);
 
 /** The built-in keywords, for display next to a workspace's own. */

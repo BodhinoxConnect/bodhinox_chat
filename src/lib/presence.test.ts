@@ -34,6 +34,14 @@ describe("derivePresence", () => {
     expect(derivePresence("online", "not-a-date", NOW)).toBe("offline");
   });
 
+  it("is busy only when told so, and never while offline", () => {
+    expect(derivePresence("online", ago(1_000), NOW, true)).toBe("busy");
+    expect(derivePresence("away", ago(1_000), NOW, true)).toBe("busy");
+    expect(derivePresence("online", ago(1_000), NOW, false)).toBe("online");
+    expect(derivePresence("online", ago(OFFLINE_AFTER_MS + 1_000), NOW, true)).toBe("offline");
+    expect(derivePresence(undefined, null, NOW, true)).toBe("offline");
+  });
+
   it("stays online exactly at the threshold and flips just past it", () => {
     expect(derivePresence("online", ago(OFFLINE_AFTER_MS), NOW)).toBe("online");
     expect(derivePresence("online", ago(OFFLINE_AFTER_MS + 1), NOW)).toBe(
@@ -59,6 +67,8 @@ describe("formatLastSeen", () => {
   it("falls back gracefully on missing/invalid input", () => {
     expect(formatLastSeen(null, NOW)).toBe("a while ago");
     expect(formatLastSeen("nonsense", NOW)).toBe("a while ago");
+    // The epoch: a member who was never here, whose status an admin set.
+    expect(formatLastSeen("1970-01-01T00:00:00.000Z", NOW)).toBe("a while ago");
   });
 });
 
@@ -68,6 +78,7 @@ describe("presenceLabel", () => {
       "Online — active now",
     );
     expect(presenceLabel("away", ago(1_000), NOW)).toBe("Away — idle");
+    expect(presenceLabel("busy", ago(1_000), NOW)).toBe("Busy — not taking new chats");
     expect(presenceLabel("offline", ago(2 * 60 * 60_000), NOW)).toBe(
       "Offline — last seen 2 hours ago",
     );
@@ -77,11 +88,11 @@ describe("presenceLabel", () => {
 describe("summarize", () => {
   it("counts each status", () => {
     expect(
-      summarize(["online", "online", "online", "away", "offline"]),
-    ).toEqual({ online: 3, away: 1, offline: 1 });
+      summarize(["online", "online", "online", "busy", "away", "offline"]),
+    ).toEqual({ online: 3, busy: 1, away: 1, offline: 1 });
   });
 
   it("returns zeroes for an empty roster", () => {
-    expect(summarize([])).toEqual({ online: 0, away: 0, offline: 0 });
+    expect(summarize([])).toEqual({ online: 0, busy: 0, away: 0, offline: 0 });
   });
 });

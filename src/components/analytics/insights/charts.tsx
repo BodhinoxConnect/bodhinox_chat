@@ -53,6 +53,7 @@ function Tooltip({ x, y, width, title, rows }: { x: number; y: number; width: nu
   return (
     <div
       aria-hidden
+      data-no-picture=""
       className="pointer-events-none absolute z-10 grid gap-0.5 rounded-lg border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-lg"
       style={{ left, top: Math.max(0, y - 12), width: w, transform: 'translateY(-100%)' }}
     >

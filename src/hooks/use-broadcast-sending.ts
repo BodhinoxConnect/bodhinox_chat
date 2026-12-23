@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { MessageTemplate } from '@/types';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 export type { AudienceConfig, CustomFieldFilter, CustomFieldOperator } from '@/lib/broadcast-audience';
@@ -34,6 +35,10 @@ interface BroadcastPayload {
   costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l). */
   abTest?: BroadcastVersionB;
+  /** People with a missing value: skipped or sent empty (v3.1-a). */
+  missingValues?: MissingValueMode;
+  /** The CSV column with each person's own header file (v3.1-a). */
+  headerMediaColumn?: string;
 }
 
 export function useBroadcastSending() {
@@ -57,6 +62,8 @@ export function useBroadcastSending() {
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
         ...(payload.costCap ? { costCap: payload.costCap } : {}),
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
+        ...(payload.missingValues ? { missingValues: payload.missingValues } : {}),
+        ...(payload.headerMediaColumn ? { headerMediaColumn: payload.headerMediaColumn } : {}),
         ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });
       return id;

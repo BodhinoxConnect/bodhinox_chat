@@ -59,7 +59,10 @@
     "availability": {
       "available": "Disponible",
       "away": "Ausente",
-      "awayHint": "No se te asignan chats nuevos"
+      "awayHint": "No se te asignan chats nuevos",
+      "busy": "Ocupado",
+      "busyHint": "No se te asignan chats nuevos",
+      "offShift": "Tu turno ha terminado. Apareces como desconectado y no recibes chats automáticos."
     },
     "campaigns": "Campañas",
     "sales": "Ventas",
@@ -548,7 +551,26 @@
       "bulkConfirmMatching": "Esto cambia todas las conversaciones que coinciden con el filtro, incluidas las que aún no se han cargado.",
       "bulkConfirmResolve": "Las conversaciones resueltas salen de la vista Abiertas.",
       "loadingMore": "Cargando más",
-      "websiteVisitor": "Visitante del sitio web"
+      "websiteVisitor": "Visitante del sitio web",
+      "lastMessage": "Último mensaje",
+      "lastMessageFrom": "Desde",
+      "lastMessageTo": "Hasta",
+      "presetToday": "Hoy",
+      "preset7Days": "Últimos 7 días",
+      "preset30Days": "Últimos 30 días",
+      "lastReplyBy": "Quién respondió último",
+      "lastReplyAny": "Cualquiera",
+      "lastReplyCustomer": "Cliente",
+      "lastReplyTeam": "Equipo",
+      "campaign": "Campaña",
+      "anyCampaignReset": "Cualquier chat",
+      "anyCampaign": "Recibió alguna campaña",
+      "customField": "Campo personalizado",
+      "customFieldIs": "Es",
+      "customFieldContains": "Contiene",
+      "customFieldSet": "Tiene un valor",
+      "customFieldValue": "Valor",
+      "applyFilter": "Aplicar"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -644,7 +666,11 @@
       "blockBody": "No le llegarán mensajes automáticos, flujos ni respuestas de IA y esta conversación se marcará como resuelta. Puedes desbloquearlo cuando quieras.",
       "cancel": "Cancelar",
       "blockConfirm": "Bloquear",
-      "loadFailed": "No se pudieron cargar estos mensajes."
+      "loadFailed": "No se pudieron cargar estos mensajes.",
+      "notesOnlyOn": "Mostrar solo notas",
+      "notesOnlyOff": "Mostrar todos los mensajes",
+      "notesOnlyBar": "Mostrando solo notas",
+      "showAllMessages": "Mostrar todos los mensajes"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -1276,7 +1302,8 @@
       "failed": "Fallidos",
       "title": "Carpetas",
       "spam": "Spam",
-      "fromAds": "Desde anuncios"
+      "fromAds": "Desde anuncios",
+      "blocked": "Bloqueados"
     },
     "history": {
       "title": "Historial del chat",
@@ -1604,6 +1631,63 @@
       "hidden": "Mensaje oculto al equipo",
       "shown": "El mensaje vuelve a ser visible para el equipo",
       "failed": "No se pudo cambiar este mensaje. Inténtalo de nuevo."
+    },
+    "chatExport": {
+      "title": "Exportar chat",
+      "description": "Guarda este chat como archivo.",
+      "format": "Formato",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "Texto sin formato"
+      },
+      "from": "Desde",
+      "to": "Hasta",
+      "rangeHint": "Déjalo vacío para exportar todo el chat.",
+      "media": "Incluir fotos y archivos (zip)",
+      "mediaHint": "Los archivos más recientes, hasta {mb, number} MB o 500 archivos.",
+      "download": "Descargar",
+      "prepare": "Preparar exportación",
+      "recent": "Exportaciones recientes",
+      "withFiles": "con archivos",
+      "range": {
+        "all": "Todo el chat",
+        "between": "{from} – {to}",
+        "from": "Desde el {from}",
+        "to": "Hasta el {to}"
+      },
+      "status": {
+        "queued": "Preparando",
+        "running": "Preparando",
+        "ready": "Lista",
+        "failed": "Error",
+        "expired": "Caducada"
+      },
+      "skipped": "{count, plural, one {# archivo no incluido (límite de tamaño o ya no está guardado)} other {# archivos no incluidos (límite de tamaño o ya no están guardados)}}",
+      "truncated": "Solo se incluyen los mensajes más recientes.",
+      "expires": "El enlace caduca el {time}",
+      "saved": "Guardado como {name}",
+      "preparing": "Estamos preparando el archivo. Aparecerá abajo.",
+      "longChat": "Este chat es largo. Estamos preparando el archivo; aparecerá abajo.",
+      "errors": {
+        "not_found": "Ya no tienes acceso a este chat o exportación.",
+        "invalid_request": "Revisa las fechas e inténtalo de nuevo.",
+        "too_large": "Este chat es demasiado largo para descargarlo de una vez.",
+        "too_many_pending": "Ya tienes 3 exportaciones en preparación. Espera a que termine una.",
+        "storage_not_configured": "No se pueden preparar exportaciones porque el almacenamiento de archivos no está configurado en este servidor.",
+        "email_unavailable": "El correo no está configurado en este servidor. Exporta sin el enlace por correo.",
+        "not_ready": "Esta exportación no está lista o su enlace ha caducado.",
+        "not_available": "Tu acceso ha cambiado desde que se creó este archivo. Exporta el chat de nuevo.",
+        "rate_limited": "Demasiadas solicitudes. Inténtalo de nuevo en un minuto.",
+        "failed": "No se pudo exportar este chat. Inténtalo de nuevo."
+      },
+      "email": {
+        "option": "Enviarme un enlace por correo cuando esté lista",
+        "hint": "Se envía a tu correo de inicio de sesión. El enlace funciona durante {hours, number} horas y tendrás que iniciar sesión.",
+        "subject": "Tu exportación de chat está lista",
+        "body": "La exportación de chat que pediste está lista. Inicia sesión para descargarla:",
+        "footer": "Solo tú puedes abrir este enlace. Deja de funcionar 24 horas después de crearse el archivo."
+      }
     },
     "productInquiry": {
       "label": "Preguntó por este producto",
@@ -3043,7 +3127,17 @@
           "campaign": "Campaña",
           "hint": "Se añaden al enlace cuando alguien hace clic. Se conserva una etiqueta que ya esté en tu enlace.",
           "preview": "Abre {url}"
-        }
+        },
+        "fallbackLabel": "Texto alternativo (opcional)",
+        "fallbackHint": "Se usa cuando esta persona no tiene ningún valor.",
+        "missingTitle": "Cuando alguien no tiene un valor",
+        "missingSkip": "Omitir a las personas a las que les falta un valor",
+        "missingSendEmpty": "Enviar con el valor vacío",
+        "missingHint": "WhatsApp suele rechazar los mensajes con un valor vacío.",
+        "mediaSame": "Igual para todos",
+        "mediaPerPerson": "Uno por persona, desde una columna del CSV",
+        "mediaColumnLabel": "Columna con los enlaces",
+        "mediaColumnHint": "Cada celda contiene un enlace https público directo al archivo: {formats}, hasta {max} MB. Se omite a las personas sin un enlace que funcione."
       },
       "scheduleSend": {
         "title": "Revisar y enviar",
@@ -5894,7 +5988,13 @@
         "savedToast": "Teléfono de acceso guardado para {name}",
         "removedToast": "Teléfono de acceso quitado para {name}",
         "loadFailed": "No se pudo cargar el teléfono de acceso. Cierra esto e inténtalo de nuevo."
-      }
+      },
+      "setAvailable": "Marcar como disponible",
+      "setBusy": "Marcar como ocupado",
+      "setAway": "Marcar como ausente",
+      "statusSaved": "Estado de {name} cambiado",
+      "statusFailed": "No se pudo cambiar el estado",
+      "busyCount": "{count} ocupado(s)"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -6115,7 +6215,18 @@
         "expiry": "El código caduca después de (minutos)",
         "expiryHint": "Opcional, de {min} a {max} minutos. Se muestra como pie.",
         "buttonText": "Texto del botón de copiar",
-        "buttonTextPlaceholder": "Copiar código"
+        "buttonTextPlaceholder": "Copiar código",
+        "typeLabel": "Cómo se introduce el código",
+        "typeCopyCode": "Copiar código",
+        "typeOneTap": "Autocompletar con un toque",
+        "oneTapNote": "Solo funciona en Android y cuando tu propia app hace antes el intercambio inicial con WhatsApp. Los demás teléfonos muestran el botón de copiar código.",
+        "autofillText": "Texto del botón de autocompletar",
+        "autofillPlaceholder": "Autocompletar",
+        "packageName": "App {n}: nombre del paquete",
+        "signatureHash": "App {n}: hash de firma",
+        "signatureHashPlaceholder": "Hash de 11 caracteres",
+        "addApp": "Añadir una app",
+        "removeApp": "Quitar la app {n}"
       },
       "lto": {
         "text": "Título de la oferta",
@@ -6200,6 +6311,68 @@
         "title": "¿Editar una plantilla aprobada?",
         "body": "La plantilla vuelve a revisión de Meta y no se puede enviar hasta que se apruebe de nuevo. Meta permite una edición de una plantilla aprobada cada 24 horas y diez cada 30 días.",
         "confirm": "Guardar y reenviar"
+      },
+      "organise": {
+        "selectAll": "Seleccionar todas las visibles",
+        "selectNamed": "Seleccionar {name}",
+        "barLabel": "Acciones para las plantillas seleccionadas",
+        "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
+        "selectedMax": "{count} seleccionadas (el máximo a la vez)",
+        "archive": "Archivar",
+        "limitTeams": "Limitar a equipos",
+        "delete": "Eliminar",
+        "clear": "Quitar selección",
+        "cancel": "Cancelar",
+        "failed": "No se pudo completar. Inténtalo de nuevo.",
+        "archivedToast": "{count, plural, one {# plantilla archivada} other {# plantillas archivadas}}",
+        "unarchivedToast": "{name} vuelve a estar en la lista",
+        "archivedCount": "Archivadas ({count})",
+        "archivedHelp": "Las plantillas archivadas no aparecen en listas ni selectores. Las automatizaciones, los flujos, las secuencias y las campañas que ya las usan siguen enviando.",
+        "archivedEmpty": "No hay plantillas archivadas.",
+        "back": "Volver a las plantillas",
+        "unarchive": "Desarchivar",
+        "unarchiveNamed": "Desarchivar {name}",
+        "deleteNamed": "Eliminar {name}",
+        "beingDeleted": "Eliminándose ({count})",
+        "deleteTitle": "{count, plural, one {¿Eliminar # plantilla?} other {¿Eliminar # plantillas?}}",
+        "deleteBody": "También se eliminan en Meta. Esto no se puede deshacer. Se hace en segundo plano y puede tardar unos minutos.",
+        "checkingUse": "Comprobando qué las usa…",
+        "usedBy": "La usan {list}. Dejará de enviarse ahí.",
+        "useFlows": "{count, plural, one {# flujo} other {# flujos}}",
+        "useAutomations": "{count, plural, one {# automatización} other {# automatizaciones}}",
+        "useSequences": "{count, plural, one {# secuencia} other {# secuencias}}",
+        "useApiCampaigns": "{count, plural, one {# campaña por API} other {# campañas por API}}",
+        "places": {
+          "store": "mensajes de la tienda",
+          "appointments": "mensajes de citas",
+          "payments": "recordatorios de pago",
+          "leads": "seguimiento de leads",
+          "hooks": "hooks entrantes",
+          "calls": "mensajes de llamadas",
+          "aiAgents": "agentes de IA",
+          "loginCode": "códigos de acceso de la tienda"
+        },
+        "deleteStalled": "La eliminación se detuvo antes de terminar.",
+        "tryAgain": "Intentar de nuevo",
+        "tryAgainNamed": "Eliminar {name} de nuevo",
+        "cannotDelete": "No se puede eliminar: la usa una campaña programada, en curso o en pausa.",
+        "deleteConfirm": "{count, plural, one {Eliminar # plantilla} other {Eliminar # plantillas}}",
+        "deleteQueued": "{count, plural, one {# plantilla se está eliminando} other {# plantillas se están eliminando}}",
+        "deleteRefused": "{count, plural, one {# plantilla no se eliminó: la usa una campaña} other {# plantillas no se eliminaron: las usa una campaña}}",
+        "teamsTitle": "{count, plural, one {Limitar # plantilla a equipos} other {Limitar # plantillas a equipos}}",
+        "teamsBody": "Los agentes y lectores que no estén en los equipos elegidos no pueden verlas ni enviarlas. Los propietarios y administradores siempre pueden. Esto reemplaza la elección actual. No marques ningún equipo para abrirlas a todos.",
+        "noTeams": "Aún no hay equipos. Crea uno primero en Ajustes.",
+        "openToEveryone": "Abrir a todos",
+        "saveTeams": "Guardar equipos",
+        "teamsSaved": "{count, plural, one {Equipos guardados para # plantilla} other {Equipos guardados para # plantillas}}",
+        "teamsBadge": "Equipos: {teams}",
+        "deleteErrors": {
+          "inUse": "No se eliminó: la usa una campaña.",
+          "notConfigured": "No se eliminó: el número de WhatsApp al que pertenece no está conectado.",
+          "metaFailed": "No se eliminó: Meta no respondió. Inténtalo de nuevo.",
+          "metaRefused": "No se eliminó: Meta lo rechazó. Sincroniza desde Meta e inténtalo de nuevo.",
+          "switchOff": "No se eliminó: la eliminación múltiple se desactivó."
+        }
       }
     },
     "roles": {
@@ -7302,7 +7475,27 @@
       "channelWebchat": "Chat del sitio web",
       "widget": "Widget del sitio web",
       "anyWidget": "Cualquier widget",
-      "deletedWidget": "widget eliminado"
+      "deletedWidget": "widget eliminado",
+      "fields": "Datos del contacto",
+      "fieldLabel": "Campo del contacto",
+      "opLabel": "Comparación",
+      "field_name": "Nombre",
+      "field_email": "Correo electrónico",
+      "field_company": "Empresa",
+      "field_city": "Ciudad",
+      "field_phone": "Teléfono",
+      "op_equals": "es",
+      "op_not_equals": "no es",
+      "op_contains": "contiene",
+      "op_starts_with": "empieza por",
+      "op_is_set": "está rellenado",
+      "op_is_not_set": "está vacío",
+      "fieldValue": "Valor",
+      "addField": "Añadir condición",
+      "removeField": "Quitar condición",
+      "deletedField": "Campo eliminado",
+      "fieldsSummary": "{count, plural, one {# condición de contacto} other {# condiciones de contacto}}",
+      "fieldsOff": "Las condiciones sobre datos del contacto están desactivadas ahora. Esta regla no coincide con ningún chat hasta que vuelvan. Puedes cambiar el resto de la regla o desactivarla."
     },
     "teams": {
       "title": "Equipos",
@@ -7315,6 +7508,7 @@
       "delete": "Eliminar {name}",
       "add": "Añadir equipo",
       "deleteConfirm": "¿Eliminar el equipo «{name}»? Las reglas de asignación que le envían conversaciones dejarán de aplicarse hasta que las edites.",
+      "deleteOpensTemplates": "{count, plural, one {# plantilla de mensaje está limitada solo a este equipo. Todos podrán usarla.} other {# plantillas de mensaje están limitadas solo a este equipo. Todos podrán usarlas.}}",
       "deleteFailed": "No se pudo eliminar el equipo.",
       "deleted": "Equipo eliminado",
       "addTitle": "Nuevo equipo",
@@ -9881,7 +10075,15 @@
       "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible.",
       "ttlInvalid": "El límite de tiempo de entrega debe ser un número entero de segundos.",
       "ttlRange": "El límite de tiempo de entrega para esta categoría debe estar entre {min} y {max} segundos.",
-      "ttlMarketing": "Las plantillas de marketing usan el límite de tiempo de entrega predeterminado de Meta. Quita el límite e inténtalo de nuevo."
+      "ttlMarketing": "Las plantillas de marketing usan el límite de tiempo de entrega predeterminado de Meta. Quita el límite e inténtalo de nuevo.",
+      "authOneTapOff": "Los códigos de autocompletar con un toque aún no están disponibles. Elige el botón de copiar código.",
+      "authOneTapOnly": "El texto de autocompletar y las apps de Android son solo para los códigos con un toque.",
+      "authOneTapTextEmpty": "El texto del botón de autocompletar no puede estar vacío.",
+      "authOneTapTextTooLong": "El texto del botón de autocompletar supera los {max} caracteres (tiene {got}).",
+      "authOneTapApps": "Autocompletar con un toque necesita de 1 a {max} apps de Android.",
+      "authOneTapPackage": "App {n}: escribe un nombre de paquete de Android válido, como com.example.app (máximo {max} caracteres).",
+      "authOneTapHash": "App {n}: el hash de firma debe tener exactamente {length} caracteres: letras, números, +, / o =.",
+      "authOneTapDuplicate": "La app {n} está repetida."
     },
     "interactive": {
       "buttonCount": "El mensaje interactivo con botones requiere de 1 a {max} botones (tiene {got}).",
@@ -10121,7 +10323,8 @@
       "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan.",
       "invalid_away_mode": "Elige si la respuesta de ausencia va al cliente o a una nota privada.",
       "invalid_resolve_handback": "Elige si un chat resuelto vuelve al bot.",
-      "invalid_resolve_summary": "Elige si se escribe una nota de resumen al resolver un chat."
+      "invalid_resolve_summary": "Elige si se escribe una nota de resumen al resolver un chat.",
+      "invalid_contact_owner_auto": "El propietario automático del contacto debe estar activado o desactivado."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10135,7 +10338,8 @@
       "limit": "Un espacio de trabajo puede tener como máximo 50 reglas de asignación.",
       "not_found": "Esa regla ya no existe.",
       "unknown_team": "Ese equipo ya no existe.",
-      "unknown_widget": "Ese widget del sitio web ya no existe."
+      "unknown_widget": "Ese widget del sitio web ya no existe.",
+      "unknown_field": "Uno de los campos personalizados ya no existe."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",
@@ -10221,7 +10425,8 @@
       "savedReportNotFound": "No se encontró el informe.",
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
-      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado."
+      "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -10276,6 +10481,10 @@
       "invalid_shifts": "Revisa los turnos: hasta 4 al día, cada uno con un inicio distinto y un fin diferente del inicio.",
       "unknown_member": "Esa persona no es miembro de este espacio de trabajo.",
       "not_found": "Ese elemento ya no existe. Recarga la página."
+    },
+    "presence": {
+      "invalid_status": "Elige disponible, ocupado o ausente.",
+      "unknown_member": "Esa persona no es miembro de este espacio de trabajo."
     }
   },
   "Api": {
@@ -10540,7 +10749,14 @@
         "invalidDraft": "La IA no pudo generar una plantilla válida: {reason}",
         "unreadable": "No se pudo interpretar la respuesta de la IA como plantilla. Inténtalo de nuevo o reformula el objetivo."
       },
-      "submitRaced": "Otro envío ya mandó esta plantilla a Meta. Recarga para ver su estado actual."
+      "submitRaced": "Otro envío ya mandó esta plantilla a Meta. Recarga para ver su estado actual.",
+      "organise": {
+        "team": "Esta plantilla está limitada a otros equipos.",
+        "deleting": "Esta plantilla se está eliminando.",
+        "adminOnly": "Solo los propietarios y administradores pueden organizar plantillas.",
+        "invalid": "Solicitud no válida.",
+        "unknownTeam": "Uno de los equipos ya no existe."
+      }
     },
     "formsEndpoint": {
       "required": "{label} es obligatorio.",
@@ -10833,7 +11049,9 @@
       "methodTitle": "Quién recibe el próximo chat",
       "methodHelp": "Se usa cuando los chats se reparten de forma equitativa y en las reglas que reparten chats entre varios agentes o un equipo.",
       "method_round_robin": "Por turnos",
-      "method_fewest_open": "El agente con menos chats abiertos"
+      "method_fewest_open": "El agente con menos chats abiertos",
+      "ownerAuto": "Hacer del asignado el propietario del contacto",
+      "ownerAutoHint": "Solo cuando el contacto aún no tiene propietario. Nunca se reemplaza un propietario que hayas elegido."
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",
@@ -11288,7 +11506,8 @@
         "ltoExpires": "La oferta termina pronto",
         "emptyBody": "El texto de tu mensaje aparecerá aquí.",
         "cards": "Tarjetas del carrusel",
-        "cardN": "Tarjeta {n}"
+        "cardN": "Tarjeta {n}",
+        "autofill": "Autocompletar"
       },
       "language": {
         "label": "Idiomas de plantilla",
@@ -11340,7 +11559,10 @@
         },
         "preview": "Vista previa",
         "previewNamed": "Vista previa de la plantilla {title}",
-        "previewOf": "Vista previa de {title}"
+        "previewOf": "Vista previa de {title}",
+        "wordingLabel": "Idioma del mensaje",
+        "wordingDefault": "Predeterminado",
+        "wordingHi": "Hindi (हिन्दी)"
       },
       "ai": {
         "title": "Redactar una plantilla con Khaga AI",
@@ -16668,7 +16890,8 @@
       "format": "Formato",
       "formats": {
         "csv": "CSV",
-        "pdf": "PDF"
+        "pdf": "PDF",
+        "xlsx": "Excel"
       },
       "pdfNote": "El PDF muestra como máximo 2000 filas. Los caracteres que la fuente del PDF no puede mostrar (por ejemplo, coreano) aparecen como \"?\"; usa CSV para el informe completo.",
       "scheduledRun": "Programado",
@@ -16744,7 +16967,9 @@
         "privacy": "Cada descarga queda registrada. Los informes compartidos solo contienen recuentos y nombres, nunca el contenido de los mensajes.",
         "details": "{kind} ({format}). Se puede abrir hasta {expires}."
       },
-      "truncatedLog": "cortado por el límite de tamaño o de tiempo"
+      "truncatedLog": "cortado por el límite de tamaño o de tiempo",
+      "truncatedXlsx": "solo las primeras 50 000 filas",
+      "xlsxNote": "Los archivos de Excel contienen como máximo 50 000 filas. Usa CSV para informes más largos."
     },
     "templates": {
       "action": "Analíticas",
@@ -17251,7 +17476,26 @@
         "unnamed": "Miembro sin nombre",
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
-        "saveSchedule": "Guardar programación"
+        "saveSchedule": "Guardar programación",
+        "exportXlsx": "Exportar Excel"
+      },
+      "replyMeasure": {
+        "label": "Primera respuesta medida en",
+        "clock": "Tiempo de reloj",
+        "open": "Horario laboral",
+        "since": "Horario laboral medido desde el {date}. Se actualiza cada 15 minutos.",
+        "dash": "Un guion significa que no se midió nada en este periodo.",
+        "startHint": "Los tiempos de primera respuesta también se pueden medir solo en horario laboral, a partir de hoy. Los días anteriores no se miden.",
+        "start": "Empezar a medir",
+        "useDefault": "Usar como predeterminado",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
+        "named": "{name} (horario laboral)",
+        "column": "Mediana de primera respuesta (horario laboral)",
+        "seconds": "Mediana de primera respuesta, horario laboral (segundos)"
+      },
+      "picture": {
+        "download": "Descargar imagen",
+        "failed": "No se pudo crear la imagen. Inténtalo de nuevo."
       }
     },
     "openRecords": "Abrir {name}",
@@ -26207,6 +26451,14 @@
       "unlisted_code": {
         "title": "Otro error de Meta",
         "advice": "Meta dio un motivo que aún no explicamos. Busca el código en la documentación de Meta."
+      },
+      "campaign_missing_value": {
+        "title": "Omitido: faltaba un valor",
+        "advice": "Esta persona no tenía valor para una de las variables del mensaje y no había texto alternativo. Añade el valor al contacto o define un texto alternativo en una campaña nueva."
+      },
+      "campaign_media_link": {
+        "title": "Omitido: no se pudo usar su imagen o archivo",
+        "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
       }
     },
     "retry": {

@@ -12,14 +12,14 @@ const range = { dataFrom: '2026-10-01', dataTo: '2026-10-31', asOf: '2026-11-01T
 const stats = {
   started: { total: 120, inbound: 80, business: 20, campaignReply: 15, ad: 5 },
   byLifecycle: { bot: 3, requesting: 4, assigned: 10, resolved: 90 },
-  firstResponse: { count: 100, unanswered: 20, medianSeconds: 330, p90Seconds: 3600 },
+  firstResponse: { count: 100, unanswered: 20, medianSeconds: 330, p90Seconds: 3600, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
   humanFirstResponse: { count: 60, medianSeconds: 900, p90Seconds: 7200 },
   resolution: { resolved: 90, count: 80, medianSeconds: 7200, p90Seconds: 86400 },
 }
 const workload = agentWorkloadMetrics([
-  { userId: 'u1', name: 'Asha Rao', role: 'agent', conversationsHandled: 40, repliesSent: 120, firstResponseCount: 30, medianFirstResponseSeconds: 300, resolved: 25 },
-  { userId: 'u2', name: null, role: 'agent', conversationsHandled: 20, repliesSent: 50, firstResponseCount: 15, medianFirstResponseSeconds: null, resolved: 10 },
-  { userId: 'u3', name: 'Idle', role: 'viewer', conversationsHandled: 0, repliesSent: 0, firstResponseCount: 0, medianFirstResponseSeconds: null, resolved: 0 },
+  { userId: 'u1', name: 'Asha Rao', role: 'agent', conversationsHandled: 40, repliesSent: 120, firstResponseCount: 30, medianFirstResponseSeconds: 300, medianFirstResponseOpenSeconds: null, resolved: 25 },
+  { userId: 'u2', name: null, role: 'agent', conversationsHandled: 20, repliesSent: 50, firstResponseCount: 15, medianFirstResponseSeconds: null, medianFirstResponseOpenSeconds: null, resolved: 10 },
+  { userId: 'u3', name: 'Idle', role: 'viewer', conversationsHandled: 0, repliesSent: 0, firstResponseCount: 0, medianFirstResponseSeconds: null, medianFirstResponseOpenSeconds: null, resolved: 0 },
 ])
 const data = (d: Omit<InsightData, 'dataFrom' | 'dataTo' | 'asOf'>): InsightData => ({ ...d, ...range })
 
