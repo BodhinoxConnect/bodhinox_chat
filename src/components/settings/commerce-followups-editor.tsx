@@ -172,7 +172,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
                 )}
               </div>
               {canEditSettings && (
-                <SettingsSheetFooter cancel flush>
+                <SettingsSheetFooter flush>
                   {/* Only the last one: removing reminder 2 would silently turn reminder 3 into it. */}
                   {open === steps.length - 1 && (
                     <Button type="button" variant="outline" disabled={busy} onClick={() => void save(steps.slice(0, -1))}>{t('remove')}</Button>

@@ -372,7 +372,7 @@ export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, sa
         </div>
         {draft.assign && <AssignModeField value={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />}
       </div>
-      <SettingsSheetFooter cancel>
+      <SettingsSheetFooter>
         <Button disabled={busy || !draft.name.trim() || !known} onClick={onSave}>{t(draft.id ? 'save' : 'create')}</Button>
       </SettingsSheetFooter>
     </>
@@ -399,7 +399,7 @@ export function BulkLinksForm({ draft, numbers, busy, onChange, onSave }: {
         <AssignModeField value={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />
         <p className="text-xs text-muted-foreground">{t('assignHint')}</p>
       </div>
-      <SettingsSheetFooter cancel>
+      <SettingsSheetFooter>
         <Button disabled={busy || !numbers.some((n) => n.id === draft.numberId)} onClick={onSave}>{t('bulk.create')}</Button>
       </SettingsSheetFooter>
     </>

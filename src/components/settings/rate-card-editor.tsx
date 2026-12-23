@@ -221,7 +221,7 @@ export function RateCardEditor() {
               <Input id="rate-card-price" placeholder="78.46" inputMode="decimal"
                 value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
             </div>
-            <SettingsSheetFooter cancel>
+            <SettingsSheetFooter>
               <Button type="submit" className="min-h-11 sm:min-h-9">{t('add')}</Button>
             </SettingsSheetFooter>
           </form>

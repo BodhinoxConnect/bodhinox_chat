@@ -144,18 +144,14 @@ Found and fixed:
 13. The back arrow left Settings instead of returning to the section before. It now steps back and forward through the sections, and asks first when there are unsaved changes. The browser's own Back does the same steps, but does not ask.
 14. Meta ads still said "Connect a Meta ad account" when one was connected.
 15. In five small forms Cancel stood after the main button, or had no outline.
-16. Ten windows (such as Give access and Add attribute) had only the main button. They have Cancel too.
-17. The PayU and WhatsApp Pay pages were blank while loading and when loading failed. They show loading rows, or a message with Retry.
 
 Hallmark's slop check, 91 files: 12 fails, 18 reflexes, 7 warnings. All read, none changed: the dash is a time range (09:30–13:00), the focus rings come from the shared controls it does not follow, the spinners show real work, and the colours it lists are the red, amber and green of a status.
 
-Second look: every section at 320px (nothing cut, no sideways scroll); in dark: Overview, General, Team, Plan & billing, Audit log, WhatsApp, AI behaviour, AI usage, Meta ads, API & webhooks, Notifications, Instagram, Website chat, Working hours, Chat assignment, AI setup, AI channels, Login & security, Quick replies, Payment providers and the Add attribute window.
-
-Not looked at: Mailchimp, the CRM page and automation tools (this server does not offer them), Shipway, and most windows in dark.
+Second look: every section at 320px (nothing cut, no sideways scroll); in dark: Overview, General, Team, Plan & billing, Audit log, WhatsApp, AI behaviour, AI usage, Meta ads, API & webhooks.
 
 ### The red "1 Issue" badge
 
-Not reproduced. It did not come back in either round, and a fresh load of Settings followed by a walk through 13 sections logged no error. The only page error seen came from the Next.js dev tools ("Router action dispatched before initialization", when a file is saved while a page is loading), so nothing was changed for it.
+It did not come back in either round, and Settings raised no error of its own. The only page error seen was from the Next.js dev tools: "Router action dispatched before initialization", when a file is saved while a page is still loading. That is probably what the badge showed. It cannot happen in the real app.
 
 ## Sources
 

@@ -16,13 +16,12 @@ import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { useCan } from "@/hooks/use-can";
 import { authFetch } from "@/lib/auth/client";
-import { SettingsGroup, SettingsLoading, SettingsRow, SettingsSwitchRow } from "./settings-row";
+import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "./settings-row";
 
 type VerifiedStatus = "unchecked" | "active" | "needs_connecting" | "needs_testing";
 
@@ -160,22 +159,18 @@ function NumberPaySettings({ number, canEdit, onSaved }: { number: PayNumber; ca
 export function WhatsAppPayCard() {
   const t = useTranslations("Payments.settings.whatsappPay");
   const canEdit = useCan("edit-settings");
-  const tPayments = useTranslations("Payments.settings");
   const [data, setData] = useState<{ razorpay_connected: boolean; numbers: PayNumber[] } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let live = true;
     authFetch(ENDPOINT, { cache: "no-store" })
-      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((r) => (r.ok ? r.json() : null))
       .then((json) => { if (live) setData(json); })
-      .catch(() => { if (live) setFailed(true); });
+      .catch(() => { if (live) setData(null); });
     return () => { live = false; };
-  }, [retry]);
+  }, []);
 
-  if (failed) return <InlineError message={tPayments("loadFailed")} onRetry={() => { setFailed(false); setRetry((n) => n + 1); }} />;
-  if (!data) return <SettingsLoading />;
+  if (!data) return null;
   return (
     <div className="space-y-6" data-testid="whatsapp-pay-card">
       <div className="px-1">

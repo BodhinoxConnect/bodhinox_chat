@@ -253,7 +253,7 @@ export function AiKnowledgeCard({
                 disabled={saving}
               />
             </div>
-            <SettingsSheetFooter cancel>
+            <SettingsSheetFooter>
               <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving}>
                 {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
                 {t('saveDoc')}

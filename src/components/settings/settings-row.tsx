@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { InfoHint, isLongText } from '@/components/ui/info-hint';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SheetClose, SheetFooter } from '@/components/ui/sheet';
+import { SheetFooter } from '@/components/ui/sheet';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -197,13 +197,10 @@ export function SettingsBlock({ children, className }: { children: ReactNode; cl
   return <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3.5', className)}>{children}</div>;
 }
 
-/** The buttons of a Settings window: bottom right, cancel first, and in view while a long form scrolls. `flush` when the window has no padding of its own; `cancel` adds a Cancel that closes the window, like its X. */
-export function SettingsSheetFooter({ flush, cancel, children }: { flush?: boolean; cancel?: boolean; children: ReactNode }) {
-  const t = useTranslations('SettingsRedesign.saveBar');
-  return <SheetFooter className={cn('sticky z-10 flex-row flex-wrap justify-end border-t border-separator bg-popover/70 px-4 py-3 backdrop-blur-xl', flush ? 'bottom-0' : '-bottom-4 -mx-4 -mb-4')}>
-    {cancel ? <SheetClose render={<Button type="button" variant="outline" className="min-h-11 sm:min-h-9" />}>{t('cancel')}</SheetClose> : null}
-    {children}
-  </SheetFooter>;
+/** A plain group of rows with no header (for screens that title their groups themselves). */
+/** The buttons of a Settings window: bottom right, cancel first, and in view while a long form scrolls. `flush` when the window has no padding of its own. */
+export function SettingsSheetFooter({ flush, children }: { flush?: boolean; children: ReactNode }) {
+  return <SheetFooter className={cn('sticky z-10 flex-row flex-wrap justify-end border-t border-separator bg-popover/70 px-4 py-3 backdrop-blur-xl', flush ? 'bottom-0' : '-bottom-4 -mx-4 -mb-4')}>{children}</SheetFooter>;
 }
 
 /** A page or card that is still loading: grey rows inside the card they will become. */
@@ -211,7 +208,6 @@ export function SettingsLoading({ rows }: { rows?: number }) {
   return <SettingsGroup><SettingsBlock><PageLoading rows={rows} /></SettingsBlock></SettingsGroup>;
 }
 
-/** A plain group of rows with no header (for screens that title their groups themselves). */
 export function SettingsPanel({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn('overflow-hidden rounded-group border border-separator bg-grouped-surface', className)}>
