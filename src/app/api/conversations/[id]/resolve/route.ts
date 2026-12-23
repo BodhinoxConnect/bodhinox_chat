@@ -1,7 +1,7 @@
 // POST /api/conversations/{id}/resolve — a member resolves one chat (agent and above; no body). v3.0-a.
 //   Closes it like the inbox always did, then, as far as RESOLVE_HANDBACK_ENABLED, RESOLVE_SUMMARY_ENABLED and the
-//   workspace's settings allow, gives it back to the bot (nothing is sent; the bot answers only the next customer
-//   message) and queues the AI summary note.
+//   workspace's settings allow, gives it back to the bot (this sends nothing; the bot answers from the next
+//   customer message on, and a sequence or flow the pause was holding goes on) and queues the AI summary note.
 //   200 { status: 'closed', changed, handed_back, assigned_agent_id, bot_paused, summary_queued }; an already resolved
 //   chat: changed false and nothing else happens. 401; 403 forbidden (viewer, or a failed Origin/CSRF check);
 //   404 not_available while both switches are off, not_found for another workspace's or a hidden chat; 429.

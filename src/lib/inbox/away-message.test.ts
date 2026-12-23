@@ -182,11 +182,10 @@ describe('working hours v2 (v3.0-c)', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it('switch off: no new query, and a stored note mode still sends to the customer', async () => {
+  it('switch off: the workspace week alone counts, and a stored note mode still sends to the customer', async () => {
     vi.stubEnv('WORKING_HOURS_V2_ENABLED', '');
     expect(await sendAwayMessage(input, now)).toBe('sent');
     expect(h.schedule).not.toHaveBeenCalled();
-    expect(guard()).toBe(false);
     expect(h.sql.some((sql) => sql.includes('conversation_notes'))).toBe(false);
   });
   it('follows the hours of the chat, not of the workspace', async () => {
@@ -225,6 +224,14 @@ describe('working hours v2 (v3.0-c)', () => {
   });
   it.each(['note', 'customer'])('a claim since closing time stops a second one under another key (%s)', async (mode) => {
     h.settings = { ...h.settings, away_reply_mode: mode };
+    h.prior = [{ one: 1 }];
+    expect(await sendAwayMessage(input, now)).toBe('already_sent');
+    expect(guard()).toBe(true);
+    expect(h.claims).toHaveLength(0);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+  it('switch turned off mid-stretch: a claim made while it was on still stops a second reply', async () => {
+    vi.stubEnv('WORKING_HOURS_V2_ENABLED', '');
     h.prior = [{ one: 1 }];
     expect(await sendAwayMessage(input, now)).toBe('already_sent');
     expect(guard()).toBe(true);

@@ -4,7 +4,7 @@
 // tags, company, consent, search, the 24-hour window) is one WHERE over
 // `conversations c LEFT JOIN contacts ct`, always with the account and the
 // member's agent visibility (inbox-scope.ts), and with the member's own
-// pending snoozes left out (except in the Reminders folder). Pages are keyset
+// pending snoozes left out (except in the Reminders folder and Archived). Pages are keyset
 // pages in the list's order: latest activity first (last_message_at DESC
 // NULLS LAST, id), or, for the open-window queue, the window closing soonest
 // first. Rows come back in the shape the browser's conversations resource
@@ -218,9 +218,12 @@ function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
   return and(parts);
 }
 
-/** Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them). */
+/**
+ * Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them) and in Archived: an
+ * archived chat is in no other view, Reminders included, so hiding it there would hide it everywhere.
+ */
 function snoozeSql(query: InboxListQuery): Prisma.Sql {
-  return query.filter === 'reminders' ? TRUE : NOT_SNOOZED;
+  return query.filter === 'reminders' || query.filter === 'archived' ? TRUE : NOT_SNOOZED;
 }
 
 /** Every condition of the query, over `FROM`. */

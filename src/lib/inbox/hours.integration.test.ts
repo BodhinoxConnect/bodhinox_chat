@@ -328,6 +328,18 @@ describe.skipIf(!fixtureDatabaseUrls())('working hours v2 (real database)', { ti
       expect(h.send).toHaveBeenCalledTimes(1);
     });
 
+    it('sends no second reply when the switch is turned off after a holiday moved the next opening', async () => {
+      await settings(week(), { away: true });
+      await holidayTomorrow();
+      const write = await customer();
+      const { outcome, conversationId } = await write();
+      expect(outcome).toBe('sent');
+      delete process.env.WORKING_HOURS_V2_ENABLED;
+      expect((await write()).outcome).toBe('already_sent');
+      expect(h.send).toHaveBeenCalledTimes(1);
+      expect(await claims(conversationId)).toHaveLength(1);
+    });
+
     it('note mode writes one private note and sends nothing; switch off sends as today', async () => {
       await settings(week(), { away: true, mode: 'note' });
       const write = await customer();
