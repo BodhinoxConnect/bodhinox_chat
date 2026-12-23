@@ -548,7 +548,26 @@
       "bulkConfirmMatching": "아직 불러오지 않은 대화를 포함해 필터와 일치하는 모든 대화가 변경됩니다.",
       "bulkConfirmResolve": "해결된 대화는 열림 보기에서 빠집니다.",
       "loadingMore": "더 불러오는 중",
-      "websiteVisitor": "웹사이트 방문자"
+      "websiteVisitor": "웹사이트 방문자",
+      "lastMessage": "마지막 메시지",
+      "lastMessageFrom": "시작일",
+      "lastMessageTo": "종료일",
+      "presetToday": "오늘",
+      "preset7Days": "최근 7일",
+      "preset30Days": "최근 30일",
+      "lastReplyBy": "마지막으로 답장한 사람",
+      "lastReplyAny": "누구나",
+      "lastReplyCustomer": "고객",
+      "lastReplyTeam": "팀",
+      "campaign": "캠페인",
+      "anyCampaignReset": "모든 채팅",
+      "anyCampaign": "캠페인을 받은 채팅",
+      "customField": "맞춤 필드",
+      "customFieldIs": "일치",
+      "customFieldContains": "포함",
+      "customFieldSet": "값 있음",
+      "customFieldValue": "값",
+      "applyFilter": "적용"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -644,7 +663,11 @@
       "blockBody": "자동 메시지, 플로우, AI 답장이 더 이상 전송되지 않고 이 대화는 해결됨으로 표시됩니다. 언제든지 차단을 해제할 수 있습니다.",
       "cancel": "취소",
       "blockConfirm": "차단",
-      "loadFailed": "메시지를 불러오지 못했습니다."
+      "loadFailed": "메시지를 불러오지 못했습니다.",
+      "notesOnlyOn": "메모만 보기",
+      "notesOnlyOff": "모든 메시지 보기",
+      "notesOnlyBar": "메모만 표시 중",
+      "showAllMessages": "모든 메시지 보기"
     },
     "sessionTimer": {
       "expired": "만료됨",
@@ -1276,7 +1299,8 @@
       "failed": "실패",
       "title": "폴더",
       "spam": "스팸",
-      "fromAds": "광고에서 온 채팅"
+      "fromAds": "광고에서 온 채팅",
+      "blocked": "차단됨"
     },
     "history": {
       "title": "채팅 기록",

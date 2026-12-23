@@ -548,7 +548,26 @@
       "bulkConfirmMatching": "Esto cambia todas las conversaciones que coinciden con el filtro, incluidas las que aún no se han cargado.",
       "bulkConfirmResolve": "Las conversaciones resueltas salen de la vista Abiertas.",
       "loadingMore": "Cargando más",
-      "websiteVisitor": "Visitante del sitio web"
+      "websiteVisitor": "Visitante del sitio web",
+      "lastMessage": "Último mensaje",
+      "lastMessageFrom": "Desde",
+      "lastMessageTo": "Hasta",
+      "presetToday": "Hoy",
+      "preset7Days": "Últimos 7 días",
+      "preset30Days": "Últimos 30 días",
+      "lastReplyBy": "Quién respondió último",
+      "lastReplyAny": "Cualquiera",
+      "lastReplyCustomer": "Cliente",
+      "lastReplyTeam": "Equipo",
+      "campaign": "Campaña",
+      "anyCampaignReset": "Cualquier chat",
+      "anyCampaign": "Recibió alguna campaña",
+      "customField": "Campo personalizado",
+      "customFieldIs": "Es",
+      "customFieldContains": "Contiene",
+      "customFieldSet": "Tiene un valor",
+      "customFieldValue": "Valor",
+      "applyFilter": "Aplicar"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -644,7 +663,11 @@
       "blockBody": "No le llegarán mensajes automáticos, flujos ni respuestas de IA y esta conversación se marcará como resuelta. Puedes desbloquearlo cuando quieras.",
       "cancel": "Cancelar",
       "blockConfirm": "Bloquear",
-      "loadFailed": "No se pudieron cargar estos mensajes."
+      "loadFailed": "No se pudieron cargar estos mensajes.",
+      "notesOnlyOn": "Mostrar solo notas",
+      "notesOnlyOff": "Mostrar todos los mensajes",
+      "notesOnlyBar": "Mostrando solo notas",
+      "showAllMessages": "Mostrar todos los mensajes"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -1276,7 +1299,8 @@
       "failed": "Fallidos",
       "title": "Carpetas",
       "spam": "Spam",
-      "fromAds": "Desde anuncios"
+      "fromAds": "Desde anuncios",
+      "blocked": "Bloqueados"
     },
     "history": {
       "title": "Historial del chat",

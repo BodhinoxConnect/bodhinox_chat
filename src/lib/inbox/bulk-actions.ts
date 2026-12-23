@@ -20,7 +20,8 @@ import {
 import { matchingConversationIds } from './conversation-list';
 import { inboxArchiveEnabled } from './resolve-flags';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { parseListQuery } from './inbox-filters';
+import { inboxFiltersV2Enabled } from './filters-v2-flag';
+import { hasV2ListParams, parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
@@ -84,7 +85,11 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
       const allowed = new Set(rows.map((row) => row.id));
       return { ids: wanted.filter((id) => allowed.has(id)), refusedIds: wanted.filter((id) => !allowed.has(id)) };
     }
-    const matching = await matchingConversationIds(tx, ctx, parseListQuery(new URLSearchParams(target.query), { webchat: webchatEnabled() }), MAX_BULK_CONVERSATIONS);
+    const params = new URLSearchParams(target.query);
+    // v3.0-b: a filter this server would ignore must never widen a bulk action (a tab left open while the switch went off).
+    if (!inboxFiltersV2Enabled() && hasV2ListParams(params)) throw new BulkConversationError('invalid_request');
+    const query = parseListQuery(params, { webchat: webchatEnabled(), filtersV2: inboxFiltersV2Enabled() });
+    const matching = await matchingConversationIds(tx, ctx, query, MAX_BULK_CONVERSATIONS);
     if (matching.length > MAX_BULK_CONVERSATIONS) throw new BulkConversationError('too_many', 400, matching.length);
     return { ids: matching, refusedIds: [] as string[] };
   });

@@ -32,6 +32,7 @@ import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
+import { NotesOnlyBar, useNotesOnly } from './notes-only';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
 import type { CallListItem } from '@/lib/calls/call-list';
@@ -447,6 +448,9 @@ export function MessageThread({
   // scroll into view) and which conversation the view was last positioned
   // for. Scrolled up into history, a resync or a new message keeps the place.
   const followBottomRef = useRef(true);
+  // v3.0-b: the thread shows only the team's notes, until the member leaves the chat, sends something or jumps to a message.
+  const notesOnly = useNotesOnly({ on: features?.filters_v2 === true, conversationId: conversation?.id ?? null, messages, jumpNonce: jumpRequest?.nonce ?? null, scrollRef, followBottomRef });
+  const showNotesOnly = notesOnly.showNotesOnly;
   const positionedForRef = useRef<string | null>(null);
   const lastShownIdRef = useRef<string | null>(null);
   // The conversation whose newest page is on screen; a fetch for the same
@@ -1657,7 +1661,7 @@ export function MessageThread({
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
+    showNotesOnly ? buildTimeline([], threadNotes.notes, false) : buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
       threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
       callPermission?.events),
     workspaceZone
@@ -2050,6 +2054,12 @@ export function MessageThread({
                   <PanelIcon icon={StickyNote} tone="amber" />
                   {notesOpen ? t('hideNotes') : t('showNotes')}
                 </DropdownMenuItem>
+                {features?.filters_v2 && (
+                  <DropdownMenuItem onClick={notesOnly.toggle} className="text-sm" data-thread-notes-only>
+                    <PanelIcon icon={StickyNote} tone="amber" />
+                    {showNotesOnly ? t('notesOnlyOff') : t('notesOnlyOn')}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
@@ -2176,6 +2186,7 @@ export function MessageThread({
           notesOpen ? 'hidden sm:flex' : 'flex'
         )}
       >
+      {showNotesOnly && <NotesOnlyBar onShowAll={notesOnly.showAll} />}
       {/* Messages Area */}
       <div
         ref={scrollRef}
@@ -2191,7 +2202,7 @@ export function MessageThread({
           </div>
         ) : loadFailedFor === conversationId ? (
           <InlineError message={t('loadFailed')} onRetry={() => setRetryToken((n) => n + 1)} />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !showNotesOnly ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground text-sm">
               {t('noMessagesYet')}
@@ -2202,7 +2213,7 @@ export function MessageThread({
           </div>
         ) : (
           <div className="space-y-4">
-            {history?.conversationId === conversationId &&
+            {!showNotesOnly && history?.conversationId === conversationId &&
               history?.hasOlder && (
                 <button
                   type="button"

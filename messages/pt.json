@@ -548,7 +548,26 @@
       "bulkConfirmMatching": "Isto altera todas as conversas que correspondem ao filtro, incluindo as que ainda não foram carregadas.",
       "bulkConfirmResolve": "As conversas resolvidas saem da visualização Abertas.",
       "loadingMore": "Carregando mais",
-      "websiteVisitor": "Visitante do site"
+      "websiteVisitor": "Visitante do site",
+      "lastMessage": "Última mensagem",
+      "lastMessageFrom": "De",
+      "lastMessageTo": "Até",
+      "presetToday": "Hoje",
+      "preset7Days": "Últimos 7 dias",
+      "preset30Days": "Últimos 30 dias",
+      "lastReplyBy": "Quem respondeu por último",
+      "lastReplyAny": "Qualquer um",
+      "lastReplyCustomer": "Cliente",
+      "lastReplyTeam": "Equipe",
+      "campaign": "Campanha",
+      "anyCampaignReset": "Qualquer conversa",
+      "anyCampaign": "Recebeu alguma campanha",
+      "customField": "Campo personalizado",
+      "customFieldIs": "É",
+      "customFieldContains": "Contém",
+      "customFieldSet": "Tem um valor",
+      "customFieldValue": "Valor",
+      "applyFilter": "Aplicar"
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -644,7 +663,11 @@
       "blockBody": "Nenhuma mensagem automática, fluxo ou resposta de IA chegará até ele e esta conversa será marcada como resolvida. Você pode desbloquear quando quiser.",
       "cancel": "Cancelar",
       "blockConfirm": "Bloquear",
-      "loadFailed": "Não foi possível carregar estas mensagens."
+      "loadFailed": "Não foi possível carregar estas mensagens.",
+      "notesOnlyOn": "Mostrar só as notas",
+      "notesOnlyOff": "Mostrar todas as mensagens",
+      "notesOnlyBar": "Mostrando só as notas",
+      "showAllMessages": "Mostrar todas as mensagens"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -1276,7 +1299,8 @@
       "failed": "Com falha",
       "title": "Pastas",
       "spam": "Spam",
-      "fromAds": "De anúncios"
+      "fromAds": "De anúncios",
+      "blocked": "Bloqueados"
     },
     "history": {
       "title": "Histórico do chat",

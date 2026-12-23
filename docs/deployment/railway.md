@@ -2477,3 +2477,12 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** on a test number with a linked catalogue, open a product in WhatsApp, use "Message business" and send: the chat shows the product above the message. Unlink the catalogue in Bodhinox and reload: it says "Product not found".
 - **Watch:** nothing new is logged. `[webhook] reply context parent not found` now also appears for product questions (it logs Meta's message id only). A carousel Meta refuses logs `[send-product] WhatsApp rejected` with its numbers only and is not retried.
 - **Rollback:** unset the variables (redeploy web for the build variable). The cards and the tab disappear; the column and stored ids stay. Leave the migration in place.
+
+### More chat list filters (v3.0-b), off by default
+
+- **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.
+- **One new variable:** `INBOX_FILTERS_V2_ENABLED=true` (exactly) on Bodhinox-Web only. Read at run time: a restart is enough. No job, route, table, dependency or Meta permission; the worker does not read it.
+- **While it is off:** the inbox is unchanged. A saved view with one of the new filters opens without that filter, and a bulk action from a tab that still has one is refused.
+- **Check after turning it on:** in the inbox's **Filter** button pick **Last message**, **Last 7 days**: the count and the rows change together. Block a test contact: its chat is under **Blocked** in the status menu and still in All. As an agent limited to their own chats, the same filters show only their chats.
+- **Watch:** 503 `timeout` answers of `GET /api/inbox/conversations` (the list's 8 second limit).
+- **Rollback:** unset the variable. Leave the index in place.

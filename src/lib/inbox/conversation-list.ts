@@ -1,7 +1,8 @@
 // The inbox conversation list, paged and filtered in SQL (batch 7). Server only.
 //
 // Every filter the list offers (views and folders, channel, number, agent,
-// tags, company, consent, search, the 24-hour window) is one WHERE over
+// tags, company, consent, search, the 24-hour window; v3.0-b: last message
+// dates, campaign, custom field, who replied last) is one WHERE over
 // `conversations c LEFT JOIN contacts ct`, always with the account and the
 // member's agent visibility (inbox-scope.ts), and with the member's own
 // pending snoozes left out (except in the Reminders folder). Pages are keyset
@@ -13,6 +14,7 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getResource } from '@/lib/data/contracts';
+import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
 import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
@@ -70,6 +72,8 @@ const NOT_SNOOZED = Prisma.sql`NOT EXISTS (SELECT 1 FROM conversation_reminders 
     AND snz.kind = 'snooze' AND snz.status = 'pending' AND snz.remind_at > now())`;
 const FROM = Prisma.sql`conversations c LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id`;
 const TRUE = Prisma.sql`TRUE`;
+/** v3.0-b: the workspace time zone (Settings > Workspace), read once per query. */
+const WORKSPACE_TZ = Prisma.raw(`COALESCE((SELECT s.timezone FROM workspace_inbox_settings s WHERE s.account_id = app_account_id()), 'Asia/Kolkata')`);
 
 const and = (parts: Prisma.Sql[]) => (parts.length ? Prisma.join(parts, ' AND ') : TRUE);
 
@@ -136,12 +140,15 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
     case 'archived':
       // archiveSql picks the chats.
       return inboxArchiveEnabled() ? TRUE : Prisma.sql`FALSE`;
+    case 'blocked':
+      // `ct` is in scope wherever a query's own filter gets here (FROM); countsFor's first query names only fixed views.
+      return inboxFiltersV2Enabled() ? Prisma.sql`ct.blocked_at IS NOT NULL` : Prisma.sql`FALSE`;
     default:
       return Prisma.sql`FALSE`;
   }
 }
 
-/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, search. */
+/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, the v3.0-b filters, search. */
 export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (query.channel) parts.push(Prisma.sql`c.channel = ${query.channel}`);
@@ -161,6 +168,30 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
     parts.push(Prisma.sql`(c.channel = 'whatsapp' AND ct.opted_out_at IS NULL AND ct.opted_in_at IS NOT NULL)`);
   if (query.consent === 'none')
     parts.push(Prisma.sql`(c.channel = 'whatsapp' AND ct.opted_out_at IS NULL AND ct.opted_in_at IS NULL)`);
+  // v3.0-b (parseListQuery leaves all five null while the switch is off). Whole days in the workspace time zone; bare
+  // bounds on last_message_at, so they stay a range on conversations_list_order_idx.
+  if (query.lastFrom) parts.push(Prisma.sql`c.last_message_at >= (${query.lastFrom}::date::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
+  if (query.lastTo) parts.push(Prisma.sql`c.last_message_at < ((${query.lastTo}::date + 1)::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
+  // Was sent a campaign, in the chat of the number it went out from; an Instagram recipient names its exact chat.
+  if (query.campaign)
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM broadcast_recipients br
+      JOIN broadcasts b ON b.account_id = br.account_id AND b.id = br.broadcast_id
+      WHERE br.account_id = c.account_id AND br.contact_id = c.contact_id AND br.sent_at IS NOT NULL AND b.channel = c.channel
+        AND (b.whatsapp_config_id IS NULL OR c.whatsapp_config_id IS NULL OR b.whatsapp_config_id = c.whatsapp_config_id)
+        AND (b.channel <> 'instagram' OR br.conversation_id IS NULL OR br.conversation_id = c.id)
+        ${query.campaign === 'any' ? Prisma.empty : Prisma.sql`AND br.broadcast_id = ${query.campaign}::uuid`})`);
+  if (query.customField) {
+    const { id, op, value } = query.customField;
+    const holds = op === 'set' ? Prisma.sql`btrim(COALESCE(v.value, '')) <> ''`
+      : op === 'contains' ? Prisma.sql`v.value ILIKE ${likePattern(value)}`
+        : Prisma.sql`lower(btrim(v.value)) = lower(${value})`;
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM contact_custom_values v
+      WHERE v.account_id = c.account_id AND v.contact_id = c.contact_id AND v.custom_field_id = ${id}::uuid AND ${holds})`);
+  }
+  if (query.lastReplyBy === 'customer')
+    parts.push(Prisma.sql`(${LAST_CUSTOMER} IS NOT NULL AND (${LAST_REPLY} IS NULL OR ${LAST_CUSTOMER} > ${LAST_REPLY}))`);
+  if (query.lastReplyBy === 'team')
+    parts.push(Prisma.sql`(${LAST_REPLY} IS NOT NULL AND (${LAST_CUSTOMER} IS NULL OR ${LAST_REPLY} >= ${LAST_CUSTOMER}))`);
   const search = query.search.trim();
   if (search) {
     const pattern = likePattern(search);
@@ -335,7 +366,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true; filters_v2?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -456,8 +487,9 @@ export async function listInboxConversations(
         ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}),
         // v3.0-a: a resolve has follow-ups (use POST /api/conversations/{id}/resolve), and chats can be archived.
         ...(resolveHandbackEnabled() || resolveSummaryEnabled() ? { resolve_actions: true as const } : {}),
-        ...(inboxArchiveEnabled() ? { archive: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive) result.features = features;
+        ...(inboxArchiveEnabled() ? { archive: true as const } : {}),
+        ...(inboxFiltersV2Enabled() ? { filters_v2: true as const } : {}) };
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive || features.filters_v2) result.features = features;
     }
     return result;
   });

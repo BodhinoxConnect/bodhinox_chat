@@ -2,7 +2,8 @@
 //   in SQL (src/lib/inbox/conversation-list.ts). Any member (viewer+); only the
 //   conversations the member may see (agent visibility), numbers masked for a
 //   masked member. The filter is the list query (inbox-filters.ts listQueryParams:
-//   scope, filter, channel, number, agent, agentMode, tags, company, consent, q, session).
+//   scope, filter, channel, number, agent, agentMode, tags, company, consent, q, session;
+//   v3.0-b, while INBOX_FILTERS_V2_ENABLED is on: lm_from, lm_to, campaign, cf, cf_op, cf_v, last_by).
 //   Three modes:
 //   - a page: cursor= (from the previous page) and limit= (1..100, default 50).
 //     200 { conversations, nextCursor, counts?, companies? }; counts and
@@ -24,6 +25,7 @@ import {
   listInboxConversations,
   matchInboxConversations,
 } from '@/lib/inbox/conversation-list';
+import { inboxFiltersV2Enabled } from '@/lib/inbox/filters-v2-flag';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
     const limit = await checkRateLimit(`inbox-list:${ctx.userId}`, { limit: 240, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;
-    const query = parseListQuery(params, { webchat: webchatEnabled() });
+    const query = parseListQuery(params, { webchat: webchatEnabled(), filtersV2: inboxFiltersV2Enabled() });
     const tenant = tenantOf(ctx);
     const ids = params.get('ids');
     const since = params.get('since');

@@ -548,7 +548,26 @@
       "bulkConfirmMatching": "This changes every conversation that matches the filter, including ones not loaded yet.",
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
       "loadingMore": "Loading more",
-      "websiteVisitor": "Website visitor"
+      "websiteVisitor": "Website visitor",
+      "lastMessage": "Last message",
+      "lastMessageFrom": "From",
+      "lastMessageTo": "To",
+      "presetToday": "Today",
+      "preset7Days": "Last 7 days",
+      "preset30Days": "Last 30 days",
+      "lastReplyBy": "Who replied last",
+      "lastReplyAny": "Anyone",
+      "lastReplyCustomer": "Customer",
+      "lastReplyTeam": "Team",
+      "campaign": "Campaign",
+      "anyCampaignReset": "Any chat",
+      "anyCampaign": "Got any campaign",
+      "customField": "Custom field",
+      "customFieldIs": "Is",
+      "customFieldContains": "Contains",
+      "customFieldSet": "Has a value",
+      "customFieldValue": "Value",
+      "applyFilter": "Apply"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -644,7 +663,11 @@
       "blockBody": "No automated messages, flows or AI replies will reach them and this conversation will be resolved. You can unblock them at any time.",
       "cancel": "Cancel",
       "blockConfirm": "Block",
-      "loadFailed": "Couldn't load these messages."
+      "loadFailed": "Couldn't load these messages.",
+      "notesOnlyOn": "Show notes only",
+      "notesOnlyOff": "Show all messages",
+      "notesOnlyBar": "Showing notes only",
+      "showAllMessages": "Show all messages"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -1276,7 +1299,8 @@
       "failed": "Failed",
       "title": "Folders",
       "spam": "Spam",
-      "fromAds": "From ads"
+      "fromAds": "From ads",
+      "blocked": "Blocked"
     },
     "history": {
       "title": "Chat history",
