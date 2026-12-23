@@ -13,6 +13,8 @@ import { executeMembershipRpc } from './memberships';
 import { dataError } from '@/lib/data/errors';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
+import { isOpen } from '@/lib/inbox/hours';
+import { agentStatusV2Enabled } from '@/lib/presence-away';
 import {
   loadPhoneMask,
   maskContactRow,
@@ -124,6 +126,10 @@ export async function executeRpc<T = LegacyData>(
             data: (await maskedContactsByTags(tx, context.accountId, args)) as T,
             error: null,
           };
+        // v3.0-d: outside their shift a member's heartbeat is accepted but not written, so they read as offline.
+        if (name === 'touch_presence' && agentStatusV2Enabled() && context.userId
+          && !(await isOpen(tx, context.accountId, { kind: 'member', userId: context.userId })))
+          return { data: null, error: null };
         const values: unknown[] = [];
         const parameters = Object.entries(contract.args).map(
           ([key, column]) => {

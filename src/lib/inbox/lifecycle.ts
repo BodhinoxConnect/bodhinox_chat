@@ -7,6 +7,7 @@ import { usableTranscript } from '@/lib/ai/voice-note';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { consentKeyword, quickReplyOptOut } from '@/lib/contacts/consent';
 import { parseResubscribeButtonId, readWhatsAppConsentSettings, whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings';
+import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
@@ -174,7 +175,10 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       try {
         const member = await fromLink('message');
         await tx.$executeRaw`RELEASE SAVEPOINT inbound_link`;
-        if (member) return { ...result, state: 'assigned', routedTo: member };
+        if (member) {
+          await ownerFromAssignment(tx, { accountId }, [conversationId], member);
+          return { ...result, state: 'assigned', routedTo: member };
+        }
       } catch (error) {
         await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_link`;
         if (!isAssigneeRefusal(error)) throw error;
@@ -209,6 +213,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       channel,
       instagramAccountId: row.instagram_account_id,
       webWidgetId: row.web_widget_id,
+      // v3.0-d: rules on contact fields read them from here.
+      contactId: input.contactId,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
       // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
       withinWorkingHours: workingHoursV2Enabled()
@@ -242,6 +248,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       }
     }
     if (!route) return { ...result, state: 'requesting' };
+    if (assigned.length) await ownerFromAssignment(tx, { accountId }, [conversationId], route.assignee);
     if (route.reassignAfterMinutes && assigned.length)
       await queueReassign(tx, {
         accountId, conversationId, ruleId: route.ruleId, assignee: route.assignee, cycle: row.reopened_count, attempt: 0,
@@ -258,10 +265,14 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
  */
 export async function claimOnAgentReply(tenant: TenantContext, conversationId: string): Promise<boolean> {
   if (!tenant.userId || !tenant.role || tenant.role === 'viewer') return false;
-  const updated = await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE conversations SET assigned_agent_id=${tenant.userId}::uuid
+  const { userId } = tenant;
+  return withTenant(tenant, async (tx) => {
+    const updated = await tx.$executeRaw`UPDATE conversations SET assigned_agent_id=${userId}::uuid
     WHERE account_id=${tenant.accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL
-      AND status<>'closed' AND lifecycle_state IN ('requesting','bot')`);
-  return updated > 0;
+      AND status<>'closed' AND lifecycle_state IN ('requesting','bot')`;
+    if (updated) await ownerFromAssignment(tx, tenant, [conversationId], userId);
+    return updated > 0;
+  });
 }
 
 /** Resolve one batch of idle conversations. Worker only. Returns how many it resolved. */

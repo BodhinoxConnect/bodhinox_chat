@@ -4,7 +4,8 @@
 // spread over online agents, or the routing rules, the default) and, while
 // ROUTING_WORKLOAD_ENABLED is on (ie-c), who gets the next chat (in turn, or the
 // fewest open chats) are saved through PUT /api/inbox/settings; each agent's limit on open conversations through
-// PUT /api/account/members/:userId/capacity. Every member reads the mode; admins
+// PUT /api/account/members/:userId/capacity. v3.0-d: whether an assignee becomes the owner of a contact
+// without one, while CONTACT_OWNER_AUTO_ENABLED is on. Every member reads the mode; admins
 // and owners change both (the routes check the role again).
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import {
@@ -89,6 +91,21 @@ export function AssignmentMethodGroup({ settings, available, disabled, onChange 
   );
 }
 
+/** v3.0-d: the assignee becomes the contact's owner. Nothing while the server reports the switch off. */
+export function ContactOwnerGroup({ settings, available, disabled, onChange }: {
+  settings: WorkspaceInboxSettings; available: boolean; disabled: boolean; onChange: (on: boolean) => void;
+}) {
+  const t = useTranslations('inboxSettings.assignment');
+  if (!available) return null;
+  return (
+    <SettingsGroup>
+      <SettingsRow label={t('ownerAuto')} hint={t('ownerAutoHint')} htmlFor="auto-contact-owner">
+        <Switch id="auto-contact-owner" checked={settings.auto_contact_owner} disabled={disabled} onCheckedChange={onChange} />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
 interface CapacityRow {
   member: AccountMember;
   max: number | null;
@@ -100,6 +117,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('inboxSettings.assignment');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
   const [methodAvailable, setMethodAvailable] = useState(false);
+  const [ownerAvailable, setOwnerAvailable] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<CapacityRow[]>([]);
@@ -108,10 +126,11 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean }) => {
+      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean; contact_owner_auto_available?: boolean }) => {
         if (!live) return;
         setSettings(json.settings);
         setMethodAvailable(json.workload_routing_available === true);
+        setOwnerAvailable(json.contact_owner_auto_available === true);
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
@@ -141,7 +160,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     return () => { live = false; };
   }, [canEdit]);
 
-  const change = async <K extends 'auto_assign_mode' | 'auto_assign_method'>(key: K, value: InboxBehaviourSettings[K]) => {
+  const change = async <K extends 'auto_assign_mode' | 'auto_assign_method' | 'auto_contact_owner'>(key: K, value: InboxBehaviourSettings[K]) => {
     if (!settings || value === settings[key]) return;
     setSaving(true);
     try {
@@ -210,6 +229,10 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       {settings && (
         <AssignmentMethodGroup settings={settings} available={methodAvailable} disabled={!canEdit || saving}
           onChange={(method) => void change('auto_assign_method', method)} />
+      )}
+      {settings && (
+        <ContactOwnerGroup settings={settings} available={ownerAvailable} disabled={!canEdit || saving}
+          onChange={(on) => void change('auto_contact_owner', on)} />
       )}
       {settings && canEdit && rows.length > 0 && (
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>

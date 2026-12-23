@@ -1,6 +1,8 @@
+import { Prisma } from '@prisma/client'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
-import { eligibleMembers } from '@/lib/inbox/routing'
+import { eligibleMembers, onShift } from '@/lib/inbox/routing'
+import { agentStatusV2Enabled } from '@/lib/presence-away'
 
 /** The member after `last` in a stable order, wrapping to the start. */
 export function pickNextMember(memberIds: string[], last: string | null): string | null {
@@ -11,6 +13,8 @@ export function pickNextMember(memberIds: string[], last: string | null): string
 /**
  * Next owner/admin/agent in a fair rotation; viewers cannot reply, and members who switched
  * themselves to Away (member_presence.manual_away, D2) are not given new chats, so both are skipped.
+ * With AGENT_STATUS_V2_ENABLED (v3.0-d) so are Busy members (manual_busy), and with ROUTING_V2_ENABLED
+ * members outside their shift (onShift).
  */
 export async function nextRoundRobinAgent(accountId: string): Promise<string | null> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
@@ -22,9 +26,12 @@ export async function nextRoundRobinAgent(accountId: string): Promise<string | n
       SELECT m.user_id::text FROM account_memberships m
       WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin','agent')
         AND NOT EXISTS (SELECT 1 FROM member_presence p
-          WHERE p.account_id=m.account_id AND p.user_id=m.user_id AND p.manual_away)
+          WHERE p.account_id=m.account_id AND p.user_id=m.user_id
+            AND (p.manual_away ${agentStatusV2Enabled() ? Prisma.sql`OR p.manual_busy` : Prisma.empty}))
       ORDER BY m.user_id::text`
-    const next = pickNextMember(members.map((m) => m.user_id), cursor?.last_user_id ?? null)
+    const ids = members.map((m) => m.user_id)
+    const working = await onShift(tx, accountId, new Set(ids))
+    const next = pickNextMember(ids.filter((id) => working.has(id)), cursor?.last_user_id ?? null)
     if (next) {
       await tx.$executeRaw`UPDATE assignment_cursors SET last_user_id=${next}::uuid
         WHERE account_id=${accountId}::uuid`

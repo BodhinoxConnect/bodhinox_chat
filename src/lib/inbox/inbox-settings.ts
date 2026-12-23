@@ -23,8 +23,9 @@ import {
  * whether WhatsApp customers see blue ticks when their chat is read, (left-c) whether a
  * WhatsApp message the customer deleted is kept with a label, and (ie-c) whether
  * automatic assignment takes turns or picks the member with the fewest open chats, (v3.0-a) whether a member's
- * resolve gives the chat back to the bot and writes an AI summary note, and (v3.0-c)
- * whether the away text goes to the customer or into a private note. Every member reads
+ * resolve gives the chat back to the bot and writes an AI summary note, (v3.0-c)
+ * whether the away text goes to the customer or into a private note, and (v3.0-d) whether the
+ * assignee becomes the owner of a contact without one. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -37,7 +38,7 @@ export type InboxSettingsErrorCode =
   | 'invalid_timezone' | 'invalid_working_hours' | 'invalid_away_message' | 'invalid_auto_resolve' | 'invalid_sla'
   | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder'
   | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method'
-  | 'invalid_resolve_handback' | 'invalid_resolve_summary' | 'invalid_away_mode';
+  | 'invalid_resolve_handback' | 'invalid_resolve_summary' | 'invalid_away_mode' | 'invalid_contact_owner_auto';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -90,6 +91,7 @@ function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
     resolve_handback_enabled: row.resolve_handback_enabled !== false,
     resolve_summary_enabled: row.resolve_summary_enabled === true,
     away_reply_mode: (AWAY_REPLY_MODES as readonly string[]).includes(row.away_reply_mode) ? row.away_reply_mode as AwayReplyMode : 'customer',
+    auto_contact_owner: row.auto_contact_owner === true,
   };
 }
 
@@ -98,7 +100,7 @@ export async function readInboxSettings(tx: TenantTransaction, accountId: string
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT timezone,working_hours,away_message_enabled,away_message,
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
     agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-    keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode
+    keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -158,6 +160,8 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   if (summary !== undefined && typeof summary !== 'boolean') throw new InboxSettingsError('invalid_resolve_summary');
   const awayMode = input.away_reply_mode;
   if (awayMode !== undefined && !(AWAY_REPLY_MODES as readonly unknown[]).includes(awayMode)) throw new InboxSettingsError('invalid_away_mode');
+  const contactOwner = input.auto_contact_owner;
+  if (contactOwner !== undefined && typeof contactOwner !== 'boolean') throw new InboxSettingsError('invalid_contact_owner_auto');
   return {
     timezone: input.timezone,
     working_hours: workingHours,
@@ -176,6 +180,7 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
     ...(handback === undefined ? {} : { resolve_handback_enabled: handback }),
     ...(summary === undefined ? {} : { resolve_summary_enabled: summary }),
     ...(awayMode === undefined ? {} : { away_reply_mode: awayMode as AwayReplyMode }),
+    ...(contactOwner === undefined ? {} : { auto_contact_owner: contactOwner }),
   };
 }
 
@@ -209,12 +214,13 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const handback = settings.resolve_handback_enabled ?? null;
   const summary = settings.resolve_summary_enabled ?? null;
   const awayMode = settings.away_reply_mode ?? null;
+  const contactOwner = settings.auto_contact_owner ?? null;
   return withTenant(tenant, async (tx) => {
     const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
         agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-        keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode)
+        keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner)
       VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
         ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
@@ -222,7 +228,7 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
         COALESCE(${reminder}::integer,15),COALESCE(${readReceipts}::boolean,false),
         COALESCE(${keepDeleted}::boolean,false),COALESCE(${method}::text,'round_robin'),
         COALESCE(${handback}::boolean,true),COALESCE(${summary}::boolean,false),
-        COALESCE(${awayMode}::text,'customer'))
+        COALESCE(${awayMode}::text,'customer'),COALESCE(${contactOwner}::boolean,false))
       ON CONFLICT(account_id) DO UPDATE SET timezone=EXCLUDED.timezone,working_hours=EXCLUDED.working_hours,
         away_message_enabled=EXCLUDED.away_message_enabled,away_message=EXCLUDED.away_message,
         auto_resolve_after_hours=EXCLUDED.auto_resolve_after_hours,sla_first_response_minutes=EXCLUDED.sla_first_response_minutes,
@@ -238,7 +244,8 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
         auto_assign_method=COALESCE(${method}::text, workspace_inbox_settings.auto_assign_method),
         resolve_handback_enabled=COALESCE(${handback}::boolean, workspace_inbox_settings.resolve_handback_enabled),
         resolve_summary_enabled=COALESCE(${summary}::boolean, workspace_inbox_settings.resolve_summary_enabled),
-        away_reply_mode=COALESCE(${awayMode}::text, workspace_inbox_settings.away_reply_mode)`;
+        away_reply_mode=COALESCE(${awayMode}::text, workspace_inbox_settings.away_reply_mode),
+        auto_contact_owner=COALESCE(${contactOwner}::boolean, workspace_inbox_settings.auto_contact_owner)`;
     return readInboxSettings(tx, tenant.accountId);
   });
 }

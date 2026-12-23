@@ -23,6 +23,7 @@ import { webchatEnabled } from '@/lib/webchat/config';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { hasV2ListParams, parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
+import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
 /** The most conversations one "every conversation matching" action reaches. */
@@ -105,6 +106,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           // conversations trigger skips while app.bulk_action is on for this transaction).
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           changedIds = await assignConversations(tx, ctx.accountId, chunk, action.agentId);
+          if (action.agentId) await ownerFromAssignment(tx, ctx, changedIds, action.agentId);
           break;
         case 'resolve':
           // v1.2-c: closing several chats at once sends no conversation.closed webhooks.

@@ -59,7 +59,10 @@
     "availability": {
       "available": "대화 가능",
       "away": "자리 비움",
-      "awayHint": "새 채팅이 배정되지 않습니다"
+      "awayHint": "새 채팅이 배정되지 않습니다",
+      "busy": "바쁨",
+      "busyHint": "새 채팅이 배정되지 않습니다",
+      "offShift": "근무 시간이 끝났습니다. 오프라인으로 표시되며 자동 배정 채팅을 받지 않습니다."
     },
     "campaigns": "캠페인",
     "sales": "판매",
@@ -5918,7 +5921,13 @@
         "savedToast": "{name}님의 로그인 전화번호를 저장했습니다",
         "removedToast": "{name}님의 로그인 전화번호를 삭제했습니다",
         "loadFailed": "로그인 전화번호를 불러오지 못했습니다. 닫고 다시 시도하세요."
-      }
+      },
+      "setAvailable": "대화 가능으로 설정",
+      "setBusy": "바쁨으로 설정",
+      "setAway": "자리 비움으로 설정",
+      "statusSaved": "{name}님의 상태를 변경했습니다",
+      "statusFailed": "상태를 변경하지 못했습니다",
+      "busyCount": "{count} 바쁨"
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -7326,7 +7335,27 @@
       "channelWebchat": "웹사이트 채팅",
       "widget": "웹사이트 위젯",
       "anyWidget": "모든 위젯",
-      "deletedWidget": "삭제된 위젯"
+      "deletedWidget": "삭제된 위젯",
+      "fields": "연락처 정보",
+      "fieldLabel": "연락처 필드",
+      "opLabel": "비교 방식",
+      "field_name": "이름",
+      "field_email": "이메일",
+      "field_company": "회사",
+      "field_city": "도시",
+      "field_phone": "전화번호",
+      "op_equals": "일치",
+      "op_not_equals": "일치하지 않음",
+      "op_contains": "포함",
+      "op_starts_with": "다음으로 시작",
+      "op_is_set": "입력됨",
+      "op_is_not_set": "비어 있음",
+      "fieldValue": "값",
+      "addField": "조건 추가",
+      "removeField": "조건 삭제",
+      "deletedField": "삭제된 필드",
+      "fieldsSummary": "{count, plural, other {연락처 조건 #개}}",
+      "fieldsOff": "연락처 정보 조건이 현재 꺼져 있습니다. 이 규칙은 어떤 채팅에도 적용되지 않으며, 다시 켜질 때까지 저장할 수 없습니다."
     },
     "teams": {
       "title": "팀",
@@ -10145,7 +10174,8 @@
       "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요.",
       "invalid_away_mode": "부재 답장을 고객에게 보낼지 비공개 메모로 남길지 선택하세요.",
       "invalid_resolve_handback": "해결된 채팅을 봇에게 다시 넘길지 선택하세요.",
-      "invalid_resolve_summary": "채팅을 해결할 때 요약 메모를 작성할지 선택하세요."
+      "invalid_resolve_summary": "채팅을 해결할 때 요약 메모를 작성할지 선택하세요.",
+      "invalid_contact_owner_auto": "연락처 소유자 자동 지정은 켜짐 또는 꺼짐이어야 합니다."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10159,7 +10189,8 @@
       "limit": "워크스페이스당 배정 규칙은 최대 50개입니다.",
       "not_found": "해당 규칙이 더 이상 존재하지 않습니다.",
       "unknown_team": "해당 팀이 더 이상 존재하지 않습니다.",
-      "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다."
+      "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다.",
+      "unknown_field": "사용자 지정 필드 중 하나가 더 이상 존재하지 않습니다."
     },
     "notes": {
       "invalidRequest": "메모를 JSON 객체로 보내 주세요.",
@@ -10300,6 +10331,10 @@
       "invalid_shifts": "근무 시간을 확인하세요. 하루 최대 4개이며, 시작 시간은 서로 달라야 하고 종료 시간은 시작 시간과 달라야 합니다.",
       "unknown_member": "이 워크스페이스의 멤버가 아닙니다.",
       "not_found": "해당 항목이 더 이상 존재하지 않습니다. 페이지를 새로고침하세요."
+    },
+    "presence": {
+      "invalid_status": "대화 가능, 바쁨, 자리 비움 중에서 선택하세요.",
+      "unknown_member": "이 워크스페이스의 멤버가 아닙니다."
     }
   },
   "Api": {
@@ -10857,7 +10892,9 @@
       "methodTitle": "다음 채팅을 받을 상담원",
       "methodHelp": "채팅을 균등하게 나눌 때와, 여러 상담원이나 팀에 채팅을 나누는 규칙에 적용됩니다.",
       "method_round_robin": "순서대로",
-      "method_fewest_open": "진행 중인 채팅이 가장 적은 상담원"
+      "method_fewest_open": "진행 중인 채팅이 가장 적은 상담원",
+      "ownerAuto": "담당자를 연락처 소유자로 지정",
+      "ownerAutoHint": "연락처에 소유자가 없을 때만 적용됩니다. 직접 지정한 소유자는 바뀌지 않습니다."
     },
     "visibility": {
       "title": "상담원이 볼 수 있는 대화",

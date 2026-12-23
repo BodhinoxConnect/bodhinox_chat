@@ -2486,3 +2486,14 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check after turning it on:** in the inbox's **Filter** button pick **Last message**, **Last 7 days**: the count and the rows change together. Block a test contact: its chat is under **Blocked** in the status menu and still in All. As an agent limited to their own chats, the same filters show only their chats.
 - **Watch:** 503 `timeout` answers of `GET /api/inbox/conversations` (the list's 8 second limit).
 - **Rollback:** unset the variable. Leave the index in place.
+
+### Routing on contact fields and shifts, Busy status, automatic contact owner (v3.0-d), off by default
+
+- **Migrations (additive):** `20270320200000_agent_status_v2` adds `member_presence.manual_busy boolean NOT NULL DEFAULT false` (no rewrite) and lets admins and owners write a member's presence row in their own workspace; `20270320200100_auto_contact_owner` adds `workspace_inbox_settings.auto_contact_owner boolean NOT NULL DEFAULT false`; `20270320200200_contact_activity_worker_insert` lets the worker add contact timeline rows. If one aborts on its lock timeout: `prisma migrate resolve --rolled-back <name>`, then the job again.
+- **Deploy order:** after v3.0-c, and the migrations must be in before web **and** worker (both read the new columns' tables, even with the switches off).
+- **Three new switches:** `ROUTING_V2_ENABLED`, `AGENT_STATUS_V2_ENABLED` and `CONTACT_OWNER_AUTO_ENABLED` (all off; exactly `true`), independent of each other. Set each on Bodhinox-Worker first, wait until it is live, then on Bodhinox-Web. Read at run time: a restart is enough. Shifts in assignment and going offline after a shift also need `WORKING_HOURS_V2_ENABLED`. No job type, dependency or Meta permission.
+- **Behaviour change with the variables unset:** none a person can see. `GET /api/inbox/settings` and `GET /api/inbox/routing-rules` carry one more availability flag each, and signed-in pages make one extra request that answers 404.
+- **Watch out:** with `AGENT_STATUS_V2_ENABLED` and shifts on, a member outside their shift shows as offline even while working, and an incoming call never rings for them alone; one that rings for everyone still rings in a tab they left open.
+- **Check:** in an internal workspace, set yourself Busy and write from a test phone: the even spread gives the chat to someone else. Add a rule "City is Pune", write from a contact with that city, and see the rule's member get it.
+- **Watch:** `presence.status_set` in Settings > Audit log, and a log line of the automatic owner (workspace id and error code only) when it could not be saved.
+- **Rollback:** unset the variable on web and worker. With `ROUTING_V2_ENABLED` unset, a rule with contact conditions matches no chat, so its chats go on to the next rule: check the rules first. A stored Busy is kept and ignored; owners already set stay. Leave the migrations in place.

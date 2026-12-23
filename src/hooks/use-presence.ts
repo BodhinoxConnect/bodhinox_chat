@@ -5,6 +5,7 @@ import type { RealtimeChannel } from "@/lib/data/types";
 
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useStatusV2Available } from "@/lib/presence-manual";
 import {
   derivePresence,
   type PresenceRow,
@@ -44,6 +45,8 @@ interface UsePresenceResult {
  */
 export function usePresence(enabled = true): UsePresenceResult {
   const { accountId } = useAuth();
+  // v3.0-d: a stored Busy flag shows only while the server offers the status.
+  const showBusy = useStatusV2Available();
 
   // Presence rows keyed by user_id, held in immutable state — each
   // update replaces the Map so React renders and the derived getters
@@ -65,12 +68,14 @@ export function usePresence(enabled = true): UsePresenceResult {
       user_id: string;
       status: StoredPresence;
       last_seen_at: string;
+      manual_busy?: boolean;
     }) => {
       setRows((prev) => {
         const next = new Map(prev);
         next.set(row.user_id, {
           status: row.status,
           last_seen_at: row.last_seen_at,
+          manual_busy: row.manual_busy === true,
         });
         return next;
       });
@@ -107,6 +112,7 @@ export function usePresence(enabled = true): UsePresenceResult {
               user_id: string;
               status: StoredPresence;
               last_seen_at: string;
+              manual_busy?: boolean;
             },
           );
         },
@@ -115,7 +121,7 @@ export function usePresence(enabled = true): UsePresenceResult {
 
     db
       .from("member_presence")
-      .select("user_id, status, last_seen_at")
+      .select("user_id, status, last_seen_at, manual_busy")
       .eq("account_id", accountId)
       .then(({ data, error }) => {
         if (cancelled) return;
@@ -130,6 +136,7 @@ export function usePresence(enabled = true): UsePresenceResult {
             const incoming: PresenceRow = {
               status: r.status as StoredPresence,
               last_seen_at: r.last_seen_at as string,
+              manual_busy: r.manual_busy === true,
             };
             const existing = next.get(userId);
             // A live event that arrived first must win over a staler
@@ -162,9 +169,14 @@ export function usePresence(enabled = true): UsePresenceResult {
   const getPresence = useCallback(
     (userId: string): PresenceStatus => {
       const row = rows.get(userId);
-      return derivePresence(row?.status, row?.last_seen_at, now);
+      return derivePresence(
+        row?.status,
+        row?.last_seen_at,
+        now,
+        showBusy && row?.manual_busy === true,
+      );
     },
-    [rows, now],
+    [rows, now, showBusy],
   );
 
   return { getPresence, getRow, now };
