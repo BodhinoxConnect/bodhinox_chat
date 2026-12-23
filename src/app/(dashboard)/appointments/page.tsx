@@ -126,21 +126,24 @@ function AppointmentsContent() {
     { label: t('screen.bookingSettings'), icon: Settings2, onSelect: () => navigate({ tab: 'settings' }) },
   ] : undefined;
 
+  // A setup page: its name with a back arrow, and its own Add button instead of "Add appointment".
+  const setupHead = (add?: React.ReactNode) => (
+    <PageHeader titleInBar className="mb-0" title={t('title')} primaryAction={add} moreActions={moreActions}>
+      {tab !== 'schedule' && (
+        <>
+          <Button type="button" variant="ghost" size="icon" aria-label={t('screen.backToSchedule')} onClick={() => navigate({ tab: 'schedule' })}>
+            <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
+          </Button>
+          <h2 className="text-title-3 font-semibold">{t(PANEL_TITLE[tab])}</h2>
+        </>
+      )}
+    </PageHeader>
+  );
+
   return (
     <div data-support-area="appointments" className="space-y-5">
-      {/* The schedule draws its own header: the view switch, the dates and these actions share one row. */}
-      {(config.state !== 'ready' || tab !== 'schedule') && (
-        <PageHeader titleInBar className="mb-0" title={t('title')} primaryAction={primaryAction} moreActions={moreActions}>
-          {config.state === 'ready' && tab !== 'schedule' && (
-            <>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('screen.backToSchedule')} onClick={() => navigate({ tab: 'schedule' })}>
-                <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
-              </Button>
-              <h2 className="text-title-3 font-semibold">{t(PANEL_TITLE[tab])}</h2>
-            </>
-          )}
-        </PageHeader>
-      )}
+      {/* The schedule draws its own header (the view switch, the dates and these actions share one row), and so do the services. */}
+      {config.state !== 'ready' ? <PageHeader titleInBar className="mb-0" title={t('title')} /> : (tab === 'team' || tab === 'settings') && setupHead()}
 
       {config.state === 'loading' && <PageLoading />}
       {config.state === 'failed' && <InlineError message={t('loadFailed')} onRetry={() => void reload()} />}
@@ -161,7 +164,7 @@ function AppointmentsContent() {
               </Section>
             </div>}
             {tab === 'services' && <div>
-              <ServicesPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
+              <ServicesPanel head={setupHead} config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
             {tab === 'team' && <div className="space-y-8">
               <Section id="staff">
@@ -178,7 +181,7 @@ function AppointmentsContent() {
               <Section id="pages">
                 <BookingPagesPanel config={config.config} canEdit={abilities.settings} />
               </Section>
-              <Section id="messages" title={t('screen.settingsMessages')}>
+              <Section id="messages">
                 <SettingsPanel canEdit={abilities.settings} />
                 <ReminderTemplateCard canEdit={abilities.settings} />
               </Section>

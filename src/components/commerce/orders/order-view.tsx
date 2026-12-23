@@ -583,13 +583,13 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <ActionSheet open={dialog === "ship"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={tSales("shipTitle", { ref })} description={tSales("trackingHelp")}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
           <Button className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={async () => {
             const r = await run("ship", () => dispatchOrder(order.id, { from: order.status, tracking_note: tracking.trim() || null }), tLife("dispatched"), true);
             if (r?.ok) setDialog(null);
           }}>
             {busy === "ship" && <Loader2 className="h-4 w-4 animate-spin" />} {tSales("next.ship")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
         </>}>
         <div className="space-y-1.5">
           <Label htmlFor="ship-tracking">{tSales("tracking")}</Label>
@@ -601,10 +601,10 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <ActionSheet open={dialog === "update"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={tSales("updateTitle")} description={tSales("updateHelp")}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
           <Button className="min-h-11 sm:min-h-9" disabled={busy !== null || !updateText.trim() || !order.conversation_id} onClick={() => void sendUpdate(order)}>
             {busy === "send_update" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {tSales("updateSend")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
         </>}>
         <Label htmlFor="order-update-text" className="sr-only">{tSales("updateTitle")}</Label>
         <Textarea id="order-update-text" rows={5} maxLength={1000} value={updateText} onChange={(e) => setUpdateText(e.target.value)} />
@@ -613,6 +613,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <ActionSheet open={dialog === "refund"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={t("refundTitle", { ref })} description={t("refundAmount", { amount: money(refundable, order.currency) })}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("keep")}</Button>
           <Button variant="destructive" className="min-h-11 bg-destructive text-white hover:bg-destructive/90 sm:min-h-9"
             disabled={busy !== null || (outsideNeeded && !outsideConfirmed)} onClick={async () => {
               const r = await run("cancel_and_refund", () => cancelAndRefundOrder(order.id, refundNote.trim() || null, outsideNeeded && outsideConfirmed),
@@ -621,7 +622,6 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
             }}>
             {busy === "cancel_and_refund" && <Loader2 className="h-4 w-4 animate-spin" />} {tLife("cancelRefundGo")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("keep")}</Button>
         </>}>
         <div className="space-y-1.5">
           <Label htmlFor="refund-note">{tLife("refundNotePlaceholder")}</Label>
@@ -683,7 +683,7 @@ function ActionSheet({ open, onClose, title, description, error, footer, childre
           {children}
           {error && <InlineError message={error} className="py-4" />}
         </div>
-        <SheetFooter>{footer}</SheetFooter>
+        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">{footer}</SheetFooter>
       </SheetContent>
     </Sheet>
   );

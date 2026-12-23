@@ -136,7 +136,7 @@ export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNew
             <DialogDescription>{t("quotes.revokeBody", { name: revoking?.contact?.name || t("unknownCustomer") })}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRevoking(null)} disabled={busy}>{t("cancel")}</Button>
+            <Button variant="outline" onClick={() => setRevoking(null)} disabled={busy}>{t("cancel")}</Button>
             <Button variant="destructive" onClick={() => void confirmRevoke()} disabled={busy}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("quotes.revokeGo")}

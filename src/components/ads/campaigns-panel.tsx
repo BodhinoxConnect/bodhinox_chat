@@ -631,7 +631,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
           )}
           </div>
           <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
-            <Button type="button" variant="ghost" onClick={() => setEdit(null)} disabled={busy}>{t('cancel')}</Button>
+            <Button type="button" variant="outline" onClick={() => setEdit(null)} disabled={busy}>{t('cancel')}</Button>
             <Button type="button" onClick={() => void submit()} disabled={busy || (edit?.kind === 'end_time' && !draft)}>
               {busy && <Loader2 className="size-3.5 animate-spin" />}
               {edit?.kind === 'cap' ? t('save') : t('sendChange')}

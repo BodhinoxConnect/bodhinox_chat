@@ -22,9 +22,9 @@ export function RangesEditor({
     <div className="space-y-1.5">
       {ranges.map((range, i) => (
         <div key={i} className="flex items-center gap-2">
-          <TimePicker label={t('opensAt', { day: label })} value={range.start} onChange={(v) => onChange(ranges.map((r, j) => (j === i ? { ...r, start: v } : r)))} disabled={disabled} className="min-w-0 flex-1 sm:w-28 sm:flex-none" />
+          <TimePicker label={t('opensAt', { day: label })} value={range.start} onChange={(v) => onChange(ranges.map((r, j) => (j === i ? { ...r, start: v } : r)))} disabled={disabled} className="min-w-0 flex-1 sm:w-36 sm:flex-none" />
           <span className="text-xs text-muted-foreground">{t('to')}</span>
-          <TimePicker label={t('closesAt', { day: label })} value={range.end === '24:00' ? '23:59' : range.end} onChange={(v) => onChange(ranges.map((r, j) => (j === i ? { ...r, end: v === '23:59' ? '24:00' : v } : r)))} disabled={disabled} className="min-w-0 flex-1 sm:w-28 sm:flex-none" />
+          <TimePicker label={t('closesAt', { day: label })} value={range.end === '24:00' ? '23:59' : range.end} onChange={(v) => onChange(ranges.map((r, j) => (j === i ? { ...r, end: v === '23:59' ? '24:00' : v } : r)))} disabled={disabled} className="min-w-0 flex-1 sm:w-36 sm:flex-none" />
           {!disabled && (
             <Button type="button" variant="ghost" size="icon" aria-label={t('removeRange')}
               onClick={() => onChange(ranges.filter((_, j) => j !== i))}>

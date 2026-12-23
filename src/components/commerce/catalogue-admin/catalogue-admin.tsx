@@ -60,6 +60,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { InlineError } from "@/components/ui/inline-error";
+import { PageLoading } from "@/components/ui/page-loading";
 import { FilterChips, FilterField, FiltersPanel, type FilterChip } from "@/components/commerce/filter-panel";
 
 const PAGE = 50;
@@ -508,7 +509,7 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
         </div>
       )}
 
-      {page === null ? (
+      {page === null ? view === "table" ? <PageLoading /> : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]" aria-busy aria-label={t("loading")}>
           {Array.from({ length: 8 }, (_, i) => (
             <li key={i} className="overflow-hidden rounded-xl border border-border bg-card">

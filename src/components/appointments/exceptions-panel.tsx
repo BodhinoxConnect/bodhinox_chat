@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { TimeRange } from '@/lib/inbox/working-hours';
@@ -94,7 +94,7 @@ export function ExceptionsPanel({ config, canEdit }: { config: AppointmentConfig
         <OptionSelect aria-label={t('sheet.location')} className="ml-auto w-48" value={locationId} onValueChange={setLocationId}
           options={locations.map((l) => ({ value: l.id, label: l.name }))} />
         {canEdit && (
-          <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => { setAddError(null); setAdding(true); }}>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" size="sm" onClick={() => { setAddError(null); setAdding(true); }}>
             {t('exceptions.add')}
           </Button>
         )}
@@ -117,33 +117,30 @@ export function ExceptionsPanel({ config, canEdit }: { config: AppointmentConfig
       <Sheet open={adding} onOpenChange={(v) => { if (!v) setAdding(false); }}>
         <SheetContent size="md" className="overflow-y-auto">
           <SheetHeader className="pr-12"><SheetTitle>{t('exceptions.add')}</SheetTitle></SheetHeader>
-          <div className="grid gap-3 px-4 pb-4 text-sm sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="exc-scope">{t('exceptions.scope')}</Label>
-              <OptionSelect id="exc-scope" value={staffId} onValueChange={setStaffId}
-                options={[{ value: '', label: t('exceptions.scopeLocation') }, ...staff.map((s) => ({ value: s.id, label: `${t('exceptions.scopeStaff')}: ${s.display_name}` }))]} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="exc-reason">{t('exceptions.reason')}</Label>
-              <Input id="exc-reason" maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="exc-from">{t('exceptions.from')}</Label>
-              <DatePicker id="exc-from" label={t('exceptions.from')} value={from} onChange={(v) => setFrom(v)} variant="field" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="exc-to">{t('exceptions.to')}</Label>
-              <DatePicker id="exc-to" label={t('exceptions.to')} value={to} onChange={(v) => setTo(v)} min={from} variant="field" />
-            </div>
-            <div className="sm:col-span-2">
-              <SegmentedControl<'closed' | 'custom'> aria-label={t('exceptions.customHours')} value={closed ? 'closed' : 'custom'}
-                onValueChange={(v) => setClosed(v === 'closed')}
-                options={[{ value: 'closed', label: t('exceptions.closed') }, { value: 'custom', label: t('exceptions.customHours') }]} />
-            </div>
-            {!closed && <div className="sm:col-span-2"><RangesEditor ranges={ranges} onChange={setRanges} label={t('exceptions.customHours')} /></div>}
-            {addError && <InlineError className="py-4 sm:col-span-2" message={addError} onRetry={() => void add()} />}
+          <div className="space-y-3 px-4 pb-4 text-sm">
+            <FormRows>
+              <FormRow label={t('exceptions.scope')} htmlFor="exc-scope">
+                <OptionSelect fit id="exc-scope" value={staffId} onValueChange={setStaffId}
+                  options={[{ value: '', label: t('exceptions.scopeLocation') }, ...staff.map((s) => ({ value: s.id, label: `${t('exceptions.scopeStaff')}: ${s.display_name}` }))]} />
+              </FormRow>
+              <FormRow label={t('exceptions.from')} htmlFor="exc-from">
+                <DatePicker id="exc-from" label={t('exceptions.from')} value={from} onChange={(v) => setFrom(v)} variant="field" className="w-40" />
+              </FormRow>
+              <FormRow label={t('exceptions.to')} htmlFor="exc-to">
+                <DatePicker id="exc-to" label={t('exceptions.to')} value={to} onChange={(v) => setTo(v)} min={from} variant="field" className="w-40" />
+              </FormRow>
+              <FormRow label={t('exceptions.reason')} htmlFor="exc-reason">
+                <Input id="exc-reason" maxLength={120} className="w-56 max-w-full" value={reason} onChange={(e) => setReason(e.target.value)} />
+              </FormRow>
+            </FormRows>
+            <SegmentedControl<'closed' | 'custom'> aria-label={t('exceptions.customHours')} value={closed ? 'closed' : 'custom'}
+              onValueChange={(v) => setClosed(v === 'closed')}
+              options={[{ value: 'closed', label: t('exceptions.closed') }, { value: 'custom', label: t('exceptions.customHours') }]} />
+            {!closed && <RangesEditor ranges={ranges} onChange={setRanges} label={t('exceptions.customHours')} />}
+            {addError && <InlineError className="py-4" message={addError} onRetry={() => void add()} />}
           </div>
           <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
+            <Button type="button" variant="outline" onClick={() => setAdding(false)}>{t('create.cancel')}</Button>
             <Button type="button" disabled={busy || !from || (!closed && ranges.length === 0)} onClick={() => void add()}>{t('exceptions.add')}</Button>
           </SheetFooter>
         </SheetContent>
