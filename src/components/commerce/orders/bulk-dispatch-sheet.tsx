@@ -79,7 +79,7 @@ export function BulkDispatchSheet({ action, orders, onOpenChange, onDone }: {
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium tabular-nums">{refOf(r.order_id)}</div>
+                  <div className="font-medium">{refOf(r.order_id)}</div>
                   {"pending" in r ? null : r.ok ? (
                     action === "labels" && r.url ? null : <div className="text-xs text-muted-foreground">{t("created")}</div>
                   ) : (
@@ -96,16 +96,16 @@ export function BulkDispatchSheet({ action, orders, onOpenChange, onDone }: {
           </ul>
         </div>
 
-        <SheetFooter>
+        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           {results ? (
             <Button className="min-h-11 sm:min-h-9" onClick={() => close(false)}>{t("done")}</Button>
           ) : (
             <>
+              <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => close(false)} disabled={busy}>{t("cancel")}</Button>
               <Button className="min-h-11 sm:min-h-9" onClick={() => void run()} disabled={busy || orders.length === 0}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {action === "labels" ? t("labelsGo", { count: orders.length }) : t("createGo", { count: orders.length })}
               </Button>
-              <Button variant="ghost" className="min-h-11 sm:min-h-9" onClick={() => close(false)} disabled={busy}>{t("cancel")}</Button>
             </>
           )}
         </SheetFooter>

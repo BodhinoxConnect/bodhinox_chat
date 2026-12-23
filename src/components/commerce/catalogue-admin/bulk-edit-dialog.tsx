@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { BulkEditResult } from "@/lib/commerce/catalogue/bulk-edit";
@@ -82,57 +82,50 @@ export function BulkEditDialog({ open, onOpenChange, ids, currency, onDone }: {
           <SheetDescription>{t("description")}</SheetDescription>
         </SheetHeader>
         <form className="flex-1 space-y-4 overflow-y-auto px-4 pb-4" onSubmit={(e) => { e.preventDefault(); void send(false); }}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="bulk-price">{t("price")}</Label>
-              <OptionSelect id="bulk-price" className="w-full" value={fields.price} onValueChange={(v) => set({ price: v as typeof EMPTY.price })}
+          <FormRows>
+            <FormRow label={t("price")}>
+              <OptionSelect fit aria-label={t("price")} value={fields.price} onValueChange={(v) => set({ price: v as typeof EMPTY.price })}
                 options={PRICE.map((v) => ({ value: v, label: t(`priceModes.${v}`) }))} />
-            </div>
+            </FormRow>
             {fields.price !== "keep" && (
               <>
-                <div className="space-y-1">
-                  <Label htmlFor="bulk-price-value">{percent ? t("percent") : t("amount", { currency: currency ?? "—" })}</Label>
-                  <Input id="bulk-price-value" inputMode="decimal" value={fields.priceValue} onChange={(e) => set({ priceValue: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="bulk-round">{t("rounding")}</Label>
-                  <OptionSelect id="bulk-round" className="w-full" value={fields.round} onValueChange={(v) => set({ round: v as BulkPriceRule["round"] })}
+                <FormRow label={percent ? t("percent") : t("amount", { currency: currency ?? "—" })} htmlFor="bulk-price-value">
+                  <Input id="bulk-price-value" inputMode="decimal" value={fields.priceValue} className="w-32 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => set({ priceValue: e.target.value })} />
+                </FormRow>
+                <FormRow label={t("rounding")}>
+                  <OptionSelect fit aria-label={t("rounding")} value={fields.round} onValueChange={(v) => set({ round: v as BulkPriceRule["round"] })}
                     options={ROUND.map((v) => ({ value: v, label: t(`roundings.${v}`) }))} />
-                </div>
+                </FormRow>
               </>
             )}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="bulk-compare">{t("compareAt")}</Label>
-              <OptionSelect id="bulk-compare" className="w-full" value={fields.compare} onValueChange={(v) => set({ compare: v as typeof EMPTY.compare })}
+            <FormRow label={t("compareAt")}>
+              <OptionSelect fit aria-label={t("compareAt")} value={fields.compare} onValueChange={(v) => set({ compare: v as typeof EMPTY.compare })}
                 options={COMPARE.map((v) => ({ value: v, label: t(`compareModes.${v}`) }))} />
-            </div>
+            </FormRow>
             {fields.compare === "set" && (
-              <div className="space-y-1">
-                <Label htmlFor="bulk-compare-value">{t("amount", { currency: currency ?? "—" })}</Label>
-                <Input id="bulk-compare-value" inputMode="decimal" value={fields.compareValue} onChange={(e) => set({ compareValue: e.target.value })} />
-              </div>
+              <FormRow label={t("amount", { currency: currency ?? "—" })} htmlFor="bulk-compare-value">
+                <Input id="bulk-compare-value" inputMode="decimal" value={fields.compareValue} className="w-32 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => set({ compareValue: e.target.value })} />
+              </FormRow>
             )}
+          </FormRows>
+          <div className="space-y-1.5">
+            <FormRows>
+              <FormRow label={t("addTags")} htmlFor="bulk-add">
+                <Input id="bulk-add" value={fields.add} className="w-60 max-w-full border-transparent bg-card" onChange={(e) => set({ add: e.target.value })} />
+              </FormRow>
+              <FormRow label={t("removeTags")} htmlFor="bulk-remove">
+                <Input id="bulk-remove" value={fields.remove} className="w-60 max-w-full border-transparent bg-card" onChange={(e) => set({ remove: e.target.value })} />
+              </FormRow>
+            </FormRows>
+            <p className="px-1 text-xs text-muted-foreground">{t("tagsHint")}</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="bulk-add">{t("addTags")}</Label>
-              <Input id="bulk-add" value={fields.add} onChange={(e) => set({ add: e.target.value })} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="bulk-remove">{t("removeTags")}</Label>
-              <Input id="bulk-remove" value={fields.remove} onChange={(e) => set({ remove: e.target.value })} />
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("tagsHint")}</p>
           <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>{t("preview")}</button>
 
           {preview && (
             <div className="space-y-2" role="status">
               <p className="text-sm font-medium">{t("summary", { products: preview.products, variants: preview.variants, skipped: preview.skipped })}</p>
               {preview.lines.length > 0 && (
-                <ul className="divide-y divide-border rounded-lg border border-border">
+                <ul className="divide-y divide-separator rounded-2xl border border-border">
                   {preview.lines.map((line, i) => (
                     <li key={i} className="space-y-0.5 px-3 py-2 text-sm">
                       <p className="break-words">{line.name}{line.sku ? <span className="text-muted-foreground"> · {line.sku}</span> : null}</p>

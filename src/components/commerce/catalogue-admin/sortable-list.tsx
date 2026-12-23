@@ -66,16 +66,16 @@ function SortableRow({ id, name, disabled, first, last, onUp, onDown, after, chi
   const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id, disabled });
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={isDragging ? "relative z-10 bg-card shadow-md" : undefined}>
-      <div className="flex items-start gap-1 px-2 py-2">
+      <div className="group/row flex items-center gap-1 px-2 py-2">
         {!disabled && (
-          <Button ref={setActivatorNodeRef} type="button" variant="ghost" size="icon-sm" className="shrink-0 cursor-grab touch-none" aria-label={t("drag", { name })}
+          <Button ref={setActivatorNodeRef} type="button" variant="ghost" size="icon-sm" className="shrink-0 cursor-grab touch-none text-muted-foreground" aria-label={t("drag", { name })}
             {...attributes} {...listeners}>
             <GripVertical className="size-4" aria-hidden />
           </Button>
         )}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
         {!disabled && (
-          <span className="flex shrink-0">
+          <span className="flex shrink-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100">
             <Button type="button" variant="ghost" size="icon-sm" disabled={first} aria-label={t("up", { name })} onClick={onUp}><ArrowUp className="size-4" aria-hidden /></Button>
             <Button type="button" variant="ghost" size="icon-sm" disabled={last} aria-label={t("down", { name })} onClick={onDown}><ArrowDown className="size-4" aria-hidden /></Button>
           </span>

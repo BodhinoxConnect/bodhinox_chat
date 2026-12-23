@@ -15,7 +15,7 @@ import { Loader2, RefreshCw, Undo2, Wallet } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,8 +25,8 @@ import { RefundDialog } from "./refund-dialog";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 
-const SETTLEMENT_VARIANT = { settled: "default", pending: "outline", exception: "destructive", unattached: "secondary" } as const;
-const REFUND_VARIANT = { processed: "default", pending: "outline", requested: "outline", sending: "outline", unknown: "destructive", failed: "destructive" } as const;
+const SETTLEMENT_TONE = { settled: "ok", pending: "neutral", exception: "bad", unattached: "warn" } as const;
+const REFUND_TONE = { processed: "ok", pending: "neutral", requested: "neutral", sending: "neutral", unknown: "bad", failed: "bad" } as const;
 
 export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { orderId?: string; restockByDefault?: boolean }) {
   const t = useTranslations("Payments.customer");
@@ -73,13 +73,13 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
   const date = (iso: string | null) => (iso ? format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }) : "—");
 
   const paymentBadge = (p: CustomerPaymentItem) => (
-    <Badge variant={p.status === "captured" ? SETTLEMENT_VARIANT[p.settlement] : "outline"}>
+    <StateBadge tone={p.status === "captured" ? SETTLEMENT_TONE[p.settlement] : "neutral"}>
       {p.status === "captured" ? t(`settlements.${p.settlement}`) : t(`statuses.${p.status}`)}
-    </Badge>
+    </StateBadge>
   );
   const refundButton = (p: CustomerPaymentItem) => isAdmin && p.refundable_minor > 0 && (
-    <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => setRefunding(p)} title={tr("refund")} aria-label={tr("refund")}>
-      <Undo2 className="h-4 w-4" />
+    <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => setRefunding(p)} >
+      <Undo2 className="h-4 w-4" /> {tr("refund")}
     </Button>
   );
   const refundActions = (r: CustomerRefundItem) => (
@@ -187,7 +187,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                       <span className="text-muted-foreground"> · {r.source === "external" ? tr("external") : tr(`reasons.${r.reason_code}`)}</span>
                     </p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <Badge variant={REFUND_VARIANT[r.status]}>{tr(`statuses.${r.status}`)}</Badge>
+                      <StateBadge tone={REFUND_TONE[r.status]}>{tr(`statuses.${r.status}`)}</StateBadge>
                       <span>{date(r.processed_at ?? r.created_at)}</span>
                     </div>
                   </div>
@@ -216,7 +216,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                       {r.restock && <span className="block text-muted-foreground">{tr("restocks")}</span>}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={REFUND_VARIANT[r.status]}>{tr(`statuses.${r.status}`)}</Badge>
+                      <StateBadge tone={REFUND_TONE[r.status]}>{tr(`statuses.${r.status}`)}</StateBadge>
                       {r.status === "failed" && r.failure_code === "absent" && <span className="block text-xs text-muted-foreground">{tr("absent")}</span>}
                     </TableCell>
                     <TableCell className="text-right">{refundActions(r)}</TableCell>

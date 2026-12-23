@@ -8,7 +8,7 @@
  * first photo is the cover. Up to ten.
  */
 import { useRef, useState } from "react";
-import { Camera, ChevronLeft, ChevronRight, ImagePlus, Library, Link2, Loader2, Trash2 } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Captions, ImagePlus, Library, Link2, Loader2, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -66,7 +66,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
 
   return (
     <div
-      className={`space-y-3 rounded-xl border border-dashed p-3 ${dropActive ? "border-primary bg-primary/5" : "border-border"}`}
+      className={`space-y-3 rounded-2xl border border-dashed p-3 ${dropActive ? "border-primary bg-primary/5" : "border-border"}`}
       onDragOver={(e) => { if (!readOnly && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropActive(true); } }}
       onDragLeave={() => setDropActive(false)}
       onDrop={(e) => {
@@ -112,12 +112,9 @@ export function ProductPhotos({ images, onChange, readOnly }: {
         ))}
       </ul>
       {images.length === 0 && uploading === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
-      {images.length > 0 && (
+      {images.length > 0 && (altOpen || readOnly) && (
         <div className="space-y-2">
-          <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
-            {t("describe")}
-          </Button>
-          {altOpen && (
+          {(altOpen || images.some((i) => i.alt)) && (
             <>
               <p className="text-xs text-muted-foreground">{t("describeHint")}</p>
               {images.map((img, i) => (
@@ -153,6 +150,11 @@ export function ProductPhotos({ images, onChange, readOnly }: {
             <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" disabled={room <= 0} aria-expanded={linkOpen} onClick={() => setLinkOpen((o) => !o)}>
               <Link2 className="size-4" />{t("link")}
             </Button>
+            {images.length > 0 && (
+              <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
+                <Captions className="size-4" />{t("describe")}
+              </Button>
+            )}
           </div>
           {linkOpen && (
             <div className="flex flex-wrap gap-2">

@@ -31,6 +31,7 @@ const KNOWN_EVENTS = new Set([
 /** The order's history, its documents and how each customer notice went. */
 export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | null }) {
   const t = useTranslations("Commerce.orders.timeline");
+  const tFail = useTranslations("FailureReasons");
   const tStatus = useTranslations("Commerce.orders.statuses");
   const tTracking = useTranslations("Commerce.shipmentExceptions.statuses");
   const format = useFormatter();
@@ -96,7 +97,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
                   {t.has(`messageStatuses.${m.status}`) ? t(`messageStatuses.${m.status}`) : m.status}
                   {/* A download link that could not be sent: say what the store must do. */}
                   {m.kind === "digital_delivery" && m.status === "blocked" && m.reason === "no_template"
-                    ? ` · ${t("digitalNeedsTemplate")}` : m.reason ? ` · ${m.reason}` : ""}
+                    ? ` · ${t("digitalNeedsTemplate")}` : m.reason ? ` · ${tFail.has(`reasons.${m.reason}.title`) ? tFail(`reasons.${m.reason}.title`) : m.reason}` : ""}
                 </span>
               </li>
             ))}

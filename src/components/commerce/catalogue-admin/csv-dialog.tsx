@@ -102,12 +102,14 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
           {preview && (
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">{t("previewTitle")}</h3>
-              <ul className="grid grid-cols-2 gap-2 text-sm @container sm:grid-cols-4">
-                <li className="rounded-lg border border-border p-2"><b className="block text-lg tabular-nums">{preview.create}</b>{t("willCreate")}</li>
-                <li className="rounded-lg border border-border p-2"><b className="block text-lg tabular-nums">{preview.update}</b>{t("willUpdate")}</li>
-                <li className="rounded-lg border border-border p-2"><b className="block text-lg tabular-nums">{preview.new_products}</b>{t("newProducts")}</li>
-                <li className="rounded-lg border border-border p-2"><b className="block text-lg tabular-nums">{preview.error_count}</b>{t("willSkip")}</li>
-              </ul>
+              <dl className="divide-y divide-separator rounded-2xl bg-muted/60 px-3 text-sm">
+                {([["newProducts", preview.new_products], ["willCreate", preview.create], ["willUpdate", preview.update], ["willSkip", preview.error_count]] as const).map(([k, n]) => (
+                  <div key={k} className="flex min-h-10 items-center justify-between gap-3">
+                    <dt>{t(k)}</dt>
+                    <dd className="font-medium tabular-nums">{n}</dd>
+                  </div>
+                ))}
+              </dl>
               <p className="text-xs text-muted-foreground">{preview.mode === "queued" ? t("modeQueued", { count: preview.total_rows }) : t("modeInline")}</p>
               {preview.ignored_columns > 0 && <p className="text-xs text-muted-foreground">{t("ignoredColumns", { count: preview.ignored_columns })}</p>}
               <ErrorTable errors={preview.errors} capped={preview.errors_capped} fieldName={fieldName} codeName={codeName} />
@@ -115,7 +117,7 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
           )}
 
           {outcome && (
-            <div role="status" className="rounded-lg border border-border p-3 text-sm">
+            <div role="status" className="rounded-2xl bg-muted/60 p-3 text-sm">
               {t("done", { created: outcome.created, updated: outcome.updated, errors: outcome.errors })}
             </div>
           )}
@@ -144,7 +146,7 @@ function ErrorTable({ errors, capped, fieldName, codeName }: {
   return (
     <div className="space-y-1">
       <h4 className="text-sm font-medium">{t("errorsTitle")}</h4>
-      <div className="max-h-56 overflow-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow><TableHead>{t("colRow")}</TableHead><TableHead>{t("colColumn")}</TableHead><TableHead>{t("colProblem")}</TableHead></TableRow>
@@ -169,7 +171,7 @@ function JobCard({ job, fieldName, codeName }: { job: ImportJobView; fieldName: 
   const t = useTranslations("Commerce.catalogue.csv");
   const running = job.status === "queued" || job.status === "running";
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+    <div className="space-y-2 rounded-2xl bg-muted/60 p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{t(`job.${job.status}`)}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{t("progress", { done: job.processed_rows, total: job.total_rows })}</span>

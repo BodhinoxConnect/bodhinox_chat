@@ -13163,7 +13163,7 @@
           "addLink": "Add",
           "cover": "Cover",
           "empty": "No photos yet. Drop photos here or add them; the first one is the cover.",
-          "hint": "Up to 10 photos. They upload as you add them; drag or use the arrows to reorder. Save links them to the product.",
+          "hint": "Up to 10 photos. The first one is the cover.",
           "uploading": "Uploading photo",
           "moveEarlier": "Move photo {n} earlier",
           "moveLater": "Move photo {n} later",

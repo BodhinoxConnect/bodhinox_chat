@@ -370,7 +370,7 @@ function StockHistorySection({ ctx }: SectionProps) {
   const tracked = (ctx.product?.variants ?? []).filter((v) => v.track_inventory && !v.archived);
   return (
     <div className="space-y-3">
-      {tracked.map((v) => <MovementsList key={v.id} variantId={v.id} label={v.sku} reload={0} />)}
+      {tracked.map((v) => <MovementsList key={v.id} variantId={v.id} label={tracked.length > 1 ? v.sku : undefined} />)}
     </div>
   );
 }

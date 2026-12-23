@@ -13163,7 +13163,7 @@
           "addLink": "Adicionar",
           "cover": "Capa",
           "empty": "Ainda não há fotos. Solte as fotos aqui ou adicione; a primeira é a capa.",
-          "hint": "Até 10 fotos. Elas são enviadas ao adicionar; arraste ou use as setas para reordenar. Salvar as vincula ao produto.",
+          "hint": "Até 10 fotos. A primeira é a capa.",
           "uploading": "Enviando foto",
           "moveEarlier": "Mover a foto {n} para antes",
           "moveLater": "Mover a foto {n} para depois",

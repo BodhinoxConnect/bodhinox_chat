@@ -53,13 +53,13 @@ export function ListingArtFields({ value, onChange, readOnly, idPrefix }: {
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-seo-title`}>{ts("seoTitle")}</Label>
         <Input id={`${idPrefix}-seo-title`} value={value.seoTitle} maxLength={SEO_TITLE_MAX} readOnly={readOnly} onChange={(e) => onChange({ ...value, seoTitle: e.target.value })} />
-        <p className="text-xs text-muted-foreground">{ts("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>
+        {value.seoTitle && <p className="text-xs text-muted-foreground">{ts("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>}
       </div>
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-seo-desc`}>{ts("seoDescription")}</Label>
         <Textarea id={`${idPrefix}-seo-desc`} rows={3} value={value.seoDescription} maxLength={SEO_DESCRIPTION_MAX} readOnly={readOnly}
           onChange={(e) => onChange({ ...value, seoDescription: e.target.value })} />
-        <p className="text-xs text-muted-foreground">{ts("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>
+        {value.seoDescription && <p className="text-xs text-muted-foreground">{ts("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>}
       </div>
     </div>
   );

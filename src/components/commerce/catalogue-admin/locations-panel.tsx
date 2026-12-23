@@ -7,16 +7,18 @@
  * key made once per filled-in form, so a double click or a retry never moves the stock twice.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
+import { InlineError } from "@/components/ui/inline-error";
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import {
   createLocation, fetchInventory, fetchLocations, fetchTransfers, fetchVariantLocations, transferStock, updateLocation,
   type InventoryRow, type LocationQuantity, type StockLocation, type StockTransfer,
@@ -45,10 +47,10 @@ export function VariantPicker({ onPick, label }: { onPick: (row: InventoryRow) =
         <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={label} aria-label={label} className="pl-8" />
       </div>
-      <ul className="max-h-40 divide-y overflow-y-auto rounded-lg border border-border text-sm">
+      <ul className="max-h-48 divide-y divide-separator overflow-y-auto rounded-2xl border border-border text-sm empty:hidden">
         {rows.map((row) => (
           <li key={row.variant_id}>
-            <button type="button" className="flex w-full justify-between gap-3 px-3 py-1.5 text-left hover:bg-muted" onClick={() => onPick(row)}>
+            <button type="button" className="flex w-full justify-between gap-3 min-h-11 items-center px-3 py-1.5 text-start hover:bg-muted sm:min-h-9" onClick={() => onPick(row)}>
               <span className="truncate">{variantLabel(row)}</span>
               <span className="tabular-nums text-muted-foreground">{row.on_hand}</span>
             </button>
@@ -59,7 +61,7 @@ export function VariantPicker({ onPick, label }: { onPick: (row: InventoryRow) =
   );
 }
 
-export function LocationsPanel({ canManage }: { canManage: boolean }) {
+export function LocationsPanel({ canManage, back }: { canManage: boolean; back?: ReactNode }) {
   const t = useTranslations("Commerce.locations");
   const { formatWith } = useWorkspaceTime();
   const errorText = useCatalogueError();
@@ -67,10 +69,13 @@ export function LocationsPanel({ canManage }: { canManage: boolean }) {
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     const [l, tr] = await Promise.all([fetchLocations(), fetchTransfers()]);
-    setLocations(l.ok ? l.data : []);
+    setFailed(!l.ok);
+    setLocations((prev) => (l.ok ? l.data : prev ?? []));
     if (tr.ok) setTransfers(tr.data);
   }, []);
   useEffect(() => {
@@ -94,59 +99,72 @@ export function LocationsPanel({ canManage }: { canManage: boolean }) {
   };
   const nameOf = (id: string) => locations?.find((l) => l.id === id)?.name ?? "";
 
-  if (locations === null) return <PageLoading rows={3} />;
+  const active = locations?.filter((l) => l.active) ?? [];
   return (
-    <section className="space-y-6">
-      <div className="space-y-2">
-        <p className="max-w-2xl text-sm text-muted-foreground">{t("help")}</p>
-        <ul className="divide-y rounded-xl border border-border bg-card text-sm">
-          {locations.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-              <span className="flex items-center gap-2">
-                <span className="font-medium">{l.name}</span>
-                {l.is_default && <Badge variant="secondary">{t("default")}</Badge>}
-                {!l.active && <Badge variant="outline">{t("inactive")}</Badge>}
-              </span>
-              <span className="flex items-center gap-3">
-                <span className="tabular-nums text-muted-foreground">{t("units", { count: l.units })}</span>
-                {canManage && !l.is_default && (
-                  <Button size="sm" variant="ghost" onClick={() => void toggle(l)}>{l.active ? t("turnOff") : t("turnOn")}</Button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {canManage && (
-          <form className="flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t("newName")} aria-label={t("newName")} />
-            <Button type="submit" variant="outline" disabled={busy || !name.trim()}>{t("add")}</Button>
-          </form>
-        )}
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        {back}
+        {canManage && active.length > 1 && <Button className="ms-auto min-h-11 sm:min-h-9" onClick={() => setMoving(true)}>{t("transferTitle")}</Button>}
       </div>
+      {locations === null ? <PageLoading rows={3} /> : failed && locations.length === 0 ? (
+        <InlineError message={t("loadError")} onRetry={() => void reload()} />
+      ) : (
+        <>
+          <div className="space-y-2">
+            <ul className="divide-y divide-separator rounded-2xl border border-border bg-card text-sm">
+              {locations.map((l) => (
+                <li key={l.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-1.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{l.name}</span>
+                    {l.is_default && <span className="block text-xs text-muted-foreground">{t("default")}</span>}
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">{t("units", { count: l.units })}</span>
+                  {canManage && !l.is_default
+                    ? <Switch checked={l.active} aria-label={l.active ? `${t("turnOff")}: ${l.name}` : `${t("turnOn")}: ${l.name}`} onCheckedChange={() => void toggle(l)} />
+                    : !l.active && <span className="text-xs text-muted-foreground">{t("inactive")}</span>}
+                </li>
+              ))}
+              {canManage && (
+                <li className="px-3.5 py-2">
+                  <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+                    <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t("newName")} aria-label={t("newName")} className="min-w-0 flex-1" />
+                    <Button type="submit" variant="outline" disabled={busy || !name.trim()}>{t("add")}</Button>
+                  </form>
+                </li>
+              )}
+            </ul>
+            <p className="max-w-2xl px-1 text-xs text-muted-foreground">{t("help")}</p>
+          </div>
 
-      {canManage && locations.filter((l) => l.active).length > 1 && <TransferForm locations={locations.filter((l) => l.active)} onDone={reload} />}
-
-      <div className="space-y-2">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">{t("recent")}</h2>
-        {transfers.length === 0 ? <p className="text-sm text-muted-foreground">{t("noTransfers")}</p> : (
-          <ul className="divide-y rounded-xl border border-border bg-card text-sm">
-            {transfers.map((tr) => (
-              <li key={tr.id} className="flex flex-wrap justify-between gap-2 px-3.5 py-2">
-                <span className="truncate">{tr.product_name} <span className="font-mono text-xs text-muted-foreground">{tr.sku}</span></span>
-                <span className="text-muted-foreground">
-                  {t("moved", { quantity: tr.quantity, from: nameOf(tr.from_location_id), to: nameOf(tr.to_location_id) })} ·{" "}
-                  {formatWith(tr.created_at, { dateStyle: "medium", timeStyle: "short" })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-foreground">{t("recent")}</h3>
+            {transfers.length === 0 ? <p className="text-sm text-muted-foreground">{t("noTransfers")}</p> : (
+              <ul className="divide-y divide-separator rounded-2xl border border-border bg-card text-sm">
+                {transfers.map((tr) => (
+                  <li key={tr.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{tr.product_name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{t("moved", { quantity: tr.quantity, from: nameOf(tr.from_location_id), to: nameOf(tr.to_location_id) })}</span>
+                    </span>
+                    <span className="text-xs text-muted-foreground">{formatWith(tr.created_at, { dateStyle: "medium", timeStyle: "short" })}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+      <Sheet open={moving} onOpenChange={setMoving}>
+        <SheetContent size="md" className="w-full gap-0">
+          <SheetHeader><SheetTitle>{t("transferTitle")}</SheetTitle></SheetHeader>
+          {active.length > 1 && <TransferForm locations={active} onCancel={() => setMoving(false)} onDone={async () => { setMoving(false); await reload(); }} />}
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }
 
-function TransferForm({ locations, onDone }: { locations: StockLocation[]; onDone: () => Promise<void> }) {
+function TransferForm({ locations, onCancel, onDone }: { locations: StockLocation[]; onCancel: () => void; onDone: () => Promise<void> }) {
   const t = useTranslations("Commerce.locations");
   const errorText = useCatalogueError();
   const [variant, setVariant] = useState<InventoryRow | null>(null);
@@ -173,56 +191,40 @@ function TransferForm({ locations, onDone }: { locations: StockLocation[]; onDon
     setBusy(false);
     if (!r.ok) return void toast.error(errorText(r));
     toast.success(t("transferred"));
-    fresh();
-    setQuantity("");
-    await Promise.all([loadHeld(variant.variant_id), onDone()]);
+    await onDone();
   };
 
+  const places = locations.map((l) => ({ value: l.id, label: l.name }));
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-      <h2 className="text-base font-semibold tracking-tight text-foreground">{t("transferTitle")}</h2>
-      {variant ? (
-        <div className="space-y-1 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">{variantLabel(variant)}</span>
-            <Button size="sm" variant="ghost" onClick={() => { setVariant(null); setHeld([]); fresh(); }}>{t("change")}</Button>
+    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
+        {variant ? (
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-muted/60 px-3 py-2 text-sm">
+            <span className="min-w-0">
+              <span className="block font-medium break-words">{variantLabel(variant)}</span>
+              <span className="block text-xs text-muted-foreground">{held.filter((h) => h.quantity > 0 || h.is_default).map((h) => `${h.name}: ${h.quantity}`).join(" · ")}</span>
+            </span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { setVariant(null); setHeld([]); fresh(); }}>{t("change")}</Button>
           </div>
-          <p className="text-muted-foreground">{held.filter((h) => h.quantity > 0 || h.is_default).map((h) => `${h.name}: ${h.quantity}`).join(" · ")}</p>
-        </div>
-      ) : (
-        <VariantPicker label={t("pickVariant")} onPick={(row) => { setVariant(row); fresh(); void loadHeld(row.variant_id); }} />
-      )}
-      <form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <div className="space-y-1">
-          <Label htmlFor="tr-from">{t("from")}</Label>
-          <OptionSelect fit
-            id="tr-from"
-            value={from}
-            onValueChange={(v) => { setFrom(v); fresh(); }}
-            className="w-full"
-            options={[
-              ...locations.map((l) => ({ value: l.id, label: l.name })),
-            ]}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="tr-to">{t("to")}</Label>
-          <OptionSelect fit
-            id="tr-to"
-            value={to}
-            onValueChange={(v) => { setTo(v); fresh(); }}
-            className="w-full"
-            options={[
-              ...locations.map((l) => ({ value: l.id, label: l.name })),
-            ]}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="tr-qty">{t("quantity")}</Label>
-          <Input id="tr-qty" inputMode="numeric" value={quantity} onChange={(e) => { setQuantity(e.target.value); fresh(); }} />
-        </div>
-        <Button type="submit" className="self-end" disabled={busy || !valid}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("transfer")}</Button>
-      </form>
-    </div>
+        ) : (
+          <VariantPicker label={t("pickVariant")} onPick={(row) => { setVariant(row); fresh(); void loadHeld(row.variant_id); }} />
+        )}
+        <FormRows>
+          <FormRow label={t("from")}>
+            <OptionSelect fit aria-label={t("from")} value={from} onValueChange={(v) => { setFrom(v); fresh(); }} options={places} />
+          </FormRow>
+          <FormRow label={t("to")}>
+            <OptionSelect fit aria-label={t("to")} value={to} onValueChange={(v) => { setTo(v); fresh(); }} options={places} />
+          </FormRow>
+          <FormRow label={t("quantity")} htmlFor="tr-qty">
+            <Input id="tr-qty" inputMode="numeric" value={quantity} className="w-28 border-transparent bg-card text-right tabular-nums" onChange={(e) => { setQuantity(e.target.value); fresh(); }} />
+          </FormRow>
+        </FormRows>
+      </div>
+      <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+        <Button type="submit" disabled={busy || !valid}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("transfer")}</Button>
+      </SheetFooter>
+    </form>
   );
 }

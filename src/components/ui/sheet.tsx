@@ -88,6 +88,8 @@ function SheetContent({
         data-size={size}
         className={cn(
           "material-sheet fixed z-50 flex flex-col gap-4 border-border bg-clip-padding text-sm text-popover-foreground shadow-[0_24px_80px_rgb(0_0_0/0.22)] transition duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0",
+          // The window itself never shows a focus ring, and hidden inputs inside a scrolling body stay in it (a second scroll bar otherwise).
+          "focus-visible:outline-none [&_.overflow-y-auto:not(.absolute,.sticky,.fixed)]:relative",
           "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:rounded-t-sheet data-[side=bottom]:border-t data-[side=bottom]:pb-[env(safe-area-inset-bottom)] data-[side=bottom]:data-ending-style:translate-y-full data-[side=bottom]:data-starting-style:translate-y-full",
           "data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:rounded-b-sheet data-[side=top]:border-b data-[side=top]:data-ending-style:-translate-y-full data-[side=top]:data-starting-style:-translate-y-full",
           // eslint-disable-next-line no-restricted-syntax -- data-side is the real side of the screen

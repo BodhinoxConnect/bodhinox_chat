@@ -454,9 +454,10 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
     </Section>
   );
+  const shipState = fulfilmentState(order.status);
   const shipmentPart = !readOnly && (
     <Section title={t("shipment")}>
-      <p className="text-sm text-foreground">{tSales(`ful.${fulfilmentState(order.status)}`)}</p>
+      <p className="text-sm text-foreground">{shipState === "new" || shipState === "confirmed" ? t("notShipped") : tSales(`ful.${shipState}`)}</p>
       <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
     </Section>
   );
@@ -523,10 +524,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           <Label htmlFor={`order-note-${order.id}`}>{tOrders("detail.note")}</Label>
           <Textarea id={`order-note-${order.id}`} rows={3} maxLength={ORDER_LIMITS.noteMaxLength} value={note} disabled={!canAct}
             placeholder={tOrders("detail.notePlaceholder")} onChange={(e) => setNote(e.target.value)} />
-          <p className="text-xs text-muted-foreground">{tOrders("detail.noteHelp")}</p>
-          {canAct && (
-            <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void saveNote(order)}
-              disabled={busy !== null || (note.trim() || null) === (order.note ?? null)}>
+          {canAct && (note.trim() || null) !== (order.note ?? null) && (
+            <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void saveNote(order)} disabled={busy !== null}>
               {busy === "note" && <Loader2 className="h-4 w-4 animate-spin" />}
               {tOrders("detail.saveNote")}
             </Button>

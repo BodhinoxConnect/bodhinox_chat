@@ -13163,7 +13163,7 @@
           "addLink": "Añadir",
           "cover": "Portada",
           "empty": "Aún no hay fotos. Suéltalas aquí o añádelas; la primera es la portada.",
-          "hint": "Hasta 10 fotos. Se suben al añadirlas; arrastra o usa las flechas para ordenarlas. Al guardar se vinculan al producto.",
+          "hint": "Hasta 10 fotos. La primera es la portada.",
           "uploading": "Subiendo foto",
           "moveEarlier": "Mover la foto {n} antes",
           "moveLater": "Mover la foto {n} después",

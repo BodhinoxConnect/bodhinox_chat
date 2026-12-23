@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetFooter, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -161,6 +161,16 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   }
 
   const title = product ? product.name : t("addTitle");
+  const actions = (
+    <>
+      {onClose && <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>}
+      {canManage && (
+        <Button type="submit" disabled={busy || (!!product && !dirty)} className="min-h-11 sm:min-h-9">
+          {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}
+        </Button>
+      )}
+    </>
+  );
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
@@ -180,12 +190,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
             </span>
           )}
         </div>
-        {onClose && <Button type="button" variant="ghost" onClick={onClose}>{t("cancel")}</Button>}
-        {canManage && (
-          <Button type="submit" disabled={busy || (!!product && !dirty)} className="min-h-11 sm:min-h-9">
-            {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}
-          </Button>
-        )}
+        {!inSheet && actions}
         {canManage && product && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={t("more")} disabled={busy}
@@ -297,7 +302,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           )}
         </section>
 
-        <Accordion multiple className="rounded-xl border border-border px-4">
+        <Accordion multiple className="rounded-2xl border border-border px-4">
           {PRODUCT_SECTIONS.filter((s) => s.show?.(sectionProps) ?? true).map(({ key, Component, invalid }) => (
             <AccordionItem key={key} value={key}>
               <AccordionTrigger className={`min-h-11 ${invalid?.(sectionProps) ? "text-destructive" : ""}`}>{t(`sections.${key}`)}</AccordionTrigger>
@@ -315,6 +320,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
       </aside>
       </div>
       </div>
+      {inSheet && <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">{actions}</SheetFooter>}
     </form>
   );
 }
