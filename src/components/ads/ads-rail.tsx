@@ -5,23 +5,23 @@
 // shows its tab row instead.
 
 import { Fragment, useState } from 'react';
-import { BarChart3, ChevronsLeft, ChevronsRight, ClipboardList, FolderKanban, Inbox, Layers, Megaphone, Send, Settings2, Zap, type LucideIcon } from 'lucide-react';
+import { BarChart3, ChevronsLeft, ChevronsRight, ClipboardList, FolderKanban, Inbox, Layers, Megaphone, Send, Settings2, WandSparkles, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { RAIL_ICON_ROW, RAIL_ROW, RAIL_SHEET, RAIL_TOGGLE } from '@/components/contacts/contacts-shell';
 import { RailTip } from '@/components/ui/rail-tip';
 import { cn } from '@/lib/utils';
 
-export const ADS_TABS = ['ads', 'campaigns', 'results', 'leads', 'forms', 'audiences', 'rules', 'conversions', 'setup'] as const;
+export const ADS_TABS = ['ads', 'agent', 'campaigns', 'results', 'leads', 'forms', 'audiences', 'rules', 'conversions', 'setup'] as const;
 export type AdsTab = (typeof ADS_TABS)[number];
 
 const GROUPS: { key: 'ads' | 'people' | 'tools'; tabs: AdsTab[] }[] = [
-  { key: 'ads', tabs: ['ads', 'campaigns', 'results'] },
+  { key: 'ads', tabs: ['ads', 'agent', 'campaigns', 'results'] },
   { key: 'people', tabs: ['leads', 'forms', 'audiences'] },
   { key: 'tools', tabs: ['rules', 'conversions', 'setup'] },
 ];
 const ICONS: Record<AdsTab, LucideIcon> = {
-  ads: Megaphone, campaigns: FolderKanban, results: BarChart3, leads: Inbox, forms: ClipboardList, audiences: Layers,
+  ads: Megaphone, agent: WandSparkles, campaigns: FolderKanban, results: BarChart3, leads: Inbox, forms: ClipboardList, audiences: Layers,
   rules: Zap, conversions: Send, setup: Settings2,
 };
 const COLLAPSED_KEY = 'bodhinox.ads.rail-collapsed';

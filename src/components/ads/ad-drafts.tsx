@@ -8,16 +8,18 @@
 // second ad in its ad set). Edit and A/B need an image ad: they carry one image.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, ExternalLink, FlaskConical, Loader2, Pencil } from 'lucide-react';
+import { Copy, ExternalLink, FlaskConical, Loader2, Megaphone, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InlineError } from '@/components/ui/inline-error';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdDraftDto } from '@/lib/meta-ads/create';
 import { formatMoneyValue } from './ads-shared';
-import { AdsList, AdsRow, type RowAction } from './ads-ui';
+import { AdsList, AdsRow, LoadingRows, type RowAction } from './ads-ui';
 import { AdVariantDialog } from './ad-variant-dialog';
 import { isCurrencyCode } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
@@ -25,19 +27,27 @@ import { formatMoney } from '@/lib/format/money';
 const POLL_MS = 5_000;
 const MAX_POLLS = 60;
 
-export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refreshKey: number }) {
+export function AdDrafts({ canManage, refreshKey, onToCheck }: {
+  canManage: boolean; refreshKey: number;
+  /** How many failed or need a check. */
+  onToCheck?: (count: number) => void;
+}) {
   const t = useTranslations('Ads.drafts');
   const tAds = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const [drafts, setDrafts] = useState<AdDraftDto[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [variantOf, setVariantOf] = useState<{ draft: AdDraftDto; replace: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await authFetch('/api/meta-ads/drafts', { cache: 'no-store' });
-      if (res.ok) setDrafts(((await res.json()) as { drafts: AdDraftDto[] }).drafts);
+      if (!res.ok) throw new Error();
+      setDrafts(((await res.json()) as { drafts: AdDraftDto[] }).drafts);
+      setFailed(false);
     } catch {
+      setFailed(true);
       // Keep what is shown; the next refresh tries again.
     }
   }, []);
@@ -78,7 +88,11 @@ export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refres
     }
   };
 
-  if (!drafts || drafts.length === 0) return null;
+  const toCheck = drafts?.filter((d) => d.status === 'unknown' || d.status === 'failed').length ?? 0;
+  useEffect(() => { onToCheck?.(toCheck); }, [toCheck, onToCheck]);
+
+  if (!drafts) return failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : <LoadingRows rows={3} />;
+  if (drafts.length === 0) return <EmptyState icon={Megaphone} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />;
   const budget = (d: AdDraftDto) => (d.currency && isCurrencyCode(d.currency) ? formatMoney(d.dailyBudget, d.currency, { locale: 'en' }) : formatMoneyValue(d.dailyBudget / 100, null));
 
   const menu = (d: AdDraftDto): RowAction[] => {

@@ -49,7 +49,7 @@ export function MetaAdsSetup({ connection, whatsappNumbers, canEdit, refreshKey 
   const steps = answers && whatsappNumbers !== null ? setupSteps({
     enabled: true, whatsappNumbers, connected: connection.status === 'active', pageId: connection.pageId, ...answers,
   // The ads steps are done in the card above, so their buttons go there.
-  }).map((s) => (s.href === '/settings?tab=ads' ? { ...s, href: '#integration-meta-ads' } : s)) : null;
+  }).map((s) => (s.href === '/ads?tab=setup' ? { ...s, href: '#integration-meta-ads' } : s)) : null;
   const done = steps?.filter((s) => s.done).length ?? 0;
 
   return (

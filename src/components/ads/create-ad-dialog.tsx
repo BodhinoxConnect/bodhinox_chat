@@ -39,6 +39,7 @@ import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
+import { isAdPicture, makeAdImage, uploadAdImage, type UploadedImage } from './ad-image';
 import { AdPreview } from './ad-preview';
 import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
 import { formatMoneyValue } from './ads-shared';
@@ -82,7 +83,6 @@ const NO_STATUS_COUNTRIES = new Set(('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE 
   'GB IR CU RU KP').split(' '));
 const CAROUSEL_KINDS: Kind[] = ['whatsapp', 'lead_form', 'website'];
 type Format = 'image' | 'video' | 'carousel';
-interface UploadedImage { hash: string; url: string | null; preview: string }
 interface Card { key: number; image: UploadedImage | null; headline: string; description: string; link: string }
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
 /** Mirrors AD_TONES and AD_IMAGE_SHAPES in src/lib/ai/ad-creative.ts (server-only). */
@@ -145,7 +145,7 @@ export interface CreateAdDialogProps {
   /** Preselected ad account (the page's selection), else the primary one. */
   adAccountId: string | null;
   pageName: string | null;
-  /** A version Khaga wrote on the Ads tab: opens on step 2 with its type and text filled in. A new object each time. */
+  /** An ad Khaga wrote in the Ads agent view: opens filled in, on the first step that still needs something. A new object each time. */
   start?: AdStart | null;
   /** Opened from an audience or a lead form: that one is already chosen. A new object each time. */
   seed?: AdSeed | null;
@@ -376,8 +376,10 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     });
   }, [open, adAccountId, accounts, timeZone]);
 
-  // After the reset above, so it opens on step 2. The media, link, button and name of an earlier ad do not carry over.
+  // After the reset above, so its own step stays. The media, link, button and name of an earlier ad do not carry over.
+  const carried = useRef<AdStart | null>(null);
   useEffect(() => {
+    carried.current = startFrom;
     if (!startFrom) return;
     setKind(startFrom.kind);
     setPrimaryText(startFrom.primaryText);
@@ -387,11 +389,13 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setCta('');
     setImagePrompt(startFrom.about);
     setFormat('image');
-    setImage(null);
+    setBudget(startFrom.budget);
+    setImage(startFrom.image);
     setVideo(null);
     setCards(NO_CARDS);
     setName('');
-    setStep('audience');
+    const linked = startFrom.kind === 'website' ? HTTPS.test(startFrom.linkUrl.trim()) : startFrom.kind !== 'lead_form';
+    setStep(!(Number(startFrom.budget) > 0) ? 'audience' : startFrom.image && linked ? 'review' : 'ad');
   }, [startFrom]);
 
   useEffect(() => {
@@ -455,18 +459,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   const uploadImage = async (file: File): Promise<UploadedImage | null> => {
     if (!account) return null;
-    if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 8 * 1024 * 1024) {
+    if (!isAdPicture(file)) {
       toast.error(t('imageRules'));
       return null;
     }
     try {
-      const form = new FormData();
-      form.set('file', file);
-      form.set('adAccountId', account);
-      const res = await authFetch('/api/meta-ads/images', { method: 'POST', body: form });
-      const body = (await res.json().catch(() => ({}))) as { hash?: string; url?: string | null; error?: string };
-      if (!res.ok || !body.hash) throw new Error(body.error ?? 'generic');
-      return { hash: body.hash, url: body.url ?? null, preview: URL.createObjectURL(file) };
+      return await uploadAdImage(account, file);
     } catch (error) {
       toast.error(errorText(error instanceof Error ? error.message : null));
       return null;
@@ -549,12 +547,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     if (!imagePrompt.trim() || !account) return;
     setAiBusy('image');
     try {
-      const res = await authFetch('/api/meta-ads/ai', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'image', adAccountId: account, shape, prompt: imagePrompt.trim() }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { hash?: string; url?: string | null; preview?: string; error?: string };
-      if (!res.ok || !body.hash || !body.preview) throw new Error(body.error ?? 'generic');
-      setImage({ hash: body.hash, url: body.url ?? null, preview: body.preview });
+      setImage(await makeAdImage(account, imagePrompt.trim(), shape));
       setAiImageOpen(false);
     } catch (error) {
       toast.error(aiError(error instanceof Error ? error.message : null));
@@ -567,15 +560,15 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   useEffect(() => {
     if (!CAROUSEL_KINDS.includes(kind)) setFormat((current) => (current === 'carousel' ? 'image' : current));
   }, [kind]);
-  // Uploads belong to one ad account's library.
-  useEffect(() => { setImage(null); setVideo(null); setCards((list) => list.map((c) => ({ ...c, image: null }))); }, [account]);
+  // Uploads belong to one ad account's library; the ad the window was opened with brings its own.
+  useEffect(() => { setImage(carried.current?.adAccountId === account ? carried.current.image : null); setVideo(null); setCards((list) => list.map((c) => ({ ...c, image: null }))); }, [account]);
   // 900 rupees is not 900 dollars: in another currency the amounts are typed again.
   const typedIn = useRef(currency);
   useEffect(() => {
     if (!currency) return;
-    if (typedIn.current && typedIn.current !== currency) { setBudget(''); setBidCap(''); }
+    if (typedIn.current && typedIn.current !== currency) { setBudget(carried.current?.adAccountId === account ? carried.current.budget : ''); setBidCap(''); }
     typedIn.current = currency;
-  }, [currency]);
+  }, [currency, account]);
 
   // The usual countries first, then every other one by name.
   const countryChoices = useMemo(() => {

@@ -132,6 +132,7 @@ export function LeadsSwitch({ value, onChange }: { value: LeadsView; onChange: (
 
 export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, source = 'forms' }: LeadsTableProps) {
   const t = useTranslations('Ads');
+  const tFilters = useTranslations('Commerce.filters');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const router = useRouter();
@@ -263,7 +264,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   }
 
   const set = (key: keyof Filters) => (value: string) => setFilters((prev) => ({ ...prev, [key]: value }));
-  // Form, ad and dates sit in one Filters panel; each pick shows as a removable chip.
+  // On phones form, ad and dates sit in one Filters panel; each pick shows as a removable chip.
   const chips: FilterChip[] = [
     filters.formId && { key: 'form', label: forms.find((f) => f.id === filters.formId)?.name || filters.formId, clear: () => set('formId')('') },
     filters.adId && { key: 'ad', label: `${t('leads.ad')} ${filters.adId}`, clear: () => set('adId')('') },
@@ -274,30 +275,49 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   // A segment knows the form, not the ad or the dates: with those set, a campaign would reach more people than the list shows.
   const narrowed = !!(filters.adId || filters.from || filters.to);
   const open = leads.find((l) => l.id === openId) ?? null;
+  // The same fields sit in the row (sm and wider) and in the phone's Filters panel.
+  const formField = (
+    <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
+      options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id })),
+        // A linked form not in the list (still loading, or the list failed) stays named in the box.
+        ...(filters.formId && !forms.some((f) => f.id === filters.formId) ? [{ value: filters.formId, label: filters.formId }] : [])]} />
+  );
+  const adField = (
+    <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
+      value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
+  );
+  const dateField = (key: 'from' | 'to') => (
+    <DatePicker label={t(`leads.${key}`)} value={filters[key]} onChange={set(key)} variant="field" />
+  );
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
       {source === 'chats' ? <ChatLeadsList canSegment={canSegment} ad={initialAd} onClearAd={onClearAd} /> : (
       <>
         <div className="flex flex-wrap items-center gap-2">
-          <FiltersPanel count={chips.length} onClear={clearFilters}>
-            <FilterField label={t('leads.form')}>
-              <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
-                options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id }))]} />
-            </FilterField>
-            <FilterField label={t('leads.ad')}>
-              <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
-                value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
-            </FilterField>
-            <div className="grid gap-2 min-[360px]:grid-cols-2">
-              <FilterField label={t('leads.from')}>
-                <DatePicker label={t('leads.from')} value={filters.from} onChange={(v) => set('from')(v)} variant="field" />
-              </FilterField>
-              <FilterField label={t('leads.to')}>
-                <DatePicker label={t('leads.to')} value={filters.to} onChange={(v) => set('to')(v)} variant="field" />
-              </FilterField>
+          <div className="sm:hidden">
+            <FiltersPanel count={chips.length} onClear={clearFilters}>
+              <FilterField label={t('leads.form')}>{formField}</FilterField>
+              <FilterField label={t('leads.ad')}>{adField}</FilterField>
+              <div className="grid gap-2 min-[360px]:grid-cols-2">
+                <FilterField label={t('leads.from')}>{dateField('from')}</FilterField>
+                <FilterField label={t('leads.to')}>{dateField('to')}</FilterField>
+              </div>
+            </FiltersPanel>
+          </div>
+          <div data-testid="leads-filters" className="hidden sm:contents">
+            <div className="w-40">{formField}</div>
+            <div className="w-36">{adField}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(['from', 'to'] as const).map((key) => (
+                <div key={key} className="flex items-center gap-1.5">
+                  <span className="text-[13px] text-muted-foreground">{t(`leads.${key}`)}</span>
+                  <div className="w-36">{dateField(key)}</div>
+                </div>
+              ))}
             </div>
-          </FiltersPanel>
+            {chips.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>{tFilters('clear')}</Button>}
+          </div>
           <div className="ms-auto flex flex-wrap gap-2">
             {canSegment && (
               <Button type="button" variant="outline" size="sm" disabled={busy !== null || narrowed || failed || leads.length === 0} onClick={broadcastToLeads}
@@ -315,14 +335,14 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           </div>
         </div>
 
-        <FilterChips chips={chips} onClearAll={clearFilters} />
+        {chips.length > 0 && <div className="sm:hidden"><FilterChips chips={chips} onClearAll={clearFilters} /></div>}
         {canSegment && narrowed && <p id="leads-campaign-note" className="text-xs text-muted-foreground">{t('leads.campaignNarrowed')}</p>}
 
         {failed ? (
           <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
         ) : !loading && leads.length === 0 ? (
           <div data-testid="leads-empty" className="rounded-group border border-separator bg-grouped-surface">
-            <EmptyState icon={Inbox} title={t('leads.empty')} />
+            <EmptyState icon={Inbox} title={t('leads.empty')} body={t('leads.emptyHelp')} />
           </div>
         ) : (
           leads.length > 0 && (

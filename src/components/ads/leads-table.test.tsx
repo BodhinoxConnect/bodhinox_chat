@@ -58,6 +58,20 @@ describe('LeadsTable', () => {
     expect(html).toMatch(/aria-checked="true"[^>]*>Ads\.chatLeads\.fromChats/);
   });
 
+  it('shows the form, ad and date filters in the row, started from the given form and ad', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+        <ConfirmProvider>
+          <LeadsTable canManage initialFormId="555" initialAd={{ id: '42', name: null }} />
+        </ConfirmProvider>
+      </NextIntlClientProvider>,
+    );
+    const row = html.slice(html.indexOf('data-testid="leads-filters"'));
+    for (const key of ['form', 'ad', 'from', 'to']) expect(row).toContain(`Ads.leads.${key}`);
+    expect(row).toContain('value="42"');
+    expect(row).toContain('Commerce.filters.clear');
+  });
+
   it('keeps CSV export to admins', () => {
     auth.role = 'agent';
     expect(render(false)).not.toContain('Ads.exportCsv');

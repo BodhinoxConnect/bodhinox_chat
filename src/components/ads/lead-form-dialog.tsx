@@ -32,7 +32,7 @@ const STEPS: LeadFormStep[] = ['questions', 'privacy', 'thanks'];
 
 const HTTPS = /^https:\/\/\S+$/;
 /** Meta's terms for lead ads, on Meta's own site. */
-const LEAD_TERMS = 'https://www.facebook.com/legal/leadgen/tos';
+export const LEAD_TERMS = 'https://www.facebook.com/legal/leadgen/tos';
 
 /** 2 or more filled choices, none twice (the server checks the same). */
 const optionsOk = (options: string[]) =>

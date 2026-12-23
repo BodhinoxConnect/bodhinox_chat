@@ -21299,7 +21299,8 @@
       "automation": "자동화",
       "forms": "양식",
       "results": "성과",
-      "setup": "초기 설정"
+      "setup": "초기 설정",
+      "agent": "광고 에이전트"
     },
     "table": {
       "level": "표시",
@@ -21394,7 +21395,8 @@
       "segmentCreated": "이 리드로 세그먼트를 만들었습니다",
       "segmentFailed": "이 리드로 세그먼트를 만들지 못했습니다.",
       "openContact": "연락처 열기",
-      "campaignNarrowed": "캠페인은 양식을 제출한 모든 사람에게 전송됩니다. 보내려면 광고 및 날짜 필터를 지우세요."
+      "campaignNarrowed": "캠페인은 양식을 제출한 모든 사람에게 전송됩니다. 보내려면 광고 및 날짜 필터를 지우세요.",
+      "emptyHelp": "Meta 리드 양식의 답변이 여기에 표시됩니다."
     },
     "conversions": {
       "empty": "아직 전환 이벤트가 없습니다.",
@@ -21455,7 +21457,6 @@
       "reviewCountMore": "확인이 필요한 전환 {count}건 이상"
     },
     "tokenInvalid": "Meta 액세스가 만료되어 결과가 더 이상 업데이트되지 않습니다. 관리자가 설정 > 광고에서 다시 연결해야 합니다.",
-    "openSettings": "설정 > 광고 열기",
     "manage": {
       "manageOff": "여기에서 캠페인을 볼 수 있습니다. Bodhinox에서 일시 중지, 재개, 예산 변경은 Meta가 이 앱의 광고 관리를 승인하면 켜집니다.",
       "missingScopes": "광고 관리를 허용하려면 설정 → 광고에서 광고 계정을 다시 연결하세요 (누락: {scopes}).",
@@ -21926,7 +21927,9 @@
       "duplicated": "복사본을 대기열에 넣었습니다(일시 중지).",
       "variant": "A/B 변형",
       "variantBadge": "변형",
-      "edit": "수정"
+      "edit": "수정",
+      "empty": "아직 여기서 만든 광고가 없습니다",
+      "emptyBody": "Bodhinox에서 만든 광고가 여기에 표시됩니다."
     },
     "accounts": {
       "title": "광고 계정",
@@ -22197,6 +22200,27 @@
           "hint": "Meta를 다시 연결하고 광고 관리와 페이지 광고 권한을 허용하세요.",
           "action": "다시 연결"
         }
+      },
+      "page": {
+        "connect": "Facebook 계정 연결",
+        "connectHint": "Bodhinox가 이 계정으로 광고 성과, 리드, 전환을 읽습니다. Facebook에서 물으면 모든 비즈니스와 페이지를 허용하세요.",
+        "account": "광고 계정 선택",
+        "accountHint": "새 광고는 이 계정에서 게재되고 Meta가 이 계정에 청구합니다.",
+        "page": "Facebook 페이지 선택",
+        "pageHint": "새 광고는 이 페이지에서 게재됩니다.",
+        "pageChange": "새 광고는 이 페이지에서 게재됩니다. 다른 페이지를 쓰려면 연결을 끊고 다시 연결하세요.",
+        "refresh": "목록 새로고침",
+        "terms": "리드 양식 약관 동의",
+        "termsHint": "리드 양식 광고를 게재하기 전에 Facebook이 페이지마다 한 번 요청합니다. 완료 여부는 Bodhinox에서 확인할 수 없습니다.",
+        "termsAction": "Facebook에서 열기",
+        "number": "WhatsApp 번호 연결",
+        "numberHint": "광고에서 시작된 채팅이 이 번호로 옵니다. Facebook의 페이지 설정에서 이 번호를 페이지에도 연결하세요.",
+        "numberAction": "번호 연결",
+        "numberChange": "관리",
+        "allowed": "허용됨",
+        "allowedHint": "Bodhinox에서 광고를 만들고, 일시중지하고, 편집할 수 있습니다.",
+        "create": "광고 만들기",
+        "createHint": "Facebook과 Instagram에서 채팅과 리드를 받아 보세요."
       }
     },
     "loading": "불러오는 중",
@@ -22369,7 +22393,9 @@
       "empty": "아직 인스턴트 양식이 없습니다.",
       "unnamed": "이름 없는 양식",
       "viewLeads": "잠재 고객 보기",
-      "viewLeadsNamed": "{form}의 잠재 고객 보기"
+      "viewLeadsNamed": "{form}의 잠재 고객 보기",
+      "search": "양식 검색",
+      "searchEmpty": "일치하는 양식이 없습니다."
     },
     "tabsLabel": "광고 보기",
     "actionsFor": "{name} 작업",
@@ -22383,11 +22409,6 @@
         "offer": "혜택",
         "people": "알리고 싶은 사람",
         "website": "웹사이트 주소"
-      },
-      "hints": {
-        "offer": "예: 이번 주 20% 할인",
-        "people": "예: 푸네의 젊은 부모",
-        "website": "https://"
       },
       "chooseProduct": "상품 선택",
       "ideas": {
@@ -22407,7 +22428,29 @@
           "label": "방문 예약",
           "text": "방문 예약"
         }
-      }
+      },
+      "blanks": {
+        "business": "제품 또는 비즈니스",
+        "offer": "혜택",
+        "people": "보여줄 사람",
+        "website": "웹사이트 주소"
+      },
+      "sentence": "<business></business> 광고를 만들어 주세요. 혜택은 <offer></offer>입니다. <people></people>에게 보여 주세요.",
+      "sentenceWebsite": "<business></business> 광고를 만들어 주세요. 혜택은 <offer></offer>입니다. <people></people>에게 보여 주세요. 웹사이트는 <website></website>입니다.",
+      "moreChoices": "더 많은 선택",
+      "checkFacts": "Khaga는 Meta 광고 규정을 따릅니다. 광고를 게재하기 전에 사실을 확인하세요.",
+      "ready": "{about} 광고 3개가 준비되었습니다",
+      "seeMore": "더 보기",
+      "seeLess": "접기",
+      "makePicture": "이미지 만들기",
+      "choosePicture": "이미지 선택",
+      "changePicture": "변경",
+      "budget": "일일 예산 {currency}",
+      "less": "일일 예산 낮추기",
+      "more": "일일 예산 높이기",
+      "edit": "빠른 편집",
+      "editDone": "완료",
+      "run": "광고 게재"
     },
     "chatLeads": {
       "sourceLabel": "리드 유입 경로",
@@ -22429,6 +22472,15 @@
       "openCampaigns": "캠페인에서 열기",
       "adWithAudience": "이 타겟으로 광고 만들기",
       "adWithForm": "이 양식으로 광고 만들기"
+    },
+    "adsFrom": {
+      "label": "표시할 광고",
+      "all": "모든 광고",
+      "made": "Bodhinox에서 만든 광고"
+    },
+    "conversionsView": {
+      "log": "개요",
+      "setup": "설정"
     }
   },
   "Appointments": {

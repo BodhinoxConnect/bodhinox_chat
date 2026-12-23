@@ -6,12 +6,13 @@
 // connected Page (LeadFormDialog, POST /api/meta-ads/leadforms).
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ClipboardList, Megaphone } from 'lucide-react';
+import { ClipboardList, Megaphone, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { AdsIcon, AdsList, AdsRow } from '@/components/ads/ads-ui';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
@@ -28,6 +29,9 @@ export function LeadFormsList({ forms, newForm, onViewLeads, onCreateAd }: {
 }) {
   const t = useTranslations('Ads.forms');
   const tAds = useTranslations('Ads');
+  const [search, setSearch] = useState('');
+  const wanted = search.trim().toLowerCase();
+  const shown = wanted ? forms.filter((f) => (f.name ?? '').toLowerCase().includes(wanted) || f.id === wanted) : forms;
   if (forms.length === 0) {
     return (
       <div className="rounded-group border border-separator bg-grouped-surface">
@@ -36,8 +40,14 @@ export function LeadFormsList({ forms, newForm, onViewLeads, onCreateAd }: {
     );
   }
   return (
+    <div className="space-y-4">
+    <div className="relative w-full sm:w-72">
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input type="search" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} aria-label={t('search')} placeholder={t('search')} className="ps-9" />
+    </div>
+    {shown.length === 0 ? <p role="status" className="px-4 text-sm text-muted-foreground">{t('searchEmpty')}</p> : (
     <AdsList>
-      {forms.map((form) => (
+      {shown.map((form) => (
         <AdsRow
           key={form.id}
           leading={<AdsIcon icon={ClipboardList} />}
@@ -54,6 +64,8 @@ export function LeadFormsList({ forms, newForm, onViewLeads, onCreateAd }: {
         />
       ))}
     </AdsList>
+    )}
+    </div>
   );
 }
 

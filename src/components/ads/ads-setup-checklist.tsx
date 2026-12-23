@@ -1,10 +1,10 @@
 'use client';
 
 // The Ads setup checklist: every step ads need, each with its status and a
-// button to where it is done. While ads cannot run at all (switched off on
-// this deployment, or Meta not connected) it is the whole page and cannot be
-// hidden. Once ads report, it sits above the tabs for admins until every step
-// is done, and an admin can hide it for this browser.
+// button to where it is done. It sits above the views of the Ads page for
+// admins until every step is done, and an admin can hide it for this browser;
+// Settings > Ads shows it too, without that. The steps themselves are done in
+// the Setup view (ads-setup-page.tsx).
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -43,7 +43,7 @@ export interface SetupInput {
 
 /** The setup steps from what the Ads page already knows. Pure, so it is tested on its own. */
 export function setupSteps(input: SetupInput): SetupStep[] {
-  const ads = '/settings?tab=ads';
+  const ads = '/ads?tab=setup';
   return [
     { key: 'enable', done: input.enabled, blocked: false, href: null },
     { key: 'whatsapp', done: input.whatsappNumbers > 0, blocked: false, href: channelSettingsPath('whatsapp') },

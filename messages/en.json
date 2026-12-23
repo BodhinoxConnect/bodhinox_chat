@@ -21299,7 +21299,8 @@
       "automation": "Automation",
       "forms": "Forms",
       "results": "Results",
-      "setup": "Setup"
+      "setup": "Setup",
+      "agent": "Ads agent"
     },
     "table": {
       "level": "Show",
@@ -21394,7 +21395,8 @@
       "segmentCreated": "Segment created for these leads",
       "segmentFailed": "Could not create a segment for these leads.",
       "openContact": "Open contact",
-      "campaignNarrowed": "A campaign goes to everyone who sent the form. Clear the ad and date filters to send one."
+      "campaignNarrowed": "A campaign goes to everyone who sent the form. Clear the ad and date filters to send one.",
+      "emptyHelp": "Answers to your Meta lead forms show up here."
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -21455,7 +21457,6 @@
       "reviewCountMore": "More than {count} conversions need your answer"
     },
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
-    "openSettings": "Open Settings > Ads",
     "manage": {
       "manageOff": "You can see your campaigns here. Pausing, resuming and changing budgets from Bodhinox turns on once Meta approves ad management for this app.",
       "missingScopes": "Reconnect your ad account in Settings → Ads to allow ad management (missing: {scopes}).",
@@ -21926,7 +21927,9 @@
       "duplicated": "Copy queued (paused).",
       "variant": "A/B variant",
       "variantBadge": "Variant",
-      "edit": "Edit"
+      "edit": "Edit",
+      "empty": "No ads made here yet",
+      "emptyBody": "Ads you create in Bodhinox show up here."
     },
     "accounts": {
       "title": "Ad accounts",
@@ -22197,6 +22200,27 @@
           "hint": "Reconnect Meta and allow managing ads and the Page's ads.",
           "action": "Reconnect"
         }
+      },
+      "page": {
+        "connect": "Connect your Facebook account",
+        "connectHint": "Bodhinox reads your ad results, leads and conversions through it. When Facebook asks, allow all your businesses and Pages.",
+        "account": "Choose your ad account",
+        "accountHint": "New ads run from this account and Meta bills it.",
+        "page": "Choose your Facebook Page",
+        "pageHint": "New ads run from this Page.",
+        "pageChange": "New ads run from this Page. To use another one, disconnect and connect again.",
+        "refresh": "Refresh list",
+        "terms": "Accept the lead form terms",
+        "termsHint": "Facebook asks for this once per Page before lead form ads can run. Bodhinox cannot see whether it is done.",
+        "termsAction": "Open on Facebook",
+        "number": "Link your WhatsApp number",
+        "numberHint": "Chats from your ads arrive on this number. Link it to your Page too, in the Page’s settings on Facebook.",
+        "numberAction": "Connect a number",
+        "numberChange": "Manage",
+        "allowed": "Allowed",
+        "allowedHint": "You can make, pause and edit ads from Bodhinox.",
+        "create": "Create your ad",
+        "createHint": "Start getting chats and leads from Facebook and Instagram."
       }
     },
     "loading": "Loading",
@@ -22369,7 +22393,9 @@
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
       "viewLeads": "View leads",
-      "viewLeadsNamed": "View leads from {form}"
+      "viewLeadsNamed": "View leads from {form}",
+      "search": "Search forms",
+      "searchEmpty": "No forms match."
     },
     "tabsLabel": "Ads views",
     "actionsFor": "Actions for {name}",
@@ -22383,11 +22409,6 @@
         "offer": "Offer",
         "people": "People to reach",
         "website": "Website address"
-      },
-      "hints": {
-        "offer": "e.g. 20% off this week",
-        "people": "e.g. young parents in Pune",
-        "website": "https://"
       },
       "chooseProduct": "Choose a product",
       "ideas": {
@@ -22407,7 +22428,29 @@
           "label": "Book a visit",
           "text": "book a visit with us"
         }
-      }
+      },
+      "blanks": {
+        "business": "your product or business",
+        "offer": "your offer",
+        "people": "who should see it",
+        "website": "website address"
+      },
+      "sentence": "Create an ad for <business></business>. The offer is <offer></offer>. Show it to <people></people>.",
+      "sentenceWebsite": "Create an ad for <business></business>. The offer is <offer></offer>. Show it to <people></people>. My website is <website></website>.",
+      "moreChoices": "More choices",
+      "checkFacts": "Khaga follows Meta ad rules. Check the facts before you run an ad.",
+      "ready": "3 ads ready for {about}",
+      "seeMore": "See more",
+      "seeLess": "See less",
+      "makePicture": "Make a picture",
+      "choosePicture": "Choose a picture",
+      "changePicture": "Change",
+      "budget": "Daily budget {currency}",
+      "less": "Lower the daily budget",
+      "more": "Raise the daily budget",
+      "edit": "Quick edits",
+      "editDone": "Done",
+      "run": "Run ad"
     },
     "chatLeads": {
       "sourceLabel": "Where leads came from",
@@ -22429,6 +22472,15 @@
       "openCampaigns": "Open in Campaigns",
       "adWithAudience": "Create an ad for this audience",
       "adWithForm": "Create an ad with this form"
+    },
+    "adsFrom": {
+      "label": "Which ads",
+      "all": "All ads",
+      "made": "Made in Bodhinox"
+    },
+    "conversionsView": {
+      "log": "Overview",
+      "setup": "Setup"
     }
   },
   "Appointments": {

@@ -21299,7 +21299,8 @@
       "automation": "Automatización",
       "forms": "Formularios",
       "results": "Resultados",
-      "setup": "Puesta en marcha"
+      "setup": "Puesta en marcha",
+      "agent": "Agente de anuncios"
     },
     "table": {
       "level": "Mostrar",
@@ -21394,7 +21395,8 @@
       "segmentCreated": "Segmento creado para estos leads",
       "segmentFailed": "No se pudo crear un segmento para estos leads.",
       "openContact": "Abrir contacto",
-      "campaignNarrowed": "Una campaña llega a todos los que enviaron el formulario. Quita los filtros de anuncio y fecha para enviarla."
+      "campaignNarrowed": "Una campaña llega a todos los que enviaron el formulario. Quita los filtros de anuncio y fecha para enviarla.",
+      "emptyHelp": "Las respuestas a tus formularios de clientes potenciales de Meta aparecen aquí."
     },
     "conversions": {
       "empty": "Aún no hay eventos de conversión.",
@@ -21455,7 +21457,6 @@
       "reviewCountMore": "Más de {count} conversiones necesitan tu respuesta"
     },
     "tokenInvalid": "El acceso a Meta caducó, así que los resultados ya no se actualizan. Un administrador debe volver a conectar en Configuración > Anuncios.",
-    "openSettings": "Abrir Configuración > Anuncios",
     "manage": {
       "manageOff": "Aquí puedes ver tus campañas. Pausar, reanudar y cambiar presupuestos desde Bodhinox se activa cuando Meta apruebe la gestión de anuncios para esta app.",
       "missingScopes": "Vuelve a conectar tu cuenta publicitaria en Ajustes → Anuncios para permitir la gestión de anuncios (falta: {scopes}).",
@@ -21926,7 +21927,9 @@
       "duplicated": "Copia en cola (en pausa).",
       "variant": "Variante A/B",
       "variantBadge": "Variante",
-      "edit": "Editar"
+      "edit": "Editar",
+      "empty": "Aún no hay anuncios creados aquí",
+      "emptyBody": "Los anuncios que crees en Bodhinox aparecen aquí."
     },
     "accounts": {
       "title": "Cuentas publicitarias",
@@ -22197,6 +22200,27 @@
           "hint": "Vuelve a conectar Meta y permite gestionar anuncios y los anuncios de la página.",
           "action": "Reconectar"
         }
+      },
+      "page": {
+        "connect": "Conecta tu cuenta de Facebook",
+        "connectHint": "Con ella Bodhinox lee los resultados de tus anuncios, los clientes potenciales y las conversiones. Cuando Facebook lo pida, permite todos tus negocios y páginas.",
+        "account": "Elige tu cuenta publicitaria",
+        "accountHint": "Los anuncios nuevos se publican desde esta cuenta y Meta le cobra a ella.",
+        "page": "Elige tu página de Facebook",
+        "pageHint": "Los anuncios nuevos se publican desde esta página.",
+        "pageChange": "Los anuncios nuevos se publican desde esta página. Para usar otra, desconecta y vuelve a conectar.",
+        "refresh": "Actualizar lista",
+        "terms": "Acepta las condiciones de los formularios",
+        "termsHint": "Facebook lo pide una vez por página antes de publicar anuncios con formulario. Bodhinox no puede ver si ya está hecho.",
+        "termsAction": "Abrir en Facebook",
+        "number": "Vincula tu número de WhatsApp",
+        "numberHint": "Los chats de tus anuncios llegan a este número. Vincúlalo también a tu página, en la configuración de la página en Facebook.",
+        "numberAction": "Conectar un número",
+        "numberChange": "Administrar",
+        "allowed": "Permitido",
+        "allowedHint": "Puedes crear, pausar y editar anuncios desde Bodhinox.",
+        "create": "Crea tu anuncio",
+        "createHint": "Empieza a recibir chats y clientes potenciales de Facebook e Instagram."
       }
     },
     "loading": "Cargando",
@@ -22369,7 +22393,9 @@
       "empty": "Aún no hay formularios instantáneos.",
       "unnamed": "Formulario sin nombre",
       "viewLeads": "Ver clientes potenciales",
-      "viewLeadsNamed": "Ver clientes potenciales de {form}"
+      "viewLeadsNamed": "Ver clientes potenciales de {form}",
+      "search": "Buscar formularios",
+      "searchEmpty": "Ningún formulario coincide."
     },
     "tabsLabel": "Vistas de anuncios",
     "actionsFor": "Acciones de {name}",
@@ -22383,11 +22409,6 @@
         "offer": "Oferta",
         "people": "Personas a las que llegar",
         "website": "Dirección del sitio web"
-      },
-      "hints": {
-        "offer": "p. ej. 20 % menos esta semana",
-        "people": "p. ej. padres jóvenes en Pune",
-        "website": "https://"
       },
       "chooseProduct": "Elegir un producto",
       "ideas": {
@@ -22407,7 +22428,29 @@
           "label": "Reservar visita",
           "text": "reserva una visita con nosotros"
         }
-      }
+      },
+      "blanks": {
+        "business": "tu producto o negocio",
+        "offer": "tu oferta",
+        "people": "quién debe verlo",
+        "website": "dirección del sitio web"
+      },
+      "sentence": "Crea un anuncio de <business></business>. La oferta es <offer></offer>. Muéstralo a <people></people>.",
+      "sentenceWebsite": "Crea un anuncio de <business></business>. La oferta es <offer></offer>. Muéstralo a <people></people>. Mi sitio web es <website></website>.",
+      "moreChoices": "Más opciones",
+      "checkFacts": "Khaga sigue las normas de anuncios de Meta. Comprueba los datos antes de publicar un anuncio.",
+      "ready": "3 anuncios listos para {about}",
+      "seeMore": "Ver más",
+      "seeLess": "Ver menos",
+      "makePicture": "Crear una imagen",
+      "choosePicture": "Elegir una imagen",
+      "changePicture": "Cambiar",
+      "budget": "Presupuesto diario {currency}",
+      "less": "Bajar el presupuesto diario",
+      "more": "Subir el presupuesto diario",
+      "edit": "Edición rápida",
+      "editDone": "Listo",
+      "run": "Publicar"
     },
     "chatLeads": {
       "sourceLabel": "De dónde vinieron los contactos",
@@ -22429,6 +22472,15 @@
       "openCampaigns": "Abrir en Campañas",
       "adWithAudience": "Crear un anuncio para esta audiencia",
       "adWithForm": "Crear un anuncio con este formulario"
+    },
+    "adsFrom": {
+      "label": "Qué anuncios",
+      "all": "Todos los anuncios",
+      "made": "Creados en Bodhinox"
+    },
+    "conversionsView": {
+      "log": "Resumen",
+      "setup": "Configuración"
     }
   },
   "Appointments": {

@@ -12,244 +12,65 @@
  * connection read-only. Tokens never reach the browser.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Loader2, Unplug } from 'lucide-react';
-import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
-import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 import { NumberSelect } from './numbers/number-select';
 import { MetaAdAccounts } from './meta-ad-accounts';
 import { MetaAdsSetup } from './meta-ads-setup';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
+import { META_ADS_FEATURES, useMetaConnection, type MetaAdsStatus } from './use-meta-connection';
 import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
-const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
-const GRAPH_VERSION = 'v27.0';
-const FEATURES = ['insights', 'leads', 'capi'] as const;
-type Feature = (typeof FEATURES)[number];
-const ERRORS = new Set([
-  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'page_in_use', 'token_invalid', 'invalid_choice',
-  'revoke_failed', 'meta_error', 'rate_limited', 'missing_scope', 'invalid_number', 'invalid_request', 'forbidden',
-]);
+export const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
 
-type Status =
-  | { enabled: false; reason: string; connection: null; missingScopes: Record<Feature, string[]> }
-  | { enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: Record<Feature, string[]> };
-
-interface Choices {
-  adAccounts: { id: string; name: string | null; currency: string | null }[];
-  pages: { id: string; name: string | null }[];
-}
-
-type FbSdk = NonNullable<Window['FB']>;
-let sdkPromise: Promise<FbSdk> | null = null;
-
-/** Loads the Facebook JS SDK once, on demand. */
-function loadSdk(appId: string): Promise<FbSdk> {
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise<FbSdk>((resolve, reject) => {
-    const ready = () => {
-      if (!window.FB) return reject(new Error('sdk'));
-      window.FB.init({ appId, autoLogAppEvents: false, xfbml: false, version: GRAPH_VERSION });
-      resolve(window.FB);
-    };
-    if (window.FB) return ready();
-    window.fbAsyncInit = ready;
-    const script = document.createElement('script');
-    script.src = SDK_SRC;
-    script.async = true;
-    script.defer = true;
-    script.crossOrigin = 'anonymous';
-    script.onerror = () => {
-      sdkPromise = null;
-      reject(new Error('sdk'));
-    };
-    document.body.appendChild(script);
-  });
-  return sdkPromise;
-}
-
-const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
-
-export function MetaAdsCard() {
-  const t = useTranslations('Settings.metaAds');
-  const confirm = useConfirm();
-  const { canEditSettings: canEdit } = useAuth();
-  const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
-  const [accountsChanged, setAccountsChanged] = useState(0);
-  const [status, setStatus] = useState<Status | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [choices, setChoices] = useState<Choices | null>(null);
-  const [adAccountId, setAdAccountId] = useState('');
-  const [pageId, setPageId] = useState('');
-
-  const errorText = useCallback(
-    (code: unknown) => (typeof code === 'string' && ERRORS.has(code) ? t(`errors.${code}`) : t('errors.generic')),
-    [t],
-  );
-
-  const load = useCallback(async () => {
-    setLoadFailed(false);
-    try {
-      const res = await authFetch('/api/meta-ads/status', { cache: 'no-store' });
-      if (!res.ok) throw new Error();
-      setStatus((await res.json()) as Status);
-    } catch {
-      setLoadFailed(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+/** What the connection still lacks: permissions a feature needs, the Page's lead feed, Meta's last error. */
+function metaAdsNotes(status: MetaAdsStatus | null) {
   const connection = status?.enabled ? status.connection : null;
-  const pending = connection?.status === 'pending';
-
-  // A pending connection needs the ad account and Page choice.
-  useEffect(() => {
-    if (!pending || !canEdit || choices) return;
-    let live = true;
-    void (async () => {
-      const res = await authFetch('/api/meta-ads/connect/choices', { cache: 'no-store' });
-      const json = await res.json().catch(() => ({}));
-      if (!live) return;
-      if (!res.ok) {
-        toast.error(errorText(json.error));
-        setChoices({ adAccounts: [], pages: [] });
-        return;
-      }
-      setChoices(json as Choices);
-    })();
-    return () => {
-      live = false;
-    };
-  }, [pending, canEdit, choices, errorText]);
-
-  const call = async (url: string, init: RequestInit): Promise<Record<string, unknown> | null> => {
-    setBusy(true);
-    try {
-      const res = await authFetch(url, init);
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        toast.error(res.status === 429 && !json.error ? t('errors.rate_limited') : errorText(json.error));
-        return null;
-      }
-      return json;
-    } catch {
-      toast.error(t('errors.generic'));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const connect = async () => {
-    if (!status?.enabled) return;
-    setBusy(true);
-    let accessToken: string | null = null;
-    try {
-      const fb = await loadSdk(status.appId);
-      // The popup's user token, not a code: a JavaScript SDK login code cannot be
-      // exchanged server side (Meta ties it to an internal redirect address).
-      accessToken = await new Promise<string | null>((resolve) => {
-        fb.login((response) => resolve(response.authResponse?.accessToken ?? null), {
-          config_id: status.loginConfigId,
-        });
-      });
-    } catch {
-      setBusy(false);
-      toast.error(t('sdkFailed'));
-      return;
-    }
-    setBusy(false);
-    if (!accessToken) {
-      toast.error(t('loginCancelled'));
-      return;
-    }
-    const json = await call('/api/meta-ads/connect', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ accessToken }),
-    });
-    if (json) {
-      setChoices(null);
-      await load();
-    }
-  };
-
-  const finish = async () => {
-    const json = await call('/api/meta-ads/connection', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ adAccountId, pageId }),
-    });
-    if (json) {
-      toast.success(t('statusActive'));
-      setChoices(null);
-      await load();
-    }
-  };
-
-  const saveCapi = async (patch: Record<string, unknown>) => {
-    const json = await call('/api/meta-ads/connection', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (json) {
-      toast.success(t('capi.saved'));
-      await load();
-    }
-  };
-
-  const disconnect = async () => {
-    if (!(await confirm({ title: t('disconnectConfirm'), confirmLabel: t('disconnect'), destructive: true }))) return;
-    const json = await call('/api/meta-ads/connection', { method: 'DELETE' });
-    if (json) {
-      toast.success(t('disconnected'));
-      setChoices(null);
-      setAdAccountId('');
-      setPageId('');
-      await load();
-    }
-  };
-
-  const missing = connection && connection.status !== 'pending' ? FEATURES.filter((f) => (status?.missingScopes[f].length ?? 0) > 0) : [];
+  const missing = connection && connection.status !== 'pending' ? META_ADS_FEATURES.filter((f) => (status?.missingScopes[f].length ?? 0) > 0) : [];
   const leadsNote = !!connection && connection.status === 'active' && status?.missingScopes.leads.length === 0 && !connection.pageSubscribedAt;
-  const notes = status?.enabled && connection ? (
+  const lastError = connection?.lastErrorCode ?? null;
+  return { missing, leadsNote, lastError, any: missing.length > 0 || leadsNote || !!lastError };
+}
+
+export function MetaConnectionNotes({ status }: { status: MetaAdsStatus | null }) {
+  const t = useTranslations('Settings.metaAds');
+  const { missing, leadsNote, lastError } = metaAdsNotes(status);
+  return (
     <>
       {missing.length > 0 && (
         <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
           {missing.map((f) => (
             <li key={f} className="flex items-start gap-1.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              {t('missingScopes', { feature: t(`features.${f}`), scopes: status.missingScopes[f].join(', ') })}
+              {t('missingScopes', { feature: t(`features.${f}`), scopes: status!.missingScopes[f].join(', ') })}
             </li>
           ))}
         </ul>
       )}
-      {leadsNote && (
-        <p className="text-xs text-muted-foreground">{t('leadsNotSubscribed')}</p>
-      )}
-      {connection.lastErrorCode && (
-        <p className="text-xs text-muted-foreground">{t('lastError', { code: connection.lastErrorCode })}</p>
-      )}
+      {leadsNote && <p className="text-xs text-muted-foreground">{t('leadsNotSubscribed')}</p>}
+      {lastError && <p className="text-xs text-muted-foreground">{t('lastError', { code: lastError })}</p>}
     </>
-  ) : null;
-  const hasNotes = missing.length > 0 || leadsNote || !!connection?.lastErrorCode;
+  );
+}
+
+export function MetaAdsCard() {
+  const t = useTranslations('Settings.metaAds');
+  const { canEditSettings: canEdit } = useAuth();
+  const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
+  const [accountsChanged, setAccountsChanged] = useState(0);
+  const { status, connection, pending, load, loadFailed, busy, connect, finish, disconnect, saveCapi, choices, adAccountId, setAdAccountId, pageId, setPageId } = useMetaConnection({ canEdit });
+  const hasNotes = metaAdsNotes(status).any;
 
   const primary = !status?.enabled || !canEdit ? undefined
     : !connection ? (
@@ -338,7 +159,7 @@ export function MetaAdsCard() {
             ))}
 
             {/* Permission gaps and the last error: an explanatory note, not a form. */}
-            {hasNotes && <SettingsBlock className="space-y-1">{notes}</SettingsBlock>}
+            {hasNotes && <SettingsBlock className="space-y-1"><MetaConnectionNotes status={status} /></SettingsBlock>}
           </>
         )}
       </SettingsGroup>
@@ -360,7 +181,7 @@ export function MetaAdsCard() {
   );
 }
 
-function CapiSettings({
+export function CapiSettings({
   connection,
   canEdit,
   busy,
