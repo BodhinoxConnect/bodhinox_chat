@@ -239,12 +239,6 @@ export function SegmentsTab() {
           title={t('segmentsTab.emptyTitle')}
           body={t('segmentsTab.emptyText')}
           className="rounded-group border border-border bg-card py-16"
-          action={canEdit && (
-            <Button variant="outline" onClick={() => startNew()}>
-              <Plus className="size-4" />
-              {ts('newTitle')}
-            </Button>
-          )}
         />
       ) : (
         <section aria-label={rfm ? undefined : tSide('segments')} aria-labelledby={rfm ? 'saved-segments' : undefined}>

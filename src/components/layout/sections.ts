@@ -59,7 +59,7 @@ const under = (pathname: string, href: string) =>
 /**
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
  * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
- * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab.
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): the Tasks tab under Leads is the real one, not a preview.
  */
 export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): Section[] {
   const channels = navChannels(enabled);
@@ -115,8 +115,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       tabs: [
         { href: '/pipelines', labelKey: 'pipelines' },
         { href: '/appointments', labelKey: 'appointments' },
-        // P4 UI preview: follow-up tasks (sample data until System A adds the tasks routes).
-        { href: '/tasks', labelKey: 'tasks', preview: true },
+        // P4 UI preview while the tasks switch is off: follow-up tasks (sample data).
+        { href: '/tasks', labelKey: 'tasks', ...(opts?.tasks ? {} : { preview: true }) },
       ],
     },
     {
@@ -127,7 +127,6 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/commerce/orders/customers', labelKey: 'shopCustomers', more: true },
         { href: '/commerce/orders/abandoned', labelKey: 'abandonedCarts', more: true },
         { href: '/commerce/payments', labelKey: 'payments' },
-        ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
       ],
     },
     {

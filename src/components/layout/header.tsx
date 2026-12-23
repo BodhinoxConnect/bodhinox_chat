@@ -35,8 +35,9 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
-  // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
-  const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
+  // The tabs (in this bar on desktop, right under it on phones) already name the open tab, so the breadcrumb stops at the section.
+  const tabNamed = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
+  const shownCrumbs = tabNamed ? crumbs.slice(0, 1) : crumbs;
   // Automation lists and Ads: one bar, with the page's New or Add button at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);
   // Every page has its tabs in the middle of the bar: both sides take the same room, whatever is in them.
@@ -87,14 +88,14 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           // until then (loading, a load error) the breadcrumb stays.
           <nav aria-label={nav('breadcrumb')} className={cn('mobile-bar-title min-w-0', inAutomation && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
-              {crumbs.map((crumb, i) => {
-                const last = i === crumbs.length - 1;
+              {shownCrumbs.map((crumb, i) => {
+                const last = i === shownCrumbs.length - 1;
                 return (
                   // Phones show only the last crumb.
-                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex', tabInToolbar && last && 'lg:hidden')}>
+                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex')}>
                     {i > 0 && <ChevronRight aria-hidden className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:block rtl:-scale-x-100" />}
                     {crumb.href ? (
-                      <Link href={crumb.href} className={cn('text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary', tabInToolbar && 'lg:text-foreground lg:font-semibold')}>
+                      <Link href={crumb.href} className={cn('hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary', tabNamed ? 'text-foreground font-semibold' : 'text-muted-foreground')}>
                         {nav(crumb.labelKey)}
                       </Link>
                     ) : (

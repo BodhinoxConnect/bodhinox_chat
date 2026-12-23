@@ -39,7 +39,7 @@ export function AccountMenu() {
   const workspaces = useWorkspaces({ auto: false });
   const switcher = useWorkspaceSwitch();
   const [creating, setCreating] = useState(false);
-  const initial = profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U';
+  const initial = profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? '';
 
   return (
     <>

@@ -89,12 +89,6 @@ export function CustomFieldsTab({ createOpen, onCreateOpenChange, onCount }: {
           title={t('fieldsTab.emptyTitle')}
           body={t('fieldsTab.emptyText')}
           className="py-16"
-          action={canEdit && (
-            <Button variant="outline" onClick={() => setDialog({ field: null })}>
-              <Plus className="size-4" />
-              {t('fieldsTab.newField')}
-            </Button>
-          )}
         />
       ) : (
         <>

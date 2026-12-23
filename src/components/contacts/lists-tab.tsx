@@ -78,15 +78,15 @@ export function ListsTab() {
     void load();
   }
 
-  const newButton = (variant: 'default' | 'outline') => canEdit && (
-    <Button variant={variant} onClick={() => setNewOpen(true)}>
+  const newButton = canEdit && (
+    <Button onClick={() => setNewOpen(true)}>
       <Plus className="size-4" />
       {tp('lists.newList')}
     </Button>
   );
 
   return (
-    <ContactsPage data-support-area="contacts.lists" title={tSide('lists')} primaryAction={newButton('default')}>
+    <ContactsPage data-support-area="contacts.lists" title={tSide('lists')} primaryAction={newButton}>
       {failed ? (
         <InlineError message={tp('lists.loadFailed')} onRetry={() => { setFailed(false); void load(); }} />
       ) : lists === null ? (
@@ -97,7 +97,6 @@ export function ListsTab() {
           title={t('listsTab.emptyTitle')}
           body={t('listsTab.emptyText')}
           className="rounded-group border border-border bg-card py-16"
-          action={newButton('outline')}
         />
       ) : (
         <ManageGroup data-list-list>

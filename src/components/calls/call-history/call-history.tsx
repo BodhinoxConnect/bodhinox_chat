@@ -122,7 +122,7 @@ function FilterSelect({ label, all, options, value, onChange }: {
 }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(!v || v === ALL ? '' : v)}>
-      <SelectTrigger aria-label={label} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:max-w-56">
+      <SelectTrigger aria-label={label} className="min-h-11 w-full min-w-0 flex-1 basis-[40%] sm:min-h-9 sm:w-auto sm:max-w-56 sm:flex-none">
         <SelectValue>{(v: string) => (v === ALL ? all : (options.find((o) => o.id === v)?.label ?? label))}</SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -183,11 +183,11 @@ export function CallHistoryView({
       <div data-tuck="" className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
         {!inContacts && (
           <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
-            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 sm:size-9')}>
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 max-sm:-order-1 sm:size-9')}>
             <ChevronLeft aria-hidden />
           </Link>
         )}
-        <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold">{t('title')}</span>
+        <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold max-sm:-order-1">{t('title')}</span>
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>
             {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3">{t(`tabs.${tab}`)}</TabsTrigger>)}
@@ -199,15 +199,18 @@ export function CallHistoryView({
         {members.length > 1 && filters.tab !== 'missed' && (
           <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
         )}
+        {/* From and To stay on one line together; phones put each word above its date. */}
+        <span className="flex w-full gap-2 sm:w-auto">
         {(['from', 'to'] as const).map((key) => (
-          <span key={key} className="text-muted-foreground flex flex-1 items-center gap-2 text-xs sm:flex-none">
+          <span key={key} className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-xs sm:flex-none sm:flex-row sm:items-center sm:gap-2">
             <span aria-hidden>{t(key)}</span>
             {/* Apple's compact date picker: a grey pill with the date in words that opens a month calendar. */}
             <DatePicker value={filters[key]} onChange={(next) => onFilters({ [key]: next })} label={t(key)} placeholder={tDate('anyDate')}
-              invalid={!valid} className="flex-1 sm:flex-none" />
+              invalid={!valid} className="w-full sm:w-auto" />
           </span>
         ))}
-        <span className="flex flex-wrap items-center gap-2 sm:ms-auto">
+        </span>
+        <span className="ms-auto flex flex-wrap items-center gap-2 max-sm:-order-1">
           {permissions && (
             <Link href="/inbox/calls/permissions" data-call-permissions-link title={t('permissionsLink')} className={cn(buttonVariants({ variant: 'outline' }), ICON_UNTIL_WIDE, TOOLBAR_GREY)}>
               <ShieldCheck aria-hidden />

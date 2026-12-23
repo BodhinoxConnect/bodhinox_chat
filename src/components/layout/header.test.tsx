@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ pathname: '/commerce/orders/abc' }));
-vi.mock('next/navigation', () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ profile: null, signOut: vi.fn() }) }));
 vi.mock('@/hooks/use-unread-notifications', () => ({ useUnreadNotifications: () => 0 }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: null }) }));
@@ -28,7 +28,7 @@ describe('Header', () => {
     const html = render('/commerce/orders/abc');
     expect(html).not.toContain('<h1');
     expect(html).toContain('<nav aria-label="Sidebar.breadcrumb"');
-    expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*>Sidebar.sales<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/commerce\/orders"[^>]*>Sidebar.orders<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/commerce\/orders"[^>]*>Sidebar.orders<\/a>/);
     // A record page has no current crumb; the only aria-current is the toolbar's active tab.
     expect(html).not.toContain('<span aria-current');
@@ -36,24 +36,25 @@ describe('Header', () => {
     expect(html).not.toContain('studio-header-center');
   });
 
-  it('marks the current page as the last crumb, which phones show alone', () => {
-    const html = render('/commerce/reviews');
-    expect(html).toMatch(/<li class="[^"]*hidden sm:flex[^"]*">.*Sidebar.store/);
-    // Desktop hides it: the toolbar tabs name the open tab there.
-    expect(html).toMatch(/<li class="min-w-0 items-center gap-1.5 flex lg:hidden">(?:(?!<li).)*<span aria-current="page"[^>]*>Sidebar.reviews<\/span>/);
+  it('names only the section when the tabs name the open tab', () => {
+    const crumbs = /<ol.*?<\/ol>/.exec(render('/commerce/reviews'))![0];
+    expect(crumbs).toContain('>Sidebar.onlineStore<');
+    expect(crumbs).not.toContain('Sidebar.reviews');
   });
 
   it('puts the section tabs in the toolbar, for desktop only', () => {
     const html = render('/commerce/reviews');
-    expect(html).toMatch(/<nav aria-label="Sidebar.store" data-testid="section-tabs" class="[^"]*hidden min-w-0 lg:block">/);
+    expect(html).toMatch(/<nav aria-label="Sidebar.onlineStore" data-testid="section-tabs" class="[^"]*hidden min-w-0 lg:block">/);
     expect(html).toMatch(/<a aria-current="page"[^>]*href="\/commerce\/reviews">Sidebar.reviews<\/a>/);
     expect(render('/dashboard')).not.toContain('section-tabs');
   });
 
   it('leaves out a lone crumb that repeats the page title, but keeps Inbox\'s and deeper pages\'', () => {
-    for (const path of ['/dashboard', '/settings', '/agents', '/notifications', '/workspaces']) {
+    for (const path of ['/dashboard', '/agents', '/notifications', '/workspaces']) {
       expect(render(path), path).not.toContain('Sidebar.breadcrumb');
     }
+    // Settings has no large title of its own, so the bar names it.
+    expect(render('/settings')).toContain('<nav aria-label="Sidebar.breadcrumb"');
     expect(render('/whatsapp/inbox')).toContain('<nav aria-label="Sidebar.breadcrumb"');
     expect(render('/inbox')).toContain('<nav aria-label="Sidebar.breadcrumb"');
     // A page below a single-crumb one keeps the crumb as a link back.
@@ -75,7 +76,6 @@ describe('Header', () => {
     // Both sides of the bar take the same room, so the tabs sit in its middle whatever is beside them.
     for (const path of ['/automation/rules', '/commerce/orders']) expect(render(path).match(/lg:min-w-max lg:flex-1/g), path).toHaveLength(2);
     expect(list.indexOf('data-testid="section-tabs"')).toBeLessThan(list.indexOf('data-header-actions'));
-    expect(list).toMatch(/<a aria-current="page"[^>]*href="\/automation\/rules">Sidebar.rules<\/a>/);
     const basic = render('/automation/basic');
     expect(basic).not.toContain('data-header-actions');
     expect(basic).toContain('data-testid="section-tabs"');

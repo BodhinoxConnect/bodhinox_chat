@@ -246,6 +246,11 @@ const SAMPLE_COMPANIES = [
   { name: "Mehta Gifting Co.", city: "Mumbai", gstin: "27AAGCM9012L1Z8", people: ["Arjun Mehta"], leads: 2, value: 36_000 },
 ];
 
+export function NewCompanyButton() {
+  const t = useTranslations("P4Preview.sales.companies");
+  return <Button onClick={() => toast.message(t("newPreview"))}><Plus className="size-4" aria-hidden />{t("new")}</Button>;
+}
+
 export function CompaniesView() {
   const t = useTranslations("P4Preview.sales.companies");
   return (
@@ -253,7 +258,6 @@ export function CompaniesView() {
       <div className="flex flex-wrap items-center gap-2">
         <p className="ps-4 text-sm text-muted-foreground">{t("intro")}</p>
         <PreviewPill />
-        <Button className="ml-auto rounded-full" onClick={() => toast.message(t("newPreview"))}><Plus className="size-4" aria-hidden />{t("new")}</Button>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {SAMPLE_COMPANIES.map((c) => (
