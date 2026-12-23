@@ -95,15 +95,19 @@ Promise<ExternalBookingResult | { outcome: 'off' | 'gone' }> {
   if (!found) return { outcome: 'gone' };
   const { connection } = found;
   // Contact work runs outside the booking's transaction.
-  const customer = found.needsContact
-    ? await contactFor(accountId, booking) : { contactId: null, problem: null };
-  return asWorker(accountId, async (tx) => {
-    const result = await upsertExternalBooking(tx, { accountId, booking, contactId: customer.contactId, now, connection });
-    if (result.outcome === 'ignored') return result;
+  let customer = found.needsContact ? await contactFor(accountId, booking) : null;
+  const save = () => asWorker(accountId, async (tx) => {
+    const result = await upsertExternalBooking(tx, { accountId, booking, contactId: customer?.contactId, now, connection });
+    if (result.outcome === 'ignored' || result.outcome === 'needs_contact') return result;
     await touch(tx, accountId, connectionId, {
       saved: ['created', 'moved', 'cancelled'].includes(result.outcome),
-      problem: result.reason ?? (result.outcome === 'created' ? customer.problem : null),
+      problem: result.reason ?? (result.outcome === 'created' ? customer?.problem ?? null : null),
     });
     return result;
   });
+  const result = await save();
+  if (result.outcome !== 'needs_contact') return result;
+  // The booking it replaces stopped being confirmed after the look above, so this is a new booking after all.
+  customer = await contactFor(accountId, booking);
+  return save();
 }

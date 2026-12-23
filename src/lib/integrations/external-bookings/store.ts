@@ -87,6 +87,17 @@ async function requireRoom(tx: TenantTransaction, accountId: string): Promise<vo
   if ((count?.n ?? 0) >= MAX_CONNECTIONS) throw new BookingConnectionInputError('connection_limit');
 }
 
+/**
+ * Two connections that receive the same Calendly bookings would save each one twice and message the customer twice. A
+ * connection that is switched off counts too: it still moves and cancels what it saved.
+ */
+async function requireUncovered(tx: TenantTransaction, accountId: string, made: Awaited<ReturnType<typeof createCalendlySubscription>>): Promise<void> {
+  const [same] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM external_booking_connections
+    WHERE account_id=${accountId}::uuid AND calendly_organization_uri=${made.organization}
+      AND (${made.scope}::text='organization' OR calendly_scope='organization' OR calendly_user_uri=${made.user}) LIMIT 1`;
+  if (same) throw new CalendlyConnectError('calendly_connected');
+}
+
 async function audit(tx: TenantTransaction, actor: ConnectionActor, action: string, id: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,${action},${id},'{}'::jsonb)`;
@@ -136,12 +147,14 @@ export async function createConnection(actor: ConnectionActor, input: Record<str
       const c = await validate(tx, accountId, input);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`external_booking_connections:${accountId}`}))`;
       await requireRoom(tx, accountId);
+      if (subscription) await requireUncovered(tx, accountId, subscription);
       const id = randomUUID();
       const rows = await tx.$queryRaw<RawConnection[]>`INSERT INTO external_booking_connections(id,account_id,provider,name,token_hash,token_prefix,
-          service_id,location_id,default_country_code,phone_field,signing_key_enc,calendly_scope,calendly_subscription_uri,created_by)
+          service_id,location_id,default_country_code,phone_field,signing_key_enc,calendly_scope,calendly_subscription_uri,
+          calendly_organization_uri,calendly_user_uri,created_by)
         VALUES(${id}::uuid,${accountId}::uuid,${provider},${c.name},${token.hash},${token.prefix},${c.service_id}::uuid,${c.location_id}::uuid,
           ${c.default_country_code},${c.phone_field},${signingKey ? encrypt(signingKey) : null},${subscription?.scope ?? null},
-          ${subscription?.subscriptionUri ?? null},${actor.userId}::uuid)
+          ${subscription?.subscriptionUri ?? null},${subscription?.organization ?? null},${subscription?.user ?? null},${actor.userId}::uuid)
         RETURNING ${COLUMNS}`;
       await audit(tx, actor, 'external_booking_connection.created', id);
       return toConnection(rows[0]);
@@ -162,6 +175,8 @@ export async function updateConnection(tx: TenantTransaction, actor: ConnectionA
   if (!current) return null;
   // Switching off must work even when the service or location is gone, so a lone switch is not validated further.
   const onlySwitch = Object.keys(patch).length === 1 && typeof patch.enabled === 'boolean';
+  // On a locked plan only switching off is left, as with the other appointment settings.
+  if (!(onlySwitch && patch.enabled === false)) await requireFeature(tx, accountId, 'appointments');
   const c: Settings = onlySwitch ? { ...toConnection(current), enabled: patch.enabled as boolean }
     : await validate(tx, accountId, { ...current, ...patch });
   const rows = await tx.$queryRaw<RawConnection[]>`UPDATE external_booking_connections SET name=${c.name}, enabled=${c.enabled},
