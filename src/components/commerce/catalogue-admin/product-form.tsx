@@ -174,7 +174,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className={cn("min-w-0 flex-1", !inSheet && "max-sm:basis-full")}>
           <div className="flex min-w-0 items-center gap-1">
             <SheetOrPageTitle>{title}</SheetOrPageTitle>
             {product?.status === "draft" && canManage && <InfoHint text={tEditor("publishHint")} />}
@@ -330,7 +330,7 @@ function SheetOrPageTitle({ children }: { children: React.ReactNode }) {
   const inSheet = useInSheet();
   return inSheet
     ? <SheetTitle className="truncate text-lg font-semibold">{children}</SheetTitle>
-    : <h1 className="truncate text-large-title text-foreground">{children}</h1>;
+    : <h1 className="text-large-title text-balance text-foreground sm:truncate">{children}</h1>;
 }
 
 const SheetContext = createContext(false);

@@ -76,7 +76,7 @@ export function ShopCustomers() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5" data-support-area="commerce.customers">
       <PageHeader className="mb-0" titleInBar title={t("title")}>
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input type="search" value={draft} maxLength={80} onChange={(e) => setDraft(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
         </div>

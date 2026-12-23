@@ -117,10 +117,11 @@ export function CollectionsPanel({ canManage, head }: { canManage: boolean; head
               ) : <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden><Layers className="size-4" /></span>}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{c.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{t(`kinds.${c.kind}`)} · /collections/{c.slug}</span>
+                <span className="block truncate text-xs text-muted-foreground max-sm:hidden">{t(`kinds.${c.kind}`)} · /collections/{c.slug}</span>
+                <span className="block truncate text-xs text-muted-foreground sm:hidden">{[!c.published && t("draft"), t("products", { count: c.product_count })].filter(Boolean).join(" · ")}</span>
               </span>
-              {!c.published && <span className="shrink-0 text-xs text-muted-foreground">{t("draft")}</span>}
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t("products", { count: c.product_count })}</span>
+              {!c.published && <span className="shrink-0 text-xs text-muted-foreground max-sm:hidden">{t("draft")}</span>}
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">{t("products", { count: c.product_count })}</span>
             </button>
           )} />
       )}

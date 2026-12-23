@@ -257,7 +257,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
           setQ(draft.trim());
         }}
       >
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => setQ(draft.trim())}
             placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className="min-h-11 pl-8 sm:min-h-9" maxLength={100} />
@@ -353,7 +353,6 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
               <GroupedListRow
                 key={order.id}
                 className="hover:bg-muted/60"
-                chevron
                 leading={selectable && !offer.selectable ? <span className="size-11" aria-hidden /> : selectable ? (
                   <label className="relative z-10 flex size-11 items-center justify-center">
                     <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
@@ -363,12 +362,12 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                   // The whole row opens the order; the checkbox and the menu sit above this button.
                   <button type="button" aria-label={ts("openOrderLabel", { ref })} onClick={() => onOpenOrder(order.id)}
                     className="block w-full truncate text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-primary focus-visible:after:ring-inset">
-                    <span className="font-medium">{ref}</span>
-                    <span className="text-muted-foreground"> · {order.contact?.name || order.contact?.phone || t("unknownCustomer")}</span>
+                    <span className="font-medium">{order.contact?.name || order.contact?.phone || t("unknownCustomer")}</span>
                   </button>
                 }
                 subtitle={
                   <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span>{ref}</span>
                     {isStoreOrderSource(order.source) && <Badge variant="outline">{tSource(order.source)}</Badge>}
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
                     <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>

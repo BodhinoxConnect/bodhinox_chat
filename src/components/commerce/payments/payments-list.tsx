@@ -58,12 +58,17 @@ export function PaymentsList() {
   const t = useTranslations("Payments.list");
   const tTabs = useTranslations("Payments.tabs");
   const isAdmin = useCan("edit-settings");
+  const canAct = useCan("send-messages");
+  const [creating, setCreating] = useState(false);
   const [view, setView] = useState<View>("links");
   const payInChat = whatsappPayUiEnabled();
   const extra = view === "exceptions" || view === "reconciliation";
   return (
     <div data-support-area="commerce.payments" className="space-y-5">
       <PageHeader className="mb-0" titleInBar title={t("title")}
+        primaryAction={canAct && view === "links" ? (
+          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t("new")}</Button>
+        ) : undefined}
         moreActions={isAdmin ? [
           { label: tTabs("exceptions"), icon: AlertTriangle, onSelect: () => setView("exceptions") },
           { label: tTabs("reconciliation"), icon: Scale, onSelect: () => setView("reconciliation") },
@@ -78,7 +83,7 @@ export function PaymentsList() {
       </PageHeader>
       <div className="space-y-4">
         {extra && <h2 className="text-lg font-semibold tracking-tight text-foreground">{tTabs(view)}</h2>}
-        {view === "links" && <PaymentLinksList />}
+        {view === "links" && <PaymentLinksList createOpen={creating} onCreateOpenChange={setCreating} />}
         {payInChat && view === "in-chat" && <PayRequestsTable />}
         {view === "payments" && <CustomerPaymentsTable />}
         {isAdmin && view === "exceptions" && <ExceptionsQueue />}
@@ -124,7 +129,7 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
 
 
 /** Payment links, newest first (agents and above). */
-export function PaymentLinksList() {
+export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpen: boolean; onCreateOpenChange: (open: boolean) => void }) {
   const t = useTranslations("Payments.list");
   const ts = useTranslations("Sales.payments");
   const tStatus = useTranslations("Payments.statuses");
@@ -141,7 +146,6 @@ export function PaymentLinksList() {
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
   const [stats, setStats] = useState<{ stats: LinkStatsRow[]; by_status: Partial<Record<PaymentLinkStatus, number>> } | null>(null);
   const [paying, setPaying] = useState<{ orderId: string; currency: string; due: number } | null>(null);
 
@@ -318,7 +322,7 @@ export function PaymentLinksList() {
     <div className="space-y-4">
       {stats && <LinkStatsCards stats={stats.stats} />}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={ts("search")} aria-label={ts("search")}
             maxLength={100} className="min-h-11 pl-8 sm:min-h-9" />
@@ -330,12 +334,6 @@ export function PaymentLinksList() {
           </FilterField>
         </FiltersPanel>
         <span className="hidden flex-1 sm:block" />
-        {canAct && (
-          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t("new")}
-          </Button>
-        )}
       </div>
       <FilterChips chips={status ? [{ key: "status", label: segLabel(status), clear: () => setStatus("") }] : []} onClearAll={() => setStatus("")} />
 
@@ -428,7 +426,7 @@ export function PaymentLinksList() {
 
       <CreatePaymentLinkDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={onCreateOpenChange}
         onCreated={(link) => { setLinks((prev) => [link, ...prev.filter((l) => l.id !== link.id)]); void loadStats(); }}
       />
       {paying && (

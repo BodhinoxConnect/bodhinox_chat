@@ -443,7 +443,7 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
     {header}
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
@@ -566,14 +566,14 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
             </ul>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
+              <Table className="[&_td]:px-3.5 [&_td]:py-2.5 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                 <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
                   <TableRow>
                     <TableHead className="w-px">{canManage ? pickPage : <span className="sr-only">{tNa("selectColumn")}</span>}</TableHead>
                     <TableHead>{t("colProduct")}</TableHead>
-                    <TableHead>{t("colStatus")}</TableHead>
-                    <TableHead className="text-right">{t("colPrice")}</TableHead>
-                    <TableHead>{t("colStock")}</TableHead>
+                    <TableHead className="max-sm:hidden">{t("colStatus")}</TableHead>
+                    <TableHead className="text-right max-sm:hidden">{t("colPrice")}</TableHead>
+                    <TableHead className="max-sm:hidden">{t("colStock")}</TableHead>
                     <TableHead><span className="sr-only">{ts("actionsColumn")}</span></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -581,7 +581,7 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
                   {page.products.map((p) => (
                     <TableRow key={p.id} data-state={selected.includes(p.id) ? "selected" : undefined}>
                       <TableCell className="w-px">{pickBox(p)}</TableCell>
-                      <TableCell className="max-w-[20rem]">
+                      <TableCell className="max-w-[20rem] max-sm:w-full max-sm:max-w-0">
                         <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="flex items-center gap-3 hover:underline">
                           {p.image_url ? (
                             // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images, not optimisable here
@@ -590,20 +590,24 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
                             <span className="h-10 w-10 shrink-0 rounded-lg bg-muted" aria-hidden />
                           )}
                           <span className="min-w-0">
-                            <span className="block truncate font-medium text-foreground">{p.name}</span>
+                            <span className="block truncate font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal">{p.name}</span>
                             <span className="block truncate text-xs text-muted-foreground">
                               {[p.category_name, t("variants", { count: p.variant_count })].filter(Boolean).join(" · ")}
+                            </span>
+                            {/* Phones: the figures under the name instead of columns off the edge. */}
+                            <span className="block truncate text-xs text-muted-foreground tabular-nums sm:hidden">
+                              <span className="font-medium text-foreground">{price(p)}</span> · {p.status === "published" ? stockText(p, t).text : p.status === "archived" ? tStatus("archived") : tl("hidden")}
                             </span>
                           </span>
                         </Link>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="max-sm:hidden">
                         {p.status === "archived" ? <StatusBadge status={p.status} /> : (
                           <span className="flex items-center gap-2">{activeSwitch(p)}<span className="text-xs text-muted-foreground">{p.status === "published" ? tl("live") : tl("hidden")}</span></span>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-right">{priceCell(p)}</TableCell>
-                      <TableCell>{stockCell(p)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right max-sm:hidden">{priceCell(p)}</TableCell>
+                      <TableCell className="max-sm:hidden">{stockCell(p)}</TableCell>
                       <TableCell className="w-px text-right">{menu(p)}</TableCell>
                     </TableRow>
                   ))}

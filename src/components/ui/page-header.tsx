@@ -112,7 +112,7 @@ export function PageHeader({
       <header data-slot="page-header" className={cn("mb-6 flex flex-wrap items-center gap-x-2 gap-y-3", className)}>
         <h1 className="text-large-title min-w-36 flex-1 text-balance text-foreground lg:sr-only">{title}</h1>
         {/* Phones: the actions beside the title, the tools on the row below. */}
-        {children ? <div className="flex min-w-0 flex-wrap items-center gap-2 max-lg:order-last max-lg:w-full lg:flex-1">{children}</div> : null}
+        {children ? <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:gap-x-1.5 max-lg:order-last max-lg:w-full lg:flex-1">{children}</div> : null}
         {actions}
       </header>
     )

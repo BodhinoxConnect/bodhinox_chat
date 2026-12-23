@@ -317,7 +317,7 @@ export function ScheduleView({
       <FilterChips chips={chips} onClearAll={clearFilters} />
 
       {totals && (
-        <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-2xl bg-muted/60 px-4 py-3 md:grid-cols-6" data-testid="appointment-stats">
+        <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-2xl bg-muted/60 px-4 py-3 max-sm:gap-x-2 max-sm:px-3 md:grid-cols-6" data-testid="appointment-stats">
           {([['booked', totals.booked], ['confirmed', totals.confirmed], ['completed', totals.completed], ['cancelled', totals.cancelled],
             ['noShow', totals.no_show],
             ['noShowRate', totals.no_show_rate === null ? '–' : `${Math.round(totals.no_show_rate * 100)}%`]] as const).map(([key, value]) => (

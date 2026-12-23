@@ -192,17 +192,19 @@
 
 @media (max-width: 639px) {
   /* ---- Page title and its buttons on one line ---- */
-  .studio-main [data-slot="page-header"] { gap: 14px; margin-bottom: 16px !important; }
+  .studio-main [data-slot="page-header"] { gap: 14px 8px; margin-bottom: 16px !important; }
   /* The title never breaks: buttons that do not fit beside it take the next line. A line under it does not widen it. */
   .studio-main [data-slot="page-header"] > div:first-child { align-items: center; row-gap: 10px; }
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child { flex: 1 1 auto; min-width: min-content; }
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child > div + div { width: 0; min-width: 100%; }
   .studio-main [data-slot="page-header"] h1 { white-space: nowrap; }
+  /* A title too wide for the row sends the buttons below it, never under them. */
+  .studio-main [data-slot="page-header"] > h1 { min-width: min-content; }
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child button:has(> svg.lucide-info) { margin-inline: -12px -20px; }
   /* Filters under the title: one line that scrolls to the screen's edges, as in the App Store and Mail. */
-  .studio-main [data-slot="page-header"] > div + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
-  .studio-main [data-slot="page-header"] > div + div > * { flex-shrink: 0; width: auto; max-width: none; }
-  .studio-main [data-slot="page-header"] h1 { font-size: 34px; line-height: 41px; letter-spacing: -.022em; }
+  .studio-main [data-slot="page-header"] > div:first-child + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
+  .studio-main [data-slot="page-header"] > div:first-child + div > * { flex-shrink: 0; width: auto; max-width: none; }
+  .studio-main [data-slot="page-header"] h1 { font-size: clamp(27px, 13.5vw - 16.2px, 34px); line-height: 41px; letter-spacing: -.022em; }
   /* "+ Add ..." is a round + button, as in iPhone's bars; its name stays for screen readers. */
   :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant]:has(> svg.lucide-plus:first-child) { width: 44px; height: 44px; min-width: 44px; padding: 0; gap: 0; border-radius: 999px; font-size: 0; background: var(--ios-blue); }
   :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant]:has(> svg.lucide-plus:first-child) > svg ~ svg { display: none; }

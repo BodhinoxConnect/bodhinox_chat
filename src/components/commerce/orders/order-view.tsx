@@ -282,7 +282,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   }, [order, intent]);
 
   const back = variant === "page" && (
-    <Link href="/commerce/orders" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
+    <Link href="/commerce/orders" className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-lg:hidden">
       <ArrowLeft className="h-4 w-4" /> {tOrders("detail.back")}
     </Link>
   );

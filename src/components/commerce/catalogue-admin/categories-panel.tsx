@@ -66,9 +66,11 @@ export function CategoriesPanel({ canManage, head }: { canManage: boolean; head:
   const row = (c: ShopCategory) => (
     <button type="button" onClick={() => setEditing(c)}
       className="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary max-sm:min-h-11">
-      <span className="min-w-0 flex-1 truncate font-medium text-foreground">{c.name}</span>
-      {c.archived && <span className="text-xs text-muted-foreground">{t("archived")}</span>}
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t("products", { count: c.product_count })}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-x-3 max-sm:flex-col max-sm:items-start">
+        <span className="max-w-full min-w-0 truncate font-medium text-foreground sm:flex-1">{c.name}</span>
+        {c.archived && <span className="text-xs text-muted-foreground">{t("archived")}</span>}
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t("products", { count: c.product_count })}</span>
+      </span>
     </button>
   );
 
@@ -87,7 +89,7 @@ export function CategoriesPanel({ canManage, head }: { canManage: boolean; head:
               const children = items.filter((c) => c.parent_id === top.id && !c.archived);
               const old = items.filter((c) => c.parent_id === top.id && c.archived);
               return (
-                <div className="ps-8">
+                <div className="ps-8 max-sm:ps-4">
                   {children.length > 0 && (
                     <SortableList listId={`categories-${top.id}`} className="divide-y divide-separator border-t border-separator" items={children} nameOf={(c) => c.name}
                       disabled={!canManage || busy} onReorder={(ids) => void reorder(ids)} row={row} />

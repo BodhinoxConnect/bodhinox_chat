@@ -67,8 +67,9 @@ function SortableRow({ id, name, disabled, first, last, onUp, onDown, after, chi
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={isDragging ? "relative z-10 bg-card shadow-md" : undefined}>
       <div className="group/row flex items-center gap-1 px-2 py-2">
+        {/* Phones move with the arrows: the handle would take the name's room. */}
         {!disabled && (
-          <Button ref={setActivatorNodeRef} type="button" variant="ghost" size="icon-sm" className="shrink-0 cursor-grab touch-none text-muted-foreground" aria-label={t("drag", { name })}
+          <Button ref={setActivatorNodeRef} type="button" variant="ghost" size="icon-sm" className="shrink-0 cursor-grab touch-none text-muted-foreground max-sm:hidden" aria-label={t("drag", { name })}
             {...attributes} {...listeners}>
             <GripVertical className="size-4" aria-hidden />
           </Button>

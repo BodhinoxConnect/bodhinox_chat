@@ -17,8 +17,9 @@ export function FormRow({ label, help, htmlFor, children }: {
 }) {
   const Name = htmlFor ? "label" : "span";
   return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
-      <span className="min-w-24 flex-1">
+    // The label takes the spare room (999 to 1), so on phones a control that wraps under it fills its own line.
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5 max-sm:[&>:not([role=switch])]:grow">
+      <span className="min-w-24 flex-1 max-sm:grow-[999]!">
         <Name htmlFor={htmlFor} className="block text-[13px] font-medium text-foreground">{label}</Name>
         {help && <span className="block text-xs text-muted-foreground">{help}</span>}
       </span>
