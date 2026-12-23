@@ -40,8 +40,10 @@ export function freezeSegment(ctx: TenantContext, segmentId: string, now = new D
     if (!segment) throw new AudienceNotFoundError('Segment is unavailable in this workspace');
     await assertFilterReferences(tx, ctx.accountId, filter);
     await requireListRoom(tx, ctx.accountId);
+    // Counted only as far as needed. People added between this count and the copy may take an inline copy a little past
+    // inlineMax; the transaction timeout bounds that, and a copy that hits it leaves no list.
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`
-      SELECT count(*)::int AS n FROM contacts c WHERE ${compileAudienceFilter(ctx.accountId, filter)}`);
+      SELECT count(*)::int AS n FROM (SELECT 1 FROM contacts c WHERE ${compileAudienceFilter(ctx.accountId, filter)} LIMIT ${inlineMax + 1}) s`);
     const queued = n > inlineMax;
 
     const day = ` ${now.toISOString().slice(0, 10)}`;

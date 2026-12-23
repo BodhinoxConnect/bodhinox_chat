@@ -39,9 +39,11 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 /** The filter that selects one list's members (lists reuse the audience engine). */
 export const listFilter = (listId: string): AudienceFilter => ({ conditions: [{ field: 'list', op: 'in_any', listIds: [listId] }] });
 
+/** A copy still 'pending' after 30 minutes reads as failed (its worker died); the stored state stays, so a late job still fills the list. */
 export function listLists(ctx: TenantContext): Promise<ContactList[]> {
   return withTenant(ctx, (tx) => tx.$queryRaw<ContactList[]>`
-    SELECT l.id::text, l.name, l.created_at, l.freeze_state,
+    SELECT l.id::text, l.name, l.created_at,
+      CASE WHEN l.freeze_state='pending' AND l.created_at < now() - interval '30 minutes' THEN 'failed' ELSE l.freeze_state END AS freeze_state,
       (SELECT count(*)::int FROM contact_list_members m WHERE m.account_id=l.account_id AND m.list_id=l.id) AS member_count
     FROM contact_lists l WHERE l.account_id=${ctx.accountId}::uuid ORDER BY l.name`);
 }

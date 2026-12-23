@@ -83,6 +83,19 @@ describe.skipIf(!fixtureDatabaseUrls())('freeze a segment as a list on PostgreSQ
     expect(await members(list.id)).toEqual(people);
   });
 
+  it('shows a copy that never finished as failed after 30 minutes, and a late job still fills it', async () => {
+    const { segment, people } = await seed('Iota');
+    const { list } = await freezeSegment(a.users.agent.context, segment.id, now, 0);
+    const shown = async () => (await listLists(a.users.viewer.context)).find((l) => l.id === list.id)?.freeze_state;
+    await q("UPDATE contact_lists SET created_at=now() - interval '29 minutes' WHERE id=$1", [list.id]);
+    expect(await shown()).toBe('pending');
+    await q("UPDATE contact_lists SET created_at=now() - interval '31 minutes' WHERE id=$1", [list.id]);
+    expect(await shown()).toBe('failed');
+    await handleFreezeSegmentJob(a.accountId, { listId: list.id, segmentId: segment.id }, first);
+    expect(await shown()).toBeNull();
+    expect(await members(list.id)).toEqual(people);
+  });
+
   it('marks the list failed when the segment is gone, and does nothing when the list is', async () => {
     const { segment } = await seed('Delta');
     const [one, two] = [await freezeSegment(a.users.agent.context, segment.id, now, 0), await freezeSegment(a.users.agent.context, segment.id, now, 0)];

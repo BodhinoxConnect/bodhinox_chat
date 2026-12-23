@@ -432,7 +432,7 @@ export function ImportModal({
       setResult({ imported, updated, skipped, invalidPhone, failed, failedDetails, tagsAssigned, fieldsRejected, list: list && { name: list.name, count: listed } });
       if (imported > 0 || updated > 0 || list) onImported();
       if (imported > 0) toast.success(t('toastImported', { count: imported }));
-      if (list) toast.success(tm('listedCount', { count: listed, name: list.name }));
+      if (list && listed > 0) toast.success(tm('listedCount', { count: listed, name: list.name }));
       if (tagsAssigned > 0) toast.success(t('toastTagsAssigned', { count: tagsAssigned }));
       if (skippedNames.length > 0) {
         const sample = skippedNames.slice(0, 3).join(', ');
@@ -681,8 +681,8 @@ export function ImportModal({
                   </div>
                 )}
                 {result.list && (
-                  <div className="flex items-center gap-1.5 text-sm text-primary">
-                    <CheckCircle className="size-4 shrink-0" />
+                  <div className={cn('flex items-center gap-1.5 text-sm', result.list.count > 0 ? 'text-primary' : 'text-amber-700 dark:text-amber-300')}>
+                    {result.list.count > 0 ? <CheckCircle className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
                     {tm('listedCount', { count: result.list.count, name: result.list.name })}
                   </div>
                 )}
