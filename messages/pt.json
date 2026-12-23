@@ -3073,10 +3073,10 @@
           "list": "Lista estática"
         },
         "allDesc": "Enviar para todos os {count} contatos do seu banco de dados.",
-        "allDescLoading": "Enviar para todos os contatos do seu banco de dados.",
-        "tagDesc": "Enviar para contatos com tags específicas.",
-        "customFieldDesc": "Enviar para contatos que atendem a uma regra de campo personalizado.",
-        "csvDesc": "Envie um CSV com números de telefone (e nomes opcionais).",
+        "allDescLoading": "Todos em Contatos.",
+        "tagDesc": "Pessoas com as tags que você escolher.",
+        "customFieldDesc": "Pessoas cujo campo corresponde a um valor.",
+        "csvDesc": "Um arquivo com telefones; nomes são opcionais.",
         "selectTags": "Selecionar tags",
         "searchTags": "Buscar tags...",
         "noTagsFound": "Nenhuma tag encontrada.",
@@ -3101,12 +3101,12 @@
         "calculating": "Calculando…",
         "estimatedRecipients": "destinatários estimados",
         "selectTypeForEstimate": "Selecione um tipo de público para ver a estimativa.",
-        "segmentDesc": "Enviar para um segmento de Contatos",
+        "segmentDesc": "Um grupo que se atualiza sozinho.",
         "selectSegment": "Escolha um segmento",
         "selectSegmentPlaceholder": "Selecione um segmento",
         "noSegments": "Ainda não há segmentos. Crie um em Contatos.",
         "segmentConsentNote": "Contatos descadastrados ou bloqueados nunca recebem. A contagem mostra quem vai receber.",
-        "listDesc": "Envie para uma lista escolhida em Contatos",
+        "listDesc": "Uma lista escolhida à mão.",
         "selectList": "Escolha uma lista",
         "selectListPlaceholder": "Selecione uma lista",
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
@@ -3141,7 +3141,7 @@
         "enterValue": "Informe o valor...",
         "loadingFields": "Carregando…",
         "noCustomFields": "Nenhum campo personalizado",
-        "unmappedWarning": "Associe todas as variáveis antes de continuar — ainda faltam <mono>{keys}</mono>. Caso contrário, essas variáveis serão enviadas à Meta como strings vazias.",
+        "unmappedWarning": "Preencha todas as variáveis para continuar. Faltam: <mono>{keys}</mono>.",
         "fieldMap": {
           "name": "Nome",
           "phone": "Telefone",
@@ -3176,8 +3176,8 @@
         "broadcastName": "Nome do disparo",
         "broadcastNamePlaceholder": "ex.: Promoção de verão",
         "summary": "Resumo",
-        "template": "Modelo:",
-        "audience": "Público:",
+        "template": "Modelo",
+        "audience": "Público",
         "audienceAll": "Todos os contatos",
         "audienceTags": "Filtrado por tags",
         "audienceField": "Filtrado por campo personalizado",
@@ -6334,7 +6334,8 @@
         "conversations": "Conversas",
         "calls": "Chamadas",
         "advanced": "Avançado"
-      }
+      },
+      "reconnectDesc": "A Meta recusou o token de acesso deste número, então nada é enviado por ele e as campanhas em andamento estão pausadas. Desconecte-o, conecte-o de novo com \"{action}\" e retome as campanhas."
     },
     "sections": {
       "overview": "Visão geral",
@@ -7583,7 +7584,10 @@
       "sdkFailed": "Não foi possível carregar o login do Facebook. Permita pop-ups e facebook.com e tente novamente.",
       "loginCancelled": "O login do Facebook foi cancelado.",
       "leadsNotSubscribed": "Os anúncios de cadastro ainda não estão inscritos para esta Página. Desconecte e conecte novamente para tentar de novo.",
-      "lastError": "Último código de erro da Meta: {code}"
+      "lastError": "Último código de erro da Meta: {code}",
+      "reconnect": "Reconectar",
+      "reconnectConfirm": "Reconectar ao Facebook?",
+      "reconnectBody": "Entre de novo e permita tudo o que o Facebook pedir. Depois escolha outra vez a conta de anúncios e a Página, e reative Conversões se você usa. Resultados e leads são mantidos."
     },
     "zoom": {
       "title": "Reuniões do Zoom",
@@ -8009,7 +8013,7 @@
       "deleteAccount": {
         "title": "Excluir minha conta",
         "description": "Remova seu acesso, nome e endereço de e-mail e saia de todos os dispositivos.",
-        "start": "Excluir minha conta",
+        "start": "Excluir…",
         "effects": {
           "ownership": "Você não pode excluir sua conta enquanto for proprietário de um espaço de trabalho com outros membros. Transfira a propriedade primeiro.",
           "soleWorkspaces": "Os espaços de trabalho em que você é o único membro recebem uma solicitação de exclusão com carência de 30 dias.",
@@ -9598,7 +9602,7 @@
     "errorDesc": "Esta página encontrou um erro inesperado. Tente novamente; se continuar acontecendo, recarregue a página.",
     "tryAgain": "Tentar novamente",
     "reload": "Recarregar página",
-    "goHome": "Ir para o painel",
+    "goHome": "Ir para o Início",
     "reference": "Referência: {digest}",
     "notFoundTitle": "Página não encontrada",
     "notFoundDesc": "O link pode estar digitado errado ou desatualizado."
@@ -21243,9 +21247,8 @@
   "Ads": {
     "title": "Anúncios",
     "description": "Anúncios de clique para o WhatsApp, anúncios de cadastro e conversões enviadas à Meta.",
-    "createInAdsManager": "Adicionar um anúncio de clique para o WhatsApp no Gerenciador de Anúncios da Meta",
+    "createInAdsManager": "Criar na Meta",
     "retarget": "Remarketing",
-    "broadcastLeads": "Enviar transmissão para estes leads",
     "exportCsv": "Exportar CSV",
     "loadFailed": "Não foi possível carregar os dados de anúncios.",
     "retry": "Tentar novamente",
@@ -21359,7 +21362,13 @@
       "segmentFailed": "Não foi possível criar um segmento para estes leads.",
       "openContact": "Abrir contato",
       "campaignNarrowed": "Uma campanha vai para todos que enviaram o formulário. Limpe os filtros de anúncio e data para enviar.",
-      "emptyHelp": "As respostas aos seus formulários de leads da Meta aparecem aqui."
+      "emptyHelp": "As respostas aos seus formulários de leads da Meta aparecem aqui.",
+      "noMatch": "Nenhum lead corresponde a estes filtros",
+      "newLead": "Novo lead",
+      "statusHelp": {
+        "pending": "Buscando as respostas no Facebook",
+        "failed": "O Facebook não enviou as respostas. Elas continuam na Central de Leads da Meta."
+      }
     },
     "conversions": {
       "empty": "Ainda não há eventos de conversão.",
@@ -21422,7 +21431,7 @@
       "searchLoaded": "Nada corresponde nos eventos carregados até agora.",
       "noneWithStatus": "Nenhum evento tem este status."
     },
-    "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configurações > Anúncios.",
+    "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configuração inicial.",
     "manage": {
       "manageOff": "Você pode ver suas campanhas aqui. Pausar, retomar e alterar orçamentos pelo Bodhinox é ativado quando a Meta aprovar o gerenciamento de anúncios para este app.",
       "missingScopes": "<link>Reconecte sua conta de anúncios</link> para permitir o gerenciamento de anúncios (faltando: {scopes}).",
@@ -21529,7 +21538,7 @@
     },
     "openAdsManager": "Abrir o Gerenciador de Anúncios da Meta",
     "createAd": "Criar anúncio",
-    "createNeedsScopes": "Para criar anúncios no Bodhinox, reconecte em Configurações > Anúncios e permita: {scopes}.",
+    "createNeedsScopes": "Para criar anúncios no Bodhinox, reconecte em Configuração inicial e permita: {scopes}.",
     "toolbar": {
       "account": "Conta de anúncios",
       "allAccounts": "Todas as contas",
@@ -21686,11 +21695,11 @@
       "errors": {
         "invalid_request": "Confira os dados e tente de novo.",
         "invalid_choice": "Escolha uma conta de anúncios vinculada.",
-        "missing_scope": "Reconecte em Configurações > Anúncios para permitir criar anúncios.",
+        "missing_scope": "Reconecte em Configuração inicial para permitir criar anúncios.",
         "over_budget_cap": "O orçamento diário passa do limite do seu espaço de trabalho.",
-        "token_invalid": "A conexão com o Facebook expirou. Reconecte em Configurações > Anúncios.",
+        "token_invalid": "A conexão com o Facebook expirou. Reconecte em Configuração inicial.",
         "manage_not_enabled": "A criação de anúncios ainda não está ativada.",
-        "not_connected": "Conecte os anúncios da Meta em Configurações > Anúncios primeiro.",
+        "not_connected": "Primeiro conecte o Facebook em Configuração inicial.",
         "rate_limited": "Muitas tentativas. Aguarde um minuto e tente de novo.",
         "meta_error": "A Meta não aceitou. Tente de novo em instantes.",
         "generic": "Algo deu errado. Tente de novo."
@@ -21959,12 +21968,12 @@
       "created": "Público criado. Enviando para a Meta…",
       "acceptTerms": "Aceitar os termos",
       "unknownHelp": "A resposta da Meta não foi clara, então o Bodhinox não tentou de novo (isso poderia criar uma duplicata). Verifique de novo ou veja no Gerenciador de Anúncios da Meta.",
-      "privacy": "Telefones e e-mails passam por hash (SHA-256) antes de sair do Bodhinox. Contatos bloqueados ou descadastrados nunca são enviados.",
+      "privacy": "Telefones e e-mails são codificados antes de sair do Bodhinox, então a Meta só reconhece quem já conhece. Contatos bloqueados ou descadastrados nunca são enviados.",
       "errors": {
         "terms_not_accepted": "Esta conta de anúncios não aceitou os termos de públicos personalizados da Meta.",
         "segment_missing": "O segmento foi excluído. Remova este público ou crie outro.",
         "empty_segment": "O segmento não tem contatos com telefone ou e-mail agora, então a Meta manteve o último envio.",
-        "missing_scope": "Reconecte a Meta em Configurações → Anúncios para permitir o gerenciamento de anúncios.",
+        "missing_scope": "Reconecte em Configuração inicial para permitir o gerenciamento de anúncios.",
         "not_connected": "A Meta não está conectada.",
         "origin_missing": "O público de origem está faltando.",
         "attempts_exhausted": "A Meta não respondeu após várias tentativas.",
@@ -21972,8 +21981,7 @@
         "limit_reached": "Você atingiu o limite de públicos (50).",
         "generic": "A Meta recusou (código {code})."
       },
-      "newTitle": "Novo público a partir de um segmento",
-      "newDescription": "Os contatos do segmento são enviados à Meta (com hash) e sincronizados a cada 6 horas.",
+      "newDescription": "Os contatos do segmento são enviados à Meta e atualizados a cada 6 horas.",
       "newLookalikeTitle": "Novo público semelhante",
       "newLookalikeDescription": "A Meta encontra pessoas parecidas com “{name}”.",
       "segment": "Segmento",
@@ -21994,19 +22002,19 @@
       "sources": {
         "contacts": {
           "title": "Seus contatos",
-          "body": "Um segmento de contatos, enviado com hash e sincronizado."
+          "body": "Pessoas de um dos seus segmentos de contatos."
         },
         "page": {
-          "title": "Engajamento com a Página",
-          "body": "Pessoas que interagiram com sua Página conectada."
+          "title": "Pessoas ativas na sua Página",
+          "body": "Curtiram, comentaram ou enviaram mensagem à sua Página do Facebook."
         },
         "instagram": {
-          "title": "Engajamento no Instagram",
-          "body": "Pessoas que interagiram com a conta do Instagram da Página."
+          "title": "Pessoas ativas no seu Instagram",
+          "body": "Curtiram, comentaram ou enviaram mensagem à conta do Instagram da sua Página."
         },
         "pixel": {
           "title": "Visitantes do site",
-          "body": "Pessoas que seu pixel da Meta viu no seu site."
+          "body": "Pessoas que visitaram seu site, contadas pelo pixel da Meta (o código de rastreamento dela)."
         }
       },
       "pixel": "ID do pixel da Meta",
@@ -22014,11 +22022,10 @@
       "retention": "Incluir pessoas dos últimos",
       "days": "{days} dias",
       "ruleOf": {
-        "page": "Engajamento com a Página · {days} dias",
-        "instagram": "Engajamento no Instagram · {days} dias",
+        "page": "Ativas na sua Página · {days} dias",
+        "instagram": "Ativas no seu Instagram · {days} dias",
         "pixel": "Visitantes do site · {days} dias"
       },
-      "newRuleTitle": "Novo público",
       "newRuleDescription": "A Meta mantém este público atualizado. Nada é enviado do Bodhinox.",
       "removeTitle": "Remover {name}?",
       "removeBody": "O Bodhinox deixa de atualizá-lo. O público continua na sua conta de anúncios da Meta.",
@@ -22193,13 +22200,16 @@
         "termsHint": "O Facebook pede isso uma vez por Página antes de veicular anúncios com formulário. O Bodhinox não consegue ver se já foi feito.",
         "termsAction": "Abrir no Facebook",
         "number": "Vincule seu número do WhatsApp",
-        "numberHint": "As conversas dos seus anúncios chegam neste número. Vincule-o também à sua Página, nas configurações dela no Facebook.",
+        "numberHint": "{count, plural, one {As conversas dos seus anúncios chegam neste número. Vincule-o} other {As conversas dos seus anúncios chegam nestes números. Vincule-os}} também à sua Página, nas configurações dela no Facebook.",
         "numberAction": "Conectar um número",
         "numberChange": "Gerenciar",
         "allowed": "Permitido",
         "allowedHint": "Você pode criar, pausar e editar anúncios pelo Bodhinox.",
         "create": "Crie seu anúncio",
-        "createHint": "Comece a receber conversas e leads do Facebook e do Instagram."
+        "createHint": "Comece a receber conversas e leads do Facebook e do Instagram.",
+        "expired": "O acesso ao Facebook expirou. Resultados e leads não são mais atualizados.",
+        "noAccounts": "Esta conta do Facebook ainda não tem conta de anúncios. Crie uma nas configurações do negócio da Meta e atualize a lista.",
+        "noPages": "Esta conta do Facebook ainda não administra nenhuma Página. Crie uma no Facebook e atualize a lista."
       }
     },
     "loading": "Carregando",
@@ -22309,7 +22319,7 @@
       "errors": {
         "name_taken": "Sua Página já tem um formulário com esse nome.",
         "missing_scope": "Reconecte a Meta e permita gerenciar os anúncios da Página.",
-        "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
+        "token_invalid": "A conexão com o Facebook expirou. Reconecte em Configuração inicial.",
         "generic": "A Meta não criou o formulário. Tente de novo.",
         "whatsapp": "A Meta não criou o formulário. Verifique se a sua Página do Facebook está vinculada a um número do WhatsApp Business e tente de novo."
       },
@@ -23676,11 +23686,9 @@
     "medianEditHint": "Parte do texto alterada (mediana)",
     "summaries": "Resumos",
     "routedToStaff": "Encaminhadas à equipe",
-    "tokensThisMonth": "Tokens de IA neste mês",
     "assessments": "Avaliações: {model} pelo modelo de IA, {keyword} por palavras-chave.",
     "guardFlags": "Verificações de segurança acionadas",
     "noFlags": "Nenhuma verificação de segurança foi acionada.",
-    "autonomyNote": "Estes números mostram o quanto a equipe confia nas sugestões. Nada disto chega a um cliente até que uma pessoa toque em Enviar.",
     "flags": {
       "pii_redacted": "Dados pessoais ocultados antes da chamada à IA",
       "injection_marker": "Texto com cara de instrução em conteúdo de clientes ou documentos",
@@ -26818,7 +26826,6 @@
       "namePlaceholder": "ex.: Oferta de Diwali",
       "nameHint": "Só a sua equipe vê este nome.",
       "nameRequired": "Dê um nome à transmissão.",
-      "channelLabel": "Canal",
       "channelWhatsapp": "WhatsApp",
       "channelWhatsappHint": "Um modelo aprovado para quem deu consentimento.",
       "channelInstagram": "Instagram",
@@ -27984,7 +27991,6 @@
       "label": "Mensagem",
       "emptyHint": "Deixe em branco para usar a mensagem padrão.",
       "counter": "{count}/{max}",
-      "save": "Salvar",
       "reset": "Usar a mensagem padrão",
       "saved": "Mensagem de espera salva",
       "errors": {
@@ -29376,7 +29382,7 @@
     },
     "keyHint": {
       "platform": "As respostas são escritas na conta de IA da Bodhinox.",
-      "workspace": "As respostas são escritas na sua própria conta do provedor. Seu provedor cobra por elas.",
+      "workspace": "Seu provedor cobra pelas respostas.",
       "none": "Configure a IA em Configurações › Configuração da IA para começar a responder aos clientes."
     },
     "credits": "Créditos de IA",
@@ -29385,11 +29391,10 @@
     "unlimited": "sem limite",
     "creditsPlan": "{plan} créditos por mês no seu plano.",
     "creditsPlanPacks": "{plan} créditos por mês no seu plano, mais {packs} de pacotes de créditos.",
-    "tokensHint": "A indexação do conhecimento não conta nos seus tokens.",
     "empty": "Ainda não há uso de IA este mês.",
     "emptyHint": "Isto é preenchido conforme a IA responde, ajuda sua equipe e indexa seu conhecimento.",
     "byFeature": "Por recurso",
-    "byFeatureHint": "A indexação do conhecimento está incluída no seu plano e não usa créditos.",
+    "byFeatureHint": "A indexação do conhecimento está incluída no seu plano. Não usa créditos nem conta nos seus tokens.",
     "features": {
       "replies": "Respostas a clientes",
       "helpers": "Ajudas para sua equipe",
@@ -30673,7 +30678,7 @@
         "teaserDelay": "Mostrar depois destes segundos",
         "teaserNeedsLauncher": "O convite precisa do botão do chat, que está desativado.",
         "scheduleTitle": "Horário",
-        "scheduleHint": "Usa o horário de atendimento em Configurações > Caixa de entrada. Visitantes que já têm um chat sempre veem o widget.",
+        "scheduleHint": "Usa os horários de Configurações > Horário de atendimento. Visitantes que já têm um chat sempre veem o widget.",
         "scheduleLabel": "Mostrar o widget",
         "schedule": {
           "always": "Sempre",
@@ -31577,7 +31582,6 @@
     "spendHint": "Esta é uma estimativa com base nos números diários da Meta, não o seu saldo nem a sua fatura. A Meta cobra diretamente de você e os números podem atrasar um dia. O aviso é enviado uma vez por mês.",
     "spendSoFar": "Neste mês até agora: cerca de {amount}",
     "spendUnavailable": "Disponível assim que a Meta informar cobranças na sua conta do WhatsApp.",
-    "save": "Salvar",
     "saved": "Alertas de uso salvos",
     "failed": "Não foi possível salvar os alertas de uso",
     "invalidThresholds": "Use números inteiros de 10 a 99, cada um uma só vez.",

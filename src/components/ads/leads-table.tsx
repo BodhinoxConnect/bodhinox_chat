@@ -4,7 +4,7 @@
 // ads (chat-leads-list.tsx); "From forms", the default, shows Meta lead-ad
 // leads with filters by form, ad and date, keyset paging, CSV export and
 // per-lead erasure (admins), and
-// "Broadcast to these leads", which saves a lead-form segment and opens a new
+// "Message these people", which saves a lead-form segment and opens a new
 // broadcast (agents and above, as POST /api/segments requires). Leads are
 // never opted in to WhatsApp automatically.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,7 +17,6 @@ import { Clock, Download, Inbox, Loader2, type LucideIcon, Megaphone, Trash2, Tr
 
 
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
@@ -88,16 +87,18 @@ const LEAD_ICONS: Record<LeadDto['status'], LucideIcon> = {
 const NAME_FIELDS = ['full_name', 'first_name', 'last_name'];
 
 /** The contact's name, else the name they typed in the form; and the other answers for the line under it. */
-function describeLead(lead: LeadDto, noName: string): { name: string; rest: string } {
+function describeLead(lead: LeadDto, t: (key: string) => string): { name: string; rest: string; named: boolean } {
   const answer = (key: string) => lead.answers.find((a) => a.name === key)?.values.join(', ') ?? '';
   const typed = answer('full_name') || [answer('first_name'), answer('last_name')].filter(Boolean).join(' ');
-  const name = lead.contactName || typed || noName;
+  const named = !!(lead.contactName || typed);
+  // Until Facebook hands over the answers nobody knows who it is: not the same as having no contact.
+  const name = lead.contactName || typed || t(lead.status === 'fetched' ? 'leads.noContact' : 'leads.newLead');
   const rest = lead.answers
     .filter((a) => !(name === typed && NAME_FIELDS.includes(a.name)))
     .map((a) => a.values.join(', '))
     .filter(Boolean)
     .join(' · ');
-  return { name, rest };
+  return { name, rest, named };
 }
 
 /** A form's field key as words: full_name -> Full name. */
@@ -142,6 +143,8 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '', adId: initialAd?.id ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
+  // shortcut: the ads of the leads read so far, not every ad with leads; needs a server list once workspaces run many ads.
+  const [ads, setAds] = useState<Record<string, string>>(() => (initialAd ? { [initialAd.id]: initialAd.name ?? initialAd.id } : {}));
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -169,6 +172,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
       if (!sequencer.current.isCurrent(token)) return;
       setLeads((prev) => (after ? [...prev, ...body.leads] : body.leads));
       setCursor(body.nextCursor);
+      setAds((prev) => body.leads.reduce((all, l) => (l.adId && (l.adName || !all[l.adId]) ? { ...all, [l.adId]: l.adName ?? l.adId } : all), prev));
     } catch {
       if (!sequencer.current.isCurrent(token)) return;
       // The leads already on screen stay; "Load more" is there to try again.
@@ -179,21 +183,10 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
     }
   }, [t]);
 
-  // Reload from the first page whenever a filter changes (the ad id once it is a full id or cleared).
-  const adReady = filters.adId === '' || /^\d{1,32}$/.test(filters.adId);
-  // The ad id waits 300ms after the last keystroke; other filters reload at once.
-  const adDelay = useRef(filters.adId);
+  // Reload from the first page whenever a filter changes.
   useEffect(() => {
-    if (!adReady) return;
-    const typing = adDelay.current !== filters.adId;
-    adDelay.current = filters.adId;
-    if (!typing) {
-      void load(filters, null);
-      return;
-    }
-    const timer = setTimeout(() => void load(filters, null), 300);
-    return () => clearTimeout(timer);
-  }, [filters, adReady, load]);
+    void load(filters, null);
+  }, [filters, load]);
 
   async function exportCsv() {
     setBusy('export');
@@ -267,7 +260,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   // On phones form, ad and dates sit in one Filters panel; each pick shows as a removable chip.
   const chips: FilterChip[] = [
     filters.formId && { key: 'form', label: forms.find((f) => f.id === filters.formId)?.name || filters.formId, clear: () => set('formId')('') },
-    filters.adId && { key: 'ad', label: `${t('leads.ad')} ${filters.adId}`, clear: () => set('adId')('') },
+    filters.adId && { key: 'ad', label: ads[filters.adId] ?? filters.adId, clear: () => set('adId')('') },
     filters.from && { key: 'from', label: `${t('leads.from')} ${filters.from}`, clear: () => set('from')('') },
     filters.to && { key: 'to', label: `${t('leads.to')} ${filters.to}`, clear: () => set('to')('') },
   ].filter((c): c is FilterChip => !!c);
@@ -283,8 +276,8 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
         ...(filters.formId && !forms.some((f) => f.id === filters.formId) ? [{ value: filters.formId, label: filters.formId }] : [])]} />
   );
   const adField = (
-    <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
-      value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
+    <OptionSelect aria-label={t('leads.ad')} value={filters.adId} onValueChange={set('adId')}
+      options={[{ value: '', label: t('leads.allAds') }, ...Object.entries(ads).map(([value, label]) => ({ value, label }))]} />
   );
   const dateField = (key: 'from' | 'to') => (
     <DatePicker label={t(`leads.${key}`)} value={filters[key]} onChange={set(key)} variant="field" />
@@ -307,7 +300,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           </div>
           <div data-testid="leads-filters" className="hidden sm:contents">
             <div className="w-40">{formField}</div>
-            <div className="w-36">{adField}</div>
+            <div className="w-40">{adField}</div>
             <div className="flex flex-wrap items-center gap-2">
               {(['from', 'to'] as const).map((key) => (
                 <div key={key} className="flex items-center gap-1.5">
@@ -316,18 +309,18 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                 </div>
               ))}
             </div>
-            {chips.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>{tFilters('clear')}</Button>}
+            {chips.length > 0 && <Button type="button" variant="ghost" onClick={clearFilters}>{tFilters('clear')}</Button>}
           </div>
           <div className="ms-auto flex flex-wrap gap-2">
             {canSegment && (
-              <Button type="button" variant="outline" size="sm" disabled={busy !== null || narrowed || failed || leads.length === 0} onClick={broadcastToLeads}
+              <Button type="button" variant="outline" disabled={busy !== null || narrowed || failed || leads.length === 0} onClick={broadcastToLeads}
                 aria-describedby={narrowed ? 'leads-campaign-note' : undefined}>
                 {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
-                {t('broadcastLeads')}
+                {t('chatLeads.message')}
               </Button>
             )}
             {canManage && (
-              <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={exportCsv}>
+              <Button type="button" variant="outline" disabled={busy !== null} onClick={exportCsv}>
                 {busy === 'export' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
                 {t('exportCsv')}
               </Button>
@@ -342,20 +335,22 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
         ) : !loading && leads.length === 0 ? (
           <div data-testid="leads-empty" className="rounded-group border border-separator bg-grouped-surface">
-            <EmptyState icon={Inbox} title={t('leads.empty')} body={t('leads.emptyHelp')} />
+            {chips.length > 0
+              ? <EmptyState icon={Inbox} title={t('leads.noMatch')} action={<Button type="button" variant="outline" onClick={clearFilters}>{tFilters('clear')}</Button>} />
+              : <EmptyState icon={Inbox} title={t('leads.empty')} body={t('leads.emptyHelp')} />}
           </div>
         ) : (
           leads.length > 0 && (
             <AdsList data-testid="leads-list">
               {leads.map((lead) => {
-                const { name, rest } = describeLead(lead, t('leads.noContact'));
+                const { name, rest, named } = describeLead(lead, t);
                 return (
                   <AdsRow
                     key={lead.id}
                     data-testid="lead-row"
-                    leading={<PersonAvatar name={name === t('leads.noContact') ? null : name} icon={LEAD_ICONS[lead.status]} />}
+                    leading={<PersonAvatar name={named ? name : null} icon={LEAD_ICONS[lead.status]} />}
                     name={name}
-                    detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
+                    detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : rest}
                     value={
                       <>
                         <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
@@ -391,11 +386,11 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           {open && (
             <>
               <SheetHeader className="pe-12">
-                <SheetTitle className="wrap-break-word text-lg font-semibold">{describeLead(open, t('leads.noContact')).name}</SheetTitle>
+                <SheetTitle className="wrap-break-word text-lg font-semibold">{describeLead(open, t).name}</SheetTitle>
               </SheetHeader>
               <div className="space-y-5 px-4 pb-6">
                 {open.status !== 'fetched' ? (
-                  <p className="text-sm text-muted-foreground">{t(`leads.status.${open.status}`)}</p>
+                  <p className="text-sm text-muted-foreground">{t(`leads.statusHelp.${open.status}`)}</p>
                 ) : open.answers.length > 0 && (
                   <Facts items={open.answers.map((a) => [a.name, answerLabel(a.name), a.values.join(', ') || '-'])} />
                 )}

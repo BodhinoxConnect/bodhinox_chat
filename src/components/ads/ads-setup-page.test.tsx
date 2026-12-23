@@ -36,7 +36,7 @@ function hook(connection: MetaAdConnectionDto | null, over: Partial<Meta> = {}, 
     : { enabled: false, reason: 'flag_off', connection: null, missingScopes };
   h.meta = {
     status, connection, pending: connection?.status === 'pending', load: vi.fn(), loadFailed: false, busy: false,
-    connect: vi.fn(), finish: vi.fn(), disconnect: vi.fn(), saveCapi: vi.fn(),
+    connect: vi.fn(), reconnect: vi.fn(), choicesFailed: false, finish: vi.fn(), disconnect: vi.fn(), saveCapi: vi.fn(),
     choices: { adAccounts: [], pages: [] }, refreshChoices: vi.fn(),
     adAccountId: '', setAdAccountId: vi.fn(), pageId: '', setPageId: vi.fn(), ...over,
   } satisfies Meta;
@@ -111,5 +111,14 @@ describe('AdsSetupPage', () => {
     expect(html).not.toContain(CONNECT);
     expect(html).not.toContain('Ads.createAd');
     expect(render({ onCreateAd: () => {} })).toContain('Ads.createAd</button>');
+  });
+
+  it('offers Reconnect, and no green ticks, once the Facebook access expired', () => {
+    hook(dto({ status: 'token_invalid' }));
+    const html = render();
+    expect(html).toContain('Settings.metaAds.reconnect</button>');
+    expect(html).toContain('Ads.setup.page.expired');
+    expect(html).toMatch(/<span class="[^"]*text-foreground">Asha Sweets Ads</);
+    expect(render({ canFix: false })).not.toContain('Settings.metaAds.reconnect');
   });
 });

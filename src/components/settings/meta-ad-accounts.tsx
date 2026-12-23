@@ -14,6 +14,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
@@ -31,12 +32,15 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await authFetch('/api/meta-ads/accounts', { cache: 'no-store' });
-      if (res.ok) setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
+      if (!res.ok) throw new Error();
+      setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
     } catch {
-      setAccounts([]);
+      setFailed(true);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -100,7 +104,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
 
   return (
     <SettingsGroup testId="meta-ad-accounts" title={t('title')} footer={t('description')} action={action}>
-      {!accounts && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
+      {!accounts && <SettingsBlock>{failed ? <InlineError className="py-4" message={t('loadFailed')} onRetry={() => void load()} /> : <PageLoading rows={2} />}</SettingsBlock>}
       {accounts?.map((a) => (
         <GroupedListRow
           key={a.adAccountId}

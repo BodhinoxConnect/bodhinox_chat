@@ -69,7 +69,7 @@ export function ChatLeadsList({ canSegment, ad, onClearAd }: { canSegment: boole
       {canSegment && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {adChip}
-          <Button type="button" variant="outline" size="sm" className="ms-auto pointer-coarse:min-h-11" disabled={people.length === 0} onClick={() => setMessaging(true)}>
+          <Button type="button" variant="outline" className="ms-auto pointer-coarse:min-h-11" disabled={people.length === 0} onClick={() => setMessaging(true)}>
             <Megaphone className="size-4" />
             {t('chatLeads.message')}
           </Button>

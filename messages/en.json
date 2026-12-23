@@ -3073,10 +3073,10 @@
           "list": "Static list"
         },
         "allDesc": "Send to all {count} contacts.",
-        "allDescLoading": "Send to everyone in Contacts.",
-        "tagDesc": "Send to contacts matching specific tags.",
-        "customFieldDesc": "Send to contacts matching a custom field rule.",
-        "csvDesc": "Upload a CSV with phone numbers (and optional names).",
+        "allDescLoading": "Everyone in Contacts.",
+        "tagDesc": "People with the tags you pick.",
+        "customFieldDesc": "People whose field matches a value.",
+        "csvDesc": "A file of phone numbers; names are optional.",
         "selectTags": "Select tags",
         "searchTags": "Search tags...",
         "noTagsFound": "No tags found.",
@@ -3101,12 +3101,12 @@
         "calculating": "Calculating…",
         "estimatedRecipients": "estimated recipients",
         "selectTypeForEstimate": "Select an audience type to see the estimate.",
-        "segmentDesc": "Send to a segment from Contacts",
+        "segmentDesc": "A group that updates by itself.",
         "selectSegment": "Choose a segment",
         "selectSegmentPlaceholder": "Select a segment",
         "noSegments": "No segments yet. Create one on the Contacts page.",
         "segmentConsentNote": "Opted-out and blocked contacts are never sent to. The count shows who will receive it.",
-        "listDesc": "Send to a hand-picked list from Contacts",
+        "listDesc": "A list picked by hand.",
         "selectList": "Choose a list",
         "selectListPlaceholder": "Select a list",
         "noLists": "No lists yet. Create one on the Contacts page.",
@@ -3141,7 +3141,7 @@
         "enterValue": "Enter value...",
         "loadingFields": "Loading…",
         "noCustomFields": "No custom fields",
-        "unmappedWarning": "Map every placeholder before continuing — still missing <mono>{keys}</mono>. Otherwise those placeholders will ship to Meta as empty strings.",
+        "unmappedWarning": "Fill in every variable to continue. Still empty: <mono>{keys}</mono>.",
         "fieldMap": {
           "name": "Name",
           "phone": "Phone",
@@ -3176,8 +3176,8 @@
         "broadcastName": "Campaign name",
         "broadcastNamePlaceholder": "e.g., Summer Promo",
         "summary": "Summary",
-        "template": "Template:",
-        "audience": "Audience:",
+        "template": "Template",
+        "audience": "Audience",
         "audienceAll": "All contacts",
         "audienceTags": "Filtered by tags",
         "audienceField": "Filtered by custom field",
@@ -6334,7 +6334,8 @@
         "conversations": "Conversations",
         "calls": "Calls",
         "advanced": "Advanced"
-      }
+      },
+      "reconnectDesc": "Meta refused this number's access token, so nothing sends from it and its running campaigns are paused. Disconnect it, connect it again with \"{action}\", then resume the campaigns."
     },
     "sections": {
       "overview": "Overview",
@@ -7583,7 +7584,10 @@
       "sdkFailed": "Could not load Facebook login. Allow pop-ups and facebook.com, then try again.",
       "loginCancelled": "Facebook login was cancelled.",
       "leadsNotSubscribed": "Lead ads are not subscribed for this Page yet. Disconnect and connect again to retry.",
-      "lastError": "Last Meta error code: {code}"
+      "lastError": "Last Meta error code: {code}",
+      "reconnect": "Reconnect",
+      "reconnectConfirm": "Reconnect to Facebook?",
+      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept."
     },
     "zoom": {
       "title": "Zoom meetings",
@@ -8009,7 +8013,7 @@
       "deleteAccount": {
         "title": "Delete my account",
         "description": "Remove your sign-in, name and email address and sign out everywhere.",
-        "start": "Delete my account",
+        "start": "Delete…",
         "effects": {
           "ownership": "You cannot delete your account while you own a workspace with other members. Transfer ownership first.",
           "soleWorkspaces": "Workspaces where you are the only member get a deletion request with a 30-day grace period.",
@@ -9598,7 +9602,7 @@
     "errorDesc": "This page hit an unexpected error. Try again; if it keeps happening, reload the page.",
     "tryAgain": "Try again",
     "reload": "Reload page",
-    "goHome": "Go to dashboard",
+    "goHome": "Go to Home",
     "reference": "Reference: {digest}",
     "notFoundTitle": "Page not found",
     "notFoundDesc": "The link may be mistyped or out of date."
@@ -21243,9 +21247,8 @@
   "Ads": {
     "title": "Ads",
     "description": "Click-to-WhatsApp ads, lead ads and conversions reported to Meta.",
-    "createInAdsManager": "Add a click-to-WhatsApp ad in Meta Ads Manager",
+    "createInAdsManager": "Add ad on Meta",
     "retarget": "Retarget",
-    "broadcastLeads": "Campaign to these leads",
     "exportCsv": "Export CSV",
     "loadFailed": "Could not load ads data.",
     "retry": "Retry",
@@ -21359,7 +21362,13 @@
       "segmentFailed": "Could not create a segment for these leads.",
       "openContact": "Open contact",
       "campaignNarrowed": "A campaign goes to everyone who sent the form. Clear the ad and date filters to send one.",
-      "emptyHelp": "Answers to your Meta lead forms show up here."
+      "emptyHelp": "Answers to your Meta lead forms show up here.",
+      "noMatch": "No leads match these filters",
+      "newLead": "New lead",
+      "statusHelp": {
+        "pending": "Getting the answers from Facebook",
+        "failed": "Facebook did not send the answers. They are still in Meta’s Leads Center."
+      }
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -21422,7 +21431,7 @@
       "searchLoaded": "Nothing matches in the events loaded so far.",
       "noneWithStatus": "No events have this status."
     },
-    "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
+    "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Setup.",
     "manage": {
       "manageOff": "You can see your campaigns here. Pausing, resuming and changing budgets from Bodhinox turns on once Meta approves ad management for this app.",
       "missingScopes": "<link>Reconnect your ad account</link> to allow ad management (missing: {scopes}).",
@@ -21529,7 +21538,7 @@
     },
     "openAdsManager": "Open Meta Ads Manager",
     "createAd": "Add ad",
-    "createNeedsScopes": "To create ads from Bodhinox, reconnect in Settings > Ads and allow: {scopes}.",
+    "createNeedsScopes": "To create ads from Bodhinox, reconnect in Setup and allow: {scopes}.",
     "toolbar": {
       "account": "Ad account",
       "allAccounts": "All ad accounts",
@@ -21686,11 +21695,11 @@
       "errors": {
         "invalid_request": "Check the details and try again.",
         "invalid_choice": "Choose a linked ad account.",
-        "missing_scope": "Reconnect in Settings > Ads to allow creating ads.",
+        "missing_scope": "Reconnect in Setup to allow creating ads.",
         "over_budget_cap": "The daily budget is above your workspace’s limit.",
-        "token_invalid": "The Facebook connection expired. Reconnect in Settings > Ads.",
+        "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
         "manage_not_enabled": "Creating ads is not turned on yet.",
-        "not_connected": "Connect Meta ads in Settings > Ads first.",
+        "not_connected": "Connect Facebook in Setup first.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "meta_error": "Meta did not accept this. Try again in a moment.",
         "generic": "Something went wrong. Try again."
@@ -21959,12 +21968,12 @@
       "created": "Audience created. Uploading to Meta…",
       "acceptTerms": "Accept the terms",
       "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Meta Ads Manager.",
-      "privacy": "Phone numbers and emails are hashed (SHA-256) before they leave Bodhinox. Blocked and opted-out contacts are never uploaded.",
+      "privacy": "Phone numbers and emails are scrambled before they leave Bodhinox, so Meta can only match people it already knows. Blocked and opted-out contacts are never uploaded.",
       "errors": {
         "terms_not_accepted": "This ad account has not accepted Meta’s Custom Audience terms.",
         "segment_missing": "The segment was deleted. Remove this audience or make a new one.",
         "empty_segment": "The segment has no contacts with a phone or email right now, so Meta kept the last upload.",
-        "missing_scope": "Reconnect Meta in Settings → Ads to allow ad management.",
+        "missing_scope": "Reconnect in Setup to allow ad management.",
         "not_connected": "Meta is not connected.",
         "origin_missing": "The source audience is missing.",
         "attempts_exhausted": "Meta did not answer after several tries.",
@@ -21972,8 +21981,7 @@
         "limit_reached": "You have reached the audience limit (50).",
         "generic": "Meta refused it (code {code})."
       },
-      "newTitle": "Add audience from a segment",
-      "newDescription": "Contacts in the segment are uploaded to Meta (hashed) and kept in sync every 6 hours.",
+      "newDescription": "The contacts in the segment are sent to Meta and updated every 6 hours.",
       "newLookalikeTitle": "Add lookalike audience",
       "newLookalikeDescription": "Meta finds people similar to “{name}”.",
       "segment": "Segment",
@@ -21994,19 +22002,19 @@
       "sources": {
         "contacts": {
           "title": "Your contacts",
-          "body": "A contact segment, uploaded hashed and kept in sync."
+          "body": "People in one of your contact segments."
         },
         "page": {
-          "title": "Facebook Page engagers",
-          "body": "People who engaged with your connected Page."
+          "title": "People active on your Page",
+          "body": "They liked, commented on or messaged your Facebook Page."
         },
         "instagram": {
-          "title": "Instagram engagers",
-          "body": "People who engaged with the Page's Instagram account."
+          "title": "People active on your Instagram",
+          "body": "They liked, commented on or messaged the Instagram account of your Page."
         },
         "pixel": {
           "title": "Website visitors",
-          "body": "People your Meta pixel saw on your website."
+          "body": "People who visited your website, counted by your Meta pixel (Meta’s tracking code)."
         }
       },
       "pixel": "Meta pixel ID",
@@ -22014,11 +22022,10 @@
       "retention": "Include people from the last",
       "days": "{days} days",
       "ruleOf": {
-        "page": "Facebook Page engagers · {days} days",
-        "instagram": "Instagram engagers · {days} days",
+        "page": "Active on your Page · {days} days",
+        "instagram": "Active on your Instagram · {days} days",
         "pixel": "Website visitors · {days} days"
       },
-      "newRuleTitle": "Add audience",
       "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox.",
       "removeTitle": "Remove {name}?",
       "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
@@ -22193,13 +22200,16 @@
         "termsHint": "Facebook asks for this once per Page before lead form ads can run. Bodhinox cannot see whether it is done.",
         "termsAction": "Open on Facebook",
         "number": "Link your WhatsApp number",
-        "numberHint": "Chats from your ads arrive on this number. Link it to your Page too, in the Page’s settings on Facebook.",
+        "numberHint": "{count, plural, one {Chats from your ads arrive on this number. Link it} other {Chats from your ads arrive on these numbers. Link them}} to your Page too, in the Page’s settings on Facebook.",
         "numberAction": "Connect a number",
         "numberChange": "Manage",
         "allowed": "Allowed",
         "allowedHint": "You can make, pause and edit ads from Bodhinox.",
         "create": "Create your ad",
-        "createHint": "Start getting chats and leads from Facebook and Instagram."
+        "createHint": "Start getting chats and leads from Facebook and Instagram.",
+        "expired": "Facebook access expired. Results and leads are no longer updated.",
+        "noAccounts": "This Facebook account has no ad account yet. Make one in Meta Business Settings, then refresh the list.",
+        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list."
       }
     },
     "loading": "Loading",
@@ -22309,7 +22319,7 @@
       "errors": {
         "name_taken": "Your Page already has a form with that name.",
         "missing_scope": "Reconnect Meta and allow managing the Page's ads.",
-        "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
+        "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
         "generic": "Meta did not create the form. Try again.",
         "whatsapp": "Meta did not create the form. Check that your Facebook Page is linked to a WhatsApp Business number, then try again."
       },
@@ -23676,11 +23686,9 @@
     "medianEditHint": "Share of the text changed (median)",
     "summaries": "Summaries",
     "routedToStaff": "Routed to staff",
-    "tokensThisMonth": "AI tokens this month",
     "assessments": "Assessments: {model} by the AI model, {keyword} by keyword matching.",
     "guardFlags": "Safety checks that fired",
     "noFlags": "No safety checks fired.",
-    "autonomyNote": "These numbers show how much staff rely on the suggestions. Nothing here reaches a customer until a person presses Send.",
     "flags": {
       "pii_redacted": "Personal data masked before the AI call",
       "injection_marker": "Instruction-like text found in customer or document content",
@@ -26818,7 +26826,6 @@
       "namePlaceholder": "e.g. Diwali offer",
       "nameHint": "Only your team sees this name.",
       "nameRequired": "Give the campaign a name.",
-      "channelLabel": "Channel",
       "channelWhatsapp": "WhatsApp",
       "channelWhatsappHint": "An approved template to anyone who opted in.",
       "channelInstagram": "Instagram",
@@ -27984,7 +27991,6 @@
       "label": "Message",
       "emptyHint": "Leave empty to use the standard message.",
       "counter": "{count}/{max}",
-      "save": "Save",
       "reset": "Use standard message",
       "saved": "Holding message saved",
       "errors": {
@@ -29376,7 +29382,7 @@
     },
     "keyHint": {
       "platform": "Replies are written on Bodhinox's AI account.",
-      "workspace": "Replies are written on your own provider account. Your provider bills you for them.",
+      "workspace": "Your provider bills you for replies.",
       "none": "Set up AI in Settings › AI setup to start answering customers."
     },
     "credits": "AI credits",
@@ -29385,11 +29391,10 @@
     "unlimited": "no limit",
     "creditsPlan": "{plan} credits a month in your plan.",
     "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
-    "tokensHint": "Knowledge indexing does not count toward your tokens.",
     "empty": "No AI usage this month yet.",
     "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",
     "byFeature": "By feature",
-    "byFeatureHint": "Knowledge indexing is included in your plan and uses no credits.",
+    "byFeatureHint": "Knowledge indexing is included in your plan. It uses no credits and does not count toward your tokens.",
     "features": {
       "replies": "Replies to customers",
       "helpers": "Helpers for your team",
@@ -30673,7 +30678,7 @@
         "teaserDelay": "Show after this many seconds",
         "teaserNeedsLauncher": "The teaser needs the chat button, which is off.",
         "scheduleTitle": "Schedule",
-        "scheduleHint": "Uses the working hours in Settings > Inbox. Visitors who already have a chat always see the widget.",
+        "scheduleHint": "Uses the hours in Settings > Working hours. Visitors who already have a chat always see the widget.",
         "scheduleLabel": "Show the widget",
         "schedule": {
           "always": "Always",
@@ -31577,7 +31582,6 @@
     "spendHint": "This is an estimate from Meta's daily figures, not your balance or your invoice. Meta bills you directly and the figures can be a day late. You are told once a month.",
     "spendSoFar": "This month so far: about {amount}",
     "spendUnavailable": "Available once Meta reports charges for your WhatsApp account.",
-    "save": "Save",
     "saved": "Usage alerts saved",
     "failed": "Could not save usage alerts",
     "invalidThresholds": "Use whole numbers from 10 to 99, each one once.",

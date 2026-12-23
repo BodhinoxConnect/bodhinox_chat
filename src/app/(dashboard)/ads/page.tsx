@@ -97,6 +97,9 @@ function writePrefs(next: Prefs) {
 
 interface CreateState { manageEnabled: boolean; createMissingScopes: string[]; pageName: string | null }
 
+/** "919876543210" as "+91 98765 43210"; a number Meta already spaced stays as it is. */
+const readablePhone = (phone: string) => (/^\d+$/.test(phone) ? `+${phone}`.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2') : phone);
+
 const adsManagerUrl = (account: string) =>
   `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${encodeURIComponent(account)}`;
 
@@ -113,8 +116,6 @@ function AdsPageContent() {
   const t = useTranslations('Ads');
   // Desktop: the page's buttons sit in the app's top bar (see header-slot.tsx).
   const headerActions = useHeaderActions();
-  // The page is named after its own tab (Ads), not the section (Campaigns).
-  const tSection = useTranslations('Sidebar');
   const { accountRole } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
@@ -247,7 +248,7 @@ function AdsPageContent() {
       steps={steps}
       canFix={isAdmin}
       disabledReason={status && !status.enabled ? status.reason : undefined}
-      numbers={numbers.filter((n) => !n.removed).map((n) => n.display_phone_number ?? n.display_name ?? n.phone_number_id)}
+      numbers={numbers.filter((n) => !n.removed).map((n) => (n.display_phone_number ? readablePhone(n.display_phone_number) : n.display_name ?? n.phone_number_id))}
       // Once connected the page becomes the Ads views: it stays on Setup.
       onChanged={() => { if (settingUp) setTab('setup'); void load(); setCreateTry((n) => n + 1); }}
       onCreateAd={canCreate ? addAd : undefined}
@@ -283,8 +284,8 @@ function AdsPageContent() {
   const openManager = managerAccount
     ? () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); }
     : null;
-  // On the agent's view the ads' own Run ad is the blue button.
-  const primaryAction = tab === 'agent' && reporting ? null : add ? (
+  // On the agent's view the ads' own Run ad is the blue button; Setup has Add ad in its last step.
+  const primaryAction = (tab === 'agent' || tab === 'setup') && reporting ? null : add ? (
     <Button type="button" onClick={() => setAdding(true)} data-testid={add.testId}>
       <Plus className="size-4" /> {add.label}
     </Button>
@@ -315,7 +316,7 @@ function AdsPageContent() {
       <PageHeader
         // On Ads the top bar already names the page: from lg the title is only read out.
         className={cn('mb-0!', reporting && tab === 'ads' && 'lg:sr-only')}
-        title={reporting ? t(`tabs.${tab}`) : tSection('ads')}
+        title={reporting ? t(`tabs.${tab}`) : t('title')}
         primaryAction={actions && <span className={cn('contents', headerActions && 'lg:hidden')}>{actions}</span>}
       />
       {actions && headerActions && createPortal(actions, headerActions)}
@@ -326,7 +327,7 @@ function AdsPageContent() {
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {reporting && (
         <>
-          {connection?.status === 'token_invalid' && (
+          {connection?.status === 'token_invalid' && tab !== 'setup' && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
               <span className="text-amber-800 dark:text-amber-200">{t('tokenInvalid')}</span>
               {isAdmin && <Button type="button" variant="link" size="sm" onClick={() => openTab('setup')}>{t('tabs.setup')}</Button>}

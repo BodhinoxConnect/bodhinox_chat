@@ -264,9 +264,12 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
   onClose: () => void;
   onCreated: (audience: AudienceDto) => void;
 }) {
+  const tAds = useTranslations('Ads');
   const t = useTranslations('Ads.audiences');
   const lookalike = creating.kind === 'lookalike' ? creating.origin : null;
   const [segments, setSegments] = useState<SegmentSummary[] | null>(null);
+  const [segmentsFailed, setSegmentsFailed] = useState(false);
+  const [segmentsTry, setSegmentsTry] = useState(0);
   const [segmentId, setSegmentId] = useState('');
   const [adAccountId, setAdAccountId] = useState(lookalike?.adAccountId ?? accounts.find((a) => a.isPrimary)?.adAccountId ?? accounts[0]?.adAccountId ?? '');
   const [name, setName] = useState(lookalike ? t('lookalikeName', { name: lookalike.name, percent: 1 }) : '');
@@ -282,8 +285,8 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
 
   useEffect(() => {
     if (lookalike) return;
-    fetchSegments().then(setSegments).catch(() => setSegments([]));
-  }, [lookalike]);
+    fetchSegments().then(setSegments).catch(() => setSegmentsFailed(true));
+  }, [lookalike, segmentsTry]);
 
   const valid = name.trim().length > 0 && !!adAccountId
     && (lookalike ? true : source === 'contacts' ? !!segmentId : source === 'pixel' ? /^\d{1,32}$/.test(pixelId.trim()) : true);
@@ -313,7 +316,7 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
     <Sheet open onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
       <SheetContent size="md" className="w-full gap-0 p-0" data-testid="new-audience-dialog">
         <SheetHeader className="pe-12">
-          <SheetTitle>{lookalike ? t('newLookalikeTitle') : source === 'contacts' ? t('newTitle') : t('newRuleTitle')}</SheetTitle>
+          <SheetTitle>{lookalike ? t('newLookalikeTitle') : t('new')}</SheetTitle>
           <SheetDescription>{lookalike ? t('newLookalikeDescription', { name: lookalike.name }) : source === 'contacts' ? t('newDescription') : t('newRuleDescription')}</SheetDescription>
         </SheetHeader>
         {/* Only this part scrolls, so the buttons are always in sight. */}
@@ -347,7 +350,8 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
           {!lookalike && source === 'contacts' && (
             <div className="space-y-1">
               <Label htmlFor="audience-segment">{t('segment')}</Label>
-              {segments === null ? <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              {segmentsFailed ? <InlineError className="py-3" message={tAds('loadFailed')} onRetry={() => { setSegmentsFailed(false); setSegmentsTry((n) => n + 1); }} />
+                : segments === null ? <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 : segments.length === 0 ? <p className="text-xs text-muted-foreground">{t('noSegments')}</p>
                 : (
                   <OptionSelect id="audience-segment" value={segmentId} placeholder={t('chooseSegment')}

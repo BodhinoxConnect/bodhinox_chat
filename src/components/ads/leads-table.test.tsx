@@ -28,23 +28,22 @@ describe('LeadsTable', () => {
     auth.role = null;
   });
 
-  it('hides "Broadcast to these leads" from viewers, who cannot create segments', () => {
+  it('hides "Message these people" from viewers, who cannot create segments', () => {
     auth.role = 'viewer';
-    expect(render(false)).not.toContain('Ads.broadcastLeads');
+    expect(render(false)).not.toContain('Ads.chatLeads.message');
   });
 
-  it('shows "Broadcast to these leads" to agents and above', () => {
+  it('shows "Message these people" to agents and above', () => {
     for (const role of ['agent', 'admin', 'owner'] as const) {
       auth.role = role;
-      expect(render(role !== 'agent')).toContain('Ads.broadcastLeads');
+      expect(render(role !== 'agent')).toContain('Ads.chatLeads.message');
     }
   });
 
   it('starts on form answers', () => {
     auth.role = 'agent';
     for (const html of [render(false), render(false, '555')]) {
-      expect(html).toContain('Ads.broadcastLeads');
-      expect(html).not.toContain('Ads.chatLeads.message');
+      expect(html).toContain('Ads.chatLeads.message');
     }
   });
 
@@ -68,7 +67,7 @@ describe('LeadsTable', () => {
     );
     const row = html.slice(html.indexOf('data-testid="leads-filters"'));
     for (const key of ['form', 'ad', 'from', 'to']) expect(row).toContain(`Ads.leads.${key}`);
-    expect(row).toContain('value="42"');
+    expect(row).toContain('42');
     expect(row).toContain('Commerce.filters.clear');
   });
 

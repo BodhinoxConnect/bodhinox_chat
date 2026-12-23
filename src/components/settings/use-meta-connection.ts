@@ -67,6 +67,7 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<MetaAdsChoices | null>(null);
+  const [choicesFailed, setChoicesFailed] = useState(false);
   const [adAccountId, setAdAccountId] = useState('');
   const [pageId, setPageId] = useState('');
 
@@ -98,15 +99,12 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
     if (!pending || !canEdit || choices) return;
     let live = true;
     void (async () => {
-      const res = await authFetch('/api/meta-ads/connect/choices', { cache: 'no-store' });
-      const json = await res.json().catch(() => ({}));
+      const res = await authFetch('/api/meta-ads/connect/choices', { cache: 'no-store' }).catch(() => null);
+      const json = await res?.json().catch(() => ({})) ?? {};
       if (!live) return;
-      if (!res.ok) {
-        toast.error(errorText(json.error));
-        setChoices({ adAccounts: [], pages: [] });
-        return;
-      }
-      setChoices(json as MetaAdsChoices);
+      if (!res?.ok) toast.error(errorText(json.error));
+      setChoicesFailed(!res?.ok);
+      setChoices(res?.ok ? json as MetaAdsChoices : { adAccounts: [], pages: [] });
     })();
     return () => {
       live = false;
@@ -131,39 +129,58 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
     }
   };
 
-  const connect = async () => {
-    if (!status?.enabled) return;
+  /** The Facebook window: its user token, or null when it was closed or could not open. */
+  const logIn = async (): Promise<string | null> => {
+    if (!status?.enabled) return null;
     setBusy(true);
-    let accessToken: string | null = null;
     try {
       const fb = await loadSdk(status.appId);
       // The popup's user token, not a code: a JavaScript SDK login code cannot be
       // exchanged server side (Meta ties it to an internal redirect address).
-      accessToken = await new Promise<string | null>((resolve) => {
+      const accessToken = await new Promise<string | null>((resolve) => {
         fb.login((response) => resolve(response.authResponse?.accessToken ?? null), {
           config_id: status.loginConfigId,
         });
       });
+      if (!accessToken) toast.error(t('loginCancelled'));
+      return accessToken;
     } catch {
-      setBusy(false);
       toast.error(t('sdkFailed'));
-      return;
+      return null;
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    if (!accessToken) {
-      toast.error(t('loginCancelled'));
-      return;
-    }
+  };
+
+  const exchange = async (accessToken: string) => {
     const json = await call('/api/meta-ads/connect', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ accessToken }),
     });
-    if (json) {
-      setChoices(null);
+    if (json) setChoices(null);
+    return json;
+  };
+
+  const connect = async () => {
+    const accessToken = await logIn();
+    if (accessToken && await exchange(accessToken)) {
       await load();
       onChanged?.();
     }
+  };
+
+  /** A new Facebook login for a connection that expired or lacks a permission. The server takes one only when nothing is
+   *  connected, so the old connection goes first, and only after the new login worked. */
+  const reconnect = async () => {
+    if (!(await confirm({ title: t('reconnectConfirm'), body: t('reconnectBody'), confirmLabel: t('reconnect') }))) return;
+    const accessToken = await logIn();
+    if (!accessToken || !(await call('/api/meta-ads/connection', { method: 'DELETE' }))) return;
+    setAdAccountId('');
+    setPageId('');
+    await exchange(accessToken);
+    await load();
+    onChanged?.();
   };
 
   const finish = async () => {
@@ -207,9 +224,9 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
   };
 
   return {
-    status, connection, pending, load, loadFailed, busy, connect, finish, disconnect, saveCapi,
+    status, connection, pending, load, loadFailed, busy, connect, reconnect, finish, disconnect, saveCapi,
     /** What a pending connection can choose from; null while it is read. */
-    choices, refreshChoices: () => setChoices(null),
+    choices, choicesFailed, refreshChoices: () => setChoices(null),
     adAccountId, setAdAccountId, pageId, setPageId,
   };
 }

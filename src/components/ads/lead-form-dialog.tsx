@@ -60,6 +60,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const privacyOk = HTTPS.test(privacyUrl.trim());
   const websiteOk = HTTPS.test(websiteUrl.trim());
   const hasContact = questions.includes('PHONE') || questions.includes('EMAIL');
   const missingIn = (i: number) => {
@@ -70,7 +71,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
       if (!custom.every((c) => c.label.trim())) return 'custom';
       return custom.every((c) => !c.options || optionsOk(c.options)) ? null : 'options';
     }
-    if (i === 1) return HTTPS.test(privacyUrl.trim()) ? null : 'privacy';
+    if (i === 1) return privacyOk ? null : 'privacy';
     return button !== 'website' || websiteOk ? null : 'website';
   };
   const at = STEPS.indexOf(step);
@@ -226,8 +227,11 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
     <section aria-label={t('privacySection')} className="space-y-4">
       <div className="space-y-1">
         <Label htmlFor="lead-form-privacy">{t('privacyUrl')}</Label>
-        <Input id="lead-form-privacy" type="url" value={privacyUrl} onChange={(e) => setPrivacyUrl(e.target.value)} placeholder="https://" />
-        <p className="text-xs text-muted-foreground">{t('privacyHelp')}</p>
+        <Input id="lead-form-privacy" type="url" value={privacyUrl} onChange={(e) => setPrivacyUrl(e.target.value)} placeholder="https://"
+          aria-invalid={(!!privacyUrl.trim() && !privacyOk) || undefined} aria-describedby="lead-form-privacy-help" />
+        <p id="lead-form-privacy-help" className={cn('text-xs', !privacyUrl.trim() || privacyOk ? 'text-muted-foreground' : 'text-destructive')}>
+          {!privacyUrl.trim() || privacyOk ? t('privacyHelp') : t('websiteInvalid')}
+        </p>
       </div>
       <div className="space-y-1">
         <Label htmlFor="lead-form-privacy-text">{t('privacyText')}</Label>

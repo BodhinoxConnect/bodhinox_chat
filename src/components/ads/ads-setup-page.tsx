@@ -70,9 +70,11 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
   const tm = useTranslations('Settings.metaAds');
   const tAds = useTranslations('Ads');
   const meta = useMetaConnection({ canEdit: canFix, onChanged });
-  const { status, connection, pending, busy, choices } = meta;
+  const { status, connection, pending, busy, choices, choicesFailed } = meta;
   const step = (key: SetupStepKey) => steps.find((s) => s.key === key)!;
-  const done = steps.filter((s) => s.done).length;
+  // Counted as they are shown: "manage" and "permissions" are one row, and "enable" has one only while ads are off.
+  const counted = steps.filter((s) => s.key !== 'manage' && (s.key !== 'enable' || !s.done));
+  const done = counted.filter((s) => s.done).length;
 
   if (meta.loadFailed) return <InlineError message={tm('loadFailed')} onRetry={() => void meta.load()} />;
   if (!status) return <PageLoading />;
@@ -89,6 +91,14 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
         options={options.map((o) => ({ value: o.id, label: nameWithId(o) }))} />
     ) : <Waiting>{tAds('loading')}</Waiting>
   );
+  /** Facebook's list came back empty: what to do about it, instead of an empty menu. */
+  const none = (options: unknown[] | undefined, key: 'page.noAccounts' | 'page.noPages') =>
+    options?.length === 0 && !choicesFailed && <p className="text-xs text-muted-foreground">{t(key)}</p>;
+  /** What was chosen; without the green tick while the connection does not work. */
+  const chosen = (name: string) => (connection?.status === 'active' ? <Ready>{name}</Ready> : <span className="text-[15px] text-foreground">{name}</span>);
+  const reconnectButton = canFix && (
+    <Button type="button" disabled={busy} onClick={() => void meta.reconnect()}>{spin} {tm('reconnect')}</Button>
+  );
   const manage = step('manage').done;
   const permitted = step('permissions').done;
 
@@ -96,12 +106,12 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
     <div data-support-area="ads.setup" className="space-y-6" data-testid="ads-setup">
       <section aria-labelledby="ads-setup-title" className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-separator px-4 py-4 sm:px-7">
-          <h2 id="ads-setup-title" className="text-[15px] font-semibold text-foreground">{t(done === steps.length ? 'allDone' : 'title')}</h2>
+          <h2 id="ads-setup-title" className="text-[15px] font-semibold text-foreground">{t(done === counted.length ? 'allDone' : 'title')}</h2>
           <div className="flex items-center gap-3">
             <div className="h-1 w-28 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${(done / steps.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${(done / counted.length) * 100}%` }} />
             </div>
-            <p className="text-[13px] text-muted-foreground tabular-nums">{t('progress', { done, total: steps.length })}</p>
+            <p className="text-[13px] text-muted-foreground tabular-nums">{t('progress', { done, total: counted.length })}</p>
           </div>
         </div>
         <ol>
@@ -118,8 +128,9 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
             ) : (
               <>
                 {connection.status === 'active' && <Ready>{tm('statusActive')}</Ready>}
-                {connection.status === 'token_invalid' && <span className="text-[13px] text-destructive">{tm('statusTokenInvalid')}</span>}
+                {connection.status === 'token_invalid' && <span className="w-full text-[13px] text-destructive">{t('page.expired')}</span>}
                 {pending && <Waiting>{tm('statusPending')}</Waiting>}
+                {connection.status === 'token_invalid' && reconnectButton}
                 {canFix && (
                   <Button type="button" variant="outline" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => void meta.disconnect()}>
                     {tm('disconnect')}
@@ -130,16 +141,18 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
           </SetupRow>
           <SetupRow testId="adAccount" title={t('page.account')} hint={t('page.accountHint')}>
             {choosing ? choice('ads-setup-account', tm('chooseAdAccount'), meta.adAccountId, meta.setAdAccountId, choices?.adAccounts)
-              : live && connection?.adAccountId ? <Ready>{connection.adAccountName ?? connection.adAccountId}</Ready> : notYet}
+              : live && connection?.adAccountId ? chosen(connection.adAccountName ?? connection.adAccountId) : notYet}
+            {choosing && none(choices?.adAccounts, 'page.noAccounts')}
           </SetupRow>
           <SetupRow testId="page" title={t('page.page')} hint={t(live && canFix ? 'page.pageChange' : 'page.pageHint')}>
             {choosing ? (
               <>
                 {choice('ads-setup-page', tm('choosePage'), meta.pageId, meta.setPageId, choices?.pages)}
+                {none(choices?.pages, 'page.noPages')}
                 <Button type="button" disabled={busy || !meta.adAccountId || !meta.pageId} onClick={() => void meta.finish()}>{spin} {tm('finish')}</Button>
                 <Button type="button" variant="ghost" disabled={busy || !choices} onClick={meta.refreshChoices}><RefreshCw className="size-3.5" aria-hidden /> {t('page.refresh')}</Button>
               </>
-            ) : live && connection?.pageId ? <Ready>{connection.pageName ?? connection.pageId}</Ready> : notYet}
+            ) : live && connection?.pageId ? chosen(connection.pageName ?? connection.pageId) : notYet}
           </SetupRow>
           <SetupRow testId="terms" title={t('page.terms')} hint={t('page.termsHint')}>
             {live && canFix ? (
@@ -148,8 +161,8 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
               </Button>
             ) : notYet}
           </SetupRow>
-          <SetupRow testId="whatsapp" title={t('page.number')} hint={t('page.numberHint')}>
-            {step('whatsapp').done && <Ready>{numbers.join(', ')}</Ready>}
+          <SetupRow testId="whatsapp" title={t('page.number')} hint={t('page.numberHint', { count: numbers.length })}>
+            {step('whatsapp').done && <Ready>{numbers.map((n) => <span key={n} className="block tabular-nums">{n}</span>)}</Ready>}
             {canFix ? (
               <Button variant="outline" nativeButton={false} render={<Link href={channelSettingsPath('whatsapp')} />}>
                 {t(step('whatsapp').done ? 'page.numberChange' : 'page.numberAction')}
@@ -157,7 +170,7 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
             ) : !step('whatsapp').done && notYet}
           </SetupRow>
           <SetupRow testId="permissions" title={t('steps.permissions.title')} hint={t(!manage ? 'steps.manage.hint' : permitted ? 'page.allowedHint' : 'steps.permissions.hint')}>
-            {permitted ? <Ready>{t('page.allowed')}</Ready> : !manage ? <Waiting>{t('waiting')}</Waiting> : live ? <Waiting>{canFix ? t('todo') : t('askAdmin')}</Waiting> : notYet}
+            {permitted ? <Ready>{t('page.allowed')}</Ready> : !manage ? <Waiting>{t('waiting')}</Waiting> : connection?.status === 'active' && canFix ? reconnectButton : live ? <Waiting>{canFix ? t('todo') : t('askAdmin')}</Waiting> : notYet}
           </SetupRow>
           <SetupRow testId="create" title={t('page.create')} hint={t('page.createHint')}>
             {onCreateAd ? (
