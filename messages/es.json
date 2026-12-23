@@ -303,7 +303,7 @@
     },
     "activityFeed": {
       "title": "Actividad reciente",
-      "viewAll": "Ver todo →",
+      "viewAll": "Ver todo",
       "noActivity": "Aún no hay actividad",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
@@ -20590,7 +20590,7 @@
     },
     "kit": {
       "hideTable": "Ocultar tabla",
-      "compare": "Comparar: periodo anterior",
+      "compare": "Comparar",
       "refreshing": "Actualizando",
       "delta": {
         "higher": "más que en el periodo anterior",
@@ -20639,7 +20639,7 @@
       "page": {
         "name": "Nombre del panel",
         "menu": "Panel: {name}",
-        "new": "Nuevo panel",
+        "new": "Añadir panel",
         "rename": "Cambiar nombre",
         "duplicate": "Duplicar",
         "copyOf": "{name} (copia)",
@@ -20747,7 +20747,7 @@
         }
       },
       "editor": {
-        "newTitle": "Nuevo gráfico",
+        "newTitle": "Añadir gráfico",
         "editTitle": "Cambiar el gráfico",
         "description": "Elige las cifras y cómo se muestran. El gráfico sigue cada cambio.",
         "preview": "Vista previa",
@@ -21133,7 +21133,7 @@
         "done": "Listo"
       },
       "note": {
-        "newTitle": "Nuevo texto",
+        "newTitle": "Añadir texto",
         "editTitle": "Cambiar el texto",
         "description": "Un título y un texto sencillo para mostrar junto a tus gráficos.",
         "heading": "Título",

@@ -303,7 +303,7 @@
     },
     "activityFeed": {
       "title": "최근 활동",
-      "viewAll": "전체 보기 →",
+      "viewAll": "전체 보기",
       "noActivity": "아직 활동이 없습니다",
       "showingOf": "{totalLoaded}개 중 {visible}개 표시{plus}",
       "show": "표시",
@@ -20590,7 +20590,7 @@
     },
     "kit": {
       "hideTable": "표 숨기기",
-      "compare": "비교: 이전 기간",
+      "compare": "비교",
       "refreshing": "업데이트 중",
       "delta": {
         "higher": "이전 기간보다 높음",
@@ -20639,7 +20639,7 @@
       "page": {
         "name": "대시보드 이름",
         "menu": "대시보드: {name}",
-        "new": "새 대시보드",
+        "new": "대시보드 추가",
         "rename": "이름 변경",
         "duplicate": "복제",
         "copyOf": "{name} 사본",
@@ -20747,7 +20747,7 @@
         }
       },
       "editor": {
-        "newTitle": "새 차트",
+        "newTitle": "차트 추가",
         "editTitle": "차트 바꾸기",
         "description": "수치와 표시 방법을 고르세요. 바꿀 때마다 차트에 바로 반영됩니다.",
         "preview": "미리보기",
@@ -21133,7 +21133,7 @@
         "done": "완료"
       },
       "note": {
-        "newTitle": "새 텍스트",
+        "newTitle": "텍스트 추가",
         "editTitle": "텍스트 바꾸기",
         "description": "차트 옆에 보여 줄 제목과 일반 텍스트입니다.",
         "heading": "제목",

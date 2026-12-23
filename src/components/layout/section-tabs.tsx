@@ -22,6 +22,15 @@ import { planAllows, usePlan } from '@/lib/billing/client';
 import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
 import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, sectionFor } from './sections';
 
+/** Phones: the row scrolls sideways only as far as the current tab needs to be seen. */
+function toView(item: HTMLLIElement | null) {
+  const row = item?.closest('nav');
+  if (!item || !row) return;
+  const [a, b] = [item.getBoundingClientRect(), row.getBoundingClientRect()];
+  if (a.right > b.right) row.scrollLeft += a.right - b.right + 4;
+  else if (a.left < b.left) row.scrollLeft += a.left - b.left - 4;
+}
+
 export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
@@ -55,7 +64,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
           const active = current?.href === tab.href;
           const feature = featureForPath(tab.href);
           return (
-            <li key={tab.href}>
+            <li key={tab.href} ref={active ? toView : undefined}>
               <Link
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
@@ -69,7 +78,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
           );
         })}
         {overflow.length > 0 && (
-          <li>
+          <li ref={moreActive ? toView : undefined}>
             <DropdownMenu>
               <DropdownMenuTrigger render={<button type="button" data-pill-on={moreActive} className={cn(pill(moreActive), 'gap-1')} />}>
                 {t('more')}

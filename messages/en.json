@@ -303,7 +303,7 @@
     },
     "activityFeed": {
       "title": "Recent activity",
-      "viewAll": "View all →",
+      "viewAll": "View all",
       "noActivity": "No activity yet",
       "showingOf": "Showing {visible} of {totalLoaded}{plus}",
       "show": "Show",
@@ -20590,7 +20590,7 @@
     },
     "kit": {
       "hideTable": "Hide table",
-      "compare": "Compare: previous period",
+      "compare": "Compare",
       "refreshing": "Updating",
       "delta": {
         "higher": "higher than the period before",
@@ -20639,7 +20639,7 @@
       "page": {
         "name": "Dashboard name",
         "menu": "Dashboard: {name}",
-        "new": "New dashboard",
+        "new": "Add dashboard",
         "rename": "Rename",
         "duplicate": "Duplicate",
         "copyOf": "{name} copy",
@@ -20747,7 +20747,7 @@
         }
       },
       "editor": {
-        "newTitle": "New chart",
+        "newTitle": "Add chart",
         "editTitle": "Change the chart",
         "description": "Choose the figures and how they are shown. The chart follows every change.",
         "preview": "Preview",
@@ -21133,7 +21133,7 @@
         "done": "Done"
       },
       "note": {
-        "newTitle": "New text",
+        "newTitle": "Add text",
         "editTitle": "Change the text",
         "description": "A heading and plain text to show beside your charts.",
         "heading": "Heading",
