@@ -6931,3 +6931,54 @@ model external_booking_refs {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, connection_id, external_id])
 }
+
+/// v2.2-g: one member's own Google Calendar in one workspace. The app role cannot read refresh_token_encrypted; busy_blocks
+/// holds [start ms, end ms] pairs only.
+/// 20270318100100: (account_id, user_id) references account_memberships, ON DELETE CASCADE.
+model calendar_connections {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  /// google
+  provider String @default("google")
+  google_email String
+  refresh_token_encrypted String
+  /// active | error
+  status String @default("active")
+  busy_blocks Json @default("[]")
+  busy_from DateTime? @db.Timestamptz(6)
+  busy_to DateTime? @db.Timestamptz(6)
+  busy_fetched_at DateTime? @db.Timestamptz(6)
+  busy_claimed_until DateTime? @db.Timestamptz(6)
+  last_read_error_code String?
+  last_read_error_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, user_id])
+}
+
+/// v2.2-g: the Google event of one appointment (worker writes only). (account_id, connection_id) references
+/// calendar_connections, ON DELETE CASCADE; appointment_id has no foreign key.
+model appointment_calendar_events {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  appointment_id String @db.Uuid
+  connection_id String? @db.Uuid
+  event_id String?
+  generation Int @default(0)
+  /// pending | active | deleted | error
+  sync_state String @default("pending")
+  synced_version Int?
+  synced_start_at DateTime? @db.Timestamptz(6)
+  synced_end_at DateTime? @db.Timestamptz(6)
+  busy_unchecked_at DateTime? @db.Timestamptz(6)
+  /// The appointment version whose unread-calendar warning was given.
+  warned_version Int?
+  claim_id String? @db.Uuid
+  claimed_until DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, appointment_id])
+  @@index([account_id, connection_id], map: "appointment_calendar_events_connection")
+}

@@ -72,8 +72,8 @@ export type LocationKind = (typeof LOCATION_KINDS)[number];
 
 /** Kinds a member may create. */
 export const TASK_KINDS = ['next_step', 'rebook', 'manual'] as const;
-/** Phase 9: opened by the worker only (at most one open task per appointment and kind). */
-export const SYSTEM_TASK_KINDS = ['meeting_sync', 'meeting_outcome'] as const;
+/** Phase 9 (calendar_check: v2.2-g): opened by the worker only (at most one open task per appointment and kind). */
+export const SYSTEM_TASK_KINDS = ['meeting_sync', 'meeting_outcome', 'calendar_check'] as const;
 export type SystemTaskKind = (typeof SYSTEM_TASK_KINDS)[number];
 /** v1.3-h: tasks the worker opens on a deal (used by part 2, v1.3-i). */
 export const LEAD_SYSTEM_TASK_KINDS = ['deal_closing'] as const;

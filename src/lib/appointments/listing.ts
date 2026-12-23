@@ -5,6 +5,7 @@
  * bypassed through this view.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { getAppointmentCalendar, type AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import type { AppointmentMeetingView } from '@/lib/meetings/types';
 import { APPOINTMENT_COLUMNS, getAppointment } from './booking';
 import { isUuid } from './config';
@@ -136,6 +137,8 @@ export interface AppointmentDetail {
   /** The Zoom meeting (Phase 9), or null; agents and above only (RLS), never the registrant id or claim token. */
   meeting: AppointmentMeetingView | null;
   links: AppointmentLinks;
+  /** v2.2-g: the event in the practitioner's Google Calendar, or null (always null while that is off). */
+  calendar: AppointmentCalendarView | null;
 }
 
 type MeetingDbRow = Omit<AppointmentMeetingView, 'first_join_at' | 'meeting_ended_at'> & { first_join_at: Date | null; meeting_ended_at: Date | null };
@@ -164,7 +167,8 @@ export async function getAppointmentDetail(tx: TenantTransaction, accountId: str
   const tasks = await listTasks(tx, accountId, { appointmentId: id });
   const meeting = await getAppointmentMeeting(tx, accountId, id);
   const links = await getAppointmentLinks(tx, accountId, appointment);
-  return { appointment, events, messages, tasks, meeting, links };
+  const calendar = await getAppointmentCalendar(tx, accountId, id);
+  return { appointment, events, messages, tasks, meeting, links, calendar };
 }
 
 /** The deal, campaign and ad a booking is linked to (names and ids only; no ad body or click id). */

@@ -23,6 +23,7 @@ import { FeatureLocked } from '@/components/billing/feature-locked';
 import { AppointmentSheet } from '@/components/appointments/appointment-sheet';
 import { BookingPagesPanel } from '@/components/appointments/booking-pages-panel';
 import { ExceptionsPanel } from '@/components/appointments/exceptions-panel';
+import { GoogleCalendarCard } from '@/components/appointments/google-calendar-card';
 import { LocationsPanel } from '@/components/appointments/locations-panel';
 import { NewAppointmentDialog } from '@/components/appointments/new-appointment-dialog';
 import { ReminderTemplateCard } from '@/components/appointments/reminder-template-card';
@@ -151,6 +152,7 @@ function AppointmentsContent() {
               <ServicesPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
             {tab === 'team' && <div className="space-y-8 pt-4">
+              <GoogleCalendarCard canEdit={abilities.manage} mode={config.config.googleCalendar ?? 'off'} />
               <Section id="staff">
                 <StaffPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>

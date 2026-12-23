@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { addDays, zonedWallToUtc } from '@/lib/appointments/time';
+import type { GoogleCalendarCardMode } from '@/lib/integrations/google-calendar/config';
 import type {
   AppointmentErrorCode, AppointmentStatus, LocationRow, OfferingRow, ServiceRow, StaffRow,
 } from '@/lib/appointments/types';
@@ -120,6 +121,8 @@ export interface AppointmentConfig {
   staff: StaffDto[];
   locations: LocationDto[];
   offerings: OfferingDto[];
+  /** Whether the member's own Google Calendar card has anything to show (v2.2-g). */
+  googleCalendar?: GoogleCalendarCardMode;
 }
 
 export type ConfigState =
@@ -134,7 +137,7 @@ export function useAppointmentConfig(): { config: ConfigState; reload: () => Pro
   const reload = useCallback(async () => {
     const [services, staff, locations, offerings] = await Promise.all([
       apiRequest<{ services: ServiceDto[] }>('/api/appointments/services'),
-      apiRequest<{ staff: StaffDto[] }>('/api/appointments/staff'),
+      apiRequest<{ staff: StaffDto[]; google_calendar?: GoogleCalendarCardMode }>('/api/appointments/staff'),
       apiRequest<{ locations: LocationDto[] }>('/api/appointments/locations'),
       apiRequest<{ offerings: OfferingDto[] }>('/api/appointments/offerings'),
     ]);
@@ -148,6 +151,7 @@ export function useAppointmentConfig(): { config: ConfigState; reload: () => Pro
         staff: staff.data.staff ?? [],
         locations: locations.data.locations ?? [],
         offerings: offerings.data.offerings ?? [],
+        googleCalendar: staff.data.google_calendar ?? 'off',
       },
     });
   }, []);
