@@ -11,11 +11,13 @@ import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { formatMoney } from "@/lib/format/money";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
+import { useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, minorText, percentToBps, toMinor, useErrorText } from "./settings-fields";
 import { storeApi, type AutoDiscountView, type CouponView } from "./settings-api";
@@ -57,8 +59,11 @@ export function Coupons({ currency, canEdit, editor }: { currency: string; canEd
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = useCallback(() => storeApi.coupons().then((r) => r.ok && setCoupons(r.value)).catch(() => undefined), []);
-  useEffect(() => { void reload(); }, [reload]);
+  const { failed, load: reload } = useCardLoad(useCallback(async () => {
+    const r = await storeApi.coupons();
+    if (r.ok) setCoupons(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, []));
   useReportDirty("coupon", draft !== null);
 
   const limits = (c: CouponView) => ({
@@ -105,7 +110,8 @@ export function Coupons({ currency, canEdit, editor }: { currency: string; canEd
         <CardDescription>{t("couponsHelp")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!editor && coupons.length === 0 && <p className="text-sm text-muted-foreground">{t("noCoupons")}</p>}
+        {!editor && coupons.length === 0 && (failed ? <InlineError onRetry={() => void reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noCoupons")}</p>)}
         <ul className="divide-y text-sm">
           {!editor && coupons.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -209,8 +215,11 @@ export function AutoDiscounts({ currency, canEdit, editor }: { currency: string;
   const [draft, setDraft] = useState<AutoDraft | null>(() => (editor ? (editor.item ? toAutoDraft(editor.item, currency, timeZone, editor.copy) : blankAuto) : null));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = useCallback(() => storeApi.autoDiscounts().then((r) => r.ok && setRules(r.value)).catch(() => undefined), []);
-  useEffect(() => { void reload(); }, [reload]);
+  const { failed, load: reload } = useCardLoad(useCallback(async () => {
+    const r = await storeApi.autoDiscounts();
+    if (r.ok) setRules(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, []));
   useReportDirty("auto-discount", draft !== null);
   useEffect(() => {
     if (canEdit) storeApi.productNames().then((r) => r.ok && setProducts(r.value)).catch(() => undefined);
@@ -268,7 +277,8 @@ export function AutoDiscounts({ currency, canEdit, editor }: { currency: string;
         <CardDescription>{t("autoHelp")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!editor && rules.length === 0 && <p className="text-sm text-muted-foreground">{t("noAuto")}</p>}
+        {!editor && rules.length === 0 && (failed ? <InlineError onRetry={() => void reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noAuto")}</p>)}
         <ul className="divide-y text-sm">
           {!editor && rules.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

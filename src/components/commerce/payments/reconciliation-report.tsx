@@ -73,9 +73,9 @@ export function ReconciliationReport() {
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             {report.totals.length === 0 ? <p className="text-sm text-muted-foreground">{t("empty")}</p> : report.totals.map((total) => (
-              <div key={total.currency} className="rounded-xl border border-border p-4">
+              <div key={total.currency} className="rounded-2xl bg-muted/60 px-4 py-3">
                 <p className="text-xs text-muted-foreground">{t("net", { currency: total.currency })}</p>
-                <p className="text-xl font-semibold">{money(total.net_minor, total.currency)}</p>
+                <p className="text-xl font-semibold tabular-nums">{money(total.net_minor, total.currency)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("totals", { captured: money(total.captured_minor, total.currency), refunds: money(total.refunds_minor, total.currency) })}
                 </p>
@@ -88,20 +88,20 @@ export function ReconciliationReport() {
                 <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
                   <TableRow>
                     <TableHead>{t("colDay")}</TableHead>
-                    <TableHead>{t("colCaptured")}</TableHead>
-                    <TableHead>{t("colRefunds")}</TableHead>
-                    <TableHead>{t("colExternal")}</TableHead>
-                    <TableHead>{t("colNet")}</TableHead>
+                    <TableHead className="text-right">{t("colCaptured")}</TableHead>
+                    <TableHead className="text-right">{t("colRefunds")}</TableHead>
+                    <TableHead className="text-right">{t("colExternal")}</TableHead>
+                    <TableHead className="text-right">{t("colNet")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {report.days.map((d) => (
                     <TableRow key={`${d.day}:${d.currency}`}>
                       <TableCell className="whitespace-nowrap text-xs">{d.day}</TableCell>
-                      <TableCell>{money(d.captured_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.captured_count})</span></TableCell>
-                      <TableCell>{money(d.refunds_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.refunds_count})</span></TableCell>
-                      <TableCell>{money(d.external_refunds_minor, d.currency)}</TableCell>
-                      <TableCell className="font-medium">{money(d.net_minor, d.currency)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.captured_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.captured_count})</span></TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.refunds_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.refunds_count})</span></TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.external_refunds_minor, d.currency)}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{money(d.net_minor, d.currency)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

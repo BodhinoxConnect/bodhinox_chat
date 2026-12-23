@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Banknote, Download, Eye, FileText, Link2, Loader2, MoreHorizontal, Plus, Printer, Search, Send, Settings2, ShoppingBag, Truck, Undo2, X,
 } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
@@ -89,8 +89,8 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
     <div className="space-y-5" data-support-area="commerce.orders">
       <PageHeader
         className="mb-0"
+        titleInBar
         title={t("title")}
-        subtitle={t("description")}
         moreActions={[
           ...(canAct ? [{ label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
           ...(canAdmin ? [
@@ -105,12 +105,12 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
             {ts("newOrder")}
           </Button>
         ) : undefined}
-      />
+      >
+        <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
+          options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
+      </PageHeader>
 
       {banners}
-
-      <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
-        options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
 
       {tab === "orders" && (
         <OrdersTab reloadKey={reloadKey} aiSource={aiSource} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
@@ -363,7 +363,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                   // The whole row opens the order; the checkbox and the menu sit above this button.
                   <button type="button" aria-label={ts("openOrderLabel", { ref })} onClick={() => onOpenOrder(order.id)}
                     className="block w-full truncate text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-primary focus-visible:after:ring-inset">
-                    <span className="font-medium tabular-nums">{ref}</span>
+                    <span className="font-medium">{ref}</span>
                     <span className="text-muted-foreground"> · {order.contact?.name || order.contact?.phone || t("unknownCustomer")}</span>
                   </button>
                 }
@@ -426,7 +426,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                       </TableCell>
                     )}
                     <TableCell className="whitespace-nowrap">
-                      <span className="font-medium tabular-nums text-foreground">{ref}</span>
+                      <span className="font-medium text-foreground">{ref}</span>
                       {isStoreOrderSource(order.source) && <Badge variant="outline" className="ml-2">{tSource(order.source)}</Badge>}
                       <div className="text-xs text-muted-foreground">
                         {format.dateTime(new Date(order.created_at), { dateStyle: "medium" })}{!isStoreOrderSource(order.source) && <> · {tSource(order.source)}</>}
@@ -443,9 +443,11 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
                         <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
-                        <OrderRiskBadge risk={order.risk} />
-                        {order.cod_confirmation && (
-                          <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
+                        {/* One coloured state per column: what else matters is a line under it. */}
+                        {order.cod_confirmation && <span className={cn("text-xs", order.cod_confirmation === "declined" ? "text-destructive" : "text-muted-foreground")}>{t(`cod.confirmation.${order.cod_confirmation}`)}</span>}
+                        {order.risk && order.risk.level !== "low" && (
+                          <span title={order.risk.reasons.map((r) => t(`risk.reasons.${r}`)).join("\n") || undefined}
+                            className={cn("text-xs", order.risk.level === "high" ? "text-destructive" : "text-muted-foreground")}>{t(`risk.level.${order.risk.level}`)}</span>
                         )}
                       </div>
                     </TableCell>
@@ -463,8 +465,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
 
       {!loading && !failed && orders.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          {total !== null ? tl("shownOf", { shown: orders.length, total }) : ts("shown", { count: orders.length })}{" "}
-          <Link href="/commerce/payments" className="text-primary hover:underline">{ts("seePayments")}</Link>
+          {total !== null ? tl("shownOf", { shown: orders.length, total }) : ts("shown", { count: orders.length })}
         </p>
       )}
 

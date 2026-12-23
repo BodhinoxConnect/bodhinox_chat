@@ -6,7 +6,7 @@
  * The page follows the shop's theme and its password or coming-soon lock.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/link-page-limits";
 import type { LinkPageView } from "@/lib/commerce/link-page";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 
 export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Commerce.settings.marketing.linkPage");
@@ -27,12 +28,16 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/link-page", { cache: "no-store" });
+    if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page);
+    return res;
+  }, []));
   useEffect(() => {
-    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => { if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page); }).catch(() => undefined);
     authFetch("/api/commerce/shop/products?status=published&limit=100", { cache: "no-store" })
       .then(async (res) => { if (res.ok) setProducts(((await res.json()) as { products: { id: string; name: string }[] }).products); }).catch(() => undefined);
   }, []);
-  if (!page) return null;
+  if (!page) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const set = (patch: Partial<LinkPageView>) => setPage({ ...page, ...patch });
   const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));

@@ -5,16 +5,18 @@
  * itself (a list, not a form). Money is typed as a decimal and stored in minor units; tax as percent, stored in basis points.
  * Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { formatMoney } from "@/lib/format/money";
+import { useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, minorText, percentToBps, toMinor, useErrorText } from "./settings-fields";
 import { storeApi, type ShippingRateView } from "./settings-api";
@@ -34,8 +36,11 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<ShippingRateView | null>(null);
-  const reload = useCallback(() => storeApi.rates().then((r) => r.ok && setRates(r.value)).catch(() => undefined), []);
-  useEffect(() => { void reload(); }, [reload]);
+  const { failed, load: reload } = useCardLoad(useCallback(async () => {
+    const r = await storeApi.rates();
+    if (r.ok) setRates(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, []));
   useReportDirty("shipping-rate", draft !== null);
 
   async function save() {
@@ -84,7 +89,8 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
         <CardDescription>{t("shippingHelp")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {rates.length === 0 && <p className="text-sm text-muted-foreground">{t("noShipping")}</p>}
+        {rates.length === 0 && (failed ? <InlineError onRetry={() => void reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noShipping")}</p>)}
         <ul className="divide-y text-sm">
           {rates.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

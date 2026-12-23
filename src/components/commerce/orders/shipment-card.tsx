@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, Loader2, PackagePlus, RotateCcw, Truck, X } from "lucide-react";
+import { ExternalLink, FileText, Loader2, PackagePlus, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -224,12 +224,8 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
   const shown = anyLive ? shipments.filter(isLive) : shipments.slice(0, 1);
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Truck className="h-4 w-4" />
-        {t("title")}
-        {shown.length > 1 && <Badge variant="outline">{t("parcels", { count: shown.length })}</Badge>}
-      </div>
+    <div className="space-y-3">
+      {shown.length > 1 && <p className="text-sm font-medium">{t("parcels", { count: shown.length })}</p>}
 
       {shown.map((shipment, index) => {
         const live = isLive(shipment);

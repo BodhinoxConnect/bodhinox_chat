@@ -23,6 +23,7 @@ import { FilterChips, FilterField, FiltersPanel } from "@/components/commerce/fi
 import type { ReviewView } from "@/lib/commerce/review-data";
 import type { ReviewStatus } from "@/lib/commerce/reviews";
 import { PageHeader } from "@/components/ui/page-header";
+import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { InlineError } from "@/components/ui/inline-error";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -115,7 +116,7 @@ export function ReviewsPanel() {
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.reviews">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("subtitle")}>
+      <PageHeader className="mb-0" titleInBar title={t("title")}>
         <Input type="search" value={search} maxLength={100} aria-label={t("search")} placeholder={t("search")} className="min-w-0 flex-1 sm:w-56 sm:flex-none"
           onChange={(e) => setSearch(e.target.value)} />
         <FiltersPanel count={[filter !== "all", narrow.rating, narrow.product].filter(Boolean).length} onClear={clear}>
@@ -149,7 +150,7 @@ export function ReviewsPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium">{r.product_name}</p>
                   <div className="flex items-center gap-1">
-                    <span className="rounded-full border px-2 py-0.5 text-xs">{t(`status.${r.status}`)}</span>
+                    <StateBadge tone={r.status === "pending" ? "warn" : "neutral"}>{t(`status.${r.status}`)}</StateBadge>
                     {canModerate && (
                       <DropdownMenu>
                         <DropdownMenuTrigger aria-label={t("actions")} disabled={busy === r.id}

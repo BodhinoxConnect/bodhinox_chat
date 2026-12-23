@@ -22,7 +22,7 @@ import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
 import type { ContactOption } from "@/lib/contacts/contact-search";
-import { ContactPicker } from "@/components/contacts/contact-picker";
+import { ContactField } from "@/components/contacts/contact-field";
 import type {
   Conversation,
   Deal,
@@ -521,7 +521,7 @@ export function DealForm({
 
             <div className="grid gap-1.5">
               <Label htmlFor="deal-contact" className={labelClass}>{t("contact")}</Label>
-              <ContactPicker id="deal-contact" value={contact} onChange={chooseContact} readOnly={readOnly}>
+              <ContactField id="deal-contact" value={contact} onChange={chooseContact} readOnly={readOnly}>
                 {contact && (
                   <>
                     {linkedConversation && (
@@ -534,7 +534,7 @@ export function DealForm({
                     </Link>
                   </>
                 )}
-              </ContactPicker>
+              </ContactField>
             </div>
 
             {/* Where it stands, as settings rows: the label on the left, its value on the right. */}

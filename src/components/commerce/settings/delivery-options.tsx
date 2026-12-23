@@ -5,7 +5,7 @@
  * (the API and RLS enforce the same rule). The local delivery fee is typed as a decimal and
  * stored in minor units; the checkout prices it on the server.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { storeApi, type DeliveryOptions } from "./settings-api";
 
@@ -37,11 +38,13 @@ export function DeliveryOptionsCard({ currency, canEdit }: { currency: string; c
     setPrefixes(p);
     setSaved(JSON.stringify({ o: v, fee: f, prefixes: p }));
   }, [currency]);
-  useEffect(() => {
-    storeApi.deliveryOptions().then((r) => { if (r.ok) load(r.value); }).catch(() => undefined);
-  }, [load]);
+  const { failed, load: retry } = useCardLoad(useCallback(async () => {
+    const r = await storeApi.deliveryOptions();
+    if (r.ok) load(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, [load]));
 
-  if (!o) return null;
+  if (!o) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void retry()} /> : null;
   const set = <K extends keyof DeliveryOptions>(key: K, value: DeliveryOptions[K]) => setO({ ...o, [key]: value });
 
   async function save() {

@@ -4,7 +4,7 @@
  * Commerce → Settings → Marketing (v1.4-j): win-back messages, and the reorder reminder for Shopify and WooCommerce orders. Renders
  * nothing while WINBACK_REMINDERS_ENABLED is off. Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import type { NoticeTemplateOption, NoticeTemplatesView } from "@/lib/commerce/notice-templates";
 import { WINBACK_LIMITS as LIMITS, type WinbackInput, type WinbackView } from "@/lib/commerce/winback-config";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 
 const URL = "/api/commerce/marketing-settings/winback";
@@ -64,22 +65,21 @@ export function WinbackCard({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
   useReportDirty("winback", view !== null && JSON.stringify(draft) !== JSON.stringify(toWinbackDraft(view)));
 
-  const show = (next: View) => {
+  const show = useCallback((next: View) => {
     setView(next);
     setDraft(toWinbackDraft(next));
-  };
-  useEffect(() => {
-    void (async () => {
-      const res = await authFetch(URL, { cache: "no-store" });
-      const data = res.ok ? ((await res.json()) as WinbackView) : null;
-      if (!data?.available) return;
-      show(data);
-      const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
-      if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
-    })().catch(() => undefined);
   }, []);
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch(URL, { cache: "no-store" });
+    const data = res.ok ? ((await res.json()) as WinbackView) : null;
+    if (!data?.available) return res;
+    show(data);
+    const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
+    if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
+    return templates;
+  }, [show]));
 
-  if (!view || !draft) return null;
+  if (!view || !draft) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const save = async () => {
     const body = toWinbackInput(draft);
     if (typeof body === "string") return void toast.error(t(body));

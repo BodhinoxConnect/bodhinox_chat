@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -26,6 +27,7 @@ import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import type { CustomerGroupView, DiscountRuleView, GiftRuleView, PriceListView } from "@/lib/commerce/price-rules-store";
 import type { ContactBalances, LoyaltySettingsView } from "@/lib/commerce/store-credit";
 import { listSellableVariants, type SellableVariant } from "../orders/order-api";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { storeApi } from "./settings-api";
 import { useReportDirty } from "./section-dirty";
 import type { RuleEditor } from "./discounts";
@@ -107,9 +109,11 @@ function useContactSearch(search: string): ContactOption[] {
 export function usePickers() {
   const [lists, setLists] = useState<Omit<Pickers, "groups">>({ products: [], categories: [], variants: [] });
   const [groups, setGroups] = useState<CustomerGroupView[]>([]);
-  const reloadGroups = useCallback(() => call<CustomerGroupView[]>("/api/commerce/customer-groups", "customer_groups")
-    .then((r) => { if (r.ok) setGroups(r.value); }).catch(() => undefined), []);
-  useEffect(() => { void reloadGroups(); }, [reloadGroups]);
+  const { failed: groupsFailed, load: reloadGroups } = useCardLoad(useCallback(async () => {
+    const r = await call<CustomerGroupView[]>("/api/commerce/customer-groups", "customer_groups");
+    if (r.ok) setGroups(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, []));
   const pickers: Pickers = { ...lists, groups: groups.map((g) => ({ id: g.id, name: g.name })) };
   useEffect(() => {
     let live = true;
@@ -123,14 +127,14 @@ export function usePickers() {
     })();
     return () => { live = false; };
   }, []);
-  return { pickers, groups, reloadGroups };
+  return { pickers, groups, groupsFailed, reloadGroups };
 }
 
 export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEdit: boolean }) {
-  const { pickers, groups, reloadGroups } = usePickers();
+  const { pickers, groups, groupsFailed, reloadGroups } = usePickers();
   return (
     <>
-      <CustomerGroups groups={groups} canEdit={canEdit} reload={reloadGroups} />
+      <CustomerGroups groups={groups} failed={groupsFailed} canEdit={canEdit} reload={reloadGroups} />
       <PriceLists currency={currency} canEdit={canEdit} pickers={pickers} />
       <DiscountRules currency={currency} canEdit={canEdit} pickers={pickers} />
       <GiftRules currency={currency} canEdit={canEdit} pickers={pickers} />
@@ -147,8 +151,11 @@ function useRules<V extends { id: string }>(path: string, plural: string, singul
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const errorText = (r: Result<unknown>) => (r.ok ? "" : r.code ? te(r.code as never) : r.error ?? te("invalid"));
-  const reload = useCallback(() => call<V[]>(`/api/commerce/${path}`, plural).then((r) => { if (r.ok) setRows(r.value); }).catch(() => undefined), [path, plural]);
-  useEffect(() => { void reload(); }, [reload]);
+  const { failed, load: reload } = useCardLoad(useCallback(async () => {
+    const r = await call<V[]>(`/api/commerce/${path}`, plural);
+    if (r.ok) setRows(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, [path, plural]));
   /** Create (no id) or replace; true when it saved. */
   async function save(id: string | null, body: Record<string, unknown> | null): Promise<boolean> {
     if (!body) { setError(te("invalid")); return false; }
@@ -177,7 +184,7 @@ function useRules<V extends { id: string }>(path: string, plural: string, singul
     if (!r.ok) toast.error(errorText(r));
     await reload();
   }
-  return { rows, error, setError, busy, save, patch, remove };
+  return { rows, failed, reload, error, setError, busy, save, patch, remove };
 }
 
 function RuleRow({ title, detail, active, canEdit, onToggle, onEdit, onDelete }: {
@@ -214,7 +221,7 @@ function DraftActions({ busy, error, onSave, onCancel }: { busy: boolean; error:
 // ---------------------------------------------------------------------------
 // Customer groups (membership grants prices: admins only, enforced by the API and the database)
 
-function CustomerGroups({ groups, canEdit, reload }: { groups: CustomerGroupView[]; canEdit: boolean; reload: () => Promise<void> }) {
+function CustomerGroups({ groups, failed, canEdit, reload }: { groups: CustomerGroupView[]; failed: boolean; canEdit: boolean; reload: () => Promise<void> }) {
   const t = useTranslations("Commerce.priceRules");
   const te = useTranslations("Commerce.settings.errors");
   const [name, setName] = useState("");
@@ -239,7 +246,8 @@ function CustomerGroups({ groups, canEdit, reload }: { groups: CustomerGroupView
     <Card>
       <CardHeader><CardTitle>{t("groupsTitle")}</CardTitle><CardDescription>{t("groupsHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
-        {groups.length === 0 && <p className="text-sm text-muted-foreground">{t("noGroups")}</p>}
+        {groups.length === 0 && (failed ? <InlineError onRetry={() => void reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noGroups")}</p>)}
         <ul className="divide-y text-sm">
           {groups.map((g) => (
             <li key={g.id} className="space-y-2 py-2">
@@ -323,7 +331,8 @@ function PriceLists({ currency, canEdit, pickers }: { currency: string; canEdit:
     <Card>
       <CardHeader><CardTitle>{t("listsTitle")}</CardTitle><CardDescription>{t("listsHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
-        {api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noLists")}</p>}
+        {api.rows.length === 0 && (api.failed ? <InlineError onRetry={() => void api.reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noLists")}</p>)}
         <ul className="divide-y text-sm">
           {api.rows.map((l) => (
             <RuleRow key={l.id} title={l.name} detail={`${l.group_name ?? t("groupMissing")} · ${t("priceCount", { count: l.prices.length })}`} active={l.active} canEdit={canEdit}
@@ -426,7 +435,8 @@ export function DiscountRules({ currency, canEdit, pickers, editor }: {
       <CardHeader><CardTitle>{t("rulesTitle")}</CardTitle><CardDescription>{t("rulesHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">{t("stackingOrder")}</p>
-        {!editor && api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noRules")}</p>}
+        {!editor && api.rows.length === 0 && (api.failed ? <InlineError onRetry={() => void api.reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noRules")}</p>)}
         <ul className="divide-y text-sm">
           {!editor && api.rows.map((r) => (
             <RuleRow key={r.id} title={r.name} detail={describe(r)} active={r.active} canEdit={canEdit}
@@ -536,7 +546,8 @@ export function GiftRules({ currency, canEdit, pickers, editor }: {
     <Card>
       <CardHeader><CardTitle>{t("giftsTitle")}</CardTitle><CardDescription>{t("giftsHelp")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
-        {!editor && api.rows.length === 0 && <p className="text-sm text-muted-foreground">{t("noGifts")}</p>}
+        {!editor && api.rows.length === 0 && (api.failed ? <InlineError onRetry={() => void api.reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noGifts")}</p>)}
         <ul className="divide-y text-sm">
           {!editor && api.rows.map((r) => (
             <RuleRow key={r.id} title={r.name} active={r.active} canEdit={canEdit}
@@ -593,8 +604,12 @@ function Loyalty({ currency, canEdit }: { currency: string; canEdit: boolean }) 
     enabled: s.enabled, earnPoints: String(s.earn_points), earnSpend: text(s.earn_spend_minor, currency), redeemValue: text(s.redeem_value_minor, currency),
     redeemMax: String(s.redeem_max_bps / 100),
   }), [currency]);
-  useEffect(() => { void call<LoyaltySettingsView>("/api/commerce/loyalty", "loyalty").then((r) => { if (r.ok) show(r.value); }).catch(() => undefined); }, [show]);
-  if (!form) return null;
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const r = await call<LoyaltySettingsView>("/api/commerce/loyalty", "loyalty");
+    if (r.ok) show(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, [show]));
+  if (!form) return failed ? <LoadFailedCard title={t("loyaltyTitle")} onRetry={() => void load()} /> : null;
   async function save() {
     if (!form) return;
     const earnSpend = minor(form.earnSpend, currency), redeemValue = minor(form.redeemValue, currency), redeemMax = percentBps(form.redeemMax);

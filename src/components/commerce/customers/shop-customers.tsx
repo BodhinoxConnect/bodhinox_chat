@@ -75,20 +75,19 @@ export function ShopCustomers() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5" data-support-area="commerce.customers">
-      <PageHeader className="mb-0" title={t("title")} />
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,20rem)_12rem]">
-        <div className="relative min-w-0">
+      <PageHeader className="mb-0" titleInBar title={t("title")}>
+        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={draft} maxLength={80} onChange={(e) => setDraft(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
+          <Input type="search" value={draft} maxLength={80} onChange={(e) => setDraft(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
         </div>
-        <OptionSelect aria-label={t("sort")} value={sort} onValueChange={(v) => setSort(v as CustomerSort)}
+        <OptionSelect fit aria-label={t("sort")} value={sort} onValueChange={(v) => setSort(v as CustomerSort)}
           options={SORTS.map((s) => ({ value: s, label: t(`sorts.${s}`) }))} />
-      </div>
+      </PageHeader>
       {loading ? <RowPlaceholders label={t("loading")} />
         : !page ? <InlineError message={t("loadError")} onRetry={retry} />
           : page.customers.length === 0 ? <EmptyState icon={Users} title={q ? t("noMatches") : t("empty")} />
             : (
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card" data-support-redact="">
+              <ul className="divide-y divide-separator overflow-hidden rounded-2xl border border-border bg-card" data-support-redact="">
                 {page.customers.map((c) => (
                   <li key={c.contact.id}>
                     <Link href={`/contacts?contact=${c.contact.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/60">
@@ -101,8 +100,7 @@ export function ShopCustomers() {
                       </span>
                       <span className="text-sm sm:text-end">
                         <span className="block font-medium tabular-nums">{t("spent", { amount: money(c.spent_minor) })}</span>
-                        <span className="block text-xs text-muted-foreground">{t("orders", { count: c.orders })} · {t("average", { amount: money(c.average_minor) })}</span>
-                        <span className="block text-xs text-muted-foreground">{t("lastOrder", { date: formatWith(c.last_order_at, { dateStyle: "medium" }) })}</span>
+                        <span className="block text-xs text-muted-foreground">{t("orders", { count: c.orders })} · {t("lastOrder", { date: formatWith(c.last_order_at, { dateStyle: "medium" }) })}</span>
                       </span>
                     </Link>
                   </li>

@@ -93,15 +93,12 @@ export function OrderEditPanel({ orderId, canEdit, onChanged }: {
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
-        {showButton && (
-          <Button size="sm" variant="outline" disabled={state.blocked !== null} onClick={() => setOpen(true)}>
-            <Pencil className="h-3.5 w-3.5" /> {t("open")}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-3 text-sm">
+      {showButton && (
+        <Button size="sm" variant="outline" disabled={state.blocked !== null} onClick={() => setOpen(true)}>
+          <Pencil className="h-3.5 w-3.5" /> {t("open")}
+        </Button>
+      )}
       {showButton && state.blocked && <p className="text-xs text-muted-foreground">{t(`blocked.${state.blocked}`)}</p>}
 
       {state.balance_due_minor > 0 && latest && (

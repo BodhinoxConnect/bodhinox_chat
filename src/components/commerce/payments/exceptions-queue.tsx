@@ -61,7 +61,7 @@ export function ExceptionsQueue() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t("description")}</p>
         <SegmentedControl
           aria-label={t("statusFilter")}
@@ -81,7 +81,7 @@ export function ExceptionsQueue() {
               <TableRow>
                 <TableHead>{t("colDate")}</TableHead>
                 <TableHead>{t("colKind")}</TableHead>
-                <TableHead>{t("colAmount")}</TableHead>
+                <TableHead className="text-right">{t("colAmount")}</TableHead>
                 <TableHead>{t("colFor")}</TableHead>
                 <TableHead className="text-right">{status === "open" ? t("colActions") : t("colResolution")}</TableHead>
               </TableRow>
@@ -94,7 +94,7 @@ export function ExceptionsQueue() {
                     <span className="font-medium">{t(`kinds.${row.kind}`)}</span>
                     <span className="block text-xs text-muted-foreground">{t(`help.${row.kind}`)}</span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{row.amount_minor !== null && row.currency ? formatMoney(row.amount_minor, row.currency, { locale }) : "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{row.amount_minor !== null && row.currency ? formatMoney(row.amount_minor, row.currency, { locale }) : "—"}</TableCell>
                   <TableCell className="text-xs">
                     {row.order_id ? <Link href={`/commerce/orders/${row.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("order")}</Link>
                       : row.appointment_id ? <Link href={`/appointments?id=${row.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</Link> : "—"}

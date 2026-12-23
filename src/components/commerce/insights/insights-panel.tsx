@@ -84,7 +84,7 @@ function StoreInsights({ automations }: { automations: boolean }) {
   const currency = currencies.includes(picked) ? picked : currencies[0] ?? "";
   return (
     <div className="mx-auto w-full max-w-[1200px] min-w-0 space-y-4" data-support-area="commerce.insights">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
+      <PageHeader className="mb-0 lg:sr-only" title={t("title")} />
       <FilterBar hide={["channel", "number"]}>
         {currencies.length > 1 && (
           <SegmentedControl className="ms-auto" aria-label={tk("currency")} value={currency} onValueChange={setPicked}

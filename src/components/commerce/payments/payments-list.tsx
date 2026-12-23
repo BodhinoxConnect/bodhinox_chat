@@ -62,13 +62,12 @@ export function PaymentsList() {
   const payInChat = whatsappPayUiEnabled();
   const extra = view === "exceptions" || view === "reconciliation";
   return (
-    <div data-support-area="commerce.payments">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")}
+    <div data-support-area="commerce.payments" className="space-y-5">
+      <PageHeader className="mb-0" titleInBar title={t("title")}
         moreActions={isAdmin ? [
           { label: tTabs("exceptions"), icon: AlertTriangle, onSelect: () => setView("exceptions") },
           { label: tTabs("reconciliation"), icon: Scale, onSelect: () => setView("reconciliation") },
-        ] : undefined} />
-      <div className="mt-5 space-y-4">
+        ] : undefined}>
         {/* One switch; Exceptions and Reconciliation (from "...") leave it unselected and show their own heading. */}
         <SegmentedControl aria-label={tTabs("view")} value={view} onValueChange={setView}
           options={[
@@ -76,6 +75,8 @@ export function PaymentsList() {
             ...(payInChat ? [{ value: "in-chat" as View, label: tTabs("payInChat") }] : []),
             { value: "payments" as View, label: tTabs("payments") },
           ]} />
+      </PageHeader>
+      <div className="space-y-4">
         {extra && <h2 className="text-lg font-semibold tracking-tight text-foreground">{tTabs(view)}</h2>}
         {view === "links" && <PaymentLinksList />}
         {payInChat && view === "in-chat" && <PayRequestsTable />}
@@ -98,21 +99,24 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
     return formatMoney(minor, row.currency, { locale });
   };
   const closed = row.paid.count + row.expired.count;
-  const card = "flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3.5";
-  const value = "truncate text-[17px] font-bold tracking-tight tabular-nums text-foreground sm:text-[22px]";
   const others = stats.filter((s) => s.currency !== row.currency).map((s) => s.currency);
   return (
     <div className="space-y-1.5">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("collected")}</span>
-          <p className={value}>{money(row.paid.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("paidCount", { count: row.paid.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("waiting")}</span>
-          <p className={value}>{money(row.pending.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("pendingCount", { count: row.pending.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("expired")}</span>
-          <p className={value}>{money(row.expired.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("expiredCount", { count: row.expired.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("paidRate")}</span>
-          <p className={value}>{closed ? `${Math.round((row.paid.count / closed) * 100)}%` : "–"}</p><span className="text-xs text-muted-foreground">{t("ofClosed")}</span></div>
-      </div>
+      {/* One strip, read left to right: what came in, what is still open, what was missed. */}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-2xl bg-muted/60 px-4 py-3 lg:grid-cols-4">
+        {([
+          [t("collected"), money(row.paid.amount_minor), t("paidCount", { count: row.paid.count })],
+          [t("waiting"), money(row.pending.amount_minor), t("pendingCount", { count: row.pending.count })],
+          [t("expired"), money(row.expired.amount_minor), t("expiredCount", { count: row.expired.count })],
+          [t("paidRate"), closed ? `${Math.round((row.paid.count / closed) * 100)}%` : "–", t("ofClosed")],
+        ] as const).map(([name, figure, detail]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="truncate text-[17px] font-semibold tabular-nums text-foreground">{figure}</dd>
+            <dd className="truncate text-xs text-muted-foreground">{detail}</dd>
+          </div>
+        ))}
+      </dl>
       {others.length > 0 && <p className="text-xs text-muted-foreground">{t("otherCurrencies", { list: others.join(", ") })}</p>}
     </div>
   );
@@ -327,7 +331,7 @@ export function PaymentLinksList() {
         </FiltersPanel>
         <span className="hidden flex-1 sm:block" />
         {canAct && (
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
             {t("new")}
           </Button>
@@ -369,12 +373,11 @@ export function PaymentLinksList() {
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
-                <TableHead>{t("colCreated")}</TableHead>
-                <TableHead>{t("colAmount")}</TableHead>
                 <TableHead>{t("colDescription")}</TableHead>
                 <TableHead>{t("colStatus")}</TableHead>
-                <TableHead>{t("colSource")}</TableHead>
-                <TableHead className="text-right">{t("colActions")}</TableHead>
+                <TableHead>{t("colCreated")}</TableHead>
+                <TableHead className="text-right">{t("colAmount")}</TableHead>
+                <TableHead><span className="sr-only">{t("colActions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody data-support-redact="">
@@ -382,25 +385,27 @@ export function PaymentLinksList() {
                 const live = LIVE_LINK.has(link.status);
                 return (
                   <TableRow key={link.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {format.dateTime(new Date(link.created_at), { dateStyle: "medium", timeStyle: "short" })}
-                      {live && link.expires_at && (
-                        <span className="block">{ts("expires", { date: format.dateTime(new Date(link.expires_at), { dateStyle: "medium" }) })}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium tabular-nums">{formatMoney(link.amount_minor, link.currency, { locale })}</TableCell>
-                    <TableCell className="max-w-[240px] truncate text-sm">{link.description || "—"}</TableCell>
-                    <TableCell><PaymentStatusBadge status={link.status} /></TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="max-w-[18rem]">
+                      <div className="truncate font-medium text-foreground">{link.description || t("noDescription")}</div>
+                      <div className="text-xs text-muted-foreground">
                       {link.conversation_id ? (
-                        <Link href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
+                        <Link href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
                       ) : link.order_id ? (
-                        <Link href={`/commerce/orders/${link.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("sourceOrder")}</Link>
+                        <Link href={`/commerce/orders/${link.order_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{t("sourceOrder")}</Link>
                       ) : (
                         <span className="text-muted-foreground">{t("sourceManual")}</span>
                       )}
+                      </div>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell><PaymentStatusBadge status={link.status} /></TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {format.dateTime(new Date(link.created_at), { dateStyle: "medium" })}
+                      {live && link.expires_at && (
+                        <span className="block text-xs">{ts("expires", { date: format.dateTime(new Date(link.expires_at), { dateStyle: "medium" }) })}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{formatMoney(link.amount_minor, link.currency, { locale })}</TableCell>
+                    <TableCell className="w-px">
                       {rowActions(link)}
                     </TableCell>
                   </TableRow>

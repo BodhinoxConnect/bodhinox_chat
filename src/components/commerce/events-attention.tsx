@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
+import { AttentionRow } from "@/components/commerce/orders/attention-row";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/client";
@@ -15,10 +16,9 @@ import type { AttentionEvent, CommerceEventResolution } from "@/lib/commerce/eve
  * Store messages that need an admin: failed sends and sends whose outcome is
  * unknown. The admin checks the chat, then records whether the customer got
  * it. Nothing here sends or re-sends a message. Hidden when there is nothing
- * to do, and for agents and viewers. `onCount` reports how many are open; `hidden` keeps it loaded but
- * off screen (one banner at a time on Orders), and `trailing` sits at the end of its title row.
+ * to do, and for agents and viewers.
  */
-export function EventsAttention({ onCount, hidden = false, trailing }: { onCount?: (count: number) => void; hidden?: boolean; trailing?: ReactNode } = {}) {
+export function EventsAttention() {
   const t = useTranslations("Commerce.attention");
   const tReason = useTranslations("Commerce.events.reasons");
   const tSource = useTranslations("Commerce.orders.sources");
@@ -41,10 +41,7 @@ export function EventsAttention({ onCount, hidden = false, trailing }: { onCount
     };
   }, [isAdmin]);
 
-  const open = isAdmin ? events.length : 0;
-  useEffect(() => { onCount?.(open); }, [open, onCount]);
-
-  if (!isAdmin || events.length === 0 || hidden) return null;
+  if (!isAdmin || events.length === 0) return null;
 
   const resolve = async (event: AttentionEvent, resolution: CommerceEventResolution) => {
     setBusy(event.id);
@@ -69,16 +66,7 @@ export function EventsAttention({ onCount, hidden = false, trailing }: { onCount
   const reasonText = (reason: string | null) => (reason && tReason.has(reason) ? tReason(reason) : t("failedGeneric"));
 
   return (
-    <section className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="events-attention-title" data-support-area="commerce.orders.attention">
-      <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h2 id="events-attention-title" className="text-sm font-semibold">{t("title", { count: events.length })}</h2>
-          <p className="text-muted-foreground text-xs">{t("description")}</p>
-        </div>
-        {trailing}
-      </div>
-      <ul className="mt-3 divide-y">
+    <AttentionRow id="events-attention" area="commerce.orders.attention" icon={AlertTriangle} title={t("title", { count: events.length })} description={t("description")}>
         {events.map((event) => (
           <li key={event.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 text-sm">
@@ -108,7 +96,6 @@ export function EventsAttention({ onCount, hidden = false, trailing }: { onCount
             </div>
           </li>
         ))}
-      </ul>
-    </section>
+    </AttentionRow>
   );
 }

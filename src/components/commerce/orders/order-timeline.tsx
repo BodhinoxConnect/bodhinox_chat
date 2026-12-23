@@ -44,8 +44,8 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
   return (
     <div className="space-y-4">
       {timeline.documents.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-medium text-foreground">{t("documents")}</h2>
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium text-muted-foreground">{t("documents")}</h3>
           <ul className="space-y-1">
             {timeline.documents.map((d) => (
               <li key={d.id}>
@@ -60,8 +60,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
         </div>
       )}
 
-      <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-        <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
+      <div className="space-y-2">
         {timeline.events.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("empty")}</p>
         ) : (
@@ -87,8 +86,8 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
       </div>
 
       {timeline.messages.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-medium text-foreground">{t("messages")}</h2>
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium text-muted-foreground">{t("messages")}</h3>
           <ul className="space-y-1 text-sm">
             {timeline.messages.map((m) => (
               <li key={m.kind} className="flex flex-wrap justify-between gap-2">

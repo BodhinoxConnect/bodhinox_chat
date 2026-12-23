@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Loader2, RefreshCw, Undo2, Wallet } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -93,19 +94,21 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
       )}
     </div>
   );
-  const phoneRow = "flex items-center gap-2 py-2.5 pl-3.5 pr-1.5";
+  const phoneRow = orderId ? "flex items-center gap-2 py-2.5" : "flex items-center gap-2 py-2.5 pl-3.5 pr-1.5";
 
   if (loading) return <PageLoading rows={3} />;
 
   return (
     <div className="space-y-6">
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        {payments.length === 0 ? (
+      <div className={cn(!orderId && "overflow-x-auto rounded-xl border border-border bg-card")}>
+        {payments.length === 0 ? orderId ? (
+          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+        ) : (
           <EmptyState icon={Wallet} title={t("empty")} />
         ) : (
           <>
           {/* Phones: the amount and where it came from, then its state and date. */}
-          <ul className="divide-y divide-border sm:hidden" data-support-redact="">
+          <ul className={cn("divide-y divide-border", !orderId && "sm:hidden")} data-support-redact="">
             {payments.map((p) => (
               <li key={p.id} className={phoneRow}>
                 <div className="min-w-0 flex-1 space-y-1">
@@ -116,6 +119,9 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     {paymentBadge(p)}
                     <span>{date(p.captured_at ?? p.created_at)}</span>
+                    {orderId && (p.source === "offline"
+                      ? <span className="wrap-break-word">{t("offline", { method: t(`methods.${p.method ?? "other"}`) })}{p.offline_reference ? ` · ${p.offline_reference}` : ""}</span>
+                      : <span className="font-mono break-all">{p.provider_payment_id}</span>)}
                     {!orderId && (p.order_id ? <Link href={`/commerce/orders/${p.order_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("order")}</Link>
                       : p.appointment_id ? <Link href={`/appointments?id=${p.appointment_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("appointment")}</Link> : null)}
                   </div>
@@ -124,7 +130,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
               </li>
             ))}
           </ul>
-          <div className="hidden sm:block">
+          <div className={orderId ? "hidden" : "hidden sm:block"}>
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
@@ -171,8 +177,8 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
       {refunds.length > 0 && (
         <div>
           <h3 className="mb-2 text-sm font-semibold">{tr("heading")}</h3>
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <ul className="divide-y divide-border sm:hidden" data-support-redact="">
+          <div className={cn(!orderId && "overflow-x-auto rounded-xl border border-border bg-card")}>
+            <ul className={cn("divide-y divide-border", !orderId && "sm:hidden")} data-support-redact="">
               {refunds.map((r) => (
                 <li key={r.id} className={phoneRow}>
                   <div className="min-w-0 flex-1 space-y-1">
@@ -189,7 +195,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                 </li>
               ))}
             </ul>
-            <div className="hidden sm:block">
+            <div className={orderId ? "hidden" : "hidden sm:block"}>
             <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
               <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
                 <TableRow>

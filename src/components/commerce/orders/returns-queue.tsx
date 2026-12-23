@@ -6,7 +6,7 @@ import { Undo2 } from "lucide-react";
 
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { GroupedList, GroupedListRow } from "@/components/ui/grouped-list";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { listReturnQueue, RETURN_QUEUE_PAGE, type ReturnQueueFilter, type ReturnQueueItem } from "./orders-list-api";
@@ -17,7 +17,6 @@ import type { Tone } from "@/lib/commerce/order-state";
 import { EmptyState } from "@/components/ui/empty-state";
 
 const FILTERS: ReturnQueueFilter[] = ["open", "requested", "received", "inspected", "closed", "rejected"];
-const ALL = "all";
 const TONE: Record<ReturnQueueItem["status"], Tone> = { requested: "warn", received: "accent", inspected: "accent", closed: "ok", rejected: "neutral" };
 
 /** Every return of the workspace, newest first; a row opens its order, where the return is handled. */
@@ -53,15 +52,8 @@ export function ReturnsQueue({ onOpenOrder, reloadKey }: { onOpenOrder: (orderId
 
   return (
     <div className="space-y-4">
-      <Select value={status || ALL} onValueChange={(v) => { setStatus(v === ALL ? "" : (v as ReturnQueueFilter)); setPage(0); }}>
-        <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={t("returns.filter")}>
-          <SelectValue>{(v: string) => (v === ALL ? t("returns.all") : v === "open" ? t("returns.open") : tr(`statuses.${v as Exclude<ReturnQueueFilter, "open">}`))}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>{t("returns.all")}</SelectItem>
-          {FILTERS.map((f) => <SelectItem key={f} value={f}>{f === "open" ? t("returns.open") : tr(`statuses.${f}`)}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <OptionSelect fit aria-label={t("returns.filter")} value={status} onValueChange={(v) => { setStatus(v as "" | ReturnQueueFilter); setPage(0); }}
+        options={[{ value: "", label: t("returns.all") }, ...FILTERS.map((f) => ({ value: f, label: f === "open" ? t("returns.open") : tr(`statuses.${f}`) }))]} />
 
       {failed ? (
         <InlineError message={t("returns.loadError")} onRetry={() => setAttempt((n) => n + 1)} />
@@ -76,7 +68,7 @@ export function ReturnsQueue({ onOpenOrder, reloadKey }: { onOpenOrder: (orderId
               <GroupedListRow
                 key={r.id}
                 onClick={() => onOpenOrder(r.order_id)}
-                title={<><span className="font-medium tabular-nums">{r.order_ref}</span><span className="text-muted-foreground"> · {r.contact_name || t("unknownCustomer")}</span></>}
+                title={<><span className="font-medium">{r.order_ref}</span><span className="text-muted-foreground"> · {r.contact_name || t("unknownCustomer")}</span></>}
                 subtitle={
                   <span className="inline-flex items-center gap-1.5">
                     <StateBadge tone={r.pending_approval ? "warn" : TONE[r.status]}>
@@ -110,7 +102,7 @@ export function ReturnsQueue({ onOpenOrder, reloadKey }: { onOpenOrder: (orderId
                   aria-label={t("returns.openOrder", { ref: r.order_ref })}
                   onClick={() => onOpenOrder(r.order_id)}
                   onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpenOrder(r.order_id); }}>
-                  <TableCell className="whitespace-nowrap font-medium tabular-nums">{r.order_ref}</TableCell>
+                  <TableCell className="whitespace-nowrap font-medium">{r.order_ref}</TableCell>
                   <TableCell className="max-w-[14rem] truncate">{r.contact_name || t("unknownCustomer")}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.units}</TableCell>
                   <TableCell>

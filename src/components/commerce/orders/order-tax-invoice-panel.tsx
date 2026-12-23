@@ -65,8 +65,7 @@ export function OrderTaxInvoicePanel({ order, canAct, onChanged }: { order: Orde
   }
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-      <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
+    <div className="space-y-2">
       {!state.seller_gstin_configured && <p className="text-xs text-muted-foreground">{t("sellerMissing")}</p>}
       <div className="space-y-1">
         <Label htmlFor="order-buyer-gstin">{t("gstin")}</Label>
