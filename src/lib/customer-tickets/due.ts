@@ -40,7 +40,7 @@ const RECIPIENTS = `SELECT id, user_id FROM (
     WHERE tickets.account_id=$1::uuid AND tickets.id=ANY($2::uuid[]) AND tier.n IS NOT NULL AND ${ticketVisibleSql('m.user_id', 'm.role')}) ranked
   WHERE place=1`;
 
-type Marked = { id: string; due_at: Date };
+type Marked = { id: string; updated_at: Date };
 
 /** Marks and tells one workspace's overdue tickets, then those due soon: within TICKET_DUE_ALERT_MINUTES, or a whole-day due date from that morning on. */
 export async function runTicketDueSweep(accountId: string): Promise<{ overdue: number; dueSoon: number }> {
@@ -53,7 +53,7 @@ export async function runTicketDueSweep(accountId: string): Promise<{ overdue: n
         SELECT id FROM tickets
         WHERE account_id=${accountId}::uuid AND status IN ('open','pending') AND overdue_marked_at IS NULL AND due_at <= now()
         ORDER BY due_at, id LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING id::text AS id, due_at`;
+      RETURNING id::text AS id, updated_at`;
     const dueSoon = await tx.$queryRaw<Marked[]>`
       UPDATE tickets SET due_alert_sent_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (
@@ -62,7 +62,7 @@ export async function runTicketDueSweep(accountId: string): Promise<{ overdue: n
           AND due_at > now() AND due_at <= now() + interval '24 hours'
           AND COALESCE(due_alert_at, due_at - ${TICKET_DUE_ALERT_MINUTES}::int * interval '1 minute') <= now()
         ORDER BY due_at, id LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING id::text AS id, due_at`;
+      RETURNING id::text AS id, updated_at`;
     const marked = [...overdue.map((ticket) => ({ ...ticket, kind: 'overdue' as const })), ...dueSoon.map((ticket) => ({ ...ticket, kind: 'due_soon' as const }))];
     if (marked.length) {
       const recipients = await tx.$queryRawUnsafe<{ id: string; user_id: string }[]>(RECIPIENTS, accountId, marked.map((ticket) => ticket.id));
@@ -71,7 +71,7 @@ export async function runTicketDueSweep(accountId: string): Promise<{ overdue: n
           ticketId: ticket.id,
           userIds: recipients.filter((r) => r.id === ticket.id).map((r) => r.user_id),
           kind: ticket.kind,
-          dueAt: ticket.due_at,
+          updatedAt: ticket.updated_at,
         });
     }
     return { overdue: overdue.length, dueSoon: dueSoon.length };

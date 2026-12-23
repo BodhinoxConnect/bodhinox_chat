@@ -619,7 +619,9 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
   // left panel. Canvas-only UI; the list view's analogue is the per-card
   // expanded set in flow-builder.tsx.
   const [selectedNodeKey, setSelectedNodeKeyRaw] = useState<string | null>(null);
-  const [selectedTrigger, setSelectedTrigger] = useState<number | null>(null);
+  const [pickedTrigger, setSelectedTrigger] = useState<number | null>(null);
+  // Undoing an added trigger takes it away while its editor is open: then no trigger is selected.
+  const selectedTrigger = pickedTrigger !== null && triggers[pickedTrigger] ? pickedTrigger : null;
   const setSelectedNodeKey = useCallback((key: string | null) => {
     setSelectedNodeKeyRaw(key);
     if (key) setSelectedTrigger(null);
@@ -1265,14 +1267,14 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
           sheet={phone}
           t={t}
         />
-      ) : selectedTrigger !== null && triggers[selectedTrigger] ? (
+      ) : selectedTrigger !== null ? (
         // Keyed by trigger, so opening another trigger starts on its summary, not the last one's form.
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
           revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} sheet={phone} />
       ) : null}
         {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
-        {!selectedNode && !(selectedTrigger !== null && triggers[selectedTrigger]) && summaryOpen && (
+        {!panelOpen && summaryOpen && (
           <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
         )}
         <NextStepContext.Provider value={locked ? null : openNextStep}>
