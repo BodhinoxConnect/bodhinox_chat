@@ -164,9 +164,9 @@ export function FlowRuns({ failedOnly = false }: { failedOnly?: boolean }) {
       <button
         type="button"
         onClick={() => router.push(`/flows/${flow.id}`)}
-        className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="mb-2 inline-flex items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-3 w-3" />
+        <ArrowLeft className="h-3 w-3 shrink-0" />
         {flow.name}
       </button>
       <PageHeader title={t("title")} subtitle={t("description")} className="mb-4">
@@ -283,13 +283,13 @@ function RunCard({
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-            <span>{t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}</span>
-            {run.reprompt_count > 0 && (
-              <span>· {t("reprompts", { count: run.reprompt_count })}</span>
-            )}
-            {duration && <span>· {t("ranFor", { duration })}</span>}
-          </div>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {[
+              t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) }),
+              run.reprompt_count > 0 && t("reprompts", { count: run.reprompt_count }),
+              duration && t("ranFor", { duration }),
+            ].filter(Boolean).join(" · ")}
+          </p>
         </div>
       </button>
       {expanded && (

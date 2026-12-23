@@ -346,7 +346,7 @@ export function InteractiveBuilder({
           </label>
 
           {!validation.ok && (
-            <p className="text-xs text-red-400">{validation.error}</p>
+            <p className="text-xs text-red-600 dark:text-red-400">{validation.error}</p>
           )}
         </div>
 
@@ -573,7 +573,7 @@ function ButtonsEditor({
                           </p>
                         )}
                         {optionsState === 'error' && (
-                          <div role="alert" className="text-xs text-red-400">
+                          <div role="alert" className="text-xs text-red-600 dark:text-red-400">
                             {t('targetsFailed')}{' '}
                             <button
                               type="button"
@@ -590,7 +590,7 @@ function ButtonsEditor({
                           </p>
                         )}
                         {optionsState === 'ready' && unavailable && (
-                          <p role="alert" className="text-xs text-red-400">
+                          <p role="alert" className="text-xs text-red-600 dark:text-red-400">
                             {t('unavailableTarget')}
                           </p>
                         )}

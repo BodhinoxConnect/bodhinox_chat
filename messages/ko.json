@@ -3928,7 +3928,6 @@
       "basic": {
         "stepsNav": "단계",
         "startingStep": "시작 단계",
-        "when": "조건…",
         "hasErrors": "오류 있음",
         "connected": "단계 ({count})",
         "connectedEmpty": "아직 단계가 없습니다. 아래에서 추가하세요. 처음 추가한 단계가 플로를 시작합니다.",

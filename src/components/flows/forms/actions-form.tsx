@@ -163,7 +163,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
                 <ArrowDown className="size-3.5" />
               </Button>
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t("remove")} onClick={() => onChange(actions.filter((_, j) => j !== i))}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="size-3.5" />
               </Button>
             </div>

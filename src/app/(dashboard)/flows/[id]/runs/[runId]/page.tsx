@@ -48,11 +48,11 @@ interface RunDetail {
 }
 
 const INTENT_COLOR: Record<string, string> = {
-  accepted: "text-emerald-300",
-  failed: "text-red-300",
-  unknown: "text-amber-300",
-  pending: "text-amber-300",
-  dispatching: "text-amber-300",
+  accepted: "text-emerald-700 dark:text-emerald-300",
+  failed: "text-red-700 dark:text-red-300",
+  unknown: "text-amber-700 dark:text-amber-300",
+  pending: "text-amber-700 dark:text-amber-300",
+  dispatching: "text-amber-700 dark:text-amber-300",
 };
 
 export default function FlowRunDetailPage() {
@@ -144,8 +144,8 @@ export default function FlowRunDetailPage() {
   return (
     <div data-support-area="automation.run-logs.detail" className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
       <button type="button" onClick={() => router.push(`/flows/${flow.id}/runs`)}
-        className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-3 w-3" />
+        className="mb-2 inline-flex items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-3 w-3 shrink-0" />
         {flow.name}
       </button>
       <PageHeader
@@ -164,7 +164,7 @@ export default function FlowRunDetailPage() {
             </div>
             <p className="text-xs">
               {t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}
-              {run.end_reason ? ` · ${tRun("endReason", { reason: readKey(run.end_reason) })}` : ""}
+              {run.end_reason && run.end_reason !== run.status ? ` · ${tRun("endReason", { reason: readKey(run.end_reason) })}` : ""}
               {detail.failed_node ? ` · ${tRun("failedAt", { node: detail.failed_node })}` : ""}
             </p>
           </div>
@@ -191,7 +191,7 @@ export default function FlowRunDetailPage() {
         }
       />
       {run.status === "failed" && !detail.replayable.ok && (
-        <p className="-mt-2 mb-4 text-xs text-amber-400" data-testid="replay-refusal">{tRun(`refusal.${detail.replayable.reason ?? "not_failed"}`)}</p>
+        <p className="-mt-2 mb-4 text-xs text-amber-700 dark:text-amber-400" data-testid="replay-refusal">{tRun(`refusal.${detail.replayable.reason ?? "not_failed"}`)}</p>
       )}
 
       <section data-support-area="automation.run-logs.detail.intents" className="mt-6">
@@ -226,7 +226,7 @@ export default function FlowRunDetailPage() {
             </table>
           </div>
         )}
-        <p className="mt-2 text-[11px] text-muted-foreground">{tRun("intentsHelp")}</p>
+        {detail.intents.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">{tRun("intentsHelp")}</p>}
       </section>
 
       <section data-support-area="automation.run-logs.detail.timeline" className="mt-6">

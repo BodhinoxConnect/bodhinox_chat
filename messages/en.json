@@ -3928,7 +3928,6 @@
       "basic": {
         "stepsNav": "Steps",
         "startingStep": "Starting step",
-        "when": "When…",
         "hasErrors": "Has errors",
         "connected": "Steps ({count})",
         "connectedEmpty": "No step yet. Add one below; the first step you add starts the flow.",

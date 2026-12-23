@@ -434,7 +434,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">v{v.version}</span>
                       {isLive && (
-                        <span className="rounded-full border border-emerald-600/40 px-1.5 text-[10px] text-emerald-300">
+                        <span className="rounded-full border border-emerald-600/40 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">
                           {status === 'paused' ? t('pausedTag') : t('liveTag')}
                         </span>
                       )}
@@ -455,7 +455,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
                         </Button>
                       )}
                       {!isLive && v.active_runs > 0 && (
-                        <Button variant="ghost" size="sm" disabled={busy} className="text-red-400 hover:text-red-300"
+                        <Button variant="ghost" size="sm" disabled={busy} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                           onClick={async () => { if (await askConfirm({ title: t('cancelConfirm', { count: v.active_runs, version: v.version }), confirmLabel: t('cancelRuns'), destructive: true })) void runAction('cancel', { version_id: v.id }); }}>
                           <XCircle className="h-3.5 w-3.5" />
                           {t('cancelRuns')}

@@ -109,7 +109,7 @@ function CardFields({ id, card, used, allNodes, currentKey, onChange, t }: {
               )}
               <Button type="button" variant="ghost" size="sm" aria-label={t("removeButton")}
                 onClick={() => set({ buttons: buttons.filter((_, j) => j !== i) })}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
@@ -188,7 +188,7 @@ export function IgCardForm({ node, allNodes, onUpdateConfig, t }: {
             <div className="mb-2 flex items-center justify-between">
               <span className="text-foreground text-xs font-semibold">{tg("cardN", { n: i + 1 })}</span>
               <Button type="button" variant="ghost" size="sm" disabled={cards.length <= 1} aria-label={tg("removeCard")}
-                onClick={() => save(removeCard(cards, i))} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                onClick={() => save(removeCard(cards, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>

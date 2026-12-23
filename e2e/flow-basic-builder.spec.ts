@@ -29,7 +29,7 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   const builder = page.getByTestId('basic-builder');
   const steps = builder.getByRole('navigation', { name: 'Steps' });
   // Nothing selected yet: the When… trigger is open, and the phone asks for a step.
-  await expect(steps.getByRole('button', { name: /When…/ })).toHaveAttribute('aria-current', 'true');
+  await expect(steps.getByRole('button').first()).toHaveAttribute('aria-current', 'true');
   await expect(builder.getByRole('combobox').first()).toBeVisible();
   await expect(page.getByTestId('step-phone')).toContainText('Pick a step');
 

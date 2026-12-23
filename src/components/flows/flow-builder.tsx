@@ -214,8 +214,7 @@ export function FlowBuilder() {
             className={cn(STEP_ROW, 'w-full text-left', !selected && STEP_ROW_ACTIVE)}>
             <span className="bg-primary-soft text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><Zap className="h-3.5 w-3.5" /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{tb('when')}</span>
-              <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
+              <span className="block text-sm font-medium">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
             {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />}
           </button>
@@ -581,7 +580,7 @@ function TriggerPanel({
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
+        <div className="md:col-span-2">
           <label className="text-muted-foreground mb-1 block text-xs">
             {t('whenLabel')}
           </label>
@@ -647,7 +646,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
               </button>
               <Button type="button" variant="ghost" size="sm" aria-label={tm('removeTrigger')}
                 onClick={() => { setOpen(null); setState((s) => removeTrigger(s, index)); }}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>

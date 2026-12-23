@@ -44,7 +44,7 @@ export function IgLinkButtons({ value, replyButtons, onChange, removeLabel }: {
                 {bad && <p className="mt-1 text-[10px] text-amber-500">{tc("urlInvalid")}</p>}
               </div>
               <Button type="button" variant="ghost" size="sm" aria-label={removeLabel} onClick={() => set(links.filter((_, j) => j !== i))}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>

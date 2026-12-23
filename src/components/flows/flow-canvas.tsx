@@ -1643,9 +1643,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
           </fieldset>
         ) : (
           <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
-            {detail && <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p>}
-            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)} disabled={readOnly}>
+            {detail && <p className="mb-3 break-words text-xs text-foreground">{detail}</p>}
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)} disabled={readOnly}>
               {tm('edit')}
             </Button>
           </div>
@@ -1653,7 +1652,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
       </div>
       {triggers.length > 1 && !readOnly && (
         <div className="border-border flex justify-end border-t px-3 py-3">
-          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
             <Trash2 className="h-3.5 w-3.5" />{tm('removeTrigger')}
           </Button>
         </div>

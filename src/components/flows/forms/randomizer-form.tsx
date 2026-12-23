@@ -90,7 +90,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
               <span className="text-xs text-muted-foreground">%</span>
             </div>
             <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
-              onClick={() => save(removePath(paths, i))} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+              onClick={() => save(removePath(paths, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
               <Trash2 className="size-3.5" />
             </Button>
             <div className="col-span-4">
