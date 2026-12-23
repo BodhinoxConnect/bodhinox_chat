@@ -161,7 +161,7 @@ export function PersistentMenuEditor({ accountId, flows, canEdit }: {
             </Button>
           )} />
       )}
-      {!view.managed && <p className="text-muted-foreground text-xs">{ts('replacesExisting')}</p>}
+      {!view.managed && <p className="text-muted-foreground text-xs">{t('replacesExisting')}</p>}
       {view.syncedAt && <p className="text-muted-foreground text-xs">{t('lastSynced', { time: formatWith(view.syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
       {rows.length > 0 && <GroupedList>{rows.map((row, index) => (
         <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_auto_1.5fr_auto] sm:items-start">

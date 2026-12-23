@@ -449,11 +449,11 @@ export default function BroadcastDetailPage() {
                   <ChannelDot channel={broadcast.channel === 'instagram' ? 'instagram' : 'whatsapp'} />
                   {broadcast.channel === 'instagram' ? tc('channels.instagram') : tc('channels.whatsapp')}
                 </span>
-                <span aria-hidden>·</span>
+                <span aria-hidden className="max-sm:hidden">·</span>
                 {broadcast.channel !== 'instagram' && (
                   <>
                     <span>{t('template', { name: broadcast.template_name })}</span>
-                    <span aria-hidden>·</span>
+                    <span aria-hidden className="max-sm:hidden">·</span>
                   </>
                 )}
                 {broadcast.channel !== 'instagram' && numbers.length > 1 && (() => {
@@ -462,14 +462,14 @@ export default function BroadcastDetailPage() {
                   return (
                     <>
                       <span>{tn('picker.sendFrom')}: {n ? numberLabel(n, tn) : '—'}</span>
-                      <span aria-hidden>·</span>
+                      <span aria-hidden className="max-sm:hidden">·</span>
                     </>
                   );
                 })()}
                 {!showFigures && broadcast.total_recipients > 0 && (
                   <>
                     <span>{tc('summary.people', { count: broadcast.total_recipients })}</span>
-                    <span aria-hidden>·</span>
+                    <span aria-hidden className="max-sm:hidden">·</span>
                   </>
                 )}
                 <span>

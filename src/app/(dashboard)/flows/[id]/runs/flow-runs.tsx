@@ -196,7 +196,7 @@ export function FlowRuns({ failedOnly = false }: { failedOnly?: boolean }) {
       </PageHeader>
 
       {runs.length === 0 ? (
-        <EmptyState icon={History} title={t("emptyState")} />
+        <EmptyState icon={History} title={t("emptyState")} body={t("emptyHint")} />
       ) : (
         <div data-support-area="automation.run-logs.list" className="flex flex-col gap-2">
           <GroupedList>

@@ -13,7 +13,7 @@
 // Apple's way: one large title, Rename / Pause / Delete in the "more" menu,
 // deletes confirmed in the in-app dialog. AU11: the messages are a timeline
 // table (when, Sent, Clicks, Open rate, CTR, the on/off switch, a ⋮ menu for
-// move and remove) ending in "+ Message", which opens the add sheet; the
+// move and remove) ending in "Add message", which opens the add sheet; the
 // window and joining notes sit behind the heading's info button.
 
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
@@ -152,7 +152,7 @@ export function SequenceEditor({ id }: { id: string }) {
 
   return (
     <div data-support-area="automation.sequence-editor" className="space-y-6">
-      <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm">
+      <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm max-lg:hidden">
         <ArrowLeft className="size-3.5" />
         {t('back')}
       </Link>
@@ -228,10 +228,10 @@ export function SequenceEditor({ id }: { id: string }) {
           </ol>
           {canAdd && (
             <div className="border-border border-t px-2 py-1.5">
-              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={t('addMessageButton')}
+              <Button type="button" variant="ghost" size="sm" disabled={busy}
                 className="text-primary min-h-11 sm:min-h-8" onClick={() => (whatsapp ? setStepSheet('new') : setAdding(true))}>
                 <Plus className="size-4" />
-                {t('addMessage')}
+                {t('addMessageButton')}
               </Button>
             </div>
           )}

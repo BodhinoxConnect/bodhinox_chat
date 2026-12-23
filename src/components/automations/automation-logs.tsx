@@ -113,7 +113,7 @@ export function AutomationLogs({ id, channel, failedOnly = false }: { id: string
         <button
           type="button"
           onClick={() => router.push(channelPath(channel, "automations"))}
-          className="mb-2 -ml-1 flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+          className="mb-2 -ml-1 flex max-lg:hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
           aria-label={t("backAria")}
         >
           <ArrowLeft className="h-4 w-4" />

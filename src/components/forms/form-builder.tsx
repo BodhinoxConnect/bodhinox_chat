@@ -243,8 +243,8 @@ export function FormBuilder({
   return (
     <div data-support-area="forms.builder" className="space-y-4">
       <header data-support-area="forms.builder.header" className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+        <div className="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full">
+          <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "max-lg:hidden" })}>
             <ArrowLeft />
           </Link>
           <div className="min-w-0 flex-1 space-y-2">

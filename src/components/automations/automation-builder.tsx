@@ -1170,15 +1170,13 @@ export function AutomationBuilder({
       aria-label={state.name.trim() || t('untitled')}
       className="bg-background fixed inset-0 flex flex-col"
     >
-      {/* Top bar. At sub-sm widths the "Active" label is hidden and the
-          switch moves to the right of the save button, so the name input
-          gets maximum width. */}
-      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      {/* Top bar. On phones the "Active" label is hidden and the name has its own row, so it is not cut. */}
+      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 max-sm:flex-wrap sm:gap-3 sm:px-4">
         <button
           type="button"
           // Back to Automation › Rules.
           onClick={() => router.push(`/automation/rules?channel=${channel}`)}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-sm:mr-auto"
           aria-label={t('backToAutomations')}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -1197,7 +1195,7 @@ export function AutomationBuilder({
           onChange={(e) => patchTop('name', e.target.value)}
           placeholder={t('untitled')}
           aria-label={t('untitled')}
-          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
+          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 max-sm:order-last max-sm:basis-full text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
         {headerExtra}
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
