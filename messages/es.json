@@ -4764,7 +4764,7 @@
     "header": {
       "backToFlows": "Volver a flujos",
       "namePlaceholder": "Nombre del flujo",
-      "unsavedHint": "Cambios sin guardar; pulsa Guardar para conservarlos",
+      "unsavedHint": "Tienes cambios sin guardar",
       "edited": "Editado",
       "runs": "Ejecuciones",
       "delete": "Eliminar",
@@ -8124,7 +8124,7 @@
     "title": "Crear cuenta",
     "descJoin": "Crea tu acceso para unirte a tu equipo. Serás miembro en cuanto verifiques tu correo.",
     "descJoinWorkspace": "Te unes a <strong>{workspace}</strong> como {role}. Verifica tu correo y listo.",
-    "desc": "Empieza a usar la Plantilla de CRM para WhatsApp",
+    "desc": "Empieza a usar Bodhinox Connect",
     "fullNameLabel": "Nombre completo",
     "fullNamePlaceholder": "Juan Pérez",
     "workspaceNameLabel": "Nombre de la empresa",
@@ -20904,8 +20904,8 @@
           "new": "Contactos nuevos"
         },
         "deals": {
-          "created": "Tratos nuevos",
-          "value": "Valor de los tratos"
+          "created": "Leads nuevos",
+          "value": "Valor de los leads"
         },
         "calls": {
           "total": "Llamadas",
@@ -20946,7 +20946,7 @@
         "campaign": "Campaña",
         "tag": "Etiqueta de contacto",
         "pipeline": "Embudo",
-        "dealStatus": "Estado del trato",
+        "dealStatus": "Estado del lead",
         "callDirection": "Dirección de la llamada",
         "callStatus": "Resultado de la llamada",
         "service": "Servicio",
@@ -20963,7 +20963,7 @@
         "ads": "Anuncios",
         "campaigns": "Campañas",
         "contacts": "Contactos",
-        "deals": "Tratos",
+        "deals": "Leads",
         "calls": "Llamadas",
         "bookings": "Reservas",
         "webchat": "Chat web",
@@ -25496,7 +25496,7 @@
         },
         "crm": {
           "title": "Contactos y embudo",
-          "body": "Mantén juntos a cada cliente, nota y negocio y ve qué necesita atención."
+          "body": "Ten juntos a cada cliente, nota y lead, y ve qué necesita atención."
         },
         "commerce": {
           "title": "Tienda y pagos",
@@ -26599,7 +26599,7 @@
     "archivedNoSwitch": "Restáurala primero para activarla.",
     "subscribers": "Suscriptores",
     "sequenceStarts": "{count, plural, =0 {Aún no hay mensajes} one {# mensaje a lo largo de días} other {# mensajes a lo largo de días}}",
-    "logs": "Ver registros",
+    "logs": "Ver ejecuciones",
     "createRuleError": "No se pudo crear la regla.",
     "duplicateRuleError": "No se pudo duplicar la regla.",
     "deleteError": "No se pudo eliminar.",

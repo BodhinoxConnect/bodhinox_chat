@@ -4764,7 +4764,7 @@
     "header": {
       "backToFlows": "Voltar aos fluxos",
       "namePlaceholder": "Nome do fluxo",
-      "unsavedHint": "Alterações não salvas — clique em Salvar para mantê-las",
+      "unsavedHint": "Você tem alterações não salvas",
       "edited": "Editado",
       "runs": "Execuções",
       "delete": "Excluir",
@@ -8124,7 +8124,7 @@
     "title": "Criar conta",
     "descJoin": "Crie seu login para entrar na sua equipe. Você será membro assim que confirmar seu e-mail.",
     "descJoinWorkspace": "Você vai entrar em <strong>{workspace}</strong> como {role}. Confirme seu e-mail e pronto.",
-    "desc": "Comece a usar o Modelo de CRM para WhatsApp",
+    "desc": "Comece a usar o Bodhinox Connect",
     "fullNameLabel": "Nome completo",
     "fullNamePlaceholder": "João Silva",
     "workspaceNameLabel": "Nome da empresa",
@@ -20904,8 +20904,8 @@
           "new": "Novos contatos"
         },
         "deals": {
-          "created": "Novos negócios",
-          "value": "Valor dos negócios"
+          "created": "Novos leads",
+          "value": "Valor dos leads"
         },
         "calls": {
           "total": "Chamadas",
@@ -20946,7 +20946,7 @@
         "campaign": "Campanha",
         "tag": "Tag",
         "pipeline": "Funil",
-        "dealStatus": "Status do negócio",
+        "dealStatus": "Status do lead",
         "callDirection": "Direção da chamada",
         "callStatus": "Resultado da chamada",
         "service": "Serviço",
@@ -20963,7 +20963,7 @@
         "ads": "Anúncios",
         "campaigns": "Campanhas",
         "contacts": "Contatos",
-        "deals": "Negócios",
+        "deals": "Leads",
         "calls": "Chamadas",
         "bookings": "Agendamentos",
         "webchat": "Chat do site",
@@ -25496,7 +25496,7 @@
         },
         "crm": {
           "title": "Contatos e funil",
-          "body": "Mantenha cada cliente, nota e negócio juntos e veja o que precisa de atenção."
+          "body": "Mantenha cada cliente, nota e lead juntos e veja o que precisa de atenção."
         },
         "commerce": {
           "title": "Loja e pagamentos",
@@ -26599,7 +26599,7 @@
     "archivedNoSwitch": "Restaure primeiro para ativar.",
     "subscribers": "Inscritos",
     "sequenceStarts": "{count, plural, =0 {Ainda sem mensagens} one {# mensagem ao longo de dias} other {# mensagens ao longo de dias}}",
-    "logs": "Ver registros",
+    "logs": "Ver execuções",
     "createRuleError": "Não foi possível criar a regra.",
     "duplicateRuleError": "Não foi possível duplicar a regra.",
     "deleteError": "Não foi possível excluir.",

@@ -4583,7 +4583,7 @@
     "header": {
       "backToFlows": "फ़्लो पर वापस जाएँ",
       "namePlaceholder": "फ़्लो का नाम",
-      "unsavedHint": "बदलाव सहेजे नहीं गए — रखने के लिए \"सहेजें\" दबाएँ",
+      "unsavedHint": "बदलाव सहेजे नहीं गए हैं",
       "edited": "संपादित किया गया",
       "runs": "कब-कब चला",
       "delete": "हटाएँ",
@@ -7931,7 +7931,7 @@
     "title": "अकाउंट बनाएँ",
     "descJoin": "अपनी टीम से जुड़ने के लिए अपना लॉगिन बनाएँ। ईमेल वेरिफ़ाई करते ही आप सदस्य बन जाएँगे।",
     "descJoinWorkspace": "आप <strong>{workspace}</strong> से {role} के रूप में जुड़ रहे हैं। अपना ईमेल वेरिफ़ाई करें और आप जुड़ जाएँगे।",
-    "desc": "Bodhinox Connect के साथ शुरुआत करें",
+    "desc": "Bodhinox Connect शुरू करें",
     "fullNameLabel": "पूरा नाम",
     "fullNamePlaceholder": "राहुल शर्मा",
     "workspaceNameLabel": "बिज़नेस का नाम",
@@ -16991,8 +16991,8 @@
           "new": "नए संपर्क"
         },
         "deals": {
-          "created": "नए सौदे",
-          "value": "सौदों का मूल्य"
+          "created": "नई लीड",
+          "value": "लीड का मूल्य"
         },
         "calls": {
           "total": "कॉल",
@@ -17033,7 +17033,7 @@
         "campaign": "अभियान",
         "tag": "टैग",
         "pipeline": "पाइपलाइन",
-        "dealStatus": "सौदे की स्थिति",
+        "dealStatus": "लीड की स्थिति",
         "callDirection": "कॉल की दिशा",
         "callStatus": "कॉल का नतीजा",
         "service": "सेवा",
@@ -17050,7 +17050,7 @@
         "ads": "विज्ञापन",
         "campaigns": "अभियान",
         "contacts": "संपर्क",
-        "deals": "सौदे",
+        "deals": "लीड",
         "calls": "कॉल",
         "bookings": "बुकिंग",
         "webchat": "वेब चैट",
@@ -22457,7 +22457,7 @@
     "archivedNoSwitch": "चालू करने के लिए पहले इसे वापस लाएँ।",
     "subscribers": "सब्सक्राइबर",
     "sequenceStarts": "{count, plural, =0 {अभी कोई मैसेज नहीं} one {कई दिनों में # मैसेज} other {कई दिनों में # मैसेज}}",
-    "logs": "लॉग देखें",
+    "logs": "रन देखें",
     "createRuleError": "नियम नहीं बनाया जा सका।",
     "duplicateRuleError": "नियम की कॉपी नहीं बन सकी।",
     "deleteError": "हटाया नहीं जा सका।",

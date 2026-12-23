@@ -654,8 +654,8 @@
       "done": "Done",
       "selectRow": "Select {name}",
       "selectedCount": "{count, plural, =0 {Select conversations} one {# selected} other {# selected}}",
-      "selectAllLoaded": "Select All",
-      "deselectAll": "Deselect All",
+      "selectAllLoaded": "Select all",
+      "deselectAll": "Deselect all",
       "selectAllMatching": "Select all {count}",
       "bulkActions": "Actions for selected conversations",
       "bulkAssign": "Assign",
@@ -1692,7 +1692,7 @@
     "spam": {
       "markSpam": "Mark as spam",
       "notSpam": "Not spam",
-      "marked": "Moved to Spam",
+      "marked": "Moved to spam",
       "cleared": "Moved back to your inbox",
       "actionFailed": "That did not work. Try again.",
       "bannerHint": "No bots, replies or alerts run for this chat.",
@@ -1868,8 +1868,8 @@
       "save": "Save contact",
       "update": "Update",
       "create": "Add contact",
-      "toastSuccessAdd": "Contact created successfully",
-      "toastSuccessEdit": "Contact updated successfully",
+      "toastSuccessAdd": "Contact added",
+      "toastSuccessEdit": "Contact saved",
       "toastError": "Failed to save contact",
       "toastConflict": "A contact with this phone number already exists",
       "viewExisting": "View {name}",
@@ -3780,7 +3780,7 @@
     "list": {
       "title": "Flows",
       "beta": "Beta",
-      "description": "Build branching, button-driven WhatsApp conversations. Useful for menus, FAQs, and triage before a human steps in.",
+      "description": "WhatsApp conversations with buttons and branches, for menus, common questions and sorting chats before a person steps in.",
       "newFlow": "Add automation",
       "statusDraft": "Draft",
       "statusActive": "Active",
@@ -3793,7 +3793,7 @@
       "deleteSuccess": "Flow deleted.",
       "deleteError": "Couldn't delete flow.",
       "emptyTitle": "No flows yet",
-      "emptyDesc": "Build your first conversation — a welcome menu, an order lookup, an FAQ bot. Customers tap buttons; the bot routes them to the right answer (or the right agent).",
+      "emptyDesc": "Start with a welcome menu, an order lookup or answers to common questions. Customers tap buttons and get the right answer or the right person.",
       "createFirst": "Add your first automation",
       "createTitle": "Add automation",
       "createDesc": "Choose the channel, then start from a template or from scratch.",
@@ -3879,9 +3879,9 @@
       "unknownContact": "Unknown contact",
       "atNode": "Waiting at {node}",
       "started": "Started {time}",
-      "reprompts": "{count} re-prompts",
+      "reprompts": "Asked again {count} times",
       "ranFor": "ran for {duration}",
-      "capturedVars": "Captured vars ({count})",
+      "capturedVars": "Saved answers ({count})",
       "noEvents": "No events recorded for this run.",
       "statusActive": "Active",
       "statusCompleted": "Completed",
@@ -4539,7 +4539,7 @@
         "tomorrow": "Tomorrow",
         "calendarLabel": "Choose a day"
       },
-      "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
+      "studioLockedHint": "The canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
       "orderTriggerHelp": "Starts when a customer sends a WhatsApp cart, before any keyword flow. The flow can use these variables:",
       "orderTriggerVariables": "Order variables",
@@ -4764,7 +4764,7 @@
     "header": {
       "backToFlows": "Back to flows",
       "namePlaceholder": "Flow name",
-      "unsavedHint": "Unsaved changes — hit Save to persist",
+      "unsavedHint": "You have unsaved changes",
       "edited": "Edited",
       "runs": "Runs",
       "delete": "Delete",
@@ -8118,7 +8118,7 @@
     "passwordsMismatch": "Passwords do not match",
     "passwordTooShort": "At least 8 characters, including one uppercase letter, one number, and one special character.",
     "checkEmailTitle": "Check your email",
-    "checkEmailDesc": "We've sent a confirmation link to <strong>{email}</strong>. Please check your inbox and click the link to verify your account.",
+    "checkEmailDesc": "We've sent a link to <strong>{email}</strong>. Open it to confirm your account.",
     "backToSignIn": "Back to sign in",
     "titleJoin": "Create account & join",
     "title": "Create account",
@@ -8148,7 +8148,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",
-    "checkEmailDesc": "We've sent a password reset link to <strong>{email}</strong>. Please check your inbox.",
+    "checkEmailDesc": "We've sent a password reset link to <strong>{email}</strong>.",
     "backToSignIn": "Back to sign in",
     "title": "Reset password",
     "desc": "Enter your email and we'll send you a reset link",
@@ -8567,28 +8567,28 @@
     "REJECTED": "Rejected",
     "PAUSED": "Paused",
     "DISABLED": "Disabled",
-    "IN_APPEAL": "In Appeal",
+    "IN_APPEAL": "In appeal",
     "PENDING_DELETION": "Being deleted"
   },
   "StarterAutomations": {
     "welcome_message": {
-      "name": "Welcome Message",
+      "name": "Welcome message",
       "description": "Auto-reply to first-time contacts with a greeting.",
       "text": "Hi! 👋 Thanks for reaching out. We'll get back to you shortly."
     },
     "out_of_office": {
-      "name": "Out of Office",
+      "name": "Out of office",
       "description": "Auto-reply during off-hours so nobody is left waiting.",
       "text": "Thanks for your message! Our team is offline right now (9am–6pm) and will reply first thing tomorrow."
     },
     "lead_qualifier": {
-      "name": "Lead Qualifier",
+      "name": "Lead qualifier",
       "description": "Ask qualification questions to filter inbound leads.",
       "keywords": "pricing,quote,buy",
       "text": "Great — happy to help with pricing! Quick question: roughly how many seats are you looking for?"
     },
     "follow_up_reminder": {
-      "name": "Follow-up Reminder",
+      "name": "Follow-up reminder",
       "description": "Send a nudge if a contact has not replied within 24 hours.",
       "text": "Just circling back — did you have any other questions for us? Happy to help!"
     }
@@ -11388,9 +11388,9 @@
         "reviewHint": "Check the wording and sample values before you submit.",
         "notConfiguredTitle": "Khaga AI is not set up yet",
         "notConfiguredHint": "An admin needs to add a model in Settings › AI setup before Khaga AI can write templates.",
-        "openAgentSetup": "Open Setup",
+        "openAgentSetup": "Open setup",
         "invalidDraft": "Khaga AI could not produce a valid template. Try rewording your goal.",
-        "failed": "Could not write a draft. Please try again.",
+        "failed": "Could not write a draft. Try again.",
         "cancel": "Cancel",
         "useDraft": "Use this draft"
       }
@@ -13553,7 +13553,7 @@
         "redirect_loop": "This would send visitors round in a circle (or through more than five redirects).",
         "redirect_duplicate": "This old address already has a redirect.",
         "redirect_limit": "You can have at most 200 redirects.",
-        "signed_out": "Please sign in again.",
+        "signed_out": "Sign in again.",
         "address_limit": "You can save up to 5 addresses. Delete one to add another.",
         "other_shop": "This browser switched to another shop. Nothing was changed.",
         "invalid_domain": "Enter a web address such as shop.yourbrand.com, without a path.",
@@ -17746,7 +17746,7 @@
       "fewer": "Show less"
     },
     "storeDrafts": {
-      "failed": "That did not work. Please try again.",
+      "failed": "That did not work. Try again.",
       "loadError": "This could not be loaded.",
       "loading": "Loading",
       "name": "Name",
@@ -19102,7 +19102,7 @@
       "adminsOnly": "Only admins can change the AI agent",
       "agentsOnly": "Agents and above can manage unanswered questions",
       "teachAdminsOnly": "Only admins can teach the AI agent",
-      "invalidSettings": "Invalid AI agent settings",
+      "invalidSettings": "Check the agent settings and try again.",
       "websiteInvalid": "Enter a valid website address",
       "websiteTooLong": "The website address is too long",
       "textTooLong": "{label} is at most {max} characters",
@@ -19212,7 +19212,7 @@
     "uploadedTruncated": "File added. It was very long, so only the first part was kept.",
     "recrawlQueued": "Refresh queued.",
     "deleted": "Source deleted.",
-    "actionFailed": "Something went wrong. Please try again.",
+    "actionFailed": "That did not work. Try again.",
     "recrawl": "Re-crawl",
     "reindex": "Re-index",
     "deleteLabel": "Delete {title}",
@@ -19335,7 +19335,7 @@
     "knowledge": {
       "title": "Add knowledge",
       "placeholder": "Add your website pages, files or written answers in the Knowledge tab. The agent replies from them.",
-      "open": "Open Knowledge"
+      "open": "Open knowledge"
     },
     "review": {
       "notSet": "Not set",
@@ -20904,8 +20904,8 @@
           "new": "New contacts"
         },
         "deals": {
-          "created": "New deals",
-          "value": "Deal value"
+          "created": "New leads",
+          "value": "Lead value"
         },
         "calls": {
           "total": "Calls",
@@ -20946,7 +20946,7 @@
         "campaign": "Campaign",
         "tag": "Tag",
         "pipeline": "Pipeline",
-        "dealStatus": "Deal status",
+        "dealStatus": "Lead status",
         "callDirection": "Call direction",
         "callStatus": "Call result",
         "service": "Service",
@@ -20963,7 +20963,7 @@
         "ads": "Ads",
         "campaigns": "Campaigns",
         "contacts": "Contacts",
-        "deals": "Deals",
+        "deals": "Leads",
         "calls": "Calls",
         "bookings": "Bookings",
         "webchat": "Web chat",
@@ -25496,7 +25496,7 @@
         },
         "crm": {
           "title": "Contacts and pipeline",
-          "body": "Keep every customer, note and deal together and see what needs attention."
+          "body": "Keep every customer, note and lead together and see what needs attention."
         },
         "commerce": {
           "title": "Store and payments",
@@ -26599,7 +26599,7 @@
     "archivedNoSwitch": "Restore it first to turn it on.",
     "subscribers": "Subscribers",
     "sequenceStarts": "{count, plural, =0 {No messages yet} one {# message over days} other {# messages over days}}",
-    "logs": "View logs",
+    "logs": "View runs",
     "createRuleError": "Couldn't create the rule.",
     "duplicateRuleError": "Couldn't duplicate the rule.",
     "deleteError": "Couldn't delete it.",
@@ -27962,7 +27962,7 @@
       "toggle": "AI answers on {name}",
       "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
       "needsPageLink": "Open Channels settings",
-      "openSetup": "Open Setup",
+      "openSetup": "Open setup",
       "saved": "Saved.",
       "failed": "Could not save. Try again.",
       "loadFailed": "Could not load where the AI answers.",
@@ -28003,7 +28003,7 @@
       "hintOff": "Paused: messages go to your team.",
       "notSetUp": "Not set up: add a model in Settings › AI setup.",
       "plan": "Your plan does not include AI replies.",
-      "openSetup": "Open Setup",
+      "openSetup": "Open setup",
       "toastOn": "The AI is answering customers.",
       "toastOff": "The AI is paused.",
       "failed": "Could not change the AI switch. Try again."
@@ -28026,7 +28026,7 @@
     "setupCard": {
       "title": "Set up Khaga AI",
       "body": "Connect an AI provider and add your business details so your agents can reply.",
-      "action": "Open Setup"
+      "action": "Open setup"
     },
     "rewrite": {
       "button": "Polish",
@@ -28131,7 +28131,7 @@
       "ask": "Ask me what a customer would ask",
       "askHint": "Tests {name}. Nothing is sent to customers.",
       "send": "Ask Khaga",
-      "openSetup": "Open Setup",
+      "openSetup": "Open setup",
       "wake": "Wake Khaga",
       "reconnectLine": "{name} needs to be connected again.",
       "reconnect": "Reconnect",

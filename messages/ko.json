@@ -4764,7 +4764,7 @@
     "header": {
       "backToFlows": "플로우로 돌아가기",
       "namePlaceholder": "플로우 이름",
-      "unsavedHint": "저장되지 않은 변경 사항 — 저장을 눌러 반영하세요",
+      "unsavedHint": "저장하지 않은 변경 사항이 있습니다",
       "edited": "수정됨",
       "runs": "실행",
       "delete": "삭제",
@@ -8124,7 +8124,7 @@
     "title": "계정 만들기",
     "descJoin": "로그인을 만들어 팀에 참여하세요. 이메일을 인증하면 바로 멤버가 됩니다.",
     "descJoinWorkspace": "<strong>{workspace}</strong>에 {role}(으)로 참여합니다. 이메일을 인증하면 완료됩니다.",
-    "desc": "WhatsApp용 CRM Template을 시작하세요",
+    "desc": "Bodhinox Connect를 시작하세요",
     "fullNameLabel": "이름",
     "fullNamePlaceholder": "홍길동",
     "workspaceNameLabel": "회사 이름",
@@ -20904,8 +20904,8 @@
           "new": "새 연락처"
         },
         "deals": {
-          "created": "새 거래",
-          "value": "거래 금액"
+          "created": "새 리드",
+          "value": "리드 금액"
         },
         "calls": {
           "total": "통화",
@@ -20946,7 +20946,7 @@
         "campaign": "캠페인",
         "tag": "태그",
         "pipeline": "파이프라인",
-        "dealStatus": "거래 상태",
+        "dealStatus": "리드 상태",
         "callDirection": "통화 방향",
         "callStatus": "통화 결과",
         "service": "서비스",
@@ -20963,7 +20963,7 @@
         "ads": "광고",
         "campaigns": "캠페인",
         "contacts": "연락처",
-        "deals": "거래",
+        "deals": "리드",
         "calls": "통화",
         "bookings": "예약",
         "webchat": "웹 채팅",
@@ -25496,7 +25496,7 @@
         },
         "crm": {
           "title": "연락처와 파이프라인",
-          "body": "모든 고객, 메모, 거래를 함께 관리하고 주의가 필요한 항목을 확인합니다."
+          "body": "모든 고객, 메모, 리드를 한곳에 모으고 확인이 필요한 항목을 바로 확인하세요."
         },
         "commerce": {
           "title": "스토어와 결제",
@@ -26599,7 +26599,7 @@
     "archivedNoSwitch": "켜려면 먼저 복원하세요.",
     "subscribers": "구독자",
     "sequenceStarts": "{count, plural, =0 {아직 메시지 없음} other {며칠에 걸친 메시지 #개}}",
-    "logs": "로그 보기",
+    "logs": "실행 기록 보기",
     "createRuleError": "규칙을 만들지 못했습니다.",
     "duplicateRuleError": "규칙을 복제하지 못했습니다.",
     "deleteError": "삭제하지 못했습니다.",
