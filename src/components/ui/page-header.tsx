@@ -6,7 +6,8 @@
  * of the page) folds into an info button beside the title so the page starts with its content; a
  * short one (a count, a status) or any element stays visible under the title. `children` render as a row under the title for
  * filters or a segmented control. At phone width the title takes its own line and the actions sit
- * right below it, aligned right.
+ * right below it, aligned right. With `titleInBar` the top bar already names the page: from lg the title is only read
+ * out, and `children` (the view switch, search, filters) and the actions share one row.
  */
 
 import * as React from "react"
@@ -47,6 +48,8 @@ export type PageHeaderProps = {
   primaryAction?: React.ReactNode
   moreActions?: PageHeaderAction[]
   children?: React.ReactNode
+  /** The top bar shows this page's name, so from lg it is not said again. */
+  titleInBar?: boolean
   className?: string
 }
 
@@ -93,10 +96,27 @@ export function PageHeader({
   primaryAction,
   moreActions,
   children,
+  titleInBar = false,
   className,
 }: PageHeaderProps) {
   const hasMore = !!moreActions && moreActions.length > 0
   const description = typeof subtitle === "string" && subtitle.length > SHORT_SUBTITLE ? subtitle : null
+  const actions = hasMore || primaryAction ? (
+    <div className="ms-auto flex shrink-0 items-center gap-2">
+      {hasMore ? <MoreMenu actions={moreActions} /> : null}
+      {primaryAction}
+    </div>
+  ) : null
+  if (titleInBar) {
+    return (
+      <header data-slot="page-header" className={cn("mb-6 flex flex-wrap items-center gap-x-2 gap-y-3", className)}>
+        <h1 className="text-large-title min-w-36 flex-1 text-balance text-foreground lg:sr-only">{title}</h1>
+        {/* Phones: the actions beside the title, the tools on the row below. */}
+        {children ? <div className="flex min-w-0 flex-wrap items-center gap-2 max-lg:order-last max-lg:w-full lg:flex-1">{children}</div> : null}
+        {actions}
+      </header>
+    )
+  }
   return (
     <header data-slot="page-header" className={cn("mb-6 flex flex-col gap-4", className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -110,12 +130,7 @@ export function PageHeader({
             <div className="mt-1 text-subhead text-muted-foreground">{subtitle}</div>
           ) : null}
         </div>
-        {hasMore || primaryAction ? (
-          <div className="ms-auto flex shrink-0 items-center gap-2">
-            {hasMore ? <MoreMenu actions={moreActions} /> : null}
-            {primaryAction}
-          </div>
-        ) : null}
+        {actions}
       </div>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </header>

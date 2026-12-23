@@ -1848,7 +1848,7 @@
     },
     "form": {
       "addTitle": "Add contact",
-      "addDesc": "Add one contact. A phone number is required.",
+      "addDesc": "A phone number is required.",
       "editTitle": "Edit contact",
       "editDesc": "Update contact details and tags.",
       "nameLabel": "Name",
@@ -2745,14 +2745,14 @@
     "page": {
       "selectPipeline": "Select pipeline",
       "noPipelinesYet": "No pipelines yet",
-      "managePipelines": "Manage Pipelines",
+      "managePipelines": "Manage pipelines",
       "addPipeline": "Add pipeline",
       "addDeal": "Add lead",
       "createToStartTracking": "Add a pipeline to start tracking leads",
       "createPipeline": "Add pipeline",
       "newPipeline": "Add pipeline",
-      "pipelineName": "Pipeline Name",
-      "pipelineNamePlaceholder": "e.g., Enterprise Sales",
+      "pipelineName": "Pipeline name",
+      "pipelineNamePlaceholder": "For example, wholesale",
       "defaultStagesDesc": "Default stages (New lead → Won) are added automatically.",
       "cancel": "Cancel",
       "creating": "Adding...",
@@ -2763,11 +2763,11 @@
       "toastFailedCreatePipeline": "Failed to add pipeline",
       "toastPipelineCreated": "Pipeline added",
       "toastNotLinkedToAccount": "Your profile is not linked to an account.",
-      "defaultPipelineName": "Sales Pipeline",
+      "defaultPipelineName": "Sales pipeline",
       "defaultStages": {
         "newLead": "New lead",
         "qualified": "Qualified",
-        "proposalSent": "Proposal Sent",
+        "proposalSent": "Proposal sent",
         "negotiation": "Negotiation",
         "won": "Won"
       }
@@ -2775,7 +2775,8 @@
     "board": {
       "dropDealHere": "Drop a lead here",
       "addDeal": "Add lead",
-      "loadMore": "Show {count} more"
+      "loadMore": "Show {count} more",
+      "addDealTo": "Add lead to {stage}"
     },
     "card": {
       "noContact": "No contact",
@@ -2789,23 +2790,22 @@
       "title": "Title",
       "titlePlaceholder": "Lead title",
       "contact": "Contact",
-      "selectContact": "Select a contact",
       "linkToConversation": "Link to Conversation",
       "value": "Value",
       "currency": "Currency",
-      "expectedCloseDate": "Expected Close Date",
+      "expectedCloseDate": "Close date",
       "stage": "Stage",
-      "assignedTo": "Assigned To",
+      "assignedTo": "Assigned to",
       "unassigned": "Unassigned",
       "notes": "Notes",
-      "notesPlaceholder": "Add notes...",
+      "notesPlaceholder": "What this lead is about",
       "status": "Status",
       "markAsWon": "Mark as Won",
       "markAsLost": "Mark as Lost",
       "reopenDeal": "Reopen lead",
       "cancel": "Cancel",
       "saving": "Saving...",
-      "saveChanges": "Save Changes",
+      "saveChanges": "Save changes",
       "createDeal": "Add lead",
       "deletePrompt": "Delete this lead?",
       "confirm": "Confirm",
@@ -2827,19 +2827,18 @@
       "tasks": "Tasks"
     },
     "settings": {
-      "managePipeline": "Manage Pipeline",
-      "deletePipeline": "Delete Pipeline",
+      "managePipeline": "Manage pipeline",
+      "deletePipeline": "Delete pipeline",
       "deletePipelineDesc": "This permanently deletes the pipeline and all its leads, including won leads. This can’t be undone.",
       "cancel": "Cancel",
       "deleting": "Deleting...",
       "deletePipelineBtn": "Delete permanently",
-      "pipelineName": "Pipeline Name",
+      "pipelineName": "Pipeline name",
       "stages": "Stages",
       "newStageNamePlaceholder": "New stage name",
       "add": "Add",
-      "createNewPipeline": "Add a pipeline",
       "saving": "Saving...",
-      "saveChanges": "Save Changes",
+      "saveChanges": "Save changes",
       "dragToReorder": "Drag to reorder",
       "changeColor": "Change color",
       "toastFailedSave": "Failed to save pipeline",
@@ -2857,22 +2856,23 @@
         "off": "Off",
         "sameDay": "On the day",
         "days": "{count, plural, one {# day before} other {# days before}}"
-      }
+      },
+      "stageName": "Stage name"
     },
     "analytics": {
-      "totalDeals": "Total Leads",
-      "totalDealsTooltip": "Count of every lead in this pipeline that isn't marked as Lost. Won leads are still included.",
-      "pipelineValue": "Pipeline Value",
-      "pipelineValueTooltip": "Sum of the values of all leads in this pipeline, excluding leads marked as Lost.",
-      "avgDealSize": "Avg Lead Size",
-      "avgDealSizeTooltip": "Pipeline Value divided by Total Leads — the average value of a single non-lost lead.",
-      "weightedValue": "Weighted Value",
-      "weightedValueTooltip": "Expected revenue: each open lead's value × its stage probability. First stage ≈ 10%, stages progress up to 90%, Won = 100%. Lost leads are excluded.",
-      "wonThisMonth": "Won This Month",
-      "wonThisMonthTooltip": "Leads marked as Won since the first day of the current month.",
-      "lostThisMonth": "Lost This Month",
-      "lostThisMonthTooltip": "Leads marked as Lost since the first day of the current month.",
-      "howCalculated": "How {label} is calculated"
+      "totalDeals": "Total leads",
+      "totalDealsTooltip": "Open and won leads. Lost leads are left out.",
+      "pipelineValue": "Pipeline value",
+      "pipelineValueTooltip": "What those leads are worth together.",
+      "avgDealSize": "Average lead",
+      "avgDealSizeTooltip": "Pipeline value divided by total leads.",
+      "weightedValue": "Weighted value",
+      "weightedValueTooltip": "What open leads are likely to bring: each value times the chance of its stage, from 10% in the first to 100% in the last.",
+      "wonThisMonth": "Won this month",
+      "wonThisMonthTooltip": "Since the 1st of this month.",
+      "lostThisMonth": "Lost this month",
+      "lostThisMonthTooltip": "Since the 1st of this month.",
+      "title": "Pipeline stats"
     }
   },
   "Broadcasts": {
@@ -3094,7 +3094,6 @@
         "csvContactsFound": "{count} valid contact(s) found in CSV.",
         "csvInvalidPhones": "{count} row(s) skipped: phone numbers must start with + and a country code (e.g. +14155550123).",
         "errorLoadTags": "Failed to load tags",
-        "errorLoadFields": "Failed to load custom fields",
         "errorCsvParse": "Could not parse CSV file.",
         "errorCsvMissingPhone": "CSV must have a 'phone' column.",
         "audienceSummary": "Audience Summary",
@@ -3112,13 +3111,13 @@
         "noLists": "No lists yet. Create one on the Contacts page.",
         "allowDuplicates": "Allow duplicate numbers",
         "allowDuplicatesHint": "Send once per row, each with its own values, even when a number appears more than once.",
-        "csvColumnsFound": "Columns you can use as variables: {columns}"
+        "csvColumnsFound": "Columns you can use as variables: {columns}",
+        "noFields": "No custom fields yet. Create one on the Contacts page."
       },
       "personalize": {
         "title": "Personalize Variables",
         "subtitle": "Map your template variables to contact fields or provide static values.",
         "headerImage": "Header Image",
-        "headerImageDesc": "This template requires a header image.",
         "imageUrl": "Image URL",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "Variables",
@@ -3357,8 +3356,7 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "New message received",
-          "hint": "Any incoming message"
+          "label": "New message received"
         },
         "first_inbound_message": {
           "label": "First message from contact",
@@ -3377,16 +3375,13 @@
           "hint": "When a contact is auto-created from an incoming message"
         },
         "conversation_assigned": {
-          "label": "Conversation assigned",
-          "hint": "When assigned to an agent"
+          "label": "Conversation assigned"
         },
         "tag_added": {
-          "label": "Tag added",
-          "hint": "When a tag is added to a contact"
+          "label": "Tag added"
         },
         "time_based": {
-          "label": "Time-Based",
-          "hint": "On a recurring schedule"
+          "label": "On a schedule"
         },
         "ad_click": {
           "label": "Click-to-WhatsApp ad",
@@ -3397,8 +3392,7 @@
           "hint": "An appointment is confirmed (by staff, a flow or the customer's WhatsApp code)"
         },
         "appointment_cancelled": {
-          "label": "Appointment cancelled",
-          "hint": "A confirmed appointment is cancelled"
+          "label": "Appointment cancelled"
         },
         "appointment_rescheduled": {
           "label": "Appointment rescheduled",
@@ -3413,44 +3407,36 @@
           "hint": "Staff mark an appointment as a no-show"
         },
         "tag_removed": {
-          "label": "Tag removed",
-          "hint": "When a tag is removed from a contact"
+          "label": "Tag removed"
         },
         "field_changed": {
-          "label": "Field changed",
-          "hint": "When a contact field changes"
+          "label": "Field changed"
         },
         "order_created": {
-          "label": "Order created",
-          "hint": "A new order is placed"
+          "label": "Order created"
         },
         "order_paid": {
-          "label": "Order paid",
-          "hint": "An order is paid"
+          "label": "Order paid"
         },
         "order_shipped": {
-          "label": "Order shipped",
-          "hint": "An order is dispatched"
+          "label": "Order shipped"
         },
         "order_delivered": {
-          "label": "Order delivered",
-          "hint": "An order is delivered"
+          "label": "Order delivered"
         },
         "order_returned": {
           "label": "Order returned",
           "hint": "A returned order is received back"
         },
         "payment_received": {
-          "label": "Payment received",
-          "hint": "A customer payment is captured"
+          "label": "Payment received"
         },
         "form_submitted": {
           "label": "Form submitted",
           "hint": "A customer sends a WhatsApp or web form"
         },
         "deal_stage_changed": {
-          "label": "Lead stage changed",
-          "hint": "A lead moves to another stage"
+          "label": "Lead stage changed"
         },
         "cart_abandoned": {
           "label": "Cart abandoned",
@@ -6366,7 +6352,7 @@
       "members": "Team",
       "api": "API & webhooks",
       "inbox": "Working hours",
-      "plan": "Plan & usage",
+      "plan": "Plan & billing",
       "payments": "Payment providers",
       "notifications": "Notifications",
       "media": "Media library",
@@ -8129,7 +8115,9 @@
     },
     "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
     "paneBack": "Back",
-    "paneForward": "Forward"
+    "paneForward": "Forward",
+    "advanced": "Advanced",
+    "searchSettings": "Search settings"
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -8176,7 +8164,6 @@
   },
   "ResetPasswordPage": {
     "title": "Choose a new password",
-    "desc": "Enter a new password for your account.",
     "passwordLabel": "New password",
     "passwordPlaceholder": "Choose a password",
     "confirmPasswordLabel": "Confirm new password",
@@ -21454,12 +21441,15 @@
       "loadMore": "Load more",
       "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here.",
       "reviewCount": "{count, plural, one {# conversion needs your answer} other {# conversions need your answer}}",
-      "reviewCountMore": "More than {count} conversions need your answer"
+      "reviewCountMore": "More than {count} conversions need your answer",
+      "search": "Search by contact or event",
+      "searchLoaded": "Nothing matches in the events loaded so far.",
+      "noneWithStatus": "No events have this status."
     },
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
     "manage": {
       "manageOff": "You can see your campaigns here. Pausing, resuming and changing budgets from Bodhinox turns on once Meta approves ad management for this app.",
-      "missingScopes": "Reconnect your ad account in Settings → Ads to allow ad management (missing: {scopes}).",
+      "missingScopes": "<link>Reconnect your ad account</link> to allow ad management (missing: {scopes}).",
       "syncedAt": "Updated {time}",
       "neverSynced": "Not loaded from Meta yet",
       "capIs": "Daily budget cap: {amount}",
@@ -21529,8 +21519,8 @@
       "resume": "Resume",
       "pause": "Pause",
       "sendChange": "Send change",
-      "collapse": "Collapse",
-      "expand": "Expand",
+      "collapse": "Collapse {name}",
+      "expand": "Expand {name}",
       "more": "More actions",
       "changeDaily": "Change daily budget",
       "changeLifetime": "Change total budget",
@@ -21549,7 +21539,17 @@
         "MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP": "Messaging apps"
       },
       "reviewReason": "Meta: {reason}",
-      "emptyBody": "Campaigns made here or in Meta Ads Manager show up after the next sync."
+      "emptyBody": "Campaigns made here or in Meta Ads Manager show up after the next sync.",
+      "endDate": "End date",
+      "noEndDate": "There is no end date now.",
+      "metaRefused": "Meta did not accept it (code {code})",
+      "otherAccount": "In another ad account",
+      "inAccount": "In {account}",
+      "leads30": "Leads (30 days)",
+      "linkClicks30": "Link clicks (30 days)",
+      "purchases30": "Purchases (30 days)",
+      "refreshing": "Refreshing…",
+      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes."
     },
     "openAdsManager": "Open Meta Ads Manager",
     "createAd": "Add ad",
@@ -21596,10 +21596,9 @@
       "platformsHint": "Share of impressions by platform",
       "noPlatforms": "No platform split yet.",
       "platform": "Platform",
-      "results": "Results",
       "topCampaigns": "Top campaigns by spend",
       "noCampaigns": "No campaign spend in this range.",
-      "campaignResults": "{results, plural, =1 {# result} other {# results}} · {cost} each",
+      "campaignResults": "{results, plural, =1 {# chat or lead} other {# chats and leads}} · {cost} each",
       "syncedAt": "Updated {time}",
       "neverSynced": "Not synced yet",
       "revenue": "Revenue from ads",
@@ -21612,7 +21611,9 @@
       "moreMetrics": "More metrics",
       "fewerMetrics": "Fewer metrics",
       "performance": "Performance",
-      "trendMixed": "Your ad accounts use different currencies. Choose one account above to see spend by day."
+      "trendMixed": "Your ad accounts use different currencies. Choose one account above to see spend by day.",
+      "reachOneAccount": "Choose one ad account to see reach",
+      "chatsAndLeads": "Chats and leads"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -22122,14 +22123,16 @@
       "percent": "Percent",
       "amount": "Amount",
       "over": "Over the last",
-      "days": "{days, plural, one {day} other {# days}}",
+      "days": "{days, plural, one {# day} other {# days}}",
       "minSpend": "After spending at least",
       "currencyHelp": "Amounts are in each ad account’s own currency.",
       "cancel": "Cancel",
       "create": "Add rule",
       "deleteTitle": "Delete {name}?",
       "deleteBody": "Bodhinox stops checking it. Ads it already paused stay paused.",
-      "deleteAction": "Delete"
+      "deleteAction": "Delete",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)"
     },
     "preview": {
       "title": "Preview",
@@ -22255,9 +22258,9 @@
       "empty": "No results in this range.",
       "note": "Results count chats, leads and purchases together. Meta hides very small groups.",
       "errors": {
-        "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
+        "token_invalid": "The Meta login has expired. <link>Reconnect in Setup</link>.",
         "rate_limited": "Meta is busy. Try again in a minute.",
-        "not_connected": "Connect Meta in Settings > Ads first."
+        "not_connected": "<link>Connect Meta in Setup</link> first."
       },
       "onlyAccount": "This shows {account} only. Choose another ad account above to see its people."
     },
@@ -26716,7 +26719,7 @@
       }
     },
     "trash": "Deleted",
-    "trashNote": "Deleted automations. Restore one from its menu.",
+    "trashNote": "Restore one from its menu.",
     "leaveTrash": "Back to all",
     "converted": "{name} copied to {channel} as a draft",
     "convertToInstagram": "Copy to Instagram",
@@ -27070,10 +27073,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "Open leads",
       "won": "Won",
       "winRate": "Win rate",
-      "dealsCount": "{count, plural, one {# lead} other {# leads}}",
       "lostCount": "{count} lost",
       "dealActions": "Actions for {title}",
       "openDeal": "Open lead",
@@ -27083,10 +27084,9 @@
       "allOwners": "All owners",
       "unassigned": "Unassigned",
       "owner": "Filter by owner",
-      "manageStages": "Manage stages",
+      "manageStages": "Manage pipeline",
       "searchDeals": "Search leads",
       "moreStats": "More stats",
-      "fewerStats": "Fewer stats",
       "noMatches": "No matching leads",
       "deleteTitle": "Delete this lead?",
       "deleteBody": "\"{title}\" will be removed from the pipeline.",
@@ -27097,14 +27097,8 @@
       "viewWon": "Won",
       "viewLost": "Lost",
       "loadFailed": "The leads could not be loaded.",
-      "retry": "Retry",
       "dealNotFound": "That lead was not found in this workspace",
-      "filters": "Filters",
-      "ownerLabel": "Owner",
-      "clearFilters": "Clear filters",
-      "clearFilter": "Remove filter: {name}",
-      "showSummary": "Show summary",
-      "hideSummary": "Hide summary"
+      "closeDatePassed": "Close date has passed"
     },
     "deal": {
       "clearDate": "Clear date",
@@ -27112,11 +27106,9 @@
       "saved": "Saved",
       "autosaveHint": "Changes save as you go.",
       "saveFailed": "That change could not be saved",
-      "contactButton": "Contact",
       "chatButton": "Chat",
       "summary": "Summary",
       "teamNotes": "Team notes",
-      "noNotes": "No notes yet.",
       "teamMember": "Team member",
       "deleteNote": "Delete note",
       "notePlaceholder": "Add a note for your team",
@@ -27137,8 +27129,8 @@
       "lostBody": "Add a reason if you like. You can reopen the lead later.",
       "lostReason": "Reason (optional)",
       "lostReasonPlaceholder": "For example, chose another supplier",
-      "contactSearchPlaceholder": "Search by name or phone",
-      "contactSearchFailed": "Couldn’t search contacts"
+      "profileButton": "Profile",
+      "createLink": "Create link"
     },
     "paymentLink": {
       "sendNow": "Send it to the customer now",
@@ -29186,14 +29178,20 @@
   "ContactPicker": {
     "label": "Contact",
     "placeholder": "Search by name or number…",
-    "results": "Contacts",
+    "results": "Matching contacts",
     "clear": "Clear contact",
     "noName": "No name",
     "loading": "Searching…",
     "empty": "No contacts found.",
     "error": "Contacts didn't load.",
     "retry": "Retry",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "search": "Search by name or phone",
+    "noMatch": "No contact matches that.",
+    "change": "Change",
+    "cancel": "Cancel",
+    "none": "No contact",
+    "failed": "Couldn’t search contacts"
   },
   "NeedsReview": {
     "railLabel": "Needs review",
@@ -29285,7 +29283,7 @@
       "ads": "Meta ads",
       "api": "API & webhooks",
       "webhooks": "Webhooks",
-      "plan": "Plan & usage",
+      "plan": "Plan & billing",
       "audit-log": "Audit log",
       "contact-fields": "Contact fields",
       "store-settings": "Store settings",

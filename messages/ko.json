@@ -1848,7 +1848,7 @@
     },
     "form": {
       "addTitle": "연락처 추가",
-      "addDesc": "연락처를 추가합니다. 전화번호는 필수입니다.",
+      "addDesc": "전화번호는 필수입니다.",
       "editTitle": "연락처 수정",
       "editDesc": "연락처 정보와 태그를 업데이트합니다.",
       "nameLabel": "이름",
@@ -2752,7 +2752,7 @@
       "createPipeline": "파이프라인 추가",
       "newPipeline": "파이프라인 추가",
       "pipelineName": "파이프라인 이름",
-      "pipelineNamePlaceholder": "예: 기업 영업",
+      "pipelineNamePlaceholder": "예: 도매",
       "defaultStagesDesc": "기본 단계(신규 리드 → 성사)가 자동으로 추가됩니다.",
       "cancel": "취소",
       "creating": "추가하는 중...",
@@ -2775,7 +2775,8 @@
     "board": {
       "dropDealHere": "여기에 리드를 놓으세요",
       "addDeal": "리드 추가",
-      "loadMore": "{count}개 더 보기"
+      "loadMore": "{count}개 더 보기",
+      "addDealTo": "{stage}에 리드 추가"
     },
     "card": {
       "noContact": "연락처 없음",
@@ -2789,16 +2790,15 @@
       "title": "제목",
       "titlePlaceholder": "리드 제목",
       "contact": "연락처",
-      "selectContact": "연락처 선택",
       "linkToConversation": "대화에 연결",
       "value": "금액",
       "currency": "통화",
-      "expectedCloseDate": "예상 마감일",
+      "expectedCloseDate": "마감일",
       "stage": "단계",
       "assignedTo": "담당자",
       "unassigned": "담당자 없음",
       "notes": "메모",
-      "notesPlaceholder": "메모 추가...",
+      "notesPlaceholder": "이 리드에 대한 설명",
       "status": "상태",
       "markAsWon": "성사로 표시",
       "markAsLost": "실패로 표시",
@@ -2837,7 +2837,6 @@
       "stages": "단계",
       "newStageNamePlaceholder": "새 단계 이름",
       "add": "추가",
-      "createNewPipeline": "새 파이프라인 만들기",
       "saving": "저장 중...",
       "saveChanges": "변경 사항 저장",
       "dragToReorder": "드래그하여 순서 변경",
@@ -2857,22 +2856,23 @@
         "off": "끄기",
         "sameDay": "당일",
         "days": "{count}일 전"
-      }
+      },
+      "stageName": "단계 이름"
     },
     "analytics": {
       "totalDeals": "전체 리드",
-      "totalDealsTooltip": "실패로 표시되지 않은, 이 파이프라인의 모든 리드 수입니다. 성사된 리드도 포함됩니다.",
+      "totalDealsTooltip": "진행 중 및 성사된 리드입니다. 실패한 리드는 제외됩니다.",
       "pipelineValue": "파이프라인 금액",
-      "pipelineValueTooltip": "실패로 표시된 리드를 제외한, 이 파이프라인 내 모든 리드 금액의 합계입니다.",
+      "pipelineValueTooltip": "이 리드들의 총 금액입니다.",
       "avgDealSize": "평균 리드 규모",
-      "avgDealSizeTooltip": "파이프라인 금액을 전체 리드 수로 나눈 값 — 실패하지 않은 개별 리드의 평균 금액입니다.",
+      "avgDealSizeTooltip": "파이프라인 금액을 총 리드 수로 나눈 값입니다.",
       "weightedValue": "가중 금액",
-      "weightedValueTooltip": "예상 매출: 진행 중인 각 리드의 금액 × 단계별 성사 확률. 첫 단계는 약 10%, 이후 단계는 최대 90%까지 상승하며, 성사 시 100%입니다. 실패한 리드는 제외됩니다.",
+      "weightedValueTooltip": "진행 중인 리드의 예상 수익입니다. 각 금액에 단계별 확률(첫 단계 10%, 마지막 단계 100%)을 곱합니다.",
       "wonThisMonth": "이번 달 성사",
-      "wonThisMonthTooltip": "이번 달 1일 이후 성사로 표시된 리드입니다.",
+      "wonThisMonthTooltip": "이번 달 1일부터입니다.",
       "lostThisMonth": "이번 달 실패",
-      "lostThisMonthTooltip": "이번 달 1일 이후 실패로 표시된 리드입니다.",
-      "howCalculated": "{label} 계산 방법"
+      "lostThisMonthTooltip": "이번 달 1일부터입니다.",
+      "title": "파이프라인 통계"
     }
   },
   "Broadcasts": {
@@ -3094,7 +3094,6 @@
         "csvContactsFound": "CSV에서 유효한 연락처 {count}개를 찾았습니다.",
         "csvInvalidPhones": "{count}개 행을 건너뛰었습니다. 전화번호는 +와 국가 코드로 시작해야 합니다 (예: +14155550123).",
         "errorLoadTags": "태그를 불러오지 못했습니다",
-        "errorLoadFields": "커스텀 필드를 불러오지 못했습니다",
         "errorCsvParse": "CSV 파일을 파싱할 수 없습니다.",
         "errorCsvMissingPhone": "CSV에 'phone' 열이 있어야 합니다.",
         "audienceSummary": "대상 요약",
@@ -3112,13 +3111,13 @@
         "noLists": "아직 목록이 없습니다. 연락처 페이지에서 만드세요.",
         "allowDuplicates": "중복 번호 허용",
         "allowDuplicatesHint": "번호가 여러 번 나와도 행마다 각자의 값으로 한 번씩 보냅니다.",
-        "csvColumnsFound": "변수로 쓸 수 있는 열: {columns}"
+        "csvColumnsFound": "변수로 쓸 수 있는 열: {columns}",
+        "noFields": "아직 커스텀 필드가 없습니다. 연락처 페이지에서 만드세요."
       },
       "personalize": {
         "title": "변수 개인화",
         "subtitle": "템플릿 변수를 연락처 필드에 매핑하거나 고정 값을 입력하세요.",
         "headerImage": "헤더 이미지",
-        "headerImageDesc": "이 템플릿에는 헤더 이미지가 필요합니다.",
         "imageUrl": "이미지 URL",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "변수",
@@ -3357,8 +3356,7 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "새 메시지 수신",
-          "hint": "모든 수신 메시지"
+          "label": "새 메시지 수신"
         },
         "first_inbound_message": {
           "label": "연락처의 첫 메시지",
@@ -3377,16 +3375,13 @@
           "hint": "수신 메시지로 연락처가 자동 생성되었을 때"
         },
         "conversation_assigned": {
-          "label": "대화 담당자 지정됨",
-          "hint": "상담원에게 배정되었을 때"
+          "label": "대화 담당자 지정됨"
         },
         "tag_added": {
-          "label": "태그 추가됨",
-          "hint": "연락처에 태그가 추가되었을 때"
+          "label": "태그 추가됨"
         },
         "time_based": {
-          "label": "시간 기반",
-          "hint": "반복 일정에 따라"
+          "label": "예약된 시간에"
         },
         "ad_click": {
           "label": "WhatsApp 클릭 광고",
@@ -3397,8 +3392,7 @@
           "hint": "예약이 확정될 때(직원, 플로우 또는 고객의 WhatsApp 코드)"
         },
         "appointment_cancelled": {
-          "label": "예약 취소",
-          "hint": "확정된 예약이 취소될 때"
+          "label": "예약 취소"
         },
         "appointment_rescheduled": {
           "label": "예약 시간 변경",
@@ -3413,44 +3407,36 @@
           "hint": "직원이 예약을 노쇼로 표시할 때"
         },
         "tag_removed": {
-          "label": "태그 제거됨",
-          "hint": "연락처에서 태그가 제거될 때"
+          "label": "태그 제거됨"
         },
         "field_changed": {
-          "label": "필드 변경됨",
-          "hint": "연락처 필드가 변경될 때"
+          "label": "필드 변경됨"
         },
         "order_created": {
-          "label": "주문 생성",
-          "hint": "새 주문이 들어올 때"
+          "label": "주문 생성"
         },
         "order_paid": {
-          "label": "주문 결제",
-          "hint": "주문이 결제될 때"
+          "label": "주문 결제"
         },
         "order_shipped": {
-          "label": "주문 발송",
-          "hint": "주문이 발송될 때"
+          "label": "주문 발송"
         },
         "order_delivered": {
-          "label": "주문 배송 완료",
-          "hint": "주문이 배송 완료될 때"
+          "label": "주문 배송 완료"
         },
         "order_returned": {
           "label": "주문 반품",
           "hint": "반품된 주문을 돌려받을 때"
         },
         "payment_received": {
-          "label": "결제 수신",
-          "hint": "고객 결제가 완료될 때"
+          "label": "결제 수신"
         },
         "form_submitted": {
           "label": "양식 제출",
           "hint": "고객이 WhatsApp 또는 웹 양식을 제출할 때"
         },
         "deal_stage_changed": {
-          "label": "리드 단계 변경",
-          "hint": "리드가 다른 단계로 이동할 때"
+          "label": "리드 단계 변경"
         },
         "cart_abandoned": {
           "label": "장바구니 이탈",
@@ -6366,7 +6352,7 @@
       "members": "팀",
       "api": "API 및 웹훅",
       "inbox": "운영 시간",
-      "plan": "요금제 및 사용량",
+      "plan": "요금제 및 결제",
       "payments": "결제 제공업체",
       "notifications": "알림",
       "media": "미디어 라이브러리",
@@ -8129,7 +8115,9 @@
     },
     "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요.",
     "paneBack": "뒤로",
-    "paneForward": "앞으로"
+    "paneForward": "앞으로",
+    "advanced": "고급",
+    "searchSettings": "설정 검색"
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -8176,7 +8164,6 @@
   },
   "ResetPasswordPage": {
     "title": "새 비밀번호 설정",
-    "desc": "계정의 새 비밀번호를 입력하세요.",
     "passwordLabel": "새 비밀번호",
     "passwordPlaceholder": "비밀번호를 만드세요",
     "confirmPasswordLabel": "새 비밀번호 확인",
@@ -21454,12 +21441,15 @@
       "loadMore": "더 보기",
       "emptyBody": "광고에서 시작된 채팅이 리드나 구매가 되면 Meta로 보내지고 여기에 표시됩니다.",
       "reviewCount": "{count, plural, other {확인이 필요한 전환 #건}}",
-      "reviewCountMore": "확인이 필요한 전환 {count}건 이상"
+      "reviewCountMore": "확인이 필요한 전환 {count}건 이상",
+      "search": "연락처 또는 이벤트로 검색",
+      "searchLoaded": "지금까지 불러온 이벤트 중 일치하는 항목이 없습니다.",
+      "noneWithStatus": "이 상태의 이벤트가 없습니다."
     },
     "tokenInvalid": "Meta 액세스가 만료되어 결과가 더 이상 업데이트되지 않습니다. 관리자가 설정 > 광고에서 다시 연결해야 합니다.",
     "manage": {
       "manageOff": "여기에서 캠페인을 볼 수 있습니다. Bodhinox에서 일시 중지, 재개, 예산 변경은 Meta가 이 앱의 광고 관리를 승인하면 켜집니다.",
-      "missingScopes": "광고 관리를 허용하려면 설정 → 광고에서 광고 계정을 다시 연결하세요 (누락: {scopes}).",
+      "missingScopes": "광고 관리를 허용하려면 <link>광고 계정을 다시 연결하세요</link> (누락: {scopes}).",
       "syncedAt": "{time} 업데이트됨",
       "neverSynced": "아직 Meta에서 불러오지 않음",
       "capIs": "일일 예산 한도: {amount}",
@@ -21529,8 +21519,8 @@
       "resume": "재개",
       "pause": "일시 중지",
       "sendChange": "변경 보내기",
-      "collapse": "접기",
-      "expand": "펼치기",
+      "collapse": "{name} 접기",
+      "expand": "{name} 펼치기",
       "more": "추가 작업",
       "changeDaily": "일일 예산 변경",
       "changeLifetime": "총 예산 변경",
@@ -21549,7 +21539,17 @@
         "MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP": "메시지 앱"
       },
       "reviewReason": "Meta: {reason}",
-      "emptyBody": "여기나 Meta 광고 관리자에서 만든 캠페인은 다음 동기화 후 표시됩니다."
+      "emptyBody": "여기나 Meta 광고 관리자에서 만든 캠페인은 다음 동기화 후 표시됩니다.",
+      "endDate": "종료일",
+      "noEndDate": "지금은 종료일이 없습니다.",
+      "metaRefused": "Meta에서 받아들이지 않았습니다 (코드 {code})",
+      "otherAccount": "다른 광고 계정",
+      "inAccount": "{account} 계정",
+      "leads30": "잠재 고객 (30일)",
+      "linkClicks30": "링크 클릭 (30일)",
+      "purchases30": "구매 (30일)",
+      "refreshing": "새로 고치는 중…",
+      "refreshNothing": "아직 Meta에서 새로 온 내용이 없습니다. 몇 분 후에 다시 시도하세요."
     },
     "openAdsManager": "Meta 광고 관리자 열기",
     "createAd": "광고 만들기",
@@ -21596,10 +21596,9 @@
       "platformsHint": "플랫폼별 노출 비율",
       "noPlatforms": "아직 플랫폼별 데이터가 없습니다.",
       "platform": "플랫폼",
-      "results": "결과",
       "topCampaigns": "지출 상위 캠페인",
       "noCampaigns": "이 기간에 캠페인 지출이 없습니다.",
-      "campaignResults": "결과 {results}건 · 건당 {cost}",
+      "campaignResults": "채팅 및 잠재 고객 {results}건 · 건당 {cost}",
       "syncedAt": "{time}에 업데이트됨",
       "neverSynced": "아직 동기화되지 않음",
       "revenue": "광고 매출",
@@ -21612,7 +21611,9 @@
       "moreMetrics": "지표 더 보기",
       "fewerMetrics": "지표 줄이기",
       "performance": "광고 성과",
-      "trendMixed": "광고 계정마다 통화가 다릅니다. 일별 지출을 보려면 위에서 계정 하나를 선택하세요."
+      "trendMixed": "광고 계정마다 통화가 다릅니다. 일별 지출을 보려면 위에서 계정 하나를 선택하세요.",
+      "reachOneAccount": "도달을 보려면 광고 계정을 하나 선택하세요",
+      "chatsAndLeads": "채팅 및 잠재 고객"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -22121,15 +22122,17 @@
       "is": "비교",
       "percent": "퍼센트",
       "amount": "금액",
-      "over": "기간",
-      "days": "{days, plural, other {최근 #일}}",
+      "over": "최근",
+      "days": "{days, plural, other {#일}}",
       "minSpend": "최소 지출 후",
       "currencyHelp": "금액은 각 광고 계정의 통화 기준입니다.",
       "cancel": "취소",
       "create": "규칙 만들기",
       "deleteTitle": "{name}을(를) 삭제할까요?",
       "deleteBody": "Bodhinox가 더 이상 확인하지 않습니다. 이미 일시중지한 광고는 그대로 일시중지됩니다.",
-      "deleteAction": "삭제"
+      "deleteAction": "삭제",
+      "duplicate": "복제",
+      "copyName": "{name} (사본)"
     },
     "preview": {
       "title": "미리보기",
@@ -22255,9 +22258,9 @@
       "empty": "이 기간에는 결과가 없습니다.",
       "note": "결과는 채팅, 리드, 구매를 합친 값입니다. Meta는 아주 작은 그룹을 숨깁니다.",
       "errors": {
-        "token_invalid": "Meta 로그인이 만료되었습니다. 설정 > 광고에서 다시 연결하세요.",
+        "token_invalid": "Meta 로그인이 만료되었습니다. <link>초기 설정에서 다시 연결하세요</link>.",
         "rate_limited": "Meta가 바쁩니다. 잠시 후 다시 시도하세요.",
-        "not_connected": "먼저 설정 > 광고에서 Meta를 연결하세요."
+        "not_connected": "먼저 <link>초기 설정에서 Meta를 연결하세요</link>."
       },
       "onlyAccount": "{account} 계정만 표시됩니다. 다른 계정의 결과를 보려면 위에서 선택하세요."
     },
@@ -26716,7 +26719,7 @@
       }
     },
     "trash": "삭제됨",
-    "trashNote": "삭제된 자동화입니다. 메뉴에서 복원하세요.",
+    "trashNote": "메뉴에서 복원하세요.",
     "leaveTrash": "전체로 돌아가기",
     "converted": "{name}을(를) {channel}에 초안으로 복사했습니다",
     "convertToInstagram": "Instagram으로 복사",
@@ -27070,10 +27073,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "진행 중인 리드",
       "won": "성사",
       "winRate": "성사율",
-      "dealsCount": "{count, plural, other {리드 #건}}",
       "lostCount": "실패 {count}건",
       "dealActions": "{title} 작업",
       "openDeal": "리드 열기",
@@ -27083,10 +27084,9 @@
       "allOwners": "모든 담당자",
       "unassigned": "담당자 없음",
       "owner": "담당자로 필터",
-      "manageStages": "단계 관리",
+      "manageStages": "파이프라인 관리",
       "searchDeals": "리드 검색",
       "moreStats": "통계 더 보기",
-      "fewerStats": "통계 줄이기",
       "noMatches": "일치하는 리드가 없습니다",
       "deleteTitle": "이 리드를 삭제할까요?",
       "deleteBody": "\"{title}\" 리드가 파이프라인에서 삭제됩니다.",
@@ -27097,14 +27097,8 @@
       "viewWon": "성사",
       "viewLost": "실패",
       "loadFailed": "리드를 불러오지 못했습니다.",
-      "retry": "다시 시도",
       "dealNotFound": "이 워크스페이스에서 해당 리드를 찾을 수 없습니다",
-      "filters": "필터",
-      "ownerLabel": "담당자",
-      "clearFilters": "필터 지우기",
-      "clearFilter": "필터 지우기: {name}",
-      "showSummary": "요약 보기",
-      "hideSummary": "요약 숨기기"
+      "closeDatePassed": "마감일이 지났습니다"
     },
     "deal": {
       "clearDate": "날짜 지우기",
@@ -27112,11 +27106,9 @@
       "saved": "저장됨",
       "autosaveHint": "변경 사항은 바로 저장됩니다.",
       "saveFailed": "변경 사항을 저장하지 못했습니다",
-      "contactButton": "연락처",
       "chatButton": "채팅",
       "summary": "요약",
       "teamNotes": "팀 메모",
-      "noNotes": "아직 메모가 없습니다.",
       "teamMember": "팀원",
       "deleteNote": "메모 삭제",
       "notePlaceholder": "팀을 위한 메모를 남기세요",
@@ -27137,8 +27129,8 @@
       "lostBody": "원하면 사유를 남기세요. 나중에 리드를 다시 열 수 있습니다.",
       "lostReason": "사유(선택)",
       "lostReasonPlaceholder": "예: 다른 공급업체를 선택함",
-      "contactSearchPlaceholder": "이름 또는 전화번호로 검색",
-      "contactSearchFailed": "연락처를 검색할 수 없습니다"
+      "profileButton": "프로필",
+      "createLink": "링크 만들기"
     },
     "paymentLink": {
       "sendNow": "지금 고객에게 보내기",
@@ -29186,14 +29178,20 @@
   "ContactPicker": {
     "label": "연락처",
     "placeholder": "이름 또는 번호로 검색…",
-    "results": "연락처",
+    "results": "일치하는 연락처",
     "clear": "연락처 지우기",
     "noName": "이름 없음",
     "loading": "검색 중…",
     "empty": "연락처를 찾을 수 없습니다.",
     "error": "연락처를 불러오지 못했습니다.",
     "retry": "다시 시도",
-    "loadMore": "더 보기"
+    "loadMore": "더 보기",
+    "search": "이름 또는 전화번호로 검색",
+    "noMatch": "일치하는 연락처가 없습니다.",
+    "change": "변경",
+    "cancel": "취소",
+    "none": "연락처 없음",
+    "failed": "연락처를 검색하지 못했습니다"
   },
   "NeedsReview": {
     "railLabel": "검토 필요",
@@ -29285,7 +29283,7 @@
       "ads": "Meta 광고",
       "api": "API 및 웹훅",
       "webhooks": "웹훅",
-      "plan": "요금제 및 사용량",
+      "plan": "요금제 및 결제",
       "audit-log": "감사 로그",
       "contact-fields": "연락처 필드",
       "store-settings": "스토어 설정",

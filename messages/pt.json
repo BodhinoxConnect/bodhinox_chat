@@ -1848,7 +1848,7 @@
     },
     "form": {
       "addTitle": "Adicionar contato",
-      "addDesc": "Adicione um contato. O número de telefone é obrigatório.",
+      "addDesc": "O número de telefone é obrigatório.",
       "editTitle": "Editar contato",
       "editDesc": "Atualize os dados e as tags do contato.",
       "nameLabel": "Nome",
@@ -2752,7 +2752,7 @@
       "createPipeline": "Adicionar pipeline",
       "newPipeline": "Adicionar pipeline",
       "pipelineName": "Nome do pipeline",
-      "pipelineNamePlaceholder": "ex.: Vendas corporativas",
+      "pipelineNamePlaceholder": "Por exemplo, atacado",
       "defaultStagesDesc": "As etapas padrão (Novo lead → Ganho) são adicionadas automaticamente.",
       "cancel": "Cancelar",
       "creating": "Adicionando...",
@@ -2775,7 +2775,8 @@
     "board": {
       "dropDealHere": "Solte um lead aqui",
       "addDeal": "Adicionar lead",
-      "loadMore": "Mostrar mais {count}"
+      "loadMore": "Mostrar mais {count}",
+      "addDealTo": "Adicionar lead em {stage}"
     },
     "card": {
       "noContact": "Sem contato",
@@ -2789,16 +2790,15 @@
       "title": "Título",
       "titlePlaceholder": "Título do lead",
       "contact": "Contato",
-      "selectContact": "Selecione um contato",
       "linkToConversation": "Vincular a uma conversa",
       "value": "Valor",
       "currency": "Moeda",
-      "expectedCloseDate": "Data prevista de fechamento",
+      "expectedCloseDate": "Data de fechamento",
       "stage": "Etapa",
       "assignedTo": "Atribuído a",
       "unassigned": "Não atribuído",
       "notes": "Notas",
-      "notesPlaceholder": "Adicionar notas...",
+      "notesPlaceholder": "Do que se trata este lead",
       "status": "Status",
       "markAsWon": "Marcar como ganho",
       "markAsLost": "Marcar como perdido",
@@ -2837,7 +2837,6 @@
       "stages": "Etapas",
       "newStageNamePlaceholder": "Nome da nova etapa",
       "add": "Adicionar",
-      "createNewPipeline": "Criar um novo pipeline",
       "saving": "Salvando...",
       "saveChanges": "Salvar alterações",
       "dragToReorder": "Arraste para reordenar",
@@ -2857,22 +2856,23 @@
         "off": "Desativado",
         "sameDay": "No dia",
         "days": "{count, plural, one {# dia antes} other {# dias antes}}"
-      }
+      },
+      "stageName": "Nome da etapa"
     },
     "analytics": {
       "totalDeals": "Total de leads",
-      "totalDealsTooltip": "Quantidade de leads deste pipeline que não estão marcados como perdidos. Leads ganhos continuam incluídos.",
+      "totalDealsTooltip": "Leads abertos e ganhos. Os perdidos ficam de fora.",
       "pipelineValue": "Valor do pipeline",
-      "pipelineValueTooltip": "Soma dos valores de todos os leads deste pipeline, excluindo os marcados como perdidos.",
+      "pipelineValueTooltip": "Quanto esses leads valem juntos.",
       "avgDealSize": "Ticket médio",
-      "avgDealSizeTooltip": "Valor do pipeline dividido pelo total de leads — o valor médio de um único lead não perdido.",
+      "avgDealSizeTooltip": "Valor do funil dividido pelo total de leads.",
       "weightedValue": "Valor ponderado",
-      "weightedValueTooltip": "Receita esperada: o valor de cada lead aberto × a probabilidade da sua etapa. Primeira etapa ≈ 10%, as etapas avançam até 90%, Ganho = 100%. Leads perdidos são excluídos.",
+      "weightedValueTooltip": "O que os leads abertos devem trazer: cada valor vezes a chance da etapa, de 10% na primeira a 100% na última.",
       "wonThisMonth": "Ganhos neste mês",
-      "wonThisMonthTooltip": "Leads marcados como ganhos desde o primeiro dia do mês atual.",
+      "wonThisMonthTooltip": "Desde o dia 1 deste mês.",
       "lostThisMonth": "Perdidos neste mês",
-      "lostThisMonthTooltip": "Leads marcados como perdidos desde o primeiro dia do mês atual.",
-      "howCalculated": "Como {label} é calculado"
+      "lostThisMonthTooltip": "Desde o dia 1 deste mês.",
+      "title": "Dados do funil"
     }
   },
   "Broadcasts": {
@@ -3094,7 +3094,6 @@
         "csvContactsFound": "{count} contato(s) válido(s) encontrado(s) no CSV.",
         "csvInvalidPhones": "{count} linha(s) ignorada(s): os números de telefone devem começar com + e o código do país (ex.: +5511999990000).",
         "errorLoadTags": "Falha ao carregar as tags",
-        "errorLoadFields": "Falha ao carregar os campos personalizados",
         "errorCsvParse": "Não foi possível ler o arquivo CSV.",
         "errorCsvMissingPhone": "O CSV deve ter uma coluna 'phone'.",
         "audienceSummary": "Resumo do público",
@@ -3112,13 +3111,13 @@
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
         "allowDuplicates": "Permitir números duplicados",
         "allowDuplicatesHint": "Envia uma vez por linha, cada uma com seus próprios valores, mesmo que um número se repita.",
-        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}"
+        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}",
+        "noFields": "Ainda não há campos personalizados. Crie um em Contatos."
       },
       "personalize": {
         "title": "Personalizar variáveis",
         "subtitle": "Associe as variáveis do modelo a campos do contato ou informe valores fixos.",
         "headerImage": "Imagem do cabeçalho",
-        "headerImageDesc": "Este modelo exige uma imagem de cabeçalho.",
         "imageUrl": "URL da imagem",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "Variáveis",
@@ -3357,8 +3356,7 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "Nova mensagem recebida",
-          "hint": "Qualquer mensagem recebida"
+          "label": "Nova mensagem recebida"
         },
         "first_inbound_message": {
           "label": "Primeira mensagem do contato",
@@ -3377,16 +3375,13 @@
           "hint": "Quando um contato é criado automaticamente a partir de uma mensagem recebida"
         },
         "conversation_assigned": {
-          "label": "Conversa atribuída",
-          "hint": "Quando atribuída a um agente"
+          "label": "Conversa atribuída"
         },
         "tag_added": {
-          "label": "Tag adicionada",
-          "hint": "Quando uma tag é adicionada a um contato"
+          "label": "Tag adicionada"
         },
         "time_based": {
-          "label": "Por horário",
-          "hint": "Em um agendamento recorrente"
+          "label": "Em um horário definido"
         },
         "ad_click": {
           "label": "Anúncio de clique para WhatsApp",
@@ -3397,8 +3392,7 @@
           "hint": "Um agendamento é confirmado (pela equipe, por um fluxo ou pelo código de WhatsApp do cliente)"
         },
         "appointment_cancelled": {
-          "label": "Agendamento cancelado",
-          "hint": "Um agendamento confirmado é cancelado"
+          "label": "Agendamento cancelado"
         },
         "appointment_rescheduled": {
           "label": "Agendamento remarcado",
@@ -3413,44 +3407,36 @@
           "hint": "A equipe marca que o cliente não compareceu"
         },
         "tag_removed": {
-          "label": "Tag removida",
-          "hint": "Quando uma tag é removida de um contato"
+          "label": "Tag removida"
         },
         "field_changed": {
-          "label": "Campo alterado",
-          "hint": "Quando um campo do contato muda"
+          "label": "Campo alterado"
         },
         "order_created": {
-          "label": "Pedido criado",
-          "hint": "Um novo pedido é feito"
+          "label": "Pedido criado"
         },
         "order_paid": {
-          "label": "Pedido pago",
-          "hint": "Um pedido é pago"
+          "label": "Pedido pago"
         },
         "order_shipped": {
-          "label": "Pedido enviado",
-          "hint": "Um pedido é despachado"
+          "label": "Pedido enviado"
         },
         "order_delivered": {
-          "label": "Pedido entregue",
-          "hint": "Um pedido é entregue"
+          "label": "Pedido entregue"
         },
         "order_returned": {
           "label": "Pedido devolvido",
           "hint": "A devolução de um pedido é recebida"
         },
         "payment_received": {
-          "label": "Pagamento recebido",
-          "hint": "Um pagamento do cliente é capturado"
+          "label": "Pagamento recebido"
         },
         "form_submitted": {
           "label": "Formulário enviado",
           "hint": "Um cliente envia um formulário do WhatsApp ou da web"
         },
         "deal_stage_changed": {
-          "label": "Etapa do lead alterada",
-          "hint": "Um lead muda de etapa"
+          "label": "Etapa do lead alterada"
         },
         "cart_abandoned": {
           "label": "Carrinho abandonado",
@@ -6366,7 +6352,7 @@
       "members": "Equipe",
       "api": "API e webhooks",
       "inbox": "Horário de atendimento",
-      "plan": "Plano e uso",
+      "plan": "Plano e cobrança",
       "payments": "Provedores de pagamento",
       "notifications": "Notificações",
       "media": "Biblioteca de mídia",
@@ -8129,7 +8115,9 @@
     },
     "paymentsDescription": "Conecte um provedor para receber pagamentos nos chats e na sua loja.",
     "paneBack": "Voltar",
-    "paneForward": "Avançar"
+    "paneForward": "Avançar",
+    "advanced": "Avançado",
+    "searchSettings": "Pesquisar configurações"
   },
   "SignupPage": {
     "passwordsMismatch": "As senhas não coincidem",
@@ -8176,7 +8164,6 @@
   },
   "ResetPasswordPage": {
     "title": "Escolha uma nova senha",
-    "desc": "Informe uma nova senha para a sua conta.",
     "passwordLabel": "Nova senha",
     "passwordPlaceholder": "Escolha uma senha",
     "confirmPasswordLabel": "Confirmar nova senha",
@@ -21454,12 +21441,15 @@
       "loadMore": "Carregar mais",
       "emptyBody": "Quando uma conversa de um anúncio vira lead ou compra, ela é enviada à Meta e listada aqui.",
       "reviewCount": "{count, plural, one {# conversão precisa da sua resposta} other {# conversões precisam da sua resposta}}",
-      "reviewCountMore": "Mais de {count} conversões precisam da sua resposta"
+      "reviewCountMore": "Mais de {count} conversões precisam da sua resposta",
+      "search": "Buscar por contato ou evento",
+      "searchLoaded": "Nada corresponde nos eventos carregados até agora.",
+      "noneWithStatus": "Nenhum evento tem este status."
     },
     "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configurações > Anúncios.",
     "manage": {
       "manageOff": "Você pode ver suas campanhas aqui. Pausar, retomar e alterar orçamentos pelo Bodhinox é ativado quando a Meta aprovar o gerenciamento de anúncios para este app.",
-      "missingScopes": "Reconecte sua conta de anúncios em Configurações → Anúncios para permitir o gerenciamento de anúncios (faltando: {scopes}).",
+      "missingScopes": "<link>Reconecte sua conta de anúncios</link> para permitir o gerenciamento de anúncios (faltando: {scopes}).",
       "syncedAt": "Atualizado {time}",
       "neverSynced": "Ainda não carregado da Meta",
       "capIs": "Limite de orçamento diário: {amount}",
@@ -21529,8 +21519,8 @@
       "resume": "Retomar",
       "pause": "Pausar",
       "sendChange": "Enviar alteração",
-      "collapse": "Recolher",
-      "expand": "Expandir",
+      "collapse": "Recolher {name}",
+      "expand": "Expandir {name}",
       "more": "Mais ações",
       "changeDaily": "Alterar orçamento diário",
       "changeLifetime": "Alterar orçamento total",
@@ -21549,7 +21539,17 @@
         "MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP": "Apps de mensagens"
       },
       "reviewReason": "Meta: {reason}",
-      "emptyBody": "Campanhas criadas aqui ou no Gerenciador de Anúncios da Meta aparecem após a próxima sincronização."
+      "emptyBody": "Campanhas criadas aqui ou no Gerenciador de Anúncios da Meta aparecem após a próxima sincronização.",
+      "endDate": "Data de término",
+      "noEndDate": "Agora não há data de término.",
+      "metaRefused": "A Meta não aceitou (código {code})",
+      "otherAccount": "Em outra conta de anúncios",
+      "inAccount": "Em {account}",
+      "leads30": "Leads (30 dias)",
+      "linkClicks30": "Cliques no link (30 dias)",
+      "purchases30": "Compras (30 dias)",
+      "refreshing": "Atualizando…",
+      "refreshNothing": "Ainda não há nada novo da Meta. Tente novamente em alguns minutos."
     },
     "openAdsManager": "Abrir o Gerenciador de Anúncios da Meta",
     "createAd": "Criar anúncio",
@@ -21596,10 +21596,9 @@
       "platformsHint": "Parte das impressões por plataforma",
       "noPlatforms": "Ainda sem divisão por plataforma.",
       "platform": "Plataforma",
-      "results": "Resultados",
       "topCampaigns": "Campanhas com maior gasto",
       "noCampaigns": "Nenhum gasto de campanha neste período.",
-      "campaignResults": "{results, plural, =1 {# resultado} other {# resultados}} · {cost} cada",
+      "campaignResults": "{results, plural, =1 {# conversa ou lead} other {# conversas e leads}} · {cost} cada",
       "syncedAt": "Atualizado {time}",
       "neverSynced": "Ainda não sincronizado",
       "revenue": "Receita dos anúncios",
@@ -21612,7 +21611,9 @@
       "moreMetrics": "Mais métricas",
       "fewerMetrics": "Menos métricas",
       "performance": "Desempenho",
-      "trendMixed": "Suas contas de anúncios usam moedas diferentes. Escolha uma conta acima para ver o gasto por dia."
+      "trendMixed": "Suas contas de anúncios usam moedas diferentes. Escolha uma conta acima para ver o gasto por dia.",
+      "reachOneAccount": "Escolha uma conta de anúncios para ver o alcance",
+      "chatsAndLeads": "Conversas e leads"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -22121,15 +22122,17 @@
       "is": "Estiver",
       "percent": "Percentual",
       "amount": "Valor",
-      "over": "Em",
-      "days": "{days, plural, one {último dia} other {últimos # dias}}",
+      "over": "Nos últimos",
+      "days": "{days, plural, one {# dia} other {# dias}}",
       "minSpend": "Depois de gastar pelo menos",
       "currencyHelp": "Os valores estão na moeda de cada conta de anúncios.",
       "cancel": "Cancelar",
       "create": "Criar regra",
       "deleteTitle": "Excluir {name}?",
       "deleteBody": "O Bodhinox deixa de verificá-la. Os anúncios que ela já pausou continuam pausados.",
-      "deleteAction": "Excluir"
+      "deleteAction": "Excluir",
+      "duplicate": "Duplicar",
+      "copyName": "{name} (cópia)"
     },
     "preview": {
       "title": "Prévia",
@@ -22255,9 +22258,9 @@
       "empty": "Sem resultados neste período.",
       "note": "Resultados somam conversas, leads e compras. A Meta oculta grupos muito pequenos.",
       "errors": {
-        "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
+        "token_invalid": "O login da Meta expirou. <link>Reconecte em Configuração inicial</link>.",
         "rate_limited": "A Meta está ocupada. Tente em um minuto.",
-        "not_connected": "Conecte a Meta em Configurações > Anúncios primeiro."
+        "not_connected": "<link>Conecte a Meta em Configuração inicial</link> primeiro."
       },
       "onlyAccount": "Isto mostra apenas {account}. Escolha outra conta de anúncios acima para ver o público dela."
     },
@@ -26716,7 +26719,7 @@
       }
     },
     "trash": "Excluídos",
-    "trashNote": "Automações excluídas. Restaure uma pelo menu.",
+    "trashNote": "Restaure uma pelo menu.",
     "leaveTrash": "Voltar a todas",
     "converted": "{name} copiada para {channel} como rascunho",
     "convertToInstagram": "Copiar para o Instagram",
@@ -27070,10 +27073,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "Leads abertos",
       "won": "Ganhos",
       "winRate": "Taxa de sucesso",
-      "dealsCount": "{count, plural, one {# lead} other {# leads}}",
       "lostCount": "{count} perdidos",
       "dealActions": "Ações de {title}",
       "openDeal": "Abrir lead",
@@ -27083,10 +27084,9 @@
       "allOwners": "Todos os responsáveis",
       "unassigned": "Sem responsável",
       "owner": "Filtrar por responsável",
-      "manageStages": "Gerenciar etapas",
+      "manageStages": "Gerenciar funil",
       "searchDeals": "Buscar leads",
       "moreStats": "Mais estatísticas",
-      "fewerStats": "Menos estatísticas",
       "noMatches": "Nenhum lead encontrado",
       "deleteTitle": "Excluir este lead?",
       "deleteBody": "\"{title}\" será removido do funil.",
@@ -27097,14 +27097,8 @@
       "viewWon": "Ganhos",
       "viewLost": "Perdidos",
       "loadFailed": "Não foi possível carregar os leads.",
-      "retry": "Tentar novamente",
       "dealNotFound": "Esse lead não foi encontrado neste espaço de trabalho",
-      "filters": "Filtros",
-      "ownerLabel": "Responsável",
-      "clearFilters": "Limpar filtros",
-      "clearFilter": "Remover filtro: {name}",
-      "showSummary": "Mostrar resumo",
-      "hideSummary": "Ocultar resumo"
+      "closeDatePassed": "A data de fechamento já passou"
     },
     "deal": {
       "clearDate": "Limpar data",
@@ -27112,11 +27106,9 @@
       "saved": "Salvo",
       "autosaveHint": "As alterações são salvas na hora.",
       "saveFailed": "Não foi possível salvar a alteração",
-      "contactButton": "Contato",
       "chatButton": "Chat",
       "summary": "Resumo",
       "teamNotes": "Notas da equipe",
-      "noNotes": "Ainda não há notas.",
       "teamMember": "Membro da equipe",
       "deleteNote": "Excluir nota",
       "notePlaceholder": "Adicione uma nota para a sua equipe",
@@ -27137,8 +27129,8 @@
       "lostBody": "Adicione um motivo, se quiser. Você pode reabrir o lead depois.",
       "lostReason": "Motivo (opcional)",
       "lostReasonPlaceholder": "Por exemplo, escolheu outro fornecedor",
-      "contactSearchPlaceholder": "Pesquisar por nome ou telefone",
-      "contactSearchFailed": "Não foi possível pesquisar contatos"
+      "profileButton": "Perfil",
+      "createLink": "Criar link"
     },
     "paymentLink": {
       "sendNow": "Enviar agora para o cliente",
@@ -29186,14 +29178,20 @@
   "ContactPicker": {
     "label": "Contato",
     "placeholder": "Pesquise por nome ou número…",
-    "results": "Contatos",
+    "results": "Contatos encontrados",
     "clear": "Remover contato",
     "noName": "Sem nome",
     "loading": "Pesquisando…",
     "empty": "Nenhum contato encontrado.",
     "error": "Não foi possível carregar os contatos.",
     "retry": "Tentar novamente",
-    "loadMore": "Carregar mais"
+    "loadMore": "Carregar mais",
+    "search": "Buscar por nome ou telefone",
+    "noMatch": "Nenhum contato corresponde.",
+    "change": "Alterar",
+    "cancel": "Cancelar",
+    "none": "Sem contato",
+    "failed": "Não foi possível buscar os contatos"
   },
   "NeedsReview": {
     "railLabel": "Para revisar",
@@ -29285,7 +29283,7 @@
       "ads": "Anúncios da Meta",
       "api": "API e webhooks",
       "webhooks": "Webhooks",
-      "plan": "Plano e uso",
+      "plan": "Plano e cobrança",
       "audit-log": "Registro de auditoria",
       "contact-fields": "Campos de contato",
       "store-settings": "Configurações da loja",

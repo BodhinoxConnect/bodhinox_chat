@@ -319,7 +319,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "sales.pipelines": { crumbs: ["Pipelines"], files: ["src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.toolbar": { crumbs: ["Pipelines", "Toolbar"], files: ["src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.summary": { crumbs: ["Pipelines", "Summary"], files: ["src/components/pipelines/pipeline-analytics.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
-  "sales.pipelines.analytics": { crumbs: ["Pipelines", "More stats"], files: ["src/components/pipelines/pipeline-analytics.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
+  "sales.pipelines.analytics": { crumbs: ["Pipelines", "Pipeline stats"], files: ["src/components/pipelines/pipeline-analytics.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.board": { crumbs: ["Pipelines", "Board"], files: ["src/components/pipelines/pipeline-board.tsx", "src/components/pipelines/deal-card.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.settings": { crumbs: ["Pipelines", "Manage pipeline"], files: ["src/components/pipelines/pipeline-settings.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.deal-form": { crumbs: ["Pipelines", "Deal"], files: ["src/components/pipelines/deal-form.tsx", "src/components/pipelines/new-deal-sheet.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
