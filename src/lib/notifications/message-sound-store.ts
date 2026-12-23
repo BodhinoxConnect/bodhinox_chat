@@ -1,5 +1,7 @@
 'use client';
 
+import { QUIET_HOURS_EVENT, type QuietHoursView } from './quiet-hours-store';
+
 /**
  * This tab's copy of the member's message sound (v3.0-g) and the player. Loaded by the dashboard listener
  * and updated when Settings › Notifications saves. null = MESSAGE_SOUND_ENABLED is off or nothing loaded.
@@ -40,18 +42,22 @@ export function messageSoundOn(): boolean {
 
 let otherTabs: { accountId: string; channel: BroadcastChannel } | null = null;
 
+/** What tabs tell each other: the sound choice, or the quiet hours that hold the sound and desktop alerts back. */
+type TabMessage = { accountId: string } & (MessageSoundView | { quiet_hours: QuietHoursView });
+
 /**
- * Listens for a choice saved in another tab of the same workspace and repeats it here as MESSAGE_SOUND_EVENT.
- * Also opens the way publishMessageSound tells them. Returns the cleanup.
+ * Listens for a choice saved in another tab of the same workspace and repeats it here as MESSAGE_SOUND_EVENT, or as
+ * QUIET_HOURS_EVENT for quiet hours. Also opens the way the two publish functions tell them. Returns the cleanup.
  */
 export function connectMessageSoundTabs(accountId: string): () => void {
   if (typeof window === 'undefined' || !window.BroadcastChannel) return () => undefined;
   const channel = new window.BroadcastChannel(MESSAGE_SOUND_EVENT);
   const mine = { accountId, channel };
   otherTabs = mine;
-  channel.onmessage = ({ data }: MessageEvent<MessageSoundView & { accountId: string }>) => {
+  channel.onmessage = ({ data }: MessageEvent<TabMessage>) => {
     if (data?.accountId !== accountId) return;
-    window.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: { enabled: data.enabled, volume: data.volume } }));
+    if ('quiet_hours' in data) window.dispatchEvent(new CustomEvent(QUIET_HOURS_EVENT, { detail: data.quiet_hours }));
+    else window.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: { enabled: data.enabled, volume: data.volume } }));
   };
   return () => {
     channel.close();
@@ -63,6 +69,12 @@ export function connectMessageSoundTabs(accountId: string): () => void {
 export function publishMessageSound(view: MessageSoundView): void {
   window.dispatchEvent(new CustomEvent(MESSAGE_SOUND_EVENT, { detail: view }));
   otherTabs?.channel.postMessage({ accountId: otherTabs.accountId, enabled: view.enabled, volume: view.volume });
+}
+
+/** Tells this tab and the member's other tabs about saved quiet hours. */
+export function publishQuietHours(view: QuietHoursView): void {
+  window.dispatchEvent(new CustomEvent(QUIET_HOURS_EVENT, { detail: view }));
+  otherTabs?.channel.postMessage({ accountId: otherTabs.accountId, quiet_hours: view });
 }
 
 let context: AudioContext | null = null;

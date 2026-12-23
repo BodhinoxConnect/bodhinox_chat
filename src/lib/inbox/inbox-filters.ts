@@ -96,6 +96,23 @@ type QueueConversation = Pick<
 export function isArchived(c: { status?: string | null; archived_at?: string | null; resolved_at?: string | null }): boolean {
   return !!c.archived_at && c.status === 'closed' && (!c.resolved_at || Date.parse(c.archived_at) >= Date.parse(c.resolved_at));
 }
+/**
+ * The two folders that keep the member's own snoozed chats: Reminders lists them, and an archived chat is in no other
+ * view. Every other view leaves them out until they wake (the server list and the browser follow the same rule).
+ */
+export const showsSnoozed = (filter: string | null | undefined): boolean => filter === 'reminders' || filter === 'archived';
+/** The loaded chats this folder lists: without the pending snoozes, except the open chat, which stays visible. */
+export function withoutSnoozed<T extends { id: string }>(
+  conversations: T[],
+  filter: string,
+  reminders: readonly { conversation_id: string; kind: string; remind_at: string }[],
+  now: number,
+  activeId?: string
+): T[] {
+  if (showsSnoozed(filter)) return conversations;
+  const hidden = new Set(reminders.filter((r) => r.kind === 'snooze' && Date.parse(r.remind_at) > now).map((r) => r.conversation_id));
+  return hidden.size === 0 ? conversations : conversations.filter((c) => !hidden.has(c.id) || c.id === activeId);
+}
 export function matchesInboxFilter(
   c: QueueConversation,
   filter: InboxFilter,

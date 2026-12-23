@@ -93,6 +93,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('archived chats (v3.0-a)', {
     expect((await matchInboxConversations(asOwner, query('closed'), { ids: [archived.id, closed.id] })).removedIds).toEqual([archived.id]);
   });
 
+  it('stays in Archived for a member who snoozed it, and in no other view', async () => {
+    const c = await chat('closed');
+    await q(`INSERT INTO conversation_reminders(account_id,conversation_id,user_id,kind,remind_at) VALUES($1,$2,$3,'snooze',now()+interval '1 day')`, [A, c.id, ownerA]);
+    expect([await ids('reminders'), await ids('closed')]).toEqual([[c.id], []]);
+    await archive([c.id]);
+    const page = await list('archived');
+    expect(page.conversations.map((row) => row.id)).toEqual([c.id]);
+    expect(page.counts?.total).toBe(1);
+    for (const filter of ['reminders', 'all', 'closed'] as const) expect(await ids(filter), filter).toEqual([]);
+    expect((await matchInboxConversations(asOwner, query('archived'), { ids: [c.id] })).removedIds).toEqual([]);
+  });
+
   it('comes back on a new customer message, and a later resolve does not hide it again', async () => {
     const c = await chat('closed');
     await archive([c.id]);

@@ -37,6 +37,8 @@ const KEEP_DAYS = 400;
  * the provider's time and can be stored hours later, and a measured reply can still fail, which makes the next one the answer.
  */
 const OVERLAP_MS = 48 * 3_600_000;
+/** Replies one transaction looks at, forward from the cursor: a cursor left behind for weeks is caught up day by day. */
+const SCAN_MS = 86_400_000;
 const TIMEOUT_MS = 60_000;
 
 const worker = (accountId: string) => ({ accountId, role: 'owner' as const });
@@ -63,8 +65,8 @@ export function resetReplyOpenTimesScheduleForTests(): void {
 
 type Wait = { conversation_id: string; wait_at: string; reply_at: string; wait_ms: number; reply_ms: number };
 
-/** Measures one batch and moves the cursor. Null when the workspace does not measure. */
-async function measureBatch(accountId: string, now: Date, batch: number): Promise<{ found: number; measured: number } | null> {
+/** Measures one batch and moves the cursor; `more` when it did not reach `now`. Null when the workspace does not measure. */
+async function measureBatch(accountId: string, now: Date, batch: number): Promise<{ more: boolean; measured: number } | null> {
   return withTenant(worker(accountId), async (tx) => {
     await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(TIMEOUT_MS)}, true)`;
     const [settings] = await tx.$queryRaw<{ since: string; cursor: Date }[]>`
@@ -74,13 +76,14 @@ async function measureBatch(accountId: string, now: Date, batch: number): Promis
     const since = localMidnight(settings.since, await workspaceTimezone(tx, accountId));
     const earliest = new Date(Math.max(since.getTime(), now.getTime() - KEEP_DAYS * 86_400_000));
     const repliedFrom = new Date(settings.cursor.getTime() - OVERLAP_MS);
+    const until = new Date(Math.min(now.getTime(), settings.cursor.getTime() + SCAN_MS));
     // Two waits of one chat can start at the same instant (provider times are whole seconds): the later answer is kept,
     // before the LIMIT, so the other one is not found again by every run.
     // The times travel as text: a JavaScript Date would drop the microseconds and the key would match no wait.
     const waits = await tx.$queryRaw<Wait[]>(Prisma.sql`
       WITH replies AS (
         SELECT a.conversation_id, a.created_at, a.arrival_sequence, a.id FROM messages a
-        WHERE a.account_id=${accountId}::uuid AND a.created_at >= ${repliedFrom} AND a.created_at < ${now} AND ${isFirstReplyMessage('a')}
+        WHERE a.account_id=${accountId}::uuid AND a.created_at >= ${repliedFrom} AND a.created_at < ${until} AND ${isFirstReplyMessage('a')}
       ), waits AS (
         SELECT DISTINCT ON (r.conversation_id, c.created_at) r.conversation_id, c.created_at AS wait_at, r.created_at AS reply_at
         FROM replies r LEFT JOIN LATERAL (
@@ -127,9 +130,9 @@ async function measureBatch(accountId: string, now: Date, batch: number): Promis
     const full = waits.length === batch;
     // Forward only: two runs of one workspace can overlap.
     await tx.$executeRaw`UPDATE analytics_reply_time_settings
-      SET materialised_to=GREATEST(materialised_to, ${full ? waits[waits.length - 1].reply_at : now.toISOString()}::text::timestamptz)
+      SET materialised_to=GREATEST(materialised_to, ${full ? waits[waits.length - 1].reply_at : until.toISOString()}::text::timestamptz)
       WHERE account_id=${accountId}::uuid`;
-    return { found: waits.length, measured };
+    return { more: full || until < now, measured };
   }, getWorkerPrisma(), { timeoutMs: TIMEOUT_MS });
 }
 
@@ -142,7 +145,7 @@ export async function runReplyOpenTimes(accountId: string, now: Date = new Date(
     const result = await measureBatch(accountId, now, batch);
     if (!result) return { measured, deleted: 0 };
     measured += result.measured;
-    if (result.found < batch) break;
+    if (!result.more) break;
   }
   const deleted = await withTenant(worker(accountId), (tx) => tx.$executeRaw`DELETE FROM first_reply_open_times
     WHERE account_id=${accountId}::uuid AND wait_at < now() - make_interval(days => ${KEEP_DAYS}::int)`, getWorkerPrisma());

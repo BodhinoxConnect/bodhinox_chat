@@ -371,6 +371,50 @@ describe("message sound burst limit (v3.0-g)", () => {
     expect(claimSoundSlot(t + 10_000)).toBe(false);
   });
 
+  it("lets one tab play when a message reaches several at the same moment and none sees the other's stamp yet", async () => {
+    vi.useFakeTimers();
+    // Web Locks as the browser shares them between tabs; localStorage as another process sees it: nothing written yet.
+    let held = false;
+    const request = vi.fn(async (_name: string, _options: unknown, run: (lock: unknown) => Promise<void>) => {
+      if (held) return run(null);
+      held = true;
+      try { await run({}); } finally { held = false; }
+    });
+    const tab = async () => {
+      vi.resetModules();
+      return import("./browser-notify");
+    };
+    const [a, b] = [await tab(), await tab()];
+    vi.stubGlobal("window", { localStorage: { getItem: () => null, setItem: () => undefined } });
+    vi.stubGlobal("navigator", { locks: { request } });
+    const play = vi.fn();
+    const both = Promise.all([a.playInSoundSlot(play), b.playInSoundSlot(play)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await both;
+    // Free again for the next message.
+    await Promise.all([b.playInSoundSlot(play), vi.advanceTimersByTimeAsync(3_000)]);
+    expect(play).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("falls back to the stamp when the browser has no Web Locks or refuses them", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
+    const play = vi.fn();
+    for (const navigator of [{}, { locks: { request: async () => { throw new Error("SecurityError"); } } }]) {
+      store.clear();
+      vi.resetModules();
+      const { playInSoundSlot } = await import("./browser-notify");
+      vi.stubGlobal("navigator", navigator);
+      play.mockClear();
+      await playInSoundSlot(play);
+      await playInSoundSlot(play);
+      expect(play).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("still limits this tab when localStorage throws", () => {
     const blocked = () => { throw new Error("blocked"); };
     vi.stubGlobal("window", { localStorage: { getItem: blocked, setItem: blocked } });

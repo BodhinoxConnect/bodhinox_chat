@@ -169,12 +169,15 @@ export function parseAssignTo(value: unknown): AssignTo | null {
   return null;
 }
 
-/** Validate a create/update body. Throws RoutingRuleError with a field code. */
-export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
+/**
+ * Validate a create/update body. Throws RoutingRuleError with a field code. `update`: contact conditions pass while
+ * ROUTING_V2_ENABLED is off too; updateRoutingRule then takes only the ones the rule already has.
+ */
+export function parseRoutingRuleInput(body: unknown, update = false): RoutingRuleInput {
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions, webchatEnabled(), routingV2Enabled());
+  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -373,7 +376,7 @@ async function selectRules(tx: TenantTransaction, accountId: string): Promise<Ru
 }
 
 /** Tags, numbers, widgets, custom fields and members a rule names must belong to this workspace. */
-async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput): Promise<void> {
+async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput, fieldsKept = false): Promise<void> {
   const tags = input.conditions.tags_any ?? [];
   if (tags.length) {
     const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM tags
@@ -390,7 +393,7 @@ async function assertReferences(tx: TenantTransaction, accountId: string, input:
       WHERE account_id=${accountId}::uuid AND id=${input.conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
     if (!found.length) throw new RoutingRuleError('unknown_widget');
   }
-  const customFields = customFieldIds(input.conditions);
+  const customFields = fieldsKept ? [] : customFieldIds(input.conditions);
   if (customFields.length) {
     const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM custom_fields
       WHERE account_id=${accountId}::uuid AND id=ANY(${customFields}::uuid[])`;
@@ -427,7 +430,17 @@ export async function createRoutingRule(tenant: TenantContext, input: RoutingRul
 export async function updateRoutingRule(tenant: TenantContext, id: string, input: RoutingRuleInput): Promise<RoutingRule> {
   if (!isUuid(id)) throw new RoutingRuleError('not_found', 404);
   return withTenant(tenant, async (tx) => {
-    await assertReferences(tx, tenant.accountId, input);
+    // While the switch is off a rule keeps the contact conditions it has, so it can still be renamed or turned off; new
+    // or changed ones are refused. A custom field deleted since is no obstacle: the sheet cannot remove the condition.
+    const fieldsKept = !routingV2Enabled() && !!input.conditions.contact_fields?.length;
+    if (fieldsKept) {
+      const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
+        WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+      if (!stored) throw new RoutingRuleError('not_found', 404);
+      const kept = parseConditions(stored.conditions, true, true)?.contact_fields;
+      if (JSON.stringify(kept) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
+    }
+    await assertReferences(tx, tenant.accountId, input, fieldsKept);
     const rows = await tx.$queryRaw<RuleRow[]>`UPDATE routing_rules SET name=${input.name},enabled=${input.enabled},
         conditions=${JSON.stringify(input.conditions)}::jsonb,assign_to=${JSON.stringify(input.assign_to)}::jsonb,
         reassign_after_minutes=${input.reassign_after_minutes}
