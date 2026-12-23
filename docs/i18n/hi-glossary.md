@@ -1,6 +1,6 @@
 # Hindi glossary
 
-Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, part 2: campaigns, templates, automation, AI agents, pipelines, appointments; v1.1-o, part 3: everything else, including the store, payments, billing, ads, analytics, calls, forms, website chat, integrations, server messages and the staff console). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` (tax, refunds, credit notes, store credit), `Storefront`, `ShopPublic`, `Settings.plan`, `Validation.payments` and `Platform.subscription`. `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list.
+Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, part 2: campaigns, templates, automation, AI agents, pipelines, appointments; v1.1-o, part 3: everything else, including the store, payments, billing, ads, analytics, calls, forms, website chat, integrations, server messages and the staff console). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` (tax, refunds, credit notes, store credit), `Storefront`, `ShopPublic`, `Settings.plan`, `Validation.payments` and `Platform.subscription`. `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list. The Hindi template library (`src/lib/whatsapp/template-library-hi.json`, v3.1-d) is also pending native review: check it before `TEMPLATE_ORGANISE_ENABLED` is turned on.
 
 ## Rules
 

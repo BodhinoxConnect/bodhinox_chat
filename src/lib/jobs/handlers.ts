@@ -1013,6 +1013,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
       await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'whatsapp.template_delete')
+      // v3.1-d: one template marked by a bulk delete (id only); re-checked under a row lock, and deleting twice at Meta is harmless.
+      await (await import('@/lib/whatsapp/template-delete-job')).runTemplateDelete(accountId, job.payload, job.attempts >= job.max_attempts);
     else throw new Error('Unsupported job type');
   });
 }

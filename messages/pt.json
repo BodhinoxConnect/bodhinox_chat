@@ -6215,7 +6215,18 @@
         "expiry": "O código expira após (minutos)",
         "expiryHint": "Opcional, de {min} a {max} minutos. Exibido como rodapé.",
         "buttonText": "Texto do botão de copiar",
-        "buttonTextPlaceholder": "Copiar código"
+        "buttonTextPlaceholder": "Copiar código",
+        "typeLabel": "Como o código é inserido",
+        "typeCopyCode": "Copiar código",
+        "typeOneTap": "Preenchimento com um toque",
+        "oneTapNote": "Funciona só no Android e quando o seu próprio app faz antes o handshake com o WhatsApp. Outros celulares mostram o botão de copiar código.",
+        "autofillText": "Texto do botão de preenchimento",
+        "autofillPlaceholder": "Preencher",
+        "packageName": "App {n}: nome do pacote",
+        "signatureHash": "App {n}: hash da assinatura",
+        "signatureHashPlaceholder": "Hash de 11 caracteres",
+        "addApp": "Adicionar um app",
+        "removeApp": "Remover o app {n}"
       },
       "lto": {
         "text": "Título da oferta",
@@ -6300,6 +6311,68 @@
         "title": "Editar um modelo aprovado?",
         "body": "O modelo volta para a análise da Meta e não pode ser enviado até ser aprovado de novo. A Meta permite uma edição de um modelo aprovado a cada 24 horas e dez a cada 30 dias.",
         "confirm": "Salvar e reenviar"
+      },
+      "organise": {
+        "selectAll": "Selecionar todos os exibidos",
+        "selectNamed": "Selecionar {name}",
+        "barLabel": "Ações para os modelos selecionados",
+        "selected": "{count, plural, one {# selecionado} other {# selecionados}}",
+        "selectedMax": "{count} selecionados (o máximo por vez)",
+        "archive": "Arquivar",
+        "limitTeams": "Limitar a equipes",
+        "delete": "Excluir",
+        "clear": "Limpar seleção",
+        "cancel": "Cancelar",
+        "failed": "Não foi possível concluir. Tente novamente.",
+        "archivedToast": "{count, plural, one {# modelo arquivado} other {# modelos arquivados}}",
+        "unarchivedToast": "{name} voltou para a lista",
+        "archivedCount": "Arquivados ({count})",
+        "archivedHelp": "Modelos arquivados não aparecem em listas nem seletores. Automações, fluxos, sequências e campanhas que já os usam continuam enviando.",
+        "archivedEmpty": "Nenhum modelo arquivado.",
+        "back": "Voltar aos modelos",
+        "unarchive": "Desarquivar",
+        "unarchiveNamed": "Desarquivar {name}",
+        "deleteNamed": "Excluir {name}",
+        "beingDeleted": "Sendo excluídos ({count})",
+        "deleteTitle": "{count, plural, one {Excluir # modelo?} other {Excluir # modelos?}}",
+        "deleteBody": "Eles também são excluídos na Meta. Isso não pode ser desfeito. É feito em segundo plano e pode levar alguns minutos.",
+        "checkingUse": "Verificando o que usa esses modelos…",
+        "usedBy": "Usado por {list}. Deixará de ser enviado ali.",
+        "useFlows": "{count, plural, one {# fluxo} other {# fluxos}}",
+        "useAutomations": "{count, plural, one {# automação} other {# automações}}",
+        "useSequences": "{count, plural, one {# sequência} other {# sequências}}",
+        "useApiCampaigns": "{count, plural, one {# campanha por API} other {# campanhas por API}}",
+        "places": {
+          "store": "mensagens da loja",
+          "appointments": "mensagens de agendamentos",
+          "payments": "lembretes de pagamento",
+          "leads": "acompanhamento de leads",
+          "hooks": "hooks de entrada",
+          "calls": "mensagens de chamadas",
+          "aiAgents": "agentes de IA",
+          "loginCode": "códigos de login da loja"
+        },
+        "deleteStalled": "A exclusão parou antes de terminar.",
+        "tryAgain": "Tentar novamente",
+        "tryAgainNamed": "Excluir {name} novamente",
+        "cannotDelete": "Não é possível excluir: uma campanha agendada, em andamento ou pausada usa este modelo.",
+        "deleteConfirm": "{count, plural, one {Excluir # modelo} other {Excluir # modelos}}",
+        "deleteQueued": "{count, plural, one {# modelo está sendo excluído} other {# modelos estão sendo excluídos}}",
+        "deleteRefused": "{count, plural, one {# modelo não foi excluído: uma campanha o usa} other {# modelos não foram excluídos: uma campanha os usa}}",
+        "teamsTitle": "{count, plural, one {Limitar # modelo a equipes} other {Limitar # modelos a equipes}}",
+        "teamsBody": "Agentes e leitores fora das equipes escolhidas não podem ver nem enviar esses modelos. Proprietários e administradores sempre podem. Isso substitui a escolha atual. Não marque nenhuma equipe para liberar a todos.",
+        "noTeams": "Ainda não há equipes. Crie uma primeiro em Configurações.",
+        "openToEveryone": "Liberar para todos",
+        "saveTeams": "Salvar equipes",
+        "teamsSaved": "{count, plural, one {Equipes salvas para # modelo} other {Equipes salvas para # modelos}}",
+        "teamsBadge": "Equipes: {teams}",
+        "deleteErrors": {
+          "inUse": "Não excluído: uma campanha usa este modelo.",
+          "notConfigured": "Não excluído: o número do WhatsApp a que pertence não está conectado.",
+          "metaFailed": "Não excluído: a Meta não respondeu. Tente novamente.",
+          "metaRefused": "Não excluído: a Meta recusou. Sincronize da Meta e tente novamente.",
+          "switchOff": "Não excluído: a exclusão em massa foi desativada."
+        }
       }
     },
     "roles": {
@@ -7435,6 +7508,7 @@
       "delete": "Excluir {name}",
       "add": "Adicionar equipe",
       "deleteConfirm": "Excluir a equipe “{name}”? As regras de roteamento que enviam conversas para ela deixarão de funcionar até você editá-las.",
+      "deleteOpensTemplates": "{count, plural, one {# modelo de mensagem está limitado apenas a esta equipe. Todos poderão usá-lo.} other {# modelos de mensagem estão limitados apenas a esta equipe. Todos poderão usá-los.}}",
       "deleteFailed": "Não foi possível excluir a equipe.",
       "deleted": "Equipe excluída",
       "addTitle": "Nova equipe",
@@ -10001,7 +10075,15 @@
       "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível.",
       "ttlInvalid": "O limite de tempo de entrega deve ser um número inteiro de segundos.",
       "ttlRange": "O limite de tempo de entrega desta categoria deve ficar entre {min} e {max} segundos.",
-      "ttlMarketing": "Os modelos de marketing usam o limite de tempo de entrega padrão da Meta. Remova o limite e tente de novo."
+      "ttlMarketing": "Os modelos de marketing usam o limite de tempo de entrega padrão da Meta. Remova o limite e tente de novo.",
+      "authOneTapOff": "Os códigos com preenchimento de um toque ainda não estão disponíveis. Escolha o botão de copiar código.",
+      "authOneTapOnly": "O texto de preenchimento e os apps Android são só para códigos com um toque.",
+      "authOneTapTextEmpty": "O texto do botão de preenchimento não pode ficar em branco.",
+      "authOneTapTextTooLong": "O texto do botão de preenchimento passa de {max} caracteres (tem {got}).",
+      "authOneTapApps": "O preenchimento com um toque precisa de 1 a {max} apps Android.",
+      "authOneTapPackage": "App {n}: informe um nome de pacote Android válido, como com.example.app (no máximo {max} caracteres).",
+      "authOneTapHash": "App {n}: o hash da assinatura deve ter exatamente {length} caracteres: letras, números, +, / ou =.",
+      "authOneTapDuplicate": "O app {n} está repetido."
     },
     "interactive": {
       "buttonCount": "A mensagem interativa com botões exige de 1 a {max} botões (tem {got}).",
@@ -10667,7 +10749,14 @@
         "invalidDraft": "A IA não conseguiu gerar um modelo válido: {reason}",
         "unreadable": "Não foi possível interpretar a resposta da IA como modelo. Tente novamente ou reformule o objetivo."
       },
-      "submitRaced": "Outro envio já mandou este modelo para a Meta. Recarregue para ver o status atual."
+      "submitRaced": "Outro envio já mandou este modelo para a Meta. Recarregue para ver o status atual.",
+      "organise": {
+        "team": "Este modelo está limitado a outras equipes.",
+        "deleting": "Este modelo está sendo excluído.",
+        "adminOnly": "Só proprietários e administradores podem organizar modelos.",
+        "invalid": "Solicitação inválida.",
+        "unknownTeam": "Uma das equipes não existe mais."
+      }
     },
     "formsEndpoint": {
       "required": "{label} é obrigatório.",
@@ -11417,7 +11506,8 @@
         "ltoExpires": "A oferta termina em breve",
         "emptyBody": "O texto da sua mensagem aparece aqui.",
         "cards": "Cartões do carrossel",
-        "cardN": "Cartão {n}"
+        "cardN": "Cartão {n}",
+        "autofill": "Preencher"
       },
       "language": {
         "label": "Idiomas do modelo",
@@ -11469,7 +11559,10 @@
         },
         "preview": "Visualizar",
         "previewNamed": "Visualizar o modelo {title}",
-        "previewOf": "Prévia de {title}"
+        "previewOf": "Prévia de {title}",
+        "wordingLabel": "Idioma da mensagem",
+        "wordingDefault": "Padrão",
+        "wordingHi": "Hindi (हिन्दी)"
       },
       "ai": {
         "title": "Escrever um modelo com Khaga AI",

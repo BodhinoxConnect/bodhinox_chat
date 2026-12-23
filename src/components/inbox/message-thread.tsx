@@ -166,6 +166,7 @@ import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
 import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
+import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
@@ -797,13 +798,12 @@ export function MessageThread({
   );
   useEffect(() => {
     let cancelled = false;
-    if (!templateNames) return;
-    createClient()
-      .from('message_templates')
-      .select<MessageTemplate>('*')
-      .in('name', templateNames.split(','))
-      .then(({ data }) => {
-        if (!cancelled) setTemplates(data ?? []);
+    if (!templateNames || !conversationId) return;
+    // Not the browser's own list: a message already sent keeps its header and buttons after its template is archived (v3.1-d).
+    fetchSentTemplates({ conversation: conversationId }, templateNames.split(','))
+      .catch(() => [])
+      .then((rows) => {
+        if (!cancelled) setTemplates(rows);
       });
     return () => {
       cancelled = true;

@@ -31,6 +31,7 @@ import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
 import { webchatEnabled } from '@/lib/webchat/config'
+import { TEMPLATE_REFUSALS, templateSendRefusalFor } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
 const tForm = getT('Validation.formSend')
@@ -156,6 +157,16 @@ export async function POST(request: Request) {
         return NextResponse.json(refusalBody(err), { status: err.status })
       }
       throw err
+    }
+
+    // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.
+    if (message_type === 'template') {
+      const refusal = await templateSendRefusalFor({ accountId, userId, role },
+        { name: String(template_name), language: template_language ? String(template_language) : null })
+      if (refusal) {
+        const { code, status } = TEMPLATE_REFUSALS[refusal]
+        return NextResponse.json({ error: t(`templates.organise.${refusal}`), code }, { status })
+      }
     }
 
     // Resolve the target conversation. With `conversation_id` we load the

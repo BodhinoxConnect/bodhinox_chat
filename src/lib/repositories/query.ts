@@ -18,6 +18,8 @@ import {
 } from '@/lib/inbox/masking-apply';
 import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
+import { templateVisibleSql } from '@/lib/whatsapp/template-visibility';
 
 export interface CompiledQuery {
   text: string;
@@ -213,6 +215,10 @@ class Compiler {
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
           AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
+    // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
+    // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
+    if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())
+      return `${tenant} AND ${templateVisibleSql(alias, visibilityRestricted(this.context.role))}`;
     return tenant;
   }
   field(resource: Resource, alias: string, name: string): string {

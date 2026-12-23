@@ -13,15 +13,20 @@
  * each locale must keep the full contiguous set. Sample values are one
  * `|`-separated message, in variable order.
  *
+ * Hindi wording (v3.1-d) is template-library-hi.json, not hi.json: a Hindi screen keeps the English default, and an admin on
+ * any screen language chooses Hindi in the gallery. Titles and descriptions stay in the screen's language.
+ *
  * URL and phone buttons carry placeholders (https://example.com,
  * +10000000000) the user replaces before submitting: a draft may keep
  * them, but validateTemplatePayload refuses them at submit time.
  */
 
+import { createTranslator } from 'next-intl';
 import type { TemplateButton } from '@/types';
-import { getT } from '@/lib/i18n/translate';
+import { getT, type Translate } from '@/lib/i18n/translate';
 import type { TemplatePayload } from './template-validators';
 import { bookingLibraryTemplates } from './template-library-booking';
+import hindi from './template-library-hi.json';
 
 export const TEMPLATE_LIBRARY_INDUSTRIES = [
   'retail',
@@ -173,8 +178,23 @@ function button(kind: ButtonKind, text: string): TemplateButton {
   }
 }
 
-function build(spec: Spec): LibraryTemplate {
-  const t = getT(`TemplateLibrary.${spec.slug}`);
+/** The wording an entry is offered in: the build locale's own, or Hindi. */
+export const LIBRARY_WORDINGS = ['default', 'hi'] as const;
+export type LibraryWording = (typeof LIBRARY_WORDINGS)[number];
+
+/** `t` for one entry's customer-facing text (header, body, footer, buttons, samples) in a wording. */
+export function libraryWordingT(slug: string, wording: LibraryWording = 'default'): Translate {
+  if (wording === 'default') return getT(`TemplateLibrary.${slug}`);
+  return createTranslator({
+    locale: 'hi',
+    messages: { TemplateLibrary: hindi } as unknown as Record<string, never>,
+    namespace: `TemplateLibrary.${slug}` as never,
+  }) as unknown as Translate;
+}
+
+function build(spec: Spec, wording: LibraryWording): LibraryTemplate {
+  const screen = getT(`TemplateLibrary.${spec.slug}`);
+  const t = libraryWordingT(spec.slug, wording);
   const body = t('body', VARIABLES);
   const samples = t('samples').split('|').map((s) => s.trim());
   return {
@@ -182,8 +202,8 @@ function build(spec: Spec): LibraryTemplate {
     industry: spec.industry,
     category: spec.category,
     use_case: libraryUseCase(spec.slug),
-    title: t('title'),
-    description: t('description'),
+    title: screen('title'),
+    description: screen('description'),
     name: spec.slug,
     ...(spec.header ? { header: { type: 'text' as const, text: t('header') } } : {}),
     body_text: body,
@@ -193,11 +213,10 @@ function build(spec: Spec): LibraryTemplate {
   };
 }
 
-let cache: LibraryTemplate[] | null = null;
+const cache: Partial<Record<LibraryWording, LibraryTemplate[]>> = {};
 
-export function listLibraryTemplates(): LibraryTemplate[] {
-  cache ??= [...SPECS.map(build), ...bookingLibraryTemplates()];
-  return cache;
+export function listLibraryTemplates(wording: LibraryWording = 'default'): LibraryTemplate[] {
+  return (cache[wording] ??= [...SPECS.map((spec) => build(spec, wording)), ...bookingLibraryTemplates(undefined, wording)]);
 }
 
 export function getLibraryTemplate(slug: string): LibraryTemplate | undefined {

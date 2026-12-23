@@ -75,6 +75,8 @@ export const BULK_JOB_TYPES = [
   'inbox.resolve_summary',
   // v3.0-e: open seconds of newly answered chats per workspace, every 15 minutes (nothing while the switch is off).
   'analytics.reply_open_times',
+  // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
+  'whatsapp.template_delete',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

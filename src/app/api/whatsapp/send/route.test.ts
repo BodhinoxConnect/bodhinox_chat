@@ -219,6 +219,13 @@ vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
   sendMediaMessage: vi.fn(),
 }))
 
+// v3.1-d: the team limit; its own rules are in template-team-gate.test.ts.
+const templateGate = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<'team' | 'deleting' | null>>(async () => null))
+vi.mock('@/lib/whatsapp/template-team-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/whatsapp/template-team-gate')>()),
+  templateSendRefusalFor: templateGate,
+}))
+
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import { POST } from './route'
 
@@ -300,6 +307,21 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
       { template: 'order_update' },
     )
   })
+
+  it.each([['team', 403, 'template_team_restricted'], ['deleting', 409, 'template_being_deleted']] as const)(
+    'refuses a template the gate answers %s for, before a conversation is opened or anything is sent', async (refusal, status, code) => {
+      templateGate.mockResolvedValueOnce(refusal)
+      const res = await postContactTemplate()
+      expect(res.status).toBe(status)
+      const json = await res.json()
+      expect(json.code).toBe(code)
+      expect(json.error).not.toContain('templates.organise')
+      expect(templateGate).toHaveBeenCalledWith(
+        { accountId: 'acct-1', userId: 'user-1', role: 'admin' }, { name: 'order_update', language: 'en_US' })
+      expect(sendTemplateMessage).not.toHaveBeenCalled()
+      expect(conversationInserts).toHaveLength(0)
+      expect(messageInserts).toHaveLength(0)
+    })
 
   it('still answers 200 when the timeline row cannot be written', async () => {
     logContactActivity.mockRejectedValueOnce(new Error('db down'))
