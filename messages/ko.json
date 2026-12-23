@@ -6871,7 +6871,23 @@
         "empty": "아직 API 호출이 없습니다.",
         "loadMore": "더 보기",
         "loadFailed": "요청 기록을 불러오지 못했습니다."
-      }
+      },
+      "expiryLabel": "만료",
+      "expiryNone": "만료 없음",
+      "expiryDays": "{days}일",
+      "expiryYear": "1년",
+      "expiryOn": "{date}에 만료",
+      "expiresSoon": "곧 만료",
+      "oldSecretUntil": "이전 비밀 키는 {date}까지 사용할 수 있습니다",
+      "renew": "갱신",
+      "renewTitle": "\"{name}\" 갱신",
+      "renewDesc": "새 비밀 키를 만듭니다. 이전 비밀 키는 24시간 동안 계속 작동한 뒤 중지됩니다.",
+      "renewDescPending": "새 비밀 키를 만듭니다. 지난 갱신에서 받은 비밀 키는 지금 바로 중지됩니다. 그 이전 비밀 키는 {date}까지 계속 작동합니다.",
+      "renewDescExpiring": "새 비밀 키를 만듭니다. 이전 비밀 키는 이 키의 원래 만료 시각인 {date}까지 작동한 뒤 중지됩니다.",
+      "renewLeakHint": "키가 유출되었다면 갱신하지 말고 취소하세요.",
+      "renewing": "갱신 중…",
+      "renewSuccess": "\"{name}\"을(를) 갱신했습니다",
+      "renewFailed": "키를 갱신하지 못했습니다"
     },
     "deals": {
       "title": "리드 및 통화",
@@ -10580,7 +10596,10 @@
         "nameRequired": "이름은 필수입니다",
         "nameTooLong": "이름은 {max}자 이하여야 합니다",
         "scopesInvalid": "권한 범위는 알려진 범위 문자열의 배열이어야 합니다",
-        "createFailed": "API 키를 생성하지 못했습니다"
+        "createFailed": "API 키를 생성하지 못했습니다",
+        "expiryInvalid": "만료 기간은 null이거나 1 이상의 일수여야 합니다",
+        "notFoundOrInactive": "API 키를 찾을 수 없거나 폐기 또는 만료되었습니다",
+        "renewFailed": "API 키를 갱신하지 못했습니다"
       },
       "invitations": {
         "revokeFailed": "초대를 취소하지 못했습니다",
@@ -28566,5 +28585,9 @@
       "summaryHint": "팀만 보는 비공개 메모이며 메시지가 6개 이상인 채팅에만 작성됩니다. 요약마다 AI 크레딧이 사용되고, AI 설정에서 AI 요약이 켜져 있어야 합니다.",
       "saved": "저장했습니다"
     }
+  },
+  "ApiKeyAlert": {
+    "title": "API 키 \"{name}\"이(가) 곧 만료됩니다",
+    "text": "{days, plural, other {#일}} 후 작동이 중지됩니다. 설정의 API 및 웹훅에서 갱신하세요."
   }
 }

@@ -879,7 +879,12 @@ model api_keys {
   expires_at DateTime? @db.Timestamptz(6)
   revoked_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  previous_key_hash String?
+  previous_key_expires_at DateTime? @db.Timestamptz(6)
+  expiry_reminded_for DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  // 20270323200100_api_keys_previous_hash_idx (built CONCURRENTLY by the SQL, WHERE previous_key_hash IS NOT NULL).
+  @@index([previous_key_hash], map: "api_keys_previous_key_hash_idx")
 }
 
 model notifications {

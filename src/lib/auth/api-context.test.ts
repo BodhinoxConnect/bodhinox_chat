@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateApiKey } from "@/lib/api-keys/keys";
+import { mintApiToken } from "@/lib/api-keys/token";
 import type { ApiKeyRow } from "@/lib/api-keys/store";
 import { ApiError } from "@/lib/api/v1/respond";
 import { __resetRateLimitForTests, RATE_LIMITS } from "@/lib/rate-limit";
@@ -18,11 +19,13 @@ vi.mock("@/lib/flows/admin-client", () => ({
 
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
+const findActiveKeyById = vi.fn<(id: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
 // The workspace checks after the key lookup (creator limits and the plan) come from one call, one transaction.
 const keyAccountState = vi.fn<(accountId: string, createdBy: string | null) => Promise<{ creatorLimited: boolean; apiAccess: boolean }>>();
 vi.mock("@/lib/api-keys/store", () => ({
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
+  findActiveKeyById: (id: string) => findActiveKeyById(id),
   touchLastUsed: (id: string) => touchLastUsed(id),
   keyAccountState: (accountId: string, createdBy: string | null) => keyAccountState(accountId, createdBy),
 }));
@@ -53,6 +56,8 @@ function row(overrides: Partial<ApiKeyRow> = {}): ApiKeyRow {
     scopes: ["messages:send"],
     expires_at: null,
     revoked_at: null,
+    via_previous: false,
+    previous_key_expires_at: null,
     ...overrides,
   };
 }
@@ -60,6 +65,7 @@ function row(overrides: Partial<ApiKeyRow> = {}): ApiKeyRow {
 beforeEach(() => {
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
+  findActiveKeyById.mockReset();
   touchLastUsed.mockReset();
   noteApiCaller.mockReset();
   keyAccountState.mockReset();
@@ -69,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   __resetRateLimitForTests();
 });
 
@@ -194,5 +201,78 @@ describe("requireApiKey", () => {
       "rate_limited",
       429,
     );
+  });
+});
+
+describe("short-lived tokens and renewed keys (v3.2-c)", () => {
+  const KEY_ID = "11111111-1111-4111-8111-111111111111";
+  const ACCOUNT = "22222222-2222-4222-8222-222222222222";
+  const live = (overrides: Partial<ApiKeyRow> = {}) => row({ id: KEY_ID, account_id: ACCOUNT, ...overrides });
+  const token = (scopes: Parameters<typeof mintApiToken>[0]["scopes"] = ["contacts:read", "messages:send"], accountId = ACCOUNT) =>
+    mintApiToken({ keyId: KEY_ID, accountId, scopes, expiresAtMs: Date.now() + 900_000 });
+
+  beforeEach(() => {
+    vi.stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+    vi.stubEnv("API_KEY_EXPIRY_ENABLED", "true");
+  });
+
+  it("switch off: a token is 401 without any lookup", async () => {
+    vi.stubEnv("API_KEY_EXPIRY_ENABLED", "");
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token()}`)), "unauthorized", 401);
+    expect(findActiveKeyById).not.toHaveBeenCalled();
+    expect(findActiveKeyByHash).not.toHaveBeenCalled();
+  });
+
+  it("a token never does more than its key can do now", async () => {
+    findActiveKeyById.mockResolvedValue(live({ scopes: ["contacts:read", "webhooks:manage"] }));
+    const request = reqWith(`Bearer ${token()}`);
+    const ctx = await requireApiKey(request, "contacts:read");
+    expect(ctx).toMatchObject({ keyId: KEY_ID, accountId: ACCOUNT, scopes: ["contacts:read"], viaToken: true, authType: "api_key" });
+    // Gone from the key, and on the key but not in the token.
+    await expectApiError(requireApiKey(request, "messages:send"), "forbidden", 403);
+    await expectApiError(requireApiKey(request, "webhooks:manage"), "forbidden", 403);
+    expect(findActiveKeyByHash).not.toHaveBeenCalled();
+  });
+
+  it("401s for another workspace's key, a revoked or expired key, and a forged token", async () => {
+    findActiveKeyById.mockResolvedValue(live());
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token(["messages:send"], KEY_ID)}`)), "unauthorized", 401);
+    // The store answers null for a revoked or expired key.
+    findActiveKeyById.mockResolvedValue(null);
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token()}`)), "unauthorized", 401);
+    findActiveKeyById.mockClear();
+    await expectApiError(requireApiKey(reqWith("Bearer wacrm_tok_nope.nope")), "unauthorized", 401);
+    expect(findActiveKeyById).not.toHaveBeenCalled();
+  });
+
+  it("401s with allowToken false, and a key still passes there", async () => {
+    findActiveKeyById.mockResolvedValue(live());
+    findActiveKeyByHash.mockResolvedValue(live());
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token()}`), undefined, { allowToken: false }), "unauthorized", 401);
+    expect(findActiveKeyById).not.toHaveBeenCalled();
+    expect((await requireApiKey(reqWith(`Bearer ${KEY}`), undefined, { allowToken: false })).viaToken).toBe(false);
+  });
+
+  it("tokens and their key share one rate-limit budget, and the key's address list", async () => {
+    findActiveKeyById.mockResolvedValue(live());
+    findActiveKeyByHash.mockResolvedValue(live());
+    ipAllowedForApiKey.mockResolvedValueOnce(false);
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token()}`)), "forbidden", 403);
+    for (let i = 1; i < RATE_LIMITS.publicApi.limit; i++) await requireApiKey(reqWith(`Bearer ${i % 2 ? token() : KEY}`));
+    await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "rate_limited", 429);
+    await expectApiError(requireApiKey(reqWith(`Bearer ${token()}`)), "rate_limited", 429);
+  });
+
+  it("says when the presented secret ends", async () => {
+    const soon = "2099-01-01T00:00:00.000Z", later = "2099-01-02T00:00:00.000Z";
+    const ends = async (overrides: Partial<ApiKeyRow>) => {
+      findActiveKeyByHash.mockResolvedValue(live(overrides));
+      return (await requireApiKey(reqWith(`Bearer ${KEY}`))).secretExpiresAt;
+    };
+    expect(await ends({})).toBeNull();
+    expect(await ends({ expires_at: later })).toBe(Date.parse(later));
+    expect(await ends({ expires_at: later, via_previous: true, previous_key_expires_at: soon })).toBe(Date.parse(soon));
+    // The current secret of a renewed key does not end with the old one.
+    expect(await ends({ previous_key_expires_at: soon })).toBeNull();
   });
 });

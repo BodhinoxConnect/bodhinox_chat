@@ -118,6 +118,8 @@ export const TIMER_JOB_TYPES = [
   'broadcast.ab_decide',
   // v2.2-e: customer tickets due soon or overdue (only queued while CUSTOMER_TICKETS_ENABLED is on).
   'tickets.due_sweep',
+  // v3.2-c: API keys that expire soon (only queued while API_KEY_EXPIRY_ENABLED is on).
+  'api_keys.expiry_reminders',
 ] as const;
 
 /**
