@@ -1632,6 +1632,63 @@
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
     },
+    "chatExport": {
+      "title": "Exportar conversa",
+      "description": "Salve esta conversa como arquivo.",
+      "format": "Formato",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "Texto simples"
+      },
+      "from": "De",
+      "to": "Até",
+      "rangeHint": "Deixe em branco para exportar a conversa inteira.",
+      "media": "Incluir fotos e arquivos (zip)",
+      "mediaHint": "Os arquivos mais recentes, até {mb, number} MB ou 500 arquivos.",
+      "download": "Baixar",
+      "prepare": "Preparar exportação",
+      "recent": "Exportações recentes",
+      "withFiles": "com arquivos",
+      "range": {
+        "all": "Conversa inteira",
+        "between": "{from} – {to}",
+        "from": "A partir de {from}",
+        "to": "Até {to}"
+      },
+      "status": {
+        "queued": "Preparando",
+        "running": "Preparando",
+        "ready": "Pronta",
+        "failed": "Falhou",
+        "expired": "Expirada"
+      },
+      "skipped": "{count, plural, one {# arquivo não incluído (limite de tamanho ou não está mais armazenado)} other {# arquivos não incluídos (limite de tamanho ou não estão mais armazenados)}}",
+      "truncated": "Apenas as mensagens mais recentes foram incluídas.",
+      "expires": "O link expira em {time}",
+      "saved": "Salvo como {name}",
+      "preparing": "Estamos preparando o arquivo. Ele aparecerá abaixo.",
+      "longChat": "Esta conversa é longa. Estamos preparando o arquivo; ele aparecerá abaixo.",
+      "errors": {
+        "not_found": "Você não tem mais acesso a esta conversa ou exportação.",
+        "invalid_request": "Verifique as datas e tente novamente.",
+        "too_large": "Esta conversa é longa demais para baixar de uma vez.",
+        "too_many_pending": "Você já tem 3 exportações em preparação. Aguarde uma terminar.",
+        "storage_not_configured": "Não é possível preparar exportações porque o armazenamento de arquivos não está configurado neste servidor.",
+        "email_unavailable": "O e-mail não está configurado neste servidor. Exporte sem o link por e-mail.",
+        "not_ready": "Esta exportação não está pronta ou o link expirou.",
+        "not_available": "Seu acesso mudou desde que este arquivo foi criado. Exporte a conversa novamente.",
+        "rate_limited": "Muitas solicitações. Tente novamente em um minuto.",
+        "failed": "Não foi possível exportar esta conversa. Tente novamente."
+      },
+      "email": {
+        "option": "Enviar um link por e-mail quando estiver pronta",
+        "hint": "Vai para o seu e-mail de login. O link funciona por {hours, number} horas e exige que você entre na conta.",
+        "subject": "Sua exportação de conversa está pronta",
+        "body": "A exportação de conversa que você pediu está pronta. Entre na sua conta para baixá-la:",
+        "footer": "Só você pode abrir este link. Ele deixa de funcionar 24 horas após a criação do arquivo."
+      }
+    },
     "productInquiry": {
       "label": "Perguntou sobre este produto",
       "notFound": "Produto não encontrado"

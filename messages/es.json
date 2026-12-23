@@ -1632,6 +1632,63 @@
       "shown": "El mensaje vuelve a ser visible para el equipo",
       "failed": "No se pudo cambiar este mensaje. Inténtalo de nuevo."
     },
+    "chatExport": {
+      "title": "Exportar chat",
+      "description": "Guarda este chat como archivo.",
+      "format": "Formato",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "Texto sin formato"
+      },
+      "from": "Desde",
+      "to": "Hasta",
+      "rangeHint": "Déjalo vacío para exportar todo el chat.",
+      "media": "Incluir fotos y archivos (zip)",
+      "mediaHint": "Los archivos más recientes, hasta {mb, number} MB o 500 archivos.",
+      "download": "Descargar",
+      "prepare": "Preparar exportación",
+      "recent": "Exportaciones recientes",
+      "withFiles": "con archivos",
+      "range": {
+        "all": "Todo el chat",
+        "between": "{from} – {to}",
+        "from": "Desde el {from}",
+        "to": "Hasta el {to}"
+      },
+      "status": {
+        "queued": "Preparando",
+        "running": "Preparando",
+        "ready": "Lista",
+        "failed": "Error",
+        "expired": "Caducada"
+      },
+      "skipped": "{count, plural, one {# archivo no incluido (límite de tamaño o ya no está guardado)} other {# archivos no incluidos (límite de tamaño o ya no están guardados)}}",
+      "truncated": "Solo se incluyen los mensajes más recientes.",
+      "expires": "El enlace caduca el {time}",
+      "saved": "Guardado como {name}",
+      "preparing": "Estamos preparando el archivo. Aparecerá abajo.",
+      "longChat": "Este chat es largo. Estamos preparando el archivo; aparecerá abajo.",
+      "errors": {
+        "not_found": "Ya no tienes acceso a este chat o exportación.",
+        "invalid_request": "Revisa las fechas e inténtalo de nuevo.",
+        "too_large": "Este chat es demasiado largo para descargarlo de una vez.",
+        "too_many_pending": "Ya tienes 3 exportaciones en preparación. Espera a que termine una.",
+        "storage_not_configured": "No se pueden preparar exportaciones porque el almacenamiento de archivos no está configurado en este servidor.",
+        "email_unavailable": "El correo no está configurado en este servidor. Exporta sin el enlace por correo.",
+        "not_ready": "Esta exportación no está lista o su enlace ha caducado.",
+        "not_available": "Tu acceso ha cambiado desde que se creó este archivo. Exporta el chat de nuevo.",
+        "rate_limited": "Demasiadas solicitudes. Inténtalo de nuevo en un minuto.",
+        "failed": "No se pudo exportar este chat. Inténtalo de nuevo."
+      },
+      "email": {
+        "option": "Enviarme un enlace por correo cuando esté lista",
+        "hint": "Se envía a tu correo de inicio de sesión. El enlace funciona durante {hours, number} horas y tendrás que iniciar sesión.",
+        "subject": "Tu exportación de chat está lista",
+        "body": "La exportación de chat que pediste está lista. Inicia sesión para descargarla:",
+        "footer": "Solo tú puedes abrir este enlace. Deja de funcionar 24 horas después de crearse el archivo."
+      }
+    },
     "productInquiry": {
       "label": "Preguntó por este producto",
       "notFound": "Producto no encontrado"

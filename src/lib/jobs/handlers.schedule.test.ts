@@ -50,6 +50,7 @@ vi.mock('@/lib/billing/reconciliation', () => ({ scheduleBillingReconcile: vi.fn
 vi.mock('@/lib/jobs/usage-housekeeping', () => ({ scheduleUsageHousekeeping: vi.fn(async () => {}) }));
 vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlerts: vi.fn(async () => 0) }));
 vi.mock('@/lib/jobs/workspace-export', () => ({ scheduleWorkspaceExportSweeps: vi.fn(async () => {}) }));
+vi.mock('@/lib/jobs/chat-export', () => ({ scheduleChatExportSweeps: vi.fn(async () => 0) }));
 vi.mock('@/lib/sequences/jobs', () => ({ SEQUENCES_DUE_JOB: 'sequences.due', scheduleSequenceSweeps: vi.fn(async () => 0), handleSequenceJob: vi.fn() }));
 vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivity: vi.fn(async () => 0) }));
 vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));

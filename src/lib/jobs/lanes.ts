@@ -18,7 +18,7 @@ import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag
 export const BULK_JOB_TYPES = [
   // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
-  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export',
+  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export', 'inbox.chat_export',
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
@@ -94,7 +94,7 @@ export const TIMER_JOB_TYPES = [
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
-  'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
+  'meta.deal_events', 'workspace.export_sweep', 'inbox.chat_export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
   // fix-l: the daily OpenRouter price refresh (nothing is queued while AI_ENABLED is off).
   'ai.price_refresh',

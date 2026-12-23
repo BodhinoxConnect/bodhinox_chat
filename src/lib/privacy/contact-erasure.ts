@@ -17,7 +17,7 @@
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
-//   5. expires the workspace's message log exports (best effort).
+//   5. deletes the prepared exports of the contact's chats and expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as
 // business and tax records with contact_id cleared. Each step is idempotent, so a
 // retried job repeats safely; a contact already gone makes the job a no-op.
@@ -27,6 +27,7 @@ import { Prisma } from '@prisma/client';
 import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
@@ -91,6 +92,15 @@ async function expireMessageLogExports(accountId: string): Promise<void> {
   }
 }
 
+/** v3.0-f: the prepared exports of the contact's chats. Best effort: a file left behind is gone within 24 hours of its making. */
+async function removeChatExports(accountId: string): Promise<void> {
+  try {
+    if (await removeChatExportsOfDeletedChats(accountId)) console.error('[contact-erasure] chat export files left for the sweep');
+  } catch (error) {
+    console.error('[contact-erasure] chat exports not removed', error instanceof Error ? error.name : 'unknown');
+  }
+}
+
 /** The contact.erase job. Returns what was removed (counts only), or null when the contact is already gone. */
 export async function runContactErasure(accountId: string, payload: Record<string, unknown>, jobId?: string): Promise<ErasureCounts | null> {
   const contactId = payload.contactId;
@@ -116,6 +126,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   }, worker);
   if (!found) {
     // A retry after the erasure committed: the step after it may not have run.
+    await removeChatExports(accountId);
     await expireMessageLogExports(accountId);
     return null;
   }
@@ -218,6 +229,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       VALUES(${accountId}::uuid,${requestedBy}::uuid,'contact.erased',${contactId},${JSON.stringify(c)}::jsonb)`;
     return c;
   }, worker);
+  await removeChatExports(accountId);
   await expireMessageLogExports(accountId);
   return counts;
 }

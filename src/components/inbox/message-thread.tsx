@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils';
 import { Bdi } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
+import { loadChatExports, saveResponse } from './chat-export-api';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
 import { NotesOnlyBar, useNotesOnly } from './notes-only';
@@ -49,6 +50,7 @@ import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -169,6 +171,8 @@ import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
 import { CollisionBanner } from '@/components/inbox/collision-notice';
 import type { PresenceOther } from '@/lib/inbox/conversation-presence-shared';
+
+const ChatExportDialog = dynamic(() => import('./chat-export-dialog').then((m) => m.ChatExportDialog));
 
 interface ReplyDraft {
   id: string;
@@ -432,6 +436,7 @@ export function MessageThread({
   const tTickets = useTranslations('CustomerTickets');
   const [ticketFor, setTicketFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   // The conversation whose first load failed: the thread shows what happened and Retry.
@@ -1529,24 +1534,18 @@ export function MessageThread({
     }
   }, [conversation, busyAction, onMarkedUnread, t]);
 
-  // More menu: the chat as a CSV file.
+  // More menu: the export window (v3.0-f), or the chat as a CSV file while CHAT_EXPORT_V2_ENABLED is off.
   const handleExport = useCallback(async () => {
     if (!conversation || busyAction) return;
     setBusyAction(true);
     try {
+      if (await loadChatExports(conversation.id)) {
+        setExportOpen(true);
+        return;
+      }
       const res = await authFetch(`/api/conversations/${encodeURIComponent(conversation.id)}/export`, { cache: 'no-store' });
       if (!res.ok) throw new Error('export');
-      const blob = await res.blob();
-      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'chat.csv';
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.success(t('exported', { name }));
+      toast.success(t('exported', { name: await saveResponse(res) }));
     } catch {
       toast.error(t('exportFailed'));
     } finally {
@@ -2489,6 +2488,7 @@ export function MessageThread({
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+      {exportOpen && <ChatExportDialog key={conversation.id} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}
         onOpenChange={(open) => { if (!open) setHideFor(null); }}
