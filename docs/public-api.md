@@ -389,6 +389,11 @@ List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Each conversation embeds its contact + tags.
 
+Only while `WEBHOOK_SOURCE_ENABLED=true` on the installation, each
+conversation also has `source`, how the chat started: its first ad, its first
+tracked link and the product its first message asked about. Same four keys as
+in the [webhooks](#delivery-payload), also on `GET /api/v1/conversations/{id}`.
+
 ### `GET /api/v1/conversations/{id}`
 
 Read one conversation. Scope: `conversations:read`. `404` if it belongs
@@ -592,6 +597,7 @@ things happen in your account.
 | `deal.created`            | A deal was created                                           |
 | `ticket.created`          | A customer ticket was created (ids only, never its text)     |
 | `ticket.status_changed`   | A customer ticket changed status (ids only, never its text)  |
+| `instagram.comment_received` | A comment was left on one of your Instagram posts or ads  |
 
 The `call.*` events need calling to be turned on for the installation,
 and go to endpoints that receive WhatsApp events. While calling is off,
@@ -635,6 +641,15 @@ carry the subject, the description or a field value; tickets have no public
 API. `status` and `previous_status` describe the change itself, the other
 fields the ticket when the event is sent.
 
+`instagram.comment_received` needs `WEBHOOK_SOURCE_ENABLED=true` on the
+installation; without it, creating an endpoint with it, or adding it to an
+existing endpoint, is refused with `400`, and an endpoint that already has it
+keeps it. The endpoint must also list `instagram` in `channels`. It carries the
+comment's text. It is sent once per new comment, also one that Bodhinox hides
+automatically, and not for your own comments. While Bodhinox cannot tell your own
+comments apart (an account connected through Facebook whose username is not
+known yet), it is not sent at all.
+
 ### Managing endpoints
 
 Admins can add, pause and delete endpoints in **Settings → API &
@@ -645,7 +660,7 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 - `GET /api/v1/webhooks/{id}` — read one.
 - `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, `channels`, or `is_active` (re-enabling clears the failure counter).
 - `DELETE /api/v1/webhooks/{id}` — remove one.
-- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing, new-deal and ticket events while they cannot be subscribed to.
+- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing, new-deal, ticket and Instagram comment events while they cannot be subscribed to.
 
 **Channels.** Each endpoint lists the channels whose events it receives:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
@@ -653,7 +668,8 @@ created before Instagram), `["instagram"]`, or both. Conversation events
 (`message.received`, `message.status_updated`, `conversation.created`,
 `flow.completed`, `conversation.assigned`, `conversation.closed`) go only to endpoints that opted into the conversation's
 channel, so an existing endpoint never receives an Instagram event.
-`broadcast.completed` and `template.status_updated` are WhatsApp events.
+`broadcast.completed` and `template.status_updated` are WhatsApp events;
+`instagram.comment_received` is an Instagram event.
 Order, payment-link, appointment, `contact.*`, `ticket.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
 In an appointment event `source` is `staff`, `public`, `flow`, `calendly` or `zoho_bookings` (the last two: made in that
@@ -732,7 +748,24 @@ absent on workspace events.
 // ticket.created, ticket.status_changed (only the second has previous_status)
 { "ticket_id": "…", "number": 12, "status": "solved", "previous_status": "open", "priority": "high", "contact_id": "…",
   "conversation_id": "…", "assigned_to_user_id": "…", "team_id": null, "due_at": null, "created_at": "…", "solved_at": "…" }
+// instagram.comment_received: post_id, parent_comment_id, from_instagram_user_id and ad_id can be null
+{ "comment_id": "1790…", "post_id": "1790…", "parent_comment_id": null, "instagram_account_id": "…", "from_instagram_user_id": "1784…",
+  "live": false, "ad_id": null, "text": "How much is this?" }
 ```
+
+**Where it came from.** Only while `WEBHOOK_SOURCE_ENABLED=true` on the
+installation, `data` of `message.received` and `conversation.created` ends
+with `source`:
+
+```json
+{ "source": { "ad_id": "1202…", "ad_name": "Diwali offer", "product_id": "SKU-1", "chat_link_id": "…" } }
+```
+
+All four keys are always present; what is not known is `null`. `ad_id` is
+Meta's ad id (a boosted post has none), `ad_name` the ad's name or else its
+headline, `product_id` the product's id in your own catalogue, and
+`chat_link_id` your tracked chat link. They describe that one message, and
+exist on WhatsApp only: Instagram and website chat send four nulls.
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.
 

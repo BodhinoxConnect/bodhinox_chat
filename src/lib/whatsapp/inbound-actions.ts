@@ -10,6 +10,7 @@ import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerC
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
 import { dispatchWebhookEvent } from "@/lib/webhooks/deliver";
+import { messageWebhookSource, webhookSourceOptions } from "@/lib/webhooks/source";
 import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
@@ -133,9 +134,12 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // STOP/START (with its one confirmation), a submitted form and the customer's own order (its confirmation, and the Yes or
     // Cancel on the cash-on-delivery question) are still recorded and answered.
     const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
+    // v3.2-d: read only while WEBHOOK_SOURCE_ENABLED is on and an endpoint will receive the webhook. The text goes in only when it can name a tracked link.
+    const source=()=>messageWebhookSource({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
+      metaMessageId:input.metaMessageId,linkText:chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId ? input.contentText??null : null});
     if(input.wasConversationCreated&&!spam) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
-    }));
+    },...webhookSourceOptions(source)));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     await markBroadcastReply(db,input);
     // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
@@ -253,7 +257,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!spam) await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
-    }));
+    },...webhookSourceOptions(source)));
     // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
     // ended flows and the webhook.
     if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
@@ -346,7 +350,7 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
   if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",
-  },{channel:"webchat"}));
+  },...webhookSourceOptions(null,{channel:"webchat"})));
   const {data:contact,error}=await db.from("contacts").select("blocked_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
@@ -380,7 +384,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
-  },{channel:"webchat"}));
+  },...webhookSourceOptions(null,{channel:"webchat"})));
 }
 
 /**
@@ -401,7 +405,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
 async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
   if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
-  },{channel:"instagram"}));
+  },...webhookSourceOptions(null,{channel:"instagram"})));
   const text=input.contentText??"";
   // Stage 5: Instagram consent is per channel. STOP (built-in or the workspace's
   // own words) sets instagram_opted_out_at only and ends the contact's Instagram
@@ -464,7 +468,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
-  },{channel:"instagram"}));
+  },...webhookSourceOptions(null,{channel:"instagram"})));
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);

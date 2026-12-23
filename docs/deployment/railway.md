@@ -2593,3 +2593,14 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** in an internal workspace create a key with a 30-day expiry, call `GET /api/v1/me`, press **Renew**: the old and the new secret both answer 200. `POST /api/v1/token` with the new one gives a token that answers 200 on `/api/v1/me`. Revoke the key: both secrets and the token answer 401. Settings > Audit log shows `api_key.renewed`.
 - **Watch:** `[worker] api key expiry scheduling failed` and failed `api_keys.expiry_reminders` jobs. No log line holds a secret, hash or token.
 - **Rollback:** unset the variable on both services. Old secrets inside their 24 hours and all tokens are refused at once, so clients must already use the new secret; the renewed keys keep working. Leave the migrations in place.
+
+### Richer webhooks (v3.2-d), off by default
+
+- **Migrations:** none. **New variable:** `WEBHOOK_SOURCE_ENABLED=true` (exactly), read at run time: a restart is enough.
+- **Turn on:** Bodhinox-Worker first, then Bodhinox-Web. With web alone, endpoints can subscribe to `instagram.comment_received` but nothing is sent.
+- **While it is off:** webhook payloads and public API answers are unchanged.
+- **Fields that need other switches:** `source.product_id` needs `PRODUCT_INQUIRY_ENABLED`, `source.chat_link_id` needs `CHAT_SOURCE_TRACKING_ENABLED`; without them those fields are null.
+- **Before turning it on:** a receiver that refuses unknown fields will see a new `source` key on two events it already gets.
+- **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
+- **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
+- **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.
