@@ -439,7 +439,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, describeAssignee, onC
                 </SelectContent>
               </Select>
             ) : (
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-border p-2">
+              <div className="space-y-1 rounded-xl border border-border p-2">
                 {members.map((member) => (
                   <label key={member.user_id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm text-foreground hover:bg-muted/60 sm:min-h-9">
                     <Checkbox
