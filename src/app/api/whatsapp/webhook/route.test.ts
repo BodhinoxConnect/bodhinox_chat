@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import type {
   IngestInboundInput,
   MessageActionsPayload,
@@ -1225,5 +1225,46 @@ describe('inbound webhook: automation waiting for a reply', () => {
     await runWebhook();
 
     expect(h.resumeAwaitingReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('inbound webhook: a question about a product (v3.0-h)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  // Meta's "Message business button" example.
+  const productQuestion = {
+    from: '15551230000',
+    id: 'wamid.PRODUCT1',
+    timestamp: '1700000000',
+    type: 'text',
+    text: { body: 'Is this still available?' },
+    context: {
+      from: '15550783881',
+      id: 'wamid.META1',
+      referred_product: { catalog_id: '194836987003835', product_retailer_id: 'di9ozbzfi4' },
+    },
+  };
+
+  it('stores the product id with the unchanged message while the switch is on', async () => {
+    vi.stubEnv('PRODUCT_INQUIRY_ENABLED', 'true');
+    await runWebhook(productQuestion);
+    expect(h.ingestInputs).toHaveLength(1);
+    expect(h.ingestInputs[0]).toMatchObject({
+      contentType: 'text', contentText: 'Is this still available?', referredProductRetailerId: 'di9ozbzfi4',
+    });
+  });
+
+  it('never reads it while the switch is off', async () => {
+    vi.stubEnv('PRODUCT_INQUIRY_ENABLED', '');
+    await runWebhook(productQuestion);
+    expect(h.ingestInputs[0]).toMatchObject({ contentText: 'Is this still available?', referredProductRetailerId: null });
+  });
+
+  it('a plain message has none in either position', async () => {
+    for (const value of ['', 'true']) {
+      vi.stubEnv('PRODUCT_INQUIRY_ENABLED', value);
+      h.ingestInputs = [];
+      await runWebhook();
+      expect(h.ingestInputs[0].referredProductRetailerId).toBeNull();
+    }
   });
 });

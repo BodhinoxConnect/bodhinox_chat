@@ -243,6 +243,8 @@ model messages {
   /// 20270303300000 (v2.4-j): hidden from agents and viewers; set only by src/lib/inbox/message-hide.ts.
   hidden_at DateTime? @db.Timestamptz(6)
   hidden_by String? @db.Uuid
+  /// 20270319400000 (v3.0-h): Meta's product_retailer_id when the customer used "Message business" on a product; set only by src/lib/whatsapp/ingest.ts.
+  referred_product_retailer_id String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   @@unique([account_id, id])
 }

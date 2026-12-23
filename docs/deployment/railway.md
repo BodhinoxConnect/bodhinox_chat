@@ -2463,3 +2463,16 @@ No order edit while a payment is still being booked (fix-m, wave 35.1, `feat/fix
 - **Check:** in an internal workspace, turn on **Message sound** in Settings > Notifications, press **Test**, open another page of the app and send three quick messages from a phone: one chime. With two tabs open, turn the sound off in one: the other is silent too. Then save **Default alerts for new members**, invite a test member, and see those choices in their Settings > Notifications.
 - **Watch:** `[message-sound] load failed` in the web log (fixed text only), and `member_alert_defaults.updated` in Settings > Audit log.
 - **Rollback:** unset the variable. The sound stops and no defaults are applied; alerts already applied stay as the member's own choices. Leave the migrations in place.
+
+### Asked about this product, and a product carousel (v3.0-h), off by default
+
+One additive migration, applied by the normal CI `migrate` job before the code deploys. Three new variables, all off. No new job, table, dependency, template or Meta permission.
+
+- **Migration:** `20270319400000_message_referred_product` adds `messages.referred_product_retailer_id` (nullable text, no default, check or foreign key, so no rewrite and no scan). The forced RLS and grants on `messages` cover it.
+- **Order matters:** the code names this column in every inbound message it stores (WhatsApp, Instagram, website chat), switch on or off. If this code ran before the migration, every inbound message would fail and retry. Confirm the `migrate` job finished before the worker and web deploy. Rolling the code back is safe; the column stays.
+- **Behaviour change with the variables unset:** none. The column stays NULL, the card route answers 404, and a carousel is refused as an unknown kind.
+- **Product question card:** set `PRODUCT_INQUIRY_ENABLED=true` (exactly) on Bodhinox-Worker and restart, then on Bodhinox-Web. Questions that arrived before the worker had it show no card.
+- **Carousel:** needs `PRODUCT_CAROUSEL_ENABLED=true` (exactly) on Bodhinox-Web and the build variable `NEXT_PUBLIC_PRODUCT_CAROUSEL_ENABLED=true`, then a redeploy of web. Try it on a test number first: one real carousel to a current WhatsApp client must arrive before customers get it.
+- **Check:** on a test number with a linked catalogue, open a product in WhatsApp, use "Message business" and send: the chat shows the product above the message. Unlink the catalogue in Bodhinox and reload: it says "Product not found".
+- **Watch:** nothing new is logged. `[webhook] reply context parent not found` now also appears for product questions (it logs Meta's message id only). A carousel Meta refuses logs `[send-product] WhatsApp rejected` with its numbers only and is not retried.
+- **Rollback:** unset the variables (redeploy web for the build variable). The cards and the tab disappear; the column and stored ids stay. Leave the migration in place.

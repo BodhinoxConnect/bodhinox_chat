@@ -598,6 +598,8 @@ export interface Message {
   /** v2.4-j: hidden from the team; only owners and admins ever receive such a row. */
   hidden_at?: string | null;
   hidden_by?: string | null;
+  /** v3.0-h: the catalogue product the customer asked about (Meta's product_retailer_id); the card is loaded from /api/inbox/messages/[id]/product. */
+  referred_product_retailer_id?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

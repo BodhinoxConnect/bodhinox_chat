@@ -38,6 +38,7 @@ import { inboundAddress, inboundLocation, type InboundStructuredPayload } from '
 import { parseFormReply, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import { parseInboundOrder, type InboundOrder } from '@/lib/commerce/order-format';
 import { parseReferral, type WhatsAppReferral } from '@/lib/meta-ads/referrals';
+import { parseReferredProduct, productInquiryEnabled } from '@/lib/commerce/product-inquiry';
 import { isWaPayStatus, queueWaPayEvent } from '@/lib/payments/whatsapp-pay/events';
 export { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 export type { InboundActionsPayload } from '@/lib/whatsapp/ingest';
@@ -101,8 +102,11 @@ interface WhatsAppMessage {
     text?: string
     product_items?: Array<{ product_retailer_id?: string; quantity?: number | string; item_price?: number | string; currency?: string }>
   }
-  /** Present when the customer swipe-replies to one of our messages. */
-  context?: { id: string }
+  /**
+   * Present when the customer swipe-replies to one of our messages; also present, with
+   * referred_product, when the customer used "Message business" on a product.
+   */
+  context?: { id: string; referred_product?: { catalog_id?: string; product_retailer_id?: string } }
   /**
    * `type: 'system'`: the user changed number or BSUID. `user_changed_user_id`
    * carries no `from`, `from_user_id` or contacts[]: only the new `user_id` and
@@ -586,6 +590,7 @@ async function processMessage(
     wasContactCreated:contactOutcome.wasCreated,wasConversationCreated:convResult.created,whatsappConfigId,
     // Bounded and never throws; null when absent or unusable.
     referral:parseReferral(message.referral),
+    referredProductRetailerId: productInquiryEnabled() ? parseReferredProduct(message.context) : null,
   });
 }
 
