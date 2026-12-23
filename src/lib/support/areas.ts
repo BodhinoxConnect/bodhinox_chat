@@ -227,6 +227,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Campaigns (broadcasts and templates)
   "campaigns.broadcasts": { crumbs: ["Broadcasts"], files: ["src/app/(dashboard)/broadcasts/page.tsx"] },
   "campaigns.broadcasts.filters": { crumbs: ["Broadcasts", "Filters and search"], files: ["src/app/(dashboard)/broadcasts/page.tsx"] },
+  "campaigns.broadcasts.summary": { crumbs: ["Broadcasts", "Summary"], files: ["src/app/(dashboard)/broadcasts/page.tsx"] },
   "campaigns.broadcasts.list": { crumbs: ["Broadcasts", "Broadcast list"], files: ["src/app/(dashboard)/broadcasts/page.tsx", "src/components/broadcasts/broadcast-actions.tsx"] },
   "campaigns.broadcasts.number-health": { crumbs: ["Broadcasts", "Number health"], files: ["src/components/broadcasts/number-health-bar.tsx", "src/app/(dashboard)/broadcasts/page.tsx"] },
   "campaigns.broadcasts.api-campaign": { crumbs: ["Broadcasts", "New API campaign"], files: ["src/components/broadcasts/api-campaign-dialog.tsx", "src/app/(dashboard)/broadcasts/page.tsx"] },
@@ -305,6 +306,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "khaga-ai.page": { crumbs: [], files: ["src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents.setup-card": { crumbs: ["Agents", "Set up Khaga AI"], files: ["src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents": { crumbs: ["Agents"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/agents/agents-panel.tsx"] },
+  "khaga-ai.agents.list": { crumbs: ["Agents", "Agent list"], files: ["src/components/ai/agents/agents-panel.tsx", "src/app/(dashboard)/agents/page.tsx"] },
+  "khaga-ai.agents.stage": { crumbs: ["Agents", "Khaga"], files: ["src/components/ai/alive/khaga-stage.tsx", "src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.knowledge": { crumbs: ["Knowledge"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/knowledge/knowledge-panel.tsx"] },
   "khaga-ai.channels": { crumbs: ["AI channels"], files: ["src/components/settings/ai-sections.tsx", "src/components/ai/channels/where-ai-answers.tsx"] },
   "khaga-ai.usage": { crumbs: ["AI usage"], files: ["src/components/settings/ai-sections.tsx", "src/components/agents/ai-usage.tsx"] },
@@ -331,6 +334,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "commerce.orders.shipment-exceptions": { crumbs: ["Orders", "Shipment problems"], files: ["src/components/commerce/orders/shipment-exceptions.tsx", "src/app/(dashboard)/commerce/orders/page.tsx"] },
   "commerce.orders.detail": { crumbs: ["Orders", "Order details"], files: ["src/components/commerce/orders/order-view.tsx", "src/app/(dashboard)/commerce/orders/[id]/page.tsx"] },
   "commerce.orders.counter": { crumbs: ["Orders", "Counter sale"], files: ["src/components/commerce/orders/counter-sale.tsx", "src/app/(dashboard)/commerce/orders/counter/page.tsx"] },
+  "commerce.abandoned": { crumbs: ["Orders", "Abandoned carts"], files: ["src/components/commerce/abandoned/abandoned-carts.tsx", "src/app/(dashboard)/commerce/orders/abandoned/page.tsx"] },
+  "commerce.customers": { crumbs: ["Orders", "Customers"], files: ["src/components/commerce/customers/shop-customers.tsx", "src/app/(dashboard)/commerce/orders/customers/page.tsx"] },
   "commerce.payments": { crumbs: ["Payments"], files: ["src/components/commerce/payments/payments-list.tsx", "src/app/(dashboard)/commerce/payments/page.tsx"] },
   "commerce.catalogue": { crumbs: ["Products"], files: ["src/components/commerce/catalogue-admin/catalogue-admin.tsx", "src/app/(dashboard)/commerce/catalogue/page.tsx"] },
   "commerce.catalogue.collections": { crumbs: ["Products", "Collections"], files: ["src/components/commerce/catalogue-admin/collections-panel.tsx", "src/components/commerce/catalogue-admin/catalogue-admin.tsx"] },
@@ -340,6 +345,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "commerce.insights": { crumbs: ["Analytics", "Store"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/components/commerce/insights/automations-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
   "commerce.store": { crumbs: ["Online store"], files: ["src/components/commerce/store-site/store-site-panel.tsx", "src/app/(dashboard)/commerce/store/page.tsx"] },
   "commerce.store.editor": { crumbs: ["Online store", "Store editor"], files: ["src/components/commerce/store-site/theme-editor.tsx", "src/app/(dashboard)/commerce/store/editor/page.tsx"] },
+  "commerce.discounts": { crumbs: ["Online store", "Discounts"], files: ["src/components/commerce/discounts/discounts-screen.tsx", "src/app/(dashboard)/commerce/store/discounts/page.tsx"] },
+  "commerce.files": { crumbs: ["Online store", "Files"], files: ["src/components/commerce/files/files-library.tsx", "src/app/(dashboard)/commerce/store/files/page.tsx"] },
   "commerce.settings": { crumbs: ["Store settings"], files: ["src/components/commerce/settings/store-settings-panel.tsx", "src/app/(dashboard)/commerce/settings/page.tsx"] },
 
   // Analytics
