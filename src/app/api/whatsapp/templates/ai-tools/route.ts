@@ -4,6 +4,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { chatTokenEstimate, requestMeter } from '@/lib/ai/budget'
 import { loadAiConfig } from '@/lib/ai/config'
+import { JSON_GENERATION_MAX_OUTPUT_TOKENS } from '@/lib/ai/flow-generator'
 import { generateReply } from '@/lib/ai/generate'
 import { AiError } from '@/lib/ai/types'
 import { promptCharsOf } from '@/lib/ai/usage'
@@ -19,7 +20,6 @@ import { templateAiToolsEnabled } from '@/lib/whatsapp/template-ai-tools-flag'
 const t = getT('Api')
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 const MAX_BODY_BYTES = 16 * 1024
-const MAX_OUTPUT_TOKENS = 1500
 
 /** The JSON body; null when it is over 16 KB or not JSON. */
 async function readBody(request: Request): Promise<unknown> {
@@ -94,13 +94,13 @@ export async function POST(request: Request) {
 
     // Called once per request: held before the provider call, settled once after it.
     const generate: TemplateDraftGenerator = async (systemPrompt, messages) => {
-      const meter = requestMeter(accountId, chatTokenEstimate(systemPrompt, messages, MAX_OUTPUT_TOKENS), {
+      const meter = requestMeter(accountId, chatTokenEstimate(systemPrompt, messages, JSON_GENERATION_MAX_OUTPUT_TOKENS), {
         conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource,
       })
       let failure: unknown
       try {
         await meter.hooks.beforeAttempt()
-        const { text, usage } = await generateReply({ config, systemPrompt, messages, maxOutputTokens: MAX_OUTPUT_TOKENS })
+        const { text, usage } = await generateReply({ config, systemPrompt, messages, maxOutputTokens: JSON_GENERATION_MAX_OUTPUT_TOKENS })
         meter.hooks.afterAttempt(usage, { promptChars: promptCharsOf(systemPrompt, messages), outputChars: text.length })
         return { text, usage }
       } catch (error) {

@@ -401,8 +401,11 @@ export function TemplateEditorDialog({
                     aria-checked={kind === k}
                     size="sm"
                     variant={kind === k ? 'default' : 'outline'}
-                    disabled={isEdit && kind !== k}
-                    onClick={() => setForm((prev) => withTemplateKind(prev, k))}
+                    disabled={(isEdit && kind !== k) || rewriting !== null}
+                    onClick={() => {
+                      setForm((prev) => withTemplateKind(prev, k));
+                      setUndoBody(null);
+                    }}
                     className="h-8 text-xs"
                   >
                     {kindLabel[k]}
@@ -484,6 +487,7 @@ export function TemplateEditorDialog({
                   <TemplateLanguageSelect
                     id="template-language"
                     value={form.language}
+                    disabled={rewriting !== null}
                     onChange={(code) => patch({ language: code })}
                   />
                 )}

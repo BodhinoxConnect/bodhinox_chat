@@ -44,6 +44,7 @@ vi.mock('@/lib/ai/assist/rewrite-prompts', () => ({ listRewritePrompts: vi.fn() 
 vi.mock('@/lib/auth/permissions', () => ({ can: vi.fn() }))
 vi.mock('@/lib/db/tenant', () => ({ withTenant: vi.fn() }))
 
+import { JSON_GENERATION_MAX_OUTPUT_TOKENS } from '@/lib/ai/flow-generator'
 import { AiError } from '@/lib/ai/types'
 import { GET, POST } from './route'
 
@@ -161,7 +162,7 @@ describe('/api/whatsapp/templates/ai-tools', () => {
     expect(mocks.afterAttempt).toHaveBeenCalledWith(usage, { promptChars: expect.any(Number), outputChars: expect.any(Number) })
     expect(mocks.finish).toHaveBeenCalledTimes(1)
     expect(mocks.finish).toHaveBeenCalledWith(undefined)
-    expect(mocks.generateReply).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: 1500 }))
+    expect(mocks.generateReply).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: JSON_GENERATION_MAX_OUTPUT_TOKENS }))
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 

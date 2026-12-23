@@ -364,8 +364,8 @@ export async function draftTemplate(
 export const TEMPLATE_TOOL_ACTIONS = ['rewrite', 'shorter', 'longer'] as const;
 export type TemplateToolAction = (typeof TEMPLATE_TOOL_ACTIONS)[number];
 
-/** Meta rejects "too many variables for the message length" but gives no number: this one is ours, so it only warns. */
-export const TEMPLATE_STRUCTURE = { minWordsPerVariable: 3 } as const;
+/** Meta rejects "too many variables for the message length" but gives no number: this one is ours, so it only warns. The shortest library templates have exactly 1.5. */
+export const TEMPLATE_STRUCTURE = { minWordsPerVariable: 1.5 } as const;
 
 const CATEGORY_LIMITS = { maxButtons: 10, buttonMaxLength: 60 } as const;
 export const TEMPLATE_CATEGORY_REASON_MAX = 200;

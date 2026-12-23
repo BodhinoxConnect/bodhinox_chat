@@ -256,7 +256,9 @@ describe('checkTemplateStructure', () => {
   it('warns when there are too many variables for the text', () => {
     expect(check('Hi {{1}}, {{2}} {{3}} ok', ['a', 'b', 'c'])).toEqual([{ code: 'too_many_variables', severity: 'warning', where: 'body' }]);
     expect(codes('Dear {{1}}, order ready.', ['a'])).toEqual([]);
-    expect(codes('Your order {{1}}.', ['a'])).toEqual(['too_many_variables']);
+    expect(codes('Hi {{1}}, see you at {{2}} tomorrow.', ['a', 'b'])).toEqual([]);
+    expect(codes('Your order {{1}}.', ['a'])).toEqual([]);
+    expect(codes('Order {{1}}.', ['a'])).toEqual(['too_many_variables']);
   });
 
   it('counts Hindi words and text written without spaces', () => {

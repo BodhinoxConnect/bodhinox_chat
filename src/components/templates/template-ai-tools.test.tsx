@@ -26,7 +26,7 @@ vi.mock('@/components/ui/button', () => ({ Button: (props: Props) => { h.buttons
 vi.mock('@/components/ui/confirm-dialog', () => ({ ConfirmDialog: (props: (typeof h.confirms)[number]) => { h.confirms.push(props); return null; } }));
 
 import { TemplateEditorDialog } from './template-editor-dialog';
-import { TemplateStructureList } from './template-ai-tools';
+import { TemplateRewriteBar, TemplateStructureList } from './template-ai-tools';
 import { emptyTemplateForm, type TemplateFormData } from './template-manager-helpers';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
@@ -89,6 +89,45 @@ describe('AI help in the template editor', () => {
       expect(html).not.toContain(text.aiTools.rewriteHint);
       expect(html).not.toContain(text.aiTools.suggestCategory);
     }
+  });
+
+  describe('the rewrite buttons', () => {
+    const body = 'Your order {{1}} is packed and leaves today';
+    /** The bar on its own; each button by its label (its children end with it). */
+    function bar() {
+      const spies = { onBusy: vi.fn(), onRewritten: vi.fn(), onUndo: vi.fn() };
+      inEnglish(<TemplateRewriteBar text={body} language="en_US" kind="limited_time_offer" disabled={false} busy={null} {...spies} />);
+      const press = (label: string) =>
+        h.buttons.find((b) => b.children === label || (Array.isArray(b.children) && b.children.includes(label)))!.onClick!();
+      return { ...spies, press };
+    }
+
+    it('posts the body and hands back the new text', async () => {
+      h.fetch.mockImplementation(async () => Response.json({ text: 'Order {{1}} leaves today' }));
+      const { press, onBusy, onRewritten } = bar();
+      press(text.aiTools.shorter);
+      await vi.waitFor(() => expect(onRewritten).toHaveBeenCalledExactlyOnceWith('Order {{1}} leaves today'));
+      expect(onBusy.mock.calls).toEqual([['shorter'], [null]]);
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+      const [url, init] = h.fetch.mock.calls[0] as [string, { method: string; body: string }];
+      expect([url, init.method]).toEqual(['/api/whatsapp/templates/ai-tools', 'POST']);
+      expect(JSON.parse(init.body)).toEqual({ tool: 'rewrite', action: 'shorter', text: body, language: 'en_US', kind: 'limited_time_offer' });
+    });
+
+    it('keeps the text when the answer is refused', async () => {
+      h.fetch.mockImplementation(async () => Response.json({ error: 'Try again', code: 'unreadable' }, { status: 422 }));
+      const { press, onBusy, onRewritten } = bar();
+      press(text.aiTools.longer);
+      await vi.waitFor(() => expect(onBusy).toHaveBeenLastCalledWith(null));
+      expect(onRewritten).not.toHaveBeenCalled();
+    });
+
+    it('Undo asks the editor to put the old text back', () => {
+      const { press, onUndo } = bar();
+      press(text.aiTools.undo);
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      expect(h.fetch).not.toHaveBeenCalled();
+    });
   });
 
   it('names the card and the header', () => {
