@@ -110,16 +110,9 @@ export function PlanUsageCard({ plan, onRetry }: { plan: PlanView | null | undef
   );
 }
 
-/** A small browser window, for the website and shop pictures. */
-function Window({ children }: { children: ReactNode }) {
-  return (
-    <span className="border-border bg-card flex size-full flex-col overflow-hidden rounded-lg border">
-      <span className="border-border bg-muted flex h-3 shrink-0 items-center gap-0.5 border-b px-1">
-        {[0, 1, 2].map((dot) => <span key={dot} className="bg-muted-foreground/40 size-1 rounded-full" />)}
-      </span>
-      <span className="relative flex-1">{children}</span>
-    </span>
-  );
+/** A tile the size of the QR code, for the website and shop pictures. */
+function Page({ children }: { children: ReactNode }) {
+  return <span className="bg-muted relative block size-full overflow-hidden rounded-lg">{children}</span>;
 }
 
 function QrPicture({ number }: { number: string | null }) {
@@ -136,26 +129,26 @@ function QrPicture({ number }: { number: string | null }) {
 
 function WebsitePicture() {
   return (
-    <Window>
-      <span className="bg-muted absolute top-2 start-1.5 h-1.5 w-8 rounded-full" />
-      <span className="bg-muted absolute top-5 start-1.5 h-1.5 w-5 rounded-full" />
-      <span className="bg-muted absolute top-8 start-1.5 h-1.5 w-4 rounded-full" />
-      <ChannelGlyph channel="whatsapp" className="absolute end-1 bottom-1 size-5" />
-    </Window>
+    <Page>
+      <span className="bg-muted-foreground/30 absolute top-2.5 start-2 h-1.5 w-9 rounded-full" />
+      <span className="bg-muted-foreground/30 absolute top-5.5 start-2 h-1.5 w-6 rounded-full" />
+      <span className="bg-muted-foreground/30 absolute top-8.5 start-2 h-1.5 w-4 rounded-full" />
+      <ChannelGlyph channel="whatsapp" className="absolute end-1.5 bottom-1.5 size-5" />
+    </Page>
   );
 }
 
 function StorePicture() {
   return (
-    <Window>
-      <span className="grid h-full grid-cols-2 gap-1 p-1">
+    <Page>
+      <span className="grid h-full grid-cols-2 gap-0.5">
         {['tan', 'blue'].map((tote) => (
           // Our own small renders, already sized for these cards.
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={tote} src={`/brand/login/tote-${tote}.webp`} alt="" width={720} height={480} className="size-full rounded-[4px] object-cover" />
+          <img key={tote} src={`/brand/login/tote-${tote}.webp`} alt="" width={720} height={480} className="size-full object-cover" />
         ))}
       </span>
-    </Window>
+    </Page>
   );
 }
 

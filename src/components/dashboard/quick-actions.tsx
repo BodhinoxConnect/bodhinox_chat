@@ -48,7 +48,7 @@ export function QuickActions({ campaignShown = false }: { campaignShown?: boolea
               key={a.href}
               href={a.href}
               data-slot="grouped-list-group"
-              className={cn(GROUP_SURFACE, 'flex min-h-14 flex-col items-start gap-2.5 px-3.5 py-3 outline-none @md:flex-row @md:items-center @md:gap-3 transition duration-150 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 last:odd:col-span-2 @2xl:last:odd:col-span-1')}
+              className={cn(GROUP_SURFACE, 'flex min-h-14 flex-col items-start gap-2.5 px-3.5 py-3 outline-none @md:flex-row @md:items-center @md:gap-3 transition duration-150 hover:bg-muted/40 active:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 last:odd:col-span-2 @2xl:last:odd:col-span-1')}
             >
               <div className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
                 <Icon className="size-[18px]" />

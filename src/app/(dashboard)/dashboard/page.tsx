@@ -70,11 +70,11 @@ function Home({ accountId }: { accountId: string | null }) {
         </nav>
       </header>
       {/* Once set up, the shortcuts come first, across the page. */}
-      {!known ? <div aria-hidden className="@container"><div className="bg-muted rounded-group h-52 animate-pulse @md:h-34 @min-[54rem]:h-15.5" /></div> : !setup && <QuickActions campaignShown={promos.includes('campaign')} />}
+      {!known ? <div aria-hidden className="@container"><div className="bg-muted rounded-group h-52 animate-pulse motion-reduce:animate-none @md:h-34 @min-[54rem]:h-15.5" /></div> : !setup && <QuickActions campaignShown={promos.includes('campaign')} />}
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <ChannelPickerCard />
-          {!known && <div aria-hidden className="bg-muted rounded-group h-96 animate-pulse" />}
+          {!known && <div aria-hidden className="bg-muted rounded-group h-96 animate-pulse motion-reduce:animate-none" />}
           {known && !setup && <PromoCards promos={promos} lead />}
           <HomeChecklist progress={progress} canCreate={canCreate}>
             {setup && <QuickActions campaignShown={promos.includes('campaign')} />}

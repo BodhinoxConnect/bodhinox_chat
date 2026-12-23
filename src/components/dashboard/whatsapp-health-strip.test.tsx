@@ -29,7 +29,7 @@ describe('WhatsAppHealthStripView', () => {
     expect(render(null)).toContain('Checking connection');
     const failed = render(null, true);
     expect(failed).toContain('Status unavailable');
-    expect(failed).toContain('data-quality="UNKNOWN"');
+    expect(failed).not.toContain('Quality rating');
     expect(failed).toContain('Retry');
   });
 

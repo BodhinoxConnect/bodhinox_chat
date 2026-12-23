@@ -86,7 +86,7 @@ function ChannelRow({ channel, title, href, detail, tone, status, meta, children
       <div className="min-w-36 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {href
-            ? <Link href={href} className="text-foreground focus-visible:ring-ring/50 rounded text-[15px] font-semibold tracking-tight outline-none hover:underline focus-visible:ring-2">{title}</Link>
+            ? <Link href={href} className="text-foreground focus-visible:ring-ring/50 relative rounded text-[15px] after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] font-semibold tracking-tight outline-none hover:underline focus-visible:ring-2">{title}</Link>
             : <span className="text-foreground text-[15px] font-semibold tracking-tight">{title}</span>}
           <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold', PILL[tone])}>
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
@@ -136,7 +136,8 @@ export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, ca
   );
 }
 
-const LINE_LINK = 'text-primary focus-visible:ring-ring/50 inline-flex min-h-9 items-center rounded px-1 font-medium outline-none hover:underline focus-visible:ring-2';
+// 36px tall to the eye; the space around it brings the tap area to 44px.
+const LINE_LINK = "relative after:absolute after:-inset-x-1 after:-inset-y-1 after:content-[''] text-primary focus-visible:ring-ring/50 inline-flex min-h-9 items-center rounded px-1 font-medium outline-none hover:underline focus-visible:ring-2";
 
 const action = cn(buttonVariants({ variant: 'outline' }), 'min-h-11 max-lg:bg-secondary sm:min-h-9');
 
@@ -159,7 +160,8 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
     <div data-testid="whatsapp-health" data-support-area="home.whatsapp-health">
       <ChannelRow channel="whatsapp" title="WhatsApp" tone={tone} status={t(state)}
         detail={state === 'disconnected' ? t('connectHint') : (health?.displayPhoneNumber ?? null)}
-        meta={state !== 'disconnected' && (
+        // Without an answer from WhatsApp there is no rating or limit to show, only the status.
+        meta={state !== 'disconnected' && state !== 'unavailable' && (
           <dl className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
             <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
               <dt className="text-muted-foreground">{t('qualityLabel')}</dt>
