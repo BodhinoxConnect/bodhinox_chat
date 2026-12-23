@@ -164,8 +164,14 @@ export function scopesFromPermissions(granted: readonly string[]): string[] {
  */
 export async function probePageLink(pageId: string, pageToken: string): Promise<{ id: string; username: string | null } | null> {
   if (!/^\d{1,32}$/.test(pageId)) throw new InstagramError('invalid_request');
-  const result = await metaGet<{ instagram_business_account?: { id?: unknown; username?: unknown } }>(
-    `${FACEBOOK_BASE}/${pageId}?fields=instagram_business_account%7Bid%2Cusername%7D`, pageToken, 'page link');
+  const ask = (fields: string) => metaGet<{ instagram_business_account?: { id?: unknown; username?: unknown } }>(
+    `${FACEBOOK_BASE}/${pageId}?fields=${fields}`, pageToken, 'page link');
+  // The username is an extra: a token that may not read it (codes 10, 100, 2xx) must not fail the whole health check.
+  const result = await ask('instagram_business_account%7Bid%2Cusername%7D').catch((error: unknown) => {
+    const code = error instanceof MetaApiError ? error.code ?? 0 : 0;
+    if (code === 10 || code === 100 || (code >= 200 && code <= 299)) return ask('instagram_business_account');
+    throw error;
+  });
   const { id, username } = result.instagram_business_account ?? {};
   if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) return null;
   return { id, username: typeof username === 'string' ? username.trim().slice(0, 64) || null : null };

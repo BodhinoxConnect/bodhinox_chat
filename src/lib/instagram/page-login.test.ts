@@ -256,4 +256,19 @@ describe('when enabled', () => {
     expect(await probePageLink('501', PAGE_TOKEN)).toBeNull();
     expect(await codeOf(probePageLink('5/../x', PAGE_TOKEN))).toBe('invalid_request');
   });
+
+  it('still reads the Page link when Meta refuses the username, and passes every other refusal on', async () => {
+    const refuse = (code: number, status = 400) => json({ error: { message: 'no', type: 'OAuthException', code } }, status);
+    fetchMock.mockResolvedValueOnce(refuse(10)).mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001' } }));
+    expect(await probePageLink('501', PAGE_TOKEN)).toEqual({ id: '17841400000000001', username: null });
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/fields=instagram_business_account$/);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(200)).mockResolvedValueOnce(refuse(200));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 200 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(190));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 190 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
