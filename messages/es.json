@@ -7355,7 +7355,7 @@
       "removeField": "Quitar condición",
       "deletedField": "Campo eliminado",
       "fieldsSummary": "{count, plural, one {# condición de contacto} other {# condiciones de contacto}}",
-      "fieldsOff": "Las condiciones sobre datos del contacto están desactivadas ahora. Esta regla no coincide con ningún chat y no se puede guardar hasta que vuelvan."
+      "fieldsOff": "Las condiciones sobre datos del contacto están desactivadas ahora. Esta regla no coincide con ningún chat hasta que vuelvan. Puedes cambiar el resto de la regla o desactivarla."
     },
     "teams": {
       "title": "Equipos",

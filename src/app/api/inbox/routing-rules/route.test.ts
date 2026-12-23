@@ -105,6 +105,10 @@ describe('routing rules routes', () => {
       expect([res.status, (await res.json()).code]).toEqual([400, 'invalid_conditions']);
       expect(h.create).not.toHaveBeenCalled();
     });
+    it('reach the update while the switch is off, which compares them with the stored rule', async () => {
+      expect((await PUT(req('PUT', { ...withFields, enabled: false }), params)).status).toBe(200);
+      expect(h.update).toHaveBeenCalledWith(tenant, RULE, expect.objectContaining({ enabled: false, conditions: { contact_fields: [{ field: 'city', op: 'equals', value: 'pune' }] } }));
+    });
     it('are saved while it is on; an unknown custom field is a 400', async () => {
       vi.stubEnv('ROUTING_V2_ENABLED', 'true');
       expect(await (await GET()).json()).toEqual({ rules: [], routing_v2_available: true });

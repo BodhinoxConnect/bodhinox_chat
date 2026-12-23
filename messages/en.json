@@ -7355,7 +7355,7 @@
       "removeField": "Remove condition",
       "deletedField": "Deleted field",
       "fieldsSummary": "{count, plural, one {# contact condition} other {# contact conditions}}",
-      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat and can't be saved until they are back."
+      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off."
     },
     "teams": {
       "title": "Teams",
