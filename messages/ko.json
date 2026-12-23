@@ -12763,7 +12763,7 @@
         "loadError": "카테고리를 불러오지 못했습니다."
       },
       "meta": {
-        "description": "옵션은 SKU와 콘텐츠 ID가 같을 때 Meta 카탈로그 사본과 연결됩니다. 가져오기는 초안만 만들며, 기존 항목은 바뀌지 않고 검토 전에는 게시되지 않습니다.",
+        "description": "상품은 SKU로 연결됩니다. 가져오기는 초안만 추가하며, 기존 상품은 바뀌지 않고 검토 전에는 게시되지 않습니다.",
         "linked": "연결됨 ({count})",
         "variantsWithout": "Meta 카탈로그에 없는 옵션 ({count})",
         "metaWithout": "이 카탈로그에 없는 Meta 상품 ({count})",
@@ -12776,7 +12776,7 @@
         "imported": "초안 {count}개 생성, {skipped}개 건너뜀"
       },
       "metaSync": {
-        "title": "Meta 카탈로그 전체 동기화",
+        "title": "Meta로 상품 보내기",
         "description": "Bodhinox가 이 상품들을 Meta 카탈로그에 만들고 업데이트합니다. 이름, 설명, 가격, 재고, 사진, 브랜드, 상품 페이지 링크가 전송됩니다. 켜기 전까지는 꺼져 있습니다. Meta에서 삭제되는 것은 없습니다.",
         "enable": "상품을 Meta 카탈로그에 동기화",
         "on": "켜짐",
@@ -12823,7 +12823,7 @@
       },
       "editor": {
         "notFound": "이 상품이 없습니다.",
-        "back": "카탈로그",
+        "back": "모든 상품",
         "reviewed": "{date, date, medium} 콘텐츠 검토됨",
         "notReviewed": "콘텐츠가 아직 검토되지 않음",
         "publishHint": "상품을 공개하면 이름, 설명, 고지 사항의 검토자로 기록됩니다. 가격이 있는 변형이 하나 이상 필요합니다.",
@@ -12980,7 +12980,7 @@
       "csv": {
         "export": "CSV 내보내기",
         "title": "CSV로 상품 가져오기",
-        "description": "옵션(변형) 하나당 한 행입니다. 각 행은 SKU로 기존 옵션과 연결되고, 새 SKU는 추가됩니다. 저장하기 전에 미리보기를 확인할 수 있습니다.",
+        "description": "옵션마다 한 행이며 SKU로 연결됩니다. 저장하기 전에 바뀔 내용을 보여줍니다.",
         "file": "CSV 파일",
         "rules": "열: sku(필수), name, description, category, tags(|로 구분), brand, product_type, status, options(Size=M|Color=Red), price, compare_at_price, stock, track_inventory, weight_grams, image_urls(|로 구분). 비어 있는 셀은 현재 값을 그대로 둡니다. 새 상품은 status 열에서 달리 지정하지 않으면 임시저장으로 저장됩니다. 최대 5MB, 5,000행.",
         "working": "파일을 읽는 중",
@@ -13055,7 +13055,10 @@
           "failed": "저장하지 못했습니다."
         },
         "import": "CSV 가져오기",
-        "moreColumns": "추가 열: cost(팀 전용), barcode."
+        "moreColumns": "추가 열: cost(팀 전용), barcode.",
+        "chooseFile": "파일 선택",
+        "changeFile": "다른 파일 선택",
+        "columnsHelp": "파일에 넣을 수 있는 열"
       },
       "platform": {
         "open": "Shopify / WooCommerce에서 가져오기",
@@ -13064,7 +13067,7 @@
         "working": "불러오는 중",
         "loadFailed": "연결 정보를 불러오지 못했습니다. 닫고 다시 시도하세요.",
         "notConnected": "이 스토어는 아직 연결되지 않았습니다.",
-        "openSettings": "설정 → 연동 열기",
+        "openSettings": "설정에서 연결",
         "shopifyScope": "{shop}은(는) 연결되어 있지만 상품 접근 권한이 추가되기 전에 연결되었습니다. 설정에서 다시 연결하고 상품 접근(read_products)을 승인한 뒤 돌아오세요.",
         "shopifyReady": "연결됨: {shop}. 이미 승인한 권한으로 상품을 읽습니다.",
         "store": "스토어",
@@ -25664,7 +25667,6 @@
     "defaultReply": {
       "title": "기본 답장",
       "description": "다른 플로우가 처리하지 않는 메시지에 답합니다.",
-      "flow": "기본 답장 플로우",
       "noFlow": "아직 기본 답장이 없습니다.",
       "create": "기본 답장 추가",
       "edit": "플로우 편집",
@@ -26015,7 +26017,6 @@
       "account": "Instagram 계정",
       "flow": "플로우",
       "key": "키",
-      "link": "링크",
       "copy": "링크 복사",
       "copied": "링크를 복사했습니다.",
       "copyFailed": "링크를 복사하지 못했습니다. 직접 선택해서 복사하세요.",
@@ -26458,7 +26459,9 @@
       "unsubscribedNote": "구독을 취소한 사람에게는 플로우, 자동화, 기본 답장, AI가 Instagram 메시지를 보내지 않습니다. 팀은 여전히 직접 답장할 수 있습니다.",
       "loadFailed": "이 설정을 불러오지 못했습니다.",
       "retry": "다시 시도",
-      "loading": "불러오는 중"
+      "loading": "불러오는 중",
+      "optOutTitle": "구독을 취소할 때",
+      "optInTitle": "구독할 때"
     },
     "moderation": {
       "tab": "댓글 관리",

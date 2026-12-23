@@ -12763,7 +12763,7 @@
         "loadError": "Categories could not be loaded."
       },
       "meta": {
-        "description": "Variants are matched to the mirrored Meta catalogue by SKU = content ID. Importing creates draft products only; nothing existing is changed and nothing is published until you review it.",
+        "description": "Products are matched by SKU. Importing only adds drafts: nothing you already have changes, and nothing is published until you review it.",
         "linked": "Linked ({count})",
         "variantsWithout": "Variants not in the Meta catalogue ({count})",
         "metaWithout": "Meta products not in this catalogue ({count})",
@@ -12776,7 +12776,7 @@
         "imported": "{count} drafts created, {skipped} skipped"
       },
       "metaSync": {
-        "title": "Full Meta catalogue sync",
+        "title": "Send products to Meta",
         "description": "Bodhinox creates and updates these products in your Meta catalogue: name, description, price, stock, picture, brand and a link to the product page. Off until you turn it on. Nothing is ever deleted in Meta.",
         "enable": "Sync products to the Meta catalogue",
         "on": "On",
@@ -12823,7 +12823,7 @@
       },
       "editor": {
         "notFound": "This product does not exist.",
-        "back": "Catalogue",
+        "back": "All products",
         "reviewed": "Content reviewed {date, date, medium}",
         "notReviewed": "Content not reviewed yet",
         "publishHint": "Making a product live records you as the reviewer of the name, description and disclosure. It needs at least one priced variant.",
@@ -12980,7 +12980,7 @@
       "csv": {
         "export": "Export CSV",
         "title": "Import products from CSV",
-        "description": "One row per variant. A row is matched to an existing variant by its SKU; a new SKU is added. You see a dry run before anything is saved.",
+        "description": "One row per variant, matched by its SKU. You see what will change before anything is saved.",
         "file": "CSV file",
         "rules": "Columns: sku (required), name, description, category, tags (separated by |), brand, product_type, status, options (Size=M|Color=Red), price, compare_at_price, stock, track_inventory, weight_grams, image_urls (separated by |). A blank cell leaves the current value as it is. New products are saved as drafts unless the status column says otherwise. Up to 5 MB and 5,000 rows.",
         "working": "Reading the file",
@@ -13055,7 +13055,10 @@
           "failed": "Could not be saved."
         },
         "import": "Import CSV",
-        "moreColumns": "Also: cost (your team only) and barcode."
+        "moreColumns": "Also: cost (your team only) and barcode.",
+        "chooseFile": "Choose file",
+        "changeFile": "Choose another",
+        "columnsHelp": "Columns the file can have"
       },
       "platform": {
         "open": "Import from Shopify / WooCommerce",
@@ -13064,7 +13067,7 @@
         "working": "Loading",
         "loadFailed": "Could not load the connections. Close this and try again.",
         "notConnected": "This store is not connected yet.",
-        "openSettings": "Open Settings → Integrations",
+        "openSettings": "Connect in Settings",
         "shopifyScope": "{shop} is connected, but it was connected before product access was added. Reconnect it in Settings and approve access to products (read_products), then come back.",
         "shopifyReady": "Connected: {shop}. Products are read with the access you already approved.",
         "store": "Store",
@@ -25664,7 +25667,6 @@
     "defaultReply": {
       "title": "Default reply",
       "description": "Answer messages that no other flow handles.",
-      "flow": "Default reply flow",
       "noFlow": "No default reply yet.",
       "create": "Add default reply",
       "edit": "Edit flow",
@@ -26015,7 +26017,6 @@
       "account": "Instagram account",
       "flow": "Flow",
       "key": "Key",
-      "link": "Link",
       "copy": "Copy link",
       "copied": "Link copied.",
       "copyFailed": "Couldn’t copy the link. Select it and copy it instead.",
@@ -26458,7 +26459,9 @@
       "unsubscribedNote": "While someone is unsubscribed, flows, automations, the default reply and the AI do not message them on Instagram. Your team can still reply by hand.",
       "loadFailed": "Could not load these settings.",
       "retry": "Try again",
-      "loading": "Loading"
+      "loading": "Loading",
+      "optOutTitle": "When someone unsubscribes",
+      "optInTitle": "When someone subscribes"
     },
     "moderation": {
       "tab": "Moderate",

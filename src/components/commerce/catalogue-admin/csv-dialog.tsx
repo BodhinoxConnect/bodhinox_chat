@@ -7,13 +7,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   fetchImportJobs, importProductCsv, previewProductCsv, type ImportJobView, type ImportPreview, type RowError,
@@ -27,6 +26,7 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
   const errorText = useCatalogueError();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,12 +49,13 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
     wasActive.current = active;
   }, [active, onDone]);
 
-  const reset = () => { setText(null); setPreview(null); setError(null); setOutcome(null); if (input.current) input.current.value = ""; };
+  const reset = () => { setText(null); setFileName(null); setPreview(null); setError(null); setOutcome(null); if (input.current) input.current.value = ""; };
   const close = (next: boolean) => { if (!next) reset(); onOpenChange(next); };
 
   async function pick(file: File | undefined) {
     reset();
     if (!file) return;
+    setFileName(file.name);
     if (file.size > MAX_BYTES) { setError(t("tooLarge")); return; }
     setBusy(true);
     const content = await file.text();
@@ -90,12 +91,19 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="csv-file">{t("file")}</Label>
-            <Input id="csv-file" ref={input} type="file" accept=".csv,text/csv" disabled={busy || active}
-              onChange={(e) => void pick(e.target.files?.[0])} />
-            <p className="text-xs text-muted-foreground">{t("rules")} {t("moreColumns")}</p>
-          </div>
+          <FormRows>
+            <FormRow label={t("file")} help={fileName ? <span className="break-all">{fileName}</span> : undefined}>
+              <input ref={input} type="file" accept=".csv,text/csv" className="hidden" tabIndex={-1} aria-hidden
+                onChange={(e) => void pick(e.target.files?.[0])} />
+              <Button type="button" variant="outline" disabled={busy || active} onClick={() => input.current?.click()}>
+                <Upload className="h-4 w-4" />{t(fileName ? "changeFile" : "chooseFile")}
+              </Button>
+            </FormRow>
+          </FormRows>
+          <details>
+            <summary className="w-fit cursor-pointer rounded-md text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">{t("columnsHelp")}</summary>
+            <p className="mt-2 text-[13px] text-muted-foreground">{t("rules")} {t("moreColumns")}</p>
+          </details>
           {busy && <div className="flex justify-center p-2"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label={t("working")} /></div>}
           {error && <p role="alert" className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
 

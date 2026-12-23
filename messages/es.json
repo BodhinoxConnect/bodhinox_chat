@@ -12763,7 +12763,7 @@
         "loadError": "No se pudieron cargar las categorías."
       },
       "meta": {
-        "description": "Las variantes se vinculan al catálogo de Meta copiado cuando el SKU coincide con el ID de contenido. Importar solo crea borradores; no cambia nada existente ni publica nada hasta que lo revises.",
+        "description": "Los productos se vinculan por SKU. Importar solo añade borradores: lo que ya tienes no cambia y no se publica nada hasta que lo revises.",
         "linked": "Vinculados ({count})",
         "variantsWithout": "Variantes que no están en el catálogo de Meta ({count})",
         "metaWithout": "Productos de Meta que no están en este catálogo ({count})",
@@ -12776,7 +12776,7 @@
         "imported": "{count} borradores creados, {skipped} omitidos"
       },
       "metaSync": {
-        "title": "Sincronización completa del catálogo de Meta",
+        "title": "Enviar productos a Meta",
         "description": "Bodhinox crea y actualiza estos productos en tu catálogo de Meta: nombre, descripción, precio, existencias, imagen, marca y un enlace a la página del producto. Desactivado hasta que lo actives. Nunca se elimina nada en Meta.",
         "enable": "Sincronizar productos con el catálogo de Meta",
         "on": "Activado",
@@ -12823,7 +12823,7 @@
       },
       "editor": {
         "notFound": "Este producto no existe.",
-        "back": "Catálogo",
+        "back": "Todos los productos",
         "reviewed": "Contenido revisado el {date, date, medium}",
         "notReviewed": "Contenido aún sin revisar",
         "publishHint": "Al hacer visible un producto quedas registrado como revisor del nombre, la descripción y la información legal. Necesita al menos una variante con precio.",
@@ -12980,7 +12980,7 @@
       "csv": {
         "export": "Exportar CSV",
         "title": "Importar productos desde CSV",
-        "description": "Una fila por variante. Cada fila se asocia a una variante existente por su SKU; un SKU nuevo se agrega. Ves una simulación antes de guardar nada.",
+        "description": "Una fila por variante, vinculada por su SKU. Verás qué cambiará antes de guardar nada.",
         "file": "Archivo CSV",
         "rules": "Columnas: sku (obligatoria), name, description, category, tags (separadas por |), brand, product_type, status, options (Size=M|Color=Red), price, compare_at_price, stock, track_inventory, weight_grams, image_urls (separadas por |). Una celda vacía deja el valor actual como está. Los productos nuevos se guardan como borrador salvo que la columna status indique otra cosa. Hasta 5 MB y 5.000 filas.",
         "working": "Leyendo el archivo",
@@ -13055,7 +13055,10 @@
           "failed": "No se pudo guardar."
         },
         "import": "Importar CSV",
-        "moreColumns": "Además: cost (solo su equipo) y barcode."
+        "moreColumns": "Además: cost (solo su equipo) y barcode.",
+        "chooseFile": "Elegir archivo",
+        "changeFile": "Elegir otro",
+        "columnsHelp": "Columnas que puede tener el archivo"
       },
       "platform": {
         "open": "Importar desde Shopify / WooCommerce",
@@ -13064,7 +13067,7 @@
         "working": "Cargando",
         "loadFailed": "No se pudieron cargar las conexiones. Cierra esto e inténtalo de nuevo.",
         "notConnected": "Esta tienda aún no está conectada.",
-        "openSettings": "Abrir Ajustes → Integraciones",
+        "openSettings": "Conectar en Ajustes",
         "shopifyScope": "{shop} está conectada, pero se conectó antes de añadir el acceso a productos. Vuelve a conectarla en Ajustes y aprueba el acceso a productos (read_products); luego regresa.",
         "shopifyReady": "Conectada: {shop}. Los productos se leen con el acceso que ya aprobaste.",
         "store": "Tienda",
@@ -25664,7 +25667,6 @@
     "defaultReply": {
       "title": "Respuesta predeterminada",
       "description": "Responde los mensajes que ningún otro flujo atiende.",
-      "flow": "Flujo de respuesta predeterminada",
       "noFlow": "Todavía no hay respuesta predeterminada.",
       "create": "Añadir respuesta predeterminada",
       "edit": "Editar flujo",
@@ -26015,7 +26017,6 @@
       "account": "Cuenta de Instagram",
       "flow": "Flujo",
       "key": "Clave",
-      "link": "Enlace",
       "copy": "Copiar enlace",
       "copied": "Enlace copiado.",
       "copyFailed": "No se pudo copiar el enlace. Selecciónalo y cópialo.",
@@ -26458,7 +26459,9 @@
       "unsubscribedNote": "Mientras alguien esté dado de baja, los flujos, las automatizaciones, la respuesta predeterminada y la IA no le escriben por Instagram. Tu equipo aún puede responder manualmente.",
       "loadFailed": "No se pudo cargar esta configuración.",
       "retry": "Reintentar",
-      "loading": "Cargando"
+      "loading": "Cargando",
+      "optOutTitle": "Cuando alguien cancela",
+      "optInTitle": "Cuando alguien se suscribe"
     },
     "moderation": {
       "tab": "Moderar",

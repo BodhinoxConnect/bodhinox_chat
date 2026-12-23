@@ -60,12 +60,12 @@ export function SearchListingFields({ value, onChange, images, readOnly, hint, a
         <div className="space-y-1">
           <Label htmlFor="p-seo-title">{t("seoTitle")}</Label>
           <Input id="p-seo-title" value={value.seoTitle} maxLength={SEO_TITLE_MAX} readOnly={readOnly} onChange={set("seoTitle")} />
-          <p className="text-xs text-muted-foreground">{t("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>
+          {value.seoTitle.trim() && <p className="text-xs text-muted-foreground">{t("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor="p-seo-desc">{t("seoDescription")}</Label>
           <Textarea id="p-seo-desc" rows={3} value={value.seoDescription} maxLength={SEO_DESCRIPTION_MAX} readOnly={readOnly} onChange={set("seoDescription")} />
-          <p className="text-xs text-muted-foreground">{t("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>
+          {value.seoDescription.trim() && <p className="text-xs text-muted-foreground">{t("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>}
         </div>
         {images.length > 0 && (
           <div className="space-y-1">

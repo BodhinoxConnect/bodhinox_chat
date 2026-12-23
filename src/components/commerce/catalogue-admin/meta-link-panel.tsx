@@ -71,8 +71,10 @@ export function MetaLinkPanel({ canManage }: { canManage: boolean }) {
           <ul className="divide-y divide-separator rounded-2xl border border-border bg-card text-sm">
             {report.linked.map((l) => (
               <li key={l.variant_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                <span className="text-xs text-muted-foreground">{l.sku}</span>
-                <span className="text-foreground">{l.product_name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-foreground">{l.product_name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{l.sku}</span>
+                </span>
                 <span className="ml-auto text-xs text-muted-foreground">
                   {t("prices", { ours: money(l.price_minor, report.currency), meta: money(l.meta_price_minor, l.meta_currency) })}
                 </span>
@@ -85,9 +87,12 @@ export function MetaLinkPanel({ canManage }: { canManage: boolean }) {
       <div className="space-y-2">
         <h2 className="text-sm font-semibold text-foreground">{t("variantsWithout", { count: report.variants_without_meta.length })}</h2>
         {report.variants_without_meta.length === 0 ? <p className="text-sm text-muted-foreground">{t("none")}</p> : (
-          <ul className="flex flex-wrap gap-2 text-xs">
+          <ul className="divide-y divide-separator rounded-2xl border border-border bg-card text-sm">
             {report.variants_without_meta.map((v) => (
-              <li key={v.variant_id} className="rounded border border-border px-2 py-1">{v.sku} · {v.product_name}</li>
+              <li key={v.variant_id} className="px-3 py-2">
+                <span className="block truncate text-foreground">{v.product_name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{v.sku}</span>
+              </li>
             ))}
           </ul>
         )}
@@ -116,8 +121,10 @@ export function MetaLinkPanel({ canManage }: { canManage: boolean }) {
                   <Checkbox aria-label={m.name} disabled={!m.importable} checked={selected.has(m.meta_product_id)}
                     onCheckedChange={() => toggle(m.meta_product_id)} />
                 )}
-                <span className="text-xs text-muted-foreground">{m.retailer_id}</span>
-                <span className="text-foreground">{m.name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-foreground">{m.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{m.retailer_id}</span>
+                </span>
                 {!m.importable && <span className="text-xs text-destructive">{t("notImportable")}</span>}
                 <span className="ml-auto text-xs text-muted-foreground">{money(m.price_minor, m.currency)}</span>
               </li>
