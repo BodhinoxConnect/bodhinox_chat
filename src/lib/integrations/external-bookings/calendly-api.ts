@@ -36,11 +36,11 @@ function refuse(status: number): never {
 
 /** Subscribes the whole organization, or only this member when the token is not an organization admin's (403). */
 export async function createCalendlySubscription(input: { accessToken: string; callbackUrl: string; signingKey: string }):
-Promise<{ scope: 'organization' | 'user'; subscriptionUri: string | null }> {
+Promise<{ scope: 'organization' | 'user'; subscriptionUri: string | null; organization: string; user: string }> {
   const me = await call(input.accessToken, '/users/me');
   if (me.status !== 200) refuse(me.status);
   const { uri: user, current_organization: organization } = me.resource;
-  if (typeof user !== 'string' || typeof organization !== 'string') refuse(502);
+  if (typeof user !== 'string' || typeof organization !== 'string' || user.length > 200 || organization.length > 200) refuse(502);
   const subscribe = (scope: 'organization' | 'user') => call(input.accessToken, '/webhook_subscriptions', {
     url: input.callbackUrl, events: ['invitee.created', 'invitee.canceled'], organization, scope,
     ...(scope === 'user' ? { user } : {}), signing_key: input.signingKey,
@@ -53,7 +53,7 @@ Promise<{ scope: 'organization' | 'user'; subscriptionUri: string | null }> {
   }
   if (made.status !== 200 && made.status !== 201) refuse(made.status);
   const uri = made.resource.uri;
-  return { scope, subscriptionUri: typeof uri === 'string' && uri.length <= 200 && uri.startsWith(`${API}/webhook_subscriptions/`) ? uri : null };
+  return { scope, organization, user, subscriptionUri: typeof uri === 'string' && uri.length <= 200 && uri.startsWith(`${API}/webhook_subscriptions/`) ? uri : null };
 }
 
 /** Best effort: undoes a subscription whose connection could not be saved. Never throws. */

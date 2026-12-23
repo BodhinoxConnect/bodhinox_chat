@@ -6956,6 +6956,8 @@ model external_booking_connections {
   /// organization | user
   calendly_scope String?
   calendly_subscription_uri String?
+  calendly_organization_uri String?
+  calendly_user_uri String?
   hourly_cap Int @default(500)
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
