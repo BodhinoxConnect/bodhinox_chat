@@ -2578,6 +2578,14 @@
         "default": null,
         "reference": null,
         "definition": "person_media_kind text"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
       }
     ],
     "broadcast_recipients": [

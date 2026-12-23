@@ -82,6 +82,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 // A/B test results (v1.4-l): the route answers 404 while the switch is off.
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
+const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
@@ -324,6 +325,10 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/ab-release', method: 'POST', params: id('broadcastId'), body: () => ({ version: 'A' }), env: AB_TEST_ON },
   { route: 'broadcasts/[id]/cost-cap', method: 'GET', params: id('broadcastId'), env: COST_CAP_ON },
   { route: 'broadcasts/[id]/cost-cap', method: 'PATCH', params: id('broadcastId'), body: () => ({ capMinor: 100000 }), env: COST_CAP_ON },
+  { route: 'broadcasts/[id]/archive', method: 'POST', params: id('broadcastId'), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/archive', method: 'DELETE', params: id('broadcastId'), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/labels', method: 'PUT', params: id('broadcastId'), body: () => ({ labels: ['p15'] }), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/orders', method: 'GET', params: id('broadcastId'), env: ORGANISE_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },

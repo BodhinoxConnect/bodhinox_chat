@@ -232,6 +232,8 @@ export interface OrderFilters {
   limit?: number;
   /** Opaque cursor from a previous page's next_cursor. */
   cursor?: string;
+  /** Only these orders. Server-side only, never parsed from the URL (a campaign's orders, v3.1-c). */
+  ids?: readonly string[];
 }
 
 export const PAYMENT_FILTERS = ['paid', 'waiting', 'refunded', 'partly_refunded', 'cod'] as const;
@@ -396,6 +398,7 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
     if (filters.tag) and.push({ tags: { has: filters.tag } });
     if (filters.payment) and.push(paymentWhere(filters.payment));
     if (filters.cashDue) and.push(CASH_DUE);
+    if (filters.ids) and.push({ id: { in: [...filters.ids] } });
     if (filters.q) {
       // A member whose numbers are masked may search a number only by its last digits.
       const phoneSearch = /\d/.test(filters.q) && (await loadPhoneMask(tx, ctx)) ? classifyMaskedPhoneSearch(filters.q) : null;

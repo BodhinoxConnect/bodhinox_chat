@@ -46,6 +46,14 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateQuery('broadcast_recipients', { projection: 'id,header_media_url,header_media_checked_at' }, tenant)).not.toThrow();
     expect(() => validateQuery('broadcasts', { projection: 'id,missing_value_mode,person_media_kind' }, tenant)).not.toThrow();
   });
+  it('reads and filters archived_at of a campaign, and lets no browser write it', () => {
+    for (const filter of [{ field: 'archived_at', op: 'is', value: null }, { field: 'archived_at', op: 'gt', value: '1970-01-01T00:00:00.000Z' }] as const) {
+      const spec = validateQuery('broadcasts', { projection: 'id,archived_at', filters: [filter] }, tenant, true);
+      expect(compileSelect(spec, tenant, true).text).toContain('archived_at');
+    }
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('broadcasts', { archived_at: '2027-03-22T00:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
+  });
   it('requires validated routes for every browser automation and step mutation', () => {
     for (const resource of ['automations', 'automation_steps', 'flows', 'flow_nodes']) {
       const values =
