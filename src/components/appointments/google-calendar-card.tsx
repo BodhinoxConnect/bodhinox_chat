@@ -69,13 +69,18 @@ export function CalendarCardView({ state, canConnect = true, loadFailed = false,
           : <GroupedListRow
               title={state?.google_email ? t('connectedAs', { email: state.google_email }) : t('connect')}
               subtitle={notes.length ? notes.join(' ') : undefined}
+              className="[&_.truncate]:whitespace-normal"
             />}
       </SettingsGroup>
     </section>
   );
 }
 
-export function GoogleCalendarCard({ canEdit, mode }: { canEdit: boolean; mode: GoogleCalendarCardMode }) {
+export function GoogleCalendarCard({ canEdit, mode, refreshKey }: {
+  canEdit: boolean; mode: GoogleCalendarCardMode;
+  /** Changes when the practitioners do: one may have been linked to this member. */
+  refreshKey: number;
+}) {
   const t = useTranslations('Integrations.googleCalendar');
   const confirm = useConfirm();
   const outcome = useSearchParams().get('google_calendar');
@@ -96,7 +101,7 @@ export function GoogleCalendarCard({ canEdit, mode }: { canEdit: boolean; mode: 
     }
   }, []);
 
-  useEffect(() => { if (mode !== 'off') void load(); }, [mode, load]);
+  useEffect(() => { if (mode !== 'off') void load(); }, [mode, load, refreshKey]);
 
   useEffect(() => {
     if (!outcome) return;

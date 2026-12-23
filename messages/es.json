@@ -19362,7 +19362,7 @@
     },
     "googleCalendar": {
       "inCalendar": "En Google Calendar",
-      "notInCalendar": "No se pudo añadir a Google Calendar",
+      "notInCalendar": "No se pudo actualizar Google Calendar",
       "eventNote": "Reservado en Bodhinox Connect"
     }
   },

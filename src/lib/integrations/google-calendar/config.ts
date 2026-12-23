@@ -37,14 +37,14 @@ export const BUSY_FRESH_MS = 300_000;
 export const BUSY_BOOKING_FRESH_MS = 20_000;
 /** Saved busy times older than this are ignored: slots then come from our own data. */
 export const BUSY_MAX_AGE_MS = 1_800_000;
-/** After a failed read a slot list does not try (and wait for) Google again for this long. A booking always tries. */
+/** After a failed read a slot list does not try (and wait for) Google again for this long. A booking with one calendar always tries. */
 export const BUSY_ERROR_PAUSE_MS = 60_000;
 /** The longest range asked for in one free/busy call (Google does not document its limit). */
 export const BUSY_WINDOW_MAX_DAYS = 60;
 export const BUSY_MAX_BLOCKS = 2000;
 export const READ_TIMEOUT_MS = 4_000;
 export const WRITE_TIMEOUT_MS = 10_000;
-/** Calendars one slot list re-reads at most; the rest use what is saved. */
+/** Calendars one slot list or booking re-reads at most; the rest use what is saved. */
 export const MAX_REFRESH_PER_CALL = 10;
 
 const trimmed = (value: string | undefined): string | null => {
