@@ -1002,6 +1002,14 @@
         "definition": "spam_cleared_at timestamptz"
       },
       {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
         "name": "phone_app_reply_at",
         "type": "timestamptz",
         "nullable": true,

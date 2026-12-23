@@ -24,6 +24,7 @@ import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
 import { HandoffReminderCard } from '@/components/settings/inbox/handoff-reminder-card';
 import { DeletedMessagesCard } from '@/components/settings/inbox/deleted-messages-card';
+import { ResolveCard } from '@/components/settings/inbox/resolve-card';
 import { ReadReceiptsCard } from '@/components/settings/inbox/read-receipts-card';
 import { SpamProtectionCard } from '@/components/settings/inbox/spam-protection-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
@@ -241,6 +242,8 @@ function SettingsPageInner() {
         <ReadReceiptsCard canEdit={canEditSettings} />
         {/* left-c: the same, while WHATSAPP_MESSAGE_DELETE_ENABLED is off. */}
         <DeletedMessagesCard canEdit={canEditSettings} />
+        {/* v3.0-a: renders nothing while RESOLVE_HANDBACK_ENABLED and RESOLVE_SUMMARY_ENABLED are both off. */}
+        <ResolveCard canEdit={canEditSettings} />
         {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
         {canEditSettings && <SpamProtectionCard />}
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>

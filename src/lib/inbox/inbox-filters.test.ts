@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery } from './inbox-filters';
+import { isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -135,5 +135,36 @@ describe('From ads view (ie-d)', () => {
     expect(matchesInboxFilter(ad, 'from-ads', now)).toBe(true);
     expect(matchesInboxFilter(conversation, 'from-ads', now)).toBe(false);
     expect(matchesInboxFilter({ ...ad, spam_at: '2026-10-24T11:00:00Z' }, 'from-ads', now, undefined, { spamOn: true })).toBe(false);
+  });
+});
+
+describe('Archived view (v3.0-a)', () => {
+  const at = (hour: number) => `2026-10-24T${String(hour).padStart(2, '0')}:00:00Z`;
+  const closed = { ...conversation, id: 'c1', status: 'closed' as const, unread_count: 1, resolved_at: at(8) };
+  const archived = { ...closed, archived_at: at(9) };
+  it('counts a chat as archived only while it is resolved and was not resolved again since', () => {
+    expect(isArchived(closed)).toBe(false);
+    expect(isArchived({ ...archived, status: 'open' })).toBe(false);
+    expect(isArchived({ ...archived, archived_at: at(7) })).toBe(false);
+    expect(isArchived({ ...archived, archived_at: at(8) })).toBe(true);
+    expect(isArchived(archived)).toBe(true);
+    expect(isArchived({ ...archived, resolved_at: null })).toBe(true);
+  });
+  it('holds an archived chat and no other view does', () => {
+    const folders = { archiveOn: true, labelsByConversation: new Map([['c1', new Set(['11111111-1111-4111-8111-111111111111'])]]) };
+    for (const filter of ['all', 'closed', 'unread', 'lifecycle-resolved', 'label-11111111-1111-4111-8111-111111111111'] as const) {
+      expect(matchesInboxFilter(archived, filter, now, undefined, folders), filter).toBe(false);
+      expect(matchesInboxFilter(closed, filter, now, undefined, folders), filter).toBe(true);
+    }
+    expect(matchesInboxFilter(archived, 'archived', now, undefined, folders)).toBe(true);
+    expect(matchesInboxFilter(closed, 'archived', now, undefined, folders)).toBe(false);
+  });
+  it('means nothing while the switch is off, and never holds a spam chat', () => {
+    expect(matchesInboxFilter(archived, 'all', now)).toBe(true);
+    expect(matchesInboxFilter(archived, 'archived', now)).toBe(false);
+    expect(matchesInboxFilter({ ...archived, spam_at: at(9) }, 'archived', now, undefined, { spamOn: true, archiveOn: true })).toBe(false);
+  });
+  it('is a known filter', () => {
+    expect(parseInboxFilter('archived')).toBe('archived');
   });
 });

@@ -24,6 +24,7 @@ import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
 import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { archivedSql, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from './resolve-flags';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -132,6 +133,9 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
       return adLeadFollowupEnabled()
         ? Prisma.sql`EXISTS (SELECT 1 FROM ad_referrals r WHERE r.account_id = c.account_id AND r.conversation_id = c.id)`
         : Prisma.sql`FALSE`;
+    case 'archived':
+      // archiveSql picks the chats.
+      return inboxArchiveEnabled() ? TRUE : Prisma.sql`FALSE`;
     default:
       return Prisma.sql`FALSE`;
   }
@@ -194,12 +198,23 @@ function spamSql(query: InboxListQuery): Prisma.Sql | null {
   return query.filter === 'spam' ? Prisma.sql`c.spam_at IS NOT NULL` : Prisma.sql`c.spam_at IS NULL`;
 }
 
+/**
+ * v3.0-a: archived chats are in the Archived view and in no other; null (no condition) while the switch is off. Spam wins
+ * over archive: the Spam view also holds the archived ones, or a chat that is both would be in no view.
+ */
+function archiveSql(query: InboxListQuery): Prisma.Sql | null {
+  if (!inboxArchiveEnabled() || (query.filter === 'spam' && spamProtectionEnabled())) return null;
+  return query.filter === 'archived' ? archivedSql('c') : Prisma.sql`NOT ${archivedSql('c')}`;
+}
+
 /** The inbox itself: this workspace, conversations the member may see, the page's channel. */
 function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
   const parts = [Prisma.sql`c.account_id = ${accountId}::uuid`, Prisma.raw(conversationVisibleSql('c'))];
   if (query.scope !== 'all') parts.push(Prisma.sql`c.channel = ${query.scope}`);
   const spam = spamSql(query);
   if (spam) parts.push(spam);
+  const archive = archiveSql(query);
+  if (archive) parts.push(archive);
   return and(parts);
 }
 
@@ -240,17 +255,22 @@ export function decodeListCursor(value: string, sort: Sort): Cursor {
 
 const SAFE_COLUMN = /^[a-z_][a-z0-9_]*$/;
 const VIRTUAL = new Set(['last_customer_message_at', 'last_reply_at']);
-let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[]; spam: boolean } | null = null;
+let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[]; spam: boolean; archive: boolean } | null = null;
 const SPAM_COLUMNS = new Set(['spam_at', 'spam_reason', 'spam_cleared_at']);
+const ARCHIVE_COLUMNS = new Set(['archived_at']);
 /** The columns the browser may read (contracts.ts), as the conversations resource returns them. */
 function columns() {
   // spam-a: the spam columns are part of a row only while the switch is on.
   const spam = spamProtectionEnabled();
-  if (columnCache?.spam !== spam) {
+  // v3.0-a: archived_at the same way.
+  const archive = inboxArchiveEnabled();
+  if (columnCache?.spam !== spam || columnCache.archive !== archive) {
     const names = getResource('conversations', true).read
-      .filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name) && (spam || !SPAM_COLUMNS.has(name)));
+      .filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name) && (spam || !SPAM_COLUMNS.has(name))
+        && (archive || !ARCHIVE_COLUMNS.has(name)));
     columnCache = {
       spam,
+      archive,
       conversation: Prisma.raw(names.map((name) => `c."${name}"`).join(', ')),
       contact: getResource('contacts', true).read,
       tag: getResource('tags', true).read,
@@ -315,7 +335,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -433,8 +453,11 @@ export async function listInboxConversations(
       result.companies = companies.map((row) => row.company);
       const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled(),
         ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}),
-        ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled()) result.features = features;
+        ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}),
+        // v3.0-a: a resolve has follow-ups (use POST /api/conversations/{id}/resolve), and chats can be archived.
+        ...(resolveHandbackEnabled() || resolveSummaryEnabled() ? { resolve_actions: true as const } : {}),
+        ...(inboxArchiveEnabled() ? { archive: true as const } : {}) };
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive) result.features = features;
     }
     return result;
   });
@@ -475,8 +498,9 @@ export async function matchInboxConversations(
   return withTenant(ctx, async (tx) => {
     const maskPhones = await prepare(tx, ctx);
     const spam = spamSql(query);
+    const archive = archiveSql(query);
     const matches = and([snoozeSql(query), folderSql(query.filter), narrowingSql(query, maskPhones), sessionSql(query),
-      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : [])]);
+      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : []), ...(archive ? [archive] : [])]);
     const raw = await tx.$queryRaw<(RawRow & { matches: boolean })[]>(Prisma.sql`
       SELECT ${ROW_SELECT(query.filter)}, (${matches}) AS matches FROM ${FROM}
       WHERE c.account_id = ${ctx.accountId}::uuid AND ${Prisma.raw(conversationVisibleSql('c'))} AND ${pickRows}

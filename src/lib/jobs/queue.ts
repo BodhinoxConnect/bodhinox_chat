@@ -91,7 +91,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
-  'tickets.event', 'tickets.solved_message']);
+  'tickets.event', 'tickets.solved_message',
+  // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
+  'inbox.resolve_summary']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

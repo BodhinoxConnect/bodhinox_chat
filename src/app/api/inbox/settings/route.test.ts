@@ -28,6 +28,7 @@ const settings = {
   timezone: 'UTC', working_hours: {}, away_message_enabled: false, away_message: null,
   auto_resolve_after_hours: null, sla_first_response_minutes: 30,
 };
+const resolveOff = { resolve_handback_available: false, resolve_summary_available: false };
 const put = (body: unknown) => PUT(new Request('http://x/api/inbox/settings', { method: 'PUT', body: JSON.stringify(body) }));
 
 beforeEach(() => {
@@ -43,7 +44,7 @@ describe('GET /api/inbox/settings', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await res.json()).toEqual({ settings, read_receipts_available: false, message_delete_available: false, workload_routing_available: false });
+    expect(await res.json()).toEqual({ settings, read_receipts_available: false, message_delete_available: false, workload_routing_available: false, ...resolveOff });
     expect(h.load).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role });
   });
 });
@@ -54,7 +55,7 @@ describe('read receipts (v1.3-q)', () => {
   it('tells a viewer whether the switch is on', async () => {
     vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
     h.role = 'viewer';
-    expect(await (await GET()).json()).toEqual({ settings, read_receipts_available: true, message_delete_available: false, workload_routing_available: false });
+    expect(await (await GET()).json()).toEqual({ settings, read_receipts_available: true, message_delete_available: false, workload_routing_available: false, ...resolveOff });
   });
   it('stores the setting for an admin only', async () => {
     vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
@@ -62,7 +63,7 @@ describe('read receipts (v1.3-q)', () => {
     expect((await put(body)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
     h.role = 'admin';
-    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: true, message_delete_available: false, workload_routing_available: false });
+    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: true, message_delete_available: false, workload_routing_available: false, ...resolveOff });
     const bad = await put({ ...settings, send_read_receipts: 'yes' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ code: 'invalid_read_receipts' });
@@ -84,7 +85,7 @@ describe('messages a customer deletes (left-c)', () => {
     }
     expect(h.save).not.toHaveBeenCalled();
     h.role = 'admin';
-    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: false, message_delete_available: true, workload_routing_available: false });
+    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: false, message_delete_available: true, workload_routing_available: false, ...resolveOff });
     const bad = await put({ ...settings, keep_customer_deleted_messages: 'yes' });
     expect([bad.status, (await bad.json()).code]).toEqual([400, 'invalid_keep_deleted']);
   });
@@ -113,6 +114,28 @@ describe('assignment method (ie-c)', () => {
     h.role = 'agent';
     expect((await put(body)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('after a resolve (v3.0-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const body = { ...settings, resolve_handback_enabled: false, resolve_summary_enabled: true };
+  it('ignores each setting while its own switch is off, and reports both switches', async () => {
+    expect(await (await put(body)).json()).toMatchObject({ settings, ...resolveOff });
+    expect(h.save).toHaveBeenLastCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, settings);
+    vi.stubEnv('RESOLVE_HANDBACK_ENABLED', 'true');
+    await put(body);
+    expect(h.save).toHaveBeenLastCalledWith(expect.anything(), { ...settings, resolve_handback_enabled: false });
+    expect(await (await GET()).json()).toMatchObject({ resolve_handback_available: true, resolve_summary_available: false });
+    vi.stubEnv('RESOLVE_SUMMARY_ENABLED', 'true');
+    await put(body);
+    expect(h.save).toHaveBeenLastCalledWith(expect.anything(), body);
+  });
+  it('names a bad value', async () => {
+    const bad = await put({ ...settings, resolve_handback_enabled: 'yes' });
+    const answer = await bad.json();
+    expect([bad.status, answer.code]).toEqual([400, 'invalid_resolve_handback']);
+    expect(answer.error).toContain('bot');
   });
 });
 

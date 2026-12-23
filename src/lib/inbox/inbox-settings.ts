@@ -20,7 +20,8 @@ import {
  * minutes before one reminder about an AI handoff nobody took (0 = off), (v1.3-q)
  * whether WhatsApp customers see blue ticks when their chat is read, (left-c) whether a
  * WhatsApp message the customer deleted is kept with a label, and (ie-c) whether
- * automatic assignment takes turns or picks the member with the fewest open chats. Every member reads
+ * automatic assignment takes turns or picks the member with the fewest open chats, and (v3.0-a) whether a member's
+ * resolve gives the chat back to the bot and writes an AI summary note. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -32,7 +33,8 @@ export const MAX_SLA_MINUTES = 10080;
 export type InboxSettingsErrorCode =
   | 'invalid_timezone' | 'invalid_working_hours' | 'invalid_away_message' | 'invalid_auto_resolve' | 'invalid_sla'
   | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder'
-  | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method';
+  | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method'
+  | 'invalid_resolve_handback' | 'invalid_resolve_summary';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -80,6 +82,8 @@ function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
     send_read_receipts: row.send_read_receipts === true,
     keep_customer_deleted_messages: row.keep_customer_deleted_messages === true,
     auto_assign_method: (AUTO_ASSIGN_METHODS as readonly string[]).includes(row.auto_assign_method) ? row.auto_assign_method as AutoAssignMethod : 'round_robin',
+    resolve_handback_enabled: row.resolve_handback_enabled !== false,
+    resolve_summary_enabled: row.resolve_summary_enabled === true,
   };
 }
 
@@ -88,7 +92,7 @@ export async function readInboxSettings(tx: TenantTransaction, accountId: string
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT timezone,working_hours,away_message_enabled,away_message,
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
     agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-    keep_customer_deleted_messages,auto_assign_method
+    keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -142,6 +146,10 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   if (keepDeleted !== undefined && typeof keepDeleted !== 'boolean') throw new InboxSettingsError('invalid_keep_deleted');
   const method = input.auto_assign_method;
   if (method !== undefined && !(AUTO_ASSIGN_METHODS as readonly unknown[]).includes(method)) throw new InboxSettingsError('invalid_assignment_method');
+  const handback = input.resolve_handback_enabled;
+  if (handback !== undefined && typeof handback !== 'boolean') throw new InboxSettingsError('invalid_resolve_handback');
+  const summary = input.resolve_summary_enabled;
+  if (summary !== undefined && typeof summary !== 'boolean') throw new InboxSettingsError('invalid_resolve_summary');
   return {
     timezone: input.timezone,
     working_hours: workingHours,
@@ -157,6 +165,8 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
     ...(readReceipts === undefined ? {} : { send_read_receipts: readReceipts }),
     ...(keepDeleted === undefined ? {} : { keep_customer_deleted_messages: keepDeleted }),
     ...(method === undefined ? {} : { auto_assign_method: method as AutoAssignMethod }),
+    ...(handback === undefined ? {} : { resolve_handback_enabled: handback }),
+    ...(summary === undefined ? {} : { resolve_summary_enabled: summary }),
   };
 }
 
@@ -187,18 +197,21 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const readReceipts = settings.send_read_receipts ?? null;
   const keepDeleted = settings.keep_customer_deleted_messages ?? null;
   const method = settings.auto_assign_method ?? null;
+  const handback = settings.resolve_handback_enabled ?? null;
+  const summary = settings.resolve_summary_enabled ?? null;
   return withTenant(tenant, async (tx) => {
     const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
         agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-        keep_customer_deleted_messages,auto_assign_method)
+        keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled)
       VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
         ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
         ${pause}::integer,COALESCE(${assign}::text,'rules'),COALESCE(${visibility}::text,'all'),
         COALESCE(${reminder}::integer,15),COALESCE(${readReceipts}::boolean,false),
-        COALESCE(${keepDeleted}::boolean,false),COALESCE(${method}::text,'round_robin'))
+        COALESCE(${keepDeleted}::boolean,false),COALESCE(${method}::text,'round_robin'),
+        COALESCE(${handback}::boolean,true),COALESCE(${summary}::boolean,false))
       ON CONFLICT(account_id) DO UPDATE SET timezone=EXCLUDED.timezone,working_hours=EXCLUDED.working_hours,
         away_message_enabled=EXCLUDED.away_message_enabled,away_message=EXCLUDED.away_message,
         auto_resolve_after_hours=EXCLUDED.auto_resolve_after_hours,sla_first_response_minutes=EXCLUDED.sla_first_response_minutes,
@@ -211,7 +224,9 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
         handoff_reminder_minutes=COALESCE(${reminder}::integer, workspace_inbox_settings.handoff_reminder_minutes),
         send_read_receipts=COALESCE(${readReceipts}::boolean, workspace_inbox_settings.send_read_receipts),
         keep_customer_deleted_messages=COALESCE(${keepDeleted}::boolean, workspace_inbox_settings.keep_customer_deleted_messages),
-        auto_assign_method=COALESCE(${method}::text, workspace_inbox_settings.auto_assign_method)`;
+        auto_assign_method=COALESCE(${method}::text, workspace_inbox_settings.auto_assign_method),
+        resolve_handback_enabled=COALESCE(${handback}::boolean, workspace_inbox_settings.resolve_handback_enabled),
+        resolve_summary_enabled=COALESCE(${summary}::boolean, workspace_inbox_settings.resolve_summary_enabled)`;
     return readInboxSettings(tx, tenant.accountId);
   });
 }

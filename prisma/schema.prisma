@@ -177,7 +177,10 @@ model conversations {
   spam_at DateTime? @db.Timestamptz(6)
   spam_reason String?
   spam_cleared_at DateTime? @db.Timestamptz(6)
+  /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
@@ -1769,6 +1772,10 @@ model workspace_inbox_settings {
   keep_customer_deleted_messages Boolean @default(false)
   /// ie-c (20270313100000_auto_assign_method): 'round_robin' | 'fewest_open', who automatic assignment picks among several members.
   auto_assign_method String @default("round_robin")
+  /// v3.0-a (20270319100100_inbox_resolve_settings): a member's resolve gives the chat back to the bot.
+  resolve_handback_enabled Boolean @default(true)
+  /// v3.0-a (20270319100100_inbox_resolve_settings): a member's resolve writes an AI summary note (uses AI credits).
+  resolve_summary_enabled Boolean @default(false)
 }
 
 model routing_rules {

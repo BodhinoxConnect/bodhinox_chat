@@ -1,6 +1,8 @@
 // POST /api/inbox/conversations/bulk — one action on many conversations (agent and above).
 //   { action: { type: 'assign', agentId: uuid | null } | { type: 'resolve' }
-//             | { type: 'label', labelId } | { type: 'read' } | { type: 'unread' },
+//             | { type: 'label', labelId } | { type: 'read' } | { type: 'unread' }
+//             | { type: 'archive' } | { type: 'unarchive' } (v3.0-a: invalid_request while INBOX_ARCHIVE_ENABLED is
+//               off; archive skips open chats, so changed can be below matched),
 //     target: { ids: uuid[] (1..500) } | { query: '<list query parameters>' } }
 //   ids: the ticked rows; ids the member may not act on (another workspace,
 //   hidden by agent visibility, gone) are left alone and listed in refusedIds.
