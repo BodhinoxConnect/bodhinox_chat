@@ -2399,6 +2399,7 @@ No order edit while a payment is still being booked (fix-m, wave 35.1, `feat/fix
 - **Check after turning it on:** **Sales › Tickets** lists the tickets. Give one a due day of yesterday: within two minutes its assignee gets "A ticket is overdue", once. In **Ticket settings** turn the solved message on; solve a ticket of a test chat that wrote in the last 24 hours with **Tell the customer it is solved** ticked: one message arrives and the ticket says so.
 - **Tickets left without a link:** a ticket whose contact and chat were deleted the ordinary way (the note in part 1) is now listed on **Sales › Tickets** for owners, admins, its assignee and its creator. A later contact erasure still cannot find it.
 - **An outcome of "We could not confirm this was sent":** look in the chat, then settle it in **Settings › Needs review** (**Was sent** or **Send again**); the message is never sent again by itself.
+- **Shops on their own web address:** `/tickets` and `/tickets/...` stay with the shop (a seller's own redirects) until the variable is on for Bodhinox-Web; then they answer the plain 404 there. If a seller has such a redirect, it stops working at that point: look for `from_path` starting with `/tickets` in `shop_redirects` first.
 - **Rollback:** unset the variable on web, then on the worker. Queued solved messages are closed as not sent, queued webhooks are dropped, and endpoints keep their ticket events without receiving any. Leave the migrations in place.
 
 ### Flow canvas on a phone (v2.2-c), off by default
