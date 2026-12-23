@@ -32,7 +32,7 @@ function Photo({ src, className }: { src: string; className?: string }) {
 /** One campaign message goes out to several customers, and their answers come back beside it. */
 function CampaignPicture() {
   const t = useTranslations('Dashboard.promos.campaign');
-  const people = [['Priya', 'reply', '52px'], ['Meera', 'reply2', '0px'], ['Arjun', 'reply3', '-52px']] as const;
+  const people = [['Priya', 'reply', '52px'], ['Ravi', 'reply2', '0px'], ['Arjun', 'reply3', '-52px']] as const;
   return (
     <div className={cn('flex h-full justify-center px-4 py-3', wa.wallpaper)}>
       <div className={cn('flex h-full w-full max-w-96 items-center gap-3', css.stage)}>

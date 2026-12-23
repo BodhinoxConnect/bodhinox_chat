@@ -133,7 +133,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
       >
         <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="bg-primary text-primary-foreground ring-card absolute top-0.5 end-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ring-2">
+          <span className="bg-primary text-primary-foreground ring-card absolute -top-0.5 -end-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ring-2">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}

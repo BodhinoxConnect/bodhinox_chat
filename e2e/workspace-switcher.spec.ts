@@ -32,7 +32,7 @@ test.describe('workspace switcher', () => {
     };
     await expectWorkspace(workspace.name);
 
-    // One workspace: no switch list, but "All workspaces" and "Create workspace".
+    // One workspace: no switch list, but "All workspaces" and "Add workspace".
     await menu.click();
     await expect(page.getByRole('menuitem', { name: 'All workspaces' })).toBeVisible();
     await expect(page.getByText('Switch workspace')).toHaveCount(0);

@@ -117,6 +117,8 @@ function SupportCenterOn() {
   // A question asked here stays in the thread column once sent (its id arrives in the URL just after).
   const threadId = asking ? created?.conversation.id ?? null : selected;
   const showThread = asking || selected !== null;
+  // Nothing asked yet: one empty state, without filters or an empty second column.
+  const none = list?.length === 0 && !showThread;
   const current = thread && thread.conversation.id === threadId ? thread : null;
 
   const rows = (items: SupportConversationView[], labelledBy?: string) => (
@@ -130,8 +132,7 @@ function SupportCenterOn() {
   const listBody = listError && !list ? <InlineError message={t("loadFailed")} onRetry={refreshList} />
     : !list ? <PageLoading rows={5} />
     : list.length === 0 ? (
-      <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")}
-        action={<Button onClick={ask} className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+      <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")} />
     ) : shown.length === 0 ? (
       <EmptyState icon={Search} title={t("page.noMatch")}
         action={<Button variant="outline" onClick={() => setFilter(NO_FILTER)} className="min-h-11 sm:min-h-9">{t("page.clear")}</Button>} />
@@ -154,9 +155,13 @@ function SupportCenterOn() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title={t("page.title")} className="mb-4"
-        subtitle={<span>{t("page.subtitle")}</span>}
-        primaryAction={<Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+        subtitle={t("page.subtitle")}
+        primaryAction={!none && !(asking && !created) && <Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
 
+      {none ? (
+        <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")} className="m-auto"
+          action={<Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+      ) : (
       <div className="bg-card flex min-h-0 flex-1 overflow-hidden rounded-2xl ring-1 ring-black/[0.06] dark:ring-white/10">
         {/* List */}
         <section data-support-area="support.list" aria-label={t("tabs.messages")}
@@ -232,6 +237,7 @@ function SupportCenterOn() {
           </aside>
         )}
       </div>
+      )}
 
       {!wide && (
         <Sheet open={detailsOpen && !!current} onOpenChange={setDetailsOpen}>

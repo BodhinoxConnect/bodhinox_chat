@@ -172,7 +172,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('placeholder')}
           aria-label={t('trigger')}
-          className="h-14 flex-1 rounded-none border-0 bg-transparent px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px] dark:bg-transparent"
+          className="h-14 flex-1 rounded-none border-0 bg-transparent! px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px]"
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'Enter') {
               const first = results.current?.querySelector<HTMLAnchorElement>('a');
