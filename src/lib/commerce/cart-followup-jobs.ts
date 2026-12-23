@@ -20,6 +20,10 @@
  * The COD confirmation also serves a WooCommerce order whose store asks (v1.4-d, WOOCOMMERCE_COD_CONFIRM_ENABLED): the
  * buyer may have no chat yet, the template must have two quick replies (they carry the order's answers), and the answer
  * is queued for the store.
+ *
+ * v3.1-f (COD_FOLLOWUP_ENABLED, then per workspace): recording the question as sent queues one reminder (cod-followup.ts, which
+ * reuses codSendPlanTx and sendCodPlan), an answer sets the order's cod_* tag, and an answer after the automatic cancel is
+ * recorded for staff (cod_late_answer) and never changes the order.
  * Logs carry ids and codes only: no phone numbers, message text, discount codes or carts.
  */
 import { botPausedSql } from '@/lib/inbox/spam/config';
@@ -46,6 +50,7 @@ import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
   abandonedCartSkip, cartStepDueAt, codConfirmButtonId, codTransition, isCodConfirmation, parseCodConfirmReply, queueCartStepTx,
 } from './cart-followups';
+import { codFollowupActiveTx, codFollowupEnabled, codLateReplyIntentKey, queueCodReminderTx, setCodTagTx } from './cod-followup-rules';
 import { cartReminderSeriesEnabled, CART_SERIES_LIMITS, type CartSeriesStep, type CartStepStatus } from './cart-series-config';
 import { findCouponTx, issueAutoCouponTx } from './coupons';
 import { loadCartSeriesTx } from './marketing-settings';
@@ -438,12 +443,17 @@ export interface CodConfirmJobPayload { orderId: string }
 export const codConfirmIntentKey = (orderId: string) => `order:${orderId}:cod_confirm`;
 export const codConfirmReplyIntentKey = (orderId: string) => `order:${orderId}:cod_confirm_reply`;
 
-type CodPlan =
-  | { kind: 'done' }
-  | { kind: 'settle'; outcome: Outcome; uncertain?: boolean }
+export type CodSend =
   | { kind: 'buttons'; contactId: string; conversationId: string; ref: string }
   | { kind: 'template'; contactId: string; /** Null: no chat yet, opened on configId just before the send. */ conversationId: string | null;
       contactPhone: string | null; configId: string; template: TemplateRow; values: string[]; buttons: { yes: number; no: number } | null };
+export type CodSendPlan = CodSend | { kind: 'settle'; outcome: Outcome; uncertain?: boolean };
+type CodPlan = CodSendPlan | { kind: 'done' };
+
+/** The order columns a COD message is planned from. */
+export interface CodOrderRow { id: string; external_id: string | null; status: string; payment_method: string;
+  cod_confirmation: string | null; contact_id: string | null; conversation_id: string | null; whatsapp_config_id: string | null;
+  created_at: Date; source: string; external_number: string | null; external_store_id: string | null; external_status: string | null }
 
 /** How the buyer knows the order: a store's order by its own number, never by our key (it holds the store id). */
 export function codReference(order: { id: string; source: string; external_id: string | null; external_number: string | null }): string {
@@ -452,17 +462,18 @@ export function codReference(order: { id: string; source: string; external_id: s
 }
 
 async function settleCod(accountId: string, orderId: string, outcome: Outcome) {
-  await worker(accountId, (tx) => tx.$executeRaw`INSERT INTO order_messages(account_id,order_id,kind,status,reason)
-    VALUES(${accountId}::uuid,${orderId}::uuid,'cod_confirm',${outcome.status},${outcome.reason})
-    ON CONFLICT(account_id,order_id,kind) DO UPDATE SET status=EXCLUDED.status,reason=EXCLUDED.reason,updated_at=now()
-    WHERE order_messages.resolved_at IS NULL`);
+  await worker(accountId, async (tx) => {
+    await tx.$executeRaw`INSERT INTO order_messages(account_id,order_id,kind,status,reason)
+      VALUES(${accountId}::uuid,${orderId}::uuid,'cod_confirm',${outcome.status},${outcome.reason})
+      ON CONFLICT(account_id,order_id,kind) DO UPDATE SET status=EXCLUDED.status,reason=EXCLUDED.reason,updated_at=now()
+      WHERE order_messages.resolved_at IS NULL`;
+    if (outcome.status === 'sent') await queueCodReminderTx(tx, accountId, orderId, new Date());
+  });
 }
 
 async function planCodConfirm(accountId: string, orderId: string, now: Date): Promise<CodPlan> {
   return worker(accountId, async (tx): Promise<CodPlan> => {
-    const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; payment_method: string;
-      cod_confirmation: string | null; contact_id: string | null; conversation_id: string | null; whatsapp_config_id: string | null;
-      created_at: Date; source: string; external_number: string | null; external_store_id: string | null; external_status: string | null }[]>`
+    const [order] = await tx.$queryRaw<CodOrderRow[]>`
       SELECT id::text AS id, source, external_id, external_number, external_store_id, external_status, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, created_at
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
@@ -479,53 +490,59 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
     if (intent?.status === 'failed') return { kind: 'settle', outcome: { status: 'failed', reason: 'provider_rejected' } };
     if (intent) return { kind: 'settle', outcome: { status: 'outcome_unknown', reason: 'uncertain' }, uncertain: true };
 
-    const skip = (reason: string): CodPlan => ({ kind: 'settle', outcome: { status: 'skipped', reason } });
-    const block = (reason: string): CodPlan => ({ kind: 'settle', outcome: { status: 'blocked', reason } });
-    const fail = (reason: string): CodPlan => ({ kind: 'settle', outcome: { status: 'failed', reason } });
-    if (woo) {
-      const [store] = await tx.$queryRaw<{ asks: boolean; on_hold: boolean }[]>`SELECT cod_confirm_enabled AS asks, cod_confirm_on_hold AS on_hold FROM woocommerce_stores
-        WHERE account_id=${accountId}::uuid AND id::text=${order.external_store_id}`;
-      if (!store) return skip('store_disconnected');
-      if (!store.asks || (isWooOnHold(order) && !store.on_hold)) return skip('disabled');
-    }
-    if (!order.contact_id) return skip('contact_missing');
-    const [contact] = await tx.$queryRaw<ContactRow[]>`
-      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
-      WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
-    if (!contact) return skip('contact_missing');
-    const consent = consentRefusal(contact, order.created_at);
-    if (consent) return skip(consent);
-    if (await isSuspended(tx, accountId)) return block('workspace_suspended');
-    if (!resolveContactSendTarget(contact)) return fail('no_address');
-    const conversation = await pickConversation(tx, accountId, contact.id, order.conversation_id, true);
-    if (!conversation && !woo) return fail('no_conversation');
-    // A store's buyer normally has no chat yet: the template opens one, which needs a phone number.
-    if (!conversation && !contact.phone) return fail('no_address');
-    // The button message is a bot message: an agent's takeover holds it back (staff see the order as pending).
-    if (conversation?.bot_paused) return block('bot_paused');
-    let config;
-    try {
-      if (conversation) assertWhatsAppConversation(conversation);
-      config = await getNumberConfig(tx, accountId, conversation?.whatsapp_config_id ?? order.whatsapp_config_id);
-    } catch (error) {
-      if (error instanceof NoNumberError) return fail('number_unavailable');
-      throw error;
-    }
-    if (isNumberDisconnected(config)) return fail('number_unavailable');
-    const ref = codReference(order);
-    if (conversation && windowOpen(conversation, now)) return { kind: 'buttons', contactId: contact.id, conversationId: conversation.id, ref };
-    // A shop order's template only asks, and the answer reaches staff in the chat: its buttons may be in any order. A
-    // WooCommerce order's must have exactly two quick replies (the first confirms, the second cancels), which carry the answer.
-    const setting = await noticeTemplate(tx, accountId, 'cod_confirm');
-    if (!setting) return block('no_template');
-    const template = await loadTemplate(tx, accountId, setting.name, setting.language);
-    const refusal = orderTemplateOutcome(template, config, NOTICE_TEMPLATE_CATEGORY.cod_confirm);
-    if (refusal || !template) return { kind: 'settle', outcome: refusal ?? { status: 'blocked', reason: 'template_not_found' } };
-    const buttons = woo ? codTemplateButtons(template.buttons) : null;
-    if (woo && !buttons) return block('template_buttons_missing');
-    return { kind: 'template', contactId: contact.id, conversationId: conversation?.id ?? null, contactPhone: contact.phone,
-      configId: config.id, template, values: [contact.name || '-', ref], buttons };
+    return codSendPlanTx(tx, accountId, order, now);
   });
+}
+
+/** How a COD message for this order goes out now: buttons inside the window, else the template; or why it may not (`settle`). */
+export async function codSendPlanTx(tx: TenantTransaction, accountId: string, order: CodOrderRow, now: Date): Promise<CodSendPlan> {
+  const woo = order.source === 'woocommerce';
+  const skip = (reason: string): CodSendPlan => ({ kind: 'settle', outcome: { status: 'skipped', reason } });
+  const block = (reason: string): CodSendPlan => ({ kind: 'settle', outcome: { status: 'blocked', reason } });
+  const fail = (reason: string): CodSendPlan => ({ kind: 'settle', outcome: { status: 'failed', reason } });
+  if (woo) {
+    const [store] = await tx.$queryRaw<{ asks: boolean; on_hold: boolean }[]>`SELECT cod_confirm_enabled AS asks, cod_confirm_on_hold AS on_hold FROM woocommerce_stores
+      WHERE account_id=${accountId}::uuid AND id::text=${order.external_store_id}`;
+    if (!store) return skip('store_disconnected');
+    if (!store.asks || (isWooOnHold(order) && !store.on_hold)) return skip('disabled');
+  }
+  if (!order.contact_id) return skip('contact_missing');
+  const [contact] = await tx.$queryRaw<ContactRow[]>`
+    SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
+    WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
+  if (!contact) return skip('contact_missing');
+  const consent = consentRefusal(contact, order.created_at);
+  if (consent) return skip(consent);
+  if (await isSuspended(tx, accountId)) return block('workspace_suspended');
+  if (!resolveContactSendTarget(contact)) return fail('no_address');
+  const conversation = await pickConversation(tx, accountId, contact.id, order.conversation_id, true);
+  if (!conversation && !woo) return fail('no_conversation');
+  // A store's buyer normally has no chat yet: the template opens one, which needs a phone number.
+  if (!conversation && !contact.phone) return fail('no_address');
+  // The button message is a bot message: an agent's takeover holds it back (staff see the order as pending).
+  if (conversation?.bot_paused) return block('bot_paused');
+  let config;
+  try {
+    if (conversation) assertWhatsAppConversation(conversation);
+    config = await getNumberConfig(tx, accountId, conversation?.whatsapp_config_id ?? order.whatsapp_config_id);
+  } catch (error) {
+    if (error instanceof NoNumberError) return fail('number_unavailable');
+    throw error;
+  }
+  if (isNumberDisconnected(config)) return fail('number_unavailable');
+  const ref = codReference(order);
+  if (conversation && windowOpen(conversation, now)) return { kind: 'buttons', contactId: contact.id, conversationId: conversation.id, ref };
+  // A shop order's template only asks, and the answer reaches staff in the chat: its buttons may be in any order. A
+  // WooCommerce order's must have exactly two quick replies (the first confirms, the second cancels), which carry the answer.
+  const setting = await noticeTemplate(tx, accountId, 'cod_confirm');
+  if (!setting) return block('no_template');
+  const template = await loadTemplate(tx, accountId, setting.name, setting.language);
+  const refusal = orderTemplateOutcome(template, config, NOTICE_TEMPLATE_CATEGORY.cod_confirm);
+  if (refusal || !template) return { kind: 'settle', outcome: refusal ?? { status: 'blocked', reason: 'template_not_found' } };
+  const buttons = woo ? codTemplateButtons(template.buttons) : null;
+  if (woo && !buttons) return block('template_buttons_missing');
+  return { kind: 'template', contactId: contact.id, conversationId: conversation?.id ?? null, contactPhone: contact.phone,
+    configId: config.id, template, values: [contact.name || '-', ref], buttons };
 }
 
 /** The message of a COD confirmation: a short question and the two buttons. */
@@ -539,6 +556,54 @@ export function codConfirmPayload(orderId: string, ref: string) {
       { id: codConfirmButtonId(orderId, 'no'), title: t('codConfirmNo') },
     ],
   };
+}
+
+/**
+ * Sends a planned COD message once under `key` (opening the buyer's chat first when there is none). Returns the refusal decided
+ * before the intent (nothing was sent), or null when it went out; throws what dispatchOnce throws. `payload` replaces the buttons
+ * message; `beforeSend` runs inside the intent, directly before the provider call, and may still refuse with NotDispatchedError.
+ */
+export async function sendCodPlan(accountId: string, orderId: string, key: string, p: CodSend,
+  opts: { payload?: ReturnType<typeof codConfirmPayload>; beforeSend?: () => Promise<void>;
+    /** Claims the key again after an attempt that provably sent nothing. */ retryRejected?: boolean } = {}): Promise<Outcome | null> {
+  const db = createAdminClient({ accountId, role: 'owner' });
+  const userId = await resolveAuditUserId(db, accountId);
+  let conversationId = p.conversationId;
+  if (!conversationId && p.kind === 'template') {
+    // Decided before the intent: a refusal here sent nothing.
+    const refuse = (reason: string): Outcome => ({ status: 'failed', reason });
+    const digits = normalizePhone(p.contactPhone ?? '');
+    if (!digits) return refuse('no_address');
+    let opened;
+    try {
+      opened = await resolveConversationByPhone(db, accountId, `+${digits}`, null, { whatsappConfigId: p.configId });
+    } catch (error) {
+      if (error instanceof SendMessageError && error.status === 400) return refuse('number_unavailable');
+      throw error; // a database error: the job tries again
+    }
+    // The phone belongs to another contact now: their tap would not count for this order.
+    if (opened.contactId !== p.contactId) return refuse('no_conversation');
+    conversationId = opened.conversationId;
+  }
+  const base = { accountId, userId, conversationId: conversationId!, contactId: p.contactId };
+  if (p.kind === 'buttons') {
+    await dispatchOnce(accountId, key, async () => {
+      await opts.beforeSend?.();
+      return engineSendInteractive({ ...base, orderNotice: true, payload: opts.payload ?? codConfirmPayload(orderId, p.ref) });
+    }, { retryRejected: opts.retryRejected });
+  } else {
+    const template = p.template;
+    const body = followupBodyValues(template, p.values);
+    const buttonParams = p.buttons && { [p.buttons.yes]: codConfirmButtonId(orderId, 'yes'), [p.buttons.no]: codConfirmButtonId(orderId, 'no') };
+    await dispatchOnce(accountId, key, async () => {
+      await opts.beforeSend?.();
+      return engineSendTemplate({
+        ...base, serviceMessage: true, templateName: template.name, language: template.language ?? undefined, params: body,
+        bodyValuesOnly: false, messageParams: { body, ...(buttonParams ? { buttonParams } : {}) },
+      });
+    }, { retryRejected: opts.retryRejected });
+  }
+  return null;
 }
 
 /** Run one COD confirmation job. An uncertain send is recorded in the order_messages ledger and never repeated. */
@@ -560,41 +625,11 @@ export async function handleCodConfirmJob(
     await settleCod(accountId, orderId, p.outcome);
     return p.outcome;
   }
-  const db = createAdminClient({ accountId, role: 'owner' });
-  const userId = await resolveAuditUserId(db, accountId);
-  let conversationId = p.conversationId;
-  if (!conversationId && p.kind === 'template') {
-    // Decided before the intent: a refusal here sent nothing.
-    const refuse = async (reason: string): Promise<Outcome> => {
-      const outcome: Outcome = { status: 'failed', reason };
-      await settleCod(accountId, orderId, outcome);
-      return outcome;
-    };
-    const digits = normalizePhone(p.contactPhone ?? '');
-    if (!digits) return refuse('no_address');
-    let opened;
-    try {
-      opened = await resolveConversationByPhone(db, accountId, `+${digits}`, null, { whatsappConfigId: p.configId });
-    } catch (error) {
-      if (error instanceof SendMessageError && error.status === 400) return refuse('number_unavailable');
-      throw error; // a database error: the job tries again
-    }
-    // The phone belongs to another contact now: their tap would not count for this order.
-    if (opened.contactId !== p.contactId) return refuse('no_conversation');
-    conversationId = opened.conversationId;
-  }
-  const base = { accountId, userId, conversationId: conversationId!, contactId: p.contactId };
   try {
-    if (p.kind === 'buttons') {
-      await dispatchOnce(accountId, codConfirmIntentKey(orderId), () => engineSendInteractive({ ...base, orderNotice: true, payload: codConfirmPayload(orderId, p.ref) }));
-    } else {
-      const template = p.template;
-      const body = followupBodyValues(template, p.values);
-      const buttonParams = p.buttons && { [p.buttons.yes]: codConfirmButtonId(orderId, 'yes'), [p.buttons.no]: codConfirmButtonId(orderId, 'no') };
-      await dispatchOnce(accountId, codConfirmIntentKey(orderId), () => engineSendTemplate({
-        ...base, serviceMessage: true, templateName: template.name, language: template.language ?? undefined, params: body,
-        bodyValuesOnly: false, messageParams: { body, ...(buttonParams ? { buttonParams } : {}) },
-      }));
+    const refused = await sendCodPlan(accountId, orderId, codConfirmIntentKey(orderId), p);
+    if (refused) {
+      await settleCod(accountId, orderId, refused);
+      return refused;
     }
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
@@ -627,10 +662,10 @@ export interface CodConfirmReplyInput {
 export interface CodConfirmReplyResult {
   /** True when the tap was a valid answer from the order's own contact: bots and the away message then stay silent. */
   handled: boolean;
-  outcome: 'confirmed' | 'declined' | 'ignored';
+  outcome: 'confirmed' | 'declined' | 'ignored' | /** v3.1-f: after the automatic cancel; recorded for staff. */ 'late';
 }
 
-type Claim = { kind: 'not_ours' } | { kind: 'applied'; state: 'confirmed' | 'declined'; ref: string };
+type Claim = { kind: 'not_ours' } | { kind: 'late'; choice: 'yes' | 'no'; ref: string } | { kind: 'applied'; state: 'confirmed' | 'declined'; ref: string };
 
 /**
  * An inbound tap on a COD confirmation button (called from processInboundActions;
@@ -641,6 +676,9 @@ type Claim = { kind: 'not_ours' } | { kind: 'applied'; state: 'confirmed' | 'dec
  * finds the answer already stored and only re-runs the one reply, which
  * dispatchOnce sends once. A later tap that contradicts the stored answer is ignored.
  * A new answer on a WooCommerce order is queued for its store in the same transaction.
+ * v3.1-f: once the order was cancelled automatically (or its store was asked to and did not refuse), a tap is a late answer: one
+ * order event per choice for staff and one reply; neither the stored answer nor the order changes. When the store did not cancel,
+ * the order is still alive and the tap counts as always.
  */
 export async function handleCodConfirmReply(
   input: CodConfirmReplyInput,
@@ -655,6 +693,19 @@ export async function handleCodConfirmReply(
       contact_id: string | null; cod_confirmation: string | null; source: string; external_number: string | null; external_status: string | null }[]>`
       SELECT id::text AS id, source, external_id, external_number, external_status, status, payment_method, contact_id::text AS contact_id, cod_confirmation
       FROM orders WHERE account_id=${accountId}::uuid AND id=${parsed.orderId}::uuid FOR UPDATE`;
+    if (codFollowupEnabled() && order && order.contact_id === input.contactId && order.payment_method === 'cod') {
+      const [cancelled] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM order_events WHERE account_id=${accountId}::uuid
+        AND order_id=${order.id}::uuid AND (kind='cod_auto_cancelled' OR (kind='cod_auto_cancel_requested'
+          AND (${order.status === 'cancelled'} OR NOT EXISTS (SELECT 1 FROM order_events s WHERE s.account_id=${accountId}::uuid AND s.order_id=${order.id}::uuid
+            AND (s.kind='store_cancel_failed' OR (s.kind='store_cancel_saved' AND s.detail='status_kept')))))) LIMIT 1`;
+      if (cancelled) {
+        await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,detail,actor)
+          SELECT ${accountId}::uuid,${order.id}::uuid,'cod_late_answer',${parsed.choice},'customer'
+          WHERE NOT EXISTS (SELECT 1 FROM order_events WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND kind='cod_late_answer'
+            AND detail=${parsed.choice})`;
+        return { kind: 'late', choice: parsed.choice, ref: codReference(order) };
+      }
+    }
     if (!order || order.contact_id !== input.contactId || order.payment_method !== 'cod' || !isCodConfirmation(order.cod_confirmation)
       || !(['new', 'confirmed'].includes(order.status) || isWooOnHold(order))) return { kind: 'not_ours' };
     const next = codTransition(order.cod_confirmation, parsed.choice);
@@ -665,6 +716,7 @@ export async function handleCodConfirmReply(
       if (order.source === 'woocommerce' && wooCodConfirmEnabled()) await queueStoreCodAnswerTx(tx, accountId, order.id);
       // ie-f: a confirmed shop order may now be offered a discount to pay online.
       if (next === 'confirmed' && !isExternalOrderSource(order.source)) await queueCodPrepaidOfferTx(tx, accountId, order.id);
+      if (await codFollowupActiveTx(tx, accountId)) await setCodTagTx(tx, accountId, order.id, next === 'confirmed' ? 'cod_confirmed' : 'cod_cancelled');
       return { kind: 'applied', state: next, ref: codReference(order) };
     }
     // Already answered: the same answer again is a replay (re-run the reply stage); the opposite one changes nothing.
@@ -674,12 +726,15 @@ export async function handleCodConfirmReply(
   if (claim.kind === 'not_ours') return { handled: false, outcome: 'ignored' };
 
   const t = getT('OrderNotices');
-  const text = claim.state === 'confirmed' ? t('codConfirmThanksYes', { ref: claim.ref }) : t('codConfirmThanksNo', { ref: claim.ref });
+  const late = claim.kind === 'late';
+  const yes = late ? claim.choice === 'yes' : claim.state === 'confirmed';
+  const text = t(yes ? (late ? 'codLateAnswer' : 'codConfirmThanksYes') : 'codConfirmThanksNo', { ref: claim.ref });
+  const replyKey = (late ? codLateReplyIntentKey : codConfirmReplyIntentKey)(parsed.orderId);
   await runSend(async () => {
     try {
       const db = createAdminClient({ accountId, role: 'owner' });
       const userId = await resolveAuditUserId(db, accountId);
-      await dispatchOnce(accountId, codConfirmReplyIntentKey(parsed.orderId), () => engineSendText({
+      await dispatchOnce(accountId, replyKey, () => engineSendText({
         accountId, userId, conversationId: input.conversationId, contactId: input.contactId, text, serviceMessage: true,
       }));
     } catch (error) {
@@ -688,5 +743,5 @@ export async function handleCodConfirmReply(
       console.warn('[cod-confirm] reply not sent', 'provider_rejected');
     }
   });
-  return { handled: true, outcome: claim.state };
+  return { handled: true, outcome: late ? 'late' : claim.state };
 }

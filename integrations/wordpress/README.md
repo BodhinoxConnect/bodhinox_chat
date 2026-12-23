@@ -93,6 +93,8 @@ Cash on delivery, before `WOOCOMMERCE_COD_CONFIRM_ENABLED` is turned on for cust
 - [ ] The same answer sent twice (run the job again): no second note and no second status change.
 - [ ] A wrong secret in the plugin: the order is untouched, and after the last try the history in Bodhinox says the store refused it.
 - [ ] Cancel on an order already completed in the shop (before Bodhinox hears of it): a note only, the status stays.
+- [ ] **Must pass (1.4.0, before `COD_FOLLOWUP_ENABLED`):** automatic cancel on, answer nothing: after the reminder and the second gap
+      the order is cancelled with one note. Change the order in the shop just before that write: a note only, the status stays.
 - [ ] A shop with a security plugin (Wordfence or similar): the answer is still saved. If it is blocked, allow the route above.
 
 Last:

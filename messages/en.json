@@ -12542,7 +12542,13 @@
           "order_edited": "Order edited",
           "store_answer_saved": "Answer saved in WooCommerce",
           "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there.",
-          "cod_prepaid_paid": "Paid online with the pay-now discount"
+          "cod_prepaid_paid": "Paid online with the pay-now discount",
+          "cod_unconfirmed": "No answer to the COD question",
+          "cod_auto_cancelled": "Cancelled automatically: the customer did not confirm",
+          "cod_auto_cancel_requested": "Automatic cancel sent to WooCommerce",
+          "cod_late_answer": "Customer answered the COD question after the automatic cancel",
+          "store_cancel_saved": "Automatic cancel saved in WooCommerce",
+          "store_cancel_failed": "WooCommerce did not cancel the order automatically. Check it there."
         },
         "documents": "Documents",
         "documentKinds": {
@@ -12562,7 +12568,8 @@
           "repeat_purchase": "Reorder reminder",
           "cod_confirm": "COD confirmation",
           "review_request": "Review request",
-          "digital_delivery": "Download link"
+          "digital_delivery": "Download link",
+          "cod_reminder": "COD reminder"
         },
         "messageStatuses": {
           "sent": "Sent",
@@ -12581,7 +12588,25 @@
           "store_blocked": "the shop address is not allowed",
           "store_bad_answer": "the shop gave an unexpected answer",
           "store_disconnected": "the store is disconnected",
-          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there."
+          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there.",
+          "plugin_outdated": "the plugin is too old. Update it to version 1.4.0 or newer",
+          "customer_confirmed": "the customer answered in the meantime",
+          "cancel_withdrawn": "the automatic cancel was turned off, or the order was confirmed, paid or moved on"
+        },
+        "codFollowupReasons": {
+          "tag_only_source": "not cancelled: orders of this store are never cancelled automatically",
+          "question_not_sent": "not cancelled: the question was not sent",
+          "reminder_not_sent": "not cancelled: the reminder was not sent",
+          "customer_replied": "not cancelled: the customer wrote in the chat",
+          "order_not_open": "not cancelled: the order had already moved on",
+          "paid": "not cancelled: money was already recorded",
+          "shipment_live": "not cancelled: there is a courier shipment",
+          "prepaid_offer_open": "not cancelled: a pay-now offer is open",
+          "staff_handled": "not cancelled: your team wrote to the customer or changed the order"
+        },
+        "lateAnswers": {
+          "yes": "they want the order",
+          "no": "they do not want the order"
         }
       },
       "cod": {
@@ -12593,7 +12618,8 @@
           "pending": "COD: waiting",
           "confirmed": "COD: confirmed",
           "declined": "COD: declined"
-        }
+        },
+        "lateYes": "The customer confirmed this order after it was cancelled automatically or its cancel was requested. Check the order and contact the customer."
       },
       "filterCodConfirmation": "Filter by COD confirmation",
       "allCodConfirmations": "All COD confirmations",
@@ -14230,6 +14256,30 @@
             "failed": "Could not save. Try again."
           },
           "range": "From {min} to {max}"
+        },
+        "codFollowup": {
+          "title": "Unconfirmed cash on delivery orders",
+          "help": "When a customer does not answer the cash on delivery question, remind them once, then tag the order.",
+          "enabled": "Follow up unanswered cash on delivery orders",
+          "reminderGap": "Send the reminder after (hours)",
+          "finalGap": "Wait for an answer after the reminder (hours)",
+          "range": "From {min} to {max}",
+          "autoCancel": "Cancel the order automatically when there is still no answer",
+          "autoCancelHelp": "Only when the question and the reminder were sent, neither the customer nor your team wrote in the chat since, your team did not change the order, and the order is still open, not paid, without a courier shipment and without an open pay-now offer. Otherwise the order is only tagged cod_unconfirmed.",
+          "shopDoesNotAsk": "Your shop does not ask customers to confirm cash on delivery orders. Turn that on first.",
+          "noTemplate": "No COD confirmation template is set. Without it, no reminder is sent outside the 24-hour window, and the order is not cancelled.",
+          "notes": {
+            "template": "Outside the 24-hour window the reminder uses the COD confirmation template.",
+            "woocommerce": "WooCommerce orders are cancelled only with version 1.4.0 or newer of the WordPress plugin. An order that is still Processing there can be cancelled even if you already shipped it, so change its status in WooCommerce when you ship.",
+            "shopify": "Shopify orders are never cancelled automatically.",
+            "keep": "To keep one order, for example after a phone call, give it the tag cod_confirmed."
+          },
+          "save": "Save",
+          "saved": "Saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "failed": "Could not save. Try again."
+          }
         }
       },
       "states": "States",
@@ -19876,7 +19926,10 @@
     "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
     "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
     "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
-    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}"
+    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}",
+    "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
+    "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
+    "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."
   },
   "AiSettings": {
     "features": {

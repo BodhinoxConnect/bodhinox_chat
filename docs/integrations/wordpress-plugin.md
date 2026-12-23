@@ -16,6 +16,12 @@ until these steps are done.
 `EXTERNAL_ORDERS_ENABLED`). Before it: one approved Utility template with exactly two quick-reply buttons (the first confirms, the
 second cancels) set under Commerce > Settings, the plugin updated to 1.1.0 on each store, and the cash on delivery part of the checklist.
 
+**Automatic cancel of unconfirmed orders** (plugin 1.4.0, v3.1-f): with `COD_FOLLOWUP_ENABLED` on and "Cancel the order
+automatically" chosen under Commerce > Settings > Marketing, an order whose buyer answered neither the question nor the reminder is
+cancelled in WooCommerce through the same signed address, with the answer `unanswered`. The plugin leaves the status alone when the
+order was changed since the cancel was decided, or when the buyer's own answer is already saved. An older plugin refuses the word:
+the order is only tagged, and its history says that the plugin must be updated.
+
 **Website chat widget** (plugin 1.2.0, v1.5-j): WooCommerce > Bodhinox Connect > Website chat takes a widget's install code
 (Settings > Website chat > a widget > General > Install code) and prints the same script tag on every shop page while
 **Show the chat widget** is ticked. It needs no app switch beyond `WEBCHAT_ENABLED` (the widget itself); the site's domain
