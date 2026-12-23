@@ -205,6 +205,8 @@ function ContactsPeople() {
   const [builderOpen, setBuilderOpen] = useState(false);
   // v1.4-i: the builder offers the best-customer groups.
   const [rfmReady, setRfmReady] = useState(false);
+  // v3.1-b: the builder offers the campaign-button and form-answer conditions.
+  const [audienceTools, setAudienceTools] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
   // "Save as segment": the filters in use as the new segment's conditions.
   const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
@@ -369,6 +371,7 @@ function ContactsPeople() {
       const list = await fetchSegmentList();
       setSegments(list.segments);
       setRfmReady(list.rfmReady);
+      setAudienceTools(list.audienceTools);
     } catch {
       toast.error(t('segments.loadFailed'));
     }
@@ -1560,7 +1563,7 @@ function ContactsPeople() {
       <ImportModal
         open={importOpen}
         onOpenChange={setImportOpen}
-        onImported={fetchContacts}
+        onImported={() => { void fetchContacts(); if (audienceTools) void loadLists(); }}
       />
 
       <SegmentBuilderDialog
@@ -1568,6 +1571,7 @@ function ContactsPeople() {
         onOpenChange={setBuilderOpen}
         segment={editingSegment}
         rfmOn={rfmReady}
+        toolsOn={audienceTools}
         initialConditions={segmentPrefill ?? undefined}
         tags={allTags}
         lists={lists}

@@ -976,6 +976,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
       await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'audience.freeze_segment')
+      // A large segment frozen as a list (v3.1-b): its people are copied in one statement.
+      await (await import('@/lib/audience/freeze')).handleFreezeSegmentJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else throw new Error('Unsupported job type');
   });
 }

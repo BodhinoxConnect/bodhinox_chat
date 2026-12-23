@@ -4,12 +4,15 @@
 // (account_id, phone_normalized) unique index, so a duplicate never fails
 // the batch, and optionally updates contacts that already exist. Runs in
 // the caller's tenant transaction on the app role (RLS: agent and above).
+// With a listId (v3.1-b, AUDIENCE_TOOLS_ENABLED) every contact of the batch,
+// new or already there, also joins that list.
 // ============================================================
 
 import { z } from 'zod';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { ForbiddenError } from '@/lib/auth/errors';
-import { AudienceFilterError } from '@/lib/audience/filter';
+import { AudienceFilterError, AudienceNotFoundError } from '@/lib/audience/filter';
+import { audienceToolsEnabled } from '@/lib/audience/tools-flag';
 import { requireContactRoom } from '@/lib/billing/limits';
 import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
@@ -47,6 +50,8 @@ const rowSchema = z.object({
 const batchSchema = z.object({
   rows: z.array(rowSchema).min(1).max(IMPORT_BATCH_SIZE),
   updateExisting: z.boolean().default(false),
+  /** v3.1-b: put everyone in the batch into this list of the workspace. */
+  listId: z.string().uuid().optional(),
 }).strict();
 
 /** v1.1-i: yes / no as the two SMS consent times; a blank or any other word records nothing. Pure. */
@@ -71,12 +76,15 @@ export interface ImportBatchResult {
   fieldsSet: number;
   /** Custom field values refused: not of the field's type (a word in a number field) or an unknown field. */
   fieldsRejected: number;
+  /** New memberships in the chosen list (0 without a listId). */
+  listed: number;
 }
 
 export async function importContactBatch(ctx: TenantContext, input: unknown): Promise<ImportBatchResult> {
   const parsed = batchSchema.safeParse(input);
   if (!parsed.success) throw new AudienceFilterError(parsed.error.issues[0]?.message ?? 'Invalid import');
-  const { updateExisting } = parsed.data;
+  const { updateExisting, listId } = parsed.data;
+  if (listId && !audienceToolsEnabled()) throw new AudienceFilterError('Adding imported contacts to a list is switched off');
 
   // Keep the first row for each number, as the import preview does.
   const seen = new Set<string>();
@@ -90,6 +98,12 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
     await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     // A masked member never sees numbers, so may not write or probe them.
     if (await loadPhoneMask(tx, ctx)) throw new ForbiddenError(PHONE_MASKED_MESSAGE);
+    if (listId) {
+      // Locked for the whole batch: two imports into one list take turns, and it cannot be deleted halfway.
+      const list = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contact_lists
+        WHERE account_id=${ctx.accountId}::uuid AND id=${listId}::uuid AND freeze_state IS NULL FOR NO KEY UPDATE`;
+      if (!list.length) throw new AudienceNotFoundError('List is unavailable in this workspace');
+    }
     await setConsentSource(tx, 'import');
 
     const phones = JSON.stringify(rows.map((row) => row.phone));
@@ -206,6 +220,17 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
           ON CONFLICT (contact_id, custom_field_id) DO UPDATE SET value=EXCLUDED.value`;
     }
 
-    return { imported: created.size, updated, skipped, tagsAssigned, fieldsSet, fieldsRejected };
+    // By number, so a contact another request created since the read above joins too.
+    let listed = 0;
+    if (listId) {
+      listed = await tx.$executeRaw`
+        INSERT INTO contact_list_members(account_id,list_id,contact_id)
+        SELECT c.account_id, ${listId}::uuid, c.id FROM contacts c WHERE c.account_id=${ctx.accountId}::uuid
+          AND c.phone_normalized IN (SELECT value FROM jsonb_array_elements_text(${phones}::jsonb))
+        ON CONFLICT DO NOTHING`;
+      await tx.$executeRaw`UPDATE contact_lists SET updated_at=now() WHERE account_id=${ctx.accountId}::uuid AND id=${listId}::uuid`;
+    }
+
+    return { imported: created.size, updated, skipped, tagsAssigned, fieldsSet, fieldsRejected, listed };
   });
 }

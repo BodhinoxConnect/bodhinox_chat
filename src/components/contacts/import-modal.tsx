@@ -5,7 +5,7 @@
 // missing phone column or a field chosen twice), then a summary. The matched
 // rows go to POST /api/contacts/import in batches; the server checks custom
 // values against their field's type.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
@@ -24,6 +24,7 @@ import {
   type CsvTable,
   type ImportTarget,
 } from '@/lib/contacts/import-mapping';
+import { createList, fetchListsInfo, type ListSummary } from '@/lib/audience/client';
 import { csvCell } from '@/lib/audience/csv-cell';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { cn } from '@/lib/utils';
@@ -57,6 +58,8 @@ import { useCustomFields } from './contacts-client';
 import { OptionSelect } from '@/components/ui/option-select';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';
+/** The "New list..." choice of the list select (never a list id). */
+const NEW_LIST = 'new';
 const PREVIEW_LIMIT = 5;
 /** Rows per POST /api/contacts/import request (IMPORT_BATCH_SIZE in lib/contacts/import.ts). */
 const BATCH_SIZE = 200;
@@ -147,6 +150,38 @@ function ImportPreviewTags({
   );
 }
 
+/** The list's part of a batch body: no key at all without a list. */
+export const listKey = (list: { id: string } | null): { listId?: string } => (list ? { listId: list.id } : {});
+
+/** v3.1-b: the list everyone in the file joins. `lists` null = the audience tools are off: nothing is shown. */
+export function ImportListField({ lists, choice, onChoice, newName, onNewName, disabled }: {
+  lists: ListSummary[] | null;
+  choice: string;
+  onChoice: (choice: string) => void;
+  newName: string;
+  onNewName: (name: string) => void;
+  disabled: boolean;
+}) {
+  const tm = useTranslations('Contacts.redesign.importMap');
+  if (!lists) return null;
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="import-list" className="text-xs text-popover-foreground">{tm('addToList')}</Label>
+      <OptionSelect id="import-list" value={choice} onValueChange={onChoice} disabled={disabled}
+        options={[
+          { value: '', label: tm('noList') },
+          // A list a frozen segment is still being copied into cannot take people yet.
+          ...lists.filter((list) => !list.freeze_state).map((list) => ({ value: list.id, label: list.name })),
+          { value: NEW_LIST, label: tm('newList') },
+        ]} />
+      {choice === NEW_LIST && (
+        <Input aria-label={tm('newListName')} placeholder={tm('newListName')} maxLength={100} value={newName} disabled={disabled}
+          onChange={(e) => onNewName(e.target.value)} />
+      )}
+    </div>
+  );
+}
+
 interface ImportModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -162,6 +197,8 @@ interface ImportResult {
   failedDetails: { phone: string; name?: string; reason: string }[];
   tagsAssigned: number;
   fieldsRejected: number;
+  /** v3.1-b: the chosen list and how many people joined it; null without one. */
+  list: { name: string; count: number } | null;
 }
 
 export function ImportModal({
@@ -184,6 +221,10 @@ export function ImportModal({
   const [tags, setTags] = useState<{ id: string; name: string; color: string }[]>([]);
   const [everyoneTagId, setEveryoneTagId] = useState('');
   const [countryCode, setCountryCode] = useState('');
+  // v3.1-b: null while the audience tools are off (or not read yet).
+  const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [listChoice, setListChoice] = useState('');
+  const [newListName, setNewListName] = useState('');
   const [updateExisting, setUpdateExisting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -202,11 +243,22 @@ export function ImportModal({
     return colors;
   }, [tags]);
 
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    fetchListsInfo()
+      .then((info) => { if (live) setLists(info.audienceTools ? info.lists : null); })
+      .catch(() => { if (live) setLists(null); });
+    return () => { live = false; };
+  }, [open]);
+
   function reset() {
     setFile(null);
     setTable(null);
     setTargets([]);
     setEveryoneTagId('');
+    setListChoice('');
+    setNewListName('');
     setResult(null);
     setProgress(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -261,6 +313,7 @@ export function ImportModal({
       let failed = 0;
       let tagsAssigned = 0;
       let fieldsRejected = 0;
+      let listed = 0;
       const failedDetails: { phone: string; name?: string; reason: string }[] = [];
 
       // 1) Normalise numbers (with the chosen default country) and keep the
@@ -308,6 +361,21 @@ export function ImportModal({
         ]),
       ].slice(0, 50);
 
+      // v3.1-b: the list everyone joins. A new one is made first, so a refused name or a full plan stops here.
+      let list = lists?.find((l) => l.id === listChoice) ?? null;
+      if (lists && listChoice === NEW_LIST) {
+        try {
+          const made = await createList(newListName.trim());
+          list = made;
+          // Chosen from now on, so a second try does not make it again.
+          setLists((prev) => (prev ? [...prev, made] : prev));
+          setListChoice(made.id);
+        } catch (error) {
+          toast.error((error instanceof Error && error.message) || tm('listCreateFailed'));
+          return;
+        }
+      }
+
       // 3) Send batches to the server, which inserts with ON CONFLICT on
       //    the workspace's number index (a duplicate never fails a batch)
       //    and, when chosen, updates contacts that already exist.
@@ -319,6 +387,7 @@ export function ImportModal({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             updateExisting,
+            ...listKey(list),
             rows: chunk.map((row) => ({
               phone: row.digits,
               name: row.name?.slice(0, 200),
@@ -339,6 +408,7 @@ export function ImportModal({
           skipped?: number;
           tagsAssigned?: number;
           fieldsRejected?: number;
+          listed?: number;
           error?: string;
         } | null;
         if (res?.ok && payload) {
@@ -347,6 +417,7 @@ export function ImportModal({
           skipped += payload.skipped ?? 0;
           tagsAssigned += payload.tagsAssigned ?? 0;
           fieldsRejected += payload.fieldsRejected ?? 0;
+          listed += payload.listed ?? 0;
         } else {
           // The plan's contact limit refuses every later batch too, so stop there.
           const rest = res?.status === 402 ? unique.slice(i) : chunk;
@@ -358,9 +429,10 @@ export function ImportModal({
         setProgress({ done: Math.min(i + BATCH_SIZE, unique.length), total: unique.length });
       }
 
-      setResult({ imported, updated, skipped, invalidPhone, failed, failedDetails, tagsAssigned, fieldsRejected });
-      if (imported > 0 || updated > 0) onImported();
+      setResult({ imported, updated, skipped, invalidPhone, failed, failedDetails, tagsAssigned, fieldsRejected, list: list && { name: list.name, count: listed } });
+      if (imported > 0 || updated > 0 || list) onImported();
       if (imported > 0) toast.success(t('toastImported', { count: imported }));
+      if (list) toast.success(tm('listedCount', { count: listed, name: list.name }));
       if (tagsAssigned > 0) toast.success(t('toastTagsAssigned', { count: tagsAssigned }));
       if (skippedNames.length > 0) {
         const sample = skippedNames.slice(0, 3).join(', ');
@@ -505,6 +577,8 @@ export function ImportModal({
                   <OptionSelect id="import-everyone-tag" value={everyoneTagId} onValueChange={setEveryoneTagId}
                     options={[{ value: '', label: tm('noTag') }, ...tags.map((tag) => ({ value: tag.id, label: tag.name }))]} />
                 </div>
+                <ImportListField lists={lists} choice={listChoice} onChoice={setListChoice} newName={newListName}
+                  onNewName={setNewListName} disabled={importing} />
                 <div className="space-y-1">
                   <Label htmlFor="import-country-code" className="text-xs text-popover-foreground">
                     {t('countryCodeLabel')}
@@ -606,6 +680,12 @@ export function ImportModal({
                     {t('resultTags', { count: result.tagsAssigned })}
                   </div>
                 )}
+                {result.list && (
+                  <div className="flex items-center gap-1.5 text-sm text-primary">
+                    <CheckCircle className="size-4 shrink-0" />
+                    {tm('listedCount', { count: result.list.count, name: result.list.name })}
+                  </div>
+                )}
                 {result.fieldsRejected > 0 && (
                   <div className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="size-4 shrink-0" />
@@ -659,7 +739,7 @@ export function ImportModal({
           {step === 2 && (
             <>
               <Button type="button" variant="outline" disabled={importing} onClick={reset}>{tm('back')}</Button>
-              <Button type="button" disabled={parsedRows.length === 0 || importing || !!problem} onClick={handleImport}>
+              <Button type="button" disabled={parsedRows.length === 0 || importing || !!problem || (listChoice === NEW_LIST && !newListName.trim())} onClick={handleImport}>
                 {importing && <Loader2 className="size-4 animate-spin" />}
                 {progress
                   ? t('importProgress', { done: progress.done, total: progress.total })

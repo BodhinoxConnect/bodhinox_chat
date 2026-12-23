@@ -241,6 +241,7 @@ model messages {
   hidden_at DateTime? @db.Timestamptz(6)
   hidden_by String? @db.Uuid
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
+  // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -1346,6 +1347,8 @@ model contact_lists {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   archived_at DateTime? @db.Timestamptz(6)
+  /// 20270322100000 (v3.1-b): 'pending' while a frozen segment is being copied in, 'failed' when the copy could not finish; NULL = ready.
+  freeze_state String?
   @@unique([account_id, name])
   @@unique([account_id, id])
 }

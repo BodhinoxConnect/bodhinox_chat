@@ -8,11 +8,15 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { CAMPAIGN_OUTCOMES, OUTCOME_STATUSES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES } from './outcomes';
+import { audienceToolsEnabled } from './tools-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
+import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
+import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
+import { FORM_CHOICE_FIELD_TYPES } from '@/lib/whatsapp/forms/types';
 
 /** Boolean profile facts a segment can test; each maps to a fixed contact_channel_identities column. */
 export const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -82,6 +86,11 @@ const condition = z.discriminatedUnion('field', [
   z.object({ field: z.literal('shop_bought'), op: z.enum(['bought', 'not_bought']), productId: uuid.optional(), categoryId: uuid.optional() }).strict(),
   // v1.4-i: the automatic best-customer groups (RFM_SEGMENTS_ENABLED), as last scored by lib/commerce/rfm.
   z.object({ field: z.literal('shop_rfm'), op: z.enum(['in_any', 'in_none']), groups: z.array(z.enum(RFM_GROUPS)).min(1).max(RFM_GROUPS.length) }).strict(),
+  // v3.1-b (AUDIENCE_TOOLS_ENABLED): tapped the reply button with this label on a campaign's message (exact label).
+  z.object({ field: z.literal('campaign_button'), broadcastId: uuid, button: z.string().trim().min(1).max(BUTTON_LABEL_MAX), op: z.enum(CAMPAIGN_BUTTON_OPS) }).strict(),
+  // v3.1-b: chose this option of a choice question in a WhatsApp form (never free text).
+  z.object({ field: z.literal('form_answer'), formId: uuid, questionId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+    optionId: z.string().regex(/^[A-Za-z0-9_]{1,40}$/), op: z.enum(FORM_ANSWER_OPS) }).strict(),
 ]).superRefine((c, ctx) => {
   if (c.field === 'shop_bought' && (c.productId === undefined) === (c.categoryId === undefined))
     ctx.addIssue({ code: 'custom', message: 'Pick a product or a category' });
@@ -232,6 +241,26 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       return Prisma.sql`(c.instagram_opted_out_at IS NULL AND EXISTS(SELECT 1 FROM contact_channel_identities i
         WHERE i.account_id=${accountId}::uuid AND i.contact_id=c.id AND i.channel='instagram'))`;
     }
+    case 'campaign_button': {
+      // Switched off: match nobody, so an audience never widens.
+      if (!audienceToolsEnabled()) return Prisma.sql`FALSE`;
+      // The campaign message in the chat (p) carries the recipient's Meta message id; the tap (m) replies to it.
+      // The conditions on m repeat the partial index messages_button_reply_idx; a tap always has a reply id (a shared
+      // address or a sent form is 'interactive' too, without one).
+      return Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r
+        JOIN messages p ON p.account_id=r.account_id AND p.message_id=r.whatsapp_message_id
+        JOIN messages m ON m.account_id=p.account_id AND m.reply_to_message_id=p.id
+        WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id AND r.broadcast_id=${c.broadcastId}::uuid AND r.whatsapp_message_id IS NOT NULL
+        AND m.reply_to_message_id IS NOT NULL AND m.sender_type='customer' AND m.content_type='interactive'
+        AND m.interactive_reply_id IS NOT NULL AND m.content_text=${c.button})`;
+    }
+    case 'form_answer': {
+      if (!audienceToolsEnabled()) return Prisma.sql`FALSE`;
+      // Only through the workspace's own form. Containment covers one option id (a string) and a checkbox list (an array).
+      return Prisma.sql`EXISTS(SELECT 1 FROM whatsapp_form_responses fr JOIN whatsapp_forms f ON f.account_id=fr.account_id AND f.id=fr.form_id
+        WHERE fr.account_id=${accountId}::uuid AND fr.contact_id=c.id AND fr.form_id=${c.formId}::uuid
+        AND (fr.response -> ${c.questionId}::text) @> to_jsonb(${c.optionId}::text))`;
+    }
   }
 }
 
@@ -256,20 +285,45 @@ export async function assertRfmGroupsReady(tx: TenantTransaction, accountId: str
   if (!scored.length) throw new AudienceFilterError('Best-customer groups have not been calculated yet');
 }
 
+/** Throws when the filter uses a v3.1-b condition (campaign button, form answer) while the audience tools are switched off. */
+export function assertAudienceToolsReady(filter: AudienceFilter): void {
+  if (!audienceToolsEnabled() && filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'))
+    throw new AudienceFilterError('Audience tools are switched off');
+}
+
+/** A form-answer condition must name one of this workspace's own forms, a choice question in it and one of its options. */
+async function assertFormAnswers(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  const answers = filter.conditions.flatMap((c) => (c.field === 'form_answer' ? [c] : []));
+  if (!answers.length) return;
+  const formIds = [...new Set(answers.map((c) => c.formId))];
+  const forms = new Map((await tx.$queryRaw<{ id: string; definition: unknown }[]>(Prisma.sql`SELECT id::text, definition FROM whatsapp_forms
+    WHERE account_id=${accountId}::uuid AND id IN (${ids(formIds)}) AND system_kind IS NULL`)).map((form) => [form.id, form.definition]));
+  for (const c of answers) {
+    // An id in capital letters is the same uuid.
+    const definition = forms.get(c.formId.toLowerCase());
+    if (definition === undefined) throw new AudienceFilterError('Some forms in this filter are unavailable in this workspace');
+    const question = formInputFields(normaliseFormDefinition(definition)).find((field) => field.id === c.questionId);
+    if (!question || !FORM_CHOICE_FIELD_TYPES.includes(question.type) || !question.options?.some((option) => option.id === c.optionId))
+      throw new AudienceFilterError('A form question or answer in this filter is no longer available');
+  }
+}
+
 /** Tags, lists, campaigns and custom fields named by the filter must belong to the account. */
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   await assertRfmGroupsReady(tx, accountId, filter);
+  assertAudienceToolsReady(filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];
-  const broadcastIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' ? [c.broadcastId] : [])))];
+  const broadcastIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' || c.field === 'campaign_button' ? [c.broadcastId] : [])))];
   // Ad and lead-form conditions are retargeting too; their ids are Meta ids, not rows, so nothing is looked up.
-  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form'))
+  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
   }
+  await assertFormAnswers(tx, accountId, filter);
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];
   const categoryIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.categoryId ? [c.categoryId] : [])))];
   if (productIds.length) {

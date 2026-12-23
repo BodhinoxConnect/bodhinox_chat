@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offersRfm, segmentFields } from './segment-builder-dialog';
+import { offersAudienceTools, offersRfm, segmentFields, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
@@ -19,5 +19,21 @@ describe('segment builder fields', () => {
     const using = { filter: { conditions: [{ field: 'shop_rfm' as const, op: 'in_any' as const, groups: ['lost' as const] }] } };
     const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
     expect([offersRfm(false, null), offersRfm(false, other), offersRfm(false, using), offersRfm(true, null)]).toEqual([false, false, true, true]);
+  });
+  it('offer the campaign button and form answer (v3.1-b) only when the audience tools are on, or for a segment that has one', () => {
+    const added = ['campaign_button', 'form_answer'];
+    expect(segmentFields(false, false, false).filter((f) => added.includes(f))).toEqual([]);
+    expect(segmentFields(false, false, false, true).filter((f) => added.includes(f))).toEqual(added);
+    expect(segmentFields(false, false, false, true).filter((f) => !added.includes(f))).toEqual(segmentFields(false, false, false));
+    const using = { filter: { conditions: [{ field: 'campaign_button' as const, broadcastId: 'b', button: 'Yes', op: 'tapped' as const }] } };
+    const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
+    expect([offersAudienceTools(false, null), offersAudienceTools(false, other), offersAudienceTools(false, using), offersAudienceTools(true, null)])
+      .toEqual([false, false, true, true]);
+  });
+  it('keep a saved choice the server no longer lists', () => {
+    const options = [{ value: 'a', label: 'A' }];
+    expect(withSaved(options, 'a', 'gone')).toBe(options);
+    expect(withSaved(options, '', 'gone')).toBe(options);
+    expect(withSaved(options, 'b', 'gone')).toEqual([...options, { value: 'b', label: 'gone' }]);
   });
 });
