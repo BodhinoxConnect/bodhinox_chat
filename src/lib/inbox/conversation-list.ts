@@ -14,7 +14,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getResource } from '@/lib/data/contracts';
 import { handledBySql } from './handling-history';
-import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-filters';
+import { labelOfFilter, showsSnoozed, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { hideMessagesEnabled } from './hidden-message';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
@@ -223,7 +223,7 @@ function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
  * archived chat is in no other view, Reminders included, so hiding it there would hide it everywhere.
  */
 function snoozeSql(query: InboxListQuery): Prisma.Sql {
-  return query.filter === 'reminders' || query.filter === 'archived' ? TRUE : NOT_SNOOZED;
+  return showsSnoozed(query.filter) ? TRUE : NOT_SNOOZED;
 }
 
 /** Every condition of the query, over `FROM`. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery } from './inbox-filters';
+import { isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -166,5 +166,22 @@ describe('Archived view (v3.0-a)', () => {
   });
   it('is a known filter', () => {
     expect(parseInboxFilter('archived')).toBe('archived');
+  });
+});
+describe("the member's snoozed chats in the list", () => {
+  const chats = [{ id: 'asleep' }, { id: 'awake' }, { id: 'reminded' }];
+  const reminders = [
+    { conversation_id: 'asleep', kind: 'snooze', remind_at: '2026-10-25T12:00:00Z' },
+    { conversation_id: 'awake', kind: 'snooze', remind_at: '2026-10-24T11:00:00Z' },
+    { conversation_id: 'reminded', kind: 'reminder', remind_at: '2026-10-25T12:00:00Z' },
+  ];
+  const listed = (filter: string, activeId?: string) => withoutSnoozed(chats, filter, reminders, now, activeId).map((c) => c.id);
+  it('stay in Archived and Reminders, as the server counts them', () => {
+    expect(listed('archived')).toEqual(['asleep', 'awake', 'reminded']);
+    expect(listed('reminders')).toEqual(['asleep', 'awake', 'reminded']);
+  });
+  it('leave every other view until they wake, except the open chat', () => {
+    for (const filter of ['all', 'closed', 'favourites', 'spam']) expect(listed(filter)).toEqual(['awake', 'reminded']);
+    expect(listed('all', 'asleep')).toEqual(['asleep', 'awake', 'reminded']);
   });
 });
