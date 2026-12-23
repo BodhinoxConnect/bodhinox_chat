@@ -12,6 +12,7 @@ vi.mock('@/components/ui/dropdown-menu', () => {
     DropdownMenu: pass,
     DropdownMenuContent: pass,
     DropdownMenuTrigger: pass,
+    DropdownMenuSeparator: () => null,
     DropdownMenuItem: (props: ItemProps) => {
       h.items.push(props);
       return <div>{props.children}</div>;
@@ -30,13 +31,13 @@ const render = (canApi: boolean, onApi = vi.fn()) => renderToStaticMarkup(
 beforeEach(() => { h.items = []; });
 
 describe('NewBroadcastMenu', () => {
-  it('offers the wizard, the wizard on CSV upload, and an API campaign', () => {
+  it('offers the wizard, the wizard on CSV upload, an API campaign, and the WhatsApp link', () => {
     const html = render(true);
     expect(html).toContain('Broadcasts.page.newBroadcast');
     expect(html).toContain('Broadcasts.page.launch.broadcast');
     expect(html).toContain('Broadcasts.page.launch.csv');
     expect(html).toContain('Broadcasts.page.launch.api');
-    expect(h.items.map((i) => i.render?.props.href ?? null)).toEqual(['/broadcasts/new', '/broadcasts/new?audience=csv', null]);
+    expect(h.items.map((i) => i.render?.props.href ?? null)).toEqual(['/broadcasts/new', '/broadcasts/new?audience=csv', null, null]);
   });
 
   it('opens the API campaign dialog when the plan allows it', () => {

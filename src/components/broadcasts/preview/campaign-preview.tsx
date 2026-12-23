@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Copy, Download, FlaskConical, MessageSquareText, QrCode, RotateCcw, Zap } from 'lucide-react';
 import { toast } from 'sonner';
+import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import { encodeQr, qrSvgPath } from '@/lib/qr/encode';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -129,12 +130,13 @@ export function DeliveryOptionsCard() {
   const [sms, setSms] = useState(false);
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <div className="space-y-4 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-medium text-foreground">{t('title')}</p>
         <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{t('previewTag')}</span>
       </div>
-      <OptionRow icon={FlaskConical} title={t('abTitle')} hint={t('abHint')} checked={ab} onChange={setAb}>
+      {/* The real A/B test is chosen with the template once its switch is on. */}
+      {!campaignAbTestPublicEnabled() && <OptionRow icon={FlaskConical} title={t('abTitle')} hint={t('abHint')} checked={ab} onChange={setAb}>
         <span className="text-xs text-muted-foreground">{t('abSplit')}</span>
         <SegmentedControl aria-label={t('abSplit')} value={split} onValueChange={setSplit}
           options={[{ value: '10', label: '10%' }, { value: '20', label: '20%' }, { value: '50', label: '50%' }]} />
@@ -145,7 +147,7 @@ export function DeliveryOptionsCard() {
         <span className="text-xs text-muted-foreground">{t('abWinner')}</span>
         <SegmentedControl aria-label={t('abWinner')} value={winner} onValueChange={setWinner}
           options={[{ value: 'read', label: t('abRead') }, { value: 'click', label: t('abClick') }, { value: 'reply', label: t('abReply') }]} />
-      </OptionRow>
+      </OptionRow>}
       <OptionRow icon={RotateCcw} title={t('retryTitle')} hint={t('retryHint')} checked={retry} onChange={setRetry}>
         <span className="text-xs text-muted-foreground">{t('retryTries')}</span>
         <SegmentedControl aria-label={t('retryTries')} value={tries} onValueChange={setTries}

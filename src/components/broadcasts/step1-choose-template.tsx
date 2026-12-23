@@ -208,7 +208,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             onChange={(e) => setQuery(e.target.value)}
             placeholder={tc('templateSearch')}
             aria-label={tc('templateSearch')}
-            className="h-11 pl-9"
+            className="h-11 pl-9 max-lg:bg-muted!"
           />
         </div>
         {shown.length === 0 && (
@@ -236,7 +236,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected
                     ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:bg-muted/60'
+                    : 'border-border hover:bg-muted/60'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">

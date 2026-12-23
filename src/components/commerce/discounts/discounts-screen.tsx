@@ -129,7 +129,7 @@ export function DiscountsScreen() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5" data-support-area="commerce.discounts">
-      <PageHeader className="mb-0" title={t("title")}
+      <PageHeader className="mb-0" titleInBar title={t("title")}
         primaryAction={canEdit && data?.currency ? (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button className="min-h-11 sm:min-h-9" />}>
@@ -137,7 +137,20 @@ export function DiscountsScreen() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-48">{newItems}</DropdownMenuContent>
           </DropdownMenu>
-        ) : undefined} />
+        ) : undefined}>
+        {!failed && data?.currency ? (
+          <>
+            <div className="relative min-w-0 flex-1 basis-52">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
+            </div>
+            <OptionSelect fit aria-label={t("filterType")} value={type} onValueChange={(v) => setType(v as DiscountType | "")}
+              options={[{ value: "", label: t("allTypes") }, ...DISCOUNT_TYPES.map((k) => ({ value: k, label: t(`types.${k}`) }))]} />
+            <OptionSelect fit aria-label={t("filterStatus")} value={status} onValueChange={(v) => setStatus(v as DiscountStatus | "")}
+              options={[{ value: "", label: t("allStatuses") }, ...DISCOUNT_STATUSES.map((k) => ({ value: k, label: t(`statuses.${k}`) }))]} />
+          </>
+        ) : null}
+      </PageHeader>
 
       {failed ? <InlineError message={t("loadError")} onRetry={reload} />
         : !data ? <RowPlaceholders label={t("loading")} />
@@ -146,17 +159,6 @@ export function DiscountsScreen() {
               action={<Link href="/commerce/settings?section=general" className="text-sm font-medium text-primary hover:underline">{t("openSettings")}</Link>} />
           ) : (
             <>
-              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_10rem]">
-                <div className="relative min-w-0">
-                  <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                  <Input value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
-                </div>
-                <OptionSelect aria-label={t("filterType")} value={type} onValueChange={(v) => setType(v as DiscountType | "")}
-                  options={[{ value: "", label: t("allTypes") }, ...DISCOUNT_TYPES.map((k) => ({ value: k, label: t(`types.${k}`) }))]} />
-                <OptionSelect aria-label={t("filterStatus")} value={status} onValueChange={(v) => setStatus(v as DiscountStatus | "")}
-                  options={[{ value: "", label: t("allStatuses") }, ...DISCOUNT_STATUSES.map((k) => ({ value: k, label: t(`statuses.${k}`) }))]} />
-              </div>
-
               {shown.length === 0 ? (
                 <EmptyState icon={BadgePercent} title={data.rows.length ? t("noMatches") : t("empty")} />
               ) : (

@@ -73,7 +73,7 @@ export default function DeviceApprovalPage() {
         </div>
       ) : (
         <Card className="border-border bg-card w-full max-w-md">
-          <CardHeader className="items-center text-center">
+          <CardHeader>
             <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
               <view.Icon className="text-primary h-6 w-6" aria-hidden />
             </div>

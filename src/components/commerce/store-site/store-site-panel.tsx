@@ -147,7 +147,7 @@ export function StoreSitePanel() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8" data-support-area="commerce.store">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("subtitle")} primaryAction={(
+      <PageHeader className="mb-0" titleInBar title={t("title")} primaryAction={(
         <>
           {site.saved && site.published && (
             <a href={site.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", className: headerButton })}>
@@ -158,7 +158,9 @@ export function StoreSitePanel() {
             ? <Link href={EDITOR} className={buttonVariants({ className: headerButton })}>{t("openEditor")}</Link>
             : canEdit && <Button type="button" className={headerButton} onClick={() => setOpen("address")}>{t("setAddress")}</Button>}
         </>
-      )} />
+      )}>
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+      </PageHeader>
 
       {!site.saved ? (
         <section id="template" className="rounded-group border border-separator bg-grouped-surface px-4 py-5 sm:px-6">

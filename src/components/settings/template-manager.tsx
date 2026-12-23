@@ -116,11 +116,13 @@ interface EditorState {
  * The shared page header on the Campaigns > Templates tab, the Settings panel header elsewhere.
  * Both have one filled button (Add template) and a "..." menu for everything else.
  */
-function HeaderFor({ variant, title, description, action, more }: {
+function HeaderFor({ variant, title, description, action, more, children }: {
   variant: 'settings' | 'campaigns'; title: string; description?: string; action?: React.ReactNode; more?: PageHeaderAction[];
+  /** Campaigns only: the search and filters, on the title's row. */
+  children?: React.ReactNode;
 }) {
   if (variant === 'campaigns') {
-    return <PageHeader className="mb-0!" title={title} primaryAction={action} moreActions={more} />;
+    return <PageHeader className="mb-0!" titleInBar title={title} primaryAction={action} moreActions={more}>{children}</PageHeader>;
   }
   return (
     <SettingsPanelHead
@@ -387,12 +389,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     },
   ].filter((c): c is FilterChip => !!c);
   const clearFilters = () => { setCategory('all'); setPickedNumber(undefined); };
-  const toolbar = (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PillTabs aria-label={t('tabsLabel')} value={tab} onValueChange={setTab}
-          options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] || undefined }))} />
-        <div className="flex min-w-0 grow items-center gap-2 sm:max-w-sm">
+  const searchTools = (
+    <div className="flex min-w-0 grow items-center gap-2 sm:max-w-sm">
           <SearchField ariaLabel={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} value={query} onChange={setQuery}
             className="min-w-0 flex-1 pointer-coarse:h-11" />
           <FiltersPanel count={filterChips.length} onClear={clearFilters}>
@@ -404,6 +402,14 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             )}
           </FiltersPanel>
         </div>
+  );
+  // On the Campaigns tab the search sits in the page's header row.
+  const toolbar = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PillTabs aria-label={t('tabsLabel')} value={tab} onValueChange={setTab}
+          options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] || undefined }))} />
+        {variant === 'settings' && searchTools}
       </div>
       <FilterChips chips={filterChips} onClearAll={clearFilters} />
     </div>
@@ -606,7 +612,9 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             },
           },
         ] : undefined}
-      />
+      >
+        {!loadFailed && (onNumber.length > 0 || pickable.length > 1) ? searchTools : null}
+      </HeaderFor>
 
       {loadFailed ? (
         <InlineError

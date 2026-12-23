@@ -85,15 +85,15 @@ export function SequenceList() {
   return (
     <div data-support-area="automation.sequences">
       <PageHeader
+        titleInBar
         title={t('title')}
-        subtitle={(
-          <>
-            {t('description')}
-            <span className="mt-1 block text-xs">{t('windowWarning')}</span>
-          </>
-        )}
         primaryAction={newButton}
-      />
+      >
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          {t('description')}
+          <span className="mt-1 block text-xs">{t('windowWarning')}</span>
+        </p>
+      </PageHeader>
 
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {!rows && !failed && <PageLoading rows={4} />}

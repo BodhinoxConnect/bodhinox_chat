@@ -252,6 +252,7 @@ export default function BroadcastsPage() {
   const header = (
       <PageHeader
         className="mb-0!"
+        titleInBar
         title={tSection('broadcasts')}
         moreActions={showCombined ? [{ label: tc('combined.button'), icon: ChartColumn, onSelect: () => setCombinedOpen(true) }] : []}
         primaryAction={
@@ -272,7 +273,9 @@ export default function BroadcastsPage() {
             )}
           </>
         }
-      />
+      >
+        {!loading && summary ? <h2 className="text-[15px] font-semibold text-foreground">{tc('summary.title')}</h2> : null}
+      </PageHeader>
   );
 
   if (loading) {
@@ -292,14 +295,11 @@ export default function BroadcastsPage() {
   // Each row shows its own real sent progress; there is no page-wide bar.
   return (
     <div data-support-area="campaigns.broadcasts" className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        {header}
-        <NumberHealthBar />
-      </div>
+      <div className="flex flex-col gap-3">
+      {header}
 
       {summary && (
-        <section aria-label={tc('summary.title')} data-support-area="campaigns.broadcasts.summary" className="space-y-2">
-          <h2 className="text-[15px] font-semibold text-foreground">{tc('summary.title')}</h2>
+        <section aria-label={tc('summary.title')} data-support-area="campaigns.broadcasts.summary">
           {/* One panel; the 1px gaps let the line colour through as hairlines. */}
           <dl className="bg-separator border-separator grid grid-cols-2 gap-px overflow-hidden rounded-group border lg:grid-cols-4">
             <SummaryFigure label={tc('stats.sent')} value={num(summary.sent)} detail={`${tc('stats.delivered')} ${num(summary.delivered)}`} />
@@ -309,6 +309,8 @@ export default function BroadcastsPage() {
           </dl>
         </section>
       )}
+      <NumberHealthBar />
+      </div>
 
       {showCombined && <CombinedReportDialog open={combinedOpen} onOpenChange={setCombinedOpen} />}
 
@@ -368,7 +370,7 @@ export default function BroadcastsPage() {
         <GroupedList>
         {/* The columns are named once, above the rows. */}
         <div aria-hidden className="border-separator text-muted-foreground hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium sm:flex">
-          <span className="min-w-0 flex-1 truncate">{t('title')}</span>
+          <span className="min-w-0 flex-1 truncate">{t('table.name')}</span>
           <span className={FIGURES}>
             <span className="truncate">{tc('summary.readRate')}</span>
             <span className="truncate">{tc('stats.revenue')}</span>

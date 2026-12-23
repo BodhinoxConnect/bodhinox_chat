@@ -223,7 +223,7 @@ export function Step3Personalize({
       </div>
 
       {mediaHeaderType && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <div className="mb-3 flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.headerImage')}</p>
@@ -262,7 +262,7 @@ export function Step3Personalize({
       )}
 
       {needs.location && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.locationTitle')}</p>
@@ -293,7 +293,7 @@ export function Step3Personalize({
       )}
 
       {(needs.offerExpiration || needs.couponButtons.length > 0) && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex items-center gap-2">
             <TicketPercent className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.offerTitle')}</p>
@@ -328,7 +328,7 @@ export function Step3Personalize({
       )}
 
       {slots.length === 0 && !mediaHeaderType ? (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-xl border border-border p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t('personalize.noPreview')}
           </p>
@@ -341,7 +341,7 @@ export function Step3Personalize({
             return (
               <div
                 key={key}
-                className="rounded-xl border border-border bg-card p-4"
+                className="rounded-xl border border-border p-4"
               >
                 <div className="mb-3 flex items-center gap-2">
                   <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-mono font-medium text-primary">
@@ -460,7 +460,7 @@ export function Step3Personalize({
       )}
 
       {tracked && (
-        <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-1.5 rounded-xl border border-border p-4">
           <label htmlFor="tracked-url" className="block text-sm font-medium text-foreground">{t('personalize.trackedUrl')}</label>
           <Input
             id="tracked-url"

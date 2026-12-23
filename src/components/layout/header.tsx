@@ -36,7 +36,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
   // The tabs (in this bar on desktop, right under it on phones) already name the open tab, so the breadcrumb stops at the section.
-  const tabNamed = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
+  const tabNamed = !showMenuToggle && crumbs.length === 2;
   const shownCrumbs = tabNamed ? crumbs.slice(0, 1) : crumbs;
   // Automation lists and Ads: one bar, with the page's New or Add button at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);

@@ -95,23 +95,21 @@ export function FilesLibrary() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5" data-support-area="commerce.files">
-      <PageHeader className="mb-0" title={t("title")}
+      <PageHeader className="mb-0" titleInBar title={t("title")}
         primaryAction={page?.can_upload ? (
           <Button className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => input.current?.click()}>
             {busy === "upload" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Upload className="size-4" aria-hidden />} {t("upload")}
           </Button>
-        ) : undefined} />
-      <input ref={input} type="file" multiple hidden aria-label={t("upload")}
-        onChange={(e) => { if (e.target.files?.length) void upload(e.target.files).then(() => { e.target.value = ""; }); }} />
-
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,20rem)_12rem]">
-        <div className="relative min-w-0">
+        ) : undefined}>
+        <div className="relative min-w-0 flex-1 basis-52 sm:max-w-80">
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input value={draft} maxLength={100} onChange={(e) => setDraft(e.target.value)} aria-label={t("search")} placeholder={t("search")} className="min-h-11 ps-8 sm:min-h-9" />
         </div>
-        <OptionSelect aria-label={t("type")} value={kind} onValueChange={(v) => setKind(v as MediaKind | "")}
+        <OptionSelect fit aria-label={t("type")} value={kind} onValueChange={(v) => setKind(v as MediaKind | "")}
           options={[{ value: "", label: t("allTypes") }, ...KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`) }))]} />
-      </div>
+      </PageHeader>
+      <input ref={input} type="file" multiple hidden aria-label={t("upload")}
+        onChange={(e) => { if (e.target.files?.length) void upload(e.target.files).then(() => { e.target.value = ""; }); }} />
 
       {loading ? <RowPlaceholders label={t("loading")} />
         : !page ? <InlineError message={t("loadError")} onRetry={reload} />

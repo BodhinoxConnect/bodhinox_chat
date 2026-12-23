@@ -34,8 +34,7 @@ export function Step0Details({
         <h2 className="text-base font-semibold text-foreground">{t('detailsTitle')}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t('detailsSubtitle')}</p>
       </div>
-      <fieldset className="space-y-1.5">
-        <legend className="text-sm font-medium text-foreground">{t('channelLabel')}</legend>
+      <fieldset aria-label={t('detailsTitle')}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {options.map((o) => {
             const on = channel === o.value;
@@ -48,7 +47,7 @@ export function Step0Details({
                 onClick={() => onChannelChange(o.value)}
                 className={cn(
                   'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
-                  on ? 'border-primary bg-primary/5' : 'border-border bg-card hover:border-primary/40',
+                  on ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40',
                 )}
               >
                 <ChannelDot channel={o.value} className="mt-1.5" />

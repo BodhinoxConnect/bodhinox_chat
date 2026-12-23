@@ -165,6 +165,7 @@ export default function FormsPage() {
   const header = (
     <PageHeader
       className="mb-0!"
+      titleInBar
       title={tSection("forms")}
       primaryAction={
         <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
@@ -174,7 +175,14 @@ export default function FormsPage() {
       }
       // v2.4-f: web forms (NEXT_PUBLIC_WEB_FORMS_ENABLED, off by default) sit in the header's ⋮ menu.
       moreActions={webFormsUiEnabled() ? [{ label: t("webForms"), href: "/forms/web" }] : undefined}
-    />
+    >
+      {!loading && forms.length > 0 ? (
+        <>
+          <p className="me-auto text-[15px] font-semibold text-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
+          <SearchField ariaLabel={tc("forms.search")} placeholder={tc("forms.search")} value={query} onChange={setQuery} />
+        </>
+      ) : null}
+    </PageHeader>
   );
 
   if (loading) {
@@ -202,13 +210,6 @@ export default function FormsPage() {
   return (
     <div data-support-area="forms.list" className="flex flex-col gap-6">
       {header}
-
-      {forms.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[15px] font-semibold text-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
-          <SearchField ariaLabel={tc("forms.search")} placeholder={tc("forms.search")} value={query} onChange={setQuery} />
-        </div>
-      )}
 
       {forms.length === 0 ? (
         <EmptyState

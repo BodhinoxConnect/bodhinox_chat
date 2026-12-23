@@ -153,6 +153,8 @@ function NewBroadcastWizard() {
   const step = stepKey && steps.includes(stepKey) ? stepKey : steps[0];
   const currentStep = steps.indexOf(step);
   const go = (key: StepKey) => setStepKey(key);
+  // Next sits at the end of a long step: the new one starts at its top.
+  useEffect(() => { document.querySelector('.studio-main')?.scrollTo({ top: 0 }); }, [step]);
   /** Back from the first content step: the channel choice when there is one, else the list. */
   const backToStart = () => (showDetails ? go('details') : router.push('/broadcasts'));
 
@@ -433,13 +435,13 @@ function NewBroadcastWizard() {
               key={key}
               aria-current={isActive ? 'step' : undefined}
               className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 min-[75rem]:flex-none min-[75rem]:border-b-0 ${
-                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-1 border-primary text-muted-foreground' : 'flex-none border-border text-muted-foreground sm:flex-1'
+                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-none border-primary text-muted-foreground sm:flex-1' : 'flex-none border-border text-muted-foreground sm:flex-1'
               }`}
             >
               <button
                 type="button"
                 disabled={!isCompleted || isProcessing || igSending}
-                onClick={() => setStepKey(key)}
+                onClick={() => go(key)}
                 className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default min-[75rem]:w-full min-[75rem]:rounded-[10px] min-[75rem]:px-2.5 min-[75rem]:py-2 ${isActive ? 'min-[75rem]:bg-card min-[75rem]:shadow-[var(--depth)]' : 'min-[75rem]:enabled:hover:bg-foreground/[0.04]'}`}
               >
                 <span
@@ -453,7 +455,7 @@ function NewBroadcastWizard() {
                 >
                   {isCompleted ? <Check className="size-3" /> : index + 1}
                 </span>
-                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline min-[75rem]:inline'}>
+                <span className={isActive ? 'truncate' : 'truncate max-sm:sr-only'}>
                   {stepLabel(key)}
                 </span>
               </button>
@@ -496,7 +498,7 @@ function NewBroadcastWizard() {
             />
           )}
           {step === 'template' && abOffered && (
-            <div className="mb-6 rounded-xl border border-border bg-card p-4">
+            <div className="mb-6 rounded-xl border border-border p-4">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
                 <span className="flex items-center gap-1">
                   {tc('abTest.title')}

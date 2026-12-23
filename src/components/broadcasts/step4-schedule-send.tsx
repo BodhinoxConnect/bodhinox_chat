@@ -290,7 +290,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Summary Card */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
@@ -363,7 +363,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Test send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+      <div className="rounded-xl border border-border p-4 space-y-2">
         <div className="flex items-center gap-1">
           <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
           <InfoHint text={t('scheduleSend.testHint')} />
@@ -388,7 +388,7 @@ export function Step4ScheduleSend({
       <DeliveryOptionsCard />
 
       {/* When to send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
@@ -420,7 +420,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Quiet hours: sends outside the window wait until it opens. */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
           <span className="flex items-center gap-1">
             {tc('quietHours')}
@@ -443,7 +443,7 @@ export function Step4ScheduleSend({
         )}
       </div>
       {showFailedTag && onFailedTagChange && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="rounded-xl border border-border p-4 space-y-3">
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
             <span className="flex items-center gap-1">
               {tc('failedTag')}

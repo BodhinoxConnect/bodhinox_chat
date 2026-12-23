@@ -209,6 +209,8 @@ export function RangeCaption({ channelName }: { channelName?: string }) {
   );
 }
 
+const IN_TABS: string[] = ['overview', 'custom', 'conversations', 'campaigns', 'team'];
+
 export function AnalyticsHeader() {
   const t = useTranslations('Analytics.insights');
   const tc = useTranslations('Analytics.channel');
@@ -220,7 +222,10 @@ export function AnalyticsHeader() {
     : tab === 'failures' || tab === 'messageLog' ? (channel === 'instagram' ? ['compare', 'number'] : ['compare']) : channel === 'instagram' ? ['number'] : [];
   return (
     <>
-      <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0" />
+      {/* The tabs in the bar already name these; the other pages have no tab, so from lg only they show a title. */}
+      {IN_TABS.includes(tab)
+        ? <PageHeader title={t(`tabs.${tab}.title`)} className="mb-0 lg:sr-only" />
+        : <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0" />}
       <FilterBar hide={hide} />
       <RangeCaption channelName={tab === 'webchat' ? tc('webchat') : tab === 'calls' ? tc('whatsapp') : channel ? tc(channel) : tc('all')} />
     </>
