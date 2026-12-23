@@ -14,12 +14,10 @@ import {
   CalendarDays, ChevronDown, ChevronRight, FolderKanban, Loader2, Megaphone, MessageCircle, MousePointerClick,
   Pause, Pencil, Play, RefreshCw, ShieldAlert, ShoppingBag, UserPlus, Wallet, type LucideIcon,
 } from 'lucide-react';
-import { AdsList, AdsRow, LoadingRows, RowMoreMenu, StatusChip } from '@/components/ads/ads-ui';
+import { AdsIcon, AdsList, AdsRow, LoadingRows, RowMoreMenu, StatusChip } from '@/components/ads/ads-ui';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { AppIcon } from '@/components/ai/kit/app-icon';
-import type { TileTone } from '@/components/settings/settings-sections';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
@@ -42,25 +40,21 @@ type Edit =
   | { kind: 'name'; object: AdObjectDto }
   | { kind: 'cap' };
 
-type Tile = { icon: LucideIcon; tone: TileTone };
-/** A campaign's tile by what it is for; an objective not listed gets the megaphone. */
-const OBJECTIVE_TILES: Record<string, Tile> = {
-  OUTCOME_ENGAGEMENT: { icon: MessageCircle, tone: 'green' },
-  OUTCOME_LEADS: { icon: UserPlus, tone: 'purple' },
-  OUTCOME_SALES: { icon: ShoppingBag, tone: 'orange' },
-  OUTCOME_TRAFFIC: { icon: MousePointerClick, tone: 'teal' },
+/** A campaign's icon by what it is for; an objective not listed gets the megaphone. */
+const OBJECTIVE_ICONS: Record<string, LucideIcon> = {
+  OUTCOME_ENGAGEMENT: MessageCircle,
+  OUTCOME_LEADS: UserPlus,
+  OUTCOME_SALES: ShoppingBag,
+  OUTCOME_TRAFFIC: MousePointerClick,
 };
-/** A recent change's tile by what was changed. */
-const CHANGE_TILES: Record<AdChangeField, Tile> = {
-  status: { icon: Play, tone: 'green' },
-  daily_budget: { icon: Wallet, tone: 'indigo' },
-  lifetime_budget: { icon: Wallet, tone: 'indigo' },
-  end_time: { icon: CalendarDays, tone: 'red' },
-  name: { icon: Pencil, tone: 'gray' },
+/** A recent change's icon by what was changed. */
+const CHANGE_ICONS: Record<AdChangeField, LucideIcon> = {
+  status: Play,
+  daily_budget: Wallet,
+  lifetime_budget: Wallet,
+  end_time: CalendarDays,
+  name: Pencil,
 };
-const PAUSED_TILE: Tile = { icon: Pause, tone: 'orange' };
-const DEFAULT_TILE: Tile = { icon: Megaphone, tone: 'blue' };
-const TILE_SIZE = 'size-10 rounded-[11px] [&_svg]:size-5';
 
 /** Refresh while a change is on its way, for at most this long. */
 const POLL_MS = 4000;
@@ -299,7 +293,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     const pending = openChange.get(`${o.id}:status`);
     const paused = o.status === 'PAUSED';
     const changeable = o.status === 'ACTIVE' || o.status === 'PAUSED';
-    const tile = OBJECTIVE_TILES[o.objective ?? ''] ?? DEFAULT_TILE;
+    const icon = OBJECTIVE_ICONS[o.objective ?? ''] ?? Megaphone;
     const budget = budgetCell(o);
     return (
       <li key={o.id} data-ad-object={o.level}
@@ -309,7 +303,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
           // Ad sets and ads start where the campaign's text does.
           depth === 0 ? 'ps-4' : depth === 1 ? 'ps-17' : 'ps-17 sm:ps-24',
         )}>
-        {depth === 0 && <AppIcon icon={tile.icon} tone={tile.tone} className={TILE_SIZE} />}
+        {depth === 0 && <AdsIcon icon={icon} />}
         {o.level === 'ad' && o.thumbnailUrl && (
           // Meta's signed creative URL (refreshed by each sync).
           // eslint-disable-next-line @next/next/no-img-element
@@ -458,7 +452,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
           {recent.map((c) => (
             <AdsRow
               key={c.id}
-              leading={<AppIcon {...(c.field === 'status' && c.toValue === 'PAUSED' ? PAUSED_TILE : CHANGE_TILES[c.field])} className={TILE_SIZE} />}
+              leading={<AdsIcon icon={c.field === 'status' && c.toValue === 'PAUSED' ? Pause : CHANGE_ICONS[c.field]} />}
               name={c.objectName ?? c.objectId}
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
               value={(

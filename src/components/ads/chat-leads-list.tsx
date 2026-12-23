@@ -8,9 +8,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Loader2, Megaphone, MessageCircle } from 'lucide-react';
+import { Loader2, Megaphone, MessageCircle, UserRound } from 'lucide-react';
 
-import { AppIcon } from '@/components/ai/kit/app-icon';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -19,7 +18,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import type { ChatLeadDto } from '@/lib/meta-ads/chat-leads';
-import { AdsList, AdsRow } from './ads-ui';
+import { AdsList, AdsRow, PersonAvatar } from './ads-ui';
 
 export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
   const t = useTranslations('Ads');
@@ -79,7 +78,7 @@ export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
             <AdsRow
               key={p.contactId}
               data-testid="chat-lead-row"
-              leading={<AppIcon icon={MessageCircle} tone="green" className="size-10 rounded-[11px] [&_svg]:size-5" />}
+              leading={<PersonAvatar name={p.name} icon={UserRound} />}
               name={p.name || p.phone || t('chatLeads.noName')}
               badge={p.isNew && (
                 <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">{t('chatLeads.new')}</span>

@@ -6,10 +6,11 @@
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
+import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
 
 export type StatusTone = 'active' | 'paused' | 'review' | 'rejected' | 'issues' | 'ended' | 'billing' | 'other';
@@ -108,6 +109,25 @@ export function RowMoreMenu({ actions, label }: { actions: RowAction[]; label?: 
         )))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The plain grey round icon at the start of an Ads row. */
+export function AdsIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+      <Icon className="size-5" />
+    </span>
+  );
+}
+
+/** A person's round initials in their own soft colour, as in the Inbox list; the grey icon when they have no name. */
+export function PersonAvatar({ name, icon }: { name?: string | null; icon: LucideIcon }) {
+  if (!name?.trim()) return <AdsIcon icon={icon} />;
+  return (
+    <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full text-[13px] font-semibold', avatarTone(name))}>
+      {initials(name)}
+    </span>
   );
 }
 

@@ -8,12 +8,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Camera, ExternalLink, Globe, Loader2, RefreshCw, ThumbsUp, Trash2, UserSearch, Users, type LucideIcon } from 'lucide-react';
-import { AdsList, AdsRow, LoadingRows, type RowAction } from '@/components/ads/ads-ui';
+import { AdsIcon, AdsList, AdsRow, LoadingRows, type RowAction } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { AppIcon } from '@/components/ai/kit/app-icon';
-import type { TileTone } from '@/components/settings/settings-sections';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -34,13 +32,13 @@ import { formatNumber } from './ads-shared';
 const POLL_MS = 5_000;
 const MAX_POLLS = 60;
 
-// The row's tile: by kind, and for rule audiences by where the people come from.
-const TILES: Record<'customer_list' | 'lookalike' | 'page' | 'instagram' | 'pixel', { icon: LucideIcon; tone: TileTone }> = {
-  customer_list: { icon: Users, tone: 'blue' },
-  lookalike: { icon: UserSearch, tone: 'purple' },
-  page: { icon: ThumbsUp, tone: 'indigo' },
-  instagram: { icon: Camera, tone: 'pink' },
-  pixel: { icon: Globe, tone: 'teal' },
+// The row's icon: by kind, and for rule audiences by where the people come from.
+const ICONS: Record<'customer_list' | 'lookalike' | 'page' | 'instagram' | 'pixel', LucideIcon> = {
+  customer_list: Users,
+  lookalike: UserSearch,
+  page: ThumbsUp,
+  instagram: Camera,
+  pixel: Globe,
 };
 
 async function post(body: Record<string, unknown>): Promise<{ audience?: AudienceDto }> {
@@ -177,11 +175,11 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
     const from = source(a);
     // A rule audience is often named after its source; do not say it twice.
     const line = [from === a.name ? null : from, accounts.length > 1 ? accountName(a.adAccountId) : null].filter(Boolean).join(' · ');
-    const tile = TILES[a.kind === 'customer_list' || a.kind === 'lookalike' ? a.kind : a.ruleSource ?? 'page'];
+    const icon = ICONS[a.kind === 'customer_list' || a.kind === 'lookalike' ? a.kind : a.ruleSource ?? 'page'];
     return (
       <AdsRow
         key={a.id}
-        leading={<AppIcon icon={tile.icon} tone={tile.tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
+        leading={<AdsIcon icon={icon} />}
         name={a.name}
         badge={chip(a)}
         detail={line || past ? (

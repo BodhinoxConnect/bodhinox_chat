@@ -7,15 +7,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Ban, CircleHelp, Clock, type LucideIcon, Send, TriangleAlert } from 'lucide-react';
-import { AppIcon } from '@/components/ai/kit/app-icon';
-import type { TileTone } from '@/components/settings/settings-sections';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { AdsList, AdsRow } from '@/components/ads/ads-ui';
+import { AdsIcon, AdsList, AdsRow } from '@/components/ads/ads-ui';
 import { authFetch } from '@/lib/auth/client';
 import { createRequestSequencer } from '@/components/ads/leads-table';
 import type { CapiListFilter, CapiResolution, ConversionEventDto } from '@/lib/meta-ads/capi';
@@ -30,18 +28,13 @@ const STATUS_VARIANT: Record<ConversionEventDto['status'], 'default' | 'secondar
   queued: 'secondary', sent: 'default', failed: 'destructive', unknown: 'outline', skipped: 'secondary',
 };
 
-const STATUS_TILES: Record<ConversionEventDto['status'], { icon: LucideIcon; tone: TileTone }> = {
-  queued: { icon: Clock, tone: 'gray' },
-  sent: { icon: Send, tone: 'teal' },
-  failed: { icon: TriangleAlert, tone: 'red' },
-  unknown: { icon: CircleHelp, tone: 'orange' },
-  skipped: { icon: Ban, tone: 'gray' },
+const STATUS_ICONS: Record<ConversionEventDto['status'], LucideIcon> = {
+  queued: Clock,
+  sent: Send,
+  failed: TriangleAlert,
+  unknown: CircleHelp,
+  skipped: Ban,
 };
-
-function StatusTile({ status }: { status: ConversionEventDto['status'] }) {
-  const tile = STATUS_TILES[status];
-  return <AppIcon icon={tile.icon} tone={tile.tone} className="size-10 rounded-[11px] [&_svg]:size-5" />;
-}
 
 export interface ConversionsPage {
   events: ConversionEventDto[];
@@ -173,7 +166,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
             {review.map((e) => (
               <AdsRow
                 key={e.id}
-                leading={<StatusTile status="unknown" />}
+                leading={<AdsIcon icon={STATUS_ICONS.unknown} />}
                 name={`${eventLabel(e.eventName)} · ${t(`sources.${e.source}`)}${amount(e) ? ` · ${amount(e)}` : ''}`}
                 detail={[e.contactName ?? t('unknownContact'), when(e.createdAt)].join(' · ')}
                 action={
@@ -215,7 +208,7 @@ export function ConversionsPanel({ canResolve }: ConversionsPanelProps) {
           {events.map((e) => (
             <AdsRow
               key={e.id}
-              leading={<StatusTile status={e.status} />}
+              leading={<AdsIcon icon={STATUS_ICONS[e.status]} />}
               name={eventLabel(e.eventName)}
               badge={e.status !== 'sent' ? <Badge variant={STATUS_VARIANT[e.status]}>{t(`status.${e.status}`)}</Badge> : undefined}
               detail={`${t(`sources.${e.source}`)} · ${e.contactName ?? t('unknownContact')}`}

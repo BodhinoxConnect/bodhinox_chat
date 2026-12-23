@@ -13,11 +13,10 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { AppIcon } from '@/components/ai/kit/app-icon';
-import type { TileTone } from '@/components/settings/settings-sections';
 import { Button } from '@/components/ui/button';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import { cn } from '@/lib/utils';
+import { AdsIcon } from './ads-ui';
 
 export type SetupStepKey = 'enable' | 'whatsapp' | 'connect' | 'adAccount' | 'page' | 'manage' | 'permissions';
 
@@ -61,14 +60,14 @@ export function setupSteps(input: SetupInput): SetupStep[] {
   ];
 }
 
-const STEP_TILES: Record<SetupStepKey, { icon: LucideIcon; tone: TileTone }> = {
-  enable: { icon: Power, tone: 'gray' },
-  whatsapp: { icon: MessageCircle, tone: 'green' },
-  connect: { icon: Link2, tone: 'blue' },
-  adAccount: { icon: CreditCard, tone: 'orange' },
-  page: { icon: Flag, tone: 'indigo' },
-  manage: { icon: PencilLine, tone: 'purple' },
-  permissions: { icon: ShieldCheck, tone: 'teal' },
+const STEP_ICONS: Record<SetupStepKey, LucideIcon> = {
+  enable: Power,
+  whatsapp: MessageCircle,
+  connect: Link2,
+  adAccount: CreditCard,
+  page: Flag,
+  manage: PencilLine,
+  permissions: ShieldCheck,
 };
 
 const HIDE_KEY = 'bodhinox.ads.setup.hidden';
@@ -123,7 +122,7 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
           return (
             <li key={s.key} data-testid={`ads-setup-${s.key}`} data-status={status}
               className="relative flex min-h-14 min-w-0 items-center gap-3 px-4 py-2.5 before:absolute before:start-17 before:end-0 before:top-0 before:h-px before:bg-separator">
-              <AppIcon icon={STEP_TILES[s.key].icon} tone={STEP_TILES[s.key].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />
+              <AdsIcon icon={STEP_ICONS[s.key]} />
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className={cn('text-[15px] font-semibold wrap-break-word', s.done || s.blocked ? 'text-muted-foreground' : 'text-foreground')}>

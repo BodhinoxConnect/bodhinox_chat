@@ -15,8 +15,6 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Clock, Download, Inbox, Loader2, type LucideIcon, Megaphone, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 
-import { AppIcon } from '@/components/ai/kit/app-icon';
-import type { TileTone } from '@/components/settings/settings-sections';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,7 +25,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
-import { AdsList, AdsRow } from './ads-ui';
+import { AdsList, AdsRow, PersonAvatar } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ChatLeadsList } from './chat-leads-list';
@@ -75,10 +73,10 @@ export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (is
     .join(' · ');
 }
 
-const LEAD_TILES: Record<LeadDto['status'], { icon: LucideIcon; tone: TileTone }> = {
-  fetched: { icon: UserRound, tone: 'blue' },
-  pending: { icon: Clock, tone: 'gray' },
-  failed: { icon: TriangleAlert, tone: 'orange' },
+const LEAD_ICONS: Record<LeadDto['status'], LucideIcon> = {
+  fetched: UserRound,
+  pending: Clock,
+  failed: TriangleAlert,
 };
 
 const NAME_FIELDS = ['full_name', 'first_name', 'last_name'];
@@ -322,7 +320,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
                   <AdsRow
                     key={lead.id}
                     data-testid="lead-row"
-                    leading={<AppIcon icon={LEAD_TILES[lead.status].icon} tone={LEAD_TILES[lead.status].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
+                    leading={<PersonAvatar name={name === t('leads.noContact') ? null : name} icon={LEAD_ICONS[lead.status]} />}
                     name={name}
                     detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
                     value={

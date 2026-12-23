@@ -9,8 +9,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { AdsList, AdsRow } from '@/components/ads/ads-ui';
-import { AppIcon } from '@/components/ai/kit/app-icon';
+import { AdsIcon, AdsList, AdsRow } from '@/components/ads/ads-ui';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
@@ -39,7 +38,7 @@ export function LeadFormsList({ forms, newForm, onViewLeads }: {
       {forms.map((form) => (
         <AdsRow
           key={form.id}
-          leading={<AppIcon icon={ClipboardList} tone="indigo" className="size-10 rounded-[11px] [&_svg]:size-5" />}
+          leading={<AdsIcon icon={ClipboardList} />}
           name={form.name || t('unnamed')}
           detail={form.name ? undefined : form.id}
           action={(
