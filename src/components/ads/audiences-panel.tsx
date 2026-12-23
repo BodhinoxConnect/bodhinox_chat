@@ -4,10 +4,11 @@
 // a contact segment uploaded to Meta (hashed) and re-uploaded every 6 hours; a
 // lookalike reaches people like those in a customer list. Every member sees
 // the list; admins create, sync, re-check and remove (the audience itself stays
-// in the Meta ad account). Ads use them from the Create ad dialog.
+// in the Meta ad account). Ads use them from the Create ad dialog, which a ready
+// one can also open with itself already included.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Camera, ExternalLink, Globe, Loader2, RefreshCw, ThumbsUp, Trash2, UserSearch, Users, type LucideIcon } from 'lucide-react';
+import { Camera, ExternalLink, Globe, Loader2, Megaphone, RefreshCw, ThumbsUp, Trash2, UserSearch, Users, type LucideIcon } from 'lucide-react';
 import { AdsIcon, AdsList, AdsRow, LoadingRows, type RowAction } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -51,9 +52,11 @@ async function post(body: Record<string, unknown>): Promise<{ audience?: Audienc
   return payload;
 }
 
-export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, onAddingChange }: {
+export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, onAddingChange, onCreateAd }: {
   canManage: boolean; accounts: LinkedAdAccount[]; refreshKey?: number;
   adding: boolean; onAddingChange: (open: boolean) => void;
+  /** Left out when this member cannot add ads. */
+  onCreateAd?: (audience: { id: string; adAccountId: string }) => void;
 }) {
   const t = useTranslations('Ads.audiences');
   const tAds = useTranslations('Ads');
@@ -158,6 +161,9 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
   const menu = (a: AudienceDto): RowAction[] => {
     const list: RowAction[] = [];
     const disabled = busy === a.id;
+    if (onCreateAd && a.status === 'ready') {
+      list.push({ label: tAds('links.adWithAudience'), icon: <Megaphone className="size-4" aria-hidden />, onSelect: () => onCreateAd({ id: a.id, adAccountId: a.adAccountId }) });
+    }
     if (a.kind === 'customer_list') {
       list.push({ label: t('autoSync'), checked: a.autoSync, disabled, onSelect: () => void act(a, { action: 'auto_sync', autoSync: !a.autoSync }) });
       if (a.metaAudienceId && (a.status === 'ready' || a.status === 'failed')) {

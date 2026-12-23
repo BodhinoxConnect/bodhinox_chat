@@ -28,7 +28,7 @@ import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { AdsList, AdsRow, PersonAvatar } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { ChatLeadsList } from './chat-leads-list';
+import { ChatLeadsList, type LeadsAd } from './chat-leads-list';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -41,6 +41,10 @@ export interface LeadsTableProps {
   canManage: boolean;
   /** Start filtered to one lead form (Forms tab > View leads). */
   initialFormId?: string;
+  /** Start filtered to one ad (an ad's details > View leads). */
+  initialAd?: LeadsAd;
+  /** The ad's chip was removed on From chats. */
+  onClearAd?: () => void;
   /** Answers to forms, or people who came from a chat ad. */
   source?: 'forms' | 'chats';
 }
@@ -115,18 +119,18 @@ function Facts({ items }: { items: [key: string, label: string, value: string][]
   );
 }
 
-/** What the Leads page shows: answers to forms, people from chats, or the forms themselves. */
-export type LeadsView = 'forms' | 'chats' | 'list';
+/** What the Leads view shows: answers to forms, or people from chats. */
+export type LeadsView = 'forms' | 'chats';
 
 export function LeadsSwitch({ value, onChange }: { value: LeadsView; onChange: (view: LeadsView) => void }) {
   const t = useTranslations('Ads.chatLeads');
   return (
     <SegmentedControl aria-label={t('sourceLabel')} value={value} onValueChange={onChange}
-      options={[{ value: 'forms', label: t('fromForms') }, { value: 'chats', label: t('fromChats') }, { value: 'list', label: t('yourForms') }]} />
+      options={[{ value: 'forms', label: t('fromForms') }, { value: 'chats', label: t('fromChats') }]} />
   );
 }
 
-export function LeadsTable({ canManage, initialFormId, source = 'forms' }: LeadsTableProps) {
+export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, source = 'forms' }: LeadsTableProps) {
   const t = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
@@ -134,7 +138,7 @@ export function LeadsTable({ canManage, initialFormId, source = 'forms' }: Leads
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
-  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '', adId: initialAd?.id ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -273,7 +277,7 @@ export function LeadsTable({ canManage, initialFormId, source = 'forms' }: Leads
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
-      {source === 'chats' ? <ChatLeadsList canSegment={canSegment} /> : (
+      {source === 'chats' ? <ChatLeadsList canSegment={canSegment} ad={initialAd} onClearAd={onClearAd} /> : (
       <>
         <div className="flex flex-wrap items-center gap-2">
           <FiltersPanel count={chips.length} onClear={clearFilters}>

@@ -21294,14 +21294,12 @@
       "leads": "Leads",
       "conversions": "Conversões",
       "campaigns": "Campanhas",
-      "overview": "Visão geral",
       "audiences": "Públicos",
       "rules": "Regras",
       "automation": "Automação",
       "forms": "Formulários",
       "results": "Resultados",
-      "setup": "Configuração inicial",
-      "manage": "Gerenciar"
+      "setup": "Configuração inicial"
     },
     "table": {
       "level": "Mostrar",
@@ -22418,12 +22416,20 @@
       "message": "Enviar mensagem a essas pessoas",
       "segmentName": "Pessoas de anúncios de conversa",
       "empty": "Ninguém enviou mensagem por um anúncio ainda.",
+      "emptyAd": "Ainda não há conversas deste anúncio registradas aqui.",
       "noName": "Sem nome",
       "new": "Novo",
-      "clicks": "{count, plural, one {# clique em anúncio} other {# cliques em anúncios}}",
-      "yourForms": "Seus formulários"
+      "clicks": "{count, plural, one {# clique em anúncio} other {# cliques em anúncios}}"
     },
-    "viewsLabel": "Visualizações de anúncios"
+    "tabGroups": {
+      "people": "Pessoas",
+      "tools": "Mais ferramentas"
+    },
+    "links": {
+      "openCampaigns": "Abrir em Campanhas",
+      "adWithAudience": "Criar um anúncio para este público",
+      "adWithForm": "Criar um anúncio com este formulário"
+    }
   },
   "Appointments": {
     "title": "Agendamentos",

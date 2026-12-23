@@ -4,12 +4,13 @@
 // (Meta ads off or not configured on this deployment, or Meta not connected)
 // the page is the setup checklist: each step with its status and, for admins,
 // a button to where it is done, plus the count of conversations started from
-// ads (needs no Meta approval). Once ads report there are four pages, a list on the left
-// from lg (ads-rail.tsx) and a tab row below that: Ads (Overview: Khaga's ad writer, each ad's
-// numbers and the ads created here; Results; Manage: the campaign tree), Leads (from forms, from
-// chats, and the instant forms themselves), Audiences and Rules. Setup and the conversions log are in
-// Settings > Ads; here admins see the checklist until every step is done, and the conversions Meta did not
-// confirm while there are any. The ad account and date range show on the views that read them. The last
+// ads (needs no Meta approval). Once ads report, its views are a list on the left
+// from lg (ads-rail.tsx) and a tab row below that: Ads (Khaga's ad writer, each ad's numbers and the ads created
+// here), Campaigns (the campaign tree), Results, Leads (from forms, from chats), Forms (the instant forms),
+// Audiences, Rules, Conversions (sent to Meta, admins) and Setup (the checklist). They lead to each other: an ad's
+// details open its leads and its line in Campaigns, a form opens its leads, and a form or a ready audience starts
+// an ad. On the other views admins see the checklist until every step is done, and on Ads the conversions Meta did
+// not confirm while there are any. The ad account and date range show on the views that read them. The last
 // view, date range and ad account are kept in this browser; /ads?tab=leads (the new lead alert) opens that
 // view. The page has one blue button, for the view it is on (Add ad, Add audience, Add rule, Add form);
 // from lg it sits in the app's top bar with the more menu, and Ads itself has no large title there, because
@@ -19,7 +20,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -27,7 +28,6 @@ import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { AdsSetupChecklist, setupSteps } from '@/components/ads/ads-setup-checklist';
 import { ADS_TABS, AdsRail, type AdsTab } from '@/components/ads/ads-rail';
 import { AdWriter, type AdStart } from '@/components/ads/ad-writer';
@@ -40,10 +40,11 @@ import { AdDrafts } from '@/components/ads/ad-drafts';
 import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
 import { CampaignsPanel } from '@/components/ads/campaigns-panel';
-import { CreateAdDialog } from '@/components/ads/create-ad-dialog';
+import { CreateAdDialog, type AdSeed } from '@/components/ads/create-ad-dialog';
 import { LeadsSwitch, LeadsTable } from '@/components/ads/leads-table';
 import { LeadFormsPanel } from '@/components/ads/lead-forms-panel';
-import { ConversionsReview } from '@/components/ads/conversions-panel';
+import type { LeadsAd } from '@/components/ads/chat-leads-list';
+import { ConversionsPanel, ConversionsReview } from '@/components/ads/conversions-panel';
 import { customRange, presetRange, type AdsRange } from '@/components/ads/ads-shared';
 import { useHeaderActions } from '@/components/layout/header-slot';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -58,20 +59,15 @@ type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
   | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean };
 
-// Ads and Leads hold three views each; the other two pages are one view.
-const AD_VIEWS = ['ads', 'results', 'campaigns'] as const;
-const VIEWS = [...AD_VIEWS, 'leads', 'forms', 'audiences', 'rules'] as const;
-type View = (typeof VIEWS)[number];
-const pageOf = (view: View): AdsTab => (view === 'results' || view === 'campaigns' ? 'ads' : view === 'forms' ? 'leads' : view);
-/** Views that moved to Settings > Ads. */
-const IN_SETTINGS = ['setup', 'conversions'];
+// Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
+const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
 const PREFS_KEY = 'bodhinox.ads.prefs';
 
-interface Prefs { tab?: View; range?: AdsRange; account?: string | null }
+interface Prefs { tab?: AdsTab; range?: AdsRange; account?: string | null }
 
 /** A saved or linked tab as today's view. */
-function savedTab(tab: unknown): View | undefined {
-  if (VIEWS.includes(tab as View)) return tab as View;
+function savedTab(tab: unknown): AdsTab | undefined {
+  if (ADS_TABS.includes(tab as AdsTab)) return tab as AdsTab;
   if (tab === 'overview') return 'results';
   if (tab === 'automation') return 'rules';
   return undefined;
@@ -118,7 +114,6 @@ function AdsPageContent() {
   const headerActions = useHeaderActions();
   // The page is named after its own tab (Ads), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
-  const router = useRouter();
   const { accountRole } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
@@ -128,20 +123,23 @@ function AdsPageContent() {
   const [prefs] = useState<Prefs>(() => (typeof window === 'undefined' ? {} : readPrefs()));
   const [adAccountId, setAdAccountId] = useState<string | null>(prefs.account ?? null);
   const [range, setRange] = useState<AdsRange>(() => prefs.range ?? presetRange('last_30d'));
-  const [tab, setTab] = useState<View>(prefs.tab ?? 'ads');
+  const [tab, setTab] = useState<AdsTab>(prefs.tab ?? 'ads');
   const [create, setCreate] = useState<CreateState | null>(null);
   // That request failed: the page says so. A new number asks again.
   const [createFailed, setCreateFailed] = useState(false);
   const [createTry, setCreateTry] = useState(0);
   const [creating, setCreating] = useState(false);
   const [adStart, setAdStart] = useState<AdStart | null>(null);
+  // The audience or form an ad was started from, for as long as its window is open.
+  const [adSeed, setAdSeed] = useState<AdSeed | null>(null);
   // The add window of the open tab: Audiences, Rules or Forms.
   const [adding, setAdding] = useState(false);
   const [draftsKey, setDraftsKey] = useState(0);
   // The part that scrolls: another view starts at its top.
   const paneRef = useRef<HTMLDivElement>(null);
-  // Forms > View leads opens Leads filtered to that form (a fresh table per form).
-  const [leadsForm, setLeadsForm] = useState<string | undefined>(undefined);
+  // What Leads and Campaigns were opened for: a form, an ad, or one line of the campaign tree.
+  const [leadsOf, setLeadsOf] = useState<{ formId?: string; ad?: LeadsAd }>({});
+  const [campaignFocus, setCampaignFocus] = useState<string | null>(null);
   const [leadsFrom, setLeadsFrom] = useState<'forms' | 'chats'>('forms');
   const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
 
@@ -149,19 +147,16 @@ function AdsPageContent() {
   const linkedTab = useSearchParams().get('tab');
   useEffect(() => {
     if (!linkedTab) return;
-    if (IN_SETTINGS.includes(linkedTab)) {
-      router.replace('/settings?tab=ads');
-      return;
-    }
     const linked = savedTab(linkedTab);
     if (linked) {
       setAdding(false);
-      setLeadsForm(undefined);
+      setLeadsOf({});
+      setCampaignFocus(null);
       setLeadsFrom('forms');
       setTab(linked);
     }
     window.history.replaceState(null, '', '/ads');
-  }, [linkedTab, router]);
+  }, [linkedTab]);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -233,11 +228,21 @@ function AdsPageContent() {
         footer={<AdsReferralCount />}
       />
     ))
-    : isAdmin && active && create !== null && accountsReady && !numbersLoading
+    : isAdmin && active && create !== null && accountsReady && !numbersLoading && tab !== 'setup'
       ? <AdsSetupChecklist steps={steps} canFix />
       : null;
-  const openTab = (next: View) => { setAdding(false); setTab(next); paneRef.current?.scrollTo(0, 0); };
-  const page = pageOf(tab);
+  const openTab = (next: AdsTab) => {
+    setAdding(false);
+    setLeadsOf({});
+    setCampaignFocus(null);
+    setTab(next);
+    paneRef.current?.scrollTo(0, 0);
+  };
+  const openLeads = (from: 'forms' | 'chats', of: { formId?: string; ad?: LeadsAd }) => { openTab('leads'); setLeadsFrom(from); setLeadsOf(of); };
+  const startAd = (seed: AdSeed) => { setAdSeed(seed); setCreating(true); };
+  // The conversions log is for admins.
+  const tabs = ADS_TABS.filter((key) => key !== 'conversions' || isAdmin);
+  const tabLabel = (key: AdsTab) => ({ value: key, label: t(`tabs.${key}`) });
 
   // The blue button of the page is the one thing to add on the open tab.
   const canManage = isAdmin && active;
@@ -277,13 +282,13 @@ function AdsPageContent() {
 
   return (
     <div data-support-area="ads" className="studio-fill flex min-h-0 min-w-0 flex-1">
-      {reporting && <AdsRail value={page} onChange={openTab} />}
+      {reporting && <AdsRail value={tab} tabs={tabs} onChange={openTab} />}
       <div ref={paneRef} className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-6 p-4 sm:p-6 xl:px-9 xl:py-8">
       <PageHeader
         // On Ads the top bar already names the page: from lg the title is only read out.
-        className={cn('mb-0!', reporting && page === 'ads' && 'lg:sr-only')}
-        title={reporting ? t(`tabs.${page}`) : tSection('ads')}
+        className={cn('mb-0!', reporting && tab === 'ads' && 'lg:sr-only')}
+        title={reporting ? t(`tabs.${tab}`) : tSection('ads')}
         primaryAction={actions && <span className={cn('contents', headerActions && 'lg:hidden')}>{actions}</span>}
       />
       {actions && headerActions && createPortal(actions, headerActions)}
@@ -300,9 +305,9 @@ function AdsPageContent() {
             </div>
           )}
           {/* Never hidden: only an admin can say what happened to these. */}
-          {isAdmin && page === 'ads' && <ConversionsReview folded />}
-          {/* Without these two answers there is no Add button. */}
-          {isAdmin && createFailed && (
+          {isAdmin && tab === 'ads' && <ConversionsReview folded />}
+          {/* Without these two answers there is no Add button; Setup shows the same in its place. */}
+          {isAdmin && createFailed && tab !== 'setup' && (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
               {t('loadFailed')}
               <Button type="button" variant="outline" size="sm" onClick={() => setCreateTry((n) => n + 1)}>{t('retry')}</Button>
@@ -312,35 +317,15 @@ function AdsPageContent() {
             <PillTabs<AdsTab>
               aria-label={t('tabsLabel')}
               className="lg:hidden"
-              value={page}
+              value={tab}
               onValueChange={openTab}
-              options={ADS_TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))}
+              options={MAIN_TABS.map(tabLabel)}
+              more={tabs.filter((key) => !MAIN_TABS.includes(key)).map(tabLabel)}
             />
-            {page === 'ads' && (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <SegmentedControl<(typeof AD_VIEWS)[number]>
-                  aria-label={t('viewsLabel')}
-                  value={tab as (typeof AD_VIEWS)[number]}
-                  onValueChange={openTab}
-                  options={[
-                    { value: 'ads', label: t('tabs.overview') },
-                    { value: 'results', label: t('tabs.results') },
-                    { value: 'campaigns', label: t('tabs.manage') },
-                  ]}
-                />
-                {toolbar}
-              </div>
+            {(tab === 'ads' || tab === 'results' || tab === 'campaigns') && (
+              <div className="flex justify-end empty:hidden max-sm:justify-start">{toolbar}</div>
             )}
-            {page === 'leads' && (
-              <LeadsSwitch
-                value={tab === 'forms' ? 'list' : leadsFrom}
-                onChange={(view) => {
-                  if (view === 'list') { openTab('forms'); return; }
-                  setLeadsFrom(view);
-                  openTab('leads');
-                }}
-              />
-            )}
+            {tab === 'leads' && <LeadsSwitch value={leadsFrom} onChange={(from) => { setLeadsOf({}); setLeadsFrom(from); }} />}
             {/* Kept while another view is open, so ads Khaga already wrote are still there on return. */}
             {canCreate && (
               <div hidden={tab !== 'ads'}>
@@ -350,14 +335,31 @@ function AdsPageContent() {
             {tab === 'ads' && (
               <div className="space-y-8">
                 <AdsPerformance range={range} adAccountId={adAccountId} />
-                <AdsTable canManage={canManage} canSegment={isAgent} range={range} adAccountId={adAccountId} />
+                <AdsTable canManage={canManage} canSegment={isAgent} range={range} adAccountId={adAccountId}
+                  onSeeLeads={(row, from) => openLeads(from, { ad: { id: row.id, name: row.name } })}
+                  onOpenCampaigns={(row) => { openTab('campaigns'); setCampaignFocus(row.id); }} />
                 <AdDrafts canManage={canManage} refreshKey={draftsKey} />
               </div>
             )}
-            {tab === 'leads' && <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} source={leadsFrom} />}
-            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} adding={adding} onAddingChange={setAdding} />}
+            {tab === 'leads' && (
+              // A fresh list for each form or ad it is opened for.
+              <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} source={leadsFrom}
+                initialFormId={leadsOf.formId} initialAd={leadsOf.ad} onClearAd={() => setLeadsOf({})} />
+            )}
+            {tab === 'conversions' && (
+              <div data-support-area="ads.conversions" className="space-y-4">
+                <p className="max-w-prose text-sm text-muted-foreground">{t('conversionsBlurb')}</p>
+                <ConversionsPanel canResolve={isAdmin} />
+              </div>
+            )}
+            {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || !accountsReady || numbersLoading ? <PageLoading /> : (
+              <AdsSetupChecklist steps={steps} canFix={isAdmin} dismissible={false}
+                footer={isAdmin ? <Link href="/settings?tab=ads" className="text-sm font-medium text-primary hover:underline">{t('openSettings')}</Link> : undefined} />
+            ))}
+            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} adding={adding} onAddingChange={setAdding}
+              onCreateAd={canCreate ? (audience) => startAd({ audienceId: audience.id, adAccountId: audience.adAccountId }) : undefined} />}
             {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} onlyAccount={accounts.length > 1 && !adAccountId ? accounts.find((a) => a.adAccountId === primary)?.name ?? primary : null} />}
-            {tab === 'campaigns' && <CampaignsPanel key={adAccountId ?? 'all'} canManage={canManage} adAccountId={adAccountId} />}
+            {tab === 'campaigns' && <CampaignsPanel key={adAccountId ?? 'all'} canManage={canManage} adAccountId={adAccountId} focusId={campaignFocus} />}
             {tab === 'rules' && <RulesPanel canManage={canManage} canPause={!!create?.manageEnabled} adding={adding} onAddingChange={setAdding} />}
             {tab === 'forms' && (
               <LeadFormsPanel
@@ -365,7 +367,8 @@ function AdsPageContent() {
                 pageName={create?.pageName}
                 adding={adding}
                 onAddingChange={setAdding}
-                onViewLeads={(formId) => { setLeadsForm(formId); setLeadsFrom('forms'); openTab('leads'); }}
+                onViewLeads={(formId) => openLeads('forms', { formId })}
+                onCreateAd={canCreate ? (formId) => startAd({ formId }) : undefined}
               />
             )}
           </div>
@@ -376,9 +379,10 @@ function AdsPageContent() {
       {canCreate && (
         <CreateAdDialog
           open={creating}
-          onOpenChange={setCreating}
+          onOpenChange={(open) => { setCreating(open); if (!open) setAdSeed(null); }}
           accounts={accounts}
-          adAccountId={adAccountId}
+          adAccountId={adSeed && 'adAccountId' in adSeed ? adSeed.adAccountId : adAccountId}
+          seed={adSeed}
           pageName={create?.pageName ?? null}
           start={adStart}
           onCreated={() => setDraftsKey((k) => k + 1)}

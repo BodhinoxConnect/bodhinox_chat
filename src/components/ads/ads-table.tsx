@@ -58,6 +58,8 @@ export function resultOf(row: AdRow): { value: number | null; kind: ReturnType<t
 
 /** Only ads bought for chats can start one; a website or lead form ad never sends the click an auto reply waits for. */
 const startsChats = (row: AdRow) => resultOf(row).kind === 'conversations';
+/** Where an ad's leads are listed; null for an ad that collects none. */
+const leadsOf = (row: AdRow) => (startsChats(row) ? 'chats' : resultOf(row).kind === 'leads' ? 'forms' : null);
 
 /** An ad's creative thumbnail, or a dashed placeholder when Meta has none. */
 function AdThumb({ url, className }: { url: string | null; className: string }) {
@@ -76,6 +78,10 @@ export interface AdsTableProps {
   range: AdsRange;
   /** null = every linked ad account. */
   adAccountId: string | null;
+  /** Opens the leads one ad brought: from its chats or its form. */
+  onSeeLeads: (row: AdRow, from: 'chats' | 'forms') => void;
+  /** Opens Campaigns at this campaign, ad set or ad. */
+  onOpenCampaigns: (row: AdRow) => void;
 }
 
 /** Columns a member may hide (name and status always show). Kept per browser. */
@@ -119,7 +125,7 @@ export function statusGroup(status: string | null): Exclude<StatusFilter, 'all'>
   return tone === 'active' || tone === 'paused' || tone === 'rejected' ? tone : 'other';
 }
 
-export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTableProps) {
+export function AdsTable({ canManage, canSegment, range, adAccountId, onSeeLeads, onOpenCampaigns }: AdsTableProps) {
   const t = useTranslations('Ads.table');
   const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
@@ -144,6 +150,8 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const [syncing, setSyncing] = useState(false);
   const [retarget, setRetarget] = useState<{ conditions: AudienceCondition[]; name: string } | null>(null);
   const [opened, setOpened] = useState<AdRow | null>(null);
+  // Leads are kept per ad, not per campaign or ad set.
+  const openedLeads = opened && level === 'ad' ? leadsOf(opened) : null;
   const [hidden, setHidden] = useState<OptionalColumn[]>(() => (typeof window === 'undefined' ? DEFAULT_HIDDEN : readHidden()));
   const show = (column: OptionalColumn) => !hidden.includes(column);
   const toggleColumn = (column: OptionalColumn) => {
@@ -438,7 +446,10 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
         </p>
       )}
 
-      <AdDetailDrawer row={opened} level={level} adAccountId={opened?.adAccountId ?? adAccountId} range={range} onClose={() => setOpened(null)} />
+      <AdDetailDrawer row={opened} level={level} adAccountId={opened?.adAccountId ?? adAccountId} range={range}
+        onSeeLeads={opened && openedLeads ? () => onSeeLeads(opened, openedLeads) : undefined}
+        onOpenCampaigns={() => { if (opened) onOpenCampaigns(opened); }}
+        onClose={() => setOpened(null)} />
 
       <SegmentBuilderDialog
         open={retarget !== null}

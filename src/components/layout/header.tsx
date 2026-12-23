@@ -13,7 +13,6 @@ import { PageSearch } from '@/components/layout/page-search';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { breadcrumbFor, buildSections } from '@/components/layout/sections';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { cn } from '@/lib/utils';
 
 interface HeaderProps {
@@ -99,11 +98,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
                         {nav(crumb.labelKey)}
                       </Link>
                     ) : (
-                      <>
-                        {crumb.labelKey === 'ads' && <KhagaIcon className="size-6" />}
-                        {/* The sidebar calls the section by its agent, Khaga Ads Manager; the bar says Ads Manager beside its picture. */}
-                        <span aria-current="page" className="text-foreground truncate font-semibold">{nav(crumb.labelKey === 'ads' ? 'adsBar' : crumb.labelKey)}</span>
-                      </>
+                      // The sidebar calls the section by its agent, Khaga Ads Manager; the bar says Ads Manager.
+                      <span aria-current="page" className="text-foreground truncate font-semibold">{nav(crumb.labelKey === 'ads' ? 'adsBar' : crumb.labelKey)}</span>
                     )}
                   </li>
                 );

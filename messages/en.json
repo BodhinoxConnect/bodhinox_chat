@@ -21294,14 +21294,12 @@
       "leads": "Leads",
       "conversions": "Conversions",
       "campaigns": "Campaigns",
-      "overview": "Overview",
       "audiences": "Audiences",
       "rules": "Rules",
       "automation": "Automation",
       "forms": "Forms",
       "results": "Results",
-      "setup": "Setup",
-      "manage": "Manage"
+      "setup": "Setup"
     },
     "table": {
       "level": "Show",
@@ -22418,12 +22416,20 @@
       "message": "Message these people",
       "segmentName": "People from chat ads",
       "empty": "No one has messaged you from an ad yet.",
+      "emptyAd": "No chats from this ad are recorded here yet.",
       "noName": "No name",
       "new": "New",
-      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}",
-      "yourForms": "Your forms"
+      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}"
     },
-    "viewsLabel": "Ads views"
+    "tabGroups": {
+      "people": "People",
+      "tools": "More tools"
+    },
+    "links": {
+      "openCampaigns": "Open in Campaigns",
+      "adWithAudience": "Create an ad for this audience",
+      "adWithForm": "Create an ad with this form"
+    }
   },
   "Appointments": {
     "title": "Appointments",

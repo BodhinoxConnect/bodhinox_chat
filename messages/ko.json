@@ -21294,14 +21294,12 @@
       "leads": "잠재 고객",
       "conversions": "전환",
       "campaigns": "캠페인",
-      "overview": "개요",
       "audiences": "타겟",
       "rules": "규칙",
       "automation": "자동화",
       "forms": "양식",
       "results": "성과",
-      "setup": "초기 설정",
-      "manage": "관리"
+      "setup": "초기 설정"
     },
     "table": {
       "level": "표시",
@@ -22418,12 +22416,20 @@
       "message": "이 사람들에게 메시지 보내기",
       "segmentName": "채팅 광고로 온 사람들",
       "empty": "아직 광고를 보고 메시지를 보낸 사람이 없습니다.",
+      "emptyAd": "이 광고에서 온 채팅이 아직 여기에 기록되지 않았습니다.",
       "noName": "이름 없음",
       "new": "신규",
-      "clicks": "{count, plural, other {광고 클릭 #회}}",
-      "yourForms": "내 양식"
+      "clicks": "{count, plural, other {광고 클릭 #회}}"
     },
-    "viewsLabel": "광고 보기"
+    "tabGroups": {
+      "people": "사람",
+      "tools": "추가 도구"
+    },
+    "links": {
+      "openCampaigns": "캠페인에서 열기",
+      "adWithAudience": "이 타겟으로 광고 만들기",
+      "adWithForm": "이 양식으로 광고 만들기"
+    }
   },
   "Appointments": {
     "title": "예약",

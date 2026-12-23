@@ -17369,14 +17369,12 @@
       "leads": "लीड",
       "conversions": "कन्वर्ज़न",
       "campaigns": "कैंपेन",
-      "overview": "ओवरव्यू",
       "audiences": "ऑडियंस",
       "rules": "नियम",
       "automation": "ऑटोमेशन",
       "forms": "फ़ॉर्म",
       "results": "नतीजे",
-      "setup": "सेटअप",
-      "manage": "मैनेज करें"
+      "setup": "सेटअप"
     },
     "table": {
       "level": "दिखाएँ",
@@ -18493,12 +18491,20 @@
       "message": "इन लोगों को संदेश भेजें",
       "segmentName": "चैट विज्ञापनों से आए लोग",
       "empty": "अभी तक किसी ने विज्ञापन से आपको संदेश नहीं भेजा है।",
+      "emptyAd": "इस विज्ञापन से आई कोई चैट यहाँ अभी दर्ज नहीं है।",
       "noName": "नाम नहीं",
       "new": "नया",
-      "clicks": "{count, plural, one {विज्ञापन पर # क्लिक} other {विज्ञापन पर # क्लिक}}",
-      "yourForms": "आपके फ़ॉर्म"
+      "clicks": "{count, plural, one {विज्ञापन पर # क्लिक} other {विज्ञापन पर # क्लिक}}"
     },
-    "viewsLabel": "विज्ञापन व्यू"
+    "tabGroups": {
+      "people": "लोग",
+      "tools": "और टूल"
+    },
+    "links": {
+      "openCampaigns": "कैंपेन में खोलें",
+      "adWithAudience": "इस ऑडियंस के लिए विज्ञापन बनाएँ",
+      "adWithForm": "इस फ़ॉर्म के साथ विज्ञापन बनाएँ"
+    }
   },
   "Appointments": {
     "title": "अपॉइंटमेंट",

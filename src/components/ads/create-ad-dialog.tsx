@@ -135,6 +135,9 @@ export function adSectionsValid(f: {
 /** Create paused / Publish are enabled once goal, audience and ad are complete (Review is optional). */
 export const adReady = (valid: readonly boolean[]) => valid[0] && valid[1] && valid[2];
 
+/** What an ad started from Audiences or Forms already has. */
+export type AdSeed = { audienceId: string; adAccountId: string } | { formId: string };
+
 export interface CreateAdDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -144,13 +147,15 @@ export interface CreateAdDialogProps {
   pageName: string | null;
   /** A version Khaga wrote on the Ads tab: opens on step 2 with its type and text filled in. A new object each time. */
   start?: AdStart | null;
+  /** Opened from an audience or a lead form: that one is already chosen. A new object each time. */
+  seed?: AdSeed | null;
   onCreated: () => void;
 }
 
 /** A carousel starts with two empty cards. */
 const NO_CARDS: Card[] = [1, 2].map((key) => ({ key, image: null, headline: '', description: '', link: '' }));
 
-export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, start: startFrom = null, onCreated }: CreateAdDialogProps) {
+export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, start: startFrom = null, seed = null, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
   const locale = useLocale();
@@ -407,6 +412,21 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       .catch(() => setAudiences([]));
   }, [open]);
   useEffect(() => { setInclude([]); setExclude([]); }, [account]);
+  // After that reset, so the audience stays chosen; it leaves with the window, so the next ad does not aim at it unseen.
+  useEffect(() => {
+    if (!open || !seed || !('audienceId' in seed) || account !== seed.adAccountId) return;
+    setInclude([seed.audienceId]);
+    setExclude([]);
+    return () => setInclude((list) => list.filter((id) => id !== seed.audienceId));
+  }, [open, seed, account]);
+  useEffect(() => {
+    if (!open || !seed || !('formId' in seed)) return;
+    setKind('lead_form');
+    setLeadFormId(seed.formId);
+    // Read again: the form may be newer than the list.
+    setForms(null);
+    setStep('audience');
+  }, [open, seed]);
   const toggle = (list: string[], set: (next: string[]) => void, other: string[], setOther: (next: string[]) => void, id: string) => {
     if (list.includes(id)) set(list.filter((x) => x !== id));
     else if (list.length < 10) { set([...list, id]); setOther(other.filter((x) => x !== id)); }

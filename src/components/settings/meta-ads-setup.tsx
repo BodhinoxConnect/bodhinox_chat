@@ -1,7 +1,7 @@
 'use client';
 
 // Settings > Ads, once Meta is connected: the ads setup checklist and, for admins, the log of conversions
-// sent to Meta, each as one line that opens. The Ads page shows either only while it needs someone.
+// sent to Meta, each as one line that opens. The Ads page has both as views of their own too.
 
 import { useEffect, useState } from 'react';
 import { Send, Settings2 } from 'lucide-react';

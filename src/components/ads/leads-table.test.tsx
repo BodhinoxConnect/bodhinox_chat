@@ -48,14 +48,14 @@ describe('LeadsTable', () => {
     }
   });
 
-  it('switches between form answers, people from chats and the forms themselves', () => {
+  it('switches between form answers and people from chats', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-        <LeadsSwitch value="list" onChange={() => {}} />
+        <LeadsSwitch value="chats" onChange={() => {}} />
       </NextIntlClientProvider>,
     );
-    for (const key of ['fromForms', 'fromChats', 'yourForms']) expect(html).toContain(`Ads.chatLeads.${key}`);
-    expect(html).toMatch(/aria-checked="true"[^>]*>Ads\.chatLeads\.yourForms/);
+    for (const key of ['fromForms', 'fromChats']) expect(html).toContain(`Ads.chatLeads.${key}`);
+    expect(html).toMatch(/aria-checked="true"[^>]*>Ads\.chatLeads\.fromChats/);
   });
 
   it('keeps CSV export to admins', () => {

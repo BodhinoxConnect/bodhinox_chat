@@ -2,11 +2,11 @@
 
 // Forms tab of the Ads page: the Meta instant forms this workspace knows
 // (GET /api/meta-ads/leads/forms: forms made here, plus forms leads came from),
-// each opening its leads. Admins with ad creation on make a new form on the
+// each opening its leads and, for admins who can add ads, a new ad with it. Admins with ad creation on make a new form on the
 // connected Page (LeadFormDialog, POST /api/meta-ads/leadforms).
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Megaphone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { AdsIcon, AdsList, AdsRow } from '@/components/ads/ads-ui';
@@ -20,12 +20,14 @@ import { LeadFormDialog } from './lead-form-dialog';
 export interface LeadFormOption { id: string; name: string | null }
 
 /** The loaded forms: an empty state (with New form for admins), or one row per form opening its leads. */
-export function LeadFormsList({ forms, newForm, onViewLeads }: {
+export function LeadFormsList({ forms, newForm, onViewLeads, onCreateAd }: {
   forms: LeadFormOption[];
   newForm?: ReactNode;
   onViewLeads: (formId: string) => void;
+  onCreateAd?: (formId: string) => void;
 }) {
   const t = useTranslations('Ads.forms');
+  const tAds = useTranslations('Ads');
   if (forms.length === 0) {
     return (
       <div className="rounded-group border border-separator bg-grouped-surface">
@@ -47,18 +49,22 @@ export function LeadFormsList({ forms, newForm, onViewLeads }: {
               {t('viewLeads')}
             </Button>
           )}
+          actions={onCreateAd && [{ label: tAds('links.adWithForm'), icon: <Megaphone className="size-4" aria-hidden />, onSelect: () => onCreateAd(form.id) }]}
+          actionsLabel={tAds('actionsFor', { name: form.name || form.id })}
         />
       ))}
     </AdsList>
   );
 }
 
-export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads, pageName }: {
+export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads, onCreateAd, pageName }: {
   /** Admin, Meta connected and ad creation on. */
   canCreate: boolean;
   adding: boolean;
   onAddingChange: (open: boolean) => void;
   onViewLeads: (formId: string) => void;
+  /** Left out when this member cannot add ads. */
+  onCreateAd?: (formId: string) => void;
   /** For the new form's preview. */
   pageName?: string | null;
 }) {
@@ -92,7 +98,7 @@ export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads,
       ) : forms === null ? (
         <PageLoading />
       ) : (
-        <LeadFormsList forms={forms} newForm={newForm} onViewLeads={onViewLeads} />
+        <LeadFormsList forms={forms} newForm={newForm} onViewLeads={onViewLeads} onCreateAd={onCreateAd} />
       )}
       <LeadFormDialog open={canCreate && adding} onOpenChange={onAddingChange} pageName={pageName} onCreated={(form) => {
         setForms((list) => [...(list ?? []).filter((f) => f.id !== form.id), { id: form.id, name: form.name }]);

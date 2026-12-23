@@ -3,13 +3,15 @@
 // The Leads tab's "From chats" list: people who came from click-to-WhatsApp
 // ads, latest click first. A row opens their chat, or the contact when there is
 // no chat the member may see. "Message these people" (agents and above) saves
-// the "clicked any ad" segment and opens a new broadcast to it.
+// the "clicked any ad" segment and opens a new broadcast to it. Opened from one
+// ad's details it lists, and messages, only that ad's people, until its chip is removed.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Loader2, Megaphone, MessageCircle, UserRound } from 'lucide-react';
 
+import { FilterChips } from '@/components/commerce/filter-panel';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -20,7 +22,9 @@ import { authFetch } from '@/lib/auth/client';
 import type { ChatLeadDto } from '@/lib/meta-ads/chat-leads';
 import { AdsList, AdsRow, PersonAvatar } from './ads-ui';
 
-export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
+export interface LeadsAd { id: string; name: string | null }
+
+export function ChatLeadsList({ canSegment, ad, onClearAd }: { canSegment: boolean; ad?: LeadsAd; onClearAd?: () => void }) {
   const t = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const router = useRouter();
@@ -30,11 +34,13 @@ export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
   const [failed, setFailed] = useState(false);
   const [messaging, setMessaging] = useState(false);
 
+  const adId = ad?.id;
   const load = useCallback(async (after: string | null) => {
     setLoading(true);
     setFailed(false);
     try {
-      const res = await authFetch(`/api/meta-ads/referrals/people${after ? `?cursor=${encodeURIComponent(after)}` : ''}`);
+      const params = new URLSearchParams({ ...(adId ? { adId } : {}), ...(after ? { cursor: after } : {}) }).toString();
+      const res = await authFetch(`/api/meta-ads/referrals/people${params ? `?${params}` : ''}`);
       if (!res.ok) throw new Error('load');
       const body = (await res.json()) as { people: ChatLeadDto[]; nextCursor: string | null };
       // Someone who clicked again between two pages is listed once.
@@ -47,17 +53,23 @@ export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [adId]);
 
   useEffect(() => {
     void load(null);
   }, [load]);
 
+  const adChip = ad && onClearAd && (
+    <FilterChips chips={[{ key: 'ad', label: `${t('leads.ad')}: ${ad.name ?? ad.id}`, clear: onClearAd }]} onClearAll={onClearAd} />
+  );
+
   return (
     <>
+      {!canSegment && adChip}
       {canSegment && (
-        <div className="flex justify-end">
-          <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" disabled={people.length === 0} onClick={() => setMessaging(true)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {adChip}
+          <Button type="button" variant="outline" size="sm" className="ms-auto pointer-coarse:min-h-11" disabled={people.length === 0} onClick={() => setMessaging(true)}>
             <Megaphone className="size-4" />
             {t('chatLeads.message')}
           </Button>
@@ -68,7 +80,7 @@ export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
         <InlineError message={t('loadFailed')} onRetry={() => void load(people.length ? cursor : null)} />
       ) : !loading && people.length === 0 ? (
         <div data-testid="chat-leads-empty" className="rounded-group border border-separator bg-grouped-surface">
-          <EmptyState icon={MessageCircle} title={t('chatLeads.empty')} />
+          <EmptyState icon={MessageCircle} title={t(ad ? 'chatLeads.emptyAd' : 'chatLeads.empty')} />
         </div>
       ) : null}
 
@@ -106,8 +118,8 @@ export function ChatLeadsList({ canSegment }: { canSegment: boolean }) {
           open={messaging}
           onOpenChange={setMessaging}
           segment={null}
-          initialConditions={[{ field: 'ad', op: 'clicked_any', adIds: [] }]}
-          initialName={t('chatLeads.segmentName')}
+          initialConditions={[{ field: 'ad', op: 'clicked_any', adIds: ad ? [ad.id] : [] }]}
+          initialName={ad ? t('table.retargetName', { name: ad.name ?? ad.id }) : t('chatLeads.segmentName')}
           onSaved={(segment) => router.push(`/broadcasts/new?segmentId=${encodeURIComponent(segment.id)}`)}
         />
       )}

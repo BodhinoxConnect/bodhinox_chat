@@ -71,7 +71,12 @@ export const amountDraft = (minor: number | null | undefined, currency: string |
 const localInput = (iso: string | null, timeZone: string) =>
   toZonedInput(iso ? new Date(iso) : new Date(Date.now() + 7 * 86_400_000), timeZone);
 
-export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: boolean; adAccountId?: string | null }) {
+export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }: {
+  canManage: boolean;
+  adAccountId?: string | null;
+  /** The campaign, ad set or ad to open at (from an ad's details). */
+  focusId?: string | null;
+}) {
   const t = useTranslations('Ads.manage');
   const { formatWith, timeZone } = useWorkspaceTime();
   const when = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
@@ -83,6 +88,9 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const polls = useRef(0);
+  // Opened up to the focused line once; after that the member folds and unfolds as they like.
+  const focused = useRef(false);
+  const showFocused = useCallback((line: HTMLLIElement | null) => line?.scrollIntoView({ block: 'center' }), []);
   // After Refresh: the time of the data then on screen, until newer data is in.
   const [awaited, setAwaited] = useState<{ from: string | null; tries: number } | null>(null);
 
@@ -92,13 +100,17 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     try {
       const res = await authFetch(`/api/meta-ads/manage?adAccountId=${encodeURIComponent(adAccountId ?? 'all')}`, { cache: 'no-store' });
       if (!res.ok) throw new Error();
-      setView((await res.json()) as AdManageView);
+      const next = (await res.json()) as AdManageView;
+      const target = focused.current ? undefined : next.objects.find((o) => o.id === focusId);
+      if (target) setOpen(new Set([target.campaignId, target.adsetId].filter((id): id is string => !!id && id !== target.id)));
+      focused.current = true;
+      setView(next);
       return true;
     } catch {
       if (!quiet) setFailed(true);
       return false;
     }
-  }, [adAccountId]);
+  }, [adAccountId, focusId]);
 
   useEffect(() => {
     void load();
@@ -296,8 +308,9 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     const icon = OBJECTIVE_ICONS[o.objective ?? ''] ?? Megaphone;
     const budget = budgetCell(o);
     return (
-      <li key={o.id} data-ad-object={o.level}
+      <li key={o.id} data-ad-object={o.level} ref={o.id === focusId ? showFocused : undefined}
         className={cn(
+          o.id === focusId && 'bg-muted/60',
           'relative flex min-h-14 min-w-0 items-center gap-3 py-2.5 pe-4 transition-colors duration-150 hover:bg-muted/60 not-first:before:start-17',
           'not-first:before:absolute not-first:before:end-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-separator',
           // Ad sets and ads start where the campaign's text does.

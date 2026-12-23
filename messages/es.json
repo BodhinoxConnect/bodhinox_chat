@@ -21294,14 +21294,12 @@
       "leads": "Clientes potenciales",
       "conversions": "Conversiones",
       "campaigns": "Campañas",
-      "overview": "Resumen",
       "audiences": "Audiencias",
       "rules": "Reglas",
       "automation": "Automatización",
       "forms": "Formularios",
       "results": "Resultados",
-      "setup": "Puesta en marcha",
-      "manage": "Administrar"
+      "setup": "Puesta en marcha"
     },
     "table": {
       "level": "Mostrar",
@@ -22418,12 +22416,20 @@
       "message": "Enviar mensaje a estas personas",
       "segmentName": "Personas de anuncios de chat",
       "empty": "Todavía nadie te ha escrito desde un anuncio.",
+      "emptyAd": "Todavía no hay chats de este anuncio registrados aquí.",
       "noName": "Sin nombre",
       "new": "Nuevo",
-      "clicks": "{count, plural, one {# clic en anuncios} other {# clics en anuncios}}",
-      "yourForms": "Tus formularios"
+      "clicks": "{count, plural, one {# clic en anuncios} other {# clics en anuncios}}"
     },
-    "viewsLabel": "Vistas de anuncios"
+    "tabGroups": {
+      "people": "Personas",
+      "tools": "Más herramientas"
+    },
+    "links": {
+      "openCampaigns": "Abrir en Campañas",
+      "adWithAudience": "Crear un anuncio para esta audiencia",
+      "adWithForm": "Crear un anuncio con este formulario"
+    }
   },
   "Appointments": {
     "title": "Citas",

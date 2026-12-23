@@ -4,13 +4,14 @@
 // KPI tiles for the selected range and a 14-day chart that switches between
 // spend, clicks and conversations started, Meta's own preview of an ad (on
 // request) and the split by age, region, device and placement. Read-only: it shows stored
-// insights; pausing, budgets and edits stay in the Campaigns tab (behind its
-// confirmation) and in Meta Ads Manager.
+// insights; pausing, budgets and edits stay in the Campaigns view (behind its
+// confirmation) and in Meta Ads Manager. Its first buttons lead to the ad's leads and to its line in Campaigns.
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink, FolderKanban, Inbox, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
@@ -68,16 +69,20 @@ function MetaPreview({ adId }: { adId: string }) {
   );
 }
 
-export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
+export function AdDetailDrawer({ row, level, adAccountId, range, onSeeLeads, onOpenCampaigns, onClose }: {
   row: AdRow | null;
   level: AdsLevel;
   /** For the "Open in Ads Manager" link. */
   adAccountId?: string | null;
   /** The table's range, for the split by age, region, device and placement. */
   range?: AdsRange;
+  /** Left out when this ad collects no leads. */
+  onSeeLeads?: () => void;
+  onOpenCampaigns: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations('Campaigns.adDrawer');
+  const tAds = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   // Noon, so the day stays the same in the workspace's time zone.
   const dayLabel = (day: string) => formatWith(`${day}T12:00:00Z`, { month: 'short', day: 'numeric' });
@@ -124,6 +129,16 @@ export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-5 px-4 pb-6">
+              <div className="flex flex-wrap gap-2">
+                {onSeeLeads && (
+                  <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={onSeeLeads} data-testid="ad-see-leads">
+                    <Inbox className="size-4" /> {tAds('forms.viewLeads')}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={onOpenCampaigns} data-testid="ad-open-campaigns">
+                  <FolderKanban className="size-4" /> {tAds('links.openCampaigns')}
+                </Button>
+              </div>
               {row.thumbnailUrl && (
                 // Meta's signed creative URL (refreshed by each sync).
                 // eslint-disable-next-line @next/next/no-img-element
