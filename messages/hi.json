@@ -17997,7 +17997,7 @@
     },
     "googleCalendar": {
       "inCalendar": "Google Calendar में है",
-      "notInCalendar": "Google Calendar में जोड़ा नहीं जा सका",
+      "notInCalendar": "Google Calendar अपडेट नहीं किया जा सका",
       "eventNote": "Bodhinox Connect में बुक किया गया"
     }
   },
