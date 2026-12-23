@@ -21,8 +21,8 @@ const COLLAPSED_KEY = 'wacrm:contacts:rail-collapsed';
 export const RAIL_SHEET = 'border-separator hidden h-full shrink-0 flex-col border-e bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] lg:flex';
 export const RAIL_TOGGLE = 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
-// Apple's sidebar (Mail, Finder): icons in the accent blue, text in the text colour, a soft grey pill on the
-// open view, no boxes. The list sits on a sheet a step darker than the page beside it.
+// Grey icons, text in the text colour; the open view has a blue icon on a soft grey pill,
+// no boxes. The list sits on a sheet a step darker than the page beside it.
 export const RAIL_ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 export const RAIL_ICON_ROW = 'text-primary inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -73,7 +73,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
             aria-current={active ? 'page' : undefined}
             className={cn(RAIL_ICON_ROW, active ? 'bg-foreground/[0.08] dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.05]')}
           >
-            <item.icon className="size-4" aria-hidden />
+            <item.icon className={cn('size-4', active ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
           </Link>
         </RailTip>
       </li>
@@ -88,7 +88,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
           aria-current={active ? 'page' : undefined}
           className={cn(RAIL_ROW, item.preview && 'gap-1.5', active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
         >
-          <item.icon className="text-primary size-4 shrink-0" aria-hidden />
+          <item.icon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
           <span className="truncate">{item.label}</span>
           {item.preview && <PreviewPill className="ms-auto bg-foreground/[0.06] px-1.5 text-muted-foreground dark:text-muted-foreground" />}
         </Link>
