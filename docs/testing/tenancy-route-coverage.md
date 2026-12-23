@@ -73,6 +73,8 @@ The AI page's routes `ai/agents/[id]` (GET, PATCH, DELETE), `ai/agents/[id]/dupl
 
 `tickets/views/[id]` and `tickets/fields/[id]` (PATCH, DELETE, v2.2-e) are mapped in `CASES` with a saved view and a ticket field in each tenant.
 
+`conversations/[id]/resolve` and `conversations/[id]/archive` (POST, v3.0-a) are mapped in `CASES` with their switches on.
+
 The following dynamic routes have no cross-tenant case yet. The coverage test pins this list (`KNOWN_UNMAPPED`), so it can only shrink, and a new dynamic route fails CI until it is mapped or exempted.
 
 ```

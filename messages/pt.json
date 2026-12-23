@@ -1604,6 +1604,10 @@
       "hidden": "Mensagem ocultada da equipe",
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
+    },
+    "productInquiry": {
+      "label": "Perguntou sobre este produto",
+      "notFound": "Produto não encontrado"
     }
   },
   "Contacts": {
@@ -7237,7 +7241,11 @@
         "label": "Enviar a mensagem de ausência no Instagram",
         "help": "Usa a mesma mensagem de ausência. Só é enviada até 24 horas após a mensagem do cliente.",
         "needsMessage": "Escreva uma mensagem de ausência primeiro."
-      }
+      },
+      "awayMode": "Quando estiver fechado",
+      "awayModeCustomer": "Enviar a resposta de ausência ao cliente",
+      "awayModeNote": "Escrever como nota privada na conversa (o cliente não recebe nada)",
+      "awayModeHint": "Para conversas do WhatsApp e do Instagram, uma vez por período fechado."
     },
     "routingRules": {
       "title": "Regras de distribuição",
@@ -8013,6 +8021,33 @@
       "copyFailed": "Não foi possível copiar o ID do modelo.",
       "noMatches": "Nenhum modelo corresponde.",
       "showing": "Mostrando {shown} de {total}. Pesquise para filtrar a lista."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "Feriados",
+      "holidaysHelp": "Dias inteiros em que o espaço de trabalho fica fechado, no fuso horário dele. Também fecham todos os números e equipes.",
+      "noHolidays": "Nenhum feriado ainda.",
+      "everyYear": "Todo ano",
+      "holidayName": "Nome do feriado",
+      "holidayDate": "Data do feriado",
+      "removeHoliday": "Remover {name}",
+      "add": "Adicionar",
+      "scopeTitle": "Horário de um número ou de uma equipe",
+      "scopeHelp": "Uma conversa segue o horário do seu número do WhatsApp, se houver; senão, o da equipe do agente responsável; senão, o do espaço de trabalho. Os feriados fecham todos.",
+      "scopePick": "Escolha um número ou uma equipe",
+      "numbers": "Números do WhatsApp",
+      "teams": "Equipes",
+      "hasOwnHours": "{name} · horário próprio",
+      "usesWorkspace": "Agora usa o horário do espaço de trabalho. Defina dias aqui para dar um horário próprio.",
+      "useWorkspace": "Usar o horário do espaço de trabalho",
+      "shiftsTitle": "Turnos",
+      "shiftsHelp": "Se o fim for antes do início, o turno termina no dia seguinte. Um membro sem turnos está sempre em turno.",
+      "memberPick": "Escolha um membro",
+      "hasShifts": "{name} · tem turnos",
+      "alwaysOnShift": "Sem turnos: sempre em turno.",
+      "clearShifts": "Remover todos os turnos",
+      "save": "Salvar",
+      "saved": "Horário salvo",
+      "saveFailed": "Não foi possível salvar o horário"
     }
   },
   "SignupPage": {
@@ -9980,7 +10015,8 @@
       "sectionCount": "Uma lista de produtos precisa de 1 a {max} seções.",
       "productCount": "Uma lista de produtos precisa de 1 a {max} produtos no total, e cada seção de pelo menos um.",
       "sectionTitleRequired": "Dê um título a cada seção quando houver mais de uma.",
-      "sectionTitleTooLong": "Os títulos das seções podem ter no máximo {max} caracteres."
+      "sectionTitleTooLong": "Os títulos das seções podem ter no máximo {max} caracteres.",
+      "carouselCount": "Um carrossel de produtos precisa de {min} a {max} produtos diferentes."
     },
     "payments": {
       "not_connected": "Conecte o Razorpay em Configurações → Pagamentos primeiro.",
@@ -10082,7 +10118,10 @@
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
       "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
       "invalid_assignment_method": "Escolha como o próximo agente é selecionado.",
-      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
+      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas.",
+      "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada.",
+      "invalid_resolve_handback": "Escolha se um chat resolvido volta para o bot.",
+      "invalid_resolve_summary": "Escolha se uma nota de resumo é escrita quando um chat é resolvido."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10227,6 +10266,16 @@
     },
     "spam": {
       "invalid_settings": "Verifique as regras de spam: até 100 palavras ou frases bloqueadas, cada uma com 2 a 40 caracteres."
+    },
+    "inboxHours": {
+      "invalid_holiday": "Dê ao feriado um nome com até 80 caracteres e uma data válida.",
+      "duplicate_holiday": "Essa data já é um feriado.",
+      "holiday_limit": "Um espaço de trabalho pode ter no máximo 100 feriados.",
+      "invalid_scope": "Escolha um número do WhatsApp ou uma equipe.",
+      "invalid_week": "Defina pelo menos um dia aberto, com cada fechamento depois da abertura.",
+      "invalid_shifts": "Verifique os turnos: até 4 por dia, cada um com um início diferente e um fim diferente do início.",
+      "unknown_member": "Essa pessoa não é membro deste espaço de trabalho.",
+      "not_found": "Esse item não existe mais. Recarregue a página."
     }
   },
   "Api": {
@@ -11862,7 +11911,8 @@
         "kinds": {
           "product": "Um produto",
           "product_list": "Lista de produtos",
-          "catalog": "Catálogo"
+          "catalog": "Catálogo",
+          "product_carousel": "Carrossel"
         },
         "header": "Cabeçalho (até {max} caracteres)",
         "body": "Mensagem (até {max} caracteres)",
@@ -11877,7 +11927,8 @@
         "windowHelp": "Só é possível enviar produtos até 24 horas após a última mensagem do cliente.",
         "send": "Enviar",
         "sent": "Enviado.",
-        "failed": "Não foi possível enviar a mensagem."
+        "failed": "Não foi possível enviar a mensagem.",
+        "carouselProducts": "Produtos (de {min} a {max})"
       },
       "manager": {
         "title": "Catálogos",
@@ -27921,6 +27972,26 @@
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
   },
+  "MessageSound": {
+    "groupTitle": "Som de mensagem",
+    "hint": "Toca enquanto o aplicativo está aberto em uma aba do navegador, no máximo uma vez a cada 3 segundos. O horário de silêncio o silencia. Clique uma vez em qualquer lugar do aplicativo para que o navegador permita o som.",
+    "toggle": "Tocar um som para novas mensagens de clientes",
+    "volume": "Volume",
+    "test": "Testar",
+    "saved": "Som salvo.",
+    "failed": "Não foi possível salvar o som."
+  },
+  "MemberAlertDefaults": {
+    "groupTitle": "Alertas padrão para novos membros",
+    "hint": "Aplicados uma única vez quando alguém entra. Nunca mudam o que um membro já escolheu e não alteram os membros atuais.",
+    "enable": "Definir padrões para novos membros",
+    "sound": "Tocar o som de mensagem",
+    "saved": "Alertas padrão salvos.",
+    "failed": "Não foi possível salvar os alertas padrão."
+  },
+  "InboxAwayNote": {
+    "body": "Nota automática: o cliente escreveu fora do horário. Resposta de ausência (não enviada ao cliente): {text}"
+  },
   "CustomerTickets": {
     "title": "Tickets",
     "add": "Novo ticket",
@@ -28061,6 +28132,30 @@
     "notification": {
       "dueSoon": "Um ticket vence em breve",
       "overdue": "Um ticket está atrasado"
+    }
+  },
+  "InboxResolve": {
+    "view": "Arquivadas",
+    "archive": "Arquivar",
+    "unarchive": "Desarquivar",
+    "archived": "Conversa arquivada",
+    "unarchived": "A conversa não está mais arquivada",
+    "archiveFailed": "Não funcionou. Tente de novo.",
+    "notResolved": "Só conversas resolvidas podem ser arquivadas. Resolva-a primeiro.",
+    "bulkArchive": "Arquivar",
+    "bulkUnarchive": "Desarquivar",
+    "bulkArchiveConfirm": "Só as conversas resolvidas são arquivadas; as abertas ficam onde estão. Uma nova mensagem do cliente traz de volta uma conversa arquivada.",
+    "handedBack": "Resolvida. O bot responderá à próxima mensagem do cliente.",
+    "summaryNote": {
+      "heading": "Resumo de IA (escrito quando o chat foi resolvido)"
+    },
+    "settings": {
+      "title": "Depois de resolver um chat",
+      "handback": "Devolver o chat ao bot quando for resolvido",
+      "handbackHint": "As respostas automáticas voltam e, onde a IA responde neste canal, o chat deixa de estar atribuído. Resolver não envia nada por si só: o bot responde à próxima mensagem do cliente, e uma sequência ou um fluxo que ainda esteja à espera no chat continua.",
+      "summary": "Escrever uma nota com resumo de IA quando um chat for resolvido",
+      "summaryHint": "Uma nota privada para a sua equipe, só para chats com 6 mensagens ou mais. Cada resumo usa créditos de IA, e os resumos de IA precisam estar ativados nas configurações de IA.",
+      "saved": "Salvo"
     }
   }
 }

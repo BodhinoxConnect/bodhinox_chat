@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
 type Answer = { settings: WorkspaceInboxSettings; read_receipts_available?: boolean };
@@ -28,7 +28,7 @@ async function readSettings(): Promise<Answer> {
 /** The PUT body: the stored settings without the other inbox behaviour settings (kept as stored), plus this one. */
 export function readReceiptsBody(stored: WorkspaceInboxSettings, on: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, send_read_receipts: on };
 }
 

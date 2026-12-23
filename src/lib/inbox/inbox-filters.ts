@@ -20,6 +20,8 @@ export type InboxFilter =
   | 'spam'
   /** ie-d: WhatsApp chats that came from an ad or post. Empty while AD_LEAD_FOLLOWUP_ENABLED is off. */
   | 'from-ads'
+  /** v3.0-a: resolved chats a member archived; in no other view. Empty while INBOX_ARCHIVE_ENABLED is off. */
+  | 'archived'
   | `label-${string}`;
 const FILTERS: InboxFilter[] = [
   'all',
@@ -40,6 +42,7 @@ const FILTERS: InboxFilter[] = [
   'failed',
   'spam',
   'from-ads',
+  'archived',
 ];
 /** Open, as the UI shows it: 'open', plus legacy rows stored as 'pending'. */
 export function isOpenStatus(status: string | null | undefined): boolean {
@@ -79,11 +82,34 @@ export interface FolderContext {
   failedIds?: ReadonlySet<string>;
   /** spam-a: the switch is on (the list reports features.spam). Off, a chat's spam_at means nothing. */
   spamOn?: boolean;
+  /** v3.0-a: the switch is on (the list reports features.archive). Off, a chat's archived_at means nothing. */
+  archiveOn?: boolean;
 }
 type QueueConversation = Pick<
   Conversation,
   'status' | 'unread_count' | 'assigned_agent_id' | 'last_customer_message_at'
-> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null; ad_referral_at?: string | null };
+> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null; ad_referral_at?: string | null; archived_at?: string | null; resolved_at?: string | null };
+/** v3.0-a: archived, and not reopened or resolved again since (resolve-flags.ts archivedSql is the same rule in SQL). */
+export function isArchived(c: { status?: string | null; archived_at?: string | null; resolved_at?: string | null }): boolean {
+  return !!c.archived_at && c.status === 'closed' && (!c.resolved_at || Date.parse(c.archived_at) >= Date.parse(c.resolved_at));
+}
+/**
+ * The two folders that keep the member's own snoozed chats: Reminders lists them, and an archived chat is in no other
+ * view. Every other view leaves them out until they wake (the server list and the browser follow the same rule).
+ */
+export const showsSnoozed = (filter: string | null | undefined): boolean => filter === 'reminders' || filter === 'archived';
+/** The loaded chats this folder lists: without the pending snoozes, except the open chat, which stays visible. */
+export function withoutSnoozed<T extends { id: string }>(
+  conversations: T[],
+  filter: string,
+  reminders: readonly { conversation_id: string; kind: string; remind_at: string }[],
+  now: number,
+  activeId?: string
+): T[] {
+  if (showsSnoozed(filter)) return conversations;
+  const hidden = new Set(reminders.filter((r) => r.kind === 'snooze' && Date.parse(r.remind_at) > now).map((r) => r.conversation_id));
+  return hidden.size === 0 ? conversations : conversations.filter((c) => !hidden.has(c.id) || c.id === activeId);
+}
 export function matchesInboxFilter(
   c: QueueConversation,
   filter: InboxFilter,
@@ -94,6 +120,8 @@ export function matchesInboxFilter(
 ): boolean {
   if (filter === 'spam') return !!folders?.spamOn && !!c.spam_at;
   if (folders?.spamOn && c.spam_at) return false;
+  if (filter === 'archived') return !!folders?.archiveOn && isArchived(c);
+  if (folders?.archiveOn && isArchived(c)) return false;
   if (filter === 'from-ads') return !!c.ad_referral_at;
   if (filter === 'mine')
     return c.status !== 'closed' && !!folders?.userId && c.assigned_agent_id === folders.userId;

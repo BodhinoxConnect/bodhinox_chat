@@ -18,13 +18,15 @@
 // - messages:   agent and bot messages created in the range (system notes
 //               excluded); failed ones are counted apart, never as sent.
 // A member is credited as in queries.ts (agentOf): the sender, or for rows
-// before AGENT_ATTRIBUTION_CUTOFF the current assignee. A conversation counts
+// before AGENT_ATTRIBUTION_CUTOFF the current assignee. New and resolved
+// conversations go to the assignee, or to who held the chat when its resolve
+// handed it back to the bot (resolvedAgentOf). A conversation counts
 // once for each label it carries, or under "none" without one.
 
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { notSpamSql } from '@/lib/inbox/spam/config';
-import { agentOf, AnalyticsInputError } from './queries';
+import { agentOf, AnalyticsInputError, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { bucketKeys, localDay, type AnalyticsRange } from './range';
 
@@ -93,6 +95,7 @@ function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
  */
 function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilters, byMember: boolean): Prisma.Sql {
   const numbered = Boolean(filters.whatsappConfigId);
+  const holder = byMember ? resolvedAgentOf(accountId, 's') : Prisma.sql`s.assigned_agent_id`;
   const firstResponses = Prisma.sql`SELECT 'frt'::text, fr.conversation_id, s.channel, fr.wait_at, fr.secs,
       ${byMember ? Prisma.sql`CASE WHEN fr.replier_type='agent' THEN ${agentOf('fr.replier_id', 'fr.reply_at', 's.assigned_agent_id')} END` : Prisma.sql`NULL::uuid`}, false
     FROM first_replies fr JOIN scope s ON s.id=fr.conversation_id WHERE fr.reply_at IS NOT NULL`;
@@ -106,10 +109,10 @@ function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilt
         ${numbered ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}
     ), ${firstRepliesSql(accountId, from(range), to(range), numbered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty)},
     facts AS MATERIALIZED (
-      SELECT 'new'::text AS f, s.id AS cid, s.channel, s.created_at AS at, NULL::float8 AS secs, s.assigned_agent_id AS member, s.closed
+      SELECT 'new'::text AS f, s.id AS cid, s.channel, s.created_at AS at, NULL::float8 AS secs, ${holder} AS member, s.closed
       FROM scope s WHERE s.created_at >= ${from(range)} AND s.created_at < ${to(range)}
       UNION ALL
-      SELECT 'res', s.id, s.channel, s.resolved_at, s.res_secs, s.assigned_agent_id, true
+      SELECT 'res', s.id, s.channel, s.resolved_at, s.res_secs, ${holder}, true
       FROM scope s WHERE s.resolved_at >= ${from(range)} AND s.resolved_at < ${to(range)}
       UNION ALL
       ${firstResponses}

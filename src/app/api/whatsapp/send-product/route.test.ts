@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -39,6 +39,7 @@ const post = (body: unknown) => POST(new Request('http://localhost/api/whatsapp/
 }));
 const product = { conversation_id: CONVERSATION, kind: 'product', product_id: PRODUCT, client_request_id: REQUEST_ID };
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
   vi.clearAllMocks();
   h.role = 'agent';
@@ -93,4 +94,47 @@ it('maps refusals, unknown outcomes and Meta rejections', async () => {
   expect(body.error).toMatch(/Commerce Manager/);
   expect(body.error).toMatch(/131009/);
   expect(JSON.stringify(body)).not.toContain('SKU-SECRET');
+});
+
+const PRODUCT_2 = '66666666-6666-4666-8666-666666666666';
+const carousel = { conversation_id: CONVERSATION, kind: 'product_carousel', body: 'Swipe', product_ids: [PRODUCT, PRODUCT_2], client_request_id: REQUEST_ID };
+
+it('refuses a carousel like any unknown kind while its switch is off (v3.0-h)', async () => {
+  for (const value of ['', 'TRUE', '1']) {
+    vi.stubEnv('PRODUCT_CAROUSEL_ENABLED', value);
+    const res = await post(carousel);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(await (await post({ ...carousel, kind: 'text' })).json());
+  }
+  expect(h.send).not.toHaveBeenCalled();
+});
+
+it('sends a carousel through one outbound intent while its switch is on (v3.0-h)', async () => {
+  vi.stubEnv('PRODUCT_CAROUSEL_ENABLED', 'true');
+  expect((await post(carousel)).status).toBe(200);
+  expect(h.send).toHaveBeenCalledTimes(1);
+  expect(h.send).toHaveBeenCalledWith(expect.objectContaining({
+    message: { kind: 'product_carousel', body: 'Swipe', products: [{ id: PRODUCT }, { id: PRODUCT_2 }] },
+    intentKey: `commerce:inbox:${CONVERSATION}:${REQUEST_ID}`,
+  }));
+  h.role = 'viewer';
+  expect((await post(carousel)).status).toBe(403);
+  expect(h.send).toHaveBeenCalledTimes(1);
+});
+
+it('the other kinds are the same in both switch positions (v3.0-h)', async () => {
+  const bodies = [
+    product,
+    { ...product, kind: 'product_list', header: 'H', body: 'B', sections: [{ title: '', product_ids: [PRODUCT] }] },
+    { ...product, kind: 'catalog', body: 'B' },
+  ];
+  const sentWith = async (value: string) => {
+    vi.stubEnv('PRODUCT_CAROUSEL_ENABLED', value);
+    h.send.mockClear();
+    for (const body of bodies) expect((await post(body)).status).toBe(200);
+    return h.send.mock.calls;
+  };
+  const off = [...(await sentWith(''))];
+  expect(off).toHaveLength(3);
+  expect(await sentWith('true')).toEqual(off);
 });

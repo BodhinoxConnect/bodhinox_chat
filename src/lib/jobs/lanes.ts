@@ -71,6 +71,8 @@ export const BULK_JOB_TYPES = [
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
   'appointments.calendar_sync',
+  // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
+  'inbox.resolve_summary',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

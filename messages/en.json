@@ -1604,6 +1604,10 @@
       "hidden": "Message hidden from the team",
       "shown": "Message visible to the team again",
       "failed": "Could not change this message. Try again."
+    },
+    "productInquiry": {
+      "label": "Asked about this product",
+      "notFound": "Product not found"
     }
   },
   "Contacts": {
@@ -7237,7 +7241,11 @@
         "label": "Send the away message on Instagram",
         "help": "Uses the same away message. Sent only within 24 hours of the customer’s message.",
         "needsMessage": "Write an away message first."
-      }
+      },
+      "awayMode": "When you are closed",
+      "awayModeCustomer": "Send the away reply to the customer",
+      "awayModeNote": "Write it as a private note in the chat (the customer gets nothing)",
+      "awayModeHint": "For WhatsApp and Instagram chats, once per closed period."
     },
     "routingRules": {
       "title": "Routing rules",
@@ -8013,6 +8021,33 @@
       "copyFailed": "Could not copy the model ID.",
       "noMatches": "No models match.",
       "showing": "Showing {shown} of {total}. Search to narrow the list."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "Holidays",
+      "holidaysHelp": "Whole days on which the workspace is closed, in the workspace time zone. They close every number and team too.",
+      "noHolidays": "No holidays yet.",
+      "everyYear": "Every year",
+      "holidayName": "Holiday name",
+      "holidayDate": "Holiday date",
+      "removeHoliday": "Remove {name}",
+      "add": "Add",
+      "scopeTitle": "Hours for a number or a team",
+      "scopeHelp": "A chat follows the hours of its WhatsApp number if set, else those of its assignee’s team, else the workspace hours. Holidays close all of them.",
+      "scopePick": "Choose a number or a team",
+      "numbers": "WhatsApp numbers",
+      "teams": "Teams",
+      "hasOwnHours": "{name} · own hours",
+      "usesWorkspace": "Uses the workspace hours now. Set days here to give it its own.",
+      "useWorkspace": "Use workspace hours",
+      "shiftsTitle": "Shifts",
+      "shiftsHelp": "An end time earlier than the start means the shift ends the next day. A member with no shifts is always on shift.",
+      "memberPick": "Choose a member",
+      "hasShifts": "{name} · has shifts",
+      "alwaysOnShift": "No shifts: always on shift.",
+      "clearShifts": "Remove all shifts",
+      "save": "Save",
+      "saved": "Hours saved",
+      "saveFailed": "Could not save the hours"
     }
   },
   "SignupPage": {
@@ -9980,7 +10015,8 @@
       "sectionCount": "A product list needs 1 to {max} sections.",
       "productCount": "A product list needs 1 to {max} products in total, and every section needs at least one.",
       "sectionTitleRequired": "Give every section a title when there is more than one.",
-      "sectionTitleTooLong": "Section titles can be at most {max} characters."
+      "sectionTitleTooLong": "Section titles can be at most {max} characters.",
+      "carouselCount": "A product carousel needs {min} to {max} different products."
     },
     "payments": {
       "not_connected": "Connect Razorpay in Settings → Payments first.",
@@ -10082,7 +10118,10 @@
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
       "invalid_assignment_method": "Choose how the next agent is picked.",
-      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
+      "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
+      "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
+      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10227,6 +10266,16 @@
     },
     "spam": {
       "invalid_settings": "Check the spam rules: up to 100 blocked words or phrases, each with 2 to 40 characters."
+    },
+    "inboxHours": {
+      "invalid_holiday": "Give the holiday a name of up to 80 characters and a valid date.",
+      "duplicate_holiday": "That date is already a holiday.",
+      "holiday_limit": "A workspace can have at most 100 holidays.",
+      "invalid_scope": "Choose a WhatsApp number or a team.",
+      "invalid_week": "Set at least one open day, with each closing time after its opening time.",
+      "invalid_shifts": "Check the shift times: up to 4 a day, each with a different start, and an end that differs from the start.",
+      "unknown_member": "That person is not a member of this workspace.",
+      "not_found": "That item no longer exists. Reload the page."
     }
   },
   "Api": {
@@ -11862,7 +11911,8 @@
         "kinds": {
           "product": "One product",
           "product_list": "Product list",
-          "catalog": "Catalogue"
+          "catalog": "Catalogue",
+          "product_carousel": "Carousel"
         },
         "header": "Header (up to {max} characters)",
         "body": "Message (up to {max} characters)",
@@ -11877,7 +11927,8 @@
         "windowHelp": "Products can only be sent within 24 hours of the customer's last message.",
         "send": "Send",
         "sent": "Sent.",
-        "failed": "The message could not be sent."
+        "failed": "The message could not be sent.",
+        "carouselProducts": "Products ({min} to {max})"
       },
       "manager": {
         "title": "Catalogues",
@@ -27921,6 +27972,26 @@
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
   },
+  "MessageSound": {
+    "groupTitle": "Message sound",
+    "hint": "Plays while the app is open in a browser tab, at most once every 3 seconds. Quiet hours silence it. Click anywhere in the app once so your browser allows sound.",
+    "toggle": "Play a sound for new customer messages",
+    "volume": "Volume",
+    "test": "Test",
+    "saved": "Sound saved.",
+    "failed": "The sound could not be saved."
+  },
+  "MemberAlertDefaults": {
+    "groupTitle": "Default alerts for new members",
+    "hint": "Applied once when someone joins. It never changes what a member has already chosen, and it does not change existing members.",
+    "enable": "Set defaults for new members",
+    "sound": "Play the message sound",
+    "saved": "Default alerts saved.",
+    "failed": "The default alerts could not be saved."
+  },
+  "InboxAwayNote": {
+    "body": "Automatic note: the customer wrote outside working hours. Away reply (not sent to the customer): {text}"
+  },
   "CustomerTickets": {
     "title": "Tickets",
     "add": "New ticket",
@@ -28061,6 +28132,30 @@
     "notification": {
       "dueSoon": "A ticket is due soon",
       "overdue": "A ticket is overdue"
+    }
+  },
+  "InboxResolve": {
+    "view": "Archived",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archived": "Conversation archived",
+    "unarchived": "Conversation taken out of the archive",
+    "archiveFailed": "That did not work. Try again.",
+    "notResolved": "Only resolved conversations can be archived. Resolve it first.",
+    "bulkArchive": "Archive",
+    "bulkUnarchive": "Unarchive",
+    "bulkArchiveConfirm": "Only resolved conversations are archived; open ones stay where they are. A new message from the customer brings an archived conversation back.",
+    "handedBack": "Resolved. The bot answers the customer's next message.",
+    "summaryNote": {
+      "heading": "AI summary (written when the chat was resolved)"
+    },
+    "settings": {
+      "title": "After a chat is resolved",
+      "handback": "Hand the chat back to the bot when it is resolved",
+      "handbackHint": "Automatic replies start again and, where the AI answers this channel, the chat is no longer assigned to anyone. Resolving sends nothing by itself: the bot answers the customer's next message, and a sequence or flow still waiting in the chat goes on.",
+      "summary": "Write an AI summary note when a chat is resolved",
+      "summaryHint": "A private note for your team, only for chats with 6 or more messages. Each summary uses AI credits, and AI summaries must be on in the AI settings.",
+      "saved": "Saved"
     }
   }
 }

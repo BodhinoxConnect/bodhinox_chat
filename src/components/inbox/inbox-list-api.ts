@@ -60,7 +60,10 @@ export type BulkAction =
   | { type: 'resolve' }
   | { type: 'label'; labelId: string }
   | { type: 'read' }
-  | { type: 'unread' };
+  | { type: 'unread' }
+  /** v3.0-a: resolved chats only; refused while INBOX_ARCHIVE_ENABLED is off (features.archive). */
+  | { type: 'archive' }
+  | { type: 'unarchive' };
 
 export interface BulkResult {
   matched: number;

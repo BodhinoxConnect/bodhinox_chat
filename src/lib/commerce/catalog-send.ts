@@ -1,8 +1,9 @@
 /**
- * Sends catalogue messages (one product, a product list, or the whole
- * catalogue) into an open conversation. Shared by the inbox (POST
- * /api/whatsapp/send-product) and the flow engine's send_product,
- * send_product_list and send_catalog steps.
+ * Sends catalogue messages (one product, a product list, the whole
+ * catalogue, or a product carousel) into an open conversation. Shared by the
+ * inbox (POST /api/whatsapp/send-product) and the flow engine's send_product,
+ * send_product_list and send_catalog steps. The carousel (v3.0-h) is sent from
+ * the inbox only, behind PRODUCT_CAROUSEL_ENABLED (checked by the route).
  *
  * The message goes from the conversation's own number (the workspace default
  * for a legacy conversation) using the catalogue linked to that number; a
@@ -28,6 +29,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   PRODUCT_MESSAGE_LIMITS,
   sendCatalogMessage,
+  sendProductCarouselMessage,
   sendProductListMessage,
   sendProductMessage,
   type MetaSendResult,
@@ -36,6 +38,7 @@ import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/what
 import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import type { CommerceNodeType } from '@/lib/flows/commerce-nodes';
+import { PRODUCT_CAROUSEL_LIMITS } from './product-carousel';
 export type { CommerceNodeType };
 
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -103,7 +106,9 @@ export type ProductRef = { id: string } | { retailerId: string };
 export type CommerceMessage =
   | { kind: 'product'; product: ProductRef; body?: string; footer?: string }
   | { kind: 'product_list'; header: string; body: string; footer?: string; sections: { title: string; products: ProductRef[] }[] }
-  | { kind: 'catalog'; body: string; footer?: string; thumbnail?: ProductRef };
+  | { kind: 'catalog'; body: string; footer?: string; thumbnail?: ProductRef }
+  // Meta allows no footer on a carousel.
+  | { kind: 'product_carousel'; body: string; products: ProductRef[]; footer?: undefined };
 
 const refKey = (ref: ProductRef): string => ('id' in ref ? `id:${ref.id}` : `rid:${ref.retailerId.trim()}`);
 
@@ -149,6 +154,13 @@ export function commerceMessageRefusal(message: CommerceMessage): CommerceSendRe
       if (!message.body?.trim() || tooLong(message.body, COMMERCE_MESSAGE_LIMITS.body)) return 'invalid_message';
       if (message.thumbnail !== undefined && !validRef(message.thumbnail)) return 'invalid_message';
       return null;
+    case 'product_carousel': {
+      if (!message.body?.trim() || tooLong(message.body, COMMERCE_MESSAGE_LIMITS.body) || message.footer) return 'invalid_message';
+      const products = Array.isArray(message.products) ? message.products : [];
+      if (products.length < PRODUCT_CAROUSEL_LIMITS.minCards || products.length > PRODUCT_CAROUSEL_LIMITS.maxCards) return 'invalid_message';
+      if (!products.every(validRef) || new Set(products.map(refKey)).size !== products.length) return 'invalid_message';
+      return null;
+    }
     default:
       return 'invalid_message';
   }
@@ -158,6 +170,7 @@ export function commerceMessageRefusal(message: CommerceMessage): CommerceSendRe
 export function messageProductRefs(message: CommerceMessage): ProductRef[] {
   if (message.kind === 'product') return [message.product];
   if (message.kind === 'catalog') return message.thumbnail ? [message.thumbnail] : [];
+  if (message.kind === 'product_carousel') return message.products;
   return message.sections.flatMap((s) => s.products);
 }
 
@@ -190,6 +203,7 @@ export function commerceMessageText(message: CommerceMessage, products: Map<stri
   if (message.body?.trim()) lines.push(message.body.trim());
   if (message.kind === 'product') lines.push(`[${name(message.product)}]`);
   if (message.kind === 'product_list') lines.push(`[${message.sections.flatMap((s) => s.products).map(name).join(', ')}]`);
+  if (message.kind === 'product_carousel') lines.push(`[${message.products.map(name).join(', ')}]`);
   if (message.footer?.trim()) lines.push(message.footer.trim());
   return lines.join('\n').slice(0, 4096);
 }
@@ -201,6 +215,7 @@ export interface SendCommerceArgs {
   sender: 'agent' | 'bot';
   role: NonNullable<TenantContext['role']>;
   conversationId: string;
+  /** One product, a product list, the catalogue, or a product carousel (inbox only). */
   message: CommerceMessage;
   /** Unique per send attempt; a replay with the same key never sends twice. */
   intentKey: string;
@@ -298,6 +313,9 @@ function metaCall(prepared: Prepared, message: CommerceMessage, accessToken: str
     case 'catalog':
       return sendCatalogMessage({ ...base, bodyText: message.body.trim(), footerText,
         thumbnailProductRetailerId: message.thumbnail ? retailerIdOf(prepared, message.thumbnail) : undefined });
+    case 'product_carousel':
+      return sendProductCarouselMessage({ ...base, catalogId: prepared.catalogId, bodyText: message.body.trim(),
+        productRetailerIds: message.products.map((p) => retailerIdOf(prepared, p)) });
   }
 }
 
@@ -383,6 +401,9 @@ export function commerceMessageFromRequest(body: Record<string, unknown>): Comme
       const thumb = optText(body.thumbnail_product_id);
       return { kind: 'catalog', body: optText(body.body) ?? '', footer: optText(body.footer), thumbnail: thumb ? { id: thumb } : undefined };
     }
+    case 'product_carousel':
+      // One more than Meta allows, so an oversized list is refused rather than cut.
+      return { kind: 'product_carousel', body: optText(body.body) ?? '', products: ids(body.product_ids).slice(0, PRODUCT_CAROUSEL_LIMITS.maxCards + 1) };
     default:
       return null;
   }

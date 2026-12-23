@@ -28,6 +28,7 @@ vi.mock('@/lib/ai/task', async (importOriginal) => ({
 
 import { processWebhook } from './process-webhook';
 import { handleCoexistenceChange } from './coexistence-webhooks';
+import { ingestInboundMessage } from './ingest';
 import { applyCustomerRevoke, applyPhoneAppRevoke, handleRevokedMediaJob, handleRevokeRetryJob, sweepRevokedMedia } from './message-revoke';
 import { resolveInboundIdentity } from './wa-identity';
 import { buildConversationContext } from '@/lib/ai/context';
@@ -455,6 +456,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
       await keep(A, false);
       expect(await revoke(c, m.wamid)).toBe('already');
       expect(await messageRow(m.id)).toEqual(marked);
+    });
+
+    it.each([[false, null], [true, 'SHIRT-1']])('keeping %j: the product a customer asked about (v3.0-h) goes or stays with the message', async (on, left) => {
+      await keep(A, on);
+      const c = await chat(A, userA, n.id);
+      const { contact_id: contactId } = await chatRow(c.id);
+      const metaMessageId = `wamid.product${seed}${++serial}`;
+      const { messageId } = await ingestInboundMessage({
+        accountId: A, userId: userA, contactId, conversationId: c.id, metaMessageId, contentType: 'text', contentText: 'Is this available?',
+        mediaUrl: null, mediaType: null, interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(), wasContactCreated: false,
+        wasConversationCreated: false, whatsappConfigId: n.id, referredProductRetailerId: 'SHIRT-1',
+      });
+      expect(await messageRow(messageId)).toMatchObject({ referred_product_retailer_id: 'SHIRT-1' });
+      expect(await revoke(c, metaMessageId)).toBe('tombstoned');
+      expect(await messageRow(messageId)).toMatchObject({ referred_product_retailer_id: left, deleted_by_customer_at: expect.any(Date) });
+      const event = await one("SELECT payload FROM outbox_events WHERE account_id=$1 AND event_type='messages.UPDATE' AND payload->'new'->>'id'=$2 ORDER BY id DESC LIMIT 1", [A, messageId]);
+      expect(event.payload.new).toMatchObject({ referred_product_retailer_id: left });
     });
 
     it('on: a kept message is still left out of what the AI reads', async () => {

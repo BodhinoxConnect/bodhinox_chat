@@ -124,6 +124,13 @@ describe('parseInboxSettingsInput', () => {
     it.each(['x', 1, null])('rejects %j with invalid_assignment_method', (value) => {
       expect(code({ ...base, auto_assign_method: value })).toBe('invalid_assignment_method');
     });
+    it.each([
+      ['resolve_handback_enabled', 'invalid_resolve_handback'], ['resolve_summary_enabled', 'invalid_resolve_summary'],
+    ] as const)('takes %s as true or false, optional (v3.0-a)', (key, error) => {
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty(key);
+      for (const value of [true, false]) expect(parseInboxSettingsInput({ ...base, [key]: value })).toMatchObject({ [key]: value });
+      for (const value of ['yes', 1, null]) expect(code({ ...base, [key]: value })).toBe(error);
+    });
   });
 });
 
@@ -136,6 +143,9 @@ describe('readInboxSettings handoff reminder default', () => {
   it('read receipts are off for a workspace without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).send_read_receipts).toBe(false);
   });
+  it('a resolve hands back but writes no summary without a settings row (v3.0-a)', async () => {
+    expect(await readInboxSettings(fakeTx([]), ACCOUNT)).toMatchObject({ resolve_handback_enabled: true, resolve_summary_enabled: false });
+  });
   it('the assignment method is in turn without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).auto_assign_method).toBe('round_robin');
   });
@@ -145,5 +155,21 @@ describe('readInboxSettings handoff reminder default', () => {
       auto_assign_mode: 'rules', agent_visibility: 'all' };
     expect((await readInboxSettings(fakeTx([{ ...row, handoff_reminder_minutes: 0 }]), ACCOUNT)).handoff_reminder_minutes).toBe(0);
     expect((await readInboxSettings(fakeTx([row]), ACCOUNT)).handoff_reminder_minutes).toBe(15);
+  });
+});
+
+describe('away_reply_mode (v3.0-c)', () => {
+  it('is optional, passes a known mode through and refuses another', () => {
+    expect(parseInboxSettingsInput(base)).not.toHaveProperty('away_reply_mode');
+    expect(parseInboxSettingsInput({ ...base, away_reply_mode: 'note' })).toMatchObject({ away_reply_mode: 'note' });
+    for (const bad of ['both', null, true]) expect(code({ ...base, away_reply_mode: bad })).toBe('invalid_away_mode');
+  });
+  it('reads as customer without a row, a value or a known value', async () => {
+    const read = (rows: unknown[]) => readInboxSettings({ $queryRaw: async () => rows } as unknown as TenantTransaction, 'a');
+    const row = { ...base, instagram_away_message_enabled: false };
+    expect((await read([])).away_reply_mode).toBe('customer');
+    expect((await read([row])).away_reply_mode).toBe('customer');
+    expect((await read([{ ...row, away_reply_mode: 'x' }])).away_reply_mode).toBe('customer');
+    expect((await read([{ ...row, away_reply_mode: 'note' }])).away_reply_mode).toBe('note');
   });
 });

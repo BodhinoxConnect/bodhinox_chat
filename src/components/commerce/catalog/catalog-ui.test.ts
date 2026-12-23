@@ -4,7 +4,7 @@ import { draftBody } from "./send-product-dialog";
 import { availabilityKey } from "./products-view";
 import { productPrice } from "./product-picker";
 
-const blank = { header: "", body: "", footer: "", single: null, thumbnail: null, sections: [] };
+const blank = { header: "", body: "", footer: "", single: null, thumbnail: null, sections: [], carousel: [] };
 
 describe("draftBody", () => {
   it("builds each kind only when its required parts are there", () => {
@@ -22,6 +22,16 @@ describe("draftBody", () => {
     const two = [{ title: "", products: [{ id: "a", name: "A" }] }, { title: "B", products: [{ id: "b", name: "B" }] }];
     expect(draftBody("product_list", { ...blank, header: "H", body: "B", sections: two })).toBeNull();
     expect(draftBody("product_list", { ...blank, body: "B", sections })).toBeNull();
+  });
+
+  it("a carousel needs a text and 2 to 10 products (v3.0-h)", () => {
+    const carousel = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+    expect(draftBody("product_carousel", { ...blank, body: "B", carousel: carousel(1) })).toBeNull();
+    expect(draftBody("product_carousel", { ...blank, body: "B", carousel: carousel(11) })).toBeNull();
+    expect(draftBody("product_carousel", { ...blank, body: "  ", carousel: carousel(2) })).toBeNull();
+    expect(draftBody("product_carousel", { ...blank, body: " B ", footer: "left over", carousel: carousel(2) }))
+      .toEqual({ kind: "product_carousel", body: "B", product_ids: ["p0", "p1"] });
+    expect(draftBody("product_carousel", { ...blank, body: "B", carousel: carousel(10) })).toMatchObject({ product_ids: carousel(10).map((p) => p.id) });
   });
 });
 

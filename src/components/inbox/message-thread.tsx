@@ -18,6 +18,7 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
+import { resolveWithFollowUps } from './resolve-api';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
@@ -392,6 +393,7 @@ export function MessageThread({
   );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
+  const tResolve = useTranslations('InboxResolve');
   const t = useTranslations('Inbox.messageThread');
   const tFailure = useTranslations('FailureReasons.reasons');
   const { timeZone: workspaceZone } = useWorkspaceTime();
@@ -1168,6 +1170,20 @@ export function MessageThread({
       conversation.status === 'closed' ? 'open' : 'closed';
     setResolving(true);
     try {
+      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+      if (next === 'closed' && features?.resolve_actions) {
+        const patch = await resolveWithFollowUps(conversation.id);
+        if (!patch) {
+          toast.error(t('resolveFailed'));
+          return;
+        }
+        onStatusChange(conversation.id, next);
+        if (patch.handedBack) {
+          onConversationPatch?.(conversation.id, patch.conversation);
+          toast.success(tResolve('handedBack'));
+        }
+        return;
+      }
       const { error } = await createClient()
         .from('conversations')
         .update({ status: next })
@@ -1180,7 +1196,7 @@ export function MessageThread({
     } finally {
       setResolving(false);
     }
-  }, [conversation, resolving, onStatusChange, t]);
+  }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
 
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
