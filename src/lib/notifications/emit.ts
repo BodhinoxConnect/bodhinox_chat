@@ -495,12 +495,13 @@ export async function notifyHandoffUnassigned(
 /**
  * Tell a ticket's people that it is due soon or overdue (v2.2-e, src/lib/customer-tickets/due.ts), through the task reminder
  * setting. Fixed text: no number, subject, contact or chat. The caller passes only members who can see the ticket. The
- * dedupe key carries the due time, so a moved due date alerts again and a repeated call is a no-op.
+ * dedupe key carries the ticket's last change, not its due time: a due date moved away and back to a time that was already
+ * alerted must alert again (as task reminders do). A repeated call for the same change is a no-op.
  */
 export async function notifyTicketDue(
   tx: TenantTransaction,
   accountId: string,
-  input: { ticketId: string; userIds: string[]; kind: 'due_soon' | 'overdue'; dueAt: Date },
+  input: { ticketId: string; userIds: string[]; kind: 'due_soon' | 'overdue'; updatedAt: Date },
 ): Promise<CreateNotificationResult> {
   if (!input.userIds.length) return EMPTY;
   return createNotification(tx, {
@@ -509,6 +510,6 @@ export async function notifyTicketDue(
     event: 'task_due',
     title: getT('CustomerTickets.notification')(input.kind === 'overdue' ? 'overdue' : 'dueSoon'),
     link: `/tickets?ticket=${input.ticketId}`,
-    dedupeKey: `${input.kind === 'overdue' ? 'ticket-overdue' : 'ticket-due'}:${input.ticketId}:${input.dueAt.getTime()}`,
+    dedupeKey: `${input.kind === 'overdue' ? 'ticket-overdue' : 'ticket-due'}:${input.ticketId}:${input.updatedAt.getTime()}`,
   });
 }

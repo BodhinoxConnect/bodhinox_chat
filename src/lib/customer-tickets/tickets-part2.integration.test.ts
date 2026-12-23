@@ -144,6 +144,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets part 2 on 
       expect(await alerts(soon.id)).toHaveLength(2);
     });
 
+    it('alerts again when the due date is moved away and back to a time already alerted', async () => {
+      const c = await chat();
+      const at = { soon: new Date(Date.now() + 30 * MINUTE).toISOString(), late: new Date(Date.now() - HOUR).toISOString() };
+      const away = new Date(Date.now() + 72 * HOUR).toISOString();
+      const soon = await create(boss, { conversation_id: c.id, assigned_to: agentA, due_at: at.soon });
+      const late = await create(boss, { conversation_id: c.id, assigned_to: agentA, due_at: at.late });
+      expect(await runTicketDueSweep(A)).toEqual({ overdue: 1, dueSoon: 1 });
+      for (const [ticket, due] of [[soon, at.soon], [late, at.late]] as const) {
+        await patch(boss, ticket.id, { due_at: away });
+        await patch(boss, ticket.id, { due_at: due });
+      }
+      expect(await runTicketDueSweep(A)).toEqual({ overdue: 1, dueSoon: 1 });
+      expect(await runTicketDueSweep(A)).toEqual({ overdue: 0, dueSoon: 0 });
+      expect((await alerts(soon.id)).map((a) => a.kind)).toEqual(['ticket-due', 'ticket-due']);
+      expect((await alerts(late.id)).map((a) => a.kind)).toEqual(['ticket-overdue', 'ticket-overdue']);
+    });
+
     it('marks a ticket overdue once; one first seen late gets only that alert; solved and closed ones none until reopened', async () => {
       const c = await chat();
       const past = new Date(Date.now() - HOUR).toISOString();
