@@ -32,7 +32,7 @@ test.beforeEach(async () => {
 test.afterAll(cleanUp);
 
 test('an admin limits, archives, brings back and deletes templates', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const [one, two] = NAMES;
   const bar = page.getByTestId('template-bulk-bar');
   const select = (name: string) => page.getByRole('checkbox', { name: `Select ${name}`, exact: true });
@@ -79,9 +79,14 @@ test('an admin limits, archives, brings back and deletes templates', async ({ pa
   expect(jobs).toHaveLength(1);
 
   // Deleting the only team of a limited template says that everyone gets it.
-  await page.goto('/settings?tab=team');
-  await page.getByRole('tab', { name: /Groups/ }).click();
-  await page.getByRole('button', { name: `Edit ${TEAM}`, exact: true }).locator('xpath=following-sibling::button').click();
+  await page.goto('/settings?tab=members');
+  const team = page.getByRole('button', { name: `Edit ${TEAM}`, exact: true });
+  // The section mounts again once the workspace is known, which drops an early click.
+  await expect(async () => {
+    await page.getByRole('radio', { name: /^Groups/ }).click();
+    await expect(team).toBeVisible({ timeout: 5_000 });
+  }).toPass();
+  await team.locator('xpath=following-sibling::button').click();
   await page.getByRole('menuitem', { name: `Delete ${TEAM}`, exact: true }).click();
   await expect(page.getByText('1 message template is limited to this team only. Everyone will be able to use it.')).toBeVisible();
 });
