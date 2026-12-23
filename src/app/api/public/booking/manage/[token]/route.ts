@@ -6,6 +6,7 @@
 import { assertOrigin } from '@/lib/auth/csrf';
 import { cancelAppointment, rescheduleAppointment } from '@/lib/appointments/booking';
 import { isManageTokenFormat } from '@/lib/appointments/tokens';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import {
   burstAllowed, enforceManageLimit, inPublicTenant, json, notFound, publicError, readBody, resolveToken, tooMany,
@@ -49,12 +50,14 @@ export async function POST(request: Request, { params }: Params) {
     await enforceManageLimit(token);
     const ref = await resolveToken(token);
     if (!ref) return notFound();
+    const calendar = action === 'reschedule'
+      ? await refreshCalendarBusy(ref.accountId, { appointmentId: ref.appointmentId, startAt }, 'book') : { unchecked: [] };
     // Cancelling stays open on a locked plan; a reschedule needs the plan (404 otherwise).
     const view = await inPublicTenant(ref.accountId, async (tx) => {
       const base = { accountId: ref.accountId, appointmentId: ref.appointmentId, actor: 'customer' as const, expectedVersion };
       if (action === 'cancel') await cancelAppointment(tx, { ...base, reason: 'customer' });
       // The practitioner stays the same; only the time moves.
-      else await rescheduleAppointment(tx, { ...base, startAt: startAt as Date });
+      else await rescheduleAppointment(tx, { ...base, startAt: startAt as Date, calendarUnchecked: calendar.unchecked });
       return loadManageView(tx, ref.accountId, ref.appointmentId);
     }, { plan: action !== 'cancel' });
     return view ? json(view) : notFound();

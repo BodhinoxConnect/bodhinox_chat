@@ -12,6 +12,7 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
+import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
 import { addDays, isCalendarDate, isoWeekday, isValidTimeZone, localParts, minutesOf, weekdayKey, zonedWallToUtc, hhmmOf } from './time';
 import {
   AppointmentError, DEFAULT_APPOINTMENT_SETTINGS, EXTERNAL_BOOKING_SOURCES,
@@ -339,6 +340,8 @@ export async function listSlots(tx: TenantTransaction, accountId: string, input:
     ? { pool: { serviceId: config.service.id, locationId: config.location.id } }
     : { staffIds: config.staff.map((s) => s.id) };
   const busy = await loadBusy(tx, accountId, scope, { fromDay, days }, now);
+  // v2.2-g: the practitioners' own Google Calendars (none, and no query, while that is off).
+  if (!config.pooled) busy.push(...await loadExternalBusy(tx, accountId, config.staff.map((s) => s.id), now));
   const offerings = input.staffId ? config.offerings.filter((o) => o.staff_id === input.staffId) : config.offerings;
   const slots = computeSlots({
     timezone: config.location.timezone, locationId: config.location.id, service: config.service, offerings, hoursByKey: config.hoursByKey,

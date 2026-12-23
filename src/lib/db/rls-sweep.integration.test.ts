@@ -762,4 +762,30 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       client.release();
     }
   });
+
+  it("[TEN-01] Google Calendar tables: forced row security, the token is for the worker only (v2.2-g)", async () => {
+    const { rows } = await pool.query(`SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        has_any_column_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts, has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_updates,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes, has_table_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_updates,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['calendar_connections','appointment_calendar_events']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "appointment_calendar_events", forced: true, app_inserts: false, app_updates: false, app_deletes: false, worker_updates: true, others_read: false,
+        policies: ["tenant_read", "worker_write"] },
+      { name: "calendar_connections", forced: true, app_inserts: true, app_updates: false, app_deletes: true, worker_updates: true, others_read: false,
+        policies: ["calendar_connections_migration_owner", "own_delete", "own_write", "tenant_read", "worker_write"] },
+    ]);
+    const token = await pool.query(`SELECT has_column_privilege('bodhinox_app', 'calendar_connections', 'refresh_token_encrypted', 'SELECT') AS app,
+      has_column_privilege('bodhinox_worker', 'calendar_connections', 'refresh_token_encrypted', 'SELECT') AS worker`);
+    expect(token.rows).toEqual([{ app: false, worker: true }]);
+    // The one cross-tenant question: does another connection still use this Google account. Yes or no, to the worker only.
+    const owner = await pool.query(`SELECT p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' AS ok FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      WHERE p.polname = 'calendar_connections_migration_owner'`);
+    expect(owner.rows).toEqual([{ ok: true }]);
+    const used = await pool.query(`SELECT prosecdef AS definer, prorettype::regtype::text AS returns, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_auth', oid, 'EXECUTE') AS auth, has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid = 'google_calendar_account_in_use(text)'::regprocedure`);
+    expect(used.rows).toEqual([{ definer: true, returns: "boolean", app: false, auth: false, worker: true }]);
+  });
 });

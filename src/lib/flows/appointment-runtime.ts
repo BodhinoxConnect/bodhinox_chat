@@ -16,6 +16,7 @@ import { sourceRefs } from "@/lib/appointments/keys";
 import { localParts } from "@/lib/appointments/time";
 import { isAppointmentError, type Slot } from "@/lib/appointments/types";
 import { appOrigin } from "@/lib/broadcasts/tracking";
+import { refreshCalendarBusy } from "@/lib/integrations/google-calendar/busy";
 import { appointmentServiceIds, BOOK_APPOINTMENT_LIMITS } from "./appointment-node";
 
 export interface AppointmentChoice {
@@ -133,6 +134,7 @@ export async function appointmentSlots(accountId: string, input: {
   fromDay?: string;
   days: number;
 }): Promise<Slot[]> {
+  await refreshCalendarBusy(accountId, input, "list");
   return inTenant(accountId, async (tx) => {
     try {
       const { slots } = await listSlots(tx, accountId, {
@@ -167,6 +169,7 @@ export async function bookFlowAppointment(accountId: string, input: {
   /** The run's conversation (WhatsApp or Instagram), stored on the booking. */
   conversationId?: string | null;
 }): Promise<AppointmentBookResult> {
+  const calendar = await refreshCalendarBusy(accountId, input, "book");
   try {
     return await inTenant(accountId, async (tx) => {
       const { appointment, replayed } = await bookAppointment(tx, {
@@ -179,6 +182,7 @@ export async function bookFlowAppointment(accountId: string, input: {
         contactId: input.contactId,
         sourceRef: sourceRefs.flow(input.runId, input.nodeKey, input.transitionSeq),
         conversationId: input.conversationId ?? null,
+        calendarUnchecked: calendar.unchecked,
       });
       const local = localParts(new Date(appointment.start_at), appointment.timezone);
       // A replay after settlement reads confirmed; an unpaid or expired paid hold still reads as waiting.

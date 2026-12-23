@@ -69,6 +69,10 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
+    expect(jobLane('appointments.calendar_sync')).toBe('bulk');
+  });
+
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
   });

@@ -24,6 +24,12 @@ export const appointmentKeys = {
   rebook: (id: string, version: number) => `appt-rbk:${id}:v${version}`,
   /** appointments.meeting_sync job (Phase 9: Zoom meeting create, update or delete). */
   meetingSync: (id: string, version: number) => `appt-mtg:${id}:v${version}`,
+  /** appointments.calendar_sync job (v2.2-g: the practitioner's Google Calendar event). */
+  calendarSync: (id: string, version: number) => `appt-gcal:${id}:v${version}`,
+  /** The same job, queued for a coming appointment when its practitioner connects a calendar or is linked to another member. */
+  calendarSyncConnect: (id: string, cause: string) => `appt-gcal:${id}:connect:${cause}`,
+  /** The same job, queued hours after Google failed every attempt; `claim` is the run that gave up. */
+  calendarSyncLate: (id: string, claim: string) => `appt-gcal:${id}:late:${claim}`,
 } as const;
 
 /** Prefix shared by every reminder key of one appointment (retirement queries). */

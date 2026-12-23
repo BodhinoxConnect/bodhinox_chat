@@ -12,6 +12,7 @@ import { can } from '@/lib/auth/permissions';
 import { bookAppointment } from '@/lib/appointments/booking';
 import { listSchedule, parseScheduleFilter } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { appointmentErrorResponse, inTenant, inTenantOpen, isId, json, mutationLimit, publicRow, readJson, staffCaller } from './_lib/http';
 
 export async function GET(request: Request) {
@@ -37,14 +38,17 @@ export async function POST(request: Request) {
     const startAt = typeof body?.start_at === 'string' ? new Date(body.start_at) : null;
     if (!body || !isId(body.contact_id) || !isId(body.service_id) || !isId(body.location_id) || !startAt
       || Number.isNaN(startAt.getTime()) || (body.staff_id != null && !isId(body.staff_id))) throw new AppointmentError('invalid');
+    const staffId = (body.staff_id as string | null | undefined) ?? null;
+    const calendar = await refreshCalendarBusy(caller.accountId,
+      { serviceId: body.service_id as string, locationId: body.location_id as string, staffId, startAt }, 'book');
     const result = await inTenant(caller, async (tx) => {
       const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM contacts
         WHERE account_id=${caller.accountId}::uuid AND id=${body.contact_id as string}::uuid`;
       if (!contact) throw new AppointmentError('not_found');
       return bookAppointment(tx, {
         accountId: caller.accountId, source: 'staff', contactId: contact.id, serviceId: body.service_id as string,
-        locationId: body.location_id as string, staffId: (body.staff_id as string | null | undefined) ?? null, startAt,
-        actorUserId: caller.userId,
+        locationId: body.location_id as string, staffId, startAt,
+        actorUserId: caller.userId, calendarUnchecked: calendar.unchecked,
       });
     });
     return json({ appointment: publicRow(result.appointment, true) }, 201);
