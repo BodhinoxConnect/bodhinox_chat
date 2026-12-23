@@ -82,12 +82,44 @@ describe('POST /api/hooks/bookings/[provider]/[token]', () => {
 
   it('answers 429 over the limit of the address, the minute and the hour', async () => {
     h.localLimit.mockReturnValueOnce(over);
-    expect((await calendly()).status).toBe(429);
+    expect((await post('calendly', CALENDLY, {}, `bhk_${'b'.repeat(43)}`)).status).toBe(429);
+    expect(h.resolve).not.toHaveBeenCalled();
     h.limit.mockResolvedValueOnce(over);
     expect((await calendly()).status).toBe(429);
     h.limit.mockResolvedValueOnce(ok).mockResolvedValueOnce(over);
     expect((await calendly()).status).toBe(429);
     expect(h.process).not.toHaveBeenCalled();
+  });
+
+  it('keeps taking the deliveries of a known address when guesses from the same IP used up its limit', async () => {
+    expect((await calendly()).status).toBe(200);
+    h.localLimit.mockImplementation((key: string) => (key.startsWith('bookingHookIp:') ? over : ok));
+    expect((await calendly()).status).toBe(200);
+    expect((await post('calendly', CALENDLY, {}, `bhk_${'c'.repeat(43)}`)).status).toBe(429);
+    // Once removed, the address counts as a guess again.
+    h.resolve.mockResolvedValue(null);
+    expect((await calendly()).status).toBe(410);
+    expect((await calendly()).status).toBe(429);
+  });
+
+  it('limits a known address per IP too, with a higher limit, before the body and the database', async () => {
+    const { checkLocalRateLimit } = await vi.importActual<typeof import('@/lib/rate-limit')>('@/lib/rate-limit');
+    h.localLimit.mockImplementation(checkLocalRateLimit);
+    const ip = { 'x-forwarded-for': '203.0.113.77' };
+    expect((await calendly(CALENDLY, { 'x-forwarded-for': '203.0.113.76' })).status).toBe(200);
+    // Too large by its header, so each call stops right after the limiter.
+    const large = { ...ip, 'content-length': '262145' };
+    for (let i = 0; i < 3000; i++) expect((await post('calendly', '{}', large)).status).toBe(413);
+    h.resolve.mockClear();
+    h.limit.mockClear();
+    const stream = new ReadableStream({ start(c) { for (let i = 0; i < 5; i++) c.enqueue(new Uint8Array(60_000)); c.close(); } });
+    expect((await post('calendly', stream, ip)).status).toBe(429);
+    expect((await post('calendly', '{}', large)).status).toBe(429);
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.limit).not.toHaveBeenCalled();
+    // Another IP, and an address not known yet from the same IP, have their own counts.
+    expect((await calendly(CALENDLY, { 'x-forwarded-for': '203.0.113.78' })).status).toBe(200);
+    expect((await post('calendly', '{}', ip, `bhk_${'d'.repeat(43)}`)).status).not.toBe(429);
   });
 
   it('refuses a missing, wrong or old Calendly signature and processes nothing', async () => {

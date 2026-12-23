@@ -19,7 +19,7 @@ afterEach(() => {
 describe('createCalendlySubscription', () => {
   it('subscribes the organization to the two events with our own signing key', async () => {
     fetchMock.mockResolvedValueOnce(me()).mockResolvedValueOnce(reply(201, { uri: SUB }));
-    expect(await createCalendlySubscription(input)).toEqual({ scope: 'organization', subscriptionUri: SUB });
+    expect(await createCalendlySubscription(input)).toEqual({ scope: 'organization', subscriptionUri: SUB, organization: ORG, user: USER });
     expect(sent(1)).toEqual({ url: input.callbackUrl, events: ['invitee.created', 'invitee.canceled'], organization: ORG, scope: 'organization', signing_key: 'key' });
     for (const [url, init] of fetchMock.mock.calls) {
       expect(String(url)).toMatch(/^https:\/\/api\.calendly\.com\//);
@@ -28,7 +28,7 @@ describe('createCalendlySubscription', () => {
   });
   it('falls back to the member alone when the organization is refused', async () => {
     fetchMock.mockResolvedValueOnce(me()).mockResolvedValueOnce(reply(403)).mockResolvedValueOnce(reply(201, { uri: 'https://evil.example/x' }));
-    expect(await createCalendlySubscription(input)).toEqual({ scope: 'user', subscriptionUri: null });
+    expect(await createCalendlySubscription(input)).toEqual({ scope: 'user', subscriptionUri: null, organization: ORG, user: USER });
     expect(sent(2)).toMatchObject({ scope: 'user', user: USER });
   });
   it.each([[401, 'calendly_token_invalid'], [409, 'calendly_exists'], [400, 'calendly_url_refused'], [500, 'calendly_unavailable']])(

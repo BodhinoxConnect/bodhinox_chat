@@ -11,7 +11,7 @@ export const connectionNotFound = () => json({ error: 'Not found' }, 404);
 export function connectionError(error: unknown): NextResponse {
   if (!(error instanceof BookingConnectionInputError || error instanceof CalendlyConnectError)) return appointmentErrorResponse(error);
   const { code } = error;
-  const status = code === 'connection_limit' || code === 'calendly_exists' ? 409
+  const status = code === 'connection_limit' || code === 'calendly_exists' || code === 'calendly_connected' ? 409
     : code === 'calendly_unavailable' ? 502
       : code.endsWith('_not_found') || code.startsWith('calendly_') ? 422 : 400;
   return json({ error: 'Invalid connection', code }, status);

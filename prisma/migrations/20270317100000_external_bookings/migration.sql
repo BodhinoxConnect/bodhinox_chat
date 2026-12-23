@@ -29,6 +29,9 @@ CREATE TABLE external_booking_connections (
   signing_key_enc text,
   calendly_scope text CHECK (calendly_scope IN ('organization','user')),
   calendly_subscription_uri text CHECK (char_length(calendly_subscription_uri) <= 200),
+  -- Whose bookings Calendly sends (Calendly's own ids): two connections covering the same ones would save each booking twice.
+  calendly_organization_uri text CHECK (char_length(calendly_organization_uri) <= 200),
+  calendly_user_uri text CHECK (char_length(calendly_user_uri) <= 200),
   hourly_cap integer NOT NULL DEFAULT 500 CHECK (hourly_cap BETWEEN 1 AND 5000),
   created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -38,7 +41,8 @@ CREATE TABLE external_booking_connections (
   last_problem text CHECK (last_problem ~ '^[a-z_]{1,40}$'),
   last_problem_at timestamptz,
   UNIQUE (account_id, id),
-  CHECK ((provider = 'calendly') = (signing_key_enc IS NOT NULL))
+  CHECK ((provider = 'calendly') = (signing_key_enc IS NOT NULL)),
+  CHECK (provider <> 'calendly' OR (calendly_scope IS NOT NULL AND calendly_organization_uri IS NOT NULL AND calendly_user_uri IS NOT NULL))
 );
 
 CREATE TABLE external_booking_refs (
@@ -65,7 +69,7 @@ CREATE POLICY worker_touch ON external_booking_connections FOR UPDATE TO bodhino
   USING (account_id = app_account_id()) WITH CHECK (account_id = app_account_id());
 -- Every column but token_hash and signing_key_enc.
 GRANT SELECT (id, account_id, provider, name, token_prefix, enabled, service_id, location_id, default_country_code,
-  phone_field, calendly_scope, calendly_subscription_uri, hourly_cap, created_by, created_at, updated_at,
+  phone_field, calendly_scope, calendly_subscription_uri, calendly_organization_uri, calendly_user_uri, hourly_cap, created_by, created_at, updated_at,
   last_received_at, last_saved_at, last_problem, last_problem_at)
   ON external_booking_connections TO bodhinox_app;
 GRANT INSERT, DELETE ON external_booking_connections TO bodhinox_app;

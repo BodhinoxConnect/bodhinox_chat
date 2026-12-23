@@ -77,7 +77,7 @@ describe('/api/appointments/external-connections', () => {
 
   it.each([
     ['invalid_name', 400], ['service_not_found', 422], ['connection_limit', 409],
-    ['calendly_token_invalid', 422], ['calendly_exists', 409], ['calendly_unavailable', 502],
+    ['calendly_token_invalid', 422], ['calendly_exists', 409], ['calendly_connected', 409], ['calendly_unavailable', 502],
   ])('answers %s with %i', async (code, status) => {
     h.create.mockRejectedValueOnce(code.startsWith('calendly_') ? new CalendlyConnectError(code as never) : new BookingConnectionInputError(code as never));
     const res = await POST(req('POST', {}));
