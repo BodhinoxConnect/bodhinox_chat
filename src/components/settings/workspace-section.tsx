@@ -82,6 +82,17 @@ export function workspaceErrors(draft: Draft, savedSlug = ''): Record<string, Fi
   return errors;
 }
 
+/** The PUT body of the time zone and hours. The away reply mode is the working hours card's: left out, the stored one is kept. */
+export function workspaceHoursBody(inbox: WorkspaceInboxSettings, draft: Pick<Draft, 'timezone' | 'working_hours'>): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    ...workingHoursBody(inbox),
+    timezone: draft.timezone.trim(),
+    working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
+  };
+  delete body.away_reply_mode;
+  return body;
+}
+
 export function WorkspaceSection() {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
@@ -181,11 +192,7 @@ export function WorkspaceSection() {
         const res = await authFetch('/api/inbox/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...workingHoursBody(inbox),
-            timezone: draft.timezone.trim(),
-            working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
-          }),
+          body: JSON.stringify(workspaceHoursBody(inbox, draft)),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : t('saveFailed'));

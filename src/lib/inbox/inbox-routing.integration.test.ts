@@ -83,7 +83,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('inbox lifecycle and routing
     // Stage 5 adds the agent-reply pause, assignment mode and visibility, each at today's behaviour.
     const stored = { ...settings, instagram_away_message_enabled: false, agent_reply_pause_minutes: null, auto_assign_mode: 'rules', agent_visibility: 'all',
       handoff_reminder_minutes: 15, send_read_receipts: false, keep_customer_deleted_messages: false, auto_assign_method: 'round_robin',
-      resolve_handback_enabled: true, resolve_summary_enabled: false };
+      resolve_handback_enabled: true, resolve_summary_enabled: false, away_reply_mode: 'customer' };
     expect(await saveInboxSettings(asAdmin, settings)).toEqual(stored);
     expect(await loadInboxSettings(asViewer)).toEqual(stored);
     expect((await loadInboxSettings(asB)).sla_first_response_minutes).toBeNull();

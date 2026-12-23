@@ -4,8 +4,8 @@
 // token or a date.
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
-import { readInboxSettings } from "@/lib/inbox/inbox-settings";
-import { DEFAULT_INBOX_SETTINGS, type WorkingHours } from "@/lib/inbox/working-hours";
+import { scheduleFor } from "@/lib/inbox/hours";
+import { DEFAULT_INBOX_SETTINGS, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { DATE_PICKER_FIELD, readyCalendarForm } from "@/lib/whatsapp/forms/date-calendar";
 import { FormSendError, sendForm } from "@/lib/whatsapp/forms/send";
 import { flowSend, runChannel } from "../channel-send";
@@ -30,13 +30,13 @@ export function isOwnCalendarSubmission(run: FlowRunRow, node: FlowNodeRow, mess
 }
 
 /** The business's today and working hours. A failed read uses the defaults: India time, always open. */
-async function businessDay(accountId: string): Promise<{ today: string; hours: WorkingHours }> {
-  const settings = await withTenant({ accountId, role: "owner" }, (tx) => readInboxSettings(tx, accountId), getWorkerPrisma())
+async function businessDay({ account_id: accountId, conversation_id }: FlowRunRow): Promise<HoursSchedule & { today: string }> {
+  const schedule: HoursSchedule = await withTenant({ accountId, role: "owner" }, (tx) => scheduleFor(tx, accountId, { kind: "conversation", conversationId: conversation_id ?? "" }), getWorkerPrisma())
     .catch(() => {
       console.error("[flows] date step settings lookup failed", { accountId });
       return DEFAULT_INBOX_SETTINGS;
     });
-  return { today: todayIn(settings.timezone), hours: settings.working_hours };
+  return { ...schedule, today: todayIn(schedule.timezone) };
 }
 
 /**
@@ -46,15 +46,16 @@ async function businessDay(accountId: string): Promise<{ today: string; hours: W
 export async function dateReplyFor(run: FlowRunRow, node: FlowNodeRow, message: ParsedInbound): Promise<DateReply | null> {
   if (!isDateAnswerNode(node)) return null;
   const answer = readDateAnswer(node.config as Record<string, unknown>);
-  const { today, hours } = await businessDay(run.account_id);
-  if (message.kind === "interactive_reply") return decideDateReply({ tap: message.reply_id }, answer, today, hours);
+  const { today, working_hours: hours, holidays } = await businessDay(run);
+  const decide = (input: Parameters<typeof decideDateReply>[0]) => decideDateReply(input, answer, today, hours, undefined, holidays);
+  if (message.kind === "interactive_reply") return decide({ tap: message.reply_id });
   if (message.kind === "form") {
     if (!isOwnCalendarSubmission(run, node, message)) return { kind: "invalid" };
     const picked = message.answers[DATE_PICKER_FIELD];
-    return typeof picked === "string" ? decideDateReply({ picked }, answer, today, hours) : { kind: "invalid" };
+    return typeof picked === "string" ? decide({ picked }) : { kind: "invalid" };
   }
   if (message.kind === "order") return { kind: "invalid" };
-  return decideDateReply({ text: messageText(message) }, answer, today, hours);
+  return decide({ text: messageText(message) });
 }
 
 /**

@@ -327,6 +327,13 @@ export const INBOX_BEHAVIOUR_KEYS = [
   'resolve_summary_enabled',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
+/**
+ * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
+ * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
+ * 'note' and customers would get away messages again.
+ */
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
+
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
 export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
 

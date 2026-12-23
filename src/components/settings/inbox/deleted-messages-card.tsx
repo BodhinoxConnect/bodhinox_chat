@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
 
@@ -30,7 +30,7 @@ async function readSettings(): Promise<Answer> {
 /** The PUT body: the stored settings without the other inbox behaviour settings (kept as stored), plus this one. */
 export function deletedMessagesBody(stored: WorkspaceInboxSettings, keep: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, keep_customer_deleted_messages: keep };
 }
 

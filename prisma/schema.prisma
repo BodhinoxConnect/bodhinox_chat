@@ -1776,6 +1776,8 @@ model workspace_inbox_settings {
   resolve_handback_enabled Boolean @default(true)
   /// v3.0-a (20270319100100_inbox_resolve_settings): a member's resolve writes an AI summary note (uses AI credits).
   resolve_summary_enabled Boolean @default(false)
+  /// v3.0-c (20270319200100_away_reply_mode): 'customer' | 'note', who gets the away reply (acts only while WORKING_HOURS_V2_ENABLED is on).
+  away_reply_mode String @default("customer")
 }
 
 model routing_rules {
@@ -6988,4 +6990,42 @@ model appointment_calendar_events {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, appointment_id])
   @@index([account_id, connection_id], map: "appointment_calendar_events_connection")
+}
+
+/// v3.0-c (20270319200000): whole local days on which the workspace is closed; yearly = the same month and day every year. Admin writes (forced RLS).
+model workspace_holidays {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  name String
+  holiday_date DateTime @db.Date
+  yearly Boolean @default(false)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, holiday_date, yearly])
+}
+
+/// v3.0-c (20270319200000): the own week of a WhatsApp number or a team, in the working_hours shape. scope_id has no
+/// foreign key; a row whose number or team is gone is ignored. Admin writes (forced RLS).
+model working_hours_overrides {
+  account_id String @db.Uuid
+  /// number | team (instagram_account and web_widget are allowed by the check, not written)
+  scope_type String
+  scope_id String @db.Uuid
+  week Json @db.JsonB
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, scope_type, scope_id])
+}
+
+/// v3.0-c (20270319200000): a member's shifts in minutes of the local day; end_minute <= start_minute ends the next day.
+/// A member without rows is always on shift. Admin writes (forced RLS).
+model agent_shifts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  weekday String
+  start_minute Int @db.SmallInt
+  end_minute Int @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, user_id, weekday, start_minute])
 }
