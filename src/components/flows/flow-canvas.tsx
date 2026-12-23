@@ -292,23 +292,22 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           iconSize={15}
           className="rounded-lg"
         />
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
             {t(`nodes.${node.node_type}.label`)}
           </span>
           {channelLabel && channelScope !== 'any' && <ChannelGlyph channel={channelScope} title={channelLabel} className="size-3.5 shrink-0" />}
-        </span>
-        {isEntry && (
-          <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
-            {t('badgeEntry')}
           </span>
-        )}
+          {/* Under the name: beside it, with the buttons' room kept free, the name was cut to two letters. */}
+          {isEntry && <span className="block text-[11px] font-semibold leading-tight text-primary">{t('badgeEntry')}</span>}
+        </span>
         {openPreviewAt && (
           // The eye: this step in the phone Preview, starting here. Shown on hover and while selected (always on touch).
           <button type="button" onClick={(event) => { event.stopPropagation(); openPreviewAt(node.node_key); }}
             aria-label={t('previewFromHere')} title={t('previewFromHere')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
-              isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Eye className="size-4" aria-hidden />
           </button>
         )}
@@ -317,7 +316,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           <button type="button" onClick={(event) => { event.stopPropagation(); deleteStep(node.node_key); }}
             aria-label={t('deleteNode')} title={t('deleteNode')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:hover:text-red-400',
-              !openPreviewAt && !isEntry && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              !openPreviewAt && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Trash2 className="size-4" aria-hidden />
           </button>
         )}
@@ -1564,7 +1563,7 @@ function NodeInspector({
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
-            className={cn('m-0 min-w-0 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
+            className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
               // Remount per node so per-form state (the delay unit) never carries across nodes.
               key={node.node_key}

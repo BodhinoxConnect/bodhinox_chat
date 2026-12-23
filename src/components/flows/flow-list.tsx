@@ -37,7 +37,7 @@ import {
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
-import { HealthLink } from "@/components/automation/health/health-link";
+import { HealthLink, HealthMenuItem } from "@/components/automation/health/health-link";
 import { GatedButton } from "@/components/ui/gated-button";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -988,7 +988,7 @@ export function FlowList({ channel, kind, aside }: {
             ))}
           </div>
         )}
-        {(kind === "flow" || kind === "rule") && <HealthLink />}
+        {(kind === "flow" || kind === "rule") && <HealthLink className={cn(moreActions.length > 0 && "max-sm:hidden")} />}
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}
@@ -996,6 +996,7 @@ export function FlowList({ channel, kind, aside }: {
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-48">
+              {(kind === "flow" || kind === "rule") && <HealthMenuItem className="sm:hidden" />}
               {moreActions.map((action) => (
                 <DropdownMenuItem key={action.label} onClick={action.onSelect}>
                   <action.icon className="h-3.5 w-3.5" />

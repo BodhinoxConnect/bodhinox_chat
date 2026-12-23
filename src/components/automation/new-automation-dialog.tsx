@@ -229,7 +229,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         </button>}
         <DialogHeader>
           <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
-          <DialogDescription className="text-muted-foreground">{t('scratchDesc')}</DialogDescription>
+          <DialogDescription className="sr-only">{t('scratchDesc')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-automation-name" className="text-[13px] font-semibold text-foreground">{t('name')}</label>

@@ -291,7 +291,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     // every pixel below it belongs to the canvas.
     <div data-support-area="automation.flow-builder.header" className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
       {/* ---- left: back · the name, with what state it is in underneath · the channel's warning ---- */}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", !inHeader && "max-sm:basis-full")}>
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}
         <Link
           href={backHref}
@@ -320,7 +320,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             />
           </nav>
           {/* Saved / Saving… / Not saved, then the version bar's Live / Draft and unpublished changes (portalled in). */}
-          <div data-testid="flow-status" className="flex h-4 min-w-0 items-center gap-2 px-1.5 text-[11px] font-medium leading-none">
+          <div data-testid="flow-status" className={cn("flex min-w-0 items-center gap-x-2 gap-y-1 px-1.5 text-[11px] font-medium leading-none", inHeader ? "h-4" : "min-h-4 flex-wrap")}>
             {saveView && (
               <span
                 role="status"
@@ -344,7 +344,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
               </span>
             )}
             {saveView && <span aria-hidden className="text-muted-foreground/50">·</span>}
-            <span ref={setStatusEl} className="flex min-w-0 items-center gap-2" />
+            <span ref={setStatusEl} className="flex shrink-0 items-center gap-2" />
             {/* The channel needs setting up or attention: said on this line, with Fix it, not as a pill beside the name. */}
             {section && channelData?.channels?.[section] && (channelData.channels[section].state === "setup" || channelData.channels[section].state === "attention") && (
               <>
@@ -366,7 +366,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           aria-label={tHistory("redo")} title={history.canRedo ? tHistory("redoShortcut") : tHistory("nothingToRedo")}>
           <Redo2 className="h-4 w-4" />
         </Button>
-        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-sm:hidden" />
         {onTogglePreview && (
           <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
             aria-label={tCanvas("preview")} title={tCanvas("preview")}
@@ -374,7 +374,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             <Smartphone className="h-3.5 w-3.5" /><span className="hidden @4xl:inline">{tCanvas("preview")}</span>
           </Button>
         )}
-        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-sm:hidden" />
         {lifecycle ? lifecycle({ ...menu, statusEl }) : (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}

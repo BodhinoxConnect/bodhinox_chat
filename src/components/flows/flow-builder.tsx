@@ -590,7 +590,7 @@ function TriggerPanel({
             // A comment trigger also makes a private reply the first step (applyTriggerType).
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger className="max-w-full bg-muted [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate">
               <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
             <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
