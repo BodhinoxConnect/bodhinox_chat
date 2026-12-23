@@ -71,14 +71,16 @@ function moneyOf(data: Overview) {
 }
 
 /** Four headline numbers; the rest open with "More metrics". On Results and above the ads list. */
-function OverviewTiles({ data, more, setMore }: { data: Overview; more: boolean; setMore: (more: boolean) => void }) {
+function OverviewTiles({ data, to, more, setMore }: { data: Overview; /** The last day of the range. */ to: string; more: boolean; setMore: (more: boolean) => void }) {
   const t = useTranslations('Ads.overview');
   const { totals } = data;
   const { currency, mixed, money } = moneyOf(data);
   // Return on ad spend: revenue in the spend's own currency / spend (none across currencies).
   const sameCurrency = !mixed && currency ? data.revenueByCurrency.find((r) => r.currency === currency) : undefined;
   const roas = sameCurrency && totals.spend > 0 ? sameCurrency.revenue / totals.spend : null;
-  const prev = data.previous?.totals ?? null;
+  // Numbers that stop before the range does would look like a fall.
+  const behind = !data.insightsSyncedAt || data.insightsSyncedAt.slice(0, 10) < to;
+  const prev = behind ? null : data.previous?.totals ?? null;
   const tiles: { key: string; label: string; value: string; hint?: string; change?: { pct: number; good: boolean | null } | null }[] = [
     { key: 'spend', label: t('spend'), value: mixed ? data.spendByCurrency.map((c) => formatMoneyValue(c.spend, c.currency)).join(' · ') : money(totals.spend),
       change: mixed || !prev ? null : neutral(changeOf(totals.spend, prev.spend)) },
@@ -86,9 +88,7 @@ function OverviewTiles({ data, more, setMore }: { data: Overview; more: boolean;
     { key: 'impressions', label: t('impressions'), value: formatNumber(totals.impressions), change: prev && changeOf(totals.impressions, prev.impressions) },
     { key: 'ctr', label: t('ctr'), value: formatPercent(ctr(totals.clicks, totals.impressions)), hint: t('clicks', { count: totals.clicks }), change: prev && changeOf(ctr(totals.clicks, totals.impressions), ctr(prev.clicks, prev.impressions)) },
     { key: 'conversations', label: t('conversations'), value: formatNumber(totals.conversationsStarted), hint: t('inBodhinox', { count: data.conversationsInBodhinox }), change: prev && changeOf(totals.conversationsStarted, prev.conversationsStarted) },
-    { key: 'costPerConversation', label: t('costPerConversation'), value: money(ratio(totals.spend, totals.conversationsStarted)),
-      change: mixed || !prev ? null : changeOf(ratio(totals.spend, totals.conversationsStarted), ratio(prev.spend, prev.conversationsStarted), false) },
-    { key: 'leads', label: t('leads'), value: formatNumber(totals.leads), hint: totals.leads ? t('costPer', { value: money(ratio(totals.spend, totals.leads)) }) : undefined, change: prev && changeOf(totals.leads, prev.leads) },
+    { key: 'leads', label: t('leads'), value: formatNumber(totals.leads), change: prev && changeOf(totals.leads, prev.leads) },
     { key: 'linkClicks', label: t('linkClicks'), value: formatNumber(totals.linkClicks), hint: t('cpm', { value: money(cpm(totals.spend, totals.impressions)) }), change: prev && changeOf(totals.linkClicks, prev.linkClicks) },
     {
       key: 'revenue', label: t('revenue'),
@@ -127,13 +127,17 @@ function OverviewTiles({ data, more, setMore }: { data: Overview; more: boolean;
 /** The numbers above the ads list: the same tiles as Results. */
 export function AdsPerformance({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
   const t = useTranslations('Ads.overview');
+  const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
   const { data, failed, load, more, setMore } = useOverview(range, adAccountId);
   return (
     <section data-support-area="ads.performance" data-testid="ads-performance" aria-labelledby="ads-performance-title" className="space-y-3">
       <h2 id="ads-performance-title" className="sr-only">{t('performance')}</h2>
       {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} />
-        : data ? <OverviewTiles data={data} more={more} setMore={setMore} />
+        : data ? <>
+          <OverviewTiles data={data} to={range.to} more={more} setMore={setMore} />
+          <p className="text-xs text-muted-foreground">{data.insightsSyncedAt ? t('syncedAt', { time: formatWith(data.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}</p>
+        </>
         // About the size of the tiles, so the list below stays put.
         : <div role="status" aria-label={t('loading')} className="h-[170px] rounded-group border border-separator bg-grouped-surface motion-safe:animate-pulse max-lg:h-[285px]" />}
     </section>
@@ -181,7 +185,7 @@ export function AdsOverview({ range, adAccountId, onlyAccount }: { range: AdsRan
     <div data-support-area="ads.overview" className="space-y-8" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
-      <OverviewTiles data={data} more={more} setMore={setMore} />
+      <OverviewTiles data={data} to={range.to} more={more} setMore={setMore} />
 
       <section aria-labelledby="ads-trend-title" className="space-y-3">
         <h2 id="ads-trend-title" className="text-xl font-semibold tracking-tight text-foreground">{t('trend')}</h2>

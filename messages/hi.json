@@ -17653,9 +17653,7 @@
       "clicks": "{count, plural, =1 {# क्लिक} other {# क्लिक}}",
       "conversations": "शुरू हुई बातचीत",
       "inBodhinox": "{count, plural, =1 {Bodhinox में # चैट दिखी} other {Bodhinox में # चैट दिखीं}}",
-      "costPerConversation": "प्रति बातचीत खर्च",
       "leads": "लीड",
-      "costPer": "प्रति लीड {value}",
       "linkClicks": "लिंक क्लिक",
       "cpm": "CPM {value}",
       "empty": "इस अवधि के विज्ञापन नतीजे अभी नहीं हैं। विज्ञापन चलने के बाद आँकड़े हर घंटे होने वाले सिंक के बाद दिखते हैं।",
@@ -17961,7 +17959,8 @@
       "moreAdHint": "विवरण, फ़ोन नंबर, पहला मैसेज",
       "moreAdHintShort": "विवरण",
       "nameHelp": "यह नाम सिर्फ़ आपकी टीम को दिखता है।",
-      "fromLibrary": "मीडिया लाइब्रेरी"
+      "fromLibrary": "मीडिया लाइब्रेरी",
+      "peopleAsked": "आपने कहा था: {people}। नीचे उम्र, लिंग और जगहें चुनें।"
     },
     "drafts": {
       "title": "Bodhinox में बनाए गए विज्ञापन",
@@ -17984,9 +17983,8 @@
         "ad": "विज्ञापन",
         "done": "हो गया"
       },
-      "createdLive": "बन गया · समीक्षा में",
+      "createdLive": "Meta को भेजा गया",
       "createdPaused": "बन गया · रुका हुआ",
-      "failed": "असफल ({code})",
       "status": {
         "queued": "कतार में",
         "created": "बनाया गया",
@@ -18004,7 +18002,9 @@
       "variantBadge": "वेरिएंट",
       "edit": "संपादित करें",
       "empty": "यहाँ अभी कोई विज्ञापन नहीं बना",
-      "emptyBody": "Bodhinox में बनाए गए विज्ञापन यहाँ दिखते हैं।"
+      "emptyBody": "Bodhinox में बनाए गए विज्ञापन यहाँ दिखते हैं।",
+      "failedWhy": "Meta ने यह विज्ञापन स्वीकार नहीं किया (कोड {code})",
+      "tryAgain": "बदलकर फिर कोशिश करें"
     },
     "accounts": {
       "title": "विज्ञापन अकाउंट",
@@ -18525,7 +18525,8 @@
       "more": "रोज़ का बजट बढ़ाएँ",
       "edit": "झटपट बदलाव",
       "editDone": "हो गया",
-      "run": "विज्ञापन चलाएँ"
+      "run": "विज्ञापन चलाएँ",
+      "inAccount": "तस्वीरें और विज्ञापन {account} में जाते हैं।"
     },
     "chatLeads": {
       "sourceLabel": "लीड कहाँ से आए",

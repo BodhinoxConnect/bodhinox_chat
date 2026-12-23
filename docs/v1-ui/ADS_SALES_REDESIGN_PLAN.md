@@ -1,20 +1,31 @@
 # Ads, Leads, Orders, Products: redesign plan (2026-12-24)
 
 ## Ads: found by checking every screen
-- [ ] Agent: "who should see it" opens People and budget first and is shown there (it went only into the brief)
-- [ ] Add ad starts empty after an ad was made, and after an agent ad
-- [ ] A new question from the Ads view does not reuse the last offer, people, website
-- [ ] A question asked while Khaga writes is not dropped silently
-- [ ] Made in Bodhinox: no all-ads performance or pickers that do nothing there
-- [ ] Made in Bodhinox: not "in review" for ever
-- [ ] Cost per lead and per conversation: not all spend divided by one result
-- [ ] Agent on a phone: long text does not push the page sideways
-- [ ] Agent on desktop: the brief stays in view beside the cards
-- [ ] Agent names the ad account its pictures belong to
-- [ ] A failed ad gets a plain reason and a way to try again
-- [ ] Last sync is said where the numbers are
-- [ ] Focus stays on the card after a picture is added
-- [ ] Instagram ads never send a hidden description
+- [x] Agent: "who should see it" opens People and budget first and is shown there (it went only into the brief)
+- [x] Add ad starts empty after an ad was made, and after an agent ad
+- [x] A new question from the Ads view does not reuse the last offer, people, website
+- [x] A question asked while Khaga writes is not dropped silently
+- [x] Made in Bodhinox: no all-ads performance or pickers that do nothing there
+- [x] Made in Bodhinox: not "in review" for ever
+- [x] Cost per lead and per conversation: not all spend divided by one result
+- [x] Agent on a phone: long text does not push the page sideways
+- [x] Agent on desktop: the brief stays in view beside the cards
+- [x] Agent names the ad account its pictures belong to
+- [x] A failed ad gets a plain reason and a way to try again
+- [x] Last sync is said where the numbers are
+- [x] Focus stays on the card after a picture is added
+- [x] Instagram ads never send a hidden description
+
+
+Campaigns, Results, Rules, Conversions: being fixed in a second pass.
+
+### Needs server work (System A)
+- Results counts only chats and leads: sales and traffic campaigns look like they got nothing (`getAdsOverview` must also return purchases and use the Ads list's rule).
+- Rules: a "cost per result" pause rule can match every website-traffic ad, because link clicks are never results (`src/lib/meta-ads/rules.ts`). Urgent: it pauses live ads.
+- Campaigns "30 days" includes today, Ads and Results end yesterday (`src/lib/meta-ads/manage.ts`).
+- Campaigns returns one currency for all accounts (`manage.ts`): wrong when accounts bill differently.
+- Cost per lead and per conversation need the spend of the ads bought for that result; the two lines are gone until then.
+- "Made in Bodhinox" shows "Sent to Meta": Meta's live status is not in that list's data.
 
 ## Screens and pop-ups to redesign
 ### Leads
@@ -42,3 +53,7 @@
 6. Icons grey, blue only when selected. Colour only for a state.
 
 ## Choices made for you
+- Ads: a question asked on the Ads view starts clean; one asked while Khaga writes is written next, not dropped.
+- Ads: after an ad is made, or an agent ad is closed, Add ad opens empty. A half-made ad you closed yourself is kept.
+- Ads: "women 25 to 40 in Jaipur" is shown where the people are chosen, not turned into settings by guesswork.
+- Repeated page titles are read out only on computers, where the top bar already names the page. Phones keep the title.

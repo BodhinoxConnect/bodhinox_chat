@@ -21578,9 +21578,7 @@
       "clicks": "{count, plural, =1 {# clique} other {# cliques}}",
       "conversations": "Conversas iniciadas",
       "inBodhinox": "{count, plural, =1 {# conversa vista no Bodhinox} other {# conversas vistas no Bodhinox}}",
-      "costPerConversation": "Custo por conversa",
       "leads": "Leads",
-      "costPer": "{value} por lead",
       "linkClicks": "Cliques no link",
       "cpm": "CPM {value}",
       "empty": "Ainda não há resultados neste período. Os números aparecem após a sincronização de hora em hora, quando seus anúncios forem veiculados.",
@@ -21886,7 +21884,8 @@
       "moreAdHint": "Descrição, número de telefone, primeira mensagem",
       "moreAdHintShort": "Descrição",
       "nameHelp": "Só a sua equipe vê este nome.",
-      "fromLibrary": "Biblioteca de mídia"
+      "fromLibrary": "Biblioteca de mídia",
+      "peopleAsked": "Você pediu: {people}. Escolha abaixo a idade, o gênero e os locais."
     },
     "drafts": {
       "title": "Anúncios criados no Bodhinox",
@@ -21909,9 +21908,8 @@
         "ad": "anúncio",
         "done": "pronto"
       },
-      "createdLive": "Criado · em revisão",
+      "createdLive": "Enviado para a Meta",
       "createdPaused": "Criado · pausado",
-      "failed": "Falhou ({code})",
       "status": {
         "queued": "Na fila",
         "created": "Criado",
@@ -21929,7 +21927,9 @@
       "variantBadge": "Variante",
       "edit": "Editar",
       "empty": "Nenhum anúncio criado aqui ainda",
-      "emptyBody": "Os anúncios que você criar no Bodhinox aparecem aqui."
+      "emptyBody": "Os anúncios que você criar no Bodhinox aparecem aqui.",
+      "failedWhy": "A Meta não aceitou este anúncio (código {code})",
+      "tryAgain": "Editar e tentar de novo"
     },
     "accounts": {
       "title": "Contas de anúncios",
@@ -22450,7 +22450,8 @@
       "more": "Aumentar o orçamento diário",
       "edit": "Edição rápida",
       "editDone": "Pronto",
-      "run": "Veicular"
+      "run": "Veicular",
+      "inAccount": "As imagens e os anúncios vão para {account}."
     },
     "chatLeads": {
       "sourceLabel": "De onde vieram os leads",

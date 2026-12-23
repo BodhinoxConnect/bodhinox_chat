@@ -52,6 +52,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
   const cta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'lead_form' ? tc('ctas.SIGN_UP') : kind === 'website' ? tc('ctas.LEARN_MORE') : tp('ctaMessage');
   // A longer text is cut at four lines until it is opened.
   const text = useRef<HTMLParagraphElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
   const [cut, setCut] = useState(false);
   useEffect(() => {
     const el = text.current;
@@ -63,6 +64,8 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
     setBusy(how);
     try {
       setPicture({ account, image: await from() });
+      // The button that was pressed is gone.
+      requestAnimationFrame(() => change.current?.focus());
     } catch (error) {
       const code = error instanceof Error ? error.message : 'generic';
       if (code === 'image_not_supported') onNoPictures();
@@ -125,7 +128,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
           </div>
         )}
         {image && (
-          <Button type="button" variant="outline" size="sm" className="absolute end-3 bottom-3 bg-card" disabled={busy !== null} onClick={() => setPicture(null)}>{t('changePicture')}</Button>
+          <Button ref={change} type="button" variant="outline" size="sm" className="absolute end-3 bottom-3 bg-card" disabled={busy !== null} onClick={() => setPicture(null)}>{t('changePicture')}</Button>
         )}
         <input ref={file} type="file" accept="image/jpeg,image/png" className="hidden" tabIndex={-1} aria-hidden onChange={(e) => {
           const chosen = e.target.files?.[0];

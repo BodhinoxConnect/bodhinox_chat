@@ -135,8 +135,8 @@ export function adSectionsValid(f: {
 /** Create paused / Publish are enabled once goal, audience and ad are complete (Review is optional). */
 export const adReady = (valid: readonly boolean[]) => valid[0] && valid[1] && valid[2];
 
-/** What an ad started from Audiences or Forms already has. */
-export type AdSeed = { audienceId: string; adAccountId: string } | { formId: string };
+/** What an ad started from Audiences, Forms or an earlier ad already has. */
+export type AdSeed = { audienceId: string; adAccountId: string } | { formId: string } | { earlierId: string; adAccountId: string };
 
 export interface CreateAdDialogProps {
   open: boolean;
@@ -226,6 +226,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [templateName, setTemplateName] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [leadFormOpen, setLeadFormOpen] = useState(false);
+  /** Who should see it, as told to Khaga: shown where the people are chosen. */
+  const [people, setPeople] = useState('');
   const ts = useTranslations('Ads.setups');
   const tAds = useTranslations('Ads');
   const currency = accounts.find((a) => a.adAccountId === account)?.currency ?? null;
@@ -390,12 +392,14 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setImagePrompt(startFrom.about);
     setFormat('image');
     setBudget(startFrom.budget);
+    setPeople(startFrom.people);
     setImage(startFrom.image);
     setVideo(null);
     setCards(NO_CARDS);
     setName('');
     const linked = startFrom.kind === 'website' ? HTTPS.test(startFrom.linkUrl.trim()) : startFrom.kind !== 'lead_form';
-    setStep(!(Number(startFrom.budget) > 0) ? 'audience' : startFrom.image && linked ? 'review' : 'ad');
+    // People told to Khaga in words still have to be chosen here.
+    setStep(startFrom.people || !(Number(startFrom.budget) > 0) ? 'audience' : startFrom.image && linked ? 'review' : 'ad');
   }, [startFrom]);
 
   useEffect(() => {
@@ -406,6 +410,16 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       .then(setForms)
       .catch(() => setFormsFailed(true));
   }, [open, kind, forms, formsTry]);
+
+  // An earlier ad to try again: filled in once its ad account and the ready audiences are here.
+  const retried = useRef<AdSeed | null>(null);
+  useEffect(() => {
+    if (!open || !seed || !('earlierId' in seed) || retried.current === seed || account !== seed.adAccountId || !audiences) return;
+    retried.current = seed;
+    setStep('ad');
+    void applyEarlier(seed.earlierId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `applyEarlier` is new on every render
+  }, [open, seed, account, audiences]);
 
   // Ready audiences (Ads → Audiences) the ad can include or leave out.
   useEffect(() => {
@@ -648,7 +662,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         body: JSON.stringify({
           action: 'create', ...audience, kind, name: adName, dailyBudgetMinor: budgetMinor,
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
-          primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
+          primaryText: primaryText.trim(), headline: headline.trim() || null, description: kind === 'instagram_direct' ? null : description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? formId : null,
           ctaType: adCta,
           imageHash: cover.hash, imageUrl: cover.url, whatsappNumber: kind === 'whatsapp' && whatsappNumber.trim() ? whatsappNumber.trim() : null,
@@ -777,6 +791,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           <h3 className="text-[15px] font-semibold text-foreground">{t('peopleTitle')}</h3>
           <div className="text-[13px] text-foreground/70">{reachValue}</div>
         </div>
+        {people && <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-foreground wrap-break-word" data-testid="create-ad-people">{t('peopleAsked', { people })}</p>}
         <div className="space-y-1.5">
           <Label htmlFor="create-ad-country">{t('countries')}</Label>
           <div className="flex flex-wrap items-center gap-2">

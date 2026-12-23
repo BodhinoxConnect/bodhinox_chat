@@ -21578,9 +21578,7 @@
       "clicks": "클릭 {count}회",
       "conversations": "시작된 대화",
       "inBodhinox": "Bodhinox에서 확인된 채팅 {count}건",
-      "costPerConversation": "대화당 비용",
       "leads": "리드",
-      "costPer": "리드당 {value}",
       "linkClicks": "링크 클릭",
       "cpm": "CPM {value}",
       "empty": "이 기간에는 아직 광고 결과가 없습니다. 광고가 게재되면 매시간 동기화 후 수치가 표시됩니다.",
@@ -21886,7 +21884,8 @@
       "moreAdHint": "설명, 전화번호, 첫 메시지",
       "moreAdHintShort": "설명",
       "nameHelp": "이 이름은 팀에게만 표시됩니다.",
-      "fromLibrary": "미디어 라이브러리"
+      "fromLibrary": "미디어 라이브러리",
+      "peopleAsked": "요청한 대상: {people}. 아래에서 나이, 성별, 지역을 선택하세요."
     },
     "drafts": {
       "title": "Bodhinox에서 만든 광고",
@@ -21909,9 +21908,8 @@
         "ad": "광고",
         "done": "완료"
       },
-      "createdLive": "생성됨 · 검토 중",
+      "createdLive": "Meta로 보냄",
       "createdPaused": "생성됨 · 일시 중지",
-      "failed": "실패({code})",
       "status": {
         "queued": "대기 중",
         "created": "생성됨",
@@ -21929,7 +21927,9 @@
       "variantBadge": "변형",
       "edit": "수정",
       "empty": "아직 여기서 만든 광고가 없습니다",
-      "emptyBody": "Bodhinox에서 만든 광고가 여기에 표시됩니다."
+      "emptyBody": "Bodhinox에서 만든 광고가 여기에 표시됩니다.",
+      "failedWhy": "Meta가 이 광고를 받아들이지 않았습니다 (코드 {code})",
+      "tryAgain": "수정 후 다시 시도"
     },
     "accounts": {
       "title": "광고 계정",
@@ -22450,7 +22450,8 @@
       "more": "일일 예산 높이기",
       "edit": "빠른 편집",
       "editDone": "완료",
-      "run": "광고 게재"
+      "run": "광고 게재",
+      "inAccount": "사진과 광고는 {account}에 저장됩니다."
     },
     "chatLeads": {
       "sourceLabel": "리드 유입 경로",

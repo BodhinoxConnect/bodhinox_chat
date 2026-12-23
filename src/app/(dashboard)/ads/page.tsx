@@ -131,6 +131,9 @@ function AdsPageContent() {
   const [createTry, setCreateTry] = useState(0);
   const [creating, setCreating] = useState(false);
   const [adStart, setAdStart] = useState<AdStart | null>(null);
+  /** A new window for each new ad: what the last one said must not go out twice. A half-made ad closed by hand is kept. */
+  const [adWindow, setAdWindow] = useState(0);
+  const freshAd = useRef(false);
   // The audience or form an ad was started from, for as long as its window is open.
   const [adSeed, setAdSeed] = useState<AdSeed | null>(null);
   // The add window of the open tab: Audiences, Rules or Forms.
@@ -226,6 +229,16 @@ function AdsPageContent() {
     manageEnabled: create?.manageEnabled ?? (status?.enabled ? !!status.manageEnabled : false),
     missingScopes: create?.createMissingScopes ?? [],
   });
+  const addAd = () => {
+    if (freshAd.current) setAdWindow((n) => n + 1);
+    freshAd.current = false;
+    setCreating(true);
+  };
+  const startAd = (seed: AdSeed) => {
+    if ('earlierId' in seed) freshAd.current = true;
+    setAdSeed(seed);
+    addAd();
+  };
   // Nothing to report on yet: the checklist is the page.
   const settingUp = !!status && (!status.enabled || (!active && connection?.status !== 'token_invalid'));
   // Setup is the whole page until ads can report; after that its short form is above the other views for admins.
@@ -237,7 +250,7 @@ function AdsPageContent() {
       numbers={numbers.filter((n) => !n.removed).map((n) => n.display_phone_number ?? n.display_name ?? n.phone_number_id)}
       // Once connected the page becomes the Ads views: it stays on Setup.
       onChanged={() => { if (settingUp) setTab('setup'); void load(); setCreateTry((n) => n + 1); }}
-      onCreateAd={canCreate ? () => setCreating(true) : undefined}
+      onCreateAd={canCreate ? addAd : undefined}
       footer={settingUp ? <AdsReferralCount /> : undefined}
     />
   );
@@ -252,7 +265,6 @@ function AdsPageContent() {
     paneRef.current?.scrollTo(0, 0);
   };
   const openLeads = (from: 'forms' | 'chats', of: { formId?: string; ad?: LeadsAd }) => { openTab('leads'); setLeadsFrom(from); setLeadsOf(of); };
-  const startAd = (seed: AdSeed) => { setAdSeed(seed); setCreating(true); };
   const askWriter = (ask: AdAsk) => { openTab('agent'); writer.current?.ask(ask); };
   // The conversions log is for admins, the agent for those who can add ads.
   const tabs = ADS_TABS.filter((key) => (key !== 'conversions' || isAdmin) && (key !== 'agent' || canCreate));
@@ -277,7 +289,7 @@ function AdsPageContent() {
       <Plus className="size-4" /> {add.label}
     </Button>
   ) : canCreate ? (
-    <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
+    <Button type="button" onClick={addAd} data-testid="create-ad">
       <Plus className="size-4" /> {t('createAd')}
     </Button>
   // Not before it is known whether ads can be added here: the button would change in front of the user.
@@ -290,7 +302,7 @@ function AdsPageContent() {
     </Button>
   ) : null;
   const moreActions = active && openManager && (canCreate || add) ? [
-    ...(add && canCreate ? [{ label: t('createAd'), icon: Plus, onSelect: () => setCreating(true) }] : []),
+    ...(add && canCreate ? [{ label: t('createAd'), icon: Plus, onSelect: addAd }] : []),
     { label: t('openAdsManager'), icon: ExternalLink, onSelect: openManager },
   ] : null;
   const actions = primaryAction && <>{moreActions && <MoreMenu actions={moreActions} />}{primaryAction}</>;
@@ -345,7 +357,8 @@ function AdsPageContent() {
                   <SegmentedControl<'all' | 'made'> aria-label={t('adsFrom.label')} className="me-auto" value={adsFrom} onValueChange={setAdsFrom}
                     options={[{ value: 'all', label: t('adsFrom.all') }, { value: 'made', label: t('adsFrom.made'), count: draftsToCheck || undefined }]} />
                 )}
-                {toolbar}
+                {/* The ads made here are listed for every account and date. */}
+                {!(tab === 'ads' && adsFrom === 'made') && toolbar}
               </div>
             )}
             {tab === 'leads' && <LeadsSwitch value={leadsFrom} onChange={(from) => { setLeadsOf({}); setLeadsFrom(from); }} />}
@@ -353,17 +366,19 @@ function AdsPageContent() {
             {canCreate && (
               <div hidden={tab !== 'agent'}>
                 <AdWriter ref={writer} shown={tab === 'agent'} adAccountId={managerAccount ?? accounts[0].adAccountId}
+                  accountName={accounts.length > 1 ? (accounts.find((a) => a.adAccountId === (managerAccount ?? accounts[0].adAccountId))?.name ?? null) : null}
                   currency={accounts.find((a) => a.adAccountId === managerAccount)?.currency ?? null} pageName={create?.pageName ?? null}
-                  onRun={(start) => { setAdStart(start); setCreating(true); }} />
+                  onRun={(start) => { freshAd.current = true; setAdStart(start); addAd(); }} />
               </div>
             )}
             {tab === 'ads' && (
               <div className="space-y-8">
-                <AdsPerformance range={range} adAccountId={adAccountId} />
+                {adsFrom === 'all' && <AdsPerformance range={range} adAccountId={adAccountId} />}
                 {adsFrom === 'all' && <AdsTable canManage={canManage} canSegment={isAgent} range={range} adAccountId={adAccountId}
                   onSeeLeads={(row, from) => openLeads(from, { ad: { id: row.id, name: row.name } })}
                   onOpenCampaigns={(row) => { openTab('campaigns'); setCampaignFocus(row.id); }} />}
-                <div hidden={adsFrom !== 'made'}><AdDrafts canManage={canManage} refreshKey={draftsKey} onToCheck={setDraftsToCheck} /></div>
+                <div hidden={adsFrom !== 'made'}><AdDrafts canManage={canManage} refreshKey={draftsKey} onToCheck={setDraftsToCheck}
+                  onTryAgain={canCreate ? (d) => startAd({ earlierId: d.id, adAccountId: d.adAccountId }) : undefined} /></div>
               </div>
             )}
             {tab === 'leads' && (
@@ -408,14 +423,15 @@ function AdsPageContent() {
       </div>
       {canCreate && (
         <CreateAdDialog
+          key={adWindow}
           open={creating}
-          onOpenChange={(open) => { setCreating(open); if (!open) { setAdSeed(null); setAdStart(null); } }}
+          onOpenChange={(open) => { setCreating(open); if (!open) { setAdSeed(null); setAdStart(null); if (adStart) freshAd.current = true; } }}
           accounts={accounts}
           adAccountId={adStart ? adStart.adAccountId : adSeed && 'adAccountId' in adSeed ? adSeed.adAccountId : adAccountId}
           seed={adSeed}
           pageName={create?.pageName ?? null}
           start={adStart}
-          onCreated={() => { setDraftsKey((k) => k + 1); setAdsFrom('made'); openTab('ads'); }}
+          onCreated={() => { freshAd.current = true; setDraftsKey((k) => k + 1); setAdsFrom('made'); openTab('ads'); }}
         />
       )}
     </div>

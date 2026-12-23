@@ -21578,9 +21578,7 @@
       "clicks": "{count, plural, =1 {# click} other {# clicks}}",
       "conversations": "Conversations started",
       "inBodhinox": "{count, plural, =1 {# chat seen in Bodhinox} other {# chats seen in Bodhinox}}",
-      "costPerConversation": "Cost per conversation",
       "leads": "Leads",
-      "costPer": "{value} per lead",
       "linkClicks": "Link clicks",
       "cpm": "CPM {value}",
       "empty": "No ad results yet for this range. Figures appear after the hourly sync once your ads have run.",
@@ -21886,7 +21884,8 @@
       "moreAdHint": "Description, phone number, first message",
       "moreAdHintShort": "Description",
       "nameHelp": "Only your team sees this name.",
-      "fromLibrary": "Media library"
+      "fromLibrary": "Media library",
+      "peopleAsked": "You asked for: {people}. Choose the age, gender and places below."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -21909,9 +21908,8 @@
         "ad": "ad",
         "done": "done"
       },
-      "createdLive": "Created · in review",
+      "createdLive": "Sent to Meta",
       "createdPaused": "Created · paused",
-      "failed": "Failed ({code})",
       "status": {
         "queued": "Queued",
         "created": "Created",
@@ -21929,7 +21927,9 @@
       "variantBadge": "Variant",
       "edit": "Edit",
       "empty": "No ads made here yet",
-      "emptyBody": "Ads you create in Bodhinox show up here."
+      "emptyBody": "Ads you create in Bodhinox show up here.",
+      "failedWhy": "Meta did not accept this ad (code {code})",
+      "tryAgain": "Edit and try again"
     },
     "accounts": {
       "title": "Ad accounts",
@@ -22450,7 +22450,8 @@
       "more": "Raise the daily budget",
       "edit": "Quick edits",
       "editDone": "Done",
-      "run": "Run ad"
+      "run": "Run ad",
+      "inAccount": "Pictures and ads go to {account}."
     },
     "chatLeads": {
       "sourceLabel": "Where leads came from",

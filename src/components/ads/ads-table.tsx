@@ -203,6 +203,12 @@ export function AdsTable({ canManage, canSegment, range, adAccountId, onSeeLeads
   const autoReply = async (row: AdRow) => {
     setReplying(true);
     try {
+      // The reply made on an earlier visit, instead of a second one.
+      const known = await authFetch('/api/automations?channel=whatsapp', { cache: 'no-store' });
+      if (!known.ok) throw new Error();
+      const { automations = [] } = (await known.json()) as { automations?: { id: string; trigger_type: string; trigger_config: { ad_ids?: string[] } | null }[] };
+      const mine = automations.find((a) => a.trigger_type === 'ad_click' && a.trigger_config?.ad_ids?.includes(row.id));
+      if (mine) { router.push(channelPath('whatsapp', 'automations', mine.id)); return; }
       const res = await authFetch('/api/automations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

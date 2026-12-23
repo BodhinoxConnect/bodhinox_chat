@@ -21578,9 +21578,7 @@
       "clicks": "{count, plural, =1 {# clic} other {# clics}}",
       "conversations": "Conversaciones iniciadas",
       "inBodhinox": "{count, plural, =1 {# chat visto en Bodhinox} other {# chats vistos en Bodhinox}}",
-      "costPerConversation": "Coste por conversación",
       "leads": "Clientes potenciales",
-      "costPer": "{value} por cliente potencial",
       "linkClicks": "Clics en el enlace",
       "cpm": "CPM {value}",
       "empty": "Aún no hay resultados en este periodo. Las cifras aparecen tras la sincronización horaria cuando tus anuncios se hayan mostrado.",
@@ -21886,7 +21884,8 @@
       "moreAdHint": "Descripción, número de teléfono, primer mensaje",
       "moreAdHintShort": "Descripción",
       "nameHelp": "Solo tu equipo ve este nombre.",
-      "fromLibrary": "Biblioteca multimedia"
+      "fromLibrary": "Biblioteca multimedia",
+      "peopleAsked": "Pediste: {people}. Elige abajo la edad, el género y los lugares."
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -21909,9 +21908,8 @@
         "ad": "anuncio",
         "done": "listo"
       },
-      "createdLive": "Creado · en revisión",
+      "createdLive": "Enviado a Meta",
       "createdPaused": "Creado · en pausa",
-      "failed": "Error ({code})",
       "status": {
         "queued": "En cola",
         "created": "Creado",
@@ -21929,7 +21927,9 @@
       "variantBadge": "Variante",
       "edit": "Editar",
       "empty": "Aún no hay anuncios creados aquí",
-      "emptyBody": "Los anuncios que crees en Bodhinox aparecen aquí."
+      "emptyBody": "Los anuncios que crees en Bodhinox aparecen aquí.",
+      "failedWhy": "Meta no aceptó este anuncio (código {code})",
+      "tryAgain": "Editar y reintentar"
     },
     "accounts": {
       "title": "Cuentas publicitarias",
@@ -22450,7 +22450,8 @@
       "more": "Subir el presupuesto diario",
       "edit": "Edición rápida",
       "editDone": "Listo",
-      "run": "Publicar"
+      "run": "Publicar",
+      "inAccount": "Las imágenes y los anuncios van a {account}."
     },
     "chatLeads": {
       "sourceLabel": "De dónde vinieron los contactos",

@@ -38,7 +38,7 @@ export const BLANK_MAX: Record<Blank, number> = { business: 300, offer: 300, peo
 
 /** What Add ad starts from. */
 export interface AdStart {
-  kind: WriterKind; about: string; primaryText: string; headline: string; description: string; linkUrl: string;
+  kind: WriterKind; about: string; /** Who should see it, in the shop's own words. */ people: string; primaryText: string; headline: string; description: string; linkUrl: string;
   /** In whole currency, as typed. */
   budget: string;
   /** The picture is in this ad account's library. */
@@ -47,13 +47,19 @@ export interface AdStart {
 /** What the Ads view hands over; with `write` Khaga starts at once. */
 export interface AdAsk { business: string; offer?: string; write?: boolean }
 export interface AdWriterHandle { ask: (ask: AdAsk) => void }
-interface Round { id: number; kind: WriterKind; about: string; linkUrl: string; shape: AdImageShape; ads: WrittenAd[] }
+/** The form's blanks for what the Ads view asked. A question to write at once starts clean: the last ad's offer, people and website are not part of it. */
+export const askedValues = (values: Record<Blank, string>, { business, offer, write }: AdAsk): Record<Blank, string> => (write
+  ? { business, offer: offer ?? '', people: '', website: '' }
+  : { ...values, business: business || values.business, offer: offer ?? values.offer });
+interface Round { id: number; kind: WriterKind; about: string; people: string; linkUrl: string; shape: AdImageShape; ads: WrittenAd[] }
 
-export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }: {
+export function AdWriter({ ref, shown, adAccountId, accountName, currency, pageName, onRun }: {
   ref?: Ref<AdWriterHandle>;
   /** Its view is open; it stays mounted otherwise so the ads are still there on return. */
   shown: boolean;
   adAccountId: string;
+  /** Said under the form when there is more than one ad account: pictures and ads belong to one. */
+  accountName: string | null;
   currency: string | null;
   pageName: string | null;
   onRun: (start: AdStart) => void;
@@ -74,6 +80,8 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
   const pickButton = useRef<HTMLButtonElement>(null);
   const [values, setValues] = useState<Record<Blank, string>>({ business: '', offer: '', people: '', website: '' });
   const [busy, setBusy] = useState(false);
+  /** Asked from the Ads view while Khaga was still writing: written next. */
+  const [queued, setQueued] = useState<Record<Blank, string> | null>(null);
   const [rounds, setRounds] = useState<Round[]>([]);
   /** The workspace's AI said it makes no pictures: the cards stop offering it. */
   const [noPictures, setNoPictures] = useState(false);
@@ -102,7 +110,7 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
       const body = (await res.json().catch(() => ({}))) as { variants?: (Omit<WrittenAd, 'description'> & { description: string | null })[]; error?: string };
       if (!res.ok || !body.variants) throw new Error(body.error ?? 'generic');
       const ads = body.variants.map((v) => ({ ...v, description: v.description ?? '' }));
-      setRounds((list) => [{ id: list.length + 1, kind, about, linkUrl, shape, ads }, ...list]);
+      setRounds((list) => [{ id: list.length + 1, kind, about, people: from.people.trim(), linkUrl, shape, ads }, ...list]);
     } catch (error) {
       const code = error instanceof Error ? error.message : 'generic';
       toast.error(tc(`ai.errors.${tc.has(`ai.errors.${code}`) ? code : 'generic'}`));
@@ -111,11 +119,18 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
     }
   };
 
+  useEffect(() => {
+    if (busy || !queued) return;
+    setQueued(null);
+    void write(queued);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `write` is new on every render
+  }, [busy, queued]);
+
   useImperativeHandle(ref, () => ({
-    ask: ({ business, offer, write: now }) => {
-      const next = { ...values, business: business || values.business, offer: offer ?? values.offer };
+    ask: (ask) => {
+      const next = askedValues(values, ask);
       setValues(next);
-      if (now) void write(next);
+      if (ask.write) setQueued(next);
       // Once the view is on screen.
       requestAnimationFrame(() => first.current?.focus());
     },
@@ -140,8 +155,10 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
   const split = rounds.length > 0;
   return (
     <section data-support-area="ads.writer" data-testid="ad-writer" aria-labelledby="ad-writer-title"
-      className={cn(split && 'grid items-start gap-6 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:gap-8')}>
-      <div data-awake className={cn(styles.stage, split && 'lg:sticky lg:top-6')}>
+      className={cn(split && 'grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:gap-8')}>
+      {/* The stage sets its own position, so what stays in view is the box round it. */}
+      <div className={cn(split && 'lg:sticky lg:top-6')}>
+      <div data-awake className={styles.stage}>
         <span aria-hidden className={styles.pool} style={{ top: 0, height: 300, width: split ? '100%' : 'min(1080px, 88%)' }} />
         {shown && (
           <KhagaOrb className={cn('mb-4', split ? 'w-24' : 'mt-3 w-32')} beat={beat}
@@ -188,8 +205,9 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
               </Button>
             ))}
           </div>
-          <p className="mt-3 text-center text-footnote text-muted-foreground">{t(split ? 'checkFacts' : 'subtitle')}</p>
+          <p className="mt-3 text-center text-footnote text-muted-foreground">{t(split ? 'checkFacts' : 'subtitle')}{accountName && ` ${t('inAccount', { account: accountName })}`}</p>
         </form>
+      </div>
       </div>
       <div aria-live="polite" className="sr-only">{busy ? ta('thinking') : split ? t('ready', { about: rounds[0].about }) : ''}</div>
       {split && (
@@ -203,7 +221,7 @@ export function AdWriter({ ref, shown, adAccountId, currency, pageName, onRun }:
                 {round.ads.map((ad, i) => (
                   <AdCard key={i} ad={ad} kind={round.kind} about={round.about} shape={round.shape} pageName={pageName} adAccountId={adAccountId}
                     currency={currency} canMakePicture={!noPictures} onNoPictures={() => setNoPictures(true)}
-                    onRun={(made) => onRun({ ...made, kind: round.kind, about: round.about, linkUrl: round.linkUrl })} />
+                    onRun={(made) => onRun({ ...made, kind: round.kind, about: round.about, people: round.people, linkUrl: round.linkUrl })} />
                 ))}
               </ul>
             </section>

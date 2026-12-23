@@ -27,10 +27,12 @@ import { formatMoney } from '@/lib/format/money';
 const POLL_MS = 5_000;
 const MAX_POLLS = 60;
 
-export function AdDrafts({ canManage, refreshKey, onToCheck }: {
+export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
   canManage: boolean; refreshKey: number;
   /** How many failed or need a check. */
   onToCheck?: (count: number) => void;
+  /** Opens Add ad filled in with a failed ad's choices. */
+  onTryAgain?: (draft: AdDraftDto) => void;
 }) {
   const t = useTranslations('Ads.drafts');
   const tAds = useTranslations('Ads');
@@ -143,15 +145,18 @@ export function AdDrafts({ canManage, refreshKey, onToCheck }: {
                       : 'bg-muted text-muted-foreground')}>
                     {d.status === 'queued' && <Loader2 className="me-1 inline size-3 animate-spin" />}
                     {d.status === 'queued' ? t('making', { step: t(`steps.${d.step}`) })
-                      : d.status === 'failed' ? t('failed', { code: d.lastErrorCode ?? '-' })
+                      : d.status === 'failed' ? t('status.failed')
                       : t(`status.${d.status}`)}
                   </span>
                 )}
               </>
             )}
-            detail={[t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
+            detail={[d.status === 'failed' && t('failedWhy', { code: d.lastErrorCode ?? '-' }), t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
             action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
               <>
+                {d.status === 'failed' && onTryAgain && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => onTryAgain(d)}>{t('tryAgain')}</Button>
+                )}
                 {d.status === 'unknown' && (
                   <Button type="button" size="sm" variant="outline" disabled={busy === d.id} onClick={() => void act(d, 'recheck')}>{t('recheck')}</Button>
                 )}
