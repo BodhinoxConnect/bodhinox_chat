@@ -29,7 +29,7 @@ test.describe('segments and export', () => {
     const selector = page.getByLabel('Segment', { exact: true });
     await expect(selector).toContainText(`Consent contacts ${runId}`);
     await expect(page.getByRole('cell', { name: contact.name, exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: 'Import' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Export segment' })).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -53,7 +53,7 @@ test.describe('segments and export', () => {
     await login(page, fixtures().users.admin);
     await page.goto('/contacts');
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Export CSV' }).click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/^contacts-\d{4}-\d{2}-\d{2}\.csv$/);

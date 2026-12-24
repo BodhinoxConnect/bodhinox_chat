@@ -25,7 +25,7 @@
     "noAccount": "Não tem uma conta?",
     "createAccount": "Criar conta",
     "linkExpired": "Esse link expirou. Para redefinir a senha, use “Esqueceu a senha?” para pedir um novo; se estava confirmando seu e-mail, cadastre-se novamente.",
-    "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado — basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou.",
+    "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado. Basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou.",
     "google": {
       "continue": "Continuar com o Google",
       "or": "ou",
@@ -53,7 +53,44 @@
     "sendNewCode": "Enviar um novo código",
     "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho.",
     "whatsappCodeSent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
-    "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto."
+    "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+    "scene": {
+      "headline": "Transforme conversas do WhatsApp e do Instagram em vendas",
+      "business": "Blossom Studio",
+      "online": "online",
+      "price": "₹2.499",
+      "offerItem": "Bolsa de couro",
+      "offer": "Novidade: a bolsa de couro, ₹2.499",
+      "question": "Quero comprar",
+      "answer": "Ótima escolha! Está em estoque. Pague aqui para confirmar o pedido.",
+      "pay": "Pagar ₹2.499",
+      "confirmed": "Pedido confirmado. Chega na sexta.",
+      "leadTitle": "Lead adicionado",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Pedido feito",
+      "orderDetail": "Priya, ₹2.499",
+      "processing": "Processando...",
+      "paid": "Pagamento aprovado",
+      "likes": "{count} curtidas",
+      "commentFirst": "Que linda!",
+      "comment": "Tem em azul?",
+      "commentReply": "Sim! Enviei os detalhes para você.",
+      "answeredTitle": "Respondido",
+      "answeredDetail": "Por Khaga AI",
+      "directOffer": "Aqui está em azul, ₹2.499",
+      "directReply": "Amei, vou levar!",
+      "directDetail": "Meera, ₹2.499",
+      "salesTitle": "Vendas de hoje",
+      "salesHint": "Últimos 7 dias",
+      "ask1": "Paga na entrega?",
+      "ask2": "Qual o preço?",
+      "ask3": "E meu pedido?",
+      "ask4": "Envia a Pune?",
+      "ask5": "Posso agendar?",
+      "ask6": "Tem tamanho M?",
+      "pause": "Pausar animação",
+      "play": "Reproduzir animação"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -78,7 +115,7 @@
     "workspaces": "Espaços de trabalho",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
-    "broadcasts": "Disparos",
+    "broadcasts": "Campanhas",
     "automations": "Automações",
     "flows": "Fluxos",
     "aiAgents": "Khaga AI",
@@ -105,7 +142,7 @@
     "products": "Catálogo da Meta",
     "payments": "Pagamentos",
     "analytics": "Análises",
-    "ads": "Anúncios",
+    "ads": "Khaga Ads Manager",
     "appointments": "Agendamentos",
     "tasks": "Tarefas",
     "tickets": "Tickets",
@@ -142,7 +179,7 @@
     "onlineStore": "Loja online",
     "reviews": "Avaliações",
     "shopReports": "Relatórios da loja",
-    "people": "Pessoas",
+    "people": "Todos os contatos",
     "segments": "Segmentos",
     "customFields": "Campos personalizados",
     "whatsappSync": "Sincronização com WhatsApp",
@@ -159,7 +196,13 @@
     "basic": "Básico",
     "myAutomations": "Minhas automações",
     "keywords": "Palavras-chave",
-    "support": "Suporte"
+    "support": "Suporte",
+    "adsBar": "Ads Manager",
+    "more": "Mais",
+    "leads": "Leads",
+    "allCampaigns": "Todas as campanhas",
+    "allProducts": "Todos os produtos",
+    "alwaysOn": "Respostas sempre ativas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -168,7 +211,7 @@
     "notifications": "Notificações",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
-    "broadcasts": "Disparos",
+    "broadcasts": "Campanhas",
     "automations": "Automações",
     "settings": "Configurações",
     "openMenu": "Abrir menu",
@@ -6591,7 +6634,16 @@
     },
     "groups": {
       "account": "Conta",
-      "workspace": "Espaço de trabalho"
+      "workspace": "Espaço de trabalho",
+      "you": "Você",
+      "billing": "Faturamento",
+      "inbox": "Caixa de entrada",
+      "channels": "Canais",
+      "automation": "Automação",
+      "extensions": "Extensões",
+      "shop": "Loja",
+      "connections": "Conexões",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Seu perfil",
@@ -8324,13 +8376,14 @@
       "save": "Salvar",
       "saved": "Horário salvo",
       "saveFailed": "Não foi possível salvar o horário"
-    }
+    },
+    "paneBack": "Voltar"
   },
   "SignupPage": {
     "passwordsMismatch": "As senhas não coincidem",
     "passwordTooShort": "Pelo menos 8 caracteres, incluindo uma letra maiúscula, um número e um caractere especial.",
     "checkEmailTitle": "Verifique seu e-mail",
-    "checkEmailDesc": "Enviamos um link de confirmação para <strong>{email}</strong>. Verifique sua caixa de entrada e clique no link para confirmar sua conta.",
+    "checkEmailDesc": "Enviamos um link para <strong>{email}</strong>. Abra-o para confirmar sua conta.",
     "backToSignIn": "Voltar ao login",
     "titleJoin": "Criar conta e entrar na equipe",
     "title": "Criar conta",
@@ -8344,7 +8397,7 @@
     "emailLabel": "E-mail",
     "emailPlaceholder": "voce@exemplo.com",
     "passwordLabel": "Senha",
-    "passwordPlaceholder": "Pelo menos 8 caracteres, incluindo uma letra maiúscula, um número e um caractere especial.",
+    "passwordPlaceholder": "Escolha uma senha",
     "confirmPasswordLabel": "Confirmar senha",
     "confirmPasswordPlaceholder": "Repita sua senha",
     "creating": "Criando conta...",
@@ -8360,7 +8413,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",
-    "checkEmailDesc": "Enviamos um link para redefinir a senha para <strong>{email}</strong>. Verifique sua caixa de entrada.",
+    "checkEmailDesc": "Enviamos um link para redefinir a senha para <strong>{email}</strong>.",
     "backToSignIn": "Voltar ao login",
     "title": "Redefinir senha",
     "desc": "Informe seu e-mail e enviaremos um link de redefinição",
@@ -8373,7 +8426,7 @@
     "title": "Escolha uma nova senha",
     "desc": "Informe uma nova senha para a sua conta.",
     "passwordLabel": "Nova senha",
-    "passwordPlaceholder": "Pelo menos 8 caracteres, incluindo uma letra maiúscula, um número e um caractere especial.",
+    "passwordPlaceholder": "Escolha uma senha",
     "confirmPasswordLabel": "Confirmar nova senha",
     "confirmPasswordPlaceholder": "Repita a nova senha",
     "submit": "Atualizar senha",
@@ -11082,14 +11135,14 @@
       "orders": "Pedidos",
       "products": "Produtos",
       "bookings": "Agendamentos",
-      "create": "Criar"
+      "create": "Adicionar"
     },
     "create": {
-      "contact": "Novo contato",
-      "order": "Novo pedido",
-      "product": "Novo produto",
-      "booking": "Novo agendamento",
-      "broadcast": "Nova transmissão"
+      "contact": "Adicionar contato",
+      "order": "Adicionar pedido",
+      "product": "Adicionar produto",
+      "booking": "Adicionar agendamento",
+      "broadcast": "Adicionar campanha"
     }
   },
   "inboxSettings": {
@@ -28589,5 +28642,14 @@
   "ApiKeyAlert": {
     "title": "A chave de API \"{name}\" expira em breve",
     "text": "Ela para de funcionar em {days, plural, one {# dia} other {# dias}}. Renove-a em Configurações, API e webhooks."
+  },
+  "DatePicker": {
+    "choose": "Escolha uma data",
+    "today": "Hoje",
+    "clear": "Limpar",
+    "previousMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "time": "Hora",
+    "done": "Concluir"
   }
 }

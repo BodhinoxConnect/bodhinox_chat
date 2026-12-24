@@ -12,7 +12,10 @@ test.describe('Rules into Flows with AUTOMATION_RULES_INTO_FLOWS_ENABLED unset',
     await login(page, fixtures().users.admin);
     await page.goto('/automation/rules');
     await expect(page.getByTestId('automation-page')).toBeVisible();
-    await expect(page.getByTestId('section-tabs').first().getByRole('link', { name: 'Rules', exact: true })).toHaveCount(1);
+    // Rules waits under the More tab.
+    await page.getByTestId('section-tabs').first().getByRole('button', { name: 'More' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Rules', exact: true })).toHaveCount(1);
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('rules-moving-banner')).toHaveCount(0);
     await expect(page.getByTestId('rule-copy-to-flow')).toHaveCount(0);
     const status = await page.request.get('/api/automations/rules-into-flows');

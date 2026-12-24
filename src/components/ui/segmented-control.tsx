@@ -11,6 +11,8 @@ import * as React from "react"
 import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
+import { SlidingPill } from "@/components/ui/sliding-pill"
+import { useEdgeFade } from "@/components/ui/use-edge-fade"
 
 export type SegmentedOption<T extends string> = {
   value: T
@@ -59,9 +61,6 @@ export function nextIndex(current: number, key: string, disabled: readonly boole
   }
 }
 
-// useLayoutEffect without the server-render warning.
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
-
 export function SegmentedControl<T extends string>({
   value,
   onValueChange,
@@ -71,26 +70,9 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const rtl = useDirection() === "rtl"
-  const listRef = React.useRef<HTMLDivElement>(null)
+  const fadeRef = useEdgeFade<HTMLDivElement>()
   const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([])
   const selectedIndex = options.findIndex((option) => option.value === value)
-  const [pill, setPill] = React.useState<{ left: number; width: number } | null>(null)
-
-  useIsomorphicLayoutEffect(() => {
-    const item = itemRefs.current[selectedIndex]
-    const list = listRef.current
-    if (!item || !list) {
-      setPill(null)
-      return
-    }
-    const update = () => setPill({ left: item.offsetLeft, width: item.offsetWidth })
-    update()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(update)
-    observer.observe(item)
-    observer.observe(list)
-    return () => observer.disconnect()
-  }, [selectedIndex, options.length])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     // The right arrow goes to the option on the right, which is the previous one in a right-to-left language.
@@ -109,23 +91,16 @@ export function SegmentedControl<T extends string>({
 
   return (
     <div
+      ref={fadeRef}
       data-slot="segmented-control"
-      className={cn("max-w-full overflow-x-auto [scrollbar-width:none]", className)}
+      className={cn("edge-fade-x max-w-full overflow-x-auto [scrollbar-width:none]", className)}
     >
       <div
-        ref={listRef}
         role="radiogroup"
         aria-label={ariaLabel}
         className="relative inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]"
       >
-        {pill ? (
-          <span
-            aria-hidden
-            data-slot="segmented-pill"
-            className="absolute inset-y-[3px] rounded-[9px] bg-card shadow-[0_1px_3px_rgb(0_0_0/0.12)] transition-[left,width] duration-(--motion-base) ease-(--motion-ease-out) dark:bg-[#3a3a3e]"
-            style={{ left: pill.left, width: pill.width }}
-          />
-        ) : null}
+        <SlidingPill />
         {options.map((option, index) => {
           const checked = index === selectedIndex
           return (
@@ -151,12 +126,12 @@ export function SegmentedControl<T extends string>({
                 "pointer-coarse:h-11",
                 checked ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 // Before the pill is measured (first paint), the selected item draws its own background.
-                checked && !pill && "bg-card shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]"
+                checked && "bg-card shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]"
               )}
             >
               {option.label}
               {option.count !== undefined ? (
-                <span className="text-[11px] tabular-nums text-muted-foreground">{option.count}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{option.count}</span>
               ) : null}
             </button>
           )

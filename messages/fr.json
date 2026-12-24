@@ -25,7 +25,7 @@
     "noAccount": "Vous n’avez pas de compte ?",
     "createAccount": "Créer un compte",
     "linkExpired": "Ce lien a expiré. Pour réinitialiser votre mot de passe, utilisez « Mot de passe oublié ? » afin d’en demander un nouveau ; si vous confirmiez votre e-mail, inscrivez-vous à nouveau.",
-    "linkInvalid": "Ce lien n’a pas permis de vous connecter. Si vous confirmiez votre e-mail, il est peut-être déjà vérifié : connectez-vous simplement ci-dessous. Pour réinitialiser votre mot de passe, demandez un nouveau lien et ouvrez-le dans le même navigateur.",
+    "linkInvalid": "Ce lien n’a pas permis de vous connecter. Si vous confirmiez votre e-mail, il est peut-être déjà vérifié. Connectez-vous simplement ci-dessous. Pour réinitialiser votre mot de passe, demandez un nouveau lien et ouvrez-le dans le même navigateur.",
     "google": {
       "continue": "Continuer avec Google",
       "or": "ou",
@@ -53,7 +53,44 @@
     "sendNewCode": "Envoyer un nouveau code",
     "ipNotAllowed": "Cet espace de travail ne s’ouvre que depuis des adresses IP approuvées. Connectez-vous depuis un réseau approuvé ou demandez au propriétaire de l’espace de travail.",
     "whatsappCodeSent": "Nous avons envoyé un code à 6 chiffres sur votre WhatsApp. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
-    "codeNotDelivered": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute."
+    "codeNotDelivered": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute.",
+    "scene": {
+      "headline": "Transformez vos discussions WhatsApp et Instagram en ventes",
+      "business": "Blossom Studio",
+      "online": "en ligne",
+      "price": "₹2,499",
+      "offerItem": "Cabas en cuir",
+      "offer": "Nouveauté : le cabas en cuir, ₹2,499",
+      "question": "Je veux l’acheter",
+      "answer": "Excellent choix ! Il est en stock. Payez ici pour confirmer votre commande.",
+      "pay": "Payer ₹2,499",
+      "confirmed": "Commande confirmée. Elle arrive vendredi.",
+      "leadTitle": "Lead ajouté",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Commande passée",
+      "orderDetail": "Priya, ₹2,499",
+      "processing": "Traitement...",
+      "paid": "Paiement réussi",
+      "likes": "{count} J’aime",
+      "commentFirst": "Trop joli !",
+      "comment": "Vous l’avez en bleu ?",
+      "commentReply": "Oui ! Je vous ai envoyé les détails.",
+      "answeredTitle": "Réponse au commentaire",
+      "answeredDetail": "Par Khaga AI",
+      "directOffer": "Le voici en bleu, ₹2,499",
+      "directReply": "J’adore, je le prends !",
+      "directDetail": "Meera, ₹2,499",
+      "salesTitle": "Ventes du jour",
+      "salesHint": "7 derniers jours",
+      "ask1": "Paiement à la livraison ?",
+      "ask2": "Quel est le prix ?",
+      "ask3": "Où en est ma commande ?",
+      "ask4": "Vous livrez à Pune ?",
+      "ask5": "Réserver pour 17 h ?",
+      "ask6": "Reste-t-il du M ?",
+      "pause": "Mettre l’animation en pause",
+      "play": "Lire l’animation"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +112,7 @@
     "workspaces": "Espaces de travail",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
-    "broadcasts": "Diffusions",
+    "broadcasts": "Campagnes",
     "automations": "Automatisations",
     "flows": "Flux",
     "aiAgents": "Khaga AI",
@@ -102,7 +139,7 @@
     "products": "Catalogue Meta",
     "payments": "Paiements",
     "analytics": "Analyses",
-    "ads": "Publicités",
+    "ads": "Khaga Ads Manager",
     "appointments": "Rendez-vous",
     "tasks": "Tâches",
     "catalogue": "Catalogue",
@@ -138,7 +175,7 @@
     "onlineStore": "Boutique en ligne",
     "reviews": "Avis",
     "shopReports": "Rapports de la boutique",
-    "people": "Personnes",
+    "people": "Tous les contacts",
     "segments": "Segments",
     "customFields": "Champs personnalisés",
     "whatsappSync": "Synchronisation WhatsApp",
@@ -155,7 +192,13 @@
     "basic": "Basique",
     "myAutomations": "Mes automatisations",
     "keywords": "Mots-clés",
-    "support": "Assistance"
+    "support": "Assistance",
+    "adsBar": "Ads Manager",
+    "more": "Plus",
+    "leads": "Leads",
+    "allCampaigns": "Toutes les campagnes",
+    "allProducts": "Tous les produits",
+    "alwaysOn": "Réponses permanentes"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 non lue} other {Notifications, # non lues}}",
@@ -164,7 +207,7 @@
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
-    "broadcasts": "Diffusions",
+    "broadcasts": "Campagnes",
     "automations": "Automatisations",
     "settings": "Paramètres",
     "openMenu": "Ouvrir le menu",
@@ -2581,7 +2624,16 @@
     },
     "groups": {
       "account": "Compte",
-      "workspace": "Espace de travail"
+      "workspace": "Espace de travail",
+      "you": "Vous",
+      "billing": "Facturation",
+      "inbox": "Boîte de réception",
+      "channels": "Canaux",
+      "automation": "Automatisation",
+      "extensions": "Extensions",
+      "shop": "Boutique",
+      "connections": "Connexions",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Votre profil",
@@ -2812,13 +2864,14 @@
         "inbox": "Boîte de réception"
       }
     },
-    "unsavedChanges": "Modifications non enregistrées"
+    "unsavedChanges": "Modifications non enregistrées",
+    "paneBack": "Précédent"
   },
   "SignupPage": {
     "passwordsMismatch": "Les mots de passe ne correspondent pas",
     "passwordTooShort": "Au moins 8 caractères, dont une majuscule, un chiffre et un caractère spécial.",
     "checkEmailTitle": "Consultez vos e-mails",
-    "checkEmailDesc": "Nous avons envoyé un lien de confirmation à <strong>{email}</strong>. Consultez votre boîte de réception et cliquez sur le lien pour vérifier votre compte.",
+    "checkEmailDesc": "Nous avons envoyé un lien à <strong>{email}</strong>. Ouvrez-le pour confirmer votre compte.",
     "backToSignIn": "Retour à la connexion",
     "titleJoin": "Créer un compte et rejoindre",
     "title": "Créer un compte",
@@ -2832,7 +2885,7 @@
     "emailLabel": "E-mail",
     "emailPlaceholder": "vous@exemple.com",
     "passwordLabel": "Mot de passe",
-    "passwordPlaceholder": "Au moins 8 caractères, dont une majuscule, un chiffre et un caractère spécial.",
+    "passwordPlaceholder": "Choisissez un mot de passe",
     "confirmPasswordLabel": "Confirmer le mot de passe",
     "confirmPasswordPlaceholder": "Répétez votre mot de passe",
     "creating": "Création du compte...",
@@ -2848,7 +2901,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Consultez vos e-mails",
-    "checkEmailDesc": "Nous avons envoyé un lien de réinitialisation à <strong>{email}</strong>. Consultez votre boîte de réception.",
+    "checkEmailDesc": "Nous avons envoyé un lien de réinitialisation à <strong>{email}</strong>.",
     "backToSignIn": "Retour à la connexion",
     "title": "Réinitialiser le mot de passe",
     "desc": "Saisissez votre e-mail et nous vous enverrons un lien de réinitialisation",
@@ -2861,7 +2914,7 @@
     "title": "Choisissez un nouveau mot de passe",
     "desc": "Saisissez un nouveau mot de passe pour votre compte.",
     "passwordLabel": "Nouveau mot de passe",
-    "passwordPlaceholder": "Au moins 8 caractères, dont une majuscule, un chiffre et un caractère spécial.",
+    "passwordPlaceholder": "Choisissez un mot de passe",
     "confirmPasswordLabel": "Confirmer le nouveau mot de passe",
     "confirmPasswordPlaceholder": "Répétez votre nouveau mot de passe",
     "submit": "Mettre à jour le mot de passe",
@@ -3047,14 +3100,14 @@
       "orders": "Commandes",
       "products": "Produits",
       "bookings": "Réservations",
-      "create": "Créer"
+      "create": "Ajouter"
     },
     "create": {
-      "contact": "Nouveau contact",
-      "order": "Nouvelle commande",
-      "product": "Nouveau produit",
-      "booking": "Nouvelle réservation",
-      "broadcast": "Nouvelle diffusion"
+      "contact": "Ajouter un contact",
+      "order": "Ajouter une commande",
+      "product": "Ajouter un produit",
+      "booking": "Ajouter une réservation",
+      "broadcast": "Ajouter une campagne"
     }
   },
   "inboxSettings": {
@@ -4047,5 +4100,14 @@
         "whatsapp_unavailable": "Les codes sur WhatsApp ne sont pas disponibles pour le moment. Utilisez une autre méthode."
       }
     }
+  },
+  "DatePicker": {
+    "choose": "Choisir une date",
+    "today": "Aujourd'hui",
+    "clear": "Effacer",
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "time": "Heure",
+    "done": "Terminé"
   }
 }

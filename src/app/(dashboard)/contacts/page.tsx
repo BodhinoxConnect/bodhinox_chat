@@ -1499,7 +1499,6 @@ function ContactsPeople() {
                         )}
                         <DropdownMenuItem
                           onClick={() => openEditForm(contact)}
-                          className="text-popover-foreground focus:bg-muted focus:text-foreground"
                         >
                           <Pencil className="size-4" />
                           {t('editAction')}

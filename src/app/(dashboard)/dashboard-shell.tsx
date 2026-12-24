@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { WorkspaceTimeZoneProvider } from '@/hooks/use-workspace-time';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Header } from '@/components/layout/header';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
@@ -27,10 +28,20 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { isFlowEditorPath } from '@/lib/channels/routes';
 import { planAllows, usePlanState } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
+import { useTuckBars } from '@/hooks/use-tuck-bars';
 
 const ShopDomainCard = dynamic(() => import('@/components/commerce/store-site/shop-domain-card').then((m) => m.ShopDomainCard));
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
+
+/** Which way the last move went, for the phone's page animation (mobile.css): deeper, back, or another tab. */
+function useMoveDirection(pathname: string) {
+  const [move, setMove] = useState<{ path: string; nav?: 'push' | 'pop' | 'tab' }>({ path: pathname });
+  if (move.path !== pathname) {
+    setMove({ path: pathname, nav: pathname.startsWith(`${move.path}/`) ? 'push' : move.path.startsWith(`${pathname}/`) ? 'pop' : 'tab' });
+  }
+  return move.nav;
+}
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -46,10 +57,13 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { plan } = usePlanState();
   const pageLock = pageLockForPath(pathname);
   const canEditSettings = useCan('edit-settings');
+  const nav = useMoveDirection(pathname);
+  useTuckBars(pathname);
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const openMenu = () => setSidebarOpen((previous) => !previous);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   // Desktop: the user can collapse the sidebar to its icon rail; remembered in this browser only.
   // Read once on the client; the shell shows its loading state first, so this never differs at hydration.
@@ -102,7 +116,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         {/* relative: absolutely positioned content (screen-reader-only labels, badges) is placed and
             clipped inside this scroll area; without it, one far down a long page made the whole
             browser window scroll and left an empty band under the app. */}
-        <main className="studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8">
+        <main data-nav={nav} className="studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8">
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
@@ -127,6 +141,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditSettings} locked />}
               </div>}
         </main>
+        {!flowEditor && <MobileTabBar menuOpen={sidebarOpen} onOpenMenu={openMenu} />}
       </div>
       {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}
       <KhagaSupport />
