@@ -180,14 +180,18 @@ describe('rules', () => {
     expect(ruleValue('ctr', { ...totals, impressions: 0 })).toBeNull();
   });
 
-  it('counts link clicks for website-traffic ads, and no result is unknown unless the goal is one we store', () => {
-    const none = { linkClicks: 40, results: 0, countedGoal: false };
+  it('counts link clicks for website-traffic ads, and nothing is known unless the goal is one we store', () => {
+    const none = { linkClicks: 40, results: 0, countedGoal: false, someCountedGoal: false };
     expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC' })).toBe(40);
     expect(ruleResults({ ...none, objective: 'LINK_CLICKS', linkClicks: 0 })).toBe(0);
     expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT' })).toBeNull();
     expect(ruleResults({ ...none, objective: null })).toBeNull();
-    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true })).toBe(0);
-    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 3 })).toBe(3);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true, someCountedGoal: true })).toBe(0);
+    // One stray chat does not make a video-view ad measurable.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 1 })).toBeNull();
+    // Traffic bought for chats counts chats; mixed with link-click ad sets, neither.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', countedGoal: true, someCountedGoal: true })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', someCountedGoal: true })).toBeNull();
   });
 
   it('without a minimum spend, no result counts only after spending what one result may cost', () => {

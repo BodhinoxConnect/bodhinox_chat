@@ -234,24 +234,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const day = new Date().toISOString().slice(0, 10);
     // Rules left on by the test above would pause these first.
     await owner.query('DELETE FROM meta_ad_rules WHERE account_id=$1', [accountA]);
-    // name, objective, goal, spend, link clicks
+    // name, objective, goal, spend, link clicks, chats
     const cases = [
-      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2],
-      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5],
-      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90],
+      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100, 0], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2, 0],
+      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1, 0], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5, 1],
+      ['Traffic for chats', 'OUTCOME_TRAFFIC', 'CONVERSATIONS', 600, 100, 0],
+      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90, 0],
     ] as const;
     const names = new Map<string, string>();
-    for (const [name, objective, goal, spend, linkClicks] of cases) {
-      const [camp, set, ad] = [nextId(), nextId(), nextId()];
-      for (const id of [camp, set, ad]) names.set(id, name);
+    for (const [name, objective, goal, spend, linkClicks, chats] of cases) {
+      const [camp, set, ad, old] = [nextId(), nextId(), nextId(), nextId()];
+      for (const id of [camp, set, ad, old]) names.set(id, name);
       for (const [level, id] of [['campaign', camp], ['adset', set], ['ad', ad]]) {
         await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, adset_id, name, status, effective_status, optimization_goal)
           SELECT $1, id, $2, $3, $4, $5, $6, $7, 'ACTIVE', 'ACTIVE', $8 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
         [accountA, ID.adAccount, level, id, camp, level === 'campaign' ? null : set, name, level === 'adset' ? goal : null]);
-        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks)
-          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
-        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks]);
+        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks, conversations_started)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10, $11 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks, chats]);
       }
+      // A long-paused ad set with another goal and no spend does not decide for its campaign.
+      await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, effective_status, optimization_goal)
+        SELECT $1, id, $2, 'adset', $3, $4, 'Old', 'PAUSED', 'PAUSED', 'REACH' FROM meta_ad_connections WHERE account_id=$1 AND status='active'`, [accountA, ID.adAccount, old, camp]);
     }
     try {
       for (const level of ['campaign', 'adset', 'ad'] as const) {
@@ -259,7 +263,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
         await handleAdRulesJob(accountA);
         const acted = (await listAdRules(asA)).actions.filter((a) => a.ruleId === rule.id && names.has(a.objectId));
         expect(acted.map((a) => [names.get(a.objectId), a.outcome]).sort(), level).toEqual([
-          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Video views', 'notified'],
+          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Traffic for chats', 'queued'], ['Video views', 'notified'],
         ]);
         await deleteAdRule(asA, rule.id);
       }

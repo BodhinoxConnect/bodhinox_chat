@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       db.from('tags').select('id,name').is('archived_at', null).limit(100),
       // Lists are not a data client resource.
       withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<Array<{ id: string; name: string }>>`
-        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY name LIMIT 100`),
+        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL AND freeze_state IS NULL ORDER BY name LIMIT 100`),
       db.from('custom_fields').select('id,field_name').limit(100),
     ])
     if (templatesRes.error) {
