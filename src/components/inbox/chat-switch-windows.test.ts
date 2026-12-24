@@ -17,4 +17,7 @@ it('closes every window of the thread when another chat opens', () => {
     .filter((name) => !['setNotesOpen', 'setLoadFailedFor'].includes(name));
   expect(windows.length).toBeGreaterThan(6);
   for (const name of windows) expect(reset, name).toContain(`${name}(`);
+  // Two windows keep their state elsewhere: the WhatsApp block question and the request to call.
+  expect(reset).toContain('spam.ask(null)');
+  expect(source).toContain('<CallButton key={`call-${conversation.id}`}');
 });

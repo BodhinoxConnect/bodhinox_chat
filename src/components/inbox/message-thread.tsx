@@ -1211,6 +1211,7 @@ export function MessageThread({
     setReminderOpen(false);
     setExportOpen(false);
     setBlockOpen(false);
+    spam.ask(null);
     setHideFor(null);
     setTaskFor(null);
     setTicketFor(null);
@@ -1912,7 +1913,7 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
-          {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
+          {canSendMessages && <CallButton key={`call-${conversation.id}`} conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -2497,7 +2498,7 @@ export function MessageThread({
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
-      {exportOpen && <ChatExportDialog key={conversation.id} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
+      {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}
         onOpenChange={(open) => { if (!open) setHideFor(null); }}
