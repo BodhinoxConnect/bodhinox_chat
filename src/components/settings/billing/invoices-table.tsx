@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { createAuthClient } from '@/lib/auth/client';
 import { openInNewTab } from './open-tab';
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import { formatMajor } from '@/lib/format/money';
 import { formatDay, type InvoiceRow } from './types';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
@@ -40,42 +40,24 @@ export function InvoicesTable({ invoices }: { invoices: InvoiceRow[] }) {
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   return (
-    <SettingsGroup title={t('title')}>
-      <SettingsBlock>
-        {!invoices.length ? (
-          <p className="text-sm text-muted-foreground">{t('empty')}</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('number')}</TableHead>
-                <TableHead>{t('date')}</TableHead>
-                <TableHead>{t('period')}</TableHead>
-                <TableHead className="text-right">{t('total')}</TableHead>
-                <TableHead><span className="sr-only">{t('view')}</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {invoices.map((inv) => (
-                <TableRow key={inv.id}>
-                  <TableCell className="font-mono text-xs">{inv.number}</TableCell>
-                  <TableCell>{formatDay(inv.issuedAt, locale, timeZone)}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {inv.periodStart ? `${formatDay(inv.periodStart, locale, timeZone)} – ${formatDay(inv.periodEnd, locale, timeZone)}` : ''}
-                  </TableCell>
-                  <TableCell className="text-right">{formatMajor(inv.totalMinor / 100, inv.currency, { locale })}</TableCell>
-                  <TableCell className="text-right">
-                    <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline"
-                      onClick={() => void viewInvoice(inv.id).then((r) => { if (r === 'signed_out') toast.error(t('signedOut')); })}>
-                      {t('view')}<ExternalLink className="size-3.5" />
-                    </button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </SettingsBlock>
+    // The Invoices page's head carries the title. Rows, not a table: every part stays in view on a phone.
+    <SettingsGroup>
+      {!invoices.length ? (
+        <SettingsBlock><p className="text-sm text-muted-foreground">{t('empty')}</p></SettingsBlock>
+      ) : invoices.map((inv) => (
+        <GroupedListRow
+          key={inv.id}
+          title={formatDay(inv.issuedAt, locale, timeZone)}
+          subtitle={[inv.number, inv.periodStart && `${formatDay(inv.periodStart, locale, timeZone)} – ${formatDay(inv.periodEnd, locale, timeZone)}`].filter(Boolean).join(' · ')}
+          trailing={
+            <span className="flex items-center gap-3">
+              <span className="text-foreground tabular-nums">{formatMajor(inv.totalMinor / 100, inv.currency, { locale })}</span>
+              <span className="inline-flex items-center gap-1 text-primary">{t('view')}<ExternalLink aria-hidden className="size-3.5" /></span>
+            </span>
+          }
+          onClick={() => void viewInvoice(inv.id).then((r) => { if (r === 'signed_out') toast.error(t('signedOut')); })}
+        />
+      ))}
     </SettingsGroup>
   );
 }

@@ -195,7 +195,7 @@ describe('ensureMediaHeaderHandle', () => {
       vi.stubEnv('META_APP_ID', 'app-1');
       vi.stubGlobal('fetch', vi.fn(async () => mediaResponse('application/pdf', 101 * MB)));
       await expect(ensureMediaHeaderHandle(doc(), 'tok')).rejects.toThrow(
-        /Header document is 101\.0 MB — Meta's limit is 100 MB/,
+        /Header document is 101\.0 MB\. Meta's limit is 100 MB/,
       );
       expect(uploadResumableMedia).not.toHaveBeenCalled();
     });

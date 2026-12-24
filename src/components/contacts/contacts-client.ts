@@ -40,13 +40,15 @@ export function memberName(members: ContactMember[], userId: string | null | und
 }
 
 /** The custom fields with their types, fill counts and segment use. */
-export function useCustomFields(): { fields: CustomFieldSummary[]; loading: boolean; reload: () => Promise<void> } {
+export function useCustomFields(): { fields: CustomFieldSummary[]; loading: boolean; failed: boolean; reload: () => Promise<void> } {
   const [fields, setFields] = useState<CustomFieldSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const reload = useCallback(async () => {
     const res = await authFetch('/api/custom-fields', { cache: 'no-store' }).catch(() => null);
     const body = res?.ok ? ((await res.json()) as { fields: CustomFieldSummary[] }) : null;
     if (body) setFields(body.fields);
+    setFailed(!body);
     setLoading(false);
   }, []);
   useEffect(() => {
@@ -54,9 +56,11 @@ export function useCustomFields(): { fields: CustomFieldSummary[]; loading: bool
     authFetch('/api/custom-fields', { cache: 'no-store' })
       .then(async (res) => {
         const body = res.ok ? ((await res.json()) as { fields: CustomFieldSummary[] }) : null;
-        if (live && body) setFields(body.fields);
+        if (!live) return;
+        if (body) setFields(body.fields);
+        setFailed(!body);
       })
-      .catch(() => undefined)
+      .catch(() => { if (live) setFailed(true); })
       .finally(() => {
         if (live) setLoading(false);
       });
@@ -64,7 +68,7 @@ export function useCustomFields(): { fields: CustomFieldSummary[]; loading: bool
       live = false;
     };
   }, []);
-  return { fields, loading, reload };
+  return { fields, loading, failed, reload };
 }
 
 /** PATCH /api/contacts/[id]; the error code (profile.ts ProfileErrorCode) on refusal. */

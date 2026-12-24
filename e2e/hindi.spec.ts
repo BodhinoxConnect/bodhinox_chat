@@ -44,7 +44,7 @@ test('the store, analytics and billing screens are in Hindi (v1.1-o)', async ({ 
   await settled(page);
   await inHindi(page);
 
-  for (const [path, heading] of [['/commerce/orders', 'ऑर्डर'], ['/analytics', 'एनालिटिक्स'], ['/settings?tab=plan', 'प्लान और इस्तेमाल']] as const) {
+  for (const [path, heading] of [['/commerce/orders', 'ऑर्डर'], ['/analytics', 'एनालिटिक्स'], ['/settings?tab=plan', 'प्लान और बिलिंग']] as const) {
     await page.goto(path);
     await settled(page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
@@ -62,12 +62,12 @@ test('campaigns and the new-campaign wizard are in Hindi', async ({ page }) => {
   await page.goto('/broadcasts');
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-  await expect(page.getByRole('button', { name: 'नया ब्रॉडकास्ट' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'कैंपेन जोड़ें' }).first()).toBeVisible();
   await noKeyPaths(page);
 
   await page.goto('/broadcasts/new');
   await settled(page);
-  await expect(page.getByRole('heading', { name: 'नया ब्रॉडकास्ट' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'कैंपेन जोड़ें' })).toBeVisible();
   const steps = page.locator('[data-support-area="campaigns.new-broadcast.steps"]');
   for (const title of ['टेम्पलेट', 'ऑडियंस', 'पर्सनलाइज़ करें', 'भेजें']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
   await noKeyPaths(page);
@@ -83,7 +83,7 @@ test('automation is in Hindi and the starter flows, which customers receive, sta
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
   await noKeyPaths(page);
-  await page.getByRole('button', { name: 'नया ऑटोमेशन' }).first().click();
+  await page.getByRole('button', { name: 'ऑटोमेशन जोड़ें' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: /शुरू से बनाएँ/ })).toBeVisible();
   await noKeyPaths(page);
@@ -107,7 +107,7 @@ test('both language menus offer Hindi', async ({ page }) => {
 test('choosing Hindi sends it, and a rename leaves the stored workspace language alone', async ({ page }) => {
   test.setTimeout(180_000);
   await login(page, fixtures().users.owner);
-  const save = page.getByRole('button', { name: 'Save changes' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
 
   // Both endpoints are answered here, so nothing is stored for the shared test user or workspace.
   const locale = { language: null as string | null, workspace_language: null, effective: 'en', changed: false, available: AVAILABLE };

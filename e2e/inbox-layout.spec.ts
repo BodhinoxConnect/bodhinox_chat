@@ -90,14 +90,16 @@ test('the inbox fits every common screen size', async ({ page }) => {
       }
 
       // The header is one line: Resolve, the assignee and More actions sit level with the name.
+      // On a phone the chips take a second line, so the customer's name keeps its room.
       const header = page.locator('.studio-thread-header');
       const headerBox = (await header.boundingBox())!;
-      expect(headerBox.height, 'the chat header wrapped').toBeLessThanOrEqual(64);
+      expect(headerBox.height, 'the chat header wrapped').toBeLessThanOrEqual(size.width >= 768 ? 64 : 104);
       const more = header.getByRole('button', { name: 'More actions' });
       await expect(more).toBeVisible();
 
-      // A calm header: no chips beside the name (the composer shows the window, the panel the channel and consent).
-      await expect(header.locator('[data-thread-chips]')).toHaveCount(0);
+      // One row of chips, with the open 24-hour window in it.
+      await expect(header.locator('[data-thread-chips]')).toHaveCount(1);
+      await expect(header.locator('[data-thread-chips] [data-wa-window="open"]')).toBeVisible();
 
       // A long link stays inside its bubble and inside the chat column.
       const bubble = (await message.boundingBox())!;

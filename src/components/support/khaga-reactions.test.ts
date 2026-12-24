@@ -1,6 +1,7 @@
 // Khaga's mood rotation (khaga-reactions.ts): each arrival and each click picks another mood at random,
 // never the one he has now, and every mood can come up.
 import { describe, expect, it } from 'vitest';
+import { nextAction } from './khaga-actions';
 import { nextMood } from './khaga-reactions';
 import { KHAGA_MOODS } from './khaga-sun-3d';
 
@@ -26,5 +27,22 @@ describe('nextMood', () => {
       expect(next).not.toBe(m);
       m = next;
     }
+  });
+});
+
+describe('nextAction', () => {
+  it('never repeats his last move, in any mood', () => {
+    for (const mood of KHAGA_MOODS) {
+      let last = nextAction(mood, null);
+      for (const roll of [0, 0.3, 0.6, 0.999999, 1]) {
+        const next = nextAction(mood, last, false, () => roll);
+        expect(next).not.toBe(last);
+        last = next;
+      }
+    }
+  });
+
+  it('keeps to small moves while the member types', () => {
+    for (const roll of [0, 0.5, 1]) expect(['nod', 'lookAround']).toContain(nextAction('funny', 'hop', true, () => roll));
   });
 });

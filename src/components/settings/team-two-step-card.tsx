@@ -3,6 +3,7 @@
 // Settings > Login & security, for admins and owners (v1.4-q, MFA_TEAM_ENFORCEMENT_ENABLED and its build-time
 // mirror): the rule "Require two-step login for everyone" (the owner changes it) and who has set it up.
 import { useEffect, useState } from 'react';
+import { UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -16,6 +17,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { MemberMfa, MfaMethod, MfaRule, SavedMfaRule } from '@/lib/auth/mfa-policy';
 import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useFormatter } from '@/lib/format/use-formatter';
+import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
 import { EmailCodeButton } from './email-code-button';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from './settings-row';
@@ -78,7 +80,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   const grace = state.graceEndsAt ? new Date(state.graceEndsAt) : null;
   const graceText = grace && t(grace.getTime() > Date.now() ? 'graceUntil' : 'inForceSince', { date: format.dateTime(grace, { dateStyle: 'medium' }) });
   return (
-    <SettingsGroup title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="team-two-step">
+    <SettingsGroup icon={UsersRound} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="team-two-step">
       <SettingsRow label={t('require')} hint={graceText} htmlFor="require-two-step">
         <Switch id="require-two-step" checked={requireMfa} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa: next, allowEmail })} />
@@ -98,14 +100,15 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         <SettingsRow label={t('codeLabel')} htmlFor="team-two-step-code">
           <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void save(pending, code.trim()); }}>
             <Input id="team-two-step-code" autoComplete="one-time-code" autoFocus value={code} maxLength={100} onChange={(event) => setCode(event.target.value)} />
+            <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => { setPending(null); setCode(''); }}>{t('cancel')}</Button>
             <Button type="submit" size="sm" disabled={saving || !code.trim()}>{t('confirm')}</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setPending(null); setCode(''); }}>{t('cancel')}</Button>
           </form>
           <EmailCodeButton />
         </SettingsRow>
       )}
       {state.members.map((member) => (
-        <div key={member.userId} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
+        <div key={member.userId} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
+          <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(member.name || member.email || ''))}>{initials(member.name || member.email || '')}</span>
           <p className="min-w-0 flex-1 truncate text-sm font-medium">
             <Bdi>{member.name || member.email}</Bdi>
             <span className="text-muted-foreground ms-2 text-xs font-normal">{tRoles(member.role)}</span>

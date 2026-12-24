@@ -11,18 +11,19 @@ import type { DashboardOperations } from '@/lib/dashboard/operations-types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export function OperationsPanel({
+  days,
   onReplyTarget,
 }: {
+  /** The days up to today that the replies, failures and pipeline results cover. */
+  days: 7 | 30 | 90;
   onReplyTarget?: (minutes: number) => void;
 }) {
   const t = useTranslations('Dashboard.operations');
   const { accountId } = useAuth();
-  const [days, setDays] = useState<7 | 30 | 90>(30);
   const [result, setResult] = useState<{
     accountId: string;
     days: number;
@@ -31,7 +32,7 @@ export function OperationsPanel({
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const data =
-    result?.accountId === accountId && result.days === days
+    result && result.accountId === accountId && result.days === days
       ? result.data
       : null;
 
@@ -74,18 +75,10 @@ export function OperationsPanel({
   }, [accountId, days, retry, onReplyTarget]);
 
   return (
-    <section className="space-y-3.5" aria-label={t('title')} data-support-area="home.operations">
-      <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
-        <h2 className="text-foreground min-w-0 text-[17px] font-semibold tracking-tight">{t('title')}</h2>
-        <SegmentedControl
-          aria-label={t('range')}
-          value={String(days)}
-          onValueChange={(v) => {
-            setError(false);
-            setDays(Number(v) as typeof days);
-          }}
-          options={([7, 30, 90] as const).map((value) => ({ value: String(value), label: t('days', { count: value }) }))}
-        />
+    <section className="space-y-3.5" aria-label={t('title')} data-support-area="analytics.operations">
+      <div className="pt-2">
+        <h2 className="text-foreground text-[17px] font-semibold tracking-tight">{t('title')}</h2>
+        <p className="text-muted-foreground mt-0.5 text-xs">{t('period', { count: days })}</p>
       </div>
       {error && (
         <div
@@ -116,14 +109,14 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="h-full">
       <CardContent className="space-y-3">
-        <h3 className="text-foreground text-[15px] font-semibold tracking-tight">{title}</h3>
+        <h2 className="text-foreground text-[15px] font-semibold tracking-tight">{title}</h2>
         {children}
       </CardContent>
     </Card>
   );
 }
 
-// Setup steps live in the Home checklist (one place), not here.
+// Setup steps live in Home's setup card (one place), not here.
 export function OperationsContent({ data }: { data: DashboardOperations }) {
   const t = useTranslations('Dashboard.operations');
   const format = useFormatter();
@@ -370,9 +363,9 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
               {t('flows')}
             </Link>
           </div>
-          <h4 className="border-border border-t pt-3 text-sm font-medium">
+          <h3 className="border-border border-t pt-3 text-sm font-medium">
             {t('latestBroadcast')}
-          </h4>
+          </h3>
           {data.latestBroadcast ? (
             <>
               <Link href="/broadcasts" className="text-primary font-medium hover:underline">

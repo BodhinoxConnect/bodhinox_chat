@@ -15,7 +15,7 @@ vi.mock('./install-state', () => ({
 }));
 
 import en from '../../../messages/en.json';
-import { BrowserNotificationsCard } from '@/components/settings/browser-notifications-card';
+import { BrowserNotificationRows } from '@/components/settings/browser-notifications-card';
 import { InstallAppRowView } from './install-app-row';
 import type { InstallState } from './install-state';
 import { IosInstallSteps } from './ios-install-sheet';
@@ -67,9 +67,9 @@ describe('Settings row', () => {
   });
 
   it('is on the notifications card even where notifications are unsupported', () => {
-    expect(render(<BrowserNotificationsCard />)).not.toContain(en.Pwa.settingsTitle);
+    expect(render(<BrowserNotificationRows />)).not.toContain(en.Pwa.settingsTitle);
     h.state = 'ios';
-    const html = render(<BrowserNotificationsCard />);
+    const html = render(<BrowserNotificationRows />);
     expect(html).toContain(en.Settings.browserNotifications.unsupported.replaceAll("'", '&#x27;'));
     expect(html).toContain(en.Pwa.settingsTitle);
   });

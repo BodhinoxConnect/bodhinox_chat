@@ -19,9 +19,10 @@
  * validator jump (flashKey) selects its step.
  */
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
+import type { EditorMenuParts } from './editor-menu-group';
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +38,7 @@ import {
   Plus,
   Trash2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Zap,
 } from 'lucide-react';
@@ -88,7 +90,6 @@ import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
-import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
@@ -214,8 +215,7 @@ export function FlowBuilder() {
             className={cn(STEP_ROW, 'w-full text-left', !selected && STEP_ROW_ACTIVE)}>
             <span className="bg-primary-soft text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><Zap className="h-3.5 w-3.5" /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{tb('when')}</span>
-              <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
+              <span className="block text-sm font-medium">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
             {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />}
           </button>
@@ -362,7 +362,7 @@ function StepRow({ node, nodes, index, active, isEntry, hasError, onSelect, onRe
               <button type="button" onClick={() => (target ? onJump(target.node_key) : onSelect())}
                 className="hover:bg-muted flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors">
                 <span className="text-primary max-w-[45%] shrink-0 truncate font-medium">{p.title || '…'}</span>
-                <span aria-hidden className="text-muted-foreground">→</span>
+                <ChevronRight aria-hidden className="text-muted-foreground size-3 shrink-0 rtl:rotate-180" />
                 {target
                   ? <span className="text-muted-foreground min-w-0 truncate">{t(`nodes.${target.node_type}.label`)}</span>
                   : <span className="min-w-0 truncate text-amber-700 dark:text-amber-300">{tc('notConnected')}</span>}
@@ -418,12 +418,11 @@ function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: Bu
 
 /**
  * What is live, unpublished changes, and Publish / Pause / Resume / Archive
- * with the versions drawer. `toolbarExtra` is the slot for tools that sit
- * beside those actions (the dry-run panel mounts there).
+ * with the versions drawer. The dry run opens from the editor header's ⋮ menu.
  */
-/** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
-export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
-  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
+/** The version bar: Set live and the ⋮ menu; `menu` is the header's ⋮ items by group (Dry run among them). */
+export function FlowVersionBar({ menu, statusEl }: { menu?: EditorMenuParts; statusEl?: HTMLElement | null } = {}) {
+  return <VersionBar menu={menu} statusEl={statusEl} />;
 }
 
 // ============================================================
@@ -587,7 +586,7 @@ function TriggerPanel({
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
+        <div className="md:col-span-2">
           <label className="text-muted-foreground mb-1 block text-xs">
             {t('whenLabel')}
           </label>
@@ -596,7 +595,7 @@ function TriggerPanel({
             // A comment trigger also makes a private reply the first step (applyTriggerType).
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger className="max-w-full bg-muted [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate">
               <SelectValue>{t(triggerTitleKey(state.trigger_type, own))}</SelectValue>
             </SelectTrigger>
             <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
@@ -653,7 +652,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
               </button>
               <Button type="button" variant="ghost" size="sm" aria-label={tm('removeTrigger')}
                 onClick={() => { setOpen(null); setState((s) => removeTrigger(s, index)); }}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>

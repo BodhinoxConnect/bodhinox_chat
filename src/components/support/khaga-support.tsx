@@ -1,7 +1,7 @@
 "use client";
 
 // Khaga Support: the in-product support messenger. "Support" in the sidebar, below Settings
-// (support-button.tsx), opens a panel beside it (360 wide, at most 520 tall; full screen on a phone)
+// (support-button.tsx), opens a panel beside it (360 wide, at most 600 tall; full screen on a phone)
 // with two tabs. Home is only as tall as its content and does not scroll:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga Support
 //             answers from the Bodhinox help first, then the team), the member's saved page notes with
@@ -19,7 +19,8 @@
 // A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
 // On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
 // Support row to the bottom-right corner, and the panel opens just above him. He arrives in a random
-// mood (happy, angry, funny, lovely or shining) and each click on him spins him into another one;
+// mood (happy, angry, funny, lovely or shining) and each click on him turns him into another one with a big
+// 3D move. In between he keeps busy by himself and reacts to the panel (khaga-actions.ts);
 // right-clicking him closes Support, and he flies back home to the row.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
@@ -64,6 +65,7 @@ import { ElementChip, Lightbox, useSupportFile } from "./support-cards";
 import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
 import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
 import { nextMood, useKhagaReactions } from "./khaga-reactions";
+import { useKhagaActions } from "./khaga-actions";
 import { CARD, ConversationRow, FOCUS } from "./conversation-row";
 import { bucketOf, groupConversations, pickRecent, resolvedNew } from "./support-buckets";
 import { ArticleView, CloseButton, ExpandLink, POLL_MS, SupportPageLink, ThreadView, pageView, usePoll, type Note } from "./support-thread";
@@ -75,8 +77,8 @@ export { CsatCard, SystemLine, TopicPicker } from "./support-thread";
 // Everything Khaga Support draws carries this, so the picker never picks itself and screenshots leave it out.
 const OWN = "data-khaga-support";
 const MAX_NOTES = SUPPORT_FILE_LIMITS.drafts;
-/** At most 520 px tall, and never past the top of the window. */
-const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
+/** At most 600 px tall, and never past the top of the window. */
+const panelH = (a: { bottom: number }) => `min(600px, calc(100dvh - ${a.bottom + 16}px))`;
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -230,6 +232,15 @@ export function KhagaSupport() {
   const orbRef = useRef<HTMLButtonElement>(null);
   // In his corner he follows the pointer: looks, leans, tilts, spins up and hops (khaga-reactions.ts).
   useKhagaReactions(orbRef, robot === "in" && anchor !== null);
+  // By himself he hops, flips, rolls, dances, reads along and dozes off (khaga-actions.ts).
+  const act = useKhagaActions(orbRef, panelRef, robot === "in" && anchor !== null, mood);
+  // A chat or an article opens: he looks up at it. News from the team: he cheers.
+  useEffect(() => { if (view.kind === "thread" || view.kind === "article") act("nod"); }, [view.kind, act]);
+  const unreadBefore = useRef(unread);
+  useEffect(() => {
+    if (unread > unreadBefore.current) act("cheer");
+    unreadBefore.current = unread;
+  }, [unread, act]);
   const fx = anchor?.fx;
   const fy = anchor?.fy;
   useLayoutEffect(() => {
@@ -248,14 +259,11 @@ export function KhagaSupport() {
   }, [robot, fx, fy]);
   // Desktop only: on a phone the panel fills the screen.
   const showRobot = robot !== null && anchor !== null;
-  // A click on him: a spin and a pop into another random mood (rotate and scale properties, so his
-  // float carries on underneath).
+  // A click on him: another random mood, with one of that mood's big moves.
   const shuffleMood = () => {
-    setMood((m) => nextMood(m));
-    if (!prefersReducedMotion())
-      orbRef.current?.querySelector("svg")?.animate(
-        [{ rotate: "0deg", scale: "1" }, { rotate: "200deg", scale: "1.22" }, { rotate: "360deg", scale: "1" }],
-        { duration: 560, easing: "cubic-bezier(0.3, 1.3, 0.5, 1)" });
+    const next = nextMood(mood);
+    setMood(next);
+    act("click", next);
   };
   // A notification asked for one conversation: after the open effect above put the panel on Home.
   useEffect(() => {
@@ -350,7 +358,7 @@ export function KhagaSupport() {
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
             // Full screen on phones; on desktop a compact card just above Khaga in the bottom-right corner,
             // popping out of him once he lands (studio.css .khaga-panel-pop).
-            "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(520px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
+            "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(600px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
             "khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none", intro && "khaga-panel-intro",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
@@ -364,7 +372,7 @@ export function KhagaSupport() {
               savedCount={savedNotes.length} route={route} sendState={noteSend} testCase={testCase}
               onSendNotes={async (extra, testCaseId) => {
                 const r = await sendAllNotes(extra, testCaseId);
-                if (r) setView({ kind: "thread", id: r.id, initial: r.thread });
+                if (r) { setView({ kind: "thread", id: r.id, initial: r.thread }); act("cheer"); }
                 return !!r;
               }}
             />
@@ -378,7 +386,7 @@ export function KhagaSupport() {
             <ThreadView
               key={view.id ?? "new"} id={view.id} initial={view.initial} notes={savedNotes} onClose={close}
               onBack={() => { setView({ kind: "messages" }); refreshList(); }}
-              onCreated={(id, initial) => setView({ kind: "thread", id, initial })}
+              onCreated={(id, initial) => { setView({ kind: "thread", id, initial }); act("cheer"); }}
               onSentNotes={(ids) => removeNotes(ids, false)}
               onArticle={(id) => setView((v) => ({ kind: "article", id, back: v }))}
               onSeen={() => supportApi.unread().then((r) => setUnread(r.unread), () => undefined)}
@@ -395,11 +403,16 @@ export function KhagaSupport() {
                 const active = view.kind === tab;
                 return (
                   <button key={tab} type="button" onClick={() => setView({ kind: tab })} aria-current={active ? "page" : undefined}
-                    className={cn("relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition-colors", FOCUS,
+                    className={cn("relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[12px] font-semibold transition-colors", FOCUS,
                       active ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
                     <Icon className="size-5" strokeWidth={active ? 2.4 : 1.8} />
                     {t(`tabs.${tab}`)}
-                    {tab === "messages" && unread > 0 && <span className="absolute top-1 right-[calc(50%-18px)] size-2 rounded-full bg-red-500" />}
+                    {tab === "messages" && unread > 0 && (
+                      <span className="absolute top-0.5 left-[calc(50%+4px)] grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[12px] leading-none text-white tabular-nums">
+                        <span aria-hidden="true">{unread > 9 ? "9+" : unread}</span>
+                        <span className="sr-only">{t("groups.new", { count: unread })}</span>
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -526,6 +539,14 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
   const [results, setResults] = useState<HelpResult[] | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Help for the page behind the panel, shown before the member types; nothing if there is none.
+  const pageKey = pathname.split("/")[1] ?? "";
+  const [pageHelp, setPageHelp] = useState<HelpResult[]>([]);
+  useEffect(() => {
+    let live = true;
+    supportApi.pageHelp(pageKey).then((r) => { if (live) setPageHelp(r.articles); }, () => { if (live) setPageHelp([]); });
+    return () => { live = false; };
+  }, [pageKey]);
   const recent = pickRecent(list ?? []);
   const report = useMemo(() => (notes.length ? buildReport(notes, t("reportHeading")) : ""), [notes, t]);
   const here = notePath(pathname);
@@ -588,7 +609,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
             className={cn("hover:bg-muted/40 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", FOCUS)}>
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-semibold">{t("ask")}</span>
-              <span className="text-muted-foreground block text-[12px] lg:truncate">{t("askHint")}</span>
+              <span className="text-muted-foreground block text-[12px] leading-snug">{t("askHint")}</span>
             </span>
             <Send className="text-primary size-[18px] shrink-0" />
           </button>
@@ -596,14 +617,14 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
             className={cn("hover:bg-muted/40 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors disabled:opacity-50", FOCUS)}>
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-semibold">{t("annotate")}</span>
-              <span className="text-muted-foreground block text-[12px] lg:truncate">{t("annotateHint")}</span>
+              <span className="text-muted-foreground block text-[12px] leading-snug">{t("annotateHint")}</span>
             </span>
             <MousePointerClick className="text-primary size-[18px] shrink-0" />
           </button>
           {notes.length > 0 && (
             <div>
               <div className="flex items-center px-4 pt-2.5 pb-1">
-                <h3 className="text-muted-foreground flex-1 text-[11px] font-semibold tracking-wide uppercase">{t("notes", { count: notes.length })}</h3>
+                <h3 className="text-muted-foreground flex-1 text-xs font-semibold">{t("notes", { count: notes.length })}</h3>
                 <button type="button" onClick={onClearNotes}
                   className={cn("text-muted-foreground hover:text-destructive rounded-md px-1.5 py-0.5 text-[12px] transition-colors", FOCUS)}>
                   {t("clearAll")}
@@ -612,10 +633,10 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
               <ol className="slim-scroll max-h-32 space-y-0.5 overflow-y-auto px-2 pb-2" data-testid="khaga-notes">
                 {notes.map((a, i) => (
                   <li key={a.id} className="hover:bg-muted/60 group/note flex items-start gap-2.5 rounded-xl px-2 py-2">
-                    <span className="bg-primary text-primary-foreground mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums">{i + 1}</span>
+                    <span className="bg-primary text-primary-foreground mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[12px] font-semibold tabular-nums">{i + 1}</span>
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-3 block text-[13px] leading-snug whitespace-pre-line">{a.note}</span>
-                      <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1 text-[11px]">
+                      <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1 text-[12px]">
                         <span className="shrink-0">{a.path === here ? t("thisPage") : a.path} ·</span>
                         <ElementChip element={a.element} />
                       </span>
@@ -642,7 +663,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
                   aria-label={t("noteSend.extraLabel")}
                   className={cn("bg-muted placeholder:text-muted-foreground block h-9 w-full rounded-xl px-3 text-[13px] disabled:opacity-60", FOCUS)}
                 />
-                <p className="text-muted-foreground mt-1 px-1 text-[11px] leading-snug">{route === "team" ? t("noteSend.toTeam") : t("noteSend.toKhaga")}</p>
+                <p className="text-muted-foreground mt-1 px-1 text-[12px] leading-snug">{route === "team" ? t("noteSend.toTeam") : t("noteSend.toKhaga")}</p>
                 {testCase && <TestCaseField control={testCase} tone="light" disabled={sendingNotes} onSkip={() => void submitNotes(true)} />}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <button type="button" onClick={copyReport} disabled={sendingNotes}
@@ -689,11 +710,26 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
                         <span className="block truncate text-[13px] font-medium">{a.title}</span>
                         <span className="text-muted-foreground line-clamp-2 block text-[12px]">{a.excerpt}</span>
                       </span>
-                      <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+                      <ChevronRight className="text-muted-foreground size-4 shrink-0 rtl:-scale-x-100" />
                     </button>
                   </li>
                 ))}
               </ul>
+            ) : pageHelp.length > 0 && notes.length === 0 ? (
+              <div className="pt-2" data-testid="khaga-page-help">
+                <h3 className="text-muted-foreground px-2.5 text-[12px] font-medium">{t("pageHelp")}</h3>
+                <ul>
+                  {pageHelp.map((a) => (
+                    <li key={a.id}>
+                      <button type="button" onClick={() => onArticle(a.id)}
+                        className={cn("hover:bg-muted/60 flex min-h-10 w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-start", FOCUS)}>
+                        <span className="min-w-0 flex-1 text-[13px] leading-snug font-medium">{a.title}</span>
+                        <ChevronRight className="text-muted-foreground size-4 shrink-0 rtl:-scale-x-100" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
         </section>
 
@@ -722,7 +758,7 @@ export function MessagesView({ list, listError, onClose, onRetry, onOpenThread, 
   const showResolved = resolvedOpen ?? fresh > 0;
   const section = (key: "waiting" | "open", title: string) => groups[key].length > 0 && (
     <section className="mb-2">
-      <h3 id={`khaga-group-${key}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+      <h3 id={`khaga-group-${key}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-semibold">
         {title}<span className="tabular-nums">{groups[key].length}</span>
       </h3>
       <ul className="flex flex-col" aria-labelledby={`khaga-group-${key}`} data-testid={`khaga-group-${key}`}>
@@ -771,7 +807,7 @@ export function MessagesView({ list, listError, onClose, onRetry, onOpenThread, 
               <section>
                 <h3 id="khaga-group-resolved">
                   <button type="button" aria-expanded={showResolved} onClick={() => onResolvedOpen?.(!showResolved)} data-testid="khaga-group-resolved"
-                    className={cn("text-muted-foreground hover:bg-muted/60 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold tracking-wide uppercase", FOCUS)}>
+                    className={cn("text-muted-foreground hover:bg-muted/60 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-xs font-semibold", FOCUS)}>
                     <span>{t("ticket.resolved")}</span>
                     <span className="tabular-nums">{groups.resolved.length}</span>
                     {fresh > 0 && <span className="text-primary normal-case tracking-normal">· {t("groups.new", { count: fresh })}</span>}
@@ -954,7 +990,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
               onClick={() => onRemove(a.id)}
               title={`${a.note}\n${t("removeHint")}`}
               aria-label={t("removeNumbered", { number: numberOf(a.id) })}
-              className="bg-primary text-primary-foreground ring-card pointer-events-auto absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full text-[11px] font-semibold tabular-nums shadow-md ring-2 outline-none focus-visible:ring-ring/50"
+              className="bg-primary text-primary-foreground ring-card pointer-events-auto absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full text-[12px] font-semibold tabular-nums shadow-md ring-2 outline-none focus-visible:ring-ring/50"
             >
               {numberOf(a.id)}
             </button>
@@ -971,7 +1007,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
           <div className="pointer-events-none fixed z-[92]" style={{ top: b.top - 3, left: b.left - 3, width: b.width + 6, height: b.height + 6 }}>
             <div className="border-primary bg-primary/[0.08] absolute inset-0 rounded-lg border-2 shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_18%,transparent)]" />
             {!draft && (
-              <span className="bg-foreground text-background absolute -top-6 left-0 max-w-[260px] truncate rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium shadow">
+              <span className="bg-foreground text-background absolute -top-6 left-0 max-w-[260px] truncate rounded-md px-1.5 py-0.5 font-mono text-[12px] font-medium shadow">
                 {`<${d.tag}/>`}{d.label ? ` ${d.label}` : ""}
               </span>
             )}
@@ -994,7 +1030,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
           </div>
           {/* What the note will say about where it is. */}
           <p data-testid="khaga-note-crumbs" title={draft.where.location.crumbs.join(" › ")}
-            className="text-muted-foreground -mt-1 mb-2 truncate pl-7 text-[11px]">
+            className="text-muted-foreground -mt-1 mb-2 truncate pl-7 text-[12px]">
             {draft.where.location.crumbs.slice(1, -1).join(" › ")}
           </p>
           <div className="mb-2" data-testid="khaga-shot-preview">
@@ -1009,14 +1045,14 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
                   {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the screenshot the member is about to attach */}
                   <img src={shot.url} alt="" className="size-full object-cover" />
                 </button>
-                <span className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-[11px] leading-snug">
+                <span className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-[12px] leading-snug">
                   {t("screenshotMasked")}
                   <button type="button" onClick={dropShot}
                     className={cn("text-destructive w-fit rounded-md text-[12px] font-medium", FOCUS)}>{t("removeScreenshot")}</button>
                 </span>
               </div>
             ) : (
-              <p className="text-muted-foreground text-[11px]">{t("noScreenshotSaved")}</p>
+              <p className="text-muted-foreground text-[12px]">{t("noScreenshotSaved")}</p>
             )}
           </div>
           <NoteKindPicker value={draft.report.kind} onChange={(kind) => setDraft({ ...draft, report: { ...draft.report, kind } })} />

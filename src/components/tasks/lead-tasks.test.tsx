@@ -9,6 +9,7 @@ import messages from '../../../messages/en.json';
 type Props = Record<string, unknown> & { children?: React.ReactNode; onClick?: () => void };
 const h = vi.hoisted(() => ({ buttons: [] as Props[], forms: [] as { onSubmit?: (event: unknown) => void }[], send: vi.fn(), error: vi.fn(), changed: vi.fn(), tasks: [] as unknown[] | null }));
 vi.mock('@/components/ui/button', () => ({ buttonVariants: () => '', Button: (props: Props) => { h.buttons.push(props); return <button>{props.children}</button>; } }));
+vi.mock('./task-check', () => ({ TaskCheck: ({ label, onClick }: { label: string; onClick: () => void }) => { h.buttons.push({ children: label, onClick }); return <button aria-label={label} />; } }));
 vi.mock('@/components/ui/dialog', () => {
   const Pass = ({ children }: { children?: React.ReactNode }) => {
     const child = React.Children.toArray(children)[0] as React.ReactElement<{ onSubmit?: () => void }> | undefined;

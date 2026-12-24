@@ -3,6 +3,7 @@
 import { ALL_INBOXES_PATH, channelPath, type InstagramTool } from '@/lib/channels/routes';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { Channel } from '@/types';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 
 export type SectionId =
   | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ads' | 'ai'
@@ -68,13 +69,14 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       : { id: 'inbox', href: channelPath(channels[0], 'inbox'), labelKey: 'inbox', tabs: [], unread: channels[0] },
     {
       // Four tabs and More, like every section; Find duplicates (admins) is in All contacts' menu.
-      id: 'contacts', href: '/contacts', labelKey: 'contacts',
+      id: 'contacts', href: '/contacts', labelKey: 'contacts', framed: true, railTabs: true,
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },
         { href: '/contacts/lists', labelKey: 'lists' },
         { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields', more: true },
+        ...(callingPublicEnabled() ? [{ href: '/contacts/calls', labelKey: 'callHistory', more: true }] : []),
       ],
     },
     {
@@ -147,6 +149,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       id: 'analytics', href: '/analytics', labelKey: 'analytics',
       tabs: [
         { href: '/analytics', labelKey: 'analyticsOverview' },
+        { href: '/analytics/custom', labelKey: 'analyticsCustom' },
         { href: '/analytics/conversations', labelKey: 'analyticsConversations' },
         { href: '/commerce/insights', labelKey: 'store' },
         { href: '/analytics/campaigns', labelKey: 'campaignResults', more: true },

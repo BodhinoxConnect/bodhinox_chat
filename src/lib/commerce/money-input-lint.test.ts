@@ -10,7 +10,6 @@ const ALLOW: Record<string, { reason: string; expect: string[] }> = {
   'src/components/commerce/payments/create-payment-link-dialog.tsx': { reason: 'parseMoney reads the machine-built initialAmount prop only', expect: ["imports parseMoney"] },
   'src/components/commerce/orders/order-actions.ts': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
   'src/components/commerce/payments/payments-list.tsx': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
-  'src/components/ads/rules-panel.tsx': { reason: 'major units sent to a Meta rule; Number() refuses any comma', expect: ["const min = minSpend.trim() ? Number(minSpend) : 0;"] },
   'src/components/settings/rate-card-editor.tsx': { reason: 'a rate with fractions of a minor unit; Number() refuses any comma', expect: [
     "const value = price === null ? null : Number(price);",
     "if (!/^[A-Z]{2}$/.test(countryCode) || !/^[A-Z]{3}$/.test(currency) || draft.price.trim() === '' || !(Number(draft.price",

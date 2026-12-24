@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SettingsSheetFooter } from '../settings-row';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { CRM_FIELD_MAP_MAX, CRM_PROVIDER_NAMES, type CrmField, type CrmFieldMapEntry, type CrmProvider } from '@/lib/integrations/crm/providers';
@@ -169,12 +170,12 @@ function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }
           </Button>
         </>}
       </div>
-      <SheetFooter className="flex-row justify-end p-0">
+      <SettingsSheetFooter cancel>
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {t('save')}
         </Button>
-      </SheetFooter>
+      </SettingsSheetFooter>
     </>
   );
 }

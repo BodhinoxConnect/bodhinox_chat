@@ -29,7 +29,7 @@ import { authFetch } from '@/lib/auth/client';
 const GROUP = 'bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl';
 const ROW = 'flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]';
 const BARE = 'h-10 min-w-0 flex-1 rounded-none border-0 !bg-transparent px-0 text-[13px] !shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:outline-none';
-const COUNT = 'text-muted-foreground/70 shrink-0 text-[11px] tabular-nums';
+const COUNT = 'text-muted-foreground shrink-0 text-[11px] tabular-nums';
 const ADD_ROW = 'text-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.05] focus-visible:bg-black/[0.04] dark:focus-visible:bg-white/[0.05] flex h-10 w-full items-center gap-2.5 px-3 text-[13px] font-medium outline-none transition-colors';
 
 function RemoveDot({ label, onClick }: { label: string; onClick: () => void }) {
@@ -346,7 +346,8 @@ export function InteractiveBuilder({
           </label>
 
           {!validation.ok && (
-            <p className="text-xs text-red-400">{validation.error}</p>
+            // Grey while nothing is typed yet: a window just opened has no mistake in it.
+            <p className={cn('text-xs', value.body.trim() ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>{validation.error}</p>
           )}
         </div>
 
@@ -378,7 +379,7 @@ export function InteractiveBuilder({
         )}
         {showPreview && !phone && (
           <div className="flex shrink-0 flex-col gap-1.5 @2xl:w-[280px]">
-            <span className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">
+            <span className="text-muted-foreground px-1 text-xs font-semibold">
               {t('preview')}
             </span>
             <div className="bg-muted/60 rounded-2xl p-3">
@@ -454,7 +455,7 @@ function ButtonsEditor({
 
   return (
     <div>
-      <label className="text-muted-foreground mb-1.5 block px-1 text-[11px] font-semibold tracking-wide uppercase">
+      <label className="text-muted-foreground mb-1.5 block px-1 text-xs font-semibold">
         {t('buttonsCount', {
           count: buttons.length,
           max: INTERACTIVE_LIMITS.maxButtons,
@@ -573,7 +574,7 @@ function ButtonsEditor({
                           </p>
                         )}
                         {optionsState === 'error' && (
-                          <div role="alert" className="text-xs text-red-400">
+                          <div role="alert" className="text-xs text-red-600 dark:text-red-400">
                             {t('targetsFailed')}{' '}
                             <button
                               type="button"
@@ -590,7 +591,7 @@ function ButtonsEditor({
                           </p>
                         )}
                         {optionsState === 'ready' && unavailable && (
-                          <p role="alert" className="text-xs text-red-400">
+                          <p role="alert" className="text-xs text-red-600 dark:text-red-400">
                             {t('unavailableTarget')}
                           </p>
                         )}
@@ -702,7 +703,7 @@ function ListEditor({
         <span className={COUNT}>{value.button_label.length}/{INTERACTIVE_LIMITS.buttonTitleMaxLength}</span>
       </label>
 
-      <p className="text-muted-foreground -mb-1.5 px-1 text-[11px] font-semibold tracking-wide uppercase">
+      <p className="text-muted-foreground -mb-1.5 px-1 text-xs font-semibold">
         {t('rowsCount', {
           count: totalRows,
           max: INTERACTIVE_LIMITS.maxListRowsTotal,
@@ -718,11 +719,11 @@ function ListEditor({
               onChange={(e) => updateSection(sIdx, { title: e.target.value })}
               placeholder={t('sectionTitlePlaceholder')}
               aria-label={t('sectionTitlePlaceholder')}
-              className="text-muted-foreground placeholder:text-muted-foreground h-7 min-w-0 flex-1 rounded-md border-0 !bg-transparent px-1 text-[11px] font-semibold tracking-wide uppercase !shadow-none focus-visible:!bg-muted/60 focus-visible:ring-0"
+              className="text-muted-foreground placeholder:text-muted-foreground h-7 min-w-0 flex-1 rounded-md border-0 !bg-transparent px-1 text-xs font-semibold !shadow-none focus-visible:!bg-muted/60 focus-visible:ring-0"
             />
             {sections.length > 1 && (
               <button type="button" onClick={() => removeSection(sIdx)}
-                className="text-[12px] font-medium text-red-500 outline-none hover:underline focus-visible:underline">
+                className="text-[12px] font-medium text-red-600 outline-none dark:text-red-400 hover:underline focus-visible:underline">
                 {t('removeSection')}
               </button>
             )}
@@ -834,9 +835,9 @@ function Field({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between px-1">
-        <label className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</label>
+        <label className="text-muted-foreground text-xs font-semibold">{label}</label>
         {counter && (
-          <span className="text-muted-foreground/70 text-[11px] tabular-nums">{counter}</span>
+          <span className="text-muted-foreground text-[11px] tabular-nums">{counter}</span>
         )}
       </div>
       {children}

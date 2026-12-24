@@ -81,7 +81,7 @@ export function StoredDeliveries({ endpointId, rows, formatTime, onQueued }: {
     <section className="space-y-1">
       <h3 className="text-foreground text-sm font-medium">{t('storedTitle')}</h3>
       <p className="text-muted-foreground text-xs">{t('storedHint')}</p>
-      <ul className="divide-border max-h-80 divide-y overflow-y-auto text-xs">
+      <ul className="divide-border divide-y text-xs">
         {rows.map((row) => (
           <li key={row.delivery_id} className="flex flex-wrap items-center gap-2 py-2">
             <span className="text-foreground font-mono">{row.event}</span>

@@ -31,7 +31,7 @@ export function RulesMovingBanner({ canAct, newFlowHref = '/automation', classNa
     <div role="note" data-testid="rules-moving-banner" data-support-area="automation.rules-moving"
       className={cn('border-border bg-card flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm', className)}>
       <Workflow className="text-primary h-5 w-5 shrink-0" aria-hidden />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2.5rem)]">
         <p className="font-medium">{t('title')}</p>
         <p className="text-muted-foreground">{t('body')}</p>
       </div>

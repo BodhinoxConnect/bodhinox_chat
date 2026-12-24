@@ -47,7 +47,7 @@ test('choosing Telugu in Your profile turns the app to Telugu', async ({ page })
   await page.locator('#profile-language').click();
   await page.getByRole('option', { name: 'Telugu (తెలుగు)' }).click();
   await expect(page.getByText('Some screens are still in English in this language.')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'te');
   await expect(page.getByRole('link', { name: texts('te').Sidebar.inbox }).first()).toBeVisible();

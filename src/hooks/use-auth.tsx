@@ -20,6 +20,7 @@ import {
   isAccountRole,
   type AccountRole,
 } from '@/lib/auth/roles';
+import { forgetPlaces } from '@/components/inbox/saved-places';
 
 interface Profile {
   id: string;
@@ -395,6 +396,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const db = createClient();
     const result = await db.auth.signOut();
     if (result.error) throw new Error(result.error.message);
+    forgetPlaces();
     setUser(null);
     setProfile(null);
     setAccount(null);

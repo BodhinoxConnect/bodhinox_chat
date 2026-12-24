@@ -53,7 +53,7 @@ describe('setupSteps', () => {
 
   it('offers Connect Meta once ads are on, with the later steps waiting on it', () => {
     const steps = setupSteps({ ...base, connected: false, adAccounts: 0, pageId: null });
-    expect(byKey(steps, 'connect')).toMatchObject({ done: false, blocked: false, href: '/settings?tab=ads' });
+    expect(byKey(steps, 'connect')).toMatchObject({ done: false, blocked: false, href: '/ads?tab=setup' });
     expect(byKey(steps, 'adAccount').blocked).toBe(true);
     expect(byKey(steps, 'page').blocked).toBe(true);
     expect(byKey(steps, 'permissions')).toMatchObject({ done: false, blocked: true });

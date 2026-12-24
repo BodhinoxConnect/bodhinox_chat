@@ -46,7 +46,7 @@ export function GoogleSheetsForm({ node, allNodes, onUpdateConfig }: { node: Bui
   const text = (field: "spreadsheet_id" | "sheet") => (typeof cfg[field] === "string" ? (cfg[field] as string) : "");
   return (
     <>
-      {caps && !caps.sheets && <p className="text-xs text-amber-500">{t("notConnected")}</p>}
+      {caps && !caps.sheets && <p className="text-xs text-amber-700 dark:text-amber-400">{t("notConnected")}</p>}
       <div>
         <label htmlFor={id("op")} className={label}>{t("title")}</label>
         <Select value={op} onValueChange={(next) => onUpdateConfig(next === "insert_row" ? { op: next, match: undefined, var_map: undefined } : { op: next })}>
@@ -93,7 +93,7 @@ export function GoogleSheetsForm({ node, allNodes, onUpdateConfig }: { node: Bui
                 onUpdateConfig({ columns: columns.map((x, j) => (j === i ? { ...x, value: next } : x)) });
               }} />
               <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")}
-                onClick={() => onUpdateConfig({ columns: columns.filter((_, j) => j !== i) })} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                onClick={() => onUpdateConfig({ columns: columns.filter((_, j) => j !== i) })} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="size-3.5" />
               </Button>
             </div>
@@ -114,7 +114,7 @@ export function GoogleSheetsForm({ node, allNodes, onUpdateConfig }: { node: Bui
               <Input aria-label={`${tf("varName")} ${i + 1}`} value={m.var_key} placeholder={tf("varKeyPlaceholder")} className="bg-muted font-mono text-xs"
                 onChange={(e) => onUpdateConfig({ var_map: varMap.map((x, j) => (j === i ? { ...x, var_key: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") } : x)) })} />
               <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")}
-                onClick={() => onUpdateConfig({ var_map: varMap.filter((_, j) => j !== i) })} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                onClick={() => onUpdateConfig({ var_map: varMap.filter((_, j) => j !== i) })} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="size-3.5" />
               </Button>
             </div>

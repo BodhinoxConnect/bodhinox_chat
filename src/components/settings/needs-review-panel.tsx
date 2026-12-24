@@ -14,14 +14,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import { formatDate } from '@/lib/format/date';
 import type { NeedsReviewItem, NeedsReviewPage } from '@/lib/needs-review/review';
+import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading } from './settings-row';
 
 export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const t = useTranslations('NeedsReview');
@@ -96,63 +96,57 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   }
 
   const next = () => void load(Math.floor((items?.length ?? 0) / pageSize));
-  const head = <SettingsPanelHead title={t('title')} description={t('subtitle')} />;
+  const head = <SettingsPanelHead title={t('title')} description={t('subtitle')} note />;
   if (failed && !items) return <div>{head}<InlineError message={t('failed')} onRetry={() => void load(0)} /></div>;
-  if (!items) return <div>{head}<PageLoading rows={4} /></div>;
+  if (!items) return <div>{head}<SettingsLoading rows={4} /></div>;
   if (!items.length) return <div>{head}<EmptyState icon={CircleCheck} title={t('empty')} body={t('emptyBody')} /></div>;
 
   return (
     <div data-support-area="settings.needs-review">
       {head}
-      <GroupedList header={t('count', { count: total })}>
+      <SettingsGroup title={t('count', { count: total })}>
         {items.map((item) => (
-          <GroupedListRow
-            key={item.id}
-            title={t(`kinds.${item.kind}`)}
-            subtitle={
-              <span className="flex flex-wrap items-center gap-x-2">
-                <span>{t(`reasons.${item.reason}`)}</span>
-                <span aria-hidden>·</span>
-                <span>{formatDate(item.created_at, { style: 'datetime', locale, timeZone })}</span>
-                {item.contact ? (
-                  <>
-                    <span aria-hidden>·</span>
-                    <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
-                      {item.contact.name || t('unnamed')}
-                    </Link>
-                  </>
+          // A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
+          <div key={item.id} className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
+              <div className="min-w-0 flex-1 basis-56">
+                <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
+                  {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
+                </div>
+                {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
+                    {item.contact ? (
+                      <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
+                        {item.contact.name || t('unnamed')}
+                      </Link>
+                    ) : null}
+                    {item.contact && item.conversation_id ? <span aria-hidden className="text-muted-foreground">·</span> : null}
+                    {item.conversation_id ? (
+                      <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
+                        {t('openChat')}
+                      </Link>
+                    ) : null}
+                    {item.kind === 'instagram_comment' ? (
+                      <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
+                        {t('openComments')}
+                      </Link>
+                    ) : null}
+                  </div>
                 ) : null}
-                {item.kind === 'instagram_comment' ? (
-                  <>
-                    <span aria-hidden>·</span>
-                    <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
-                      {t('openComments')}
-                    </Link>
-                  </>
-                ) : null}
-                {item.conversation_id ? (
-                  <>
-                    <span aria-hidden>·</span>
-                    <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
-                      {t('openChat')}
-                    </Link>
-                  </>
-                ) : null}
-              </span>
-            }
-            trailing={
-              <span className="flex shrink-0 items-center gap-2">
-                <Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void resolve(item, 'send_again')}>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'send_again')}>
                   {item.can_send_again ? t('sendAgain') : t('markNotSent')}
                 </Button>
-                <Button size="sm" disabled={busy === item.id} onClick={() => void resolve(item, 'was_sent')}>
+                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'was_sent')}>
                   {t('wasSent')}
                 </Button>
-              </span>
-            }
-          />
+              </div>
+            </div>
+          </div>
         ))}
-      </GroupedList>
+      </SettingsGroup>
       {items.length < total && (
         <div className="mt-4 flex justify-center">
           {failed ? (

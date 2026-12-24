@@ -99,7 +99,7 @@ export default function InstagramDefaultReplyPage() {
     <div data-support-area="instagram.default-reply">
       <PageHeader title={t('title')} subtitle={t('description')} />
       {accounts.length >= 2 && (
-        <div className="mb-4 flex flex-col gap-1.5 text-xs font-medium sm:max-w-xs">
+        <div className="mb-4 flex flex-col gap-1.5 text-xs font-medium sm:max-w-sm">
           <span>{t('forAccount')}</span>
           <InstagramAccountSelect accounts={accounts} value={account} onChange={setChosenAccount} emptyLabel={t('allAccounts')} />
         </div>
@@ -111,7 +111,7 @@ export default function InstagramDefaultReplyPage() {
         <EmptyState icon={MessageSquareReply} title={t('noFlow')} body={canEdit ? undefined : t('adminOnly')} action={createButton} />
       )}
       {!!replies?.length && (
-        <GroupedList header={t('flow')} footer={canEdit ? undefined : t('adminOnly')}>
+        <GroupedList footer={canEdit ? undefined : t('adminOnly')}>
           {replies.map((flow) => {
             const on = flow.status === 'active';
             return (
