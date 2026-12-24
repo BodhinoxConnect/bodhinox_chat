@@ -36,7 +36,7 @@ Pop-ups:
 Pop-ups:
 
 - [x] ai-translate (menu)
-- [ ] ai-thread-banner (menu): could not be opened: no Khaga button on the chats tried, because their 24-hour window is closed.
+- [x] ai-thread-banner (menu): opened in round 2 at 320px, light and dark.
 - [x] bot-pause-control (menu)
 - [x] composer-extras (popover)
 - [x] consent (menu)
@@ -50,8 +50,8 @@ Pop-ups:
 - [x] media-picker (dialog): Opened from the store editor, not from a chat.
 - [ ] media-lightbox (dialog): not reached: no photo or video in the chats opened.
 - [x] message-actions (popover)
-- [ ] message-composer (dialog, 2 menus): menus opened; not every window.
-- [ ] message-thread (dialog, 3 menus): menus opened; its confirm window was not.
+- [x] message-composer (dialog, 2 menus): round 2 opened every window in its More menu at 320px.
+- [x] message-thread (dialog, 3 menus): round 2 opened both Block windows (closed with Cancel).
 - [x] new-message-dialog (dialog)
 - [ ] ticket-preview (menu): not reached: the ticket part did not show in the contact panel.
 - [x] quick-reply-picker (dialog)
@@ -105,7 +105,7 @@ Pop-ups:
 Pop-ups:
 
 - [x] api-campaign-dialog (dialog)
-- [ ] broadcast-actions (2 dialogs, menu): menu opened; its two confirm windows were not.
+- [ ] broadcast-actions (2 dialogs, menu): menu and Delete window opened; its other confirm window was not.
 - [x] campaign-ui (menu)
 - [x] combined-report-dialog (dialog)
 - [x] new-broadcast-menu (menu)
@@ -136,7 +136,7 @@ Pop-ups:
 
 Pop-ups:
 
-- [ ] automation-basics (dialog): not opened: Set up goes straight to the existing draft.
+- [x] automation-basics (dialog): opened in round 2 at 320px.
 - [x] copy-to-flow-dialog (dialog)
 - [x] why-failing-sheet (sheet)
 - [x] keyword-list (dialog)
@@ -148,13 +148,13 @@ Pop-ups:
 - [x] dry-run-panel (sheet)
 - [x] flow-builder (2 menus): Fixed: the simple builder said When twice; its trigger name was cut. Menus and five step forms opened.
 - [x] flow-canvas (dialog, popover, menu): Fixed: the trigger panel said the trigger three times. Add step, details and canvas help opened.
-- [ ] flow-list (3 dialogs, popover, 3 menus): menus opened; its confirm windows were not.
+- [ ] flow-list (3 dialogs, popover, 3 menus): menus, Delete and Rename opened; not its third window.
 - [ ] actions-form (dialog): the Actions step was opened, not its window.
 - [x] fields (popover)
 - [ ] message-bubble (menu): reactions opened; its menu was not.
 - [ ] question-forms (popover): the Ask question step was opened, not its own small list.
 - [x] variable-picker (popover): Fixed: plain names instead of raw code that was cut off.
-- [ ] header (2 dialogs, sheet, menu): More menu and Flow settings opened; not every window.
+- [ ] header (2 dialogs, sheet, menu): Dry run, Test mode, Flow settings, Why is this failing and Move to Deleted opened; Delete forever did not open.
 - [ ] trigger-stack (dialog): could not be opened: the demo flow shows no Add trigger button.
 - [ ] version-bar (dialog, sheet, menu): versions list opened; its confirm window was not.
 - [x] sequence-editor (2 sheets, menu): Fixed: Rename is a small window.
@@ -198,7 +198,7 @@ Pop-ups:
 ## Help and support
 
 - [x] `/support`: Left: plain browser list for the area (an end-to-end test uses it).
-- [ ] `side panel: Khaga Support`: opened at 1024px through the setup guide only; not at 320px or in dark.
+- [x] `side panel: Khaga Support`: round 2 opened it at 320px, light and dark.
 
 Pop-ups:
 
@@ -291,4 +291,31 @@ Pop-ups:
 - Phone top bar shortens "Campaigns" and "Automation" at 320px, because the round back button and icons share the row.
 - "color" and "colour", "shop" and "store" are mixed across the app.
 - Two settings labels still say New: website chat and incoming links.
-- Only windows opened at 1024px in light mode are ticked; most were not opened again on a phone or in dark mode.
+- Round 1 opened windows at 1024px in light mode. Round 2 opened about 100 windows, menus and lists again at 320px, in light and dark; windows named in neither round's notes were not opened again on a phone.
+
+## Round 2 (second full round, 24 December 2026)
+
+Checked: Hallmark's slop check on every file changed in round 1; about 41 screens at 320px and 56 at 1024px, in light and dark; the windows and menus above at 320px. Sign in, create account, reset password and an expired reset link were looked at again at 320px in light mode, signed out.
+
+Fixed:
+
+- Faint counts, call lengths, badges and letter counters darkened; faint tag names (about 2 to 1 contrast) now readable in light and dark.
+- Words no longer cut: notification titles, Instagram account defaults and time saved, names in "Top automations", Inbox filter choices on a phone, the small tiles in both chat menus ("Unread", "Remind", "Booking").
+- The spend condition in segments is typed and shown as normal money. Saved segments keep the same meaning.
+- "Interactive message" no longer opens with a red error before anything is typed.
+- Bigger remove buttons on keywords and a bigger tap area on "Fix it".
+- Leftover arrow and dash decorations removed; empty lists say what to add first.
+
+Second look: the changed Inbox menus, filter, message window, tags, segment money box, Instagram home, notifications and Top automations were seen again after the change. The slop check was run again on all round 2 files. What it still reports is the settled look or a false alarm: reduced motion is handled once for the whole app in `studio.css`.
+
+## Choices made for you
+
+- White words on the blue and red buttons stay as they are (contrast 3.0 to 3.6). It is the theme's own colour; changing it changes every screen.
+- One-line list descriptions and long chart names may still end in "...". Two lines everywhere would make the lists much longer.
+- The phone top bar still shortens "Campaigns" and "Automation" at 320px.
+- Hallmark's own look (its fonts, colours and stamp) was not used; only its checks were.
+
+## Found, not changed (another session's files)
+
+- Send products window (`src/components/commerce/catalog/send-product-dialog.tsx`) at 320px: its three tabs are cut to "One ...", "Prod...", "Catal...", its headings are in capitals and product names are cut.
+- Add appointment window at 320px: "Shared calendar" is cut.
