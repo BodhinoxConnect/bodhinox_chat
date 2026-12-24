@@ -29,6 +29,27 @@ test.describe('settings save bar', () => {
     const saved = await withDb(async (db) => (await db.query('SELECT name, slug FROM accounts WHERE id=$1', [workspace.accountId])).rows[0] as { name: string; slug: string });
     expect(saved).toEqual({ name, slug });
   });
+
+  // The form used to appear before the signed-in person's workspace was known and to start again when it was,
+  // dropping what had been typed.
+  test('keeps typed text when the workspace is slow to arrive', async ({ page }) => {
+    await login(page, workspace.owner);
+    let held = 0;
+    await page.route('**/api/crm/profiles?*', async (route) => {
+      held += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      await route.continue();
+    });
+    await page.goto('/settings?tab=workspace');
+    const field = page.locator('#workspace-name');
+    await expect(field).toBeEnabled();
+    await field.fill('Typed early');
+    // Longer than the wait above.
+    await page.waitForTimeout(7_000);
+    expect(held).toBeGreaterThan(0);
+    await expect(field).toHaveValue('Typed early');
+    await expect(page.locator('#workspace-slug')).toHaveValue('typed-early');
+  });
 });
 
 // Settings › Channels: the Connect choosers. Instagram is off in local and CI runs, so these tests stub the

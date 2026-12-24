@@ -9,7 +9,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CircleAlert } from 'lucide-react';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup } from '@/components/settings/settings-row';
+import { SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsList, SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -83,7 +83,10 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, canEditSettings, canManageMembers } = useAuth();
+  const { accountId, profileLoading, canEditSettings, canManageMembers } = useAuth();
+  // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
+  // arrives and drop what the person had already typed or clicked.
+  const ready = Boolean(accountId) || !profileLoading;
   const plan = usePlan();
   const unsavedSections = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
@@ -147,14 +150,14 @@ function SettingsPageInner() {
   // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
   // which holds those cards now; the hash is kept so the card scrolls into view.
   useEffect(() => {
-    if (section !== 'inbox') return;
+    if (section !== 'inbox' || !ready) return;
     const anchor = window.location.hash.slice(1);
     if (!ASSIGNMENT_ANCHORS.includes(anchor)) return;
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', 'assignment');
     router.replace(`/settings?${params.toString()}#${anchor}`, { scroll: false });
     window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-  }, [section, searchParams, router]);
+  }, [section, searchParams, router, ready]);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
@@ -174,6 +177,10 @@ function SettingsPageInner() {
     paneRef.current?.scrollTo({ top: 0 });
     paneRef.current?.closest('main')?.scrollTo({ top: 0 });
   }, [paneKey, openedApp]);
+  // A link to a card (#webhooks): the browser looked for it before the pane was there.
+  useEffect(() => {
+    if (ready) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [ready]);
 
   /** Leaving with unsaved changes drops them: ask first. */
   const mayLeave = async () => unsavedSections.size === 0
@@ -345,7 +352,7 @@ function SettingsPageInner() {
           <SettingsSectionProvider section={paneKey}>
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
-          {showReview ? (
+          {!ready ? <SettingsLoading rows={4} /> : showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
           </div>

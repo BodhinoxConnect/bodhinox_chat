@@ -83,7 +83,7 @@ test('an admin limits, archives, brings back and deletes templates', async ({ pa
   const team = page.getByRole('button', { name: `Edit ${TEAM}`, exact: true });
   // The section mounts again once the workspace is known, which drops an early click.
   await expect(async () => {
-    await page.getByRole('tab', { name: /^Groups/ }).click();
+    await page.getByRole('tab', { name: /^Teams/ }).click();
     await expect(team).toBeVisible({ timeout: 5_000 });
   }).toPass();
   await team.locator('xpath=following-sibling::button').click();
