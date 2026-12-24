@@ -120,9 +120,9 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
     { kind: "product_list", icon: LayoutList },
     { kind: "catalog", icon: Store },
   ];
-  // Apple-style: small uppercase section labels, inset cards, fields without boxes inside the
+  // Apple-style: small section labels, inset cards, fields without boxes inside the
   // message card (built the way the customer sees it), pill buttons.
-  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+  const label = "text-muted-foreground block px-1 pb-1 text-[13px] font-semibold";
   const bare = "w-full bg-transparent outline-none placeholder:text-muted-foreground/70";
   const setSectionTitle = (index: number, title: string) =>
     setSections((prev) => prev.map((s, i) => (i === index ? { ...s, title } : s)));
@@ -151,12 +151,12 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
                 aria-selected={kind === k}
                 onClick={() => setKind(k)}
                 className={cn(
-                  "inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "inline-flex min-h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-1 text-[13px] leading-4 sm:px-2 font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                   kind === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Icon className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{t(`kinds.${k}`)}</span>
+                <Icon className="size-3.5 shrink-0 max-sm:hidden" aria-hidden />
+                <span className="min-w-0 break-words">{t(`kinds.${k}`)}</span>
               </button>
             ))}
           </div>
@@ -201,11 +201,11 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
                   {section.products.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {section.products.map((p) => (
-                        <span key={p.id} className="bg-card ring-border/60 inline-flex h-6 max-w-full items-center gap-1 rounded-full pr-0.5 pl-2.5 text-[12px] ring-1">
-                          <span className="truncate">{p.name}</span>
+                        <span key={p.id} className="bg-card ring-border/60 inline-flex min-h-6 max-w-full items-center gap-1 rounded-xl pr-0.5 pl-2.5 text-[12px] ring-1">
+                          <span className="min-w-0 break-words">{p.name}</span>
                           <button type="button" aria-label={t("removeProduct", { name: p.name })}
                             onClick={() => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, products: s.products.filter((x) => x.id !== p.id) } : s)))}
-                            className="text-muted-foreground hover:text-foreground hover:bg-muted grid size-5 place-items-center rounded-full">
+                            className="text-muted-foreground hover:text-foreground hover:bg-muted grid size-5 shrink-0 place-items-center rounded-full">
                             <X className="size-3" aria-hidden />
                           </button>
                         </span>

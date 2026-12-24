@@ -20,7 +20,7 @@ import { SlotSelector } from './slot-selector';
 import { apiRequest, useFailureText, type AppointmentConfig } from './shared';
 
 /** A menu at the end of a grouped row: no box of its own. */
-const rowSelect = cn(groupedControl, 'min-h-9 w-auto min-w-0 text-ellipsis gap-1.5 pe-1 text-[15px] text-muted-foreground');
+const rowSelect = cn(groupedControl, 'min-h-9 w-auto min-w-0 gap-1.5 text-end leading-5 whitespace-normal *:data-[slot=select-value]:block *:data-[slot=select-value]:text-end *:data-[slot=select-value]:line-clamp-none data-[size=default]:h-auto pointer-coarse:min-h-11 pointer-coarse:data-[size=default]:h-auto pe-1 text-[15px] text-muted-foreground');
 
 /** Locations offering a service, and whether it is pooled there (pure; tested). */
 export function offeringChoices(config: Pick<AppointmentConfig, 'offerings' | 'locations' | 'staff'>, serviceId: string) {
