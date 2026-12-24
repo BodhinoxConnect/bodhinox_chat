@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { cpm, ctr, customRange, formatPercent, presetRange, ratio, resultKindOf } from './ads-shared';
+import { cpm, ctr, customRange, formatPercent, presetRange, ratio, resultKindOf, startsNewAd } from './ads-shared';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
+
+it('starts a new ad from any ad but an edit or A/B variant that was not made, or a removed one', () => {
+  const plain = { variantOf: null, replacesAdId: null };
+  expect(startsNewAd({ status: 'failed', ...plain })).toBe(true);
+  expect(startsNewAd({ status: 'discarded', ...plain })).toBe(false);
+  for (const made of [{ variantOf: 'a', replacesAdId: null }, { variantOf: 'a', replacesAdId: '1' }, { variantOf: null, replacesAdId: '1' }]) {
+    expect(startsNewAd({ status: 'failed', ...made })).toBe(false);
+    expect(startsNewAd({ status: 'created', ...made })).toBe(true);
+  }
+});
 
 describe('ranges', () => {
   it("match Meta's fixed ranges, which end yesterday", () => {

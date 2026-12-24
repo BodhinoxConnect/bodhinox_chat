@@ -51,6 +51,17 @@ export async function syncedAdAccountsTx(tx: TenantTransaction, accountId: strin
 }
 
 /**
+ * The currency of a linked ad account; of the primary one while an object's ad account is not known yet. Null when
+ * there is none. Every path that sends money to Meta checks it with moneyMatchesMeta (currency.ts).
+ */
+export async function adAccountCurrencyTx(tx: TenantTransaction, accountId: string, adAccountId: string | null): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
+    WHERE account_id=${accountId}::uuid AND CASE WHEN ${adAccountId}::text IS NULL THEN is_primary ELSE ad_account_id=${adAccountId}::text END
+    LIMIT 1`;
+  return row?.currency ?? null;
+}
+
+/**
  * Inside finishConnection's transaction: the chosen ad account becomes the
  * only primary; rows of an earlier connection go (a reconnect starts clean).
  */

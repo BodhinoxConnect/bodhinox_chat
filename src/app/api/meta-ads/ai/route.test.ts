@@ -7,6 +7,7 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 }));
 const h = vi.hoisted(() => ({
   enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini' as string | null, calls: [] as unknown[][],
+  options: [] as unknown[],
   image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]),
 }));
 
@@ -34,8 +35,8 @@ vi.mock('@/lib/ai/budget', () => ({
 }));
 vi.mock('@/lib/ai/ad-creative', async (original) => ({
   ...(await original<typeof import('@/lib/ai/ad-creative')>()),
-  suggestAdCopy: async (args: { kind: string; brief: string }) => { h.calls.push(['copy', args.kind, args.brief]); return [{ primaryText: 'A', headline: 'B', description: null }]; },
-  generateAdImage: async () => { h.calls.push(['image']); return h.image; },
+  suggestAdCopy: async (args: { kind: string; brief: string; tone?: string }) => { h.calls.push(['copy', args.kind, args.brief]); h.options.push(args.tone); return [{ primaryText: 'A', headline: 'B', description: null }]; },
+  generateAdImage: async (_c: unknown, _p: string, _f: unknown, shape?: string) => { h.calls.push(['image']); h.options.push(shape); return h.image; },
 }));
 vi.mock('@/lib/meta-ads/create', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/create')>()),
@@ -48,7 +49,7 @@ import { POST } from './route';
 const post = (body: unknown) => POST(new Request('http://x/api/meta-ads/ai', { method: 'POST', body: JSON.stringify(body) }));
 
 beforeEach(() => {
-  Object.assign(h, { enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini', calls: [], image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) });
+  Object.assign(h, { enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini', calls: [], options: [], image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) });
   __resetRateLimitForTests();
 });
 
@@ -77,6 +78,16 @@ it('writes copy under one metered request', async () => {
   const res = await post({ action: 'copy', kind: 'whatsapp', brief: ' Diwali lamps ' });
   expect(await res.json()).toEqual({ variants: [{ primaryText: 'A', headline: 'B', description: null }] });
   expect(h.calls).toEqual([['copy', 'whatsapp', 'Diwali lamps'], ['finish', false]]);
+});
+
+it('takes Messenger and a listed tone or shape, and refuses other values before any spend', async () => {
+  expect((await post({ action: 'copy', kind: 'messenger', brief: 'Lamps', tone: 'warm' })).status).toBe(200);
+  expect((await post({ action: 'image', adAccountId: '555', prompt: 'lamps', shape: 'tall' })).status).toBe(200);
+  expect(h.options).toEqual(['warm', 'tall']);
+  h.calls = [];
+  for (const tone of ['angry', '', null]) expect((await post({ action: 'copy', kind: 'whatsapp', brief: 'x', tone })).status).toBe(400);
+  for (const shape of ['wide', '', null]) expect((await post({ action: 'image', adAccountId: '555', prompt: 'x', shape })).status).toBe(400);
+  expect(h.calls).toEqual([]);
 });
 
 it('makes an image, meters it, refuses a non-image, and uploads it to the ad account', async () => {

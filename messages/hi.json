@@ -284,13 +284,18 @@
       "heroDescription": "आपकी बातचीत, रिश्ते और अवसर, सब एक ही जगह।",
       "openInbox": "इनबॉक्स खोलें",
       "aiLabel": "BODHINOX / इंटेलिजेंस",
-      "greeting": "नमस्ते, {name}"
+      "greeting": "नमस्ते {name}, Bodhinox में आपका स्वागत है",
+      "seeAnalytics": "एनालिटिक्स देखें",
+      "channels": "चैनल",
+      "workspace": "वर्कस्पेस",
+      "help": "सहायता और एनालिटिक्स",
+      "setupGuide": "सेटअप गाइड"
     },
     "quickActions": {
-      "newContact": "नया संपर्क",
-      "newDeal": "नई लीड",
-      "newBroadcast": "नया ब्रॉडकास्ट",
-      "newAutomation": "नया ऑटोमेशन",
+      "newContact": "संपर्क जोड़ें",
+      "newDeal": "लीड जोड़ें",
+      "newBroadcast": "कैंपेन जोड़ें",
+      "newAutomation": "ऑटोमेशन जोड़ें",
       "instagramHome": "Instagram होम"
     },
     "activityFeed": {
@@ -325,15 +330,10 @@
       }
     },
     "conversationsChart": {
-      "title": "समय के साथ बातचीत",
-      "days": "{count} दिन",
-      "rangeLabel": "तारीखों की अवधि",
+      "title": "समय के साथ मैसेज",
       "noActivity": "इस अवधि में कोई मैसेज नहीं",
       "incoming": "आए हुए",
-      "outgoing": "भेजे गए",
-      "tooltipIncoming": "{count} आए हुए",
-      "tooltipOutgoing": "{count} भेजे गए",
-      "ariaLabel": "हर दिन की बातचीत"
+      "outgoing": "भेजे गए"
     },
     "pipelineDonut": {
       "title": "पाइपलाइन की वैल्यू",
@@ -342,21 +342,11 @@
       "total": "कुल",
       "ariaLabel": "चरण के हिसाब से पाइपलाइन की वैल्यू"
     },
-    "responseTimeChart": {
-      "title": "पहले जवाब का मीडियन समय",
-      "target": "लक्ष्य {minutes} मि",
-      "thisWeek": "इस हफ़्ते:",
-      "lastWeek": "पिछले हफ़्ते:",
-      "noReplies": "अभी कोई जवाब दर्ज नहीं",
-      "avgMinutes": "मीडियन मिनट"
-    },
     "emptyState": {
       "title": "अभी पर्याप्त डेटा नहीं है"
     },
     "operations": {
       "title": "ऑपरेशन",
-      "range": "अवधि",
-      "days": "पिछले {count} दिन",
       "error": "ऑपरेशन रीफ़्रेश नहीं हो सका। पहले से लोड किया गया डेटा पुराना हो सकता है।",
       "retry": "फिर कोशिश करें",
       "loading": "ऑपरेशन लोड हो रहा है…",
@@ -400,39 +390,48 @@
       "topFailingFlow": "सबसे ज़्यादा असफल फ़्लो: {name}",
       "automations": "ऑटोमेशन",
       "flows": "फ़्लो",
-      "latestBroadcast": "सबसे नया ब्रॉडकास्ट",
+      "latestBroadcast": "सबसे नया कैंपेन",
       "delivered": "डिलीवर हुए",
       "read": "पढ़े गए",
       "replied": "जवाब मिले",
-      "broadcastEmpty": "अभी कोई ब्रॉडकास्ट नहीं।",
+      "broadcastEmpty": "अभी कोई कैंपेन नहीं।",
       "health": {
         "connected": "कनेक्ट है",
         "disconnected": "डिसकनेक्ट है",
         "unavailable": "स्थिति उपलब्ध नहीं",
         "loading": "कनेक्शन जाँचा जा रहा है…",
-        "quality": "क्वालिटी: {value}",
-        "limit": "मैसेज सीमा: {value}",
         "perDay": "{count} / दिन",
         "unlimited": "असीमित",
         "unknown": "अनजान",
-        "settings": "कनेक्शन सेटिंग्स",
         "retry": "फिर कोशिश करें",
         "ratings": {
           "GREEN": "अच्छी",
           "YELLOW": "मध्यम",
           "RED": "कम",
           "UNKNOWN": "अनजान"
-        }
-      }
+        },
+        "connectHint": "चैट शुरू करने के लिए अपना बिज़नेस नंबर कनेक्ट करें।",
+        "connect": "कनेक्ट करें",
+        "manage": "मैनेज करें",
+        "qualityLabel": "क्वालिटी रेटिंग",
+        "limitLabel": "मैसेजिंग सीमा",
+        "attention": "ध्यान देना ज़रूरी है",
+        "notConnected": "कनेक्ट नहीं है",
+        "instagramHint": "मैसेज और कमेंट का जवाब देने के लिए अकाउंट कनेक्ट करें।",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "लाइव",
+        "currentPlan": "मौजूदा प्लान:",
+        "viewPlans": "प्लान देखें"
+      },
+      "period": "सभी चैनल, पिछले {count} दिन"
     },
     "onboarding": {
-      "title": "शुरुआत करें",
       "progress": "{total} में से {done} पूरे",
       "dismiss": "चेकलिस्ट छिपाएँ",
       "steps": {
         "whatsapp": "WhatsApp नंबर कनेक्ट करें",
         "contacts": "संपर्क जोड़ें या इंपोर्ट करें",
-        "templates": "मैसेज टेम्पलेट बनाएँ",
+        "templates": "मैसेज टेम्पलेट जोड़ें",
         "automation": "फ़्लो या ऑटोमेशन बनाएँ",
         "team": "टीममेट को आमंत्रित करें"
       },
@@ -441,7 +440,46 @@
         "allowMessages": "Instagram में \"Allow access to messages\" चालू करें",
         "firstCommentAutomation": "अपना पहला कमेंट ऑटोमेशन बनाएँ"
       },
-      "channel": "चैनल"
+      "channel": "चैनल",
+      "done": "पूरा हुआ",
+      "hints": {
+        "whatsapp": "वह नंबर जोड़ें जिस पर आपके ग्राहक लिखते हैं, ताकि चैट यहाँ आएँ।",
+        "contacts": "लोगों को एक-एक करके जोड़ें, या फ़ाइल इंपोर्ट करें।",
+        "templates": "पहला मैसेज आप भेजें, इसके लिए WhatsApp को मंज़ूर टेम्पलेट चाहिए।",
+        "instagramConnect": "इसके बाद Instagram के मैसेज और कमेंट आपके इनबॉक्स में आते हैं।",
+        "instagramAllowMessages": "यह Instagram ऐप का एक स्विच है। इसके बिना मैसेज आपके इनबॉक्स तक नहीं पहुँच सकते।",
+        "instagramCommentAutomation": "कमेंट का जवाब अपने-आप दें और निजी मैसेज में बात आगे बढ़ाएँ।",
+        "automation": "जब आप उपलब्ध न हों, तब भी आम सवालों के जवाब मिलते रहें।",
+        "team": "इनबॉक्स साझा करें और एक-दूसरे को चैट असाइन करें।"
+      },
+      "actions": {
+        "whatsapp": "कनेक्ट करें",
+        "contacts": "संपर्क जोड़ें",
+        "templates": "टेम्पलेट जोड़ें",
+        "instagramConnect": "कनेक्ट करें",
+        "instagramAllowMessages": "सेटिंग्स खोलें",
+        "instagramCommentAutomation": "ऑटोमेशन जोड़ें",
+        "automation": "ऑटोमेशन जोड़ें",
+        "team": "आमंत्रित करें"
+      },
+      "titles": {
+        "whatsapp": "अपना WhatsApp Business अकाउंट सेट अप करें",
+        "instagram": "अपना Instagram अकाउंट सेट अप करें"
+      },
+      "left": "{count, plural, one {# चरण बाकी} other {# चरण बाकी}}",
+      "allSteps": "सभी चरण",
+      "guide": "सेटअप गाइड",
+      "need": "आपको चाहिए:",
+      "needs": {
+        "whatsapp": "आपके बिज़नेस का फ़ोन नंबर और Facebook लॉगिन।",
+        "contacts": "फ़ोन नंबर के साथ नाम, या CSV फ़ाइल।",
+        "templates": "जो आप भेजना चाहते हैं, वह टेक्स्ट। फिर WhatsApp उसकी जाँच करता है।",
+        "instagramConnect": "Instagram प्रोफ़ेशनल अकाउंट और उसका लॉगिन।",
+        "instagramAllowMessages": "वह फ़ोन जिसमें आपका Instagram ऐप है।",
+        "instagramCommentAutomation": "वह शब्द जिसे ढूँढना है और वह जवाब जो भेजना है।",
+        "automation": "एक सवाल जो आपके ग्राहक अक्सर पूछते हैं, और उसका जवाब।",
+        "team": "आपके टीममेट का ईमेल पता।"
+      }
     },
     "nextMoves": {
       "title": "अगले कदम",
@@ -464,11 +502,58 @@
       "adSpendNone": "खर्च देखने के लिए Meta विज्ञापन कनेक्ट करें",
       "aiHandled": "Khaga AI ने आज सँभालीं",
       "aiHandledSub": "7 दिन में {week}, बिना किसी व्यक्ति के बंद हुईं",
-      "failed": "बिज़नेस के आँकड़े लोड नहीं हुए।"
+      "failed": "बिज़नेस के आँकड़े लोड नहीं हुए।",
+      "title": "आपका बिज़नेस",
+      "profile": "बिज़नेस प्रोफ़ाइल देखें",
+      "settings": "वर्कस्पेस सेटिंग्स"
     },
     "templates": {
       "seeAll": "सभी देखें",
       "title": "टेम्पलेट से शुरू करें"
+    },
+    "usage": {
+      "title": "प्लान का इस्तेमाल",
+      "seeAll": "सभी देखें",
+      "upgrade": "प्लान अपग्रेड करें"
+    },
+    "tools": {
+      "title": "टूल",
+      "link": {
+        "title": "WhatsApp लिंक और QR कोड",
+        "sub": "चैट शुरू कराने के लिए इसे कहीं भी शेयर करें।"
+      },
+      "website": {
+        "title": "वेबसाइट चैट बटन",
+        "sub": "विज़िटर आपकी साइट से ही आपको मैसेज कर सकें।"
+      },
+      "store": {
+        "title": "ऑनलाइन स्टोर",
+        "sub": "अपने खुद के शॉप पेज से बेचें।"
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "कई ग्राहकों को एक साथ मैसेज भेजें",
+        "sub": "WhatsApp पर चुने हुए ग्रुप को ऑफ़र या खबर भेजें।",
+        "action": "कैंपेन जोड़ें",
+        "message": "नया आया है: लेदर टोट",
+        "cta": "अभी खरीदें",
+        "reply": "मुझे यह खरीदना है",
+        "reply2": "क्या यह स्टॉक में है?",
+        "reply3": "और कौन से रंग हैं?"
+      },
+      "ads": {
+        "title": "WhatsApp चैट खोलने वाले विज्ञापन",
+        "sub": "लोग आपके Facebook या Instagram विज्ञापन पर टैप करके आपको लिखते हैं।",
+        "action": "विज्ञापन खोलें",
+        "sponsored": "प्रायोजित",
+        "cta": "WhatsApp पर चैट करें",
+        "business": "आपका बिज़नेस",
+        "ask": "नमस्ते! मैंने आपका विज्ञापन देखा। क्या यह उपलब्ध है?",
+        "answer": "जी हाँ, उपलब्ध है! क्या आप और फ़ोटो देखना चाहेंगे?"
+      },
+      "pause": "एनिमेशन रोकें",
+      "play": "एनिमेशन चलाएँ"
     }
   },
   "Inbox": {
@@ -487,7 +572,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® कनेक्ट नहीं है। अपना अकाउंट कनेक्ट करने के लिए सेटिंग्स में जाएँ।",
-      "openConversationFailed": "वह बातचीत नहीं खुल सकी। दोबारा कोशिश करें।"
+      "openConversationFailed": "वह बातचीत नहीं खुल सकी। दोबारा कोशिश करें।",
+      "moreBanners": "{count} और",
+      "fewerBanners": "कम दिखाएँ"
     },
     "conversationList": {
       "viewingDot": "किसी टीममेट ने यह चैट खोल रखी है",
@@ -617,7 +704,8 @@
       "customFieldContains": "में शामिल है",
       "customFieldSet": "वैल्यू मौजूद है",
       "customFieldValue": "वैल्यू",
-      "applyFilter": "लागू करें"
+      "applyFilter": "लागू करें",
+      "olderInHistory": "पिछले 24 घंटों में कोई मैसेज नहीं आया। पुरानी चैट इतिहास में हैं।"
     },
     "messageThread": {
       "backToConversations": "बातचीत की सूची पर वापस जाएँ",
@@ -664,8 +752,8 @@
       "resolveFailed": "बातचीत अपडेट नहीं हो सकी। दोबारा कोशिश करें।",
       "senderAi": "Khaga AI",
       "senderAutomation": "ऑटोमेशन",
-      "senderBroadcast": "ब्रॉडकास्ट",
-      "senderBroadcastNamed": "ब्रॉडकास्ट · {name}",
+      "senderBroadcast": "कैंपेन",
+      "senderBroadcastNamed": "कैंपेन · {name}",
       "senderTeam": "आपकी टीम",
       "senderPhoneApp": "फ़ोन ऐप से भेजा गया",
       "senderFormerMember": "पूर्व सदस्य",
@@ -729,10 +817,10 @@
       "draftHint": "AI से जवाब का ड्राफ़्ट बनाने के लिए ✨ पर टैप करें — भेजने से पहले आप उसमें बदलाव कर सकते हैं",
       "sessionExpiredHint": "24 घंटे का सेशन खत्म हो गया। दोबारा संपर्क करने के लिए टेम्पलेट इस्तेमाल करें।",
       "templates": "टेम्पलेट",
-      "readOnlyPlaceholder": "सिर्फ़ देखने के लिए — व्यूअर चैट देख सकते हैं, जवाब नहीं दे सकते",
-      "sessionExpiredPlaceholder": "विंडो बंद है: उन तक पहुँचने के लिए टेम्पलेट भेजें",
+      "readOnlyPlaceholder": "सिर्फ़ देखने के लिए: व्यूअर चैट देख सकते हैं, जवाब नहीं दे सकते",
+      "sessionExpiredPlaceholder": "उन तक पहुँचने के लिए टेम्पलेट भेजें",
       "typeMessagePlaceholder": "मैसेज टाइप करें या क्विक रिप्लाई के लिए /",
-      "readOnlyTitle": "सिर्फ़ देखने के लिए — आपकी भूमिका मैसेज नहीं भेज सकती",
+      "readOnlyTitle": "सिर्फ़ देखने के लिए: आपकी भूमिका मैसेज नहीं भेज सकती",
       "recording": "रिकॉर्ड हो रहा है… {current} / {max}",
       "cancel": "रद्द करें",
       "stopAndAttach": "रोकें और अटैच करें",
@@ -741,16 +829,16 @@
       "video": "वीडियो",
       "document": "डॉक्यूमेंट",
       "voiceNote": "वॉइस नोट",
-      "sendTemplate": "टेम्पलेट भेजें",
+      "sendTemplate": "टेम्पलेट",
       "menuSend": "भेजें",
       "menuCompose": "लिखें",
       "menuFollowUp": "फ़ॉलो-अप",
-      "menuCreate": "बनाएँ",
+      "menuCreate": "जोड़ें",
       "createOrder": "ऑर्डर",
       "createQuote": "कोटेशन",
       "createDeal": "लीड",
       "createBooking": "बुकिंग",
-      "aiNotConfigured": "AI अभी सेट अप नहीं है — इसे सेटिंग्स → AI असिस्टेंट में चालू करें।",
+      "aiNotConfigured": "AI अभी सेट अप नहीं है। इसे सेटिंग्स › AI सेटअप में चालू करें।",
       "draftFailed": "जवाब का ड्राफ़्ट नहीं बन सका।",
       "draftEmpty": "असिस्टेंट ने कोई जवाब नहीं दिया।",
       "aiUnreachable": "Khaga से संपर्क नहीं हो सका। थोड़ी देर में दोबारा कोशिश करें।",
@@ -775,7 +863,7 @@
       "quickReplyNamePrompt": "इस क्विक रिप्लाई को नाम दें:",
       "quickReplySaved": "क्विक रिप्लाई के रूप में सहेजा गया।",
       "quickReplySaveError": "क्विक रिप्लाई सहेजा नहीं जा सका।",
-      "fileTooLarge": "फ़ाइल {size} MB की है — {kind} की सीमा {max} MB है।",
+      "fileTooLarge": "फ़ाइल {size} MB की है। {kind} की सीमा {max} MB है।",
       "mediaKind": {
         "image": "इमेज",
         "video": "वीडियो",
@@ -783,11 +871,11 @@
         "audio": "ऑडियो"
       },
       "uploadFailed": "अपलोड नहीं हो सका।",
-      "sendForm": "फ़ॉर्म भेजें",
-      "sendProducts": "प्रोडक्ट भेजें",
-      "sendPaymentLink": "पेमेंट लिंक भेजें",
+      "sendForm": "फ़ॉर्म",
+      "sendProducts": "प्रोडक्ट",
+      "sendPaymentLink": "पेमेंट लिंक",
       "mediaLibrary": "मीडिया लाइब्रेरी",
-      "sendStorefrontLink": "स्टोर का लिंक भेजें",
+      "sendStorefrontLink": "स्टोर का लिंक",
       "newLineHint": "नई लाइन के लिए Shift+Enter",
       "emoji": "इमोजी",
       "quickRepliesLoading": "क्विक रिप्लाई लोड हो रहे हैं…",
@@ -800,9 +888,9 @@
       "notePlaceholder": "अपनी टीम के लिए नोट लिखें (ग्राहक इसे कभी नहीं देखता)",
       "location": "लोकेशन",
       "addNote": "नोट जोड़ें",
-      "newOrder": "नया ऑर्डर",
-      "newQuote": "नया कोटेशन",
-      "newDeal": "नई लीड",
+      "newOrder": "ऑर्डर जोड़ें",
+      "newQuote": "कोटेशन जोड़ें",
+      "newDeal": "लीड जोड़ें",
       "windowClosedShort": "24 घंटे की विंडो के बाहर",
       "useTemplate": "टेम्पलेट इस्तेमाल करें",
       "windowOpen": "24 घंटे की विंडो में {time} बाकी",
@@ -975,7 +1063,7 @@
       "notSet": "सेट नहीं है",
       "addAddress": "पता फ़ील्ड जोड़ें",
       "manageTags": "टैग प्रबंधित करें",
-      "noAvailableTags": "पहले सेटिंग्स → फ़ील्ड और टैग में टैग बनाएँ।",
+      "noAvailableTags": "अभी कोई टैग नहीं। संपर्क में, टैग के नीचे जोड़ें।",
       "flowAnswers": "फ़्लो के जवाब",
       "flowAnswersHint": "फ़्लो से हाल में मिले जवाब। ये संपर्क के विवरण को नहीं बदलते।",
       "flow": "फ़्लो",
@@ -1045,7 +1133,7 @@
       "title": "फ़ॉर्म भेजें",
       "form": "फ़ॉर्म",
       "pickForm": "पब्लिश किया गया कोई फ़ॉर्म चुनें",
-      "noForms": "अभी कोई पब्लिश किया गया फ़ॉर्म नहीं है। फ़ॉर्म सेक्शन में एक बनाकर पब्लिश करें।",
+      "noForms": "अभी कोई पब्लिश किया गया फ़ॉर्म नहीं है। फ़ॉर्म सेक्शन में एक जोड़कर पब्लिश करें।",
       "header": "हेडर (वैकल्पिक, ज़्यादा से ज़्यादा {max} अक्षर)",
       "body": "मैसेज (ज़्यादा से ज़्यादा {max} अक्षर)",
       "footer": "फ़ुटर (वैकल्पिक, ज़्यादा से ज़्यादा {max} अक्षर)",
@@ -1130,7 +1218,8 @@
       "apply": "“{name}” दिखाएँ",
       "deleteTitle": "सहेजा गया व्यू हटाएँ?",
       "deleteBody": "“{name}” आपके सहेजे गए व्यू से हट जाएगा।",
-      "deleteConfirm": "हटाएँ"
+      "deleteConfirm": "हटाएँ",
+      "pickFirst": "पहले अपने मनचाहे फ़िल्टर चुनें, फिर उन्हें व्यू के रूप में सहेजने के लिए + दबाएँ।"
     },
     "quickReplyFavourites": {
       "add": "{title} को पसंदीदा में जोड़ें",
@@ -1283,7 +1372,8 @@
         "failed": "जवाब शेड्यूल नहीं हो सका। दोबारा कोशिश करें।",
         "forbidden": "आपकी भूमिका जवाब शेड्यूल नहीं कर सकती।",
         "demo_workspace": "यह डेमो वर्कस्पेस है, इसलिए इसे भेजा नहीं जाता।"
-      }
+      },
+      "message": "मैसेज"
     },
     "pause": {
       "running": "फ़्लो और AI जवाब चालू हैं",
@@ -1349,7 +1439,9 @@
       "title": "फ़ोल्डर",
       "spam": "स्पैम",
       "fromAds": "विज्ञापनों से",
-      "blocked": "ब्लॉक किए गए"
+      "blocked": "ब्लॉक किए गए",
+      "history": "इतिहास",
+      "historyHint": "ग्राहक ने 24 घंटे से कुछ नहीं लिखा है। WhatsApp पर बातचीत फिर शुरू करने के लिए टेम्पलेट भेजें।"
     },
     "history": {
       "title": "चैट का इतिहास",
@@ -1387,9 +1479,9 @@
       "since": "{when} से · {how}",
       "noneYet": "WhatsApp के लिए अभी कोई ऑप्ट-इन दर्ज नहीं है।",
       "hint": {
-        "opted_in": "टेम्पलेट और ब्रॉडकास्ट की अनुमति है। ग्राहक कभी भी STOP लिखकर जवाब दे सकता है।",
-        "opted_out": "टेम्पलेट या ब्रॉडकास्ट नहीं भेजे जा सकते। आप 24 घंटे की विंडो के अंदर अब भी जवाब दे सकते हैं।",
-        "none": "टेम्पलेट या ब्रॉडकास्ट भेजने से पहले ग्राहक की सहमति लें।"
+        "opted_in": "टेम्पलेट और कैंपेन की अनुमति है। ग्राहक कभी भी STOP लिखकर जवाब दे सकता है।",
+        "opted_out": "टेम्पलेट या कैंपेन नहीं भेजे जा सकते। आप 24 घंटे की विंडो के अंदर अब भी जवाब दे सकते हैं।",
+        "none": "टेम्पलेट या कैंपेन भेजने से पहले ग्राहक की सहमति लें।"
       },
       "source": {
         "in": {
@@ -1412,7 +1504,7 @@
       "confirm": "हाँ, वे सहमत हुए",
       "cancel": "रद्द करें",
       "failed": "सहमति अपडेट नहीं हो सकी। दोबारा कोशिश करें।",
-      "banner": "{when} को ऑप्ट-आउट किया ({how})। टेम्पलेट और ब्रॉडकास्ट ब्लॉक हैं; आप 24 घंटे की विंडो में अब भी जवाब दे सकते हैं।",
+      "banner": "{when} को ऑप्ट-आउट किया ({how})। टेम्पलेट और कैंपेन ब्लॉक हैं; आप 24 घंटे की विंडो में अब भी जवाब दे सकते हैं।",
       "filter": "सहमति",
       "any": "कोई भी सहमति",
       "updated": "सहमति अपडेट हुई: {status}",
@@ -1534,18 +1626,24 @@
       "title": "लोकेशन भेजें",
       "description": "ग्राहक को मैप पिन मिलता है जिसे वे WhatsApp में खोल सकते हैं।",
       "name": "जगह का नाम (वैकल्पिक)",
-      "namePlaceholder": "जैसे, बंजारा हिल्स में हमारा स्टोर",
       "address": "पता (वैकल्पिक)",
-      "addressPlaceholder": "गली, इलाका, शहर",
-      "latitude": "अक्षांश",
-      "longitude": "देशांतर",
-      "latitudeError": "-90 से 90 के बीच अक्षांश डालें।",
-      "longitudeError": "-180 से 180 के बीच देशांतर डालें।",
       "useCurrent": "मेरी मौजूदा लोकेशन इस्तेमाल करें",
       "locateUnsupported": "यह ब्राउज़र आपकी लोकेशन शेयर नहीं कर सकता।",
       "locateFailed": "आपकी लोकेशन नहीं मिल सकी। लोकेशन का एक्सेस दें या जगह के निर्देशांक टाइप करें।",
       "cancel": "रद्द करें",
-      "send": "लोकेशन भेजें"
+      "send": "लोकेशन भेजें",
+      "savedPlaces": "सेव की गई जगहें",
+      "savedHint": "इस वर्कस्पेस के लिए, इसी ब्राउज़र में सेव हैं।",
+      "newPlace": "नई जगह",
+      "save": "जगह सेव करें",
+      "saved": "जगह सेव हो गई",
+      "saveFailed": "जगह सेव नहीं हो सकी।",
+      "remove": "{name} हटाएं",
+      "point": "Google Maps लिंक या निर्देशांक",
+      "pointHint": "कंप्यूटर पर Google Maps में अपनी दुकान खोलें और लिंक यहाँ पेस्ट करें।",
+      "pointError": "पूरा Google Maps लिंक पेस्ट करें, या 17.4126, 78.4482 जैसे निर्देशांक।",
+      "nameNeeded": "सेव करने के लिए जगह का नाम लिखें।",
+      "checkOnMap": "Google Maps पर देखें"
     },
     "contactPanel": {
       "aiSummary": "Khaga का सारांश",
@@ -1815,7 +1913,7 @@
       "lists": {
         "selectLabel": "लिस्ट",
         "none": "कोई लिस्ट नहीं",
-        "newList": "नई लिस्ट",
+        "newList": "लिस्ट जोड़ें",
         "deleteList": "लिस्ट हटाएँ",
         "deleted": "लिस्ट हटाई गई",
         "deleteFailed": "लिस्ट हटाई नहीं जा सकी",
@@ -1843,7 +1941,7 @@
     },
     "form": {
       "addTitle": "संपर्क जोड़ें",
-      "addDesc": "नया संपर्क बनाएँ। नाम ज़रूरी है।",
+      "addDesc": "फ़ोन नंबर ज़रूरी है।",
       "editTitle": "संपर्क संपादित करें",
       "editDesc": "संपर्क का विवरण और टैग अपडेट करें।",
       "nameLabel": "नाम",
@@ -1862,18 +1960,18 @@
       "cancel": "रद्द करें",
       "save": "संपर्क सहेजें",
       "update": "अपडेट करें",
-      "create": "बनाएँ",
-      "toastSuccessAdd": "संपर्क बना दिया गया",
-      "toastSuccessEdit": "संपर्क अपडेट हो गया",
+      "create": "संपर्क जोड़ें",
+      "toastSuccessAdd": "संपर्क जोड़ा गया",
+      "toastSuccessEdit": "संपर्क सहेजा गया",
       "toastError": "संपर्क सहेजा नहीं जा सका",
       "toastConflict": "इस फ़ोन नंबर वाला संपर्क पहले से मौजूद है",
       "viewExisting": "{name} को देखें",
       "dupExact": "इस फ़ोन नंबर वाला संपर्क पहले से मौजूद है।",
       "dupSimilar": "इससे बहुत मिलते-जुलते नंबर वाला संपर्क पहले से मौजूद है।",
       "loadingTags": "टैग लोड हो रहे हैं...",
-      "noTagsAvailable": "कोई टैग उपलब्ध नहीं। सेटिंग्स में टैग बनाएँ।",
+      "noTagsAvailable": "अभी कोई टैग नहीं। संपर्क में, टैग के नीचे जोड़ें।",
       "phoneRequired": "फ़ोन नंबर ज़रूरी है",
-      "phoneNeedsCountryCode": "देश का कोड शामिल करें — नंबर + से शुरू होना चाहिए (जैसे +14155550123)",
+      "phoneNeedsCountryCode": "देश का कोड शामिल करें। नंबर + से शुरू होना चाहिए (जैसे +14155550123)",
       "notAuthenticated": "साइन इन नहीं है",
       "notLinkedToAccount": "आपकी प्रोफ़ाइल किसी अकाउंट से लिंक नहीं है।",
       "phoneMasked": "आपके अकाउंट के लिए फ़ोन नंबर छिपे हुए हैं, इसलिए आप नंबर जोड़ या बदल नहीं सकते। किसी एडमिन से कहें।",
@@ -1923,7 +2021,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "इस संपर्क में टैग जोड़ने या हटाने के लिए उस पर क्लिक करें।",
-        "noTagsAvailable": "कोई टैग उपलब्ध नहीं। सेटिंग्स में टैग बनाएँ।"
+        "noTagsAvailable": "अभी कोई टैग नहीं। संपर्क में, टैग के नीचे जोड़ें।"
       },
       "sendTemplateBtn": "टेम्पलेट भेजें",
       "saveChangesBtn": "बदलाव सहेजें",
@@ -2001,7 +2099,7 @@
       "toastImported_plural": "{count} संपर्क इंपोर्ट हुए",
       "toastTagsAssigned": "{count} टैग असाइनमेंट लागू हुआ",
       "toastTagsAssigned_plural": "{count} टैग असाइनमेंट लागू हुए",
-      "toastTagsSkipped": "अनजान टैग छोड़ दिए गए (पहले उन्हें सेटिंग्स में बनाएँ): {sample}{more}",
+      "toastTagsSkipped": "अनजान टैग छोड़े गए (पहले उन्हें संपर्क में, टैग के नीचे जोड़ें): {sample}{more}",
       "toastSkipped": "{count} डुप्लीकेट छोड़ा गया",
       "toastSkipped_plural": "{count} डुप्लीकेट छोड़े गए",
       "toastInvalidPhone": "{count} संपर्क का कोई काम का फ़ोन नंबर नहीं था",
@@ -2032,7 +2130,7 @@
       "toastDeleted": "\"{name}\" हटाया गया।"
     },
     "segments": {
-      "newTitle": "नया सेगमेंट",
+      "newTitle": "सेगमेंट जोड़ें",
       "editTitle": "सेगमेंट संपादित करें",
       "builderDesc": "सहेजा गया फ़िल्टर, जो संपर्क बदलने पर अपने आप अपडेट होता रहता है।",
       "nameLabel": "नाम",
@@ -2046,7 +2144,6 @@
       "noTags": "अभी कोई टैग नहीं",
       "addCondition": "शर्त जोड़ें",
       "removeCondition": "शर्त हटाएँ",
-      "allMustMatch": "संपर्कों को हर शर्त से मेल खाना होगा।",
       "matchCount": "{total} संपर्क मेल खाते हैं · {sendable} को मार्केटिंग भेजी जा सकती है",
       "counting": "गिनती हो रही है…",
       "incomplete": "गिनती देखने के लिए हर शर्त पूरी करें।",
@@ -2125,7 +2222,10 @@
         "replied": "इसका जवाब दिया",
         "failed": "यह नहीं पहुँच सका",
         "not_read": "मिला, लेकिन पढ़ा नहीं",
-        "not_received": "यह नहीं मिला"
+        "not_received": "यह नहीं मिला",
+        "read_not_replied": "इसे पढ़ा, लेकिन जवाब नहीं दिया",
+        "delivered_not_read": "यह डिलीवर हुआ, लेकिन पढ़ा नहीं",
+        "clicked": "इसके लिंक पर क्लिक किया"
       },
       "olderCampaign": "(कोई पुराना कैंपेन)",
       "adIdsLabel": "विज्ञापन ID",
@@ -2145,8 +2245,8 @@
       "followersLabel": "फ़ॉलोअर",
       "igFreshness": "Instagram का विवरण बैकग्राउंड में लगभग हफ़्ते में एक बार रीफ़्रेश होता है, इसलिए यह थोड़ा पुराना हो सकता है।",
       "shopOrdersLabel": "ऑर्डर की संख्या",
-      "shopSpendLabel": "कुल खर्च, करेंसी की सबसे छोटी इकाई में",
-      "shopSpendHint": "करेंसी की सबसे छोटी इकाई में, रिफ़ंड घटाकर (50000 = 500.00)।",
+      "shopSpendLabel": "कुल खर्च",
+      "shopSpendHint": "आपकी दुकान की करेंसी में, रिफ़ंड घटाकर।",
       "shopCounted": "वे पेमेंट हो चुके ऑर्डर जो रद्द नहीं हुए।",
       "shopWhichLabel": "कौन सा ऑर्डर",
       "shopFirstOrder": "पहला ऑर्डर",
@@ -2194,7 +2294,22 @@
       "chooseQuestion": "सवाल चुनें",
       "chooseAnswer": "जवाब चुनें",
       "buttonTapped": "\"{button}\" दबाया",
-      "notListed": "(अब सूची में नहीं है)"
+      "notListed": "(अब सूची में नहीं है)",
+      "add": "सेगमेंट जोड़ें",
+      "fieldGroups": {
+        "tags": "टैग और सूचियाँ",
+        "source": "कैंपेन और विज्ञापन",
+        "details": "संपर्क की जानकारी",
+        "permission": "मैसेज भेजने की अनुमति",
+        "channels": "WhatsApp और Instagram",
+        "shop": "दुकान"
+      },
+      "and": "और",
+      "or": "या",
+      "addAnother": "एक और जोड़ें",
+      "typeId": "ID लिखें",
+      "removeItem": "{name} हटाएँ",
+      "nameHint": "सहेजने के लिए नाम लिखें।"
     },
     "identity": {
       "title": "चैनल पहचान",
@@ -2237,7 +2352,6 @@
       "instagramSubscriptionField": "Instagram सब्सक्रिप्शन",
       "hasNoWhatsApp": "WhatsApp नंबर नहीं है",
       "matchLabel": "शर्तें कैसे जुड़ती हैं",
-      "anyMustMatch": "कम से कम एक शर्त सही होने पर संपर्क मेल खाता है।",
       "consentField": "दर्ज सहमति",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp ऑप्ट-इन",
@@ -2259,7 +2373,7 @@
       "field": "कस्टम फ़ील्ड",
       "chooseField": "फ़ील्ड चुनें",
       "value": "वैल्यू",
-      "apply": "लागू करें"
+      "apply": "हो गया"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2284,7 +2398,7 @@
       "cancel": "रद्द करें",
       "tabs": {
         "label": "संपर्क के सेक्शन",
-        "people": "लोग",
+        "people": "सभी संपर्क",
         "segments": "सेगमेंट",
         "fields": "कस्टम फ़ील्ड"
       },
@@ -2326,7 +2440,11 @@
         "clear": "हटाएँ",
         "clearAll": "खोज और फ़िल्टर हटाएँ",
         "title": "फ़िल्टर",
-        "saveSegment": "सेगमेंट के रूप में सहेजें"
+        "saveSegment": "सेगमेंट के रूप में सहेजें",
+        "anyScore": "कोई भी स्कोर",
+        "done": "हो गया",
+        "openSegments": "सेगमेंट पेज पर संपादित करें",
+        "openLists": "लिस्ट पेज खोलें"
       },
       "sort": {
         "label": "क्रम: {order}",
@@ -2353,7 +2471,7 @@
         "at": "{day}, {time}"
       },
       "profile": {
-        "backToPeople": "लोग",
+        "backToPeople": "सभी संपर्क",
         "added": "{date} को जोड़ा गया",
         "lastSeen": "आखिरी बार सक्रिय {when}",
         "more": "और कार्रवाइयाँ",
@@ -2373,7 +2491,7 @@
         "noCustomFields": "अभी कोई कस्टम फ़ील्ड नहीं। अतिरिक्त जानकारी यहाँ रखने के लिए एक जोड़ें।",
         "notes": "नोट",
         "notesHint": "नोट सिर्फ़ आपकी टीम देखती है।",
-        "newNote": "नया नोट",
+        "newNote": "नोट जोड़ें",
         "notePlaceholder": "{name} के बारे में नोट लिखें",
         "addNote": "नोट जोड़ें",
         "deleteNoteTitle": "यह नोट हटाएँ?",
@@ -2382,10 +2500,10 @@
         "noEvents": "अभी कुछ नहीं हुआ है।",
         "showAll": "सभी {count} दिखाएँ",
         "showLess": "कम दिखाएँ",
-        "labels": "लेबल",
-        "addLabel": "लेबल जोड़ें",
+        "labels": "टैग",
+        "addLabel": "टैग जोड़ें",
         "removeLabel": "{name} हटाएँ",
-        "noLabels": "कोई लेबल नहीं।",
+        "noLabels": "कोई टैग नहीं।",
         "messaging": "मैसेजिंग",
         "conversations": "बातचीत",
         "noConversations": "अभी कोई बातचीत नहीं।",
@@ -2444,9 +2562,9 @@
         "created": "संपर्क जोड़ा गया",
         "conversation": "{channel} पर आपको मैसेज किया",
         "order": "ऑर्डर दिया",
-        "tagAdded": "\"{name}\" लेबल जोड़ा गया",
-        "tagRemoved": "\"{name}\" लेबल हटाया गया",
-        "tagRemovedDeleted": "एक लेबल हटाया गया",
+        "tagAdded": "\"{name}\" टैग जोड़ा गया",
+        "tagRemoved": "\"{name}\" टैग हटाया गया",
+        "tagRemovedDeleted": "एक टैग हटाया गया",
         "note": "नोट जोड़ा गया",
         "fieldChanged": "{field} बदला गया",
         "customSet": "{field} सेट किया गया",
@@ -2494,7 +2612,7 @@
         "deleted": "सेगमेंट हटाया गया",
         "deleteFailed": "सेगमेंट हटाया नहीं जा सका",
         "exportFailed": "सेगमेंट एक्सपोर्ट नहीं हो सका",
-        "broken": "इस सेगमेंट का कोई लेबल, लिस्ट, फ़ील्ड या कैंपेन हटा दिया गया है। इसे फिर इस्तेमाल करने के लिए सेगमेंट संपादित करें।",
+        "broken": "इस सेगमेंट का कोई टैग, लिस्ट, फ़ील्ड या कैंपेन हटा दिया गया है। इसे फिर इस्तेमाल करने के लिए सेगमेंट संपादित करें।",
         "deletedItem": "हटाया गया एक आइटम",
         "subscribed": "सब्सक्राइब है",
         "unsubscribed": "अनसब्सक्राइब है",
@@ -2502,7 +2620,8 @@
         "frozenDone": "{count, plural, one {# व्यक्ति} other {# लोगों}} के साथ लिस्ट \"{name}\" बन गई",
         "frozenQueued": "लोगों को \"{name}\" में कॉपी किया जा रहा है। यह थोड़ी देर में तैयार हो जाएगी।",
         "freezeFailed": "सेगमेंट फ़्रीज़ नहीं हो सका",
-        "openLists": "लिस्ट खोलें"
+        "openLists": "लिस्ट खोलें",
+        "saved": "सहेजे गए सेगमेंट"
       },
       "listsTab": {
         "emptyTitle": "अभी कोई लिस्ट नहीं",
@@ -2604,8 +2723,8 @@
           "no_phone": "किसी एक कॉलम को फ़ोन से मिलाएँ।",
           "duplicate": "दो कॉलम एक ही फ़ील्ड में सहेजे जा रहे हैं। उनमें से एक बदलें।"
         },
-        "everyoneTag": "इंपोर्ट किए गए सभी लोगों में लेबल जोड़ें",
-        "noTag": "कोई लेबल नहीं",
+        "everyoneTag": "इंपोर्ट किए गए सभी लोगों में टैग जोड़ें",
+        "noTag": "कोई टैग नहीं",
         "back": "वापस",
         "again": "दूसरी फ़ाइल इंपोर्ट करें",
         "done": "हो गया",
@@ -2622,7 +2741,13 @@
         "listedCount": "{count, plural, one {# व्यक्ति} other {# लोग}} \"{name}\" में जोड़े गए",
         "listCreateFailed": "लिस्ट नहीं बन सकी"
       },
-      "whatsappUser": "WhatsApp यूज़र"
+      "whatsappUser": "WhatsApp यूज़र",
+      "view": "व्यू",
+      "sortBy": "क्रम",
+      "layoutTable": "टेबल",
+      "layoutList": "लिस्ट",
+      "countLabel": "{count, plural, one {# संपर्क} other {# संपर्क}}",
+      "selectContact": "कोई संपर्क चुनें"
     },
     "activity": {
       "title": "गतिविधि",
@@ -2739,20 +2864,20 @@
       "managePipelines": "पाइपलाइन मैनेज करें",
       "addPipeline": "पाइपलाइन जोड़ें",
       "addDeal": "लीड जोड़ें",
-      "createToStartTracking": "लीड ट्रैक करने के लिए पाइपलाइन बनाएँ",
-      "createPipeline": "पाइपलाइन बनाएँ",
-      "newPipeline": "नई पाइपलाइन",
+      "createToStartTracking": "लीड ट्रैक करना शुरू करने के लिए पाइपलाइन जोड़ें",
+      "createPipeline": "पाइपलाइन जोड़ें",
+      "newPipeline": "पाइपलाइन जोड़ें",
       "pipelineName": "पाइपलाइन का नाम",
-      "pipelineNamePlaceholder": "जैसे, एंटरप्राइज़ सेल्स",
-      "defaultStagesDesc": "डिफ़ॉल्ट चरण (नई लीड → जीती) अपने-आप बन जाएँगे।",
+      "pipelineNamePlaceholder": "जैसे, थोक बिक्री",
+      "defaultStagesDesc": "डिफ़ॉल्ट चरण (नई लीड → जीती) अपने-आप जुड़ जाते हैं।",
       "cancel": "रद्द करें",
-      "creating": "बनाया जा रहा है...",
-      "createPipelineBtn": "पाइपलाइन बनाएँ",
+      "creating": "जोड़ा जा रहा है...",
+      "createPipelineBtn": "पाइपलाइन जोड़ें",
       "toastFailedLoadPipelines": "पाइपलाइन लोड नहीं हो सकीं",
       "toastFailedLoadDeals": "लीड लोड नहीं हो सकीं",
       "toastFailedMoveDeal": "लीड का चरण नहीं बदला जा सका",
-      "toastFailedCreatePipeline": "पाइपलाइन नहीं बनाई जा सकी",
-      "toastPipelineCreated": "पाइपलाइन बनाई गई",
+      "toastFailedCreatePipeline": "पाइपलाइन नहीं जोड़ी जा सकी",
+      "toastPipelineCreated": "पाइपलाइन जोड़ी गई",
       "toastNotLinkedToAccount": "आपकी प्रोफ़ाइल किसी अकाउंट से लिंक नहीं है।",
       "defaultPipelineName": "सेल्स पाइपलाइन",
       "defaultStages": {
@@ -2766,7 +2891,8 @@
     "board": {
       "dropDealHere": "लीड यहाँ छोड़ें",
       "addDeal": "लीड जोड़ें",
-      "loadMore": "{count} और दिखाएँ"
+      "loadMore": "{count} और दिखाएँ",
+      "addDealTo": "{stage} में लीड जोड़ें"
     },
     "card": {
       "noContact": "कोई संपर्क नहीं",
@@ -2776,20 +2902,19 @@
     },
     "form": {
       "editDeal": "लीड संपादित करें",
-      "newDeal": "नई लीड",
+      "newDeal": "लीड जोड़ें",
       "title": "टाइटल",
       "titlePlaceholder": "लीड का टाइटल",
       "contact": "संपर्क",
-      "selectContact": "संपर्क चुनें",
       "linkToConversation": "बातचीत से जोड़ें",
       "value": "वैल्यू",
       "currency": "करेंसी",
-      "expectedCloseDate": "पूरी होने की अनुमानित तारीख",
+      "expectedCloseDate": "बंद होने की तारीख़",
       "stage": "चरण",
       "assignedTo": "किसे असाइन है",
       "unassigned": "असाइन नहीं है",
       "notes": "नोट",
-      "notesPlaceholder": "नोट जोड़ें...",
+      "notesPlaceholder": "यह लीड किस बारे में है",
       "status": "स्थिति",
       "markAsWon": "जीती मार्क करें",
       "markAsLost": "हारी मार्क करें",
@@ -2797,7 +2922,7 @@
       "cancel": "रद्द करें",
       "saving": "सहेजा जा रहा है...",
       "saveChanges": "बदलाव सहेजें",
-      "createDeal": "लीड बनाएँ",
+      "createDeal": "लीड जोड़ें",
       "deletePrompt": "यह लीड हटाएँ?",
       "confirm": "कन्फ़र्म करें",
       "deleting": "हटाया जा रहा है...",
@@ -2828,7 +2953,6 @@
       "stages": "चरण",
       "newStageNamePlaceholder": "नए चरण का नाम",
       "add": "जोड़ें",
-      "createNewPipeline": "नई पाइपलाइन बनाएँ",
       "saving": "सहेजा जा रहा है...",
       "saveChanges": "बदलाव सहेजें",
       "dragToReorder": "क्रम बदलने के लिए खींचें",
@@ -2848,31 +2972,32 @@
         "off": "बंद",
         "sameDay": "उसी दिन",
         "days": "{count, plural, one {# दिन पहले} other {# दिन पहले}}"
-      }
+      },
+      "stageName": "चरण का नाम"
     },
     "analytics": {
       "totalDeals": "कुल लीड",
-      "totalDealsTooltip": "इस पाइपलाइन की हर लीड की गिनती जो हारी मार्क नहीं है। जीती हुई लीड शामिल हैं।",
+      "totalDealsTooltip": "खुली और जीती गई लीड। हारी हुई लीड शामिल नहीं।",
       "pipelineValue": "पाइपलाइन की वैल्यू",
-      "pipelineValueTooltip": "इस पाइपलाइन की सभी लीड की वैल्यू का जोड़, हारी मार्क की गई लीड छोड़कर।",
-      "avgDealSize": "लीड की औसत वैल्यू",
-      "avgDealSizeTooltip": "पाइपलाइन की वैल्यू को कुल लीड से भाग देकर — हारी न हुई एक लीड की औसत वैल्यू।",
+      "pipelineValueTooltip": "इन लीड का कुल मूल्य।",
+      "avgDealSize": "औसत लीड",
+      "avgDealSizeTooltip": "पाइपलाइन मूल्य को कुल लीड से भाग देकर।",
       "weightedValue": "भारित वैल्यू",
-      "weightedValueTooltip": "अनुमानित आय: हर खुली लीड की वैल्यू × उसके चरण की संभावना। पहला चरण ≈ 10%, आगे के चरण 90% तक, जीती = 100%। हारी हुई लीड शामिल नहीं हैं।",
+      "weightedValueTooltip": "खुली लीड से संभावित आय: हर मूल्य गुणा उसके चरण की संभावना, पहले चरण में 10% से आख़िरी में 100% तक।",
       "wonThisMonth": "इस महीने जीती",
-      "wonThisMonthTooltip": "इस महीने की पहली तारीख से जीती मार्क की गई लीड।",
+      "wonThisMonthTooltip": "इस महीने की पहली तारीख़ से।",
       "lostThisMonth": "इस महीने हारी",
-      "lostThisMonthTooltip": "इस महीने की पहली तारीख से हारी मार्क की गई लीड।",
-      "howCalculated": "{label} कैसे निकाली जाती है"
+      "lostThisMonthTooltip": "इस महीने की पहली तारीख़ से।",
+      "title": "पाइपलाइन के आँकड़े"
     }
   },
   "Broadcasts": {
     "page": {
-      "title": "ब्रॉडकास्ट",
+      "title": "कैंपेन",
       "subtitle": "मंज़ूर टेम्पलेट से अपने संपर्कों को एक साथ मैसेज भेजें।",
-      "newBroadcast": "नया ब्रॉडकास्ट",
-      "noBroadcastsYet": "अभी कोई ब्रॉडकास्ट नहीं",
-      "createFirst": "एक साथ कई संपर्कों तक पहुँचने के लिए अपना पहला ब्रॉडकास्ट बनाएँ।",
+      "newBroadcast": "कैंपेन जोड़ें",
+      "noBroadcastsYet": "अभी कोई कैंपेन नहीं",
+      "createFirst": "एक साथ कई संपर्कों तक पहुँचने के लिए अपना पहला कैंपेन जोड़ें।",
       "table": {
         "name": "नाम",
         "template": "टेम्पलेट",
@@ -2882,8 +3007,8 @@
         "status": "स्थिति",
         "date": "तारीख"
       },
-      "errorLoad": "ब्रॉडकास्ट लोड नहीं हो सके",
-      "broadcastInProgress": "ब्रॉडकास्ट चल रहा है",
+      "errorLoad": "कैंपेन लोड नहीं हो सके",
+      "broadcastInProgress": "कैंपेन चल रहा है",
       "retry": "फिर कोशिश करें",
       "tabsLabel": "स्थिति के हिसाब से फ़िल्टर करें",
       "tabAll": "सभी",
@@ -2894,10 +3019,10 @@
       "showing": "{total} में से {start}–{end} दिख रहे हैं",
       "previousPage": "पिछला पेज",
       "nextPage": "अगला पेज",
-      "newApiCampaign": "नया API कैंपेन",
+      "newApiCampaign": "API कैंपेन जोड़ें",
       "moreStatuses": "और स्थितियाँ",
       "launch": {
-        "broadcast": "ब्रॉडकास्ट",
+        "broadcast": "कैंपेन",
         "csv": "CSV फ़ाइल से",
         "api": "API कैंपेन"
       }
@@ -2918,17 +3043,17 @@
       "held": "रोका हुआ"
     },
     "detail": {
-      "backToBroadcasts": "ब्रॉडकास्ट पर वापस जाएँ",
-      "notFound": "ब्रॉडकास्ट नहीं मिला",
+      "backToBroadcasts": "कैंपेन पर वापस जाएँ",
+      "notFound": "कैंपेन नहीं मिला",
       "template": "टेम्पलेट: {name}",
       "createdAt": "{date} को बनाया गया",
-      "deletePrompt": "यह ब्रॉडकास्ट हटाएँ?",
+      "deletePrompt": "यह कैंपेन हटाएँ?",
       "cancel": "रद्द करें",
       "confirm": "कन्फ़र्म करें",
       "deleting": "हटाया जा रहा है…",
       "delete": "हटाएँ",
-      "cannotDeleteSending": "जब तक ब्रॉडकास्ट भेजा जा रहा है, उसे हटाया नहीं जा सकता",
-      "deleteHover": "यह ब्रॉडकास्ट हटाएँ",
+      "cannotDeleteSending": "जब तक कैंपेन भेजा जा रहा है, उसे हटाया नहीं जा सकता",
+      "deleteHover": "यह कैंपेन हटाएँ",
       "funnel": "फ़नल",
       "recipientsHeader": "पाने वाले ({total} में से {filtered})",
       "recipientsHeaderAll": "पाने वाले ({total})",
@@ -2954,13 +3079,13 @@
         "failed": "असफल"
       },
       "toastFailedDelete": "हटाया नहीं जा सका: {error}",
-      "toastDeleted": "ब्रॉडकास्ट हटाया गया",
+      "toastDeleted": "कैंपेन हटाया गया",
       "resumeTitle": "कुछ पाने वालों को दोबारा भेजने की ज़रूरत है",
       "resumeStalledTitle": "यह कैंपेन बीच में रुक गया",
       "heldPlanTitle": "रोका गया: आपके प्लान में कैंपेन शामिल नहीं हैं",
       "heldPlanHint": "अब और कुछ नहीं भेजा जाएगा। बाकी मैसेज भेजने के लिए अपना प्लान अपग्रेड करें, फिर यह कैंपेन दोबारा शुरू करें।",
       "resumeHint": "{count} पाने वालों को मैसेज नहीं जा सका। फिर कोशिश करने पर सर्वर से दोबारा भेजा जाएगा।",
-      "resumeStalledHint": "{count} पाने वालों को मैसेज भेजा ही नहीं गया — यह कैंपेन चलाने वाला ब्राउज़र टैब पूरा होने से पहले बंद हो गया। फिर शुरू करने पर सर्वर इसे पूरा करेगा।",
+      "resumeStalledHint": "{count} पाने वालों को मैसेज भेजा ही नहीं गया। यह कैंपेन चलाने वाला ब्राउज़र टैब पूरा होने से पहले बंद हो गया। फिर शुरू करने पर सर्वर इसे पूरा करेगा।",
       "quietWaitTitle": "शांत समय खत्म होने का इंतज़ार है",
       "quietWaitHint": "हर व्यक्ति को मैसेज तब मिलता है जब उसके टाइम ज़ोन में शांत समय खत्म होता है।",
       "resumePending": "भेजना फिर शुरू करें ({count})",
@@ -3035,8 +3160,8 @@
       "optimisedDeliveryHint": "इस कैंपेन का कम से कम एक मैसेज Meta की ऑप्टिमाइज़ की गई मार्केटिंग डिलीवरी से भेजा गया।"
     },
     "new": {
-      "title": "नया ब्रॉडकास्ट",
-      "subtitle": "अपने संपर्कों के लिए ब्रॉडकास्ट मैसेज बनाएँ और भेजें।",
+      "title": "कैंपेन जोड़ें",
+      "subtitle": "अपने संपर्कों के लिए कैंपेन मैसेज लिखें और भेजें।",
       "steps": {
         "template": "टेम्पलेट",
         "audience": "ऑडियंस",
@@ -3045,12 +3170,12 @@
         "personalizeB": "B को पर्सनलाइज़ करें",
         "send": "भेजें"
       },
-      "toastGiveName": "ड्राफ़्ट सहेजने से पहले ब्रॉडकास्ट को नाम दें।",
+      "toastGiveName": "ड्राफ़्ट सहेजने से पहले कैंपेन को नाम दें।",
       "toastNotSignedIn": "साइन इन नहीं है।",
       "toastNotLinked": "आपकी प्रोफ़ाइल किसी अकाउंट से लिंक नहीं है।",
       "toastFailedDraft": "ड्राफ़्ट सहेजा नहीं जा सका: {error}",
       "toastDraftSaved": "ड्राफ़्ट सहेजा गया",
-      "broadcastFailed": "ब्रॉडकास्ट नहीं जा सका",
+      "broadcastFailed": "कैंपेन नहीं जा सका",
       "csvValueTooLong": "वेरिएबल में इस्तेमाल हुई एक CSV वैल्यू 1,024 अक्षरों से लंबी है। उसे छोटा करके दोबारा अपलोड करें।",
       "recipients": "{count, plural, one {पाने वाला} other {पाने वाले}}",
       "previewPick": "यहाँ देखने के लिए टेम्पलेट चुनें।"
@@ -3061,12 +3186,12 @@
       "cancel": "रद्द करें",
       "chooseTemplate": {
         "title": "टेम्पलेट चुनें",
-        "subtitle": "अपने ब्रॉडकास्ट के लिए मंज़ूर मैसेज टेम्पलेट चुनें।",
+        "subtitle": "अपने कैंपेन के लिए मंज़ूर मैसेज टेम्पलेट चुनें।",
         "noTemplates": "कोई टेम्पलेट उपलब्ध नहीं।",
-        "createFirst": "टेम्पलेट बनाएँ",
+        "createFirst": "टेम्पलेट जोड़ें",
         "errorLoad": "टेम्पलेट लोड नहीं हो सके",
         "authNotForCampaigns": "ऑथेंटिकेशन टेम्पलेट कैंपेन में इस्तेमाल नहीं हो सकते। इन्हें इनबॉक्स या API से भेजें।",
-        "newTemplate": "नया टेम्पलेट",
+        "newTemplate": "टेम्पलेट जोड़ें",
         "waitingTitle": "मंज़ूरी का इंतज़ार",
         "checkStatus": "स्थिति देखें",
         "waitingHint": "Meta आमतौर पर कुछ मिनटों में नए टेम्पलेट की समीक्षा करता है। मंज़ूर होते ही यह चुनने के लिए नीचे दिखेगा।",
@@ -3074,7 +3199,7 @@
       },
       "selectAudience": {
         "title": "ऑडियंस चुनें",
-        "subtitle": "चुनें कि यह ब्रॉडकास्ट किसे मिलेगा।",
+        "subtitle": "चुनें कि यह कैंपेन किसे मिलेगा।",
         "method": {
           "all": "सभी संपर्क",
           "tags": "टैग के हिसाब से फ़िल्टर करें",
@@ -3083,11 +3208,11 @@
           "segment": "सहेजा गया सेगमेंट",
           "list": "स्थिर लिस्ट"
         },
-        "allDesc": "अपने डेटाबेस के सभी {count} संपर्कों को भेजें।",
-        "allDescLoading": "अपने डेटाबेस के सभी संपर्कों को भेजें।",
-        "tagDesc": "चुने हुए टैग वाले संपर्कों को भेजें।",
-        "customFieldDesc": "कस्टम फ़ील्ड के नियम से मेल खाते संपर्कों को भेजें।",
-        "csvDesc": "फ़ोन नंबर (और चाहें तो नाम) वाली CSV अपलोड करें।",
+        "allDesc": "सभी {count} संपर्कों को भेजें।",
+        "allDescLoading": "संपर्क पेज के सभी लोग।",
+        "tagDesc": "आपके चुने टैग वाले लोग।",
+        "customFieldDesc": "जिनके फ़ील्ड में चुनी हुई वैल्यू है।",
+        "csvDesc": "फ़ोन नंबर की फ़ाइल; नाम ज़रूरी नहीं।",
         "selectTags": "टैग चुनें",
         "searchTags": "टैग खोजें...",
         "noTagsFound": "कोई टैग नहीं मिला।",
@@ -3101,24 +3226,23 @@
         "operatorContains": "में शामिल है",
         "value": "वैल्यू",
         "valuePlaceholder": "मिलान की वैल्यू",
-        "uploadCsv": "CSV फ़ाइल अपलोड करें",
+        "uploadCsv": "CSV फ़ाइल",
         "csvFormatDesc": "'phone' कॉलम ज़रूरी है (E.164 फ़ॉर्मैट)। 'name' कॉलम वैकल्पिक है।",
         "csvContactsFound": "CSV में {count} सही संपर्क मिले।",
         "csvInvalidPhones": "{count} पंक्तियाँ छोड़ी गईं: फ़ोन नंबर + और देश के कोड से शुरू होने चाहिए (जैसे +14155550123)।",
         "errorLoadTags": "टैग लोड नहीं हो सके",
-        "errorLoadFields": "कस्टम फ़ील्ड लोड नहीं हो सके",
         "errorCsvParse": "CSV फ़ाइल पढ़ी नहीं जा सकी।",
         "errorCsvMissingPhone": "CSV में 'phone' कॉलम होना चाहिए।",
         "audienceSummary": "ऑडियंस का सारांश",
         "calculating": "गिनती हो रही है…",
         "estimatedRecipients": "पाने वाले (अनुमानित)",
         "selectTypeForEstimate": "अनुमान देखने के लिए ऑडियंस का प्रकार चुनें।",
-        "segmentDesc": "संपर्क पेज के किसी सेगमेंट को भेजें",
+        "segmentDesc": "अपने-आप अपडेट होने वाला ग्रुप।",
         "selectSegment": "सेगमेंट चुनें",
         "selectSegmentPlaceholder": "कोई सेगमेंट चुनें",
         "noSegments": "अभी कोई सेगमेंट नहीं। संपर्क पेज पर एक बनाएँ।",
         "segmentConsentNote": "ऑप्ट-आउट किए और ब्लॉक किए संपर्कों को कभी नहीं भेजा जाता। गिनती बताती है कि यह किसे मिलेगा।",
-        "listDesc": "संपर्क पेज की चुनी हुई लिस्ट को भेजें",
+        "listDesc": "हाथ से चुनी हुई लिस्ट।",
         "selectList": "लिस्ट चुनें",
         "selectListPlaceholder": "कोई लिस्ट चुनें",
         "noLists": "अभी कोई लिस्ट नहीं। संपर्क पेज पर एक बनाएँ।",
@@ -3147,22 +3271,22 @@
           "failed": "ये नंबर सेव नहीं हो सके",
           "members": "इस सूची में लोग: {count}",
           "optedOut": "ऑप्ट-आउट या ब्लॉक किए गए, इन्हें यह कैंपेन नहीं मिलेगा: {count}"
-        }
+        },
+        "noFields": "अभी कोई कस्टम फ़ील्ड नहीं। संपर्क पेज पर एक बनाएँ।"
       },
       "personalize": {
         "title": "वेरिएबल पर्सनलाइज़ करें",
-        "subtitle": "अपने टेम्पलेट के वेरिएबल को संपर्क फ़ील्ड से जोड़ें या तय वैल्यू दें।",
+        "subtitle": "हर वेरिएबल को संपर्क फ़ील्ड से भरें, या सभी के लिए एक ही टेक्स्ट से।",
         "headerImage": "हेडर इमेज",
-        "headerImageDesc": "इस टेम्पलेट के लिए हेडर इमेज ज़रूरी है।",
         "imageUrl": "इमेज URL",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "वेरिएबल",
         "varDesc": "{{name}} की वैल्यू सेट करें",
         "type": "प्रकार",
-        "typeStatic": "तय वैल्यू",
+        "typeStatic": "तय टेक्स्ट",
         "typeContact": "संपर्क फ़ील्ड",
         "typeCustom": "कस्टम फ़ील्ड",
-        "staticValue": "तय वैल्यू",
+        "staticValue": "टेक्स्ट",
         "contactField": "संपर्क फ़ील्ड",
         "selectContactField": "फ़ील्ड चुनें...",
         "customField": "कस्टम फ़ील्ड",
@@ -3176,7 +3300,7 @@
         "enterValue": "वैल्यू लिखें...",
         "loadingFields": "लोड हो रहा है…",
         "noCustomFields": "कोई कस्टम फ़ील्ड नहीं",
-        "unmappedWarning": "आगे बढ़ने से पहले हर प्लेसहोल्डर जोड़ें — <mono>{keys}</mono> अभी बाकी हैं। नहीं तो वे Meta को खाली जाएँगे।",
+        "unmappedWarning": "आगे बढ़ने के लिए हर वेरिएबल भरें। अभी खाली: <mono>{keys}</mono>।",
         "fieldMap": {
           "name": "नाम",
           "phone": "फ़ोन",
@@ -3225,12 +3349,12 @@
       },
       "scheduleSend": {
         "title": "जाँचें और भेजें",
-        "subtitle": "अपने ब्रॉडकास्ट को नाम दें और भेजने की पुष्टि करें।",
-        "broadcastName": "ब्रॉडकास्ट का नाम",
+        "subtitle": "अपने कैंपेन को नाम दें और भेजने की पुष्टि करें।",
+        "broadcastName": "कैंपेन का नाम",
         "broadcastNamePlaceholder": "जैसे, समर ऑफ़र",
         "summary": "सारांश",
-        "template": "टेम्पलेट:",
-        "audience": "ऑडियंस:",
+        "template": "टेम्पलेट",
+        "audience": "ऑडियंस",
         "audienceAll": "सभी संपर्क",
         "audienceTags": "टैग से फ़िल्टर किया गया",
         "audienceField": "कस्टम फ़ील्ड से फ़िल्टर किया गया",
@@ -3238,15 +3362,15 @@
         "variables": "वेरिएबल:",
         "variablesMapped": "{count} जोड़े गए",
         "saveDraft": "ड्राफ़्ट के रूप में सहेजें",
-        "sendNow": "ब्रॉडकास्ट भेजें",
+        "sendNow": "कैंपेन भेजें",
         "sending": "भेजा जा रहा है...",
         "preparing": "तैयार हो रहा है...",
         "progressDesc": "{total} में से {current} पाने वालों पर काम हो रहा है...",
         "toastFailedPreview": "प्रीव्यू का डेटा लोड नहीं हो सका",
         "estimatedReach": "अनुमानित पहुँच",
         "language": "भाषा",
-        "confirmTitle": "ब्रॉडकास्ट की पुष्टि करें",
-        "confirmDesc": "आप यह ब्रॉडकास्ट <b>{template}</b> टेम्पलेट से <b>{count, number}</b> {count, plural, =1 {संपर्क} other {संपर्कों}} को भेजने वाले हैं। इसे वापस नहीं लिया जा सकता।",
+        "confirmTitle": "कैंपेन की पुष्टि करें",
+        "confirmDesc": "आप यह कैंपेन <b>{template}</b> टेम्पलेट से <b>{count, number}</b> {count, plural, =1 {संपर्क} other {संपर्कों}} को भेजने वाले हैं। इसे वापस नहीं लिया जा सकता।",
         "audienceSegment": "सहेजा गया सेगमेंट",
         "audienceList": "स्थिर लिस्ट",
         "whenLabel": "कब भेजना है",
@@ -3255,7 +3379,7 @@
         "scheduleAt": "भेजने का समय",
         "scheduleHint": "वर्कस्पेस के टाइम ज़ोन में। ज़्यादा से ज़्यादा 90 दिन आगे।",
         "scheduleTooSoon": "कम से कम एक मिनट बाद का समय चुनें।",
-        "scheduleBroadcast": "ब्रॉडकास्ट शेड्यूल करें",
+        "scheduleBroadcast": "कैंपेन शेड्यूल करें",
         "confirmScheduled": "यह {when} शुरू होगा। तब तक आप इसका समय बदल सकते हैं या इसे रद्द कर सकते हैं।",
         "testTitle": "टेस्ट भेजें",
         "testHint": "यह टेम्पलेट आपके वेरिएबल के साथ अभी ज़्यादा से ज़्यादा 3 नंबरों पर भेजता है। जिस वैल्यू का संपर्क नहीं मिलता, वह [name] दिखती है।",
@@ -3280,11 +3404,11 @@
       "lookupCsvContactsFailed": "CSV के संपर्क खोजे नहीं जा सके: {error}",
       "createCsvContactsFailed": "CSV के संपर्क बनाए नहीं जा सके: {error}",
       "noContactsForAudience": "इस ऑडियंस में कोई संपर्क नहीं मिला।",
-      "createBroadcastFailed": "ब्रॉडकास्ट नहीं बनाया जा सका: {error}",
+      "createBroadcastFailed": "कैंपेन नहीं बनाया जा सका: {error}",
       "unknownErrorLower": "अनजान गड़बड़ी",
       "insertRecipientBatchFailed": "पाने वालों का बैच {batch} जोड़ा नहीं जा सका: {error}",
-      "fetchRecipientsFailed": "ब्रॉडकास्ट के पाने वाले लोड नहीं हो सके",
-      "apiRequestFailed": "ब्रॉडकास्ट API रिक्वेस्ट असफल रही",
+      "fetchRecipientsFailed": "कैंपेन के पाने वाले लोड नहीं हो सके",
+      "apiRequestFailed": "कैंपेन API रिक्वेस्ट असफल रही",
       "noPhoneOnContact": "संपर्क का फ़ोन नंबर नहीं है",
       "unknownError": "अनजान गड़बड़ी"
     },
@@ -3305,21 +3429,22 @@
       }
     },
     "apiCampaign": {
-      "title": "नया API कैंपेन",
+      "title": "API कैंपेन जोड़ें",
       "description": "एक नाम वाला कैंपेन जिसमें आपके सिस्टम API से पाने वाले जोड़ते हैं। हर बैच की रिपोर्ट यहाँ मिलती है।",
       "name": "नाम",
       "template": "टेम्पलेट",
       "chooseTemplate": "मंज़ूर टेम्पलेट चुनें",
       "cancel": "रद्द करें",
-      "create": "बनाएँ",
-      "createFailed": "कैंपेन नहीं बनाया जा सका"
+      "create": "जोड़ें",
+      "createFailed": "कैंपेन नहीं बनाया जा सका",
+      "namePlaceholder": "ऑर्डर अपडेट"
     }
   },
   "Automations": {
     "list": {
       "title": "ऑटोमेशन",
       "subtitle": "ऐसे वर्कफ़्लो बनाएँ जो WhatsApp® की घटनाओं पर अपने-आप काम करें।",
-      "create": "ऑटोमेशन बनाएँ",
+      "create": "ऑटोमेशन जोड़ें",
       "retry": "फिर कोशिश करें",
       "templatesTitle": "जल्दी शुरू करने के टेम्पलेट",
       "emptyTitle": "अभी कोई ऑटोमेशन नहीं",
@@ -3356,9 +3481,9 @@
     },
     "logs": {
       "title": "कब-कब चला",
-      "loadError": "लॉग लोड नहीं हो सके",
-      "emptyTitle": "अभी तक एक बार भी नहीं चला",
-      "emptyDesc": "यहाँ रिकॉर्ड देखने के लिए इस ऑटोमेशन को चलाएँ।",
+      "loadError": "रन लोड नहीं हो सके",
+      "emptyTitle": "अभी कोई रन नहीं",
+      "emptyDesc": "यह ऑटोमेशन जब भी शुरू होगा, यहाँ दिखेगा।",
       "unknownContact": "अनजान संपर्क",
       "step": "{count} चरण",
       "stepPlural": "{count} चरण",
@@ -3372,7 +3497,49 @@
       "backAria": "वापस",
       "failedOnly": "सिर्फ़ असफल रन",
       "showAll": "सभी रन दिखाएँ",
-      "emptyFailed": "कोई असफल रन नहीं।"
+      "emptyFailed": "कोई असफल रन नहीं।",
+      "details": {
+        "windowClosed": "जवाब की 24 घंटे की विंडो बंद हो चुकी थी",
+        "optedOut": "संपर्क ने ऑप्ट-आउट किया है",
+        "blockedOrOptedOut": "नहीं भेजा गया: संपर्क ब्लॉक है या ऑप्ट-आउट कर चुका है",
+        "weeklyLimit": "नहीं भेजा गया: इस व्यक्ति को आपकी तय की हुई साप्ताहिक मार्केटिंग मैसेज संख्या मिल चुकी है",
+        "waitingMinutes": "{amount} मिनट का इंतज़ार",
+        "waitingHours": "{amount} घंटे का इंतज़ार",
+        "waitingDays": "{amount} दिन का इंतज़ार",
+        "waitingReply": "जवाब का इंतज़ार",
+        "conditionMet": "शर्त पूरी हुई",
+        "conditionNotMet": "शर्त पूरी नहीं हुई",
+        "sent": "भेजा गया",
+        "tagAdded": "टैग जोड़ा गया",
+        "tagAlready": "टैग पहले से है",
+        "tagRemoved": "टैग हटाया गया",
+        "tagAbsent": "संपर्क पर यह टैग नहीं था",
+        "tagNotFound": "टैग नहीं मिला",
+        "noFlow": "कोई फ़्लो नहीं चुना गया",
+        "flowStarted": "फ़्लो शुरू हुआ",
+        "flowBusy": "शुरू नहीं हुआ: इस चैट में दूसरा फ़्लो चल रहा था",
+        "flowNotStarted": "फ़्लो शुरू नहीं हो सका",
+        "assigned": "असाइन किया गया",
+        "assignSkipped": "वह व्यक्ति यह चैट नहीं ले सकता, इसलिए रूटिंग इसे असाइन करेगी",
+        "noAssignee": "असाइन करने के लिए कोई नहीं है",
+        "fieldUpdated": "फ़ील्ड अपडेट हुआ",
+        "fieldLocked": "ऑटोमेशन यह फ़ील्ड नहीं बदल सकता",
+        "dealCreated": "लीड बनाई गई",
+        "dealExists": "इस पाइपलाइन में संपर्क की एक लीड पहले से खुली है",
+        "dealMoved": "लीड का चरण बदला गया",
+        "dealLoop": "नहीं बदला गया: यह ऑटोमेशन इसी लीड के बदलने से शुरू हुआ था",
+        "dealUnchanged": "लीड पहले से इसी चरण में थी",
+        "noDeal": "इस पाइपलाइन में कोई खुली लीड नहीं है",
+        "webhookAnswered": "वेबहुक भेजा गया (HTTP {status})",
+        "noChatToNotify": "टीम को बताने के लिए कोई चैट नहीं है",
+        "teamNotified": "टीम को सूचना दी गई ({count})",
+        "resolved": "बातचीत हल हुई",
+        "unknownStep": "यह चरण पहचाना नहीं गया",
+        "needsContactAndTag": "{step} के लिए संपर्क और टैग चाहिए",
+        "needsTemplate": "{step} के लिए टेम्पलेट चाहिए",
+        "noChat": "भेजा नहीं जा सकता: संपर्क के साथ अभी कोई चैट नहीं है",
+        "other": "यह चरण पूरा नहीं हो सका"
+      }
     },
     "relative": {
       "never": "कभी नहीं",
@@ -3391,7 +3558,7 @@
         "remove_tag": "टैग हटाएँ",
         "assign_conversation": "बातचीत असाइन करें",
         "update_contact_field": "संपर्क फ़ील्ड अपडेट करें",
-        "create_deal": "लीड बनाएँ",
+        "create_deal": "लीड जोड़ें",
         "wait": "रुकें",
         "condition": "शर्त (अगर/नहीं तो)",
         "send_webhook": "वेबहुक भेजें",
@@ -3409,52 +3576,44 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "नया मैसेज मिला",
-          "hint": "आने वाला कोई भी मैसेज"
+          "label": "नया मैसेज मिला"
         },
         "first_inbound_message": {
           "label": "संपर्क का पहला मैसेज",
           "hint": "जब यह संपर्क पहली बार आपको मैसेज करे (खुद जोड़े गए संपर्कों पर भी लागू)"
         },
         "keyword_match": {
-          "label": "कीवर्ड मिला",
-          "hint": "मैसेज में तय कीवर्ड हों"
+          "label": "कीवर्ड मिला"
         },
         "interactive_reply": {
           "label": "बटन / लिस्ट का जवाब",
-          "hint": "ग्राहक ऐसा बटन या लिस्ट की पंक्ति दबाए जिसकी id मेल खाती हो — कई ऑटोमेशन में मेन्यू जोड़ें"
+          "hint": "ग्राहक ऐसा बटन या लिस्ट की पंक्ति दबाए जिसकी id मेल खाती हो। कई ऑटोमेशन में मेन्यू जोड़ें"
         },
         "new_contact_created": {
           "label": "नया संपर्क बना",
           "hint": "जब आने वाले मैसेज से संपर्क अपने-आप बने"
         },
         "conversation_assigned": {
-          "label": "बातचीत असाइन हुई",
-          "hint": "जब किसी एजेंट को असाइन हो"
+          "label": "बातचीत असाइन हुई"
         },
         "tag_added": {
-          "label": "टैग जोड़ा गया",
-          "hint": "जब संपर्क में टैग जोड़ा जाए"
+          "label": "टैग जोड़ा गया"
         },
         "time_based": {
-          "label": "समय के हिसाब से",
-          "hint": "दोहराए जाने वाले शेड्यूल पर"
+          "label": "तय समय पर"
         },
         "ad_click": {
-          "label": "क्लिक-टू-WhatsApp विज्ञापन",
-          "hint": "ग्राहक क्लिक-टू-WhatsApp विज्ञापन से आपको मैसेज करे"
+          "label": "क्लिक-टू-WhatsApp विज्ञापन"
         },
         "appointment_booked": {
           "label": "अपॉइंटमेंट बुक हुआ",
           "hint": "अपॉइंटमेंट कन्फ़र्म हो (स्टाफ़, फ़्लो या ग्राहक के WhatsApp कोड से)"
         },
         "appointment_cancelled": {
-          "label": "अपॉइंटमेंट रद्द हुआ",
-          "hint": "कन्फ़र्म अपॉइंटमेंट रद्द हो"
+          "label": "अपॉइंटमेंट रद्द हुआ"
         },
         "appointment_rescheduled": {
-          "label": "अपॉइंटमेंट का समय बदला",
-          "hint": "कन्फ़र्म अपॉइंटमेंट नए समय पर जाए"
+          "label": "अपॉइंटमेंट का समय बदला"
         },
         "appointment_completed": {
           "label": "अपॉइंटमेंट पूरा हुआ",
@@ -3465,48 +3624,39 @@
           "hint": "स्टाफ़ अपॉइंटमेंट को नो-शो मार्क करे"
         },
         "tag_removed": {
-          "label": "टैग हटाया गया",
-          "hint": "जब संपर्क से टैग हटाया जाए"
+          "label": "टैग हटाया गया"
         },
         "field_changed": {
-          "label": "फ़ील्ड बदला",
-          "hint": "जब संपर्क का कोई फ़ील्ड बदले"
+          "label": "फ़ील्ड बदला"
         },
         "order_created": {
-          "label": "ऑर्डर बना",
-          "hint": "नया ऑर्डर दिया जाए"
+          "label": "ऑर्डर बना"
         },
         "order_paid": {
-          "label": "ऑर्डर का पेमेंट हुआ",
-          "hint": "ऑर्डर का पेमेंट हो"
+          "label": "ऑर्डर का पेमेंट हुआ"
         },
         "order_shipped": {
-          "label": "ऑर्डर भेज दिया गया",
-          "hint": "ऑर्डर रवाना किया जाए"
+          "label": "ऑर्डर भेज दिया गया"
         },
         "order_delivered": {
-          "label": "ऑर्डर डिलीवर हुआ",
-          "hint": "ऑर्डर डिलीवर हो"
+          "label": "ऑर्डर डिलीवर हुआ"
         },
         "order_returned": {
           "label": "ऑर्डर वापस आया",
           "hint": "लौटाया गया ऑर्डर वापस मिले"
         },
         "payment_received": {
-          "label": "पेमेंट मिला",
-          "hint": "ग्राहक का पेमेंट मिल जाए"
+          "label": "पेमेंट मिला"
         },
         "form_submitted": {
           "label": "फ़ॉर्म सबमिट हुआ",
           "hint": "ग्राहक WhatsApp फ़ॉर्म सबमिट करे"
         },
         "deal_stage_changed": {
-          "label": "लीड का चरण बदला",
-          "hint": "लीड दूसरे चरण में जाए"
+          "label": "लीड का चरण बदला"
         },
         "cart_abandoned": {
-          "label": "कार्ट अधूरा छोड़ा",
-          "hint": "ग्राहक ऑर्डर किए बिना कार्ट छोड़ दे"
+          "label": "कार्ट अधूरा छोड़ा"
         }
       },
       "triggerGroups": {
@@ -3521,7 +3671,7 @@
       "keywordsHint": "कॉमा से अलग की गई लिस्ट (जैसे hello, help, buy)",
       "replyIds": "जवाब की ID",
       "replyIdsHint": "yes, no, more_info",
-      "replyIdsHelp": "मेल खाने वाली बटन/लिस्ट-पंक्ति की id, कॉमा से अलग, बिल्कुल वैसी ही। वही id लिखें जो आपने बटन भेजें / लिस्ट भेजें चरण में सेट की हैं।",
+      "replyIdsHelp": "मेल खाने वाली बटन या लिस्ट-पंक्ति की ID, कॉमा से अलग, बिल्कुल वैसी ही। वही ID लिखें जो आपने “बटन भेजें” या “लिस्ट भेजें” चरण में सेट की हैं।",
       "schedule": "शेड्यूल",
       "scheduleHint": "Cron एक्सप्रेशन (जैसे 0 9 * * 1-5)",
       "schedulePlaceholder": "Cron एक्सप्रेशन या HH:mm",
@@ -3570,7 +3720,7 @@
         "templateNameLabel": "टेम्पलेट का नाम",
         "languageLabel": "भाषा",
         "select": "टेम्पलेट चुनें…",
-        "unknown": "{name} ({lang}) — मंज़ूर लिस्ट में नहीं है",
+        "unknown": "{name} ({lang}), मंज़ूर लिस्ट में नहीं है",
         "unknownLang": "अनजान"
       },
       "branches": {
@@ -3676,7 +3826,7 @@
         "segmentLabel": "पाने वालों का सेगमेंट",
         "segmentChoose": "सेगमेंट चुनें",
         "segmentHint": "सेगमेंट हर बार चलने पर फिर जाँचा जाता है, इसलिए नए मेल खाते संपर्क शामिल होते हैं और उससे निकल चुके संपर्क नहीं।",
-        "segmentNone": "पहले संपर्क पेज में सेगमेंट बनाएँ।",
+        "segmentNone": "पहले संपर्क पेज में सेगमेंट जोड़ें।",
         "oncePerContact": "हर संपर्क के लिए एक बार चलाएँ",
         "oncePerContactHint": "जिन संपर्कों के लिए यह ऑटोमेशन चल चुका है, उन्हें छोड़ें।",
         "title": "शेड्यूल में पाने वाले",
@@ -3685,7 +3835,7 @@
         "tags": "चुने हुए टैग वाले संपर्क",
         "customField": "कस्टम फ़ील्ड से मेल खाते संपर्क",
         "tagsLegend": "चुने हुए में से कोई भी टैग",
-        "tagsNone": "पहले सेटिंग्स में संपर्क टैग बनाएँ।",
+        "tagsNone": "पहले संपर्क में एक टैग जोड़ें।",
         "fieldLabel": "पाने वाले का कस्टम फ़ील्ड",
         "fieldChoose": "कस्टम फ़ील्ड चुनें",
         "comparisonLabel": "पाने वाले की तुलना",
@@ -3706,7 +3856,6 @@
         "lastRun": "आखिरी बार चला",
         "runLog": "चलने का लॉग",
         "adClickInstagram": "क्लिक-टू-Instagram विज्ञापन",
-        "adClickInstagramHint": "ग्राहक ऐसे विज्ञापन से आपको मैसेज करे जो Instagram Direct खोलता है",
         "whenColumn": "जब ऐसा हो",
         "performColumn": "ये कार्रवाइयाँ करें"
       }
@@ -3814,7 +3963,7 @@
       "title": "नियम अब फ़्लो में आ रहे हैं",
       "body": "जो काम नियम करते हैं, वह अब फ़्लो भी कर सकते हैं। नियम के मेन्यू से उसे फ़्लो में कॉपी करें; जब तक आप बंद नहीं करते, नियम चलता रहेगा।",
       "help": "क्या कहाँ जाता है",
-      "newFlow": "नया फ़्लो",
+      "newFlow": "फ़्लो जोड़ें",
       "becomes": "बन जाता है",
       "helpTitle": "फ़्लो में नियम",
       "helpIntro": "नियम का हर ट्रिगर और चरण, और फ़्लो में वह क्या बनता है।",
@@ -3851,8 +4000,8 @@
     "list": {
       "title": "फ़्लो",
       "beta": "बीटा",
-      "description": "बटनों से चलने वाली, अलग-अलग रास्तों वाली WhatsApp बातचीत बनाएँ। मेन्यू, आम सवालों और किसी व्यक्ति के आने से पहले छँटाई के लिए काम की।",
-      "newFlow": "नया ऑटोमेशन",
+      "description": "बटनों और अलग-अलग रास्तों वाली WhatsApp बातचीत: मेन्यू, आम सवालों और किसी व्यक्ति के आने से पहले चैट की छँटाई के लिए।",
+      "newFlow": "ऑटोमेशन जोड़ें",
       "statusDraft": "ड्राफ़्ट",
       "statusActive": "सक्रिय",
       "statusPaused": "रुका हुआ",
@@ -3864,16 +4013,16 @@
       "deleteSuccess": "फ़्लो हटाया गया।",
       "deleteError": "फ़्लो हटाया नहीं जा सका।",
       "emptyTitle": "अभी कोई फ़्लो नहीं",
-      "emptyDesc": "अपनी पहली बातचीत बनाएँ — स्वागत मेन्यू, ऑर्डर की जानकारी, आम सवालों का बॉट। ग्राहक बटन दबाते हैं; बॉट उन्हें सही जवाब (या सही एजेंट) तक पहुँचाता है।",
-      "createFirst": "अपना पहला फ़्लो बनाएँ",
-      "createTitle": "नया ऑटोमेशन",
+      "emptyDesc": "स्वागत मेन्यू, ऑर्डर की जानकारी या आम सवालों के जवाब से शुरू करें। ग्राहक बटन दबाते हैं और सही जवाब या सही व्यक्ति तक पहुँचते हैं।",
+      "createFirst": "अपना पहला ऑटोमेशन जोड़ें",
+      "createTitle": "ऑटोमेशन जोड़ें",
       "createDesc": "चैनल चुनें, फिर टेम्पलेट से या शुरू से बनाएँ।",
       "startTemplate": "टेम्पलेट से शुरू करें",
-      "nodeCount": "{count} {count, plural, =1 {नोड} other {नोड}}",
+      "nodeCount": "{count} {count, plural, =1 {चरण} other {चरण}}",
       "startBlank": "या खाली फ़्लो से शुरू करें",
       "placeholderName": "जैसे स्वागत मेन्यू",
       "cancel": "रद्द करें",
-      "createBlank": "खाली फ़्लो बनाएँ",
+      "createBlank": "खाली फ़्लो जोड़ें",
       "runCount": "{count} {count, plural, =1 {रन} other {रन}}",
       "edit": "संपादित करें",
       "delete": "हटाएँ",
@@ -3939,20 +4088,20 @@
     },
     "edit": {
       "notFound": "फ़्लो नहीं मिला।",
-      "backToFlows": "← फ़्लो पर वापस जाएँ",
+      "backToFlows": "फ़्लो पर वापस जाएँ",
       "loadError": "फ़्लो लोड नहीं हो सका।"
     },
     "logs": {
       "title": "कब-कब चला",
       "description": "यह फ़्लो पिछली 50 बार कब चला। हर चरण देखने के लिए रन को खोलें।",
-      "emptyState": "अभी कोई रन नहीं। यहाँ देखने के लिए अपने निजी WhatsApp नंबर से फ़्लो शुरू करें।",
+      "emptyState": "अभी कोई रन नहीं",
       "loadError": "रन लोड नहीं हो सके।",
       "unknownContact": "अनजान संपर्क",
       "atNode": "{node} पर इंतज़ार में",
       "started": "{time} शुरू हुआ",
       "reprompts": "{count} बार दोबारा पूछा गया",
       "ranFor": "{duration} तक चला",
-      "capturedVars": "सहेजे गए वेरिएबल ({count})",
+      "capturedVars": "सहेजे गए जवाब ({count})",
       "noEvents": "इस रन के लिए कोई घटना दर्ज नहीं।",
       "statusActive": "सक्रिय",
       "statusCompleted": "पूरा हुआ",
@@ -3991,13 +4140,13 @@
         "savedAs": "{key} के रूप में सहेजा गया",
         "reason": "कारण: {reason}",
         "next": "आगे: {step}"
-      }
+      },
+      "emptyHint": "जब भी कोई यह फ़्लो शुरू करेगा, उसका रन यहाँ दिखेगा।"
     },
     "builder": {
       "basic": {
         "stepsNav": "चरण",
         "startingStep": "शुरुआती चरण",
-        "when": "जब…",
         "hasErrors": "इसमें गड़बड़ियाँ हैं",
         "connected": "चरण ({count})",
         "connectedEmpty": "अभी कोई चरण नहीं। नीचे एक जोड़ें; जो चरण पहले जोड़ेंगे, फ़्लो उसी से शुरू होगा।",
@@ -4033,24 +4182,24 @@
       "keywordsPlaceholder": "support, help, hi",
       "entryNodeTitle": "शुरुआती चरण:",
       "entryNodePlaceholder": "पहला चरण चुनें…",
-      "nodesTitle": "नोड ({count})",
+      "nodesTitle": "चरण ({count})",
       "nodesEmpty": "अपना पहला चरण जोड़ें: <strong>मैसेज</strong>, <strong>सवाल</strong> या <strong>कार्रवाई</strong>।",
       "addNode": "चरण जोड़ें",
       "setAsEntry": "इसे पहला चरण बनाएँ",
       "removeNode": "चरण हटाएँ",
       "showAdvanced": "एडवांस्ड दिखाएँ",
       "hideAdvanced": "एडवांस्ड छिपाएँ",
-      "nodeKeyLabel": "नोड कुंजी (अंदरूनी पहचान — एनालिटिक्स के लिए इसे न बदलें)",
+      "nodeKeyLabel": "चरण की कुंजी (रिपोर्ट में इस्तेमाल होती है, इसलिए इसे न बदलें)",
       "replyIdsHint": "हर विकल्प की जवाब ID ऊपर उसी के साथ दिखती है। ग्राहक के टैप करने पर WhatsApp इन्हें लौटाता है; आमतौर पर इन्हें बदलने की ज़रूरत नहीं होती।",
       "badgeEntry": "पहला चरण",
-      "noNodesYet": "अभी कोई नोड नहीं।",
+      "noNodesYet": "अभी कोई चरण नहीं।",
       "deleteNode": "चरण हटाएँ",
       "canvasView": "कैनवस",
       "listView": "लिस्ट",
-      "noNodeSelected": "कोई नोड नहीं चुना गया",
-      "noNodeDesc": "नोड की सेटिंग बदलने के लिए उसे कैनवस पर चुनें।",
+      "noNodeSelected": "कोई चरण नहीं चुना गया",
+      "noNodeDesc": "किसी चरण को संपादित करने के लिए उसे कैनवस पर चुनें।",
       "studioSearch": "चरण खोजें…",
-      "studioNoResults": "कोई मेल खाता ब्लॉक नहीं।",
+      "studioNoResults": "कोई मेल खाता चरण नहीं।",
       "studioInspector": "चरण की सेटिंग",
       "studioSelectTitle": "संपादित करने के लिए चरण चुनें",
       "studioSelectHelp": "मैसेज, विकल्प और कनेक्शन बदलने के लिए कैनवस पर चरण चुनें।",
@@ -4123,12 +4272,12 @@
         "filenameLabel": "ग्राहक को दिखने वाला फ़ाइल का नाम (सिर्फ़ डॉक्यूमेंट)",
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "फिर",
-        "pickNextNode": "अगला नोड चुनें…",
-        "none": "— कोई नहीं —",
+        "pickNextNode": "अगला चरण चुनें…",
+        "none": "कोई नहीं",
         "removeSection": "सेक्शन हटाएँ",
         "fileUploaded": "फ़ाइल अपलोड हुई।",
         "uploadFailed": "अपलोड नहीं हो सका।",
-        "fileTooLarge": "फ़ाइल {size} MB की है — सीमा 16 MB है।",
+        "fileTooLarge": "फ़ाइल {size} MB की है। सीमा 16 MB है।",
         "validationNumber": "संख्या",
         "validationDate": "तारीख",
         "validationBoolean": "हाँ / नहीं",
@@ -4818,7 +4967,7 @@
     "header": {
       "backToFlows": "फ़्लो पर वापस जाएँ",
       "namePlaceholder": "फ़्लो का नाम",
-      "unsavedHint": "बदलाव सहेजे नहीं गए — रखने के लिए \"सहेजें\" दबाएँ",
+      "unsavedHint": "बदलाव सहेजे नहीं गए हैं",
       "edited": "संपादित किया गया",
       "runs": "कब-कब चला",
       "delete": "हटाएँ",
@@ -4826,7 +4975,7 @@
       "activate": "चालू करें",
       "fixIssues": "चालू करने से पहले नीचे दी समस्याएँ ठीक करें",
       "save": "सहेजें",
-      "descriptionPlaceholder": "छोटा विवरण जोड़ें (अंदरूनी — ग्राहकों को नहीं दिखता)",
+      "descriptionPlaceholder": "छोटा विवरण जोड़ें (अंदरूनी, ग्राहकों को नहीं दिखता)",
       "descriptionLabel": "फ़्लो का विवरण",
       "automations": "ऑटोमेशन",
       "breadcrumb": "आप कहाँ हैं",
@@ -4843,11 +4992,17 @@
       "versionHistory": "वर्शन का इतिहास",
       "convertToInstagram": "Instagram पर कॉपी करें",
       "convertToWhatsapp": "WhatsApp पर कॉपी करें",
-      "converted": "\"{name}\" के नाम से कॉपी किया गया"
+      "converted": "\"{name}\" के नाम से कॉपी किया गया",
+      "menuGroup": {
+        "test": "टेस्ट",
+        "flow": "फ़्लो",
+        "danger": "सावधानी"
+      },
+      "deleteForever": "हमेशा के लिए हटाएँ"
     },
     "gallery": {
       "searchLabel": "टेम्पलेट खोजें",
-      "searchPlaceholder": "नाम या विवरण से खोजें",
+      "searchPlaceholder": "टेम्पलेट खोजें",
       "categoriesLabel": "टेम्पलेट की कैटेगरी",
       "all": "सभी",
       "useThis": "इसे इस्तेमाल करें",
@@ -4892,7 +5047,7 @@
         "liveUnpinned": "लाइव",
         "paused": "रुका हुआ v{version}",
         "pausedPlain": "रुका हुआ",
-        "archived": "ट्रैश में",
+        "archived": "हटाया गया",
         "testing": "टेस्ट हो रहा है"
       },
       "unpublishedChanges": "बदलाव पब्लिश नहीं हुए",
@@ -4901,7 +5056,7 @@
       "publishNew": "लाइव वर्शन अपडेट करें",
       "resume": "फिर शुरू करें",
       "pause": "रोकें",
-      "archive": "ट्रैश में डालें",
+      "archive": "हटाएँ",
       "back": "वापस",
       "saveFirst": "पहले अपने बदलाव सहेजें",
       "fixIssues": "अभी तैयार नहीं: क्या ठीक करना है, देखने के लिए दबाएँ",
@@ -4909,15 +5064,15 @@
       "done": {
         "active": "पब्लिश किया गया",
         "paused": "रुका हुआ",
-        "archived": "ट्रैश में डाला गया",
+        "archived": "हटाया गया। आप इसे “हटाए गए” से वापस ला सकते हैं।",
         "draft": "ड्राफ़्ट में डाला गया"
       },
       "pauseTitle": "यह फ़्लो रोकें?",
       "pauseBody": "कोई नया ग्राहक इसे शुरू नहीं करेगा। जो ग्राहक इसमें हैं, वे जिस वर्शन पर शुरू हुए थे उसी पर पूरा करेंगे।",
-      "archiveTitle": "यह फ़्लो ट्रैश में डालें?",
-      "archiveBody": "यह सबके लिए रुक जाएगा। आप इसे ट्रैश से वापस ला सकते हैं, या जब इसमें कोई ग्राहक न हो तब हटा सकते हैं।",
+      "archiveTitle": "यह फ़्लो हटाएँ?",
+      "archiveBody": "यह सबके लिए रुक जाएगा। आप इसे “हटाए गए” से वापस ला सकते हैं, या जब इसमें कोई ग्राहक न हो तब हमेशा के लिए हटा सकते हैं।",
       "cancelActive": "चल रहे {count, plural, one {# रन} other {# रन}} भी रद्द करें",
-      "archiveNeedsCancel": "{count, plural, one {# ग्राहक अभी इस फ़्लो में है} other {# ग्राहक अभी इस फ़्लो में हैं}}; इसे ट्रैश में डालने के लिए उनके रन रद्द करें।",
+      "archiveNeedsCancel": "{count, plural, one {# ग्राहक अभी इस फ़्लो में है} other {# ग्राहक अभी इस फ़्लो में हैं}}; इसे हटाने के लिए उनके रन रद्द करें।",
       "drawerTitle": "वर्शन",
       "drawerHint": "हर पब्लिश रखा जाता है। ग्राहक उसी वर्शन पर रहते हैं जिस पर वे शुरू हुए थे।",
       "viewingTitle": "वर्शन {version}",
@@ -4936,7 +5091,8 @@
       "revertBody": "ट्रिगर और चरण लाइव वर्शन जैसे हो जाएँगे। \"पहले जैसा करें\" से आपके बदलाव वापस आ जाएँगे।",
       "revertTitle": "ड्राफ़्ट को v{version} पर वापस लाएँ?",
       "revertMenu": "v{version} पर वापस लाएँ",
-      "revert": "वापस लाएँ"
+      "revert": "वापस लाएँ",
+      "moveToDeleted": "हटाए गए में ले जाएँ"
     },
     "dryRun": {
       "open": "ड्राई रन",
@@ -5208,7 +5364,7 @@
         "help": "जब यह टैग किसी संपर्क में जोड़ा जाए, चाहे किसी व्यक्ति, नियम, फ़्लो या API से, तब शुरू होता है।",
         "tag": "टैग",
         "pick": "टैग चुनें",
-        "none": "अभी कोई टैग नहीं। सेटिंग्स › फ़ील्ड और टैग में एक बनाएँ।",
+        "none": "अभी कोई टैग नहीं। संपर्क में, टैग के नीचे जोड़ें।",
         "loading": "टैग लोड हो रहे हैं…",
         "missing": "एक टैग जो हटाया जा चुका है",
         "conversationNote": "यह उसी बातचीत में चलता है जिसमें टैग जोड़ा गया, या संपर्क की सबसे नई बातचीत में। जिस संपर्क की कोई बातचीत नहीं, उसे छोड़ दिया जाता है।"
@@ -5282,7 +5438,7 @@
             "segment": "सहेजा गया सेगमेंट"
           },
           "tagsLegend": "चुने हुए में से कोई भी टैग",
-          "noTags": "पहले संपर्क टैग बनाएँ।",
+          "noTags": "पहले संपर्क टैग जोड़ें।",
           "field": "कस्टम फ़ील्ड",
           "fieldChoose": "कस्टम फ़ील्ड चुनें",
           "operator": "तुलना",
@@ -5406,7 +5562,7 @@
           "log_conversion": "कन्वर्ज़न इवेंट दर्ज करें",
           "set_conversation_status": "बातचीत को खुली या हल की गई मार्क करें",
           "notify_team": "टीम को सूचना दें",
-          "create_deal": "लीड बनाएँ",
+          "create_deal": "लीड जोड़ें",
           "move_deal_stage": "लीड का चरण बदलें",
           "add_to_email_list": "Mailchimp सूची में जोड़ें"
         },
@@ -5447,7 +5603,7 @@
         "title": "ट्रैफ़िक बाँटें",
         "sticky": "एक संपर्क के लिए हमेशा वही रास्ता",
         "stickyHelp": "बंद हो तो: हर रन अपने-आप कोई भी रास्ता चुनता है।",
-        "addPath": "नया वेरिएशन",
+        "addPath": "वेरिएशन जोड़ें",
         "path": "रास्ता {id}",
         "weight": "संपर्कों का हिस्सा",
         "total": "बाँटा गया: {total}%",
@@ -5518,7 +5674,7 @@
     "multiTrigger": {
       "when": "जब…",
       "then": "फिर",
-      "addTrigger": "नया ट्रिगर",
+      "addTrigger": "ट्रिगर जोड़ें",
       "removeTrigger": "ट्रिगर हटाएँ",
       "primary": "पहला ट्रिगर",
       "limitReached": "एक फ़्लो में ज़्यादा से ज़्यादा {max} ट्रिगर हो सकते हैं।",
@@ -5642,7 +5798,7 @@
       "goalPlaceholder": "जैसे: लोगों को सही प्लान चुनने में मदद करें और उनका ईमेल लें",
       "generate": "टास्क बनाएँ",
       "tasks": "टास्क",
-      "addTask": "नया टास्क",
+      "addTask": "टास्क जोड़ें",
       "context": "AI को संदर्भ दें",
       "saveReply": "जवाब इस नाम से सहेजें",
       "preview": "आज़माएँ",
@@ -5676,7 +5832,7 @@
       "railCollapse": "फ़ोल्डर छोटा करें",
       "railExpand": "फ़ोल्डर बड़ा करें",
       "all": "सभी ऑटोमेशन",
-      "new": "नया फ़ोल्डर",
+      "new": "फ़ोल्डर जोड़ें",
       "rename": "फ़ोल्डर का नाम बदलें",
       "delete": "फ़ोल्डर हटाएँ",
       "deleteConfirm": "फ़ोल्डर \"{name}\" हटाएँ? इसके ऑटोमेशन सबसे ऊपर के स्तर पर चले जाएँगे।",
@@ -5720,7 +5876,7 @@
       "moreTriggers": "+{count} और",
       "deleteTitle": "यह ऑटोमेशन हटाएँ?",
       "deleteTriggers": "इसके साथ ये ट्रिगर भी बंद हो जाएँगे:",
-      "deleteArchiveHint": "जो ऑटोमेशन कभी लाइव रहा हो, वह हटने की जगह ट्रैश में जाता है और आप उसे वहाँ से वापस ला सकते हैं।",
+      "deleteArchiveHint": "जो ऑटोमेशन कभी लाइव रहा हो, वह इसकी जगह “हटाए गए” में जाता है और आप उसे वहाँ से वापस ला सकते हैं।",
       "confirmDelete": "हटाएँ",
       "cancel": "रद्द करें",
       "ctrValue": "{value}%",
@@ -5730,7 +5886,7 @@
       "actions": "और कार्रवाइयाँ",
       "restore": "वापस लाएँ",
       "restored": "वापस लाया गया। दोबारा लाइव करने के लिए इसे खोलें।",
-      "archivedDone": "ट्रैश में डाला गया। आप इसे वहाँ से वापस ला सकते हैं।",
+      "archivedDone": "हटाया गया। आप इसे “हटाए गए” से वापस ला सकते हैं।",
       "deletePermanent": "इससे ऑटोमेशन हमेशा के लिए हट जाएगा। इसे वापस नहीं लाया जा सकता।",
       "triggerTypes": {
         "keyword": "कीवर्ड",
@@ -6139,7 +6295,7 @@
     },
     "templates": {
       "title": "मैसेज टेम्पलेट",
-      "description": "टेम्पलेट बनाएँ और मंज़ूरी के लिए Meta को सबमिट करें। कहीं और मंज़ूर हुए टेम्पलेट लाने के लिए \"Meta से सिंक करें\" इस्तेमाल करें।",
+      "description": "टेम्पलेट जोड़ें और समीक्षा के लिए Meta को भेजें। कहीं और मंज़ूर हुए टेम्पलेट लाने के लिए \"Meta से सिंक करें\" इस्तेमाल करें।",
       "syncFromMeta": "Meta से सिंक करें",
       "qualityScoreTitle": "Meta क्वालिटी स्कोर",
       "headerTextLabel": "हेडर का टेक्स्ट",
@@ -6147,32 +6303,32 @@
       "submitFailedHttp": "सबमिट नहीं हो सका (HTTP {status})",
       "syncing": "सिंक हो रहा है…",
       "syncTitle": "अपने Meta WhatsApp Business Account से मंज़ूर टेम्पलेट लाएँ",
-      "newTemplate": "नया टेम्पलेट",
+      "newTemplate": "टेम्पलेट जोड़ें",
       "noTemplates": "अभी कोई टेम्पलेट नहीं।",
-      "createFirst": "शुरू करने के लिए अपना पहला मैसेज टेम्पलेट बनाएँ।",
-      "editTitle": "संपादित करने पर Meta दोबारा समीक्षा करता है — स्थिति PENDING हो जाती है।",
+      "createFirst": "शुरू करने के लिए अपना पहला टेम्पलेट जोड़ें।",
+      "editTitle": "संपादित करने पर Meta दोबारा समीक्षा करता है। स्थिति PENDING हो जाती है।",
       "editLabel": "टेम्पलेट संपादित करें",
       "edit": "संपादित करें",
       "resubmitTitle": "टेम्पलेट संपादित करें और समीक्षा के लिए Meta को दोबारा सबमिट करें।",
       "resubmitLabel": "टेम्पलेट संपादित करके दोबारा सबमिट करें",
-      "resubmit": "दोबारा सबमिट करें",
+      "resubmit": "समीक्षा के लिए भेजें",
       "deleteMetaLocallyAria": "टेम्पलेट को Meta और यहाँ, दोनों जगह से हटाएँ",
       "deleteLocallyAria": "टेम्पलेट सिर्फ़ यहाँ से हटाएँ",
       "deleteMetaLocallyTitle": "Meta और यहाँ, दोनों जगह से हटाएँ",
       "deleteLocallyTitle": "सिर्फ़ यहाँ से हटाएँ",
       "dialogEditTitle": "मैसेज टेम्पलेट संपादित करें",
-      "dialogNewTitle": "नया मैसेज टेम्पलेट",
+      "dialogNewTitle": "मैसेज टेम्पलेट जोड़ें",
       "dialogEditDesc": "Meta को दोबारा सबमिट करने के लिए बदलाव सहेजें। समीक्षा के दौरान स्थिति फिर PENDING हो जाएगी।",
-      "dialogNewDesc": "टेम्पलेट बनाएँ और मंज़ूरी के लिए Meta को सबमिट करें। मंज़ूर होने के बाद इसे ब्रॉडकास्ट और इनबॉक्स में इस्तेमाल कर सकते हैं।",
+      "dialogNewDesc": "टेम्पलेट बनाएँ और मंज़ूरी के लिए Meta को सबमिट करें। मंज़ूर होने के बाद इसे कैंपेन और इनबॉक्स में इस्तेमाल कर सकते हैं।",
       "authWarning": "AUTHENTICATION टेम्पलेट में तय बॉडी और OTP बटन होता है, जिसके लिए अलग बिल्डर चाहिए। अभी इन्हें Meta WhatsApp Manager में बनाएँ और <bold>Meta से सिंक करें</bold> से यहाँ लाएँ।",
       "templateName": "टेम्पलेट का नाम",
       "namePlaceholder": "जैसे order_confirmation",
-      "nameFixed": "टेम्पलेट Meta पर बन जाने के बाद नाम नहीं बदलता — नाम बदलने के लिए नया टेम्पलेट बनाएँ।",
+      "nameFixed": "टेम्पलेट Meta पर बन जाने के बाद नाम नहीं बदलता। नाम बदलने के लिए नया टेम्पलेट बनाएँ।",
       "nameHint": "सिर्फ़ अंग्रेज़ी के छोटे अक्षर, अंक और अंडरस्कोर।",
       "category": "कैटेगरी",
       "language": "भाषा",
       "langFixed": "टेम्पलेट Meta पर बन जाने के बाद भाषा नहीं बदलती।",
-      "langHint": "Meta के कोड से बिल्कुल मेल खाना चाहिए — <code>en_US</code> और <code>en</code> अलग-अलग हैं।",
+      "langHint": "Meta के कोड से बिल्कुल मेल खाना चाहिए। <code>en_US</code> और <code>en</code> अलग-अलग हैं।",
       "header": "हेडर",
       "headerNone": "कोई नहीं",
       "headerText": "टेक्स्ट",
@@ -6189,13 +6345,13 @@
       "uploadHintVideo": "MP4 या 3GPP, ≤16 MB",
       "uploadHintDocument": "PDF, Word, PowerPoint, Excel या टेक्स्ट, ≤16 MB",
       "mediaUrlPlaceholder": "https://… (या {format} का सार्वजनिक लिंक पेस्ट करें)",
-      "imageHint": "JPEG/PNG (≤5 MB, ≥800×418 px बेहतर) अपलोड करें या सार्वजनिक HTTPS लिंक पेस्ट करें — हम इसे समीक्षा के लिए अपने-आप Meta पर अपलोड कर देते हैं।",
-      "mediaHint": "फ़ाइल अपलोड करें या सार्वजनिक HTTPS लिंक पेस्ट करें — हम इसे समीक्षा के लिए अपने-आप Meta पर अपलोड कर देते हैं।",
+      "imageHint": "JPEG/PNG (≤5 MB, ≥800×418 px बेहतर) अपलोड करें या सार्वजनिक HTTPS लिंक पेस्ट करें। हम इसे समीक्षा के लिए अपने-आप Meta पर अपलोड कर देते हैं।",
+      "mediaHint": "फ़ाइल अपलोड करें या सार्वजनिक HTTPS लिंक पेस्ट करें। हम इसे समीक्षा के लिए अपने-आप Meta पर अपलोड कर देते हैं।",
       "videoHint": " MP4 या 3GPP, ≤16 MB, ≤60 सेकंड बेहतर।",
       "documentHint": " PDF, Word, PowerPoint, Excel या टेक्स्ट, लिंक से ≤100 MB (यहाँ अपलोड करने पर ≤16 MB)।",
-      "bodyText": "बॉडी का टेक्स्ट",
+      "bodyText": "मुख्य टेक्स्ट",
       "bodyPlaceholder": "नमस्ते {{1}}, आपका ऑर्डर {{2}} कन्फ़र्म हो गया है।",
-      "bodyHint": "वेरिएबल के लिए {{1}}, {{2}} इस्तेमाल करें ({{1}} से शुरू होकर क्रम में होने चाहिए)।",
+      "bodyHint": "नाम जैसी बदलने वाली जानकारी के लिए {{1}}, {{2}} इस्तेमाल करें। {{1}} से शुरू करें और कोई नंबर न छोड़ें।",
       "sampleValues": "नमूना वैल्यू (Meta इनसे आपके टेम्पलेट की समीक्षा करता है)",
       "sampleAria": "बॉडी वेरिएबल {var} की नमूना वैल्यू",
       "samplePlaceholder": "{var} का नमूना",
@@ -6203,7 +6359,7 @@
       "footerPlaceholder": "फ़ुटर का टेक्स्ट, वैकल्पिक (ज़्यादा से ज़्यादा 60 अक्षर)",
       "buttons": "बटन (वैकल्पिक)",
       "addButton": "बटन जोड़ें",
-      "buttonsLimit": "ज़्यादा से ज़्यादा {max} बटन। QUICK_REPLY बटन URL / फ़ोन / कॉपी-कोड बटन से पहले आने चाहिए।",
+      "buttonsLimit": "ज़्यादा से ज़्यादा {max} बटन। पहले क्विक रिप्लाई आते हैं, फिर लिंक, कॉल और कोड कॉपी करने के बटन।",
       "btnQuickReply": "क्विक रिप्लाई",
       "btnUrl": "URL",
       "btnPhone": "फ़ोन",
@@ -6217,29 +6373,29 @@
       "saving": "सहेजा जा रहा है…",
       "submitting": "सबमिट हो रहा है…",
       "saveResubmit": "सहेजें और दोबारा सबमिट करें",
-      "submitApproval": "मंज़ूरी के लिए सबमिट करें",
+      "submitApproval": "समीक्षा के लिए भेजें",
       "deleteDialogTitle": "टेम्पलेट हटाएँ?",
-      "deleteMetaDesc": "\"{name}\" को Meta और Bodhinox Connect, दोनों से हटा दिया जाएगा। इस टेम्पलेट वाले सक्रिय ब्रॉडकास्ट अगली बार भेजने पर असफल होने लगेंगे। इसे वापस नहीं लाया जा सकता।",
+      "deleteMetaDesc": "\"{name}\" को Meta और Bodhinox Connect, दोनों से हटा दिया जाएगा। इस टेम्पलेट वाले सक्रिय कैंपेन अगली बार भेजने पर असफल होने लगेंगे। इसे वापस नहीं लाया जा सकता।",
       "deleteLocalDesc": "\"{name}\" को Bodhinox Connect से हटा दिया जाएगा। यह Meta को कभी सबमिट नहीं हुआ था, इसलिए वहाँ कुछ हटाने की ज़रूरत नहीं।",
       "deleting": "हटाया जा रहा है…",
       "delete": "हटाएँ",
       "toastLoadFailed": "टेम्पलेट लोड नहीं हो सके",
       "toastSubmitFailed": "सबमिट नहीं हो सका",
-      "toastSubmitEditSuccess": "बदलाव सबमिट हुआ — Meta आमतौर पर 24 घंटे के अंदर समीक्षा करता है।",
-      "toastSubmitNewSuccess": "Meta को सबमिट किया गया — समीक्षा में आमतौर पर 24 घंटे लगते हैं। स्थिति अपने-आप अपडेट होती है।",
-      "toastSaveEditDry": "टेम्पलेट अपडेट हुआ (ड्राई रन — Meta को कॉल नहीं गई)",
-      "toastSaveNewDry": "टेम्पलेट सहेजा गया (ड्राई रन — Meta को कॉल नहीं गई)",
+      "toastSubmitEditSuccess": "बदलाव सबमिट हुआ। Meta आमतौर पर 24 घंटे के अंदर समीक्षा करता है।",
+      "toastSubmitNewSuccess": "Meta को सबमिट किया गया। समीक्षा में आमतौर पर 24 घंटे लगते हैं। स्थिति अपने-आप अपडेट होती है।",
+      "toastSaveEditDry": "टेम्पलेट अपडेट हुआ (ड्राई रन, Meta को कॉल नहीं गई)",
+      "toastSaveNewDry": "टेम्पलेट सहेजा गया (ड्राई रन, Meta को कॉल नहीं गई)",
       "toastSyncCount": "Meta से {total} {total, plural, =1 {टेम्पलेट} other {टेम्पलेट}} सिंक हुए",
       "toastSyncDetails": " ({inserted} नए, {updated} अपडेट हुए)",
       "toastSyncFailed": "सिंक नहीं हो सका: {preview}",
-      "toastSyncTruncated": "सिर्फ़ पहले 2000 टेम्पलेट सिंक हुए — आपके अकाउंट में और भी हैं। जारी रखने के लिए दोबारा सिंक करें, या समस्या बनी रहे तो सहायता से संपर्क करें।",
+      "toastSyncTruncated": "सिर्फ़ पहले 2000 टेम्पलेट सिंक हुए। आपके अकाउंट में और भी हैं। जारी रखने के लिए दोबारा सिंक करें, या समस्या बनी रहे तो सहायता से संपर्क करें।",
       "toastSyncError": "टेम्पलेट सिंक नहीं हो सके",
       "toastDeleteSuccess": "टेम्पलेट हटाया गया",
       "toastDeleteError": "टेम्पलेट हटाया नहीं जा सका",
       "toastInvalidImage": "हेडर इमेज JPEG या PNG होनी चाहिए।",
       "toastInvalidVideo": "हेडर वीडियो MP4 या 3GPP फ़ाइल होनी चाहिए।",
       "toastInvalidDocument": "हेडर डॉक्यूमेंट PDF, Word, PowerPoint, Excel या टेक्स्ट फ़ाइल होना चाहिए।",
-      "toastMediaTooLarge": "फ़ाइल {size} MB की है — अपलोड की सीमा {max} MB है।",
+      "toastMediaTooLarge": "फ़ाइल {size} MB की है। अपलोड की सीमा {max} MB है।",
       "toastUploadSuccess": "फ़ाइल अपलोड हुई।",
       "toastUploadFailed": "अपलोड नहीं हो सका।",
       "syncFailedHttp": "सिंक नहीं हो सका (HTTP {status})",
@@ -6354,10 +6510,10 @@
       "flowFormHelp": "यह बटन यही फ़ॉर्म खोलता है। हर बार भेजने पर जवाबों से जुड़ा अलग लिंक बनता है।",
       "flowFormNone": "अभी कोई पब्लिश किया गया फ़ॉर्म नहीं है। फ़ॉर्म सेक्शन में एक बनाकर पब्लिश करें।",
       "flowFormUnavailable": "यह फ़ॉर्म अभी WhatsApp पर पब्लिश नहीं है।",
-      "discardTitle": "बदलाव छोड़ दें?",
+      "discardTitle": "बिना सहेजे बाहर जाएँ?",
       "discardBody": "इस टेम्पलेट में ऐसे बदलाव हैं जो सहेजे नहीं गए। बंद करने पर वे खो जाएँगे।",
       "keepEditing": "संपादन जारी रखें",
-      "discardChanges": "छोड़ दें",
+      "discardChanges": "न सहेजें",
       "browseLibrary": "तैयार टेम्पलेट देखें",
       "ttl": {
         "label": "इतने समय बाद डिलीवरी की कोशिश बंद करें",
@@ -6466,7 +6622,8 @@
           "cancel": "पहले ठीक करें",
           "submit": "फिर भी सबमिट करें"
         }
-      }
+      },
+      "statusFilter": "स्थिति"
     },
     "roles": {
       "admin": "एडमिन",
@@ -7881,8 +8038,8 @@
         "dataset": "डेटासेट {id}",
         "saved": "Conversions API सेटिंग्स सहेजी गईं",
         "saveNumber": "नंबर सहेजें",
-        "dealEvents": "लीड के चरण भेजें: विज्ञापन से आए संपर्कों के लिए खोली गई लीड क्वालिफ़ाइड लीड और जीती गई लीड खरीदारी (उसकी वैल्यू) गिनी जाती है।",
-        "dealEventsHint": "विज्ञापनों से आई खुली और जीती गई लीड Meta को भेजता है।"
+        "dealEventsHint": "विज्ञापनों से आई खुली और जीती गई लीड Meta को भेजता है।",
+        "dealEventsTitle": "लीड के चरण बताएँ"
       },
       "disconnect": "डिसकनेक्ट करें",
       "disconnectConfirm": "Meta विज्ञापन डिसकनेक्ट करें? लीड विज्ञापन आना बंद हो जाते हैं और कोई कन्वर्ज़न नहीं भेजा जाता। रखे गए नतीजे और लीड बने रहते हैं।",
@@ -7912,7 +8069,7 @@
       "lastError": "Meta की आखिरी गड़बड़ी का कोड: {code}",
       "reconnect": "दोबारा कनेक्ट करें",
       "reconnectConfirm": "Facebook से दोबारा कनेक्ट करें?",
-      "reconnectBody": "दोबारा लॉग इन करें और Facebook जो भी माँगे उसकी अनुमति दें। फिर विज्ञापन अकाउंट और पेज दोबारा चुनें, और कन्वर्ज़न इस्तेमाल करते हैं तो उसे फिर चालू करें। नतीजे और लीड बने रहते हैं।"
+      "reconnectBody": "दोबारा लॉग इन करें और Facebook जो भी माँगे उसकी अनुमति दें। फिर विज्ञापन अकाउंट और पेज दोबारा चुनें, और कन्वर्ज़न इस्तेमाल करते हैं तो उसे फिर चालू करें। नतीजे और लीड बने रहते हैं। रोज़ के बजट की सीमा तभी बनी रहती है जब आप वही विज्ञापन खाता दोबारा चुनें। दूसरे विज्ञापन खाते के लिए कैंपेन में नई सीमा तय करें।"
     },
     "zoom": {
       "title": "Zoom मीटिंग",
@@ -8869,15 +9026,15 @@
     "loading": "लोड हो रहा है"
   },
   "GatedButton": {
-    "readOnly": "सिर्फ़ देखने के लिए — आपकी भूमिका में इसकी अनुमति नहीं है: {action}",
+    "readOnly": "सिर्फ़ देखने के लिए: आपकी भूमिका में इसकी अनुमति नहीं है: {action}",
     "reasons": {
       "createAutomations": "ऑटोमेशन बनाना",
-      "createBroadcasts": "ब्रॉडकास्ट बनाना",
+      "createBroadcasts": "कैंपेन बनाना",
       "addOrImportContacts": "संपर्क जोड़ना या इंपोर्ट करना",
       "deleteContacts": "संपर्क हटाना",
       "createFlows": "फ़्लो बनाना",
-      "createPipelines": "पाइपलाइन बनाना",
-      "createDeals": "लीड बनाना",
+      "createPipelines": "पाइपलाइन जोड़ना",
+      "createDeals": "लीड जोड़ना",
       "sendMessages": "मैसेज भेजना",
       "manageForms": "WhatsApp फ़ॉर्म प्रबंधित करना",
       "manageCatalogs": "कैटलॉग प्रबंधित करना",
@@ -9019,7 +9176,7 @@
       "duplicateNodeKey": "दो चरणों की id एक ही है: “{key}”।",
       "unreachable": "अभी कोई रास्ता इस चरण तक नहीं आता।",
       "keywordsRequired": "कीवर्ड ट्रिगर के लिए कम से कम एक कीवर्ड चाहिए।",
-      "blankKeywords": "{count} {count, plural, =1 {कीवर्ड खाली है} other {कीवर्ड खाली हैं}} — इनसे कुछ मेल नहीं खाएगा।",
+      "blankKeywords": "{count} {count, plural, =1 {कीवर्ड खाली है} other {कीवर्ड खाली हैं}}। इनसे कुछ मेल नहीं खाएगा।",
       "startNeedsNext": "चुनें कि इस चरण के बाद क्या हो।",
       "startMissingNext": "यह चरण ऐसे चरण पर जाता है जो अब मौजूद नहीं है।",
       "sendMessageNeedsText": "इस मैसेज में टेक्स्ट ज़रूरी है।",
@@ -9155,7 +9312,7 @@
       "aiReplyInvalidMaxTurns": "इस चरण में जवाबों की संख्या 1 से {max} के बीच पूरी संख्या होनी चाहिए।",
       "aiReplyInvalidThreshold": "भरोसे की न्यूनतम सीमा 0 से 1 के बीच की संख्या होनी चाहिए।",
       "aiReplyNeedsHandoffNext": "AI के सौंपने पर चलने वाला चरण चुनें।",
-      "aiReplyNotConfigured": "AI सेट अप नहीं है या बंद है, इसलिए यह चरण हमेशा किसी व्यक्ति को सौंपेगा। इसे सेटिंग्स › AI में सेट अप करें।",
+      "aiReplyNotConfigured": "AI सेट अप नहीं है या बंद है, इसलिए यह चरण हमेशा किसी व्यक्ति को सौंपेगा। इसे सेटिंग्स › AI सेटअप में सेट अप करें।",
       "adClickIds": "विज्ञापन ID में सिर्फ़ अंक होने चाहिए, ज़्यादा से ज़्यादा {max} ID।",
       "conversionInvalidEvent": "कन्वर्ज़न इवेंट चुनें।",
       "conversionInvalidValueVar": "वैल्यू वाले वेरिएबल का नाम सही होना चाहिए।",
@@ -9261,14 +9418,14 @@
     "templates": {
       "nameRequired": "टेम्पलेट का नाम ज़रूरी है।",
       "nameInvalid": "टेम्पलेट के नाम में सिर्फ़ अंग्रेज़ी के छोटे अक्षर, अंक और अंडरस्कोर हो सकते हैं (1-512 अक्षर)।",
-      "bodyNotContiguous": "मुख्य टेक्स्ट के वेरिएबल {first} से शुरू होकर लगातार होने चाहिए — मिले {found}।",
+      "bodyNotContiguous": "मुख्य टेक्स्ट के वेरिएबल {first} से शुरू होकर लगातार होने चाहिए। मिले {found}।",
       "bodyRequired": "मुख्य टेक्स्ट ज़रूरी है।",
       "bodyTooLong": "मुख्य टेक्स्ट {max} अक्षरों से लंबा है (अभी {got})।",
       "footerTooLong": "फ़ुटर का टेक्स्ट {max} अक्षरों से लंबा है (अभी {got})।",
       "footerNoVariables": "फ़ुटर के टेक्स्ट में {placeholder} वेरिएबल नहीं हो सकते (Meta का नियम)।",
       "headerTextRequired": "टेक्स्ट हेडर के लिए header_content ज़रूरी है।",
       "headerTextTooLong": "हेडर का टेक्स्ट {max} अक्षरों से लंबा है (अभी {got})।",
-      "headerTooManyVariables": "टेक्स्ट हेडर में ज़्यादा से ज़्यादा एक वेरिएबल हो सकता है — मिले {count} (Meta का नियम)।",
+      "headerTooManyVariables": "टेक्स्ट हेडर में ज़्यादा से ज़्यादा एक वेरिएबल हो सकता है। मिले {count} (Meta का नियम)।",
       "headerVariableMustBeFirst": "टेक्स्ट हेडर का वेरिएबल {var} होना चाहिए (Meta का नियम)।",
       "mediaHeaderRequiresSource": "{type} हेडर के लिए या तो सार्वजनिक सैंपल URL (header_media_url) चाहिए या Resumable Upload हैंडल (header_handle)।",
       "headerMediaUrlScheme": "header_media_url http(s) से शुरू होना चाहिए।",
@@ -9277,18 +9434,18 @@
       "tooManyUrlButtons": "ज़्यादा से ज़्यादा {max} URL बटन हो सकते हैं (अभी {got})।",
       "tooManyPhoneButtons": "ज़्यादा से ज़्यादा {max} PHONE_NUMBER बटन हो सकता है (अभी {got})।",
       "tooManyCopyCodeButtons": "ज़्यादा से ज़्यादा {max} COPY_CODE बटन हो सकता है (अभी {got})।",
-      "quickReplyInterleaved": "QUICK_REPLY बटन URL / PHONE_NUMBER / COPY_CODE बटन के बीच में नहीं रखे जा सकते — उन्हें शुरू में एक साथ रखें।",
+      "quickReplyInterleaved": "QUICK_REPLY बटन URL / PHONE_NUMBER / COPY_CODE बटन के बीच में नहीं रखे जा सकते। उन्हें शुरू में एक साथ रखें।",
       "buttonMissingText": "बटन #{n} ({type}) का टेक्स्ट नहीं है।",
       "buttonTextTooLong": "बटन #{n} का टेक्स्ट {max} अक्षरों से लंबा है।",
       "urlButtonMissingUrl": "URL बटन #{n} में url नहीं है।",
       "urlButtonInvalidUrl": "URL बटन #{n} का url सही नहीं है।",
       "urlButtonTooManyVariables": "URL बटन #{n} में ज़्यादा से ज़्यादा एक वेरिएबल हो सकता है (Meta का नियम)।",
       "urlButtonVariableMustBeFirst": "URL बटन #{n} का वेरिएबल {var} होना चाहिए (Meta का नियम)।",
-      "urlButtonNeedsExample": "URL बटन #{n} में {var} है — Meta के लिए उदाहरण की वैल्यू ज़रूरी है।",
+      "urlButtonNeedsExample": "URL बटन #{n} में {var} है। Meta के लिए उदाहरण की वैल्यू ज़रूरी है।",
       "phoneButtonMissingNumber": "PHONE_NUMBER बटन #{n} में phone_number नहीं है।",
       "copyCodeButtonMissingExample": "COPY_CODE बटन #{n} में उदाहरण की वैल्यू नहीं है।",
-      "bodySampleCountMismatch": "मुख्य टेक्स्ट में {count} वेरिएबल हैं — ठीक {count} सैंपल वैल्यू दें (अभी {got})।",
-      "headerSampleCountMismatch": "हेडर में {count} वेरिएबल हैं — ठीक {count} सैंपल वैल्यू दें (अभी {got})।",
+      "bodySampleCountMismatch": "मुख्य टेक्स्ट में {count} वेरिएबल हैं। ठीक {count} सैंपल वैल्यू दें (अभी {got})।",
+      "headerSampleCountMismatch": "हेडर में {count} वेरिएबल हैं। ठीक {count} सैंपल वैल्यू दें (अभी {got})।",
       "bodySampleEmpty": "मुख्य टेक्स्ट की सैंपल वैल्यू #{n} खाली है।",
       "headerSampleEmpty": "हेडर की सैंपल वैल्यू #{n} खाली है।",
       "languageRequired": "भाषा ज़रूरी है।",
@@ -9297,11 +9454,11 @@
       "headerUrlStatus": "हेडर {kind} URL से {status} मिला। वह सार्वजनिक रूप से खुलना चाहिए।",
       "headerWrongType": "हेडर {kind} {formats} होना चाहिए (मिला {contentType})।",
       "headerEmpty": "हेडर {kind} खाली है।",
-      "headerTooLarge": "हेडर {kind} {size} MB है — Meta की सीमा {max} MB है।",
-      "headerTextValueRequired": "हेडर के टेक्स्ट वेरिएबल {var} के लिए वैल्यू चाहिए — headerText भेजें।",
-      "mediaHeaderSendSource": "{type} हेडर के लिए भेजते समय मीडिया लिंक या id चाहिए — टेम्पलेट में header_media_url सेट करें या headerMediaUrl/headerMediaId भेजें।",
+      "headerTooLarge": "हेडर {kind} {size} MB है। Meta की सीमा {max} MB है।",
+      "headerTextValueRequired": "हेडर के टेक्स्ट वेरिएबल {var} के लिए वैल्यू चाहिए। headerText भेजें।",
+      "mediaHeaderSendSource": "{type} हेडर के लिए भेजते समय मीडिया लिंक या id चाहिए। टेम्पलेट में header_media_url सेट करें या headerMediaUrl/headerMediaId भेजें।",
       "bodyValuesMissing": "मुख्य टेक्स्ट में {count} वेरिएबल हैं, पर सिर्फ़ {got} वैल्यू दी गईं।",
-      "urlButtonParamRequired": "URL बटन #{n} में {var} है — buttonParams[{index}] की वैल्यू चाहिए।",
+      "urlButtonParamRequired": "URL बटन #{n} में {var} है। buttonParams[{index}] की वैल्यू चाहिए।",
       "kindInvalid": "अनजान टेम्पलेट प्रकार: {kind}।",
       "kindFieldNotAllowed": "{field} इस प्रकार के टेम्पलेट पर लागू नहीं होता।",
       "locationHeaderCategory": "लोकेशन हेडर सिर्फ़ सामान्य मार्केटिंग या यूटिलिटी टेम्पलेट में हो सकता है।",
@@ -9922,7 +10079,7 @@
       "titleRequired": "टाइटल ज़रूरी है"
     },
     "broadcast": {
-      "alreadyRunning": "इस ब्रॉडकास्ट की डिलीवरी पहले से चल रही है। दोबारा शुरू करने से पहले उसके पूरा होने का इंतज़ार करें।",
+      "alreadyRunning": "इस कैंपेन की डिलीवरी पहले से चल रही है। दोबारा शुरू करने से पहले उसके पूरा होने का इंतज़ार करें।",
       "recipientsRequired": "`recipients` (बेहतर) या `phone_numbers` दें, जो खाली लिस्ट न हो",
       "templateNameRequired": "template_name ज़रूरी है",
       "templateMalformed": "यहाँ टेम्पलेट का रिकॉर्ड बिगड़ा हुआ है। ब्रॉडकास्ट से पहले इसे ठीक करने के लिए सेटिंग्स में “Meta से सिंक करें” चलाएँ।",
@@ -9978,7 +10135,7 @@
       "invalidId": "टेम्पलेट id सही नहीं है।",
       "invalidJsonBody": "JSON कॉन्टेंट सही नहीं है।",
       "notFound": "टेम्पलेट नहीं मिला।",
-      "neverSubmitted": "यह टेम्पलेट Meta को कभी सबमिट नहीं हुआ। सबमिट करने के लिए “नया टेम्पलेट” इस्तेमाल करें।",
+      "neverSubmitted": "यह टेम्पलेट Meta को कभी सबमिट नहीं हुआ। सबमिट करने के लिए “टेम्पलेट जोड़ें” इस्तेमाल करें।",
       "statusNotEditable": "{status} स्थिति वाले टेम्पलेट संपादित नहीं हो सकते। इनकी अनुमति है: APPROVED, REJECTED, PAUSED।",
       "authNotEditable": "AUTHENTICATION टेम्पलेट यहाँ संपादित नहीं होते। इन्हें Meta WhatsApp Manager में मैनेज करें।",
       "validationFailed": "जाँच असफल हुई।",
@@ -9986,7 +10143,7 @@
       "metaEditFailed": "Meta पर बदलाव नहीं हो सका।",
       "editedSaveFailed": "Meta पर बदल गया लेकिन यहाँ सहेजा नहीं जा सका: {message}। ठीक करने के लिए “Meta से सिंक करें” चलाएँ।",
       "editFailed": "टेम्पलेट संपादित नहीं हो सका।",
-      "notConfiguredDelete": "WhatsApp कॉन्फ़िगर नहीं है, इसलिए Meta से हटाया नहीं जा सकता।",
+      "notConfiguredDelete": "WhatsApp कॉन्फ़िगर नहीं है। Meta से हटाया नहीं जा सकता।",
       "metaDeleteFailed": "Meta से हटाया नहीं जा सका।",
       "deletedLocalFailed": "Meta से हट गया लेकिन यहाँ से हटाया नहीं जा सका: {message}।",
       "deleteFailed": "टेम्पलेट हटाया नहीं जा सका।",
@@ -10194,7 +10351,8 @@
       "followupConsentRequired": "चालू करने से पहले पुष्टि करें कि फ़ॉर्म लोगों को WhatsApp मैसेज के बारे में बताता है",
       "followupTemplateRefused": "इस नंबर का ऐसा मंज़ूर टेम्पलेट चुनें जिसमें सिर्फ़ टेक्स्ट वैल्यू चाहिए",
       "followupFormNotFound": "यह लीड फ़ॉर्म नहीं मिला",
-      "followupInvalid": "ऑटो-रिप्लाई की सेटिंग देखें: हर टेम्पलेट वेरिएबल को वैल्यू चाहिए और नंबर आपका होना चाहिए"
+      "followupInvalid": "ऑटो-रिप्लाई की सेटिंग देखें: हर टेम्पलेट वेरिएबल को वैल्यू चाहिए और नंबर आपका होना चाहिए",
+      "currencyNotSupported": "Bodhinox अभी इस विज्ञापन खाते की मुद्रा में विज्ञापन नहीं बना सकता और बजट नहीं बदल सकता। Meta Ads Manager का इस्तेमाल करें।"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram चालू नहीं है",
@@ -10546,10 +10704,10 @@
       "description": "WhatsApp के अंदर साइन अप, बुकिंग और सर्वे के जवाब इकट्ठा करें। संपर्क चैट छोड़े बिना फ़ॉर्म भरते हैं।",
       "loading": "फ़ॉर्म लोड हो रहे हैं",
       "loadError": "आपके फ़ॉर्म लोड नहीं हो सके।",
-      "newForm": "नया फ़ॉर्म",
+      "newForm": "फ़ॉर्म जोड़ें",
       "emptyTitle": "अभी कोई फ़ॉर्म नहीं",
       "emptyDesc": "फ़ॉर्म एक बार बनाएँ, फिर उसे फ़्लो या बातचीत से भेजें।",
-      "createFirst": "अपना पहला फ़ॉर्म बनाएँ",
+      "createFirst": "अपना पहला फ़ॉर्म जोड़ें",
       "colName": "नाम",
       "colCategory": "कैटेगरी",
       "colStatus": "स्थिति",
@@ -10559,14 +10717,14 @@
       "openNamed": "{name} खोलें",
       "duplicateNamed": "{name} की कॉपी बनाएँ",
       "deleteNamed": "{name} हटाएँ",
-      "createTitle": "नया WhatsApp फ़ॉर्म",
+      "createTitle": "WhatsApp फ़ॉर्म जोड़ें",
       "createDesc": "फ़ॉर्म को नाम दें और वह कैटेगरी चुनें जिसमें WhatsApp इसे दिखाता है। दोनों बाद में बदले जा सकते हैं।",
       "nameLabel": "फ़ॉर्म का नाम",
       "namePlaceholder": "जैसे डेमो बुकिंग",
       "categoryLabel": "कैटेगरी",
       "categoryHint": "WhatsApp फ़ॉर्म की समीक्षा और लेबल के लिए कैटेगरी इस्तेमाल करता है।",
       "cancel": "रद्द करें",
-      "create": "फ़ॉर्म बनाएँ",
+      "create": "फ़ॉर्म जोड़ें",
       "createError": "फ़ॉर्म नहीं बन सका।",
       "duplicateSuccess": "\"{name}\" बनाया गया।",
       "duplicateError": "फ़ॉर्म डुप्लीकेट नहीं हो सका।",
@@ -10575,7 +10733,10 @@
       "deleteConfirm": "फ़ॉर्म हटाएँ",
       "deleteSuccess": "फ़ॉर्म हटाया गया।",
       "deleteError": "फ़ॉर्म हटाया नहीं जा सका।",
-      "webForms": "वेब फ़ॉर्म"
+      "webForms": "वेब फ़ॉर्म",
+      "open": "खोलें",
+      "duplicate": "डुप्लीकेट बनाएँ",
+      "delete": "हटाएँ"
     },
     "edit": {
       "loading": "फ़ॉर्म लोड हो रहा है",
@@ -10619,14 +10780,12 @@
       "screenTitle": "स्क्रीन का शीर्षक",
       "submitLabel": "सबमिट बटन का टेक्स्ट",
       "nextLabel": "अगला बटन का टेक्स्ट",
-      "fields": "फ़ील्ड",
-      "noFields": "यह स्क्रीन खाली है। नीचे से फ़ील्ड जोड़ें।",
-      "palette": "फ़ील्ड के प्रकार",
-      "addField": "फ़ील्ड जोड़ें",
-      "untitledField": "बिना शीर्षक का फ़ील्ड",
-      "moveFieldUp": "फ़ील्ड ऊपर ले जाएँ",
-      "moveFieldDown": "फ़ील्ड नीचे ले जाएँ",
-      "removeField": "फ़ील्ड हटाएँ",
+      "fields": "सवाल",
+      "noFields": "यह स्क्रीन खाली है। नीचे से सवाल जोड़ें।",
+      "untitledField": "बिना शीर्षक का सवाल",
+      "moveFieldUp": "सवाल ऊपर ले जाएँ",
+      "moveFieldDown": "सवाल नीचे ले जाएँ",
+      "removeField": "हटाएँ",
       "textLabel": "टेक्स्ट",
       "questionLabel": "सवाल",
       "charCount": "{count} / {max}",
@@ -10659,14 +10818,19 @@
       "number": "नंबर",
       "numberDefault": "डिफ़ॉल्ट नंबर",
       "numberUnavailable": "नंबर अब कनेक्ट नहीं है",
-      "numberSameWaba": "पब्लिश किया फ़ॉर्म सिर्फ़ उसी WhatsApp Business अकाउंट के नंबर पर ले जाया जा सकता है।"
+      "numberSameWaba": "पब्लिश किया फ़ॉर्म सिर्फ़ उसी WhatsApp Business अकाउंट के नंबर पर ले जाया जा सकता है।",
+      "addQuestion": "सवाल जोड़ें",
+      "moreOptions": "और विकल्प",
+      "typesTyped": "लिखकर जवाब",
+      "typesChoices": "चुनने वाले जवाब",
+      "typesText": "सिर्फ़ टेक्स्ट"
     },
     "preview": {
       "label": "WhatsApp फ़ॉर्म का प्रीव्यू",
       "back": "पिछली स्क्रीन",
       "successDefault": "धन्यवाद, आपके जवाब भेज दिए गए।",
       "restart": "फिर से शुरू करें",
-      "emptyScreen": "इस स्क्रीन पर अभी कोई फ़ील्ड नहीं।",
+      "emptyScreen": "इस स्क्रीन पर अभी कोई सवाल नहीं।",
       "optional": "वैकल्पिक",
       "choose": "चुनें",
       "managedBy": "बिज़नेस मैनेज करता है",
@@ -15324,10 +15488,10 @@
   "AiFlowGenerator": {
     "button": "Khaga से बनाएँ",
     "title": "Khaga से फ़्लो बनाएँ",
-    "description": "बताएँ कि चैटबॉट क्या करे। हम एक ड्राफ़्ट फ़्लो बनाते हैं जिसे चालू करने से पहले आप जाँच और बदल सकते हैं।",
+    "description": "अपने शब्दों में बताएँ कि इसे क्या करना है।",
     "goalLabel": "लक्ष्य",
     "goalPlaceholder": "जैसे hi कहने वाले ग्राहकों का स्वागत करें, पूछें कि वे ऑर्डर ट्रैक करना चाहते हैं या किसी से बात करना, और ऑर्डर नंबर लें।",
-    "draftNote": "फ़्लो ड्राफ़्ट के रूप में सहेजा जाता है और अपने-आप कभी चालू नहीं होता। हर कोशिश में एक चौथाई AI क्रेडिट लगता है।",
+    "draftNote": "ड्राफ़्ट के रूप में सेव होता है, अपने-आप लाइव नहीं होता। हर कोशिश में AI क्रेडिट का चौथाई हिस्सा लगता है।",
     "ideasLabel": "या किसी आइडिया से शुरू करें",
     "ideas": {
       "commentDm": {
@@ -16721,14 +16885,17 @@
         "withText": "मैसेज के टेक्स्ट के साथ",
         "expires": "{date} तक उपलब्ध"
       }
+    },
+    "kit": {
+      "liveTitle": "अभी",
+      "liveSub": "ये आँकड़े वर्कस्पेस की अभी की स्थिति दिखाते हैं। मैसेज और ऑपरेशन के आँकड़े पिछले 7, 30 या 90 दिनों के हैं, जो भी ऊपर चुनी अवधि के सबसे करीब हो।"
     }
   },
   "Ads": {
     "title": "विज्ञापन",
     "description": "क्लिक-टू-WhatsApp विज्ञापन, लीड विज्ञापन और Meta को भेजे गए कन्वर्ज़न।",
-    "createInAdsManager": "Ads Manager में क्लिक-टू-WhatsApp विज्ञापन बनाएँ",
+    "createInAdsManager": "Meta पर विज्ञापन जोड़ें",
     "retarget": "रीटारगेट करें",
-    "broadcastLeads": "इन लीड को ब्रॉडकास्ट भेजें",
     "exportCsv": "CSV एक्सपोर्ट करें",
     "loadFailed": "विज्ञापनों का डेटा लोड नहीं हो सका।",
     "retry": "फिर कोशिश करें",
@@ -16740,11 +16907,13 @@
       "leads": "लीड",
       "conversions": "कन्वर्ज़न",
       "campaigns": "कैंपेन",
-      "overview": "ओवरव्यू",
       "audiences": "ऑडियंस",
       "rules": "नियम",
       "automation": "ऑटोमेशन",
-      "forms": "फ़ॉर्म"
+      "forms": "फ़ॉर्म",
+      "results": "नतीजे",
+      "setup": "सेटअप",
+      "agent": "विज्ञापन एजेंट"
     },
     "table": {
       "level": "दिखाएँ",
@@ -16767,7 +16936,7 @@
       "from": "से",
       "to": "तक",
       "syncFailed": "सिंक कतार में नहीं डाला जा सका। दोबारा कोशिश करें।",
-      "retargetSaved": "सेगमेंट सहेजा गया। इसे किसी ब्रॉडकास्ट की ऑडियंस के रूप में चुनें।",
+      "retargetSaved": "सेगमेंट सहेजा गया। इसे किसी कैंपेन की ऑडियंस के रूप में चुनें।",
       "openDetails": "{name} का विवरण खोलें",
       "adset": "विज्ञापन सेट",
       "levelAdset": "ऐड सेट",
@@ -16795,8 +16964,23 @@
         "impressions": "विज्ञापन कितनी बार दिखाया गया, दोहराव मिलाकर।",
         "results": "विज्ञापन जिसके लिए चलाया गया: चैट, लीड, लिंक क्लिक या खरीदारी।",
         "costPerResult": "खर्च को नतीजों से भाग देकर। कम होना बेहतर है।",
-        "roas": "विज्ञापन खर्च पर रिटर्न: विज्ञापन क्लिक से हुई आय को खर्च से भाग देकर। 2.0x का मतलब है हर 1 खर्च पर 2 की कमाई।"
-      }
+        "roas": "विज्ञापन खर्च पर रिटर्न: विज्ञापन क्लिक से हुई आय को खर्च से भाग देकर। 2.0x का मतलब है हर 1 खर्च पर 2 की कमाई।",
+        "costPerClick": "खर्च को क्लिक से भाग देकर। कम होना बेहतर है।",
+        "cpm": "आपका विज्ञापन 1,000 बार दिखाने के लिए आप जो देते हैं।",
+        "frequency": "औसतन हर व्यक्ति ने विज्ञापन कितनी बार देखा।"
+      },
+      "search": "नाम से खोजें",
+      "searchEmpty": "इस खोज से कुछ नहीं मिला।",
+      "costPerClick": "प्रति क्लिक लागत",
+      "autoReply": "WhatsApp जवाब",
+      "autoReplyName": "विज्ञापन का जवाब: {ad}",
+      "autoReplyFailed": "WhatsApp जवाब नहीं बन सका। फिर से कोशिश करें।",
+      "retargetName": "{name} पर क्लिक किया",
+      "cpm": "प्रति 1,000 व्यू की लागत",
+      "frequency": "कितनी बार दिखा",
+      "linkClicks": "लिंक क्लिक",
+      "statusAll": "सभी स्थितियाँ",
+      "statusOther": "खत्म या अन्य"
     },
     "leads": {
       "empty": "अभी कोई लीड नहीं।",
@@ -16819,7 +17003,7 @@
       "deleteLead": "लीड हटाएँ",
       "deleteConfirm": "यह लीड और इसके जवाब हटाएँ? इसे वापस नहीं किया जा सकता।",
       "deleted": "लीड हटाई गई",
-      "notOptedIn": "लीड अपने-आप WhatsApp के लिए ऑप्ट-इन नहीं होतीं। उन्हें भेजे जाने वाले ब्रॉडकास्ट टेम्पलेट इस्तेमाल करते हैं और ऑप्ट-आउट का ध्यान रखते हैं।",
+      "notOptedIn": "लीड अपने-आप WhatsApp के लिए ऑप्ट-इन नहीं होतीं। उन्हें भेजे जाने वाले कैंपेन टेम्पलेट इस्तेमाल करते हैं और ऑप्ट-आउट का ध्यान रखते हैं।",
       "segmentName": "लीड: {form}",
       "segmentCreated": "इन लीड का सेगमेंट बन गया",
       "segmentFailed": "इन लीड का सेगमेंट नहीं बन सका।",
@@ -16864,6 +17048,15 @@
           "outcome_unknown": "हो सकता है यह पहुँच गया हो; सेटिंग में जाँच ज़रूरी देखें",
           "error": "हमारी तरफ़ कोई गड़बड़ी हुई; कुछ नहीं भेजा गया"
         }
+      },
+      "openContact": "संपर्क खोलें",
+      "campaignNarrowed": "कैंपेन फ़ॉर्म भेजने वाले हर व्यक्ति को जाता है। भेजने के लिए विज्ञापन और तारीख के फ़िल्टर हटाएँ।",
+      "emptyHelp": "आपके Meta लीड फ़ॉर्म के जवाब यहाँ दिखते हैं।",
+      "noMatch": "इन फ़िल्टर से कोई लीड मेल नहीं खाती",
+      "newLead": "नई लीड",
+      "statusHelp": {
+        "pending": "Facebook से जवाब लाए जा रहे हैं",
+        "failed": "Facebook ने जवाब नहीं भेजे। वे Meta के Leads Center में अब भी हैं।"
       }
     },
     "conversions": {
@@ -16891,7 +17084,8 @@
         "payment_link": "पेमेंट लिंक",
         "order": "ऑर्डर",
         "form": "फ़ॉर्म",
-        "flow": "फ़्लो"
+        "flow": "फ़्लो",
+        "deal": "लीड"
       },
       "reviewTitle": "नतीजा पता नहीं",
       "reviewHelp": "Meta ने इन इवेंट की पुष्टि नहीं की, इसलिए इन्हें अपने-आप दोबारा कभी नहीं भेजा जाता। Events Manager जाँचें, फिर दर्ज करें कि क्या हुआ।",
@@ -16919,13 +17113,17 @@
         "OrderCreated": "ऑर्डर बना"
       },
       "loadMore": "और लोड करें",
-      "emptyBody": "जब विज्ञापन से आई कोई चैट लीड या खरीदारी बनती है, तो वह Meta को भेजी जाती है और यहाँ दिखती है।"
+      "emptyBody": "जब विज्ञापन से आई कोई चैट लीड या खरीदारी बनती है, तो वह Meta को भेजी जाती है और यहाँ दिखती है।",
+      "reviewCount": "{count, plural, one {# कन्वर्ज़न को आपके जवाब की ज़रूरत है} other {# कन्वर्ज़न को आपके जवाब की ज़रूरत है}}",
+      "reviewCountMore": "{count} से ज़्यादा कन्वर्ज़न को आपके जवाब की ज़रूरत है",
+      "search": "संपर्क या इवेंट से खोजें",
+      "searchLoaded": "अब तक लोड हुए इवेंट में कुछ नहीं मिला।",
+      "noneWithStatus": "इस स्थिति का कोई इवेंट नहीं है।"
     },
-    "tokenInvalid": "Meta का एक्सेस खत्म हो गया है, इसलिए नतीजे अब अपडेट नहीं होते। एडमिनिस्ट्रेटर को सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करना होगा।",
-    "openSettings": "सेटिंग्स > विज्ञापन खोलें",
+    "tokenInvalid": "Meta का एक्सेस खत्म हो गया है, इसलिए नतीजे अब अपडेट नहीं होते। एडमिनिस्ट्रेटर को सेटअप में दोबारा कनेक्ट करना होगा।",
     "manage": {
       "manageOff": "आप यहाँ अपने कैंपेन देख सकते हैं। Meta के इस ऐप के लिए विज्ञापन मैनेजमेंट मंज़ूर करने के बाद Bodhinox से रोकना, फिर शुरू करना और बजट बदलना चालू होगा।",
-      "missingScopes": "विज्ञापन मैनेजमेंट की अनुमति देने के लिए सेटिंग्स → विज्ञापन में अपना विज्ञापन अकाउंट दोबारा कनेक्ट करें (जो नहीं हैं: {scopes})।",
+      "missingScopes": "विज्ञापन मैनेजमेंट की अनुमति देने के लिए <link>अपना विज्ञापन अकाउंट दोबारा कनेक्ट करें</link> (जो नहीं हैं: {scopes})।",
       "syncedAt": "{time} अपडेट हुआ",
       "neverSynced": "अभी Meta से लोड नहीं हुआ",
       "capIs": "रोज़ के बजट की सीमा: {amount}",
@@ -16934,7 +17132,7 @@
       "refresh": "रीफ़्रेश करें",
       "refreshQueued": "Meta से रीफ़्रेश हो रहा है। इसमें एक मिनट लगता है।",
       "unknownTitle": "Meta का जवाब साफ़ नहीं था",
-      "unknownHelp": "हो सकता है ये बदलाव Meta तक पहुँचे हों या न पहुँचे हों। दोबारा जाँचें, या Ads Manager में देखकर खारिज करें।",
+      "unknownHelp": "हो सकता है ये बदलाव Meta तक पहुँचे हों या न पहुँचे हों। दोबारा जाँचें, या Meta Ads Manager में देखकर खारिज करें।",
       "changeLine": "{name}: {field} {from} → {to}",
       "recheck": "Meta से जाँचें",
       "recheckApplied": "Meta में बदलाव दिख रहा है। यह लागू हो गया है।",
@@ -16995,8 +17193,8 @@
       "resume": "फिर शुरू करें",
       "pause": "रोकें",
       "sendChange": "बदलाव भेजें",
-      "collapse": "छोटा करें",
-      "expand": "बड़ा करें",
+      "collapse": "{name} को छोटा करें",
+      "expand": "{name} को बड़ा करें",
       "more": "और कार्रवाइयाँ",
       "changeDaily": "रोज़ का बजट बदलें",
       "changeLifetime": "कुल बजट बदलें",
@@ -17015,11 +17213,21 @@
         "MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP": "मैसेजिंग ऐप"
       },
       "reviewReason": "Meta: {reason}",
-      "emptyBody": "यहाँ या Ads Manager में बनाए गए कैंपेन अगले सिंक के बाद दिखते हैं।"
+      "emptyBody": "यहाँ या Meta Ads Manager में बनाए गए कैंपेन अगले सिंक के बाद दिखते हैं।",
+      "endDate": "खत्म होने की तारीख",
+      "noEndDate": "अभी खत्म होने की कोई तारीख नहीं है।",
+      "metaRefused": "Meta ने इसे स्वीकार नहीं किया (कोड {code})",
+      "otherAccount": "किसी दूसरे विज्ञापन अकाउंट में",
+      "inAccount": "{account} में",
+      "leads30": "लीड (30 दिन)",
+      "linkClicks30": "लिंक क्लिक (30 दिन)",
+      "purchases30": "खरीदारी (30 दिन)",
+      "refreshing": "रीफ़्रेश हो रहा है…",
+      "refreshNothing": "Meta से अभी कुछ नया नहीं आया। कुछ मिनट बाद दोबारा कोशिश करें।"
     },
-    "openAdsManager": "Ads Manager खोलें",
-    "createAd": "विज्ञापन बनाएँ",
-    "createNeedsScopes": "Bodhinox से विज्ञापन बनाने के लिए सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें और इनकी अनुमति दें: {scopes}।",
+    "openAdsManager": "Meta Ads Manager खोलें",
+    "createAd": "विज्ञापन जोड़ें",
+    "createNeedsScopes": "Bodhinox से विज्ञापन बनाने के लिए सेटअप में दोबारा कनेक्ट करें और इनकी अनुमति दें: {scopes}।",
     "toolbar": {
       "account": "विज्ञापन अकाउंट",
       "allAccounts": "सभी विज्ञापन अकाउंट",
@@ -17044,9 +17252,7 @@
       "clicks": "{count, plural, =1 {# क्लिक} other {# क्लिक}}",
       "conversations": "शुरू हुई बातचीत",
       "inBodhinox": "{count, plural, =1 {Bodhinox में # चैट दिखी} other {Bodhinox में # चैट दिखीं}}",
-      "costPerConversation": "प्रति बातचीत खर्च",
       "leads": "लीड",
-      "costPer": "प्रति लीड {value}",
       "linkClicks": "लिंक क्लिक",
       "cpm": "CPM {value}",
       "empty": "इस अवधि के विज्ञापन नतीजे अभी नहीं हैं। विज्ञापन चलने के बाद आँकड़े हर घंटे होने वाले सिंक के बाद दिखते हैं।",
@@ -17064,10 +17270,9 @@
       "platformsHint": "प्लैटफ़ॉर्म के हिसाब से इंप्रेशन का हिस्सा",
       "noPlatforms": "प्लैटफ़ॉर्म के हिसाब से आँकड़े अभी नहीं हैं।",
       "platform": "प्लैटफ़ॉर्म",
-      "results": "नतीजे",
       "topCampaigns": "खर्च के हिसाब से सबसे ऊपर के कैंपेन",
       "noCampaigns": "इस अवधि में कैंपेन पर कोई खर्च नहीं।",
-      "campaignResults": "{results, plural, =1 {# नतीजा} other {# नतीजे}} · हर एक {cost}",
+      "campaignResults": "{results} चैट और लीड · हर एक {cost}",
       "syncedAt": "{time} अपडेट हुआ",
       "neverSynced": "अभी सिंक नहीं हुआ",
       "revenue": "विज्ञापनों से आय",
@@ -17076,7 +17281,13 @@
       "roasValue": "{value}×",
       "roasHint": "आय ÷ खर्च की गई रकम",
       "changeUp": "▲ पिछली अवधि से {value}%",
-      "changeDown": "▼ पिछली अवधि से {value}%"
+      "changeDown": "▼ पिछली अवधि से {value}%",
+      "moreMetrics": "और मेट्रिक",
+      "fewerMetrics": "कम मेट्रिक",
+      "performance": "प्रदर्शन",
+      "trendMixed": "आपके विज्ञापन खातों की मुद्राएँ अलग-अलग हैं। हर दिन का खर्च देखने के लिए ऊपर एक खाता चुनें।",
+      "reachOneAccount": "पहुँच देखने के लिए एक विज्ञापन अकाउंट चुनें",
+      "chatsAndLeads": "चैट और लीड"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -17088,16 +17299,16 @@
       "unknown": "अन्य"
     },
     "create": {
-      "title": "विज्ञापन बनाएँ",
+      "title": "विज्ञापन जोड़ें",
       "description": "Bodhinox से Meta पर नया विज्ञापन बनाएँ।",
       "descriptionPage": "नया विज्ञापन बनाएँ जो आपके पेज {page} से चलता है।",
       "steps": {
-        "goal": "लक्ष्य",
-        "audience": "ऑडियंस और बजट",
-        "ad": "विज्ञापन",
+        "goal": "विज्ञापन का प्रकार",
+        "audience": "लोग और बजट",
+        "ad": "आपका विज्ञापन",
         "review": "जाँचें"
       },
-      "goal": "लक्ष्य",
+      "goal": "विज्ञापन को क्या करना चाहिए?",
       "kinds": {
         "whatsapp": {
           "title": "WhatsApp चैट",
@@ -17118,13 +17329,16 @@
         "messenger": {
           "title": "Messenger चैट",
           "body": "लोग विज्ञापन पर टैप करके Messenger पर आपके Facebook पेज को मैसेज करते हैं।"
+        },
+        "status": {
+          "title": "WhatsApp स्टेटस",
+          "body": "लोगों के स्टेटस के बीच पूरी स्क्रीन का विज्ञापन। टैप करने पर आपसे WhatsApp चैट शुरू होती है।"
         }
       },
       "adAccount": "विज्ञापन अकाउंट",
       "instagramNote": "आपके Facebook पेज से Instagram प्रोफ़ेशनल अकाउंट लिंक होना चाहिए।",
-      "whatsappNote": "आपके Facebook पेज से आपका WhatsApp Business नंबर लिंक होना चाहिए (पेज सेटिंग्स > Linked accounts)।",
+      "whatsappNote": "पहले अपना WhatsApp Business नंबर अपने Facebook पेज से जोड़ें (Page settings > Linked accounts)।",
       "name": "नाम",
-      "namePlaceholder": "दिवाली ऑफ़र – WhatsApp",
       "dailyBudget": "रोज़ का बजट ({currency})",
       "budgetInvalid": "0 से ज़्यादा रकम डालें।",
       "gender": "जेंडर",
@@ -17136,11 +17350,8 @@
       "start": "शुरुआत",
       "end": "खत्म होने का समय (वैकल्पिक)",
       "endHint": "शुरू होने के कम से कम एक दिन बाद। रोकने तक चलाने के लिए खाली छोड़ें।",
-      "ageMin": "न्यूनतम उम्र",
-      "ageMax": "अधिकतम उम्र",
       "countries": "देश",
       "removeCountry": "{country} हटाएँ",
-      "countryPlaceholder": "कोड, जैसे IN",
       "primaryText": "मुख्य टेक्स्ट",
       "primaryTextPlaceholder": "लोगों को क्या पता होना चाहिए? छोटा और साफ़ लिखें।",
       "headline": "हेडलाइन (वैकल्पिक)",
@@ -17164,23 +17375,24 @@
       "schedule": "शेड्यूल",
       "noEnd": "खत्म होने की तारीख नहीं",
       "audience": "ऑडियंस",
-      "reviewNote": "“पब्लिश करें” विज्ञापन को समीक्षा के लिए Meta को भेजता है और मंज़ूर होने पर वह चलता है, रोज़ के बजट तक खर्च करते हुए। “रुका हुआ बनाएँ” बिना खर्च के बनाता है; बाद में कैंपेन में इसे चालू करें।",
+      "reviewNote": "“पब्लिश करें” विज्ञापन को समीक्षा के लिए Meta को भेजता है और मंज़ूर होने पर वह चलता है, रोज़ के बजट तक खर्च करते हुए। “रुका हुआ सहेजें” बिना खर्च के सहेजता है; बाद में कैंपेन में इसे चालू करें।",
       "next": "अगला",
-      "createPaused": "रुका हुआ बनाएँ",
+      "createPaused": "रुका हुआ सहेजें",
       "publish": "पब्लिश करें",
       "publishedToast": "आपका विज्ञापन बनाया जा रहा है और समीक्षा के लिए भेजा जा रहा है।",
       "createdToast": "आपका विज्ञापन बनाया जा रहा है (रुका हुआ)।",
       "errors": {
         "invalid_request": "विवरण जाँचें और दोबारा कोशिश करें।",
         "invalid_choice": "लिंक किया हुआ विज्ञापन अकाउंट चुनें।",
-        "missing_scope": "विज्ञापन बनाने की अनुमति देने के लिए सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें।",
+        "missing_scope": "विज्ञापन बनाने की अनुमति देने के लिए सेटअप में दोबारा कनेक्ट करें।",
         "over_budget_cap": "रोज़ का बजट आपके वर्कस्पेस की सीमा से ज़्यादा है।",
-        "token_invalid": "Facebook कनेक्शन की समय-सीमा खत्म हो गई। सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें।",
+        "token_invalid": "Facebook कनेक्शन की समय-सीमा खत्म हो गई। सेटअप में दोबारा कनेक्ट करें।",
         "manage_not_enabled": "विज्ञापन बनाना अभी चालू नहीं है।",
-        "not_connected": "पहले सेटिंग्स > विज्ञापन में Meta विज्ञापन कनेक्ट करें।",
+        "not_connected": "पहले सेटअप में Facebook कनेक्ट करें।",
         "rate_limited": "बहुत सारी कोशिशें हो गईं। एक मिनट रुककर दोबारा कोशिश करें।",
         "meta_error": "Meta ने इसे स्वीकार नहीं किया। थोड़ी देर बाद दोबारा कोशिश करें।",
-        "generic": "कुछ गड़बड़ हो गई। दोबारा कोशिश करें।"
+        "generic": "कुछ गड़बड़ हो गई। दोबारा कोशिश करें।",
+        "currency_not_supported": "Bodhinox अभी इस विज्ञापन खाते की मुद्रा में विज्ञापन नहीं बना सकता और बजट नहीं बदल सकता। Meta Ads Manager का इस्तेमाल करें।"
       },
       "ctas": {
         "SIGN_UP": "साइन अप",
@@ -17222,7 +17434,7 @@
         "help": "दो से दस कार्ड। लोग इन्हें स्वाइप करते हैं; चौकोर इमेज सबसे अच्छी रहती हैं।"
       },
       "placements": {
-        "title": "प्लेसमेंट",
+        "title": "आपका विज्ञापन कहाँ दिखे",
         "automatic": "ऑटोमैटिक",
         "facebook": "Facebook",
         "instagram": "Instagram",
@@ -17231,7 +17443,17 @@
         "whatsapp_status": "WhatsApp स्टेटस",
         "automaticHelp": "Meta विज्ञापन वहीं दिखाता है जहाँ वह सबसे अच्छा चले (सुझाया गया)।",
         "manualHelp": "विज्ञापन सिर्फ़ आपकी चुनी जगहों पर चलता है। Messenger और Audience Network चुनने पर Facebook पर भी चलता है।",
-        "statusHelp": "WhatsApp स्टेटस के लिए Instagram Stories भी चाहिए, इसलिए Bodhinox उसे जोड़ देता है। स्टेटस विज्ञापन EU या UK में नहीं चलते।"
+        "statusHelp": "WhatsApp स्टेटस के लिए Instagram Stories भी चाहिए, इसलिए Bodhinox उसे जोड़ देता है। स्टेटस विज्ञापन EU या UK में नहीं चलते।",
+        "statusOnly": "WhatsApp स्टेटस और Instagram Stories",
+        "statusOnlyHelp": "Meta इन दोनों को हमेशा साथ चलाता है, इसलिए विज्ञापन सिर्फ़ स्टेटस में नहीं चल सकता।",
+        "manual": "जगहें खुद चुनें",
+        "statusNotIn": "स्टेटस विज्ञापन यहाँ नहीं दिखते: {countries}।",
+        "statusTips": {
+          "shape": "लंबी इमेज या वीडियो इस्तेमाल करें (9:16, कम से कम 720 × 1280)।",
+          "video": "वीडियो 3 मिनट से छोटा रखें और शब्द वीडियो के अंदर ही डालें: कैप्शन नहीं दिखते।",
+          "where": "Meta स्टेटस विज्ञापन एक-एक अकाउंट करके शुरू कर रहा है, इसलिए हो सकता है आपके अकाउंट में अभी न हों। ये EU या UK में नहीं चलते।"
+        },
+        "statusAges": "WhatsApp को अक्सर व्यक्ति की उम्र पता नहीं होती, इसलिए उम्र की सीमा छोटी करने पर स्टेटस में आपका विज्ञापन बहुत कम लोगों तक पहुँच सकता है।"
       },
       "targeting": {
         "places": "शहर और इलाके",
@@ -17267,7 +17489,7 @@
         "imagePrompt": "इमेज का विवरण",
         "imagePromptPlaceholder": "जैसे गेंदे के फूलों वाली त्योहार की मेज़ पर पीतल के दीये",
         "generateImage": "इमेज बनाएँ",
-        "imageHelp": "चौकोर, इमेज में कोई टेक्स्ट नहीं। इसमें आपका AI प्लान इस्तेमाल होता है।",
+        "imageHelp": "इमेज में कोई टेक्स्ट नहीं। आपका AI प्लान इस्तेमाल होता है। स्टेटस और स्टोरीज़ के लिए लंबी इमेज सबसे अच्छी है।",
         "errors": {
           "ai_not_configured": "पहले AI → सेटअप में AI प्रोवाइडर सेट अप करें।",
           "image_not_supported": "आपका AI प्रोवाइडर इमेज नहीं बना सकता। Gemini या OpenAI इस्तेमाल करें।",
@@ -17276,10 +17498,20 @@
           "invalid_key": "AI प्रोवाइडर की कुंजी स्वीकार नहीं हुई।",
           "manage_not_enabled": "विज्ञापन मैनेजमेंट चालू नहीं है।",
           "generic": "यह नहीं हो सका। दोबारा कोशिश करें।"
+        },
+        "shape": "इमेज का आकार",
+        "shapes": {
+          "square": "चौकोर",
+          "portrait": "पोर्ट्रेट",
+          "tall": "लंबी"
+        },
+        "tone": "लहजा",
+        "tones": {
+          "direct": "सीधा",
+          "warm": "अपनापन भरा",
+          "urgent": "जल्दी वाला"
         }
       },
-      "moreTargeting": "और टारगेटिंग",
-      "moreTargetingHint": "ऑडियंस, जगहें, रुचियाँ, भाषाएँ, प्लेसमेंट",
       "moreTargetingCount": "{count, plural, one {# चुनाव} other {# चुनाव}}",
       "messengerNote": "Messenger की चैट आपके Facebook पेज के इनबॉक्स में आती हैं। Bodhinox अभी Messenger की बातचीत नहीं दिखाता।",
       "page": "Facebook पेज",
@@ -17290,9 +17522,46 @@
       "bidCapPlain": "प्रति नतीजा खर्च की सीमा",
       "bidCapHelp": "Meta प्रति नतीजा औसत खर्च इसके बराबर या कम रखने की कोशिश करता है। सबसे कम खर्च के लिए खाली छोड़ें।",
       "bidCapInvalid": "शून्य से ज़्यादा और रोज़ के बजट से ज़्यादा न हो, ऐसी रकम डालें।",
-      "newForm": "नया फ़ॉर्म",
+      "newForm": "फ़ॉर्म जोड़ें",
       "sectionDone": "हो गया",
-      "finishSections": "विज्ञापन बनाने के लिए चरण 1–3 पूरे करें।"
+      "totalSpend": "{days, plural, one {# दिन} other {# दिनों}} में कुल लगभग {total}।",
+      "reach": {
+        "title": "ऑडियंस का आकार",
+        "check": "आकार देखें",
+        "range": "लगभग {low} से {high} लोग।",
+        "none": "Meta के पास इस ऑडियंस का आकार नहीं है। विज्ञापन फिर भी चल सकता है।"
+      },
+      "missing": {
+        "account": "विज्ञापन अकाउंट चुनें।",
+        "budget": "आगे बढ़ने के लिए रोज़ का बजट डालें।",
+        "country": "आगे बढ़ने के लिए कोई देश जोड़ें।",
+        "dates": "तारीखें जाँचें।",
+        "cap": "“और विकल्प” में खर्च की सीमा जाँचें।",
+        "text": "आगे बढ़ने के लिए विज्ञापन का टेक्स्ट लिखें।",
+        "link": "https:// से शुरू होने वाला वेबसाइट का पता डालें।",
+        "form": "आगे बढ़ने के लिए फ़ॉर्म चुनें।",
+        "image": "आगे बढ़ने के लिए इमेज जोड़ें।",
+        "video": "आगे बढ़ने के लिए वीडियो और उसका थंबनेल जोड़ें।",
+        "cards": "आगे बढ़ने के लिए हर कार्ड में इमेज जोड़ें।",
+        "cardLink": "कार्ड के लिंक https:// से शुरू होने चाहिए।"
+      },
+      "stepsLabel": "चरण",
+      "back": "वापस",
+      "goalPlain": "विज्ञापन का प्रकार",
+      "age": "उम्र",
+      "ageFrom": "सबसे कम उम्र",
+      "ageTo": "सबसे ज़्यादा उम्र",
+      "ageJoin": "से",
+      "addCountry": "देश जोड़ें",
+      "peopleTitle": "कौन देखेगा",
+      "budgetTitle": "बजट और तारीखें",
+      "moreOptions": "और विकल्प",
+      "moreAudienceHint": "शहर, रुचियाँ, भाषाएँ, खर्च की सीमा",
+      "moreAdHint": "विवरण, फ़ोन नंबर, पहला मैसेज",
+      "moreAdHintShort": "विवरण",
+      "nameHelp": "यह नाम सिर्फ़ आपकी टीम को दिखता है।",
+      "fromLibrary": "मीडिया लाइब्रेरी",
+      "peopleAsked": "आपने कहा था: {people}। नीचे उम्र, लिंग और जगहें चुनें।"
     },
     "drafts": {
       "title": "Bodhinox में बनाए गए विज्ञापन",
@@ -17303,7 +17572,8 @@
         "whatsapp": "WhatsApp चैट",
         "instagram_direct": "Instagram मैसेज",
         "lead_form": "लीड",
-        "website": "वेबसाइट विज़िट"
+        "website": "वेबसाइट विज़िट",
+        "messenger": "Messenger चैट"
       },
       "perDay": "{amount} प्रति दिन",
       "making": "बनाया जा रहा है: {step}",
@@ -17314,9 +17584,8 @@
         "ad": "विज्ञापन",
         "done": "हो गया"
       },
-      "createdLive": "बन गया · समीक्षा में",
+      "createdLive": "Meta को भेजा गया",
       "createdPaused": "बन गया · रुका हुआ",
-      "failed": "असफल ({code})",
       "status": {
         "queued": "कतार में",
         "created": "बनाया गया",
@@ -17324,15 +17593,29 @@
         "unknown": "जाँच ज़रूरी",
         "discarded": "हटाया गया"
       },
-      "openInAdsManager": "Ads Manager",
+      "openInAdsManager": "Meta Ads Manager",
       "recheck": "फिर जाँचें",
-      "discard": "छोड़ दें",
-      "unknownHelp": "Meta का जवाब साफ़ नहीं था, इसलिए Bodhinox ने दोबारा कोशिश नहीं की (उससे डुप्लीकेट बन सकता था)। फिर जाँचें, या Ads Manager में देखकर इसे हटाएँ।",
+      "discard": "हटाएँ",
+      "unknownHelp": "Meta का जवाब साफ़ नहीं था, इसलिए Bodhinox ने दोबारा कोशिश नहीं की (उससे डुप्लीकेट बन सकता था)। फिर जाँचें, या Meta Ads Manager में देखकर इसे हटाएँ।",
       "duplicate": "डुप्लीकेट बनाएँ",
       "duplicated": "कॉपी कतार में है (रुकी हुई)।",
       "variant": "A/B वेरिएंट",
       "variantBadge": "वेरिएंट",
-      "edit": "संपादित करें"
+      "edit": "संपादित करें",
+      "empty": "यहाँ अभी कोई विज्ञापन नहीं बना",
+      "emptyBody": "Bodhinox में बनाए गए विज्ञापन यहाँ दिखते हैं।",
+      "failedWhy": "Meta ने यह विज्ञापन स्वीकार नहीं किया (कोड {code})",
+      "tryAgain": "बदलकर फिर कोशिश करें",
+      "failedReasons": {
+        "not_connected": "आपका Meta अकाउंट कनेक्ट नहीं है",
+        "missing_scope": "Meta की अनुमति नहीं है, दोबारा कनेक्ट करें",
+        "attempts_exhausted": "कई कोशिशों के बाद भी नहीं हो सका",
+        "video_error": "Meta वीडियो प्रोसेस नहीं कर सका",
+        "video_not_ready": "वीडियो समय पर तैयार नहीं हुआ",
+        "instagram_not_linked": "पेज से कोई Instagram अकाउंट लिंक नहीं है",
+        "currency_not_supported": "Bodhinox अभी इस विज्ञापन खाते की मुद्रा में विज्ञापन नहीं बना सकता और बजट नहीं बदल सकता। Meta Ads Manager का इस्तेमाल करें।",
+        "other": "यह विज्ञापन नहीं बनाया जा सका"
+      }
     },
     "accounts": {
       "title": "विज्ञापन अकाउंट",
@@ -17358,7 +17641,7 @@
     "audiences": {
       "title": "ऑडियंस",
       "description": "ग्राहकों को रीटारगेट करने या उनके जैसे लोग खोजने के लिए संपर्क सेगमेंट को Meta ऑडियंस में बदलें।",
-      "new": "नई ऑडियंस",
+      "new": "ऑडियंस जोड़ें",
       "emptyTitle": "अभी कोई ऑडियंस नहीं",
       "emptyBody": "संपर्क सेगमेंट से एक बनाएँ (जैसे \"पेमेंट कर चुके ग्राहक\")। Bodhinox इसे अप-टू-डेट रखता है, और आप इससे लुकअलाइक बना सकते हैं।",
       "fromSegment": "“{segment}” से ग्राहक लिस्ट",
@@ -17379,18 +17662,18 @@
       "makeLookalike": "लुकअलाइक बनाएँ",
       "recheck": "फिर जाँचें",
       "remove": "{name} हटाएँ",
-      "stillUnknown": "Meta में अब भी नहीं मिला। Ads Manager में देखें, वहाँ न हो तो इसे हटाएँ।",
+      "stillUnknown": "Meta में अब भी नहीं मिला। Meta Ads Manager में देखें, वहाँ न हो तो इसे हटाएँ।",
       "found": "Meta में मिल गया। अब अपलोड हो रहा है।",
       "actionFailed": "यह नहीं हो सका। दोबारा कोशिश करें।",
       "created": "ऑडियंस बन गई। Meta पर अपलोड हो रही है…",
       "acceptTerms": "शर्तें स्वीकार करें",
-      "unknownHelp": "Meta का जवाब साफ़ नहीं था, इसलिए Bodhinox ने दोबारा कोशिश नहीं की (उससे डुप्लीकेट बन सकता था)। फिर जाँचें, या Ads Manager में देखें।",
-      "privacy": "Bodhinox से बाहर जाने से पहले फ़ोन नंबर और ईमेल हैश (SHA-256) किए जाते हैं। ब्लॉक किए और ऑप्ट-आउट संपर्क कभी अपलोड नहीं होते।",
+      "unknownHelp": "Meta का जवाब साफ़ नहीं था, इसलिए Bodhinox ने दोबारा कोशिश नहीं की (उससे डुप्लीकेट बन सकता था)। फिर जाँचें, या Meta Ads Manager में देखें।",
+      "privacy": "Bodhinox से बाहर जाने से पहले फ़ोन नंबर और ईमेल कोड में बदल दिए जाते हैं, इसलिए Meta सिर्फ़ उन्हीं लोगों को पहचानता है जिन्हें वह पहले से जानता है। ब्लॉक किए और ऑप्ट-आउट संपर्क कभी अपलोड नहीं होते।",
       "errors": {
         "terms_not_accepted": "इस विज्ञापन अकाउंट ने Meta की Custom Audience शर्तें स्वीकार नहीं की हैं।",
         "segment_missing": "सेगमेंट हटा दिया गया। यह ऑडियंस हटाएँ या नई बनाएँ।",
         "empty_segment": "सेगमेंट में अभी फ़ोन या ईमेल वाला कोई संपर्क नहीं है, इसलिए Meta ने पिछला अपलोड बनाए रखा।",
-        "missing_scope": "विज्ञापन मैनेजमेंट की अनुमति देने के लिए सेटिंग्स → विज्ञापन में Meta दोबारा कनेक्ट करें।",
+        "missing_scope": "विज्ञापन मैनेजमेंट की अनुमति देने के लिए सेटअप में दोबारा कनेक्ट करें।",
         "not_connected": "Meta कनेक्ट नहीं है।",
         "origin_missing": "मूल ऑडियंस नहीं है।",
         "attempts_exhausted": "कई कोशिशों के बाद भी Meta ने जवाब नहीं दिया।",
@@ -17398,9 +17681,8 @@
         "limit_reached": "आप ऑडियंस की सीमा (50) तक पहुँच गए हैं।",
         "generic": "Meta ने इसे स्वीकार नहीं किया (कोड {code})।"
       },
-      "newTitle": "सेगमेंट से नई ऑडियंस",
-      "newDescription": "सेगमेंट के संपर्क Meta पर अपलोड होते हैं (हैश करके) और हर 6 घंटे में सिंक होते हैं।",
-      "newLookalikeTitle": "नई लुकअलाइक ऑडियंस",
+      "newDescription": "सेगमेंट के संपर्क Meta को भेजे जाते हैं और हर 6 घंटे में अपडेट होते हैं।",
+      "newLookalikeTitle": "लुकअलाइक ऑडियंस जोड़ें",
       "newLookalikeDescription": "Meta “{name}” जैसे लोग खोजता है।",
       "segment": "सेगमेंट",
       "chooseSegment": "सेगमेंट चुनें",
@@ -17415,24 +17697,24 @@
       "lookalikeName": "{name} · लुकअलाइक {percent}%",
       "autoSyncHelp": "इसे हर 6 घंटे में सिंक रखें",
       "cancel": "रद्द करें",
-      "create": "ऑडियंस बनाएँ",
+      "create": "ऑडियंस जोड़ें",
       "source": "किन तक पहुँचना है",
       "sources": {
         "contacts": {
           "title": "आपके संपर्क",
-          "body": "संपर्क सेगमेंट, हैश करके अपलोड किया और सिंक रखा जाता है।"
+          "body": "आपके किसी संपर्क सेगमेंट के लोग।"
         },
         "page": {
-          "title": "Facebook पेज पर सक्रिय लोग",
-          "body": "जिन लोगों ने आपके कनेक्ट किए पेज पर कुछ किया।"
+          "title": "आपके Facebook पेज पर सक्रिय लोग",
+          "body": "जिन्होंने आपके Facebook पेज को लाइक किया, टिप्पणी की या संदेश भेजा।"
         },
         "instagram": {
-          "title": "Instagram पर सक्रिय लोग",
-          "body": "जिन लोगों ने पेज के Instagram अकाउंट पर कुछ किया।"
+          "title": "आपके Instagram पर सक्रिय लोग",
+          "body": "जिन्होंने आपके पेज के Instagram अकाउंट को लाइक किया, टिप्पणी की या संदेश भेजा।"
         },
         "pixel": {
           "title": "वेबसाइट के विज़िटर",
-          "body": "जिन लोगों को आपके Meta पिक्सल ने आपकी वेबसाइट पर देखा।"
+          "body": "आपकी वेबसाइट पर आए लोग, जिन्हें आपका Meta पिक्सल (Meta का ट्रैकिंग कोड) गिनता है।"
         }
       },
       "pixel": "Meta पिक्सल ID",
@@ -17440,15 +17722,19 @@
       "retention": "पिछले इतने समय के लोग शामिल करें",
       "days": "{days} दिन",
       "ruleOf": {
-        "page": "Facebook पेज पर सक्रिय लोग · {days} दिन",
-        "instagram": "Instagram पर सक्रिय लोग · {days} दिन",
+        "page": "आपके पेज पर सक्रिय · {days} दिन",
+        "instagram": "आपके Instagram पर सक्रिय · {days} दिन",
         "pixel": "वेबसाइट के विज़िटर · {days} दिन"
       },
-      "newRuleTitle": "नई ऑडियंस",
-      "newRuleDescription": "Meta इस ऑडियंस को खुद अप-टू-डेट रखता है। Bodhinox से कुछ अपलोड नहीं होता।"
+      "newRuleDescription": "Meta इस ऑडियंस को खुद अप-टू-डेट रखता है। Bodhinox से कुछ अपलोड नहीं होता।",
+      "removeTitle": "{name} हटाएँ?",
+      "removeBody": "Bodhinox इसे अपडेट करना बंद कर देगा। ऑडियंस आपके Meta विज्ञापन खाते में बनी रहेगी।",
+      "removeAction": "हटाएँ",
+      "needsAttention": "आपके ध्यान की ज़रूरत है",
+      "others": "आपकी बाकी ऑडियंस"
     },
     "variant": {
-      "title": "नया A/B वेरिएंट",
+      "title": "A/B वेरिएंट जोड़ें",
       "description": "“{name}” के ऐड सेट में अलग इमेज और टेक्स्ट वाला दूसरा विज्ञापन। Meta बजट बाँटता है और बेहतर वाले को ज़्यादा चलाता है।",
       "name": "नाम",
       "primaryText": "मुख्य टेक्स्ट",
@@ -17461,7 +17747,7 @@
       "created": "वेरिएंट कतार में है।",
       "failed": "यह नहीं हो सका। दोबारा कोशिश करें।",
       "cancel": "रद्द करें",
-      "create": "वेरिएंट बनाएँ",
+      "create": "वेरिएंट जोड़ें",
       "editTitle": "विज्ञापन संपादित करें",
       "editDescription": "नए टेक्स्ट या इमेज के साथ “{name}” का नया वर्शन। नया वर्शन लाइव होने पर मौजूदा विज्ञापन रोक दिया जाता है (Meta चल रहे विज्ञापन को वहीं नहीं बदलता)।",
       "editCreate": "नया वर्शन बनाएँ"
@@ -17469,7 +17755,7 @@
     "rules": {
       "title": "ऑटोमैटिक नियम",
       "description": "हर घंटे आपके विज्ञापन नतीजों से जाँचे जाते हैं। एक नियम किसी एक विज्ञापन पर दिन में ज़्यादा से ज़्यादा एक बार कार्रवाई करता है।",
-      "new": "नया नियम",
+      "new": "नियम जोड़ें",
       "emptyTitle": "अभी कोई नियम नहीं",
       "emptyBody": "जैसे: ऐसा हर ऐड सेट रोकें जिसका पिछले 3 दिनों में प्रति नतीजा खर्च 200 से ऊपर हो।",
       "sentence": "पिछले {days, plural, one {दिन} other {# दिनों}} में {metric} {threshold} से {operator} होने पर, हर सक्रिय {level}: {action}।",
@@ -17505,11 +17791,11 @@
         "lt": "नीचे"
       },
       "outcomes": {
-        "queued": "रोका जा रहा है",
+        "queued": "रोकने का अनुरोध भेजा गया",
         "notified": "सूचना दी गई",
         "skipped": "रोका नहीं जा सका"
       },
-      "newTitle": "नया नियम",
+      "newTitle": "नियम जोड़ें",
       "newDescription": "चुनें कि किस पर नज़र रखनी है और क्या करना है।",
       "name": "नाम",
       "namePlaceholder": "महँगे ऐड सेट रोकें",
@@ -17520,11 +17806,17 @@
       "percent": "प्रतिशत",
       "amount": "रकम",
       "over": "पिछले",
-      "days": "{days, plural, one {दिन} other {# दिन}}",
+      "days": "{days, plural, one {# दिन} other {# दिन}}",
       "minSpend": "कम से कम इतना खर्च होने के बाद",
       "currencyHelp": "रकमें हर विज्ञापन अकाउंट की अपनी करेंसी में हैं।",
       "cancel": "रद्द करें",
-      "create": "नियम बनाएँ"
+      "create": "नियम जोड़ें",
+      "deleteTitle": "{name} मिटाएँ?",
+      "deleteBody": "Bodhinox इसकी जाँच बंद कर देगा। जो विज्ञापन इसने पहले ही रोके हैं, वे रुके रहेंगे।",
+      "deleteAction": "मिटाएँ",
+      "duplicate": "डुप्लिकेट करें",
+      "copyName": "{name} (कॉपी)",
+      "alertMe": "मुझे सूचना दें"
     },
     "preview": {
       "title": "प्रीव्यू",
@@ -17548,7 +17840,6 @@
       "manage": "प्रबंधित करें"
     },
     "moreActions": "और कार्रवाइयाँ",
-    "conversionsTitle": "Meta को भेजे गए कन्वर्ज़न",
     "conversionsBlurb": "आपकी चैट से आई लीड और खरीदारी, जो Meta को बताई जाती हैं ताकि वह आपके ग्राहकों जैसे लोग खोजे।",
     "setup": {
       "title": "विज्ञापनों का सेटअप पूरा करें",
@@ -17583,7 +17874,7 @@
         },
         "page": {
           "title": "Facebook पेज चुनें",
-          "hint": "नए विज्ञापन इस पेज से चलते हैं।",
+          "hint": "नए विज्ञापन इस पेज से चलते हैं। WhatsApp खोलने वाले विज्ञापनों के लिए, पेज की Facebook सेटिंग में अपना WhatsApp नंबर भी इस पेज से लिंक करें।",
           "action": "चुनें"
         },
         "manage": {
@@ -17595,6 +17886,31 @@
           "hint": "Meta दोबारा कनेक्ट करें और विज्ञापन व पेज के विज्ञापन मैनेज करने की अनुमति दें।",
           "action": "दोबारा कनेक्ट करें"
         }
+      },
+      "allDone": "विज्ञापन सेट अप हो गए हैं",
+      "page": {
+        "connect": "अपना Facebook खाता कनेक्ट करें",
+        "connectHint": "Bodhinox इसी से आपके विज्ञापन के नतीजे, लीड और कन्वर्ज़न पढ़ता है। Facebook पूछे तो अपने सभी बिज़नेस और पेज की अनुमति दें।",
+        "account": "अपना विज्ञापन खाता चुनें",
+        "accountHint": "नए विज्ञापन इसी खाते से चलते हैं और Meta इसी से पैसे लेता है।",
+        "page": "अपना Facebook पेज चुनें",
+        "pageHint": "नए विज्ञापन इसी पेज से चलते हैं।",
+        "pageChange": "नए विज्ञापन इसी पेज से चलते हैं। दूसरा पेज इस्तेमाल करने के लिए डिस्कनेक्ट करके फिर से कनेक्ट करें।",
+        "refresh": "सूची रीफ़्रेश करें",
+        "terms": "लीड फ़ॉर्म की शर्तें स्वीकार करें",
+        "termsHint": "लीड फ़ॉर्म वाले विज्ञापन चलाने से पहले Facebook हर पेज के लिए एक बार यह माँगता है। यह हो चुका है या नहीं, Bodhinox नहीं देख सकता।",
+        "termsAction": "Facebook पर खोलें",
+        "number": "अपना WhatsApp नंबर लिंक करें",
+        "numberHint": "{count, plural, one {आपके विज्ञापनों की चैट इसी नंबर पर आती हैं। Facebook पर पेज की सेटिंग में इसे} other {आपके विज्ञापनों की चैट इन नंबरों पर आती हैं। Facebook पर पेज की सेटिंग में इन्हें}} अपने पेज से भी लिंक करें।",
+        "numberAction": "नंबर कनेक्ट करें",
+        "numberChange": "मैनेज करें",
+        "allowed": "अनुमति है",
+        "allowedHint": "आप Bodhinox से विज्ञापन बना, रोक और बदल सकते हैं।",
+        "create": "अपना विज्ञापन बनाएँ",
+        "createHint": "Facebook और Instagram से चैट और लीड पाना शुरू करें।",
+        "expired": "Facebook का एक्सेस खत्म हो गया है। नतीजे और लीड अब अपडेट नहीं होते।",
+        "noAccounts": "इस Facebook अकाउंट में अभी कोई विज्ञापन अकाउंट नहीं है। Meta Business Settings में एक बनाएँ, फिर सूची रीफ़्रेश करें।",
+        "noPages": "यह Facebook अकाउंट अभी कोई पेज मैनेज नहीं करता। Facebook पर एक बनाएँ, फिर सूची रीफ़्रेश करें।"
       }
     },
     "loading": "लोड हो रहा है",
@@ -17629,10 +17945,11 @@
       "empty": "इस अवधि में कोई नतीजा नहीं।",
       "note": "नतीजों में चैट, लीड और खरीदारी एक साथ गिनी जाती हैं। Meta बहुत छोटे ग्रुप छिपा देता है।",
       "errors": {
-        "token_invalid": "Meta लॉगिन की समय-सीमा खत्म हो गई है। सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें।",
+        "token_invalid": "Meta लॉगिन की समय-सीमा खत्म हो गई है। <link>सेटअप में दोबारा कनेक्ट करें</link>।",
         "rate_limited": "Meta अभी व्यस्त है। एक मिनट बाद दोबारा कोशिश करें।",
-        "not_connected": "पहले सेटिंग्स > विज्ञापन में Meta कनेक्ट करें।"
-      }
+        "not_connected": "पहले <link>सेटअप में Meta कनेक्ट करें</link>।"
+      },
+      "onlyAccount": "इसमें सिर्फ़ {account} दिख रहा है। दूसरे खाते के लोग देखने के लिए उसे ऊपर चुनें।"
     },
     "quality": {
       "title": "विज्ञापन से ग्राहक तक",
@@ -17653,9 +17970,9 @@
       }
     },
     "setups": {
-      "startFrom": "सहेजे गए सेटअप से शुरू करें",
+      "startFrom": "सेटअप या पुराने विज्ञापन से शुरू करें",
       "choose": "चुनें…",
-      "applied": "सेटअप भर दिया गया। इमेज जोड़ें और बाकी जाँचें।",
+      "applied": "जानकारी भर दी गई। पब्लिश करने से पहले हर चरण जाँचें।",
       "name": "सेटअप का नाम",
       "namePlaceholder": "यह सेटअप इस नाम से सहेजें…",
       "save": "सेटअप सहेजें",
@@ -17664,10 +17981,17 @@
         "name_taken": "इस नाम का सेटअप पहले से है।",
         "limit_reached": "आपके 50 सहेजे गए सेटअप हैं। पहले एक हटाएँ।",
         "generic": "सेटअप सहेजा नहीं जा सका।"
-      }
+      },
+      "groupSaved": "सेव किए गए सेटअप",
+      "groupEarlier": "पुराने विज्ञापन",
+      "audiencesGone": "{count, plural, one {उस सेटअप की # ऑडियंस अब नहीं है या दूसरे विज्ञापन खाते की है} other {उस सेटअप की # ऑडियंस अब नहीं हैं या दूसरे विज्ञापन खाते की हैं}}। उनके बिना यह विज्ञापन दूसरे लोगों तक भी पहुँच सकता है। पब्लिश करने से पहले जाँचें कि इसे कौन देखेगा।",
+      "earlierFailed": "वह विज्ञापन नहीं खुला। फिर कोशिश करें।",
+      "language": "भाषा {id}",
+      "sameVideo": "पुराने विज्ञापन का वीडियो",
+      "otherCurrency": "बजट के बिना भरा गया, क्योंकि वह दूसरी मुद्रा में था। दैनिक बजट फिर से लिखें।"
     },
     "leadForm": {
-      "title": "नया लीड फ़ॉर्म",
+      "title": "लीड फ़ॉर्म जोड़ें",
       "description": "आपके Facebook पेज पर इंस्टेंट फ़ॉर्म। लोग इसे Facebook या Instagram छोड़े बिना भरते हैं।",
       "name": "फ़ॉर्म का नाम",
       "namePlaceholder": "दिवाली ऑफ़र फ़ॉर्म",
@@ -17691,17 +18015,70 @@
       "thankYou": "धन्यवाद मैसेज",
       "thankYouPlaceholder": "हम आपसे जल्द संपर्क करेंगे।",
       "cancel": "रद्द करें",
-      "create": "फ़ॉर्म बनाएँ",
+      "create": "फ़ॉर्म जोड़ें",
       "created": "फ़ॉर्म बन गया।",
       "errors": {
         "name_taken": "आपके पेज पर इस नाम का फ़ॉर्म पहले से है।",
         "missing_scope": "Meta दोबारा कनेक्ट करें और पेज के विज्ञापन मैनेज करने की अनुमति दें।",
-        "token_invalid": "Meta लॉगिन की समय-सीमा खत्म हो गई है। सेटिंग्स > विज्ञापन में दोबारा कनेक्ट करें।",
-        "generic": "Meta ने फ़ॉर्म नहीं बनाया। दोबारा कोशिश करें।"
-      }
+        "token_invalid": "Facebook कनेक्शन की समय-सीमा खत्म हो गई। सेटअप में दोबारा कनेक्ट करें।",
+        "generic": "Meta ने फ़ॉर्म नहीं बनाया। दोबारा कोशिश करें।",
+        "whatsapp": "Meta ने फ़ॉर्म नहीं बनाया। जाँचें कि आपका Facebook पेज किसी WhatsApp Business नंबर से जुड़ा है, फिर दोबारा कोशिश करें।"
+      },
+      "privacySection": "प्राइवेसी",
+      "privacyText": "लिंक का टेक्स्ट (वैकल्पिक)",
+      "privacyTextPlaceholder": "प्राइवेसी पॉलिसी",
+      "thankYouSection": "धन्यवाद स्क्रीन",
+      "thankYouHelp": "फ़ॉर्म भेजने के बाद लोगों को यह दिखता है।",
+      "thankYouTitle": "शीर्षक (वैकल्पिक)",
+      "thankYouTitlePlaceholder": "धन्यवाद, हम आपसे संपर्क करेंगे",
+      "websiteUrl": "वेबसाइट लिंक",
+      "websiteHelp": "\"Visit website\" बटन जोड़ता है, जो यह पेज खोलता है।",
+      "websiteInvalid": "https:// से शुरू होने वाला लिंक इस्तेमाल करें",
+      "steps": {
+        "questions": "सवाल",
+        "privacy": "प्राइवेसी",
+        "thanks": "धन्यवाद"
+      },
+      "missing": {
+        "name": "आगे बढ़ने के लिए फ़ॉर्म का नाम लिखें।",
+        "contact": "आगे बढ़ने के लिए फ़ोन या ईमेल चुनें।",
+        "custom": "खाली सवाल भरें या हटा दें।",
+        "privacy": "https:// से शुरू होने वाला प्राइवेसी लिंक जोड़ें।",
+        "website": "https:// से शुरू होने वाला वेबसाइट लिंक जोड़ें।",
+        "intro": "परिचय भरें या हटा दें।",
+        "options": "हर सवाल में कम से कम दो अलग विकल्प दें।"
+      },
+      "submit": "भेजें",
+      "visitWebsite": "वेबसाइट देखें",
+      "privacyLine": "आपकी जानकारी का उपयोग <link>{text}</link> के अनुसार होगा।",
+      "goal": "आपके लिए क्या ज़रूरी है",
+      "goalMore": "ज़्यादा लीड",
+      "goalBetter": "बेहतर लीड",
+      "goalMoreHelp": "लोग फ़ॉर्म तुरंत भेज देते हैं।",
+      "goalBetterHelp": "लोग भेजने से पहले अपने जवाब जाँचते हैं।",
+      "addIntro": "शुरुआती परिचय जोड़ें",
+      "removeIntro": "परिचय हटाएँ",
+      "introTitle": "परिचय का शीर्षक",
+      "introTitlePlaceholder": "हमारा त्योहार ऑफ़र",
+      "introText": "परिचय का टेक्स्ट",
+      "introTextPlaceholder": "बताइए आपको क्या चाहिए, हम आपको कॉल करेंगे।",
+      "answerType": "जवाब का प्रकार",
+      "shortAnswer": "छोटा जवाब",
+      "multipleChoice": "विकल्प चुनें",
+      "optionLabel": "विकल्प {n}",
+      "addOption": "विकल्प जोड़ें",
+      "removeOption": "विकल्प हटाएँ",
+      "terms": "आपके पेज के एडमिन को Meta के लीड विज्ञापन नियम एक बार स्वीकार करने होंगे।",
+      "termsLink": "नियम पढ़ें",
+      "checkNote": "भेजने से पहले आप अपने जवाब जाँचते हैं।",
+      "button": "बटन",
+      "buttonNone": "कोई नहीं",
+      "buttonWebsite": "वेबसाइट",
+      "chatOnWhatsApp": "WhatsApp पर चैट करें",
+      "whatsappHelp": "लोग इसे टैप करके आपको पहले मैसेज करते हैं। यह आपके Facebook पेज से जुड़ा मुख्य WhatsApp Business नंबर खोलता है। चैट आपके इनबॉक्स में तभी आती हैं जब वही नंबर यहाँ कनेक्ट हो।"
     },
     "forms": {
-      "new": "नया फ़ॉर्म",
+      "new": "फ़ॉर्म जोड़ें",
       "loadFailed": "फ़ॉर्म लोड नहीं हो सके।",
       "empty": "अभी कोई इंस्टेंट फ़ॉर्म नहीं।",
       "unnamed": "बिना नाम का फ़ॉर्म",
@@ -17743,7 +18120,95 @@
           "ad_name": "विज्ञापन का नाम",
           "campaign_name": "कैंपेन का नाम"
         }
-      }
+      },
+      "search": "फ़ॉर्म खोजें",
+      "searchEmpty": "कोई फ़ॉर्म नहीं मिला।"
+    },
+    "tabsLabel": "विज्ञापन व्यू",
+    "actionsFor": "{name} के लिए कार्रवाइयाँ",
+    "writer": {
+      "title": "मिनटों में विज्ञापन तैयार करें",
+      "subtitle": "Khaga तीन विज्ञापन लिखेगा, आप एक चुनें।",
+      "ask": "आप किसका विज्ञापन करना चाहते हैं?",
+      "write": "3 विज्ञापन लिखें",
+      "labels": {
+        "business": "विज्ञापन किस बारे में है",
+        "offer": "ऑफ़र",
+        "people": "किन लोगों तक पहुँचना है",
+        "website": "वेबसाइट का पता"
+      },
+      "chooseProduct": "प्रोडक्ट चुनें",
+      "ideas": {
+        "festival": {
+          "label": "त्योहार ऑफ़र",
+          "text": "त्योहार का खास ऑफ़र"
+        },
+        "newProduct": {
+          "label": "नया प्रोडक्ट",
+          "text": "हमारा नया प्रोडक्ट, अभी आया है"
+        },
+        "freeDelivery": {
+          "label": "मुफ़्त डिलीवरी",
+          "text": "ऑर्डर पर मुफ़्त डिलीवरी"
+        },
+        "visit": {
+          "label": "विज़िट बुक करें",
+          "text": "हमारे यहाँ विज़िट बुक करें"
+        }
+      },
+      "blanks": {
+        "business": "आपका प्रोडक्ट या बिज़नेस",
+        "offer": "आपका ऑफ़र",
+        "people": "इसे कौन देखे",
+        "website": "वेबसाइट का पता"
+      },
+      "sentence": "<business></business> के लिए विज्ञापन बनाएँ। ऑफ़र है <offer></offer>। इसे दिखाएँ <people></people> को।",
+      "sentenceWebsite": "<business></business> के लिए विज्ञापन बनाएँ। ऑफ़र है <offer></offer>। इसे दिखाएँ <people></people> को। मेरी वेबसाइट है <website></website>।",
+      "moreChoices": "और विकल्प",
+      "checkFacts": "Khaga Meta के विज्ञापन नियमों का पालन करता है। विज्ञापन चलाने से पहले तथ्य जाँच लें।",
+      "ready": "{about} के लिए 3 विज्ञापन तैयार हैं",
+      "seeMore": "और देखें",
+      "seeLess": "कम देखें",
+      "makePicture": "तस्वीर बनाएँ",
+      "choosePicture": "तस्वीर चुनें",
+      "changePicture": "बदलें",
+      "budget": "रोज़ का बजट {currency}",
+      "less": "रोज़ का बजट घटाएँ",
+      "more": "रोज़ का बजट बढ़ाएँ",
+      "edit": "झटपट बदलाव",
+      "editDone": "हो गया",
+      "run": "विज्ञापन चलाएँ",
+      "inAccount": "तस्वीरें और विज्ञापन {account} में जाते हैं।"
+    },
+    "chatLeads": {
+      "sourceLabel": "लीड कहाँ से आए",
+      "fromForms": "फ़ॉर्म से",
+      "fromChats": "चैट से",
+      "message": "इन लोगों को संदेश भेजें",
+      "segmentName": "चैट विज्ञापनों से आए लोग",
+      "empty": "अभी तक किसी ने विज्ञापन से आपको संदेश नहीं भेजा है।",
+      "emptyAd": "इस विज्ञापन से आई कोई चैट यहाँ अभी दर्ज नहीं है।",
+      "noName": "नाम नहीं",
+      "new": "नया",
+      "clicks": "{count, plural, one {विज्ञापन पर # क्लिक} other {विज्ञापन पर # क्लिक}}"
+    },
+    "tabGroups": {
+      "people": "लोग",
+      "tools": "और टूल"
+    },
+    "links": {
+      "openCampaigns": "कैंपेन में खोलें",
+      "adWithAudience": "इस ऑडियंस के लिए विज्ञापन बनाएँ",
+      "adWithForm": "इस फ़ॉर्म के साथ विज्ञापन बनाएँ"
+    },
+    "adsFrom": {
+      "label": "कौन से विज्ञापन",
+      "all": "सभी विज्ञापन",
+      "made": "Bodhinox में बने"
+    },
+    "conversionsView": {
+      "log": "सारांश",
+      "setup": "सेटअप"
     }
   },
   "Appointments": {
@@ -17803,8 +18268,7 @@
       "service": "सेवा",
       "practitioner": "विशेषज्ञ",
       "location": "लोकेशन",
-      "when": "कब",
-      "contact": "ग्राहक",
+      "contact": "संपर्क",
       "openInbox": "बातचीत खोलें",
       "status": "स्थिति",
       "source": "कहाँ से बुक हुआ",
@@ -17821,7 +18285,7 @@
       "outcomeNoteWarning": "यहाँ इलाज से जुड़ी जानकारी दर्ज न करें।",
       "feedbackScore": "फ़ीडबैक स्कोर (1 से 5)",
       "staffRecorded": "स्टाफ़ ने दर्ज किया",
-      "createTask": "टास्क बनाएँ",
+      "createTask": "टास्क जोड़ें",
       "markResolved": "हल हुआ मार्क करें",
       "resolved": "हल हुआ",
       "confirmHoldHelp": "बुकिंग पेज से हुई बुकिंग तब कन्फ़र्म होती है जब ग्राहक WhatsApp पर अपना कोड भेजता है।",
@@ -17920,8 +18384,8 @@
       "bot_paused": "किसी एजेंट ने इस चैट में अपने-आप जाने वाले मैसेज रोक दिए हैं।"
     },
     "create": {
-      "title": "नया अपॉइंटमेंट",
-      "contact": "ग्राहक",
+      "title": "अपॉइंटमेंट जोड़ें",
+      "contact": "संपर्क",
       "contactSearch": "संपर्क खोजें",
       "service": "सेवा",
       "location": "लोकेशन",
@@ -17929,8 +18393,10 @@
       "date": "तारीख",
       "slot": "समय",
       "noSlots": "इस दिन कोई समय खाली नहीं।",
-      "book": "बुक करें",
-      "booked": "अपॉइंटमेंट बुक हुआ"
+      "booked": "अपॉइंटमेंट बुक हुआ",
+      "choose": "चुनें",
+      "cancel": "रद्द करें",
+      "noServices": "पहले एक सेवा जोड़ें: “...” मेन्यू, फिर सेवाएँ।"
     },
     "services": {
       "title": "सेवाएँ",
@@ -18137,20 +18603,20 @@
         "title": "रिमाइंडर के बटन",
         "description": "ग्राहक को रिमाइंडर से ही एक टैप में कन्फ़र्म करने, समय बदलने या रद्द करने दें। 24 घंटे की विंडो में बटन हमेशा काम करते हैं; उसके बाहर Meta से मंज़ूर appointment_reminder_actions टेम्पलेट चाहिए।",
         "state": {
-          "none": "अभी Meta को नहीं भेजा गया",
-          "draft": "सहेजा गया, पर Meta को नहीं भेजा गया",
+          "none": "अभी समीक्षा के लिए नहीं भेजा गया",
+          "draft": "सहेजा गया, पर समीक्षा के लिए नहीं भेजा गया",
           "pending": "Meta की समीक्षा का इंतज़ार",
           "approved": "मंज़ूर: रिमाइंडर में Confirm, Reschedule और Cancel बटन दिखते हैं",
           "rejected": "Meta ने अस्वीकार किया"
         },
         "rejectedReason": "Meta ने कहा: {reason}",
         "fallback": "जब तक यह मंज़ूर नहीं होता, 24 घंटे की विंडो के बाहर रिमाइंडर आपके रिमाइंडर टेम्पलेट और बुकिंग मैनेज करने के लिंक के साथ जाते हैं।",
-        "submit": "Meta को भेजें",
+        "submit": "समीक्षा के लिए भेजें",
         "submitting": "भेजा जा रहा है",
-        "submitFailed": "टेम्पलेट भेजा नहीं जा सका। दोबारा कोशिश करें।",
-        "adminOnly": "इसे कोई एडमिन भेज सकता है।",
+        "submitFailed": "टेम्पलेट समीक्षा के लिए नहीं भेजा जा सका। दोबारा कोशिश करें।",
+        "adminOnly": "इसे कोई एडमिन समीक्षा के लिए भेज सकता है।",
         "loadFailed": "टेम्पलेट की स्थिति लोड नहीं हो सकी।",
-        "confirmTitle": "रिमाइंडर टेम्पलेट Meta को भेजें?",
+        "confirmTitle": "रिमाइंडर टेम्पलेट समीक्षा के लिए Meta को भेजें?",
         "confirmBody": "Meta इसकी समीक्षा करता है, आमतौर पर एक दिन में। मंज़ूर होने तक रिमाइंडर आपका मौजूदा टेम्पलेट इस्तेमाल करते रहेंगे।",
         "nameTaken": "इस नाम का टेम्पलेट पहले ही भेजा जा चुका है। उसकी स्थिति देखने के लिए रिफ़्रेश करें।"
       }
@@ -18164,7 +18630,7 @@
       "title": "बुकिंग",
       "upcoming": "आने वाले",
       "past": "पिछले और रद्द",
-      "newBooking": "नई बुकिंग",
+      "newBooking": "अपॉइंटमेंट जोड़ें",
       "book": "बुक करें",
       "empty": "अभी कोई बुकिंग नहीं",
       "loadFailed": "बुकिंग लोड नहीं हो सकीं।",
@@ -18172,10 +18638,9 @@
       "waitingForPayment": "पेमेंट का इंतज़ार"
     },
     "screen": {
-      "newBooking": "नई बुकिंग",
+      "newBooking": "अपॉइंटमेंट जोड़ें",
       "bookingLink": "बुकिंग लिंक",
       "viewsLabel": "शेड्यूल व्यू",
-      "viewToday": "आज",
       "viewWeek": "हफ़्ता",
       "viewList": "लिस्ट",
       "truncated": "पहले {count} दिख रहे हैं। तारीखें कम करें या और लोड करें।",
@@ -18183,10 +18648,12 @@
       "attention": "ध्यान देने की ज़रूरत",
       "outcomeDue": "नतीजा दर्ज करना बाकी",
       "taskDue": "टास्क",
-      "noBookingsToday": "आज कोई बुकिंग नहीं",
-      "noBookings": "इन तारीखों में कोई बुकिंग नहीं",
+      "noBookingsToday": "आज कोई अपॉइंटमेंट नहीं",
+      "noBookings": "इन तारीखों में कोई अपॉइंटमेंट नहीं",
       "settingsMessages": "मैसेज और रिमाइंडर",
-      "settingsDeals": "लीड"
+      "settingsDeals": "लीड",
+      "bookingSettings": "बुकिंग सेटिंग्स",
+      "backToSchedule": "शेड्यूल पर वापस जाएँ"
     },
     "payment": {
       "title": "पेमेंट",
@@ -18214,7 +18681,7 @@
       "unlinkConfirm": "इस लीड को बुकिंग से अनलिंक करें?",
       "open": "लीड खोलें",
       "search": "लीड खोजें",
-      "empty": "इस ग्राहक की कोई खुली लीड नहीं",
+      "empty": "इस संपर्क की कोई खुली लीड नहीं",
       "loadMore": "और लोड करें",
       "linked": "लीड जोड़ी गई",
       "unlinked": "लीड अनलिंक की गई",
@@ -18771,7 +19238,8 @@
       "notFound": "यह बातचीत उपलब्ध नहीं है।",
       "noMessages": "जवाब देने के लिए अभी ग्राहक का कोई मैसेज नहीं है।",
       "failed": "Khaga से संपर्क नहीं हो सका। दोबारा कोशिश करें।"
-    }
+    },
+    "addAsNote": "नोट के रूप में जोड़ें"
   },
   "AiAssessment": {
     "title": "Khaga लीड स्कोर",
@@ -20900,7 +21368,7 @@
       "title": "आप कौन से चैनल इस्तेमाल करते हैं?",
       "description": "हर चैनल का अपना इनबॉक्स, फ़्लो और ऑटोमेशन होता है। इसे बाद में सेटिंग्स में बदला जा सकता है।",
       "whatsappTitle": "WhatsApp",
-      "whatsappDescription": "आपके WhatsApp नंबर पर चैट, ब्रॉडकास्ट, टेम्पलेट और फ़ॉर्म।",
+      "whatsappDescription": "आपके WhatsApp नंबर पर चैट, कैंपेन, टेम्पलेट और फ़ॉर्म।",
       "instagramTitle": "Instagram",
       "instagramDescription": "आपके Instagram अकाउंट पर DM, कमेंट के जवाब और स्टोरी के जवाब।",
       "bothTitle": "दोनों",
@@ -20975,7 +21443,7 @@
       "description": "कमेंट का अपने-आप जवाब दें और कमेंट करने वालों को निजी मैसेज भेजें।",
       "flowsTitle": "कमेंट फ़्लो",
       "noFlows": "अभी कोई कमेंट फ़्लो नहीं।",
-      "newFlow": "नया कमेंट फ़्लो",
+      "newFlow": "कमेंट फ़्लो जोड़ें",
       "legacyBadge": "नियम",
       "convertToFlow": "फ़्लो में बदलें",
       "convertHelp": "इस नियम को Instagram फ़्लो में बदलता है जिसे आप संपादित कर सकते हैं। नियम बंद हो जाता है।",
@@ -20992,7 +21460,7 @@
       "questionPlaceholder": "आप कब से कब तक खुले रहते हैं?",
       "flow": "शुरू होने वाला फ़्लो",
       "chooseFlow": "फ़्लो चुनें",
-      "noFlows": "पहले Instagram फ़्लो बनाएँ।",
+      "noFlows": "पहले Instagram फ़्लो जोड़ें।",
       "add": "शुरुआती सवाल जोड़ें",
       "remove": "हटाएँ",
       "max": "आप {max} शुरुआती सवाल तक जोड़ सकते हैं।",
@@ -21011,9 +21479,8 @@
     "defaultReply": {
       "title": "डिफ़ॉल्ट जवाब",
       "description": "उन मैसेज का जवाब दें जिन्हें कोई दूसरा फ़्लो नहीं संभालता।",
-      "flow": "डिफ़ॉल्ट जवाब का फ़्लो",
       "noFlow": "अभी कोई डिफ़ॉल्ट जवाब नहीं।",
-      "create": "डिफ़ॉल्ट जवाब बनाएँ",
+      "create": "डिफ़ॉल्ट जवाब जोड़ें",
       "edit": "फ़्लो संपादित करें",
       "active": "चालू",
       "inactive": "बंद",
@@ -21175,7 +21642,7 @@
     "live": {
       "title": "लाइव कमेंट",
       "description": "Instagram पर आपके लाइव रहने के दौरान कमेंट करने वालों को निजी जवाब दें।",
-      "newFlow": "नया लाइव कमेंट फ़्लो",
+      "newFlow": "लाइव कमेंट फ़्लो जोड़ें",
       "noFlows": "अभी कोई लाइव कमेंट फ़्लो नहीं।",
       "reconnectNeeded": "लाइव कमेंट पाने के लिए अपना Instagram अकाउंट दोबारा कनेक्ट करें।",
       "subscribed": "इस अकाउंट के लिए लाइव कमेंट चालू हैं।"
@@ -21183,12 +21650,11 @@
     "refLinks": {
       "title": "रेफ़ लिंक",
       "description": "ऐसे लिंक जो आपके साथ चैट खोलते हैं और फ़्लो शुरू करते हैं। क्या काम करता है यह देखने के लिए हर जगह अलग लिंक शेयर करें।",
-      "newLink": "नया रेफ़ लिंक",
+      "newLink": "रेफ़ लिंक जोड़ें",
       "empty": "अभी कोई रेफ़ लिंक नहीं। ऐसा फ़्लो बनाएँ जो रेफ़ लिंक से शुरू हो।",
       "account": "Instagram अकाउंट",
       "flow": "फ़्लो",
       "key": "कुंजी",
-      "link": "लिंक",
       "copy": "लिंक कॉपी करें",
       "copied": "लिंक कॉपी हो गया।",
       "copyFailed": "लिंक कॉपी नहीं हो सका। उसे चुनकर खुद कॉपी करें।",
@@ -21210,7 +21676,7 @@
       "typeLink": "लिंक खोलें",
       "flow": "फ़्लो",
       "chooseFlow": "फ़्लो चुनें",
-      "noFlows": "पहले Instagram फ़्लो बनाएँ।",
+      "noFlows": "पहले Instagram फ़्लो जोड़ें।",
       "url": "लिंक",
       "urlPlaceholder": "https://example.com",
       "add": "आइटम जोड़ें",
@@ -21232,7 +21698,8 @@
       "tooLarge": "लिंक कुल मिलाकर बहुत लंबे हैं। कुछ लिंक छोटे करें या आइटम हटाएँ।",
       "adminOnly": "मेन्यू सिर्फ़ एडमिन बदल सकते हैं।",
       "notSynced": "अभी पब्लिश नहीं हुआ।",
-      "lastSynced": "{time} पब्लिश हुआ"
+      "lastSynced": "{time} पब्लिश हुआ",
+      "replacesExisting": "सहेजने पर इस अकाउंट के लिए किसी दूसरे ऐप में सेट किया गया मेन्यू बदल जाता है।"
     },
     "aiComments": {
       "tab": "AI के जवाब",
@@ -21456,14 +21923,13 @@
     "sequences": {
       "title": "सीक्वेंस",
       "description": "सब्सक्राइब किए संपर्कों को समय-समय पर भेजे जाने वाले मैसेज।",
-      "new": "नया सीक्वेंस",
+      "new": "सीक्वेंस जोड़ें",
       "name": "नाम",
       "subscribers": "सब्सक्राइबर",
       "messages": "मैसेज",
       "openRate": "ओपन रेट",
       "ctr": "CTR",
       "empty": "अभी कोई सीक्वेंस नहीं।",
-      "addMessage": "मैसेज",
       "createNew": "नया बनाएँ",
       "selectExisting": "मौजूदा चुनें",
       "after": "{amount} {unit} बाद",
@@ -21702,7 +22168,9 @@
       "unsubscribedNote": "जब तक कोई अनसब्सक्राइब है, फ़्लो, ऑटोमेशन, डिफ़ॉल्ट जवाब और AI उन्हें Instagram पर मैसेज नहीं करते। आपकी टीम तब भी खुद जवाब दे सकती है।",
       "loadFailed": "ये सेटिंग्स लोड नहीं हो सकीं।",
       "retry": "दोबारा कोशिश करें",
-      "loading": "लोड हो रहा है"
+      "loading": "लोड हो रहा है",
+      "optOutTitle": "जब कोई अनसब्सक्राइब करे",
+      "optInTitle": "जब कोई सब्सक्राइब करे"
     },
     "automationSettings": {
       "title": "ऑटोमेशन सेटिंग्स",
@@ -21769,7 +22237,7 @@
     "archivedNoSwitch": "चालू करने के लिए पहले इसे वापस लाएँ।",
     "subscribers": "सब्सक्राइबर",
     "sequenceStarts": "{count, plural, =0 {अभी कोई मैसेज नहीं} one {कई दिनों में # मैसेज} other {कई दिनों में # मैसेज}}",
-    "logs": "लॉग देखें",
+    "logs": "रन देखें",
     "createRuleError": "नियम नहीं बनाया जा सका।",
     "duplicateRuleError": "नियम की कॉपी नहीं बन सकी।",
     "deleteError": "हटाया नहीं जा सका।",
@@ -21799,8 +22267,8 @@
       "blankRule": "खाली नियम",
       "blankSequence": "खाली सीक्वेंस",
       "newTitle": {
-        "rule": "नया नियम",
-        "sequence": "नया सीक्वेंस"
+        "rule": "नियम जोड़ें",
+        "sequence": "सीक्वेंस जोड़ें"
       },
       "create": "बनाएँ",
       "aiBannerTitle": "AI से समय बचाएँ",
@@ -21869,30 +22337,27 @@
     "pages": {
       "flow": {
         "search": "ऑटोमेशन खोजें",
-        "title": "मेरे ऑटोमेशन",
-        "subtitle": "WhatsApp और Instagram के फ़्लो। हर फ़्लो किसी ट्रिगर से शुरू होता है।",
-        "new": "नया ऑटोमेशन"
+        "title": "ऑटोमेशन",
+        "subtitle": "WhatsApp और Instagram के फ़्लो। हर फ़्लो किसी ट्रिगर से शुरू होता है।"
       },
       "rule": {
         "search": "नियम खोजें",
         "title": "नियम",
-        "subtitle": "कुछ होने पर ये कार्रवाइयाँ करें।",
-        "new": "नया नियम"
+        "subtitle": "कुछ होने पर ये कार्रवाइयाँ करें।"
       },
       "sequence": {
         "search": "सीक्वेंस खोजें",
         "title": "सीक्वेंस",
-        "subtitle": "सब्सक्राइब करने वाले लोगों को कई दिनों में भेजे जाने वाले मैसेज।",
-        "new": "नया सीक्वेंस"
+        "subtitle": "सब्सक्राइब करने वाले लोगों को कई दिनों में भेजे जाने वाले मैसेज।"
       }
     },
-    "trash": "ट्रैश",
-    "trashNote": "हटाए गए ऑटोमेशन। मेन्यू से किसी को भी वापस लाएँ।",
+    "trash": "हटाए गए",
+    "trashNote": "मेन्यू से किसी को भी वापस लाएँ।",
     "leaveTrash": "सभी पर वापस जाएँ",
     "converted": "{name} को ड्राफ़्ट के रूप में {channel} पर कॉपी किया गया",
     "convertToInstagram": "Instagram पर कॉपी करें",
     "convertToWhatsapp": "WhatsApp पर कॉपी करें",
-    "trashEmpty": "ट्रैश खाली है",
+    "trashEmpty": "कुछ हटाया नहीं गया",
     "seqColumns": {
       "messages": "मैसेज",
       "subscribers": "सब्सक्राइबर",
@@ -21902,21 +22367,21 @@
     "listView": "लिस्ट व्यू",
     "gridView": "ग्रिड व्यू",
     "convertedDropped": "{channel} में ये नहीं हैं, इसलिए छोड़े गए: {triggers}।",
-    "convertedBlocking": "लाइव होने से पहले {count, plural, one {# चरण} other {# चरण}} बदलना ज़रूरी है।"
+    "convertedBlocking": "लाइव होने से पहले {count, plural, one {# चरण} other {# चरण}} बदलना ज़रूरी है।",
+    "filters": "फ़िल्टर"
   },
   "Campaigns": {
     "title": "कैंपेन",
     "blurbs": {
       "broadcasts": "एक मैसेज एक साथ कई लोगों को भेजें।",
       "templates": "WhatsApp के मंज़ूर किए मैसेज, ताकि आप लोगों को पहले लिख सकें।",
-      "ads": "ऐसे विज्ञापन जो WhatsApp या Instagram पर चैट खोलते हैं।",
       "forms": "छोटे फ़ॉर्म जिन्हें लोग WhatsApp से बाहर गए बिना भरते हैं।"
     },
     "textMessage": "टेक्स्ट मैसेज",
     "sentProgress": "ऑडियंस का वह हिस्सा जिसे भेजा जा चुका है",
     "noMatchesHint": "कोई और स्थिति या खोज आज़माएँ।",
     "clearFilters": "फ़िल्टर हटाएँ",
-    "pausedHint": "यह ब्रॉडकास्ट रुका हुआ है। {count, plural, one {# व्यक्ति अभी इंतज़ार में है} other {# लोग अभी इंतज़ार में हैं}}। भेजना जारी रखने के लिए फिर शुरू करें।",
+    "pausedHint": "यह कैंपेन रुका हुआ है। {count, plural, one {# व्यक्ति अभी इंतज़ार में है} other {# लोग अभी इंतज़ार में हैं}}। भेजना जारी रखने के लिए फिर शुरू करें।",
     "stats": {
       "audience": "ऑडियंस",
       "sent": "भेजा गया",
@@ -21957,14 +22422,14 @@
       "delete": "हटाएँ",
       "cancel": "रद्द करें",
       "actionFailed": "यह नहीं हो सका। {error}",
-      "toastDeleted": "ब्रॉडकास्ट हटाया गया",
-      "cannotDeleteSending": "हटाने से पहले ब्रॉडकास्ट को रोकें।",
+      "toastDeleted": "कैंपेन हटाया गया",
+      "cannotDeleteSending": "हटाने से पहले कैंपेन को रोकें।",
       "toastUnscheduled": "शेड्यूल रद्द किया गया",
-      "toastPaused": "ब्रॉडकास्ट रोका गया",
+      "toastPaused": "कैंपेन रोका गया",
       "toastResumed": "फिर से भेजा जा रहा है",
       "toastRetry": "असफल पाने वालों को फिर से भेजा जा रहा है",
       "toastStarted": "भेजना शुरू हुआ",
-      "confirmDeleteTitle": "ब्रॉडकास्ट हटाएँ?",
+      "confirmDeleteTitle": "कैंपेन हटाएँ?",
       "confirmDeleteBody": "\"{name}\" और इसकी रिपोर्ट हटा दी जाएगी।",
       "confirmSendTitle": "अभी भेजें?",
       "confirmSendBody": "\"{name}\" तुरंत {count, plural, one {# व्यक्ति} other {# लोगों}} को भेजा जाना शुरू होगा।",
@@ -22006,21 +22471,20 @@
         "review": "जाँचें"
       },
       "detailsTitle": "चैनल",
-      "detailsSubtitle": "चुनें कि ब्रॉडकास्ट कहाँ जाएगा।",
+      "detailsSubtitle": "चुनें कि कैंपेन कहाँ जाएगा।",
       "nameLabel": "नाम",
       "namePlaceholder": "जैसे दिवाली ऑफ़र",
       "nameHint": "यह नाम सिर्फ़ आपकी टीम को दिखता है।",
-      "nameRequired": "ब्रॉडकास्ट को नाम दें।",
-      "channelLabel": "चैनल",
+      "nameRequired": "कैंपेन को नाम दें।",
       "channelWhatsapp": "WhatsApp",
       "channelWhatsappHint": "ऑप्ट-इन करने वाले हर व्यक्ति को मंज़ूर टेम्पलेट।",
       "channelInstagram": "Instagram",
       "channelInstagramHint": "पिछले 24 घंटों में आपको लिखने वाले लोगों को मैसेज।",
-      "channelInstagramOff": "Instagram ब्रॉडकास्ट भेजने के लिए सेटिंग्स में Instagram चालू करें।",
+      "channelInstagramOff": "Instagram कैंपेन भेजने के लिए सेटिंग्स में Instagram चालू करें।",
       "back": "वापस",
       "next": "अगला",
       "messageTitle": "मैसेज लिखें",
-      "messageSubtitle": "Instagram ब्रॉडकास्ट सादे टेक्स्ट में होते हैं। इन्हें छोटा और अपनापन लिए रखें।",
+      "messageSubtitle": "Instagram कैंपेन सादे टेक्स्ट में होते हैं। इन्हें छोटा और अपनापन लिए रखें।",
       "messageLabel": "मैसेज",
       "insertFirstName": "पहला नाम",
       "messagePlaceholder": "अपना मैसेज लिखें",
@@ -22042,16 +22506,16 @@
       "leftOutRule": "Instagram सिर्फ़ उन्हीं लोगों को मैसेज भेजने देता है जिन्होंने पिछले 24 घंटों में आपको लिखा हो। ऑप्ट-आउट किए और ब्लॉक किए संपर्क हमेशा बाहर रखे जाते हैं।",
       "countFailed": "ऑडियंस की गिनती नहीं हो सकी।",
       "counting": "गिना जा रहा है कि यह किसे मिलेगा…",
-      "instagramNoSchedule": "Instagram ब्रॉडकास्ट तुरंत भेजे जाते हैं: बाद के समय तक 24 घंटे की विंडो बंद हो जाएगी।",
+      "instagramNoSchedule": "Instagram कैंपेन तुरंत भेजे जाते हैं: बाद के समय तक 24 घंटे की विंडो बंद हो जाएगी।",
       "sendNow": "अभी भेजें",
       "instagramReach": "लोगों ने पिछले 24 घंटों में लिखा और उन्हें यह मिलेगा",
-      "templateNotApproved": "वह टेम्पलेट अभी मंज़ूर नहीं है, इसलिए ब्रॉडकास्ट में इस्तेमाल नहीं हो सकता।",
+      "templateNotApproved": "वह टेम्पलेट अभी मंज़ूर नहीं है, इसलिए कैंपेन में इस्तेमाल नहीं हो सकता।",
       "copyName": "{name} कॉपी",
       "templateGone": "मूल टेम्पलेट अब मंज़ूर नहीं है। कोई और चुनें।",
-      "loadFailed": "कॉपी करने के लिए ब्रॉडकास्ट लोड नहीं हो सका।",
+      "loadFailed": "कॉपी करने के लिए कैंपेन लोड नहीं हो सका।",
       "audience": {
         "all": "सभी संपर्क",
-        "tags": "लेबल से",
+        "tags": "टैग से",
         "customField": "कस्टम फ़ील्ड से",
         "csv": "CSV फ़ाइल से",
         "segment": "कोई सेगमेंट",
@@ -22086,7 +22550,7 @@
       "loading": "रोज़ के आँकड़े लोड हो रहे हैं…",
       "chartLabel": "पिछले 14 दिनों में प्रति दिन {metric}, कुल {total}",
       "total": "कुल {total}",
-      "openInAdsManager": "Ads Manager में खोलें",
+      "openInAdsManager": "Meta Ads Manager में खोलें",
       "adset": "विज्ञापन सेट",
       "results": "नतीजे",
       "costPerResult": "प्रति नतीजा लागत",
@@ -22128,7 +22592,7 @@
       "cancelRemainingBody": "\"{name}\" से अब कोई मैसेज नहीं भेजा जाएगा। जिन्हें भेजा जा चुका है, उन पर असर नहीं होगा। इसे वापस नहीं लिया जा सकता।",
       "toastCancelled": "कैंपेन रद्द किया गया",
       "heldForReview": "{count, plural, one {# मैसेज का नतीजा पता नहीं है और वह जाँच के लिए छोड़ा गया है} other {# मैसेज का नतीजा पता नहीं है और वे जाँच के लिए छोड़े गए हैं}}",
-      "createSegment": "सेगमेंट बनाएँ",
+      "createSegment": "सेगमेंट जोड़ें",
       "createSegmentHint": "एक जैसे नतीजे वाले लोगों को सेगमेंट के रूप में सहेजें। नतीजे बदलने पर यह अपने-आप अपडेट होता है।",
       "segmentResults": {
         "read_not_replied": "पढ़ा, जवाब नहीं दिया",
@@ -22148,7 +22612,8 @@
       "costCapAmount": "खर्च सीमा (रुपये में)",
       "costCapMissing": "भेजने के लिए खर्च सीमा की सही रकम लिखें, या खर्च सीमा बंद करें।",
       "costCapUnavailable": "इस टेम्पलेट के खर्च का अनुमान नहीं लग सकता, इसलिए सीमा तय नहीं की जा सकती",
-      "costCapMonth": "इस महीने वर्कस्पेस की सीमा: {cap} में से {spent} (अनुमान)"
+      "costCapMonth": "इस महीने वर्कस्पेस की सीमा: {cap} में से {spent} (अनुमान)",
+      "cancelRemainingBack": "वापस जाएँ"
     },
     "combined": {
       "button": "संयुक्त रिपोर्ट",
@@ -22288,14 +22753,18 @@
       "allArchived": "सभी कैंपेन आर्काइव में हैं",
       "allArchivedHint": "वे आर्काइव में सुरक्षित हैं। कुछ भी डिलीट नहीं हुआ।",
       "showArchived": "आर्काइव किए गए देखें"
+    },
+    "summary": {
+      "title": "पिछले 30 दिन",
+      "newest": "सबसे नए {count} कैंपेन",
+      "readRate": "पढ़े जाने की दर",
+      "people": "{count, plural, one {# पाने वाला} other {# पाने वाले}}"
     }
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "खुली लीड",
       "won": "जीती",
       "winRate": "जीतने की दर",
-      "dealsCount": "{count, plural, one {# लीड} other {# लीड}}",
       "lostCount": "{count} हारी",
       "dealActions": "{title} के लिए कार्रवाइयाँ",
       "openDeal": "लीड खोलें",
@@ -22305,10 +22774,9 @@
       "allOwners": "सभी ज़िम्मेदार",
       "unassigned": "असाइन नहीं है",
       "owner": "ज़िम्मेदार के हिसाब से फ़िल्टर करें",
-      "manageStages": "चरण मैनेज करें",
+      "manageStages": "पाइपलाइन प्रबंधित करें",
       "searchDeals": "लीड खोजें",
       "moreStats": "और आँकड़े",
-      "fewerStats": "कम आँकड़े",
       "noMatches": "कोई मेल खाती लीड नहीं",
       "deleteTitle": "यह लीड हटाएँ?",
       "deleteBody": "\"{title}\" को पाइपलाइन से हटा दिया जाएगा।",
@@ -22319,8 +22787,8 @@
       "viewWon": "जीती",
       "viewLost": "हारी",
       "loadFailed": "लीड लोड नहीं हो सकीं।",
-      "retry": "फिर कोशिश करें",
-      "dealNotFound": "वह लीड इस वर्कस्पेस में नहीं मिली"
+      "dealNotFound": "वह लीड इस वर्कस्पेस में नहीं मिली",
+      "closeDatePassed": "बंद होने की तारीख़ निकल चुकी है"
     },
     "deal": {
       "clearDate": "तारीख हटाएँ",
@@ -22328,11 +22796,9 @@
       "saved": "सहेजा गया",
       "autosaveHint": "बदलाव साथ-साथ सहेजे जाते हैं।",
       "saveFailed": "वह बदलाव सहेजा नहीं जा सका",
-      "contactButton": "संपर्क",
       "chatButton": "चैट",
       "summary": "सारांश",
       "teamNotes": "टीम के नोट",
-      "noNotes": "अभी कोई नोट नहीं।",
       "teamMember": "टीम का सदस्य",
       "deleteNote": "नोट हटाएँ",
       "notePlaceholder": "अपनी टीम के लिए नोट जोड़ें",
@@ -22353,8 +22819,8 @@
       "lostBody": "चाहें तो कारण लिखें। आप बाद में लीड फिर खोल सकते हैं।",
       "lostReason": "कारण (वैकल्पिक)",
       "lostReasonPlaceholder": "जैसे, किसी और सप्लायर को चुना",
-      "contactSearchPlaceholder": "नाम या फ़ोन से खोजें",
-      "contactSearchFailed": "संपर्क खोजे नहीं जा सके"
+      "profileButton": "प्रोफ़ाइल",
+      "createLink": "लिंक बनाएँ"
     },
     "paymentLink": {
       "sendNow": "इसे ग्राहक को अभी भेजें",
@@ -24073,7 +24539,10 @@
     "empty": "कोई संपर्क नहीं मिला।",
     "error": "संपर्क लोड नहीं हुए।",
     "retry": "फिर कोशिश करें",
-    "loadMore": "और लोड करें"
+    "loadMore": "और लोड करें",
+    "change": "बदलें",
+    "cancel": "रद्द करें",
+    "none": "कोई संपर्क नहीं"
   },
   "NeedsReview": {
     "railLabel": "जाँच ज़रूरी",
@@ -24227,14 +24696,14 @@
     "switchFailed": "वह वर्कस्पेस नहीं खुल सका। दोबारा कोशिश करें।"
   },
   "AutomationBasics": {
-    "title": "बेसिक",
-    "description": "आपके हर चैनल के लिए हमेशा चालू रहने वाले जवाब।",
+    "title": "हमेशा चालू जवाब",
+    "description": "वे जवाब जो हर चैनल खुद भेजता है, दिन भर, हर दिन।",
     "on": "चालू",
     "off": "बंद",
     "alwaysOn": "हमेशा चालू",
     "setUp": "सेट अप करें",
     "edit": "संपादित करें",
-    "loadFailed": "WhatsApp की बेसिक सेटिंग लोड नहीं हो सकीं।",
+    "loadFailed": "आपके जवाब लोड नहीं हुए।",
     "createFailed": "सेट अप नहीं हो सका। दोबारा कोशिश करें।",
     "whatsapp": {
       "defaultReply": "डिफ़ॉल्ट जवाब",
@@ -24582,7 +25051,7 @@
     "clashes": "टकराव",
     "title": "कीवर्ड",
     "subtitle": "दोनों चैनलों पर ऑटोमेशन शुरू करने वाला हर शब्द।",
-    "new": "नया कीवर्ड",
+    "new": "कीवर्ड जोड़ें",
     "search": "कीवर्ड खोजें",
     "allChannels": "सभी",
     "clashFilter": "{count, plural, one {# टकराव} other {# टकराव}}",
@@ -24618,13 +25087,13 @@
     "startsRule": "{name} (नियम)",
     "live": "लाइव",
     "off": "बंद",
-    "newTitle": "नया कीवर्ड",
+    "newTitle": "कीवर्ड जोड़ें",
     "newDesc": "हम ऐसा ऑटोमेशन बनाएँगे जो किसी के यह शब्द भेजने पर शुरू हो। फिर उसमें जवाब जोड़ें।",
     "keywordPlaceholder": "PRICE",
     "keywordRequired": "कोई शब्द लिखें।",
     "channel": "चैनल",
     "cancel": "रद्द करें",
-    "create": "बनाएँ",
+    "create": "जोड़ें",
     "createError": "कीवर्ड नहीं बनाया जा सका।",
     "rulePill": "नियम"
   },
@@ -25926,7 +26395,7 @@
       "noDate": "बिना तारीख"
     },
     "empty": "यहाँ कोई टास्क नहीं है।",
-    "add": "नया टास्क",
+    "add": "टास्क जोड़ें",
     "edit": "टास्क संपादित करें",
     "markDone": "पूरा हुआ मार्क करें",
     "cancel": "टास्क रद्द करें",
@@ -26699,7 +27168,7 @@
       "back": "फ़ॉर्म",
       "title": "वेब फ़ॉर्म",
       "description": "ऐसे फ़ॉर्म जिन्हें कोई भी वेब पेज पर भर सकता है। जवाब भरते समय ही सेव होते जाते हैं।",
-      "newForm": "नया वेब फ़ॉर्म",
+      "newForm": "वेब फ़ॉर्म जोड़ें",
       "emptyTitle": "अभी कोई वेब फ़ॉर्म नहीं है",
       "emptyDesc": "वेब फ़ॉर्म बनाएँ और उसका लिंक शेयर करें, या फ़्लो बटन से भेजें।",
       "colName": "नाम",
@@ -26718,10 +27187,10 @@
       "deleteSuccess": "वेब फ़ॉर्म हटा दिया गया",
       "deleteError": "वेब फ़ॉर्म नहीं हटाया जा सका",
       "loadError": "वेब फ़ॉर्म लोड नहीं हो सके",
-      "createTitle": "नया वेब फ़ॉर्म",
+      "createTitle": "वेब फ़ॉर्म जोड़ें",
       "createDesc": "इसे नाम दें। सवाल आप अगले चरण में बना सकते हैं।",
       "nameLabel": "नाम",
-      "create": "बनाएँ",
+      "create": "जोड़ें",
       "cancel": "रद्द करें",
       "createError": "वेब फ़ॉर्म नहीं बन सका",
       "limit": "इस वर्कस्पेस में 100 वेब फ़ॉर्म की सीमा पूरी हो गई है।",
@@ -26805,7 +27274,17 @@
       "blocked": "संपर्क ब्लॉक है",
       "refused": "मना किया गया",
       "provider_rejected": "Meta ने अस्वीकार किया",
-      "uncertain": "नतीजा साफ़ नहीं"
+      "uncertain": "नतीजा साफ़ नहीं",
+      "channel_not_supported": "इस चैनल पर उपलब्ध नहीं",
+      "not_found": "चैट नहीं मिली",
+      "other": "कोई और कारण",
+      "instagram_window_closed": "जवाब की विंडो बंद",
+      "instagram_account_disconnected": "Instagram डिस्कनेक्ट है",
+      "instagram_token_invalid": "Instagram दोबारा कनेक्ट करें",
+      "instagram_permission_missing": "Instagram की अनुमति नहीं है",
+      "instagram_not_enabled": "Instagram बंद है",
+      "contact_blocked": "संपर्क ब्लॉक है",
+      "invalid_request": "मैसेज नहीं भेजा जा सका"
     },
     "public": {
       "metaTitle": "फ़ॉर्म",
@@ -26840,6 +27319,10 @@
       "emailField": "ईमेल फ़ील्ड",
       "consentField": "सहमति फ़ील्ड",
       "none": "न भेजें"
+    },
+    "notice": {
+      "title": "फ़ॉर्म \"{form}\" भरा गया",
+      "body": "जवाब देखने के लिए रिस्पॉन्स खोलें।"
     }
   },
   "EmailTools": {
@@ -27226,6 +27709,7 @@
     "previousMonth": "पिछला महीना",
     "nextMonth": "अगला महीना",
     "time": "समय",
-    "done": "हो गया"
+    "done": "हो गया",
+    "anyDate": "कोई भी तारीख"
   }
 }

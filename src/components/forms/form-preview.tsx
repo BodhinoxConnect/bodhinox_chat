@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, Calendar, CheckCircle2, ChevronDown, X } from "lucide-react";
 
+import { Handset } from "@/components/flows/phone-frame";
 import { cn } from "@/lib/utils";
 import type { FormDefinition, FormField } from "@/lib/whatsapp/forms/types";
 
@@ -34,11 +35,10 @@ export function FormPreview({
   if (!screen) return null;
 
   return (
-    <div className="mx-auto w-full max-w-[340px]" aria-label={t("label")} role="region">
-      <div className="overflow-hidden rounded-[1.75rem] border border-border bg-muted shadow-sm">
-        <div className="bg-primary px-4 py-2 text-xs font-medium text-primary-foreground">{formName}</div>
-        <div className="flex min-h-[520px] flex-col bg-card text-foreground">
-          <div className="flex items-center gap-3 border-b border-border px-3 py-3">
+    <div className="mx-auto w-full max-w-[304px]" aria-label={t("label")} role="region">
+      <Handset channel="whatsapp" bar="bg-card text-foreground">
+        <div className="flex min-h-0 flex-1 flex-col bg-card text-foreground">
+          <div className="flex items-center gap-3 border-b border-border px-3 pb-2.5">
             {finished ? (
               <span className="h-5 w-5" />
             ) : index > 0 ? (
@@ -48,7 +48,10 @@ export function FormPreview({
             ) : (
               <X className="h-5 w-5" aria-hidden />
             )}
-            <p className="min-w-0 flex-1 truncate text-center text-[15px] font-medium">{finished ? formName : screen.title || " "}</p>
+            <div className="min-w-0 flex-1 text-center">
+              <p className="truncate text-[15px] font-semibold">{finished ? formName : screen.title || " "}</p>
+              {!finished && <p className="truncate text-xs text-muted-foreground">{formName}</p>}
+            </div>
             <span className="h-5 w-5" />
           </div>
 
@@ -69,13 +72,13 @@ export function FormPreview({
             </div>
           ) : (
             <>
-              <div key={screen.id} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+              <div key={screen.id} className="slim-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
                 {screen.fields.length === 0 && <p className="text-center text-xs opacity-60">{t("emptyScreen")}</p>}
                 {screen.fields.map((field) => (
                   <PreviewField key={field.id} field={field} optionalLabel={t("optional")} chooseLabel={t("choose")} />
                 ))}
               </div>
-              <div className="border-t border-border px-4 pb-4 pt-3">
+              <div className="border-t border-border px-4 pb-1 pt-3">
                 <button
                   type="button"
                   onClick={() => (last ? setFinished(true) : onScreenChange(index + 1))}
@@ -83,12 +86,12 @@ export function FormPreview({
                 >
                   {screen.button_label || " "}
                 </button>
-                <p className="mt-2 text-center text-[10px] opacity-60">{t("managedBy")}</p>
+                <p className="mt-1.5 text-center text-xs text-muted-foreground">{t("managedBy")}</p>
               </div>
             </>
           )}
         </div>
-      </div>
+      </Handset>
       <p className="mt-2 text-center text-xs text-muted-foreground">
         {t("screenOf", { current: index + 1, total: definition.screens.length })}
       </p>

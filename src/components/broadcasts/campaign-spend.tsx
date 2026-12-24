@@ -36,7 +36,7 @@ export function CampaignSpendCard({ broadcastId, refreshKey, canSend, canCap = c
   if (!cost) return null;
 
   async function allowUnpriced() {
-    if (!(await confirm({ title: t('unpricedConfirmTitle'), body: t('unpricedConfirmBody'), confirmLabel: t('sendUnpriced') }))) return;
+    if (!(await confirm({ title: t('unpricedConfirmTitle'), body: t('unpricedConfirmBody'), confirmLabel: t('sendUnpriced'), focusCancel: true }))) return;
     try {
       setCost(await saveCampaignCap(broadcastId, { allowUnpriced: true }));
       toast.success(t('unpricedAllowed'));

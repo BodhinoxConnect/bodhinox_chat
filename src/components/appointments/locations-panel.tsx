@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { currentZoneName } from '@/lib/appointments/time-zone-names';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { apiRequest, useFailureText, type AppointmentConfig, type LocationDto } from './shared';
@@ -70,7 +70,7 @@ export function LocationsPanel({ config, canEdit, onChanged }: { config: Appoint
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold tracking-tight">{t('locations.title')}</h2>
-        {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => edit('new')}>{t('locations.add')}</Button>}
+        {canEdit && <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" size="sm" onClick={() => edit('new')}>{t('locations.add')}</Button>}
       </div>
       {config.locations.length === 0 && <EmptyState icon={MapPin} title={t('locations.empty')} />}
       {config.locations.length > 0 && (
@@ -95,35 +95,33 @@ export function LocationsPanel({ config, canEdit, onChanged }: { config: Appoint
       <Sheet open={editing !== null} onOpenChange={(v) => { if (!v) setEditing(null); }}>
         <SheetContent size="md" className="overflow-y-auto">
           <SheetHeader className="pr-12"><SheetTitle>{current ? current.name : t('locations.add')}</SheetTitle></SheetHeader>
-          <div className="grid gap-3 px-4 pb-4 text-sm sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="loc-name">{t('locations.name')}</Label>
-              <Input id="loc-name" maxLength={120} value={draft.name} onChange={(e) => set('name')(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium">{t('locations.kind')}</p>
-              <SegmentedControl<Draft['kind']> aria-label={t('locations.kind')} value={draft.kind} onValueChange={set('kind')}
-                options={[{ value: 'physical', label: t('locations.kinds.physical') }, { value: 'online', label: t('locations.kinds.online') }]} />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="loc-address">{t('locations.address')}</Label>
-              <Input id="loc-address" maxLength={500} value={draft.address} onChange={(e) => set('address')(e.target.value)} />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="loc-tz">{t('locations.timezone')}</Label>
-              {zones.length ? (
-                <OptionSelect id="loc-tz" value={draft.timezone} onValueChange={set('timezone')}
-                  options={[...(zones.includes(draft.timezone) ? [] : [draft.timezone]), ...zones].map((z) => ({ value: z, label: z }))} />
-              ) : <Input id="loc-tz" value={draft.timezone} onChange={(e) => set('timezone')(e.target.value)} />}
-              <p className="text-[11px] text-muted-foreground">{t('locations.timezoneHelp')}</p>
-            </div>
+          <div className="px-4 pb-4 text-sm">
+            <FormRows>
+              <FormRow label={t('locations.name')} htmlFor="loc-name">
+                <Input id="loc-name" maxLength={120} className="w-56 max-w-full" value={draft.name} onChange={(e) => set('name')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('locations.kind')}>
+                <SegmentedControl<Draft['kind']> aria-label={t('locations.kind')} value={draft.kind} onValueChange={set('kind')}
+                  options={[{ value: 'physical', label: t('locations.kinds.physical') }, { value: 'online', label: t('locations.kinds.online') }]} />
+              </FormRow>
+              <FormRow label={t('locations.address')} htmlFor="loc-address">
+                <Input id="loc-address" maxLength={500} className="w-56 max-w-full" value={draft.address} onChange={(e) => set('address')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('locations.timezone')} help={t('locations.timezoneHelp')} htmlFor="loc-tz">
+                {zones.length ? (
+                  <OptionSelect fit id="loc-tz" value={draft.timezone} onValueChange={set('timezone')}
+                    options={[...(zones.includes(draft.timezone) ? [] : [draft.timezone]), ...zones].map((z) => ({ value: z, label: z }))} />
+                ) : <Input id="loc-tz" className="w-56 max-w-full" value={draft.timezone} onChange={(e) => set('timezone')(e.target.value)} />}
+              </FormRow>
+            </FormRows>
           </div>
           <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
             {current && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => { void archive(current); setEditing(null); }}>
+              <Button type="button" variant="ghost" className="me-auto" disabled={busy} onClick={() => { void archive(current); setEditing(null); }}>
                 {t('locations.archive')}
               </Button>
             )}
+            <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t('create.cancel')}</Button>
             <Button type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()}>{t('sheet.save')}</Button>
           </SheetFooter>
         </SheetContent>

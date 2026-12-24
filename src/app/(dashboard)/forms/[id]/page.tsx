@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ClipboardList } from "lucide-react";
@@ -28,6 +28,8 @@ interface Loaded {
  */
 export default function FormEditorPage() {
   const params = useParams<{ id: string }>();
+  // The forms list opens a form on its responses with ?tab=responses.
+  const onResponses = useSearchParams().get("tab") === "responses";
   const t = useTranslations("Forms.edit");
   const canManage = useCan("edit-settings");
   // Tagged with the id it was loaded for, so a route change to another form
@@ -75,6 +77,7 @@ export default function FormEditorPage() {
       key={loaded.form.id}
       initialForm={loaded.form}
       canManage={canManage}
+      initialTab={onResponses ? "responses" : "build"}
       encryptionConfigured={loaded.encryptionConfigured}
     />
   );

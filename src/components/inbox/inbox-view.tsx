@@ -49,6 +49,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
 import { useConversationPresence } from '@/components/inbox/use-conversation-presence';
@@ -226,6 +227,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // back to the deep-linked conversation if they've already clicked
   // elsewhere.
   const autoSelectedForDeepLinkRef = useRef<string | null>(null);
+  /** The chat whose opening added a step to the browser history (phones). */
+  const pushedForRef = useRef<string | null>(null);
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
@@ -782,8 +785,16 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // Reflect the selection in the URL so a refresh lands the user
       // back in the same thread, and so copy-paste links work. Use
       // replace() to avoid polluting browser history with every click.
+      // Below lg the chat covers the list, so opening one is a step the
+      // phone's back gesture can undo.
       const params = new URLSearchParams(searchParams.toString());
       params.set('c', conv.id);
+      if (!activeConversation?.id && !window.matchMedia('(min-width: 1024px)').matches) {
+        pushedForRef.current = conv.id;
+        // Straight to the browser: router.push() adds the step only after the server answers.
+        window.history.pushState(null, '', `${basePath}?${params}`);
+        return;
+      }
       router.replace(`${basePath}?${params}`, { scroll: false });
     },
     [activeConversation?.id, router, searchParams, basePath]
@@ -792,7 +803,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Mobile "back" — deselect the conversation so the list pane comes
   // back. Also clears the ?c= param so a refresh lands on the list
   // instead of re-opening the thread the user just backed out of.
-  const handleCloseConversation = useCallback(() => {
+  const clearConversation = useCallback(() => {
     setJumpRequest(null);
     setActiveConversation(null);
     setActiveContact(null);
@@ -800,12 +811,30 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
+    pushedForRef.current = null;
+  }, []);
+  const handleCloseConversation = useCallback(() => {
+    const pushed = !!activeConversation?.id && pushedForRef.current === activeConversation.id;
+    clearConversation();
+    if (pushed) {
+      router.back();
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete('c');
     router.replace(`${basePath}${params.size ? `?${params}` : ''}`, {
       scroll: false,
     });
-  }, [router, searchParams, basePath]);
+  }, [activeConversation?.id, clearConversation, router, searchParams, basePath]);
+
+  // The phone's back gesture: the address lost ?c=, so the open chat closes too.
+  useEffect(() => {
+    const onPop = () => {
+      if (pushedForRef.current && !new URLSearchParams(window.location.search).has('c')) clearConversation();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [clearConversation]);
 
   const handleMessagesLoaded = useCallback(
     (loaded: Message[], conversationId: string, older = false) => {
@@ -1020,38 +1049,46 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     whatsappBannerShown: whatsappConnected === false,
     instagramBannersShown: instagramBanners.length > 0,
   });
-
-  return (
-    <div
-      data-inbox-scope={scope}
-      data-support-area="inbox.page"
-      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
-    >
-      {statusBanners.map((state) => (
-        <div key={state.channel} className="shrink-0 border-b border-amber-500/20 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0">
+  // One banner at a time (InboxBanners): blocked first (no connected number, an
+  // Instagram account that cannot send), then needs attention, then set-up hints.
+  const bannerRows: InboxBannerRow[] = [
+    ...statusBanners.map((state): InboxBannerRow => ({
+      key: `channel-${state.channel}`,
+      rank: state.state === 'attention' ? 1 : 2,
+      render: (trailing) => (
+        <div className="flex flex-wrap items-center justify-center border-b border-amber-500/20 bg-amber-500/10 pe-2 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
           <ChannelStatusBanner state={state} />
+          {trailing}
         </div>
-      ))}
-
-      {/* WhatsApp connection banner — in the flex column, not absolute,
-          so it pushes the panels down instead of overlapping them. */}
-      {scope === 'whatsapp' && whatsappConnected === false && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            {t('whatsappNotConnected')}
-          </p>
-        </div>
-      )}
-
-      {instagramBanners.map((row) => (
+      ),
+    })),
+    // WhatsApp connection banner: in the flex column, not absolute, so it
+    // pushes the panels down instead of overlapping them.
+    ...(scope === 'whatsapp' && whatsappConnected === false
+      ? [{
+          key: 'whatsapp-not-connected',
+          rank: 0,
+          render: (trailing) => (
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+              <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
+                {t('whatsappNotConnected')}
+              </p>
+              {trailing}
+            </div>
+          ),
+        } satisfies InboxBannerRow]
+      : []),
+    ...instagramBanners.map((row): InboxBannerRow => ({
+      key: `instagram-${row.id}`,
+      rank: 0,
+      render: (trailing) => (
         <div
-          key={row.id}
           data-instagram-banner={row.kind}
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
         >
-          <Camera className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+          <Camera className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+          <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
             {tChannel(row.kind === 'disconnected' ? 'accountDisconnected' : 'reconnectNeeded')}
             {row.username ? ` (@${row.username})` : ''}
           </p>
@@ -1061,8 +1098,19 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           >
             {tChannel('openSettings')}
           </Link>
+          {trailing}
         </div>
-      ))}
+      ),
+    })),
+  ];
+
+  return (
+    <div
+      data-inbox-scope={scope}
+      data-support-area="inbox.page"
+      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
+    >
+      <InboxBanners rows={bannerRows} />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Folder rail (xl+), filled by the list. */}

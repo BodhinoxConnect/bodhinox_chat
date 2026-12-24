@@ -1,0 +1,89 @@
+/* The two moving pictures on Home. Each is one 10 second loop of transforms and opacity, so it costs no layout.
+   Without motion (reduced motion) the plain styles below are a finished still picture. */
+
+.stage { container-type: inline-size; animation: stage 10s linear infinite; }
+@keyframes stage { 0% { opacity: 0; } 3%, 90% { opacity: 1; } 94%, 100% { opacity: 0; } }
+
+.stage * { animation-duration: 10s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); animation-iteration-count: infinite; animation-fill-mode: both; }
+
+/* Both start with their card alone in the middle (50cqw is half the stage). It moves aside and the result opens beside it. */
+.message, .ad { --alone: translateX(calc(50cqw - 50%)); }
+:dir(rtl) :is(.message, .ad) { --alone: translateX(calc(50% - 50cqw)); }
+
+/* One message, many customers. Each person runs the same steps a moment after the one above. */
+.message { animation-name: message; }
+@keyframes message { 0%, 10% { transform: var(--alone); } 18%, 100% { transform: none; } }
+
+.person:nth-child(2) * { animation-delay: 0.25s; }
+.person:nth-child(3) * { animation-delay: 0.5s; }
+
+.row { animation-name: row; }
+@keyframes row { 0%, 15% { opacity: 0; transform: translateY(10px); } 21%, 94% { opacity: 1; transform: none; } 94.1%, 100% { opacity: 0; } }
+
+.copy { opacity: 0; animation-name: copy; }
+@keyframes copy {
+  0%, 20% { opacity: 0; transform: translate(-90px, var(--from)) scale(1.4); }
+  22% { opacity: 1; }
+  30% { opacity: 1; transform: none; }
+  33%, 100% { opacity: 0; transform: scale(0.5); }
+}
+
+/* Read first, then answered. */
+.tick { opacity: 0; animation-name: tick; }
+@keyframes tick { 0%, 31% { opacity: 0; transform: scale(0); } 34%, 46% { opacity: 1; transform: none; } 48%, 100% { opacity: 0; } }
+
+.reply { animation-name: reply; }
+@keyframes reply { 0%, 48% { opacity: 0; transform: translateY(6px); } 52%, 94% { opacity: 1; transform: none; } 94.1%, 100% { opacity: 0; } }
+
+/* No room for an answer: the name and its ticks stay. Smaller still: the person alone. */
+@container (max-width: 300px) {
+  .reply { display: none; }
+  .tick { opacity: 1; animation-name: read; }
+}
+@keyframes read { 0%, 31% { opacity: 0; transform: scale(0); } 34%, 94% { opacity: 1; transform: none; } 94.1%, 100% { opacity: 0; } }
+@container (max-width: 235px) { .words { display: none; } }
+
+/* An ad is tapped and the chat opens. */
+.ad { animation-name: ad; }
+@keyframes ad { 0%, 20% { transform: var(--alone); } 28%, 100% { transform: none; } }
+
+.finger { opacity: 0; animation-name: finger; }
+@keyframes finger {
+  0%, 6% { opacity: 0; transform: translate(-46px, 26px); }
+  9% { opacity: 1; }
+  14% { opacity: 1; transform: none; }
+  16% { transform: scale(0.72); }
+  18% { opacity: 1; transform: none; }
+  21%, 100% { opacity: 0; }
+}
+
+.pressed { animation-name: pressed; }
+@keyframes pressed { 0%, 15% { transform: none; } 16.5% { transform: scale(0.88); } 19%, 100% { transform: none; } }
+
+.chat { animation-name: chat; }
+@keyframes chat { 0%, 21% { opacity: 0; transform: scale(0.9); } 29%, 100% { opacity: 1; transform: none; } }
+
+/* No room beside the ad: it stays in the middle and the chat opens over it. */
+@container (max-width: 300px) {
+  .ad { transform: var(--alone); animation-name: none; }
+  .chat { position: absolute; inset-block: 0; inset-inline: calc(50% - 5.5rem); }
+}
+
+.ask { transform-origin: right bottom; animation-name: ask; }
+@keyframes ask { 0%, 32% { opacity: 0; transform: translateY(12px) scale(0.8); } 36%, 100% { opacity: 1; transform: none; } }
+
+.typing { opacity: 0; animation-name: typing; }
+@keyframes typing { 0%, 42% { opacity: 0; } 44%, 54% { opacity: 1; } 55%, 100% { opacity: 0; } }
+.typing i { animation: dot 1s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: 0.14s; }
+.typing i:nth-child(3) { animation-delay: 0.28s; }
+@keyframes dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-3px); } }
+
+.answer { transform-origin: left bottom; animation-name: answer; }
+@keyframes answer { 0%, 55% { opacity: 0; transform: translateY(12px) scale(0.8); } 59%, 100% { opacity: 1; transform: none; } }
+
+[data-paused] .stage, [data-paused] .stage * { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage, .stage *, .typing i { animation: none; }
+}

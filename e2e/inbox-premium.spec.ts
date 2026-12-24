@@ -199,22 +199,20 @@ test.describe('inbox premium', () => {
     await login(page, users.agent);
     await page.goto('/whatsapp/inbox?filter=unread');
 
-    const views = page.getByRole('button', { name: label('Views', 'Inbox.savedFilters.views') });
-    await views.click();
-    await page.getByRole('menuitem', { name: label('Save current view…', 'Inbox.savedFilters.saveCurrent') }).click();
+    // The folder rail's Views heading: its + saves the filters in use.
+    await page.locator('[data-rail-add="views"]').click();
     const dialog = page.getByRole('dialog');
     const name = `Unread ${runId}`;
     await dialog.getByRole('textbox', { name: label('View name', 'Inbox.savedFilters.nameLabel') }).fill(name);
     await dialog.getByRole('button', { name: label('Save', 'Inbox.savedFilters.save') }).click();
-    await expect(dialog.getByText(name)).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-rail-section="views"]').getByText(name)).toBeVisible();
 
     // The view survives a reload and re-applies its filter from another one,
     // in the WhatsApp inbox it was saved in (here reached through the old URL).
     await page.goto('/inbox');
     await expect(page).toHaveURL(/\/whatsapp\/inbox$/);
-    await page.getByRole('button', { name: label('Views', 'Inbox.savedFilters.views') }).click();
-    await page.getByRole('menuitem', { name }).click();
+    // The + left the section open, and the browser remembers that.
+    await page.locator('[data-rail-section="views"]').getByText(name).click();
     await expect(page).toHaveURL(/\/whatsapp\/inbox\?filter=unread/);
 
     // The view belongs to WhatsApp, so the stored filters name the channel.

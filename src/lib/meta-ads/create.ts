@@ -20,15 +20,18 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
+import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adAccountCurrencyTx } from './accounts';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { moneyMatchesMeta } from './currency';
 import {
-  AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getVideoStatus,
-  createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
+  AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
+  createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_FORM_BUTTONS, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
   searchTargeting, type CarouselCard, type Placement, type TargetInterest, type TargetingOption, type TargetingSearchType,
-  type TargetPlace, type LeadFormInput, type LeadQuestionType,
+  type TargetPlace, type LeadFormInput, type LeadQuestionType, type ReachEstimate,
 } from './graph';
 
 export const AD_CREATE_JOB = 'meta.ad_create';
@@ -162,6 +165,39 @@ const uuidList = (value: unknown): string[] | null => {
   return [...new Set(value.map((v: string) => v.toLowerCase()))];
 };
 
+/** Countries, ages and genders; null when malformed. */
+function peopleOf(b: Record<string, unknown>): Pick<AdCreateInput, 'countries' | 'ageMin' | 'ageMax' | 'genders'> | null {
+  const countries = Array.isArray(b.countries) ? [...new Set(b.countries.map((c) => (typeof c === 'string' ? c.trim().toUpperCase() : '')))] : [];
+  if (!countries.length || countries.length > 25 || !countries.every((c) => COUNTRY.test(c))) return null;
+  const ageMin = b.ageMin === undefined ? 18 : b.ageMin;
+  const ageMax = b.ageMax === undefined ? 65 : b.ageMax;
+  if (typeof ageMin !== 'number' || typeof ageMax !== 'number' || !Number.isInteger(ageMin) || !Number.isInteger(ageMax)
+    || ageMin < 18 || ageMax > 65 || ageMin > ageMax) return null;
+  const genders = Array.isArray(b.genders) ? [...new Set(b.genders)] : [];
+  if (!genders.every((g) => g === 1 || g === 2)) return null;
+  return { countries, ageMin, ageMax, genders: genders as number[] };
+}
+
+/** The Bodhinox audiences to include and leave out; null when malformed or when one is in both. */
+function audienceLists(b: Record<string, unknown>): Pick<AdCreateInput, 'audienceIds' | 'excludedAudienceIds'> | null {
+  const audienceIds = uuidList(b.audienceIds);
+  const excludedAudienceIds = uuidList(b.excludedAudienceIds);
+  if (!audienceIds || !excludedAudienceIds || audienceIds.some((a) => excludedAudienceIds.includes(a))) return null;
+  return { audienceIds, excludedAudienceIds };
+}
+
+export type AdReachInput = Pick<AdCreateInput, 'adAccountId' | 'countries' | 'ageMin' | 'ageMax' | 'genders' | 'audienceIds'
+  | 'excludedAudienceIds' | 'interests' | 'places' | 'locales' | 'placements'>;
+
+/** A validated audience size request (the audience half of a create request), or null (400). */
+export function parseAdReachInput(body: unknown): AdReachInput | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.adAccountId !== 'string' || !META_ID.test(b.adAccountId)) return null;
+  const people = peopleOf(b), audiences = audienceLists(b), targeting = targetingLists(b);
+  return people && audiences && targeting ? { adAccountId: b.adAccountId, ...people, ...audiences, ...targeting } : null;
+}
+
 /** A validated create request, or null (400). Times are ISO strings; a start in the past starts now. */
 export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdCreateInput | null {
   if (!body || typeof body !== 'object') return null;
@@ -188,14 +224,8 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
     if (!Number.isFinite(end) || end < start + DAY_MS || end > now + 2 * 365 * DAY_MS) return null;
   }
 
-  const countries = Array.isArray(b.countries) ? [...new Set(b.countries.map((c) => (typeof c === 'string' ? c.trim().toUpperCase() : '')))] : [];
-  if (!countries.length || countries.length > 25 || !countries.every((c) => COUNTRY.test(c))) return null;
-  const ageMin = b.ageMin === undefined ? 18 : b.ageMin;
-  const ageMax = b.ageMax === undefined ? 65 : b.ageMax;
-  if (typeof ageMin !== 'number' || typeof ageMax !== 'number' || !Number.isInteger(ageMin) || !Number.isInteger(ageMax)
-    || ageMin < 18 || ageMax > 65 || ageMin > ageMax) return null;
-  const genders = Array.isArray(b.genders) ? [...new Set(b.genders)] : [];
-  if (!genders.every((g) => g === 1 || g === 2)) return null;
+  const people = peopleOf(b);
+  if (!people) return null;
 
   const cta = typeof b.ctaType === 'string' && b.ctaType ? b.ctaType : CTA_TYPES[kind][0];
   if (!CTA_TYPES[kind].includes(cta)) return null;
@@ -248,16 +278,15 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
     if (typeof b.pageId !== 'string' || !META_ID.test(b.pageId)) return null;
     pageId = b.pageId;
   }
-  const audienceIds = uuidList(b.audienceIds);
-  const excludedAudienceIds = uuidList(b.excludedAudienceIds);
-  if (!audienceIds || !excludedAudienceIds || audienceIds.some((a) => excludedAudienceIds.includes(a))) return null;
+  const audiences = audienceLists(b);
+  if (!audiences) return null;
 
   return {
     adAccountId, kind, name, dailyBudgetMinor: budget,
     startTime: new Date(start).toISOString(), endTime: end === null ? null : new Date(end).toISOString(),
-    countries, ageMin, ageMax, genders: genders as number[], primaryText, headline, description, linkUrl, leadFormId,
+    ...people, primaryText, headline, description, linkUrl, leadFormId,
     ctaType: cta, imageHash: b.imageHash, imageUrl, whatsappNumber, welcomeMessage: welcome, publish: b.publish === true,
-    audienceIds, excludedAudienceIds, format, videoId, cards, ...targeting, bidCapMinor, pageId,
+    ...audiences, format, videoId, cards, ...targeting, bidCapMinor, pageId,
   };
 }
 
@@ -283,6 +312,23 @@ export interface AdDraftDto {
   /** The Meta ad this one replaces (paused once this one exists). */
   replacesAdId: string | null;
   pageId: string;
+  /** Only an image ad can be edited or get an A/B variant. */
+  format: AdFormat;
+}
+
+/** An earlier ad's choices, to start a new one from in Create ad (money as the form's text, in the ad account's currency). */
+export interface AdDraftSetup {
+  adAccountId: string; pageId: string; kind: AdKind; budget: string; bidCap: string; countries: string[]; ageMin: number; ageMax: number; genders: number[];
+  primaryText: string; headline: string | null; description: string | null; linkUrl: string | null; cta: string;
+  whatsappNumber: string | null; welcome: string | null; leadFormId: string | null;
+  placements: Placement[]; interests: TargetInterest[]; places: TargetPlace[]; locales: number[];
+  /** Bodhinox audience ids, only the ones still ready in the ad's ad account. */
+  audienceIds: string[]; excludedAudienceIds: string[];
+  /** How many of the ad's audiences are not in those lists any more. */
+  audiencesGone: number;
+  format: AdFormat; image: { hash: string; url: string } | null; videoId: string | null;
+  /** A carousel's words; its pictures have no stored address to show, so they are added again. */
+  cards: Omit<CarouselCard, 'imageHash'>[] | null;
 }
 
 interface DraftRow {
@@ -302,7 +348,7 @@ const draftDto = (r: DraftRow): AdDraftDto => ({
   publish: r.publish, status: r.status, step: r.step, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
   lastErrorCode: r.last_error_code, imageUrl: r.image_url, createdAt: r.created_at.toISOString(),
   completedAt: r.completed_at?.toISOString() ?? null, variantOf: r.variant_of,
-  replacesAdId: r.replaces_ad_id, pageId: r.page_id,
+  replacesAdId: r.replaces_ad_id, pageId: r.page_id, format: r.format,
 });
 
 const DRAFT_COLUMNS = `id::text AS id, ad_account_id, page_id, kind, name, daily_budget_minor, currency, start_time, end_time,
@@ -346,6 +392,10 @@ async function resolveAudiencesTx(tx: TenantTransaction, accountId: string, adAc
   return { include: include.map((i) => byId.get(i)!), exclude: exclude.map((i) => byId.get(i)!) };
 }
 
+/** Whether the draft's budget and cost cap mean the same to Meta (currency.ts): the ad account's currency, else the one stored with it. */
+const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, draft: Pick<DraftRow, 'ad_account_id' | 'currency'>) =>
+  moneyMatchesMeta((await adAccountCurrencyTx(tx, accountId, draft.ad_account_id)) ?? draft.currency);
+
 /** Records the draft and queues its creation (admin). */
 export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput): Promise<AdDraftDto> {
   requireCreator(actor);
@@ -361,6 +411,7 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
     const [account] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
+    if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
     const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
     if (cap !== null && input.dailyBudgetMinor > cap) throw new MetaAdsError('over_budget_cap');
     const audiences = await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds);
@@ -397,6 +448,40 @@ export async function listAdDrafts(actor: MetaAdsActor): Promise<AdDraftDto[]> {
       WHERE account_id=${actor.accountId}::uuid ORDER BY created_at DESC LIMIT 20`;
     return rows.map(draftDto);
   });
+}
+
+/** One earlier ad's choices for "Start from" in Create ad (admin, a read). The new ad is checked and made from scratch. */
+export async function getAdDraftSetup(actor: MetaAdsActor, id: string): Promise<AdDraftSetup> {
+  requireCreator(actor);
+  if (!UUID.test(id)) throw new MetaAdsError('invalid_request');
+  const { r, audiences } = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
+    const [draft] = await tx.$queryRaw<DraftRow[]>`
+      SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${id}::uuid`;
+    if (!draft) throw new MetaAdsError('not_found');
+    // An edit or A/B variant that was not made belongs in an ad set that already runs: as a new ad it would get a second budget.
+    if ((draft.variant_of || draft.replaces_ad_id) && draft.status !== 'created') throw new MetaAdsError('invalid_choice');
+    // A draft keeps Meta's audience ids; the form chooses among Bodhinox audiences.
+    const wanted = [...draft.audience_ids, ...draft.excluded_audience_ids];
+    const rows = wanted.length ? await tx.$queryRaw<{ id: string; meta_audience_id: string }[]>`SELECT id::text AS id, meta_audience_id FROM meta_audiences
+      WHERE account_id=${actor.accountId}::uuid AND ad_account_id=${draft.ad_account_id} AND status='ready'
+        AND meta_audience_id = ANY(${wanted}::text[])` : [];
+    return { r: draft, audiences: new Map(rows.map((a) => [a.meta_audience_id, a.id])) };
+  });
+  const known = (metaIds: string[]) => metaIds.flatMap((metaId) => audiences.get(metaId) ?? []);
+  const audienceIds = known(r.audience_ids), excludedAudienceIds = known(r.excluded_audience_ids);
+  // An unknown currency has no known number of decimals: the budget is left for the admin to type.
+  const amount = (minor: bigint | null) => (minor !== null && r.currency && isCurrencyCode(r.currency) ? minorToDecimalString(minor, r.currency) : '');
+  return {
+    adAccountId: r.ad_account_id, pageId: r.page_id, kind: r.kind, budget: amount(r.daily_budget_minor), bidCap: amount(r.bid_cap_minor),
+    countries: r.countries, ageMin: r.age_min, ageMax: r.age_max, genders: r.genders,
+    primaryText: r.primary_text, headline: r.headline, description: r.description, linkUrl: r.link_url, cta: r.cta_type,
+    whatsappNumber: r.whatsapp_number, welcome: r.welcome_message, leadFormId: r.lead_form_id,
+    placements: r.placements, interests: r.interests, places: r.places, locales: r.locales,
+    audienceIds, excludedAudienceIds,
+    audiencesGone: r.audience_ids.length + r.excluded_audience_ids.length - audienceIds.length - excludedAudienceIds.length,
+    format: r.format, image: r.image_url ? { hash: r.image_hash, url: r.image_url } : null, videoId: r.video_id,
+    cards: r.cards?.map(({ headline, description, link }) => ({ headline, description, link })) ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -499,6 +584,7 @@ async function send(draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: st
         headline: draft.headline, description: draft.description, imageHash: draft.image_hash, linkUrl: draft.link_url,
         leadFormId: draft.lead_form_id, ctaType: draft.cta_type, welcomeMessage: draft.welcome_message,
         format: draft.format, videoId: draft.video_id, cards: draft.cards,
+        placements: draft.placements, whatsappNumber: draft.whatsapp_number,
       });
     case 'ad':
       return createAd(draft.ad_account_id, token, { name: stepName(draft, step), adsetId: draft.adset_id!, creativeId: draft.creative_id!, status });
@@ -521,10 +607,10 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
       const conn = await loadActiveConnectionTx(tx, accountId);
-      return { draft, step, intent: intent?.status ?? null, conn };
+      return { draft, step, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
     });
     if (!state) return;
-    const { draft, step, intent, conn } = state;
+    const { draft, step, intent, conn, moneyMatches } = state;
     const key = `adcreate:${draftId}:${step}`;
     // 'dispatching' or 'unknown': a send may have reached Meta. 'accepted': dispatchOnce returns its result.
     const claimed = intent === 'dispatching' || intent === 'unknown';
@@ -540,6 +626,9 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
         return settle(accountId, draftId, 'unknown', null);
       }
     }
+    // A draft stored before this was refused: nothing more is sent, so no ad ever runs on a wrong budget. A step Meta
+    // already accepted is still recorded first.
+    if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.
     if (lastAttempt && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'attempts_exhausted');
     if (!metaAdsManageEnabled() || missingCreateScopes(conn.scopes).length) return settle(accountId, draftId, 'failed', 'missing_scope');
@@ -749,6 +838,33 @@ export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSear
   }
 }
 
+/**
+ * Meta's size estimate for the audience in the Create ad dialog (admin): a read
+ * with the stored login for a linked ad account. Null when Meta gives no figure.
+ */
+export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput): Promise<ReachEstimate | null> {
+  requireCreator(actor);
+  const { conn, audiences } = await worker(actor.accountId, async (tx) => {
+    const c = await loadActiveConnectionTx(tx, actor.accountId);
+    if (!c?.userToken) throw new MetaAdsError('not_connected');
+    const [linked] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_accounts
+      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${input.adAccountId}`;
+    if (!linked) throw new MetaAdsError('invalid_choice');
+    return {
+      conn: { userToken: c.userToken },
+      audiences: await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds),
+    };
+  }, actor.userId);
+  try {
+    return await getReachEstimate(input.adAccountId, conn.userToken, { ...input, audienceIds: audiences.include, excludedAudienceIds: audiences.exclude });
+  } catch (error) {
+    console.error('[meta-ads] reach estimate failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
+    if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
+    if (isMetaThrottle(error)) throw new MetaAdsError('rate_limited');
+    throw new MetaAdsError('meta_error');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Duplicate and A/B variant (admin)
 
@@ -770,7 +886,7 @@ const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string
 
 /**
  * A paused copy of a draft as a new campaign, ad set and ad (same goal,
- * audience, budget and creative). A start in the past starts now; an end less
+ * audience, budget, cost cap and creative). A start in the past starts now; an end less
  * than a day away is dropped. The workspace budget cap still applies.
  */
 export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): Promise<AdDraftDto> {
@@ -781,6 +897,7 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
+    if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
     if (cap !== null && Number(source.daily_budget_minor) > cap) throw new MetaAdsError('over_budget_cap');
     const name = `${source.name} (copy)`.slice(0, 200);
@@ -788,12 +905,12 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
         greatest(start_time, now()), CASE WHEN end_time > greatest(start_time, now()) + interval '1 day' THEN end_time END,
         countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id, cta_type, image_hash,
         image_url, whatsapp_number, welcome_message, false, ${actor.userId}::uuid, audience_ids, excluded_audience_ids, format,
-        video_id, cards, placements, interests, places, locales
+        video_id, cards, placements, interests, places, locales, bid_cap_minor
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);
@@ -832,7 +949,8 @@ export function parseAdVariantInput(body: unknown): AdVariantInput | null {
 /**
  * An A/B variant: a second ad with its own image and text in the ad set of an
  * ad already made from Bodhinox. Meta shares the ad set's budget between the
- * ads and favours the better one. It starts at the creative step.
+ * ads and favours the better one. It starts at the creative step. Only from an
+ * image ad: the copy carries one image, so a video or carousel would be lost.
  */
 export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInput): Promise<AdDraftDto> {
   requireCreator(actor);
@@ -841,7 +959,9 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
+    if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     if (source.status !== 'created' || !source.campaign_id || !source.adset_id) throw new MetaAdsError('invalid_choice');
+    if (source.format !== 'image') throw new MetaAdsError('invalid_choice');
     if (input.replace && !source.ad_id) throw new MetaAdsError('invalid_choice');
     // An unclear create is looked up by name inside the ad set, so a variant never shares the source's name.
     let name = (input.name ?? `${source.name} · B`).slice(0, 200);
@@ -906,11 +1026,25 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
   if (!questions.includes('PHONE') && !questions.includes('EMAIL')) return null;
   const custom = Array.isArray(b.customQuestions) ? b.customQuestions : [];
   if (custom.length > 5) return null;
-  const customQuestions: string[] = [];
+  const customQuestions: LeadFormInput['customQuestions'] = [];
   for (const q of custom) {
-    const label = text(q, 200, 1);
+    // A string is a short answer; { label, options } is multiple choice.
+    const choice = q && typeof q === 'object' ? q as { label?: unknown; options?: unknown } : null;
+    const label = text(choice ? choice.label : q, 200, 1);
     if (!label) return null;
-    customQuestions.push(label);
+    if (!choice) { customQuestions.push(label); continue; }
+    if (!Array.isArray(choice.options) || choice.options.length < 2 || choice.options.length > 10) return null;
+    const options = choice.options.map((o) => text(o, 100, 1));
+    if (!options.every((o): o is string => !!o) || new Set(options.map((o) => o.toLowerCase())).size !== options.length) return null;
+    customQuestions.push({ label, options });
+  }
+  let intro: LeadFormInput['intro'] = null;
+  if (b.intro !== undefined && b.intro !== null) {
+    const card = b.intro as { title?: unknown; text?: unknown };
+    const title = text(card.title, 60, 1);
+    const content = text(card.text, 200, 1);
+    if (!title || !content) return null;
+    intro = { title, text: content };
   }
   const privacyUrl = httpsLink(b.privacyUrl);
   const privacyText = text(b.privacyText ?? 'Privacy policy', 70, 1);
@@ -918,7 +1052,11 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
   const thankYouBody = text(b.thankYouBody ?? 'We will contact you soon.', 160, 1);
   const websiteUrl = b.websiteUrl === undefined || b.websiteUrl === null || b.websiteUrl === '' ? null : httpsLink(b.websiteUrl);
   if (!name || !privacyUrl || !privacyText || !thankYouTitle || !thankYouBody || (b.websiteUrl && !websiteUrl)) return null;
-  return { name, questions: questions as LeadQuestionType[], customQuestions, privacyUrl, privacyText, thankYouTitle, thankYouBody, websiteUrl };
+  // Without a choice, a website link alone still means the website button.
+  const button = b.button === undefined || b.button === null ? (websiteUrl ? 'website' : 'none') : LEAD_FORM_BUTTONS.find((x) => x === b.button);
+  if (!button || (button === 'website' && !websiteUrl)) return null;
+  const higherIntent = b.higherIntent === true;
+  return { name, questions: questions as LeadQuestionType[], customQuestions, higherIntent, intro, privacyUrl, privacyText, thankYouTitle, thankYouBody, button, websiteUrl: button === 'website' ? websiteUrl : null };
 }
 
 /**

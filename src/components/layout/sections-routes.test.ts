@@ -51,6 +51,7 @@ const EXPECTED: Record<string, string> = {
   '/analytics/campaigns': 'analytics',
   '/reports/shared/x1': 'analytics',
   '/contacts/x1': 'contacts',
+  '/contacts/calls': 'contacts',
   '/broadcasts/x1': 'campaigns',
   '/forms/x1': 'campaigns',
   '/flows/x1/runs/x1': 'automation',

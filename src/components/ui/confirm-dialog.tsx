@@ -27,6 +27,8 @@ export type ConfirmOptions = {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  /** Start on Cancel without the red look, for a choice that sends messages: a stray Enter must not send. */
+  focusCancel?: boolean
 }
 
 export type ConfirmDialogProps = ConfirmOptions & {
@@ -49,6 +51,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  focusCancel = destructive,
   onConfirm,
 }: ConfirmDialogProps) {
   const t = useTranslations("UiKit")
@@ -84,7 +87,7 @@ export function ConfirmDialog({
         />
         <AlertDialog.Popup
           data-slot="confirm-dialog"
-          initialFocus={destructive ? cancelRef : confirmRef}
+          initialFocus={focusCancel ? cancelRef : confirmRef}
           className={cn(
             "material-sheet fixed z-50 flex flex-col gap-4 border border-border p-5 text-popover-foreground shadow-[0_24px_80px_rgb(0_0_0/0.22)] outline-none transition duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0",
             // Phones: a bottom sheet.

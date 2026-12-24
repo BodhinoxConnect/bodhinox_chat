@@ -12,6 +12,7 @@ import { ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, Phone, SlidersHo
 import { cn } from '@/lib/utils';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useCan } from '@/hooks/use-can';
+import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
 import { RailTip } from '@/components/ui/rail-tip';
 
 // Folded or open, remembered in this browser like the Inbox's folder list.
@@ -25,7 +26,7 @@ export const RAIL_TOGGLE = 'text-muted-foreground hover:bg-foreground/[0.06] hov
 export const RAIL_ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 export const RAIL_ICON_ROW = 'text-primary inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
-export function ContactsShell({ children }: { children: ReactNode }) {
+export function ContactsShell({ children, shopStats = false }: { children: ReactNode; shopStats?: boolean }) {
   const pathname = usePathname();
   const ts = useTranslations('Sidebar');
   const td = useTranslations('Contacts.duplicates');
@@ -93,6 +94,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
   };
 
   return (
+    <ShopStatsSwitch.Provider value={shopStats}>
     <div className="studio-fill bg-card flex min-h-0 min-w-0 flex-1" data-testid="contacts-shell">
       {collapsed ? (
         <nav aria-label={ts('contacts')} data-contacts-rail="collapsed" className={cn(RAIL_SHEET, 'w-11 items-center py-2')}>
@@ -129,5 +131,6 @@ export function ContactsShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       )}
     </div>
+    </ShopStatsSwitch.Provider>
   );
 }
