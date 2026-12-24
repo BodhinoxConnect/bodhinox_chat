@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
+  queryRaw: vi.fn(),
   checkRateLimit: vi.fn(),
   loadAiConfig: vi.fn(),
   generateReply: vi.fn(),
@@ -14,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
   toErrorResponse: (error: Error & { status?: number }) => new Response(JSON.stringify({ error: error.message }), { status: error.status ?? 500 }),
+}))
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: mocks.queryRaw }),
 }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: mocks.checkRateLimit,
@@ -59,6 +63,7 @@ let db: ReturnType<typeof fakeDb>
 
 beforeEach(() => {
   db = fakeDb()
+  mocks.queryRaw.mockResolvedValue([{ id: TAG, name: 'Diwali buyers' }])
   mocks.requireRole.mockResolvedValue({ db: db.db, accountId: 'acc-1', userId: 'user-1', role: 'agent' })
   mocks.checkRateLimit.mockReturnValue({ success: true })
   mocks.loadAiConfig.mockResolvedValue({ provider: 'openai', model: 'gpt', apiKey: 'sk-secret', baseUrl: null })
@@ -98,6 +103,7 @@ describe('POST /api/ai/campaign-assistant', () => {
     expect(mocks.finish).toHaveBeenCalledTimes(1)
     const system = mocks.generateReply.mock.calls[0][0].systemPrompt as string
     expect(system).toContain('Asia/Kolkata')
+    expect(system).toContain('Diwali buyers')
     expect(JSON.stringify(body)).not.toContain('sk-secret')
   })
 

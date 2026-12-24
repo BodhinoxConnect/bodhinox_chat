@@ -26,6 +26,12 @@ const KNOWN_EVENTS = new Set([
   "ai_created", "ai_reply_not_sent",
   // A team member edited the order's lines before dispatch (Store Phase 5).
   "order_edited",
+  // Checkout, payments and refunds.
+  "priced", "reserved", "released", "expired",
+  "tender_applied", "tender_returned", "payment_captured", "payment_recorded",
+  "paid_with_credit", "late_payment_restocked", "coupon_over_limit", "payment_exception",
+  "refund_requested", "refund_retried", "refund_processed", "refund_failed",
+  "refund_restocked", "refund_external", "refund_to_store_credit",
 ]);
 
 /** The order's history, its documents and how each customer notice went. */
@@ -38,6 +44,8 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
   const locale = useLocale();
   if (!timeline) return null;
   const status = (s: string | null) => (s && isOrderStatus(s) ? tStatus(s) : s ?? "");
+  const messageReason = (reason: string) => (tFail.has(`reasons.${reason}.title`) ? tFail(`reasons.${reason}.title`)
+    : t.has(`messageReasons.${reason}`) ? t(`messageReasons.${reason}`) : t("messageReasons.other"));
   const money = (minor: number, currency: string) => {
     return formatMoney(minor, currency, { locale });
   };
@@ -65,13 +73,13 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
         {timeline.events.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("empty")}</p>
         ) : (
-          <ol className="space-y-2 border-l border-border pl-3">
+          <ol className="space-y-2 border-s border-border ps-3">
             {timeline.events.map((e) => (
               <li key={e.id} className="text-sm">
                 <div className="text-foreground">
                   {e.kind === "status_changed"
                     ? t("statusChanged", { from: status(e.from_status), to: status(e.to_status) })
-                    : KNOWN_EVENTS.has(e.kind) ? t(`events.${e.kind}`) : t("events.other", { kind: e.kind })}
+                    : KNOWN_EVENTS.has(e.kind) ? t(`events.${e.kind}`) : t("events.other")}
                   {e.kind === "shipment_correction_accepted" && e.detail && tTracking.has(e.detail) ? ` · ${tTracking(e.detail)}` : null}
                   {(e.kind === "store_answer_failed" || e.kind === "store_answer_saved") && e.detail && t.has(`storeAnswerReasons.${e.detail}`) ? ` · ${t(`storeAnswerReasons.${e.detail}`)}` : null}
                 </div>
@@ -97,7 +105,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
                   {t.has(`messageStatuses.${m.status}`) ? t(`messageStatuses.${m.status}`) : m.status}
                   {/* A download link that could not be sent: say what the store must do. */}
                   {m.kind === "digital_delivery" && m.status === "blocked" && m.reason === "no_template"
-                    ? ` · ${t("digitalNeedsTemplate")}` : m.reason ? ` · ${tFail.has(`reasons.${m.reason}.title`) ? tFail(`reasons.${m.reason}.title`) : m.reason}` : ""}
+                    ? ` · ${t("digitalNeedsTemplate")}` : m.reason ? ` · ${messageReason(m.reason)}` : ""}
                 </span>
               </li>
             ))}

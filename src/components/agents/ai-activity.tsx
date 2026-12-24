@@ -358,7 +358,7 @@ export function ActivityDetailBody({ detail, onClose }: { detail: ActivityDetail
       <GroupedList header={<h3>{t('flags')}</h3>}>
         {detail.guard_flags.length
           ? detail.guard_flags.map((f) => (
-              <div key={f} className={cn(ROW_HAIRLINE, 'break-all px-4 py-2.5 font-mono text-[13px] text-foreground')}>{f}</div>
+              <div key={f} className={cn(ROW_HAIRLINE, 'px-4 py-2.5 text-foreground')}>{t.has(`flagNames.${f}`) ? t(`flagNames.${f}`) : t('flagNames.other')}</div>
             ))
           : <p className="px-4 py-2.5 text-muted-foreground">{t('noFlags')}</p>}
       </GroupedList>

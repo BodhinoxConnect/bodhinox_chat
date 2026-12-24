@@ -195,7 +195,7 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                   <GroupedListField label={t('editor.tone')} htmlFor="agent-tone">
                     <Select value={form.tone} onValueChange={(v) => { if (v) set('tone', v as AgentForm['tone']); }}>
                       <SelectTrigger id="agent-tone" className={inlineSelect}>
-                        <SelectValue>{(v: string) => t(`agents.tones.${v}`)}</SelectValue>
+                        <SelectValue>{(v: string | null) => t(v ? `agents.tones.${v}` : 'agents.toneUnset')}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         {AGENT_TONES.map((tone) => <SelectItem key={tone} value={tone}>{t(`agents.tones.${tone}`)}</SelectItem>)}

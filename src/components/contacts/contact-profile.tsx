@@ -6,6 +6,7 @@
 // a time as they are edited, Notes and the Timeline. Right: Messaging consent per
 // channel (plus Instagram identities), the contact's Conversations, Orders and Deals. Keeps every capability of the old
 // side panel: consent, erase, send a template, deals, tags, notes, custom fields.
+import { isOrderStatus } from '@/lib/commerce/order-format';
 import { orderRef } from '@/lib/commerce/order-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -90,6 +91,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const tp = useTranslations('Contacts.page');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
+  const tOrder = useTranslations('Commerce.orders.statuses');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const router = useRouter();
@@ -787,7 +789,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             {shopStats && canEdit && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
             {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
               <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
-                subtitle={`${formatDay(o.created_at, locale, timeZone)} · ${o.status}`}
+                subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}
                 trailing={<span className="tabular-nums text-foreground">{formatMoney(o.total_minor, o.currency, { locale })}</span>} />
             )) : <EmptyLine>{t('profile.noOrders')}</EmptyLine>}
           </ProfileSection>

@@ -94,6 +94,16 @@ describe('AI activity states', () => {
     const html = render(<ActivityDetailBody detail={detail} onClose={noop} />);
     for (const label of ['Confidence', 'Provider', 'Model', 'Tokens', 'Time taken']) expect(html).not.toContain(label);
   });
+
+  it('names safety flags in words, a new one too', () => {
+    const detail: ActivityDetail = {
+      ...event('e1'), conversation_id: null, customer_text: 'hi', reply_text: null, sources: [], confidence: null,
+      guard_flags: ['claim_dosage', 'brand_new_flag'], provider: null, prompt_tokens: 0, completion_tokens: 0,
+    };
+    const html = render(<ActivityDetailBody detail={detail} onClose={noop} />);
+    for (const text of ['Gave a medicine dose', 'Another safety check']) expect(html).toContain(text);
+    expect(html).not.toMatch(/claim_dosage|brand_new_flag/);
+  });
 });
 
 describe('AI activity loader', () => {

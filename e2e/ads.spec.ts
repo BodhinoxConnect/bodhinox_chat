@@ -16,15 +16,14 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
   test('the Ads page shows the setup checklist, waiting on ads being switched on', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/ads');
-    // The page carries the module's name (the dashboard header also has an h1, so look in the page content only).
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Khaga Ads Manager', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Ads', exact: true })).toBeVisible();
     const setup = page.getByTestId('ads-setup');
     await expect(setup).toBeVisible();
     await expect(setup.getByText('Ads switched on')).toBeVisible();
-    await expect(page.getByTestId('ads-setup-enable')).toHaveAttribute('data-status', 'todo');
+    await expect(page.getByTestId('ads-setup-enable')).toContainText('Pending approval');
     // Connecting Meta waits on ads being switched on, so it offers no button yet; the checklist cannot be hidden.
-    await expect(page.getByTestId('ads-setup-connect')).toHaveAttribute('data-status', 'blocked');
-    await expect(page.getByTestId('ads-setup-connect').getByRole('link')).toHaveCount(0);
+    await expect(page.getByTestId('ads-setup-connect')).toContainText('Needs an earlier step');
+    await expect(page.getByTestId('ads-setup-connect').getByRole('button')).toHaveCount(0);
     await expect(setup.getByRole('button', { name: 'Hide setup' })).toHaveCount(0);
   });
 
@@ -77,7 +76,7 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
 
   test('an agent saves a segment of contacts who clicked an ad and broadcasts to it', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    // Segments live on their own tab (Contacts > Segments) as cards.
+    // Segments live on their own tab (Contacts > Segments) as rows.
     await page.goto('/contacts/segments');
     await page.getByRole('button', { name: 'Add segment' }).first().click();
     const dialog = page.getByRole('dialog');
@@ -87,11 +86,11 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await expect(dialog.getByTestId('segment-count')).toBeVisible();
     await dialog.getByRole('button', { name: 'Add segment' }).click();
     await expect(dialog).toBeHidden();
-    // View people opens the People tab filtered by the new segment.
-    const card = page.locator('article').filter({ hasText: `Ad clickers ${fixtures().runId}` });
-    await card.getByRole('button', { name: 'View people' }).click();
+    // The segment's name opens the people in it.
+    const segmentRow = page.locator('[data-segment-row]').filter({ hasText: `Ad clickers ${fixtures().runId}` });
+    await segmentRow.getByRole('link', { name: new RegExp(`Ad clickers ${fixtures().runId}`) }).click();
     await expect(page).toHaveURL(/\/contacts\?segment=/);
-    await expect(page.getByLabel('Segment', { exact: true })).toContainText(`Ad clickers ${fixtures().runId}`);
+    await expect(page.locator('[data-active-filters]')).toContainText(`Segment: Ad clickers ${fixtures().runId}`);
     const segmentId = new URL(page.url()).searchParams.get('segment')!;
 
     // "Broadcast to these leads" opens /broadcasts/new?segmentId=...; the

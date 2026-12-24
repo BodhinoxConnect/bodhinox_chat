@@ -78,7 +78,7 @@ test.describe('connect choosers', () => {
     });
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByTestId('instagram-page-check')).toContainText("If DMs don't arrive, reconnect with your Facebook Page.");
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect with Facebook Page', exact: true })).toHaveCount(0);
@@ -104,7 +104,7 @@ test.describe('connect choosers', () => {
     await stubInstagram(page);
     await login(page, fixtures().users.agent);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Connect/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toHaveCount(0);
   });
@@ -120,6 +120,6 @@ test.describe('connect choosers', () => {
     await expect(dialog.getByRole('button', { name: /I already have API details/ })).toHaveCount(0);
     await shoot(page, 'whatsapp-chooser');
     await page.keyboard.press('Escape');
-    await expect(page.getByLabel('Permanent Access Token')).toHaveCount(0);
+    await expect(page.getByLabel(/access token/i)).toHaveCount(0);
   });
 });

@@ -7,6 +7,8 @@ describe('when the welcome popup shows', () => {
     for (const pages of ['all', 'home', 'shop'] as const) for (const page of ['/cart', '/checkout/abc', '/account', '/account/orders/']) expect(popupOn(pages, `/s/demo${page}`, '/s/demo'), page).toBe(false);
   });
   it('on the pages that were picked', () => {
+    // On the shop's own address the home page is just "/".
+    expect([popupOn('home', '/', '/s/demo'), popupOn('home', '/all', '/s/demo')]).toEqual([true, false]);
     const on = (pages: 'all' | 'home' | 'shop') => ['', '/', '/all', '/p/cart', '/c/x', '/collections/x', '/search', '/pages/about'].filter((page) => popupOn(pages, `/s/demo${page}`, '/s/demo'));
     expect(on('all')).toHaveLength(8);
     expect(on('home')).toEqual(['', '/']);

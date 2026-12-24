@@ -57,7 +57,7 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   const second = page.getByTestId('step-editor');
   const secondKey = (await steps.locator('[data-step]').last().getAttribute('data-step'))!;
   await second.getByRole('button', { name: 'More options' }).click();
-  const keyField = second.getByLabel(/^Node key/);
+  const keyField = second.getByLabel(/^Step key/);
   const firstKey = (await steps.locator('[data-step]').first().getAttribute('data-step'))!;
   await keyField.fill(firstKey);
   await expect(keyField).toHaveValue(secondKey);

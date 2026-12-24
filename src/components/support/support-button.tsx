@@ -29,7 +29,7 @@ export function SupportLauncher({ compact = false, onOpen }: { compact?: boolean
         aria-expanded={open}
         onClick={() => { if (!open) onOpen?.(); toggleSupport(); }}
         className={cn(
-          "studio-sidebar-link group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 lg:min-h-10",
+          "studio-sidebar-link group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-start text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 lg:min-h-10",
           "focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
           open
             ? "bg-sidebar-accent text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_rgb(0_0_0/0.05)] dark:shadow-none"

@@ -5,7 +5,7 @@
 import type { PublicReview, ShopReview, ShopReviews } from '@/lib/commerce/review-data';
 import { productPath } from '@/lib/commerce/shop-paths';
 import { reviewsKey, type FieldValues } from '@/lib/commerce/shop-sections';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { boxOf, join } from './design';
 import { Stars } from './product-reviews';
 import { behind, num, str, Title, type SectionContext, type SectionProps } from './section-kit';

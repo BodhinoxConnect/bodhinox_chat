@@ -483,6 +483,11 @@ describe('fixed CRM resource authorization', () => {
       ).toThrow();
     }
   });
+  it('lets a browser leave archived tags out but never archive one itself', () => {
+    expect(() => validateQuery('tags', { projection: 'id,name,archived_at', filters: [{ field: 'archived_at', op: 'is', value: null }] }, tenant, true)).not.toThrow();
+    for (const browser of [true, false])
+      expect(() => validateWrite('tags', { archived_at: '2026-12-24T00:00:00Z' }, tenant, browser, 'update')).toThrow();
+  });
   it('rejects arbitrary resources and injected filter identifiers', () => {
     expect(() =>
       validateQuery('auth_users', { filters: [] }, tenant)

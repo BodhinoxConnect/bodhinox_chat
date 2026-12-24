@@ -1,5 +1,5 @@
 /** What an address of the shop with nothing behind it shows: where the buyer can go instead. Drawn by the shop's not-found page and the builder's canvas. */
-import Link from 'next/link';
+import Link from './shop-nav';
 import type { ScreenWords } from './screen-words';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';

@@ -117,6 +117,10 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
     }
     return actions;
   };
+  // Meta's own numbers stay; our codes are shown in words.
+  const failedWhy = (code: string | null) =>
+    code && /^[\d:]+$/.test(code) ? t('failedWhy', { code })
+      : t.has(`failedReasons.${code}`) ? t(`failedReasons.${code}`) : t('failedReasons.other');
   // A created or removed ad has nothing wrong with it: its status is plain text, not a chip.
   const quiet = (d: AdDraftDto) =>
     d.status === 'created' ? (d.publish ? t('createdLive') : t('createdPaused'))
@@ -151,7 +155,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
                 )}
               </>
             )}
-            detail={[d.status === 'failed' && t('failedWhy', { code: d.lastErrorCode ?? '-' }), t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
+            detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
             action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
               <>
                 {d.status === 'failed' && onTryAgain && (

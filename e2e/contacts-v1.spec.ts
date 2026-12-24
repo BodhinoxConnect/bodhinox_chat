@@ -63,9 +63,12 @@ test.describe('V1 Contacts', () => {
     await expect(email).toHaveCount(0);
 
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/account/preferences/contacts-columns') && r.request().method() === 'PUT');
-    await page.getByRole('button', { name: 'Columns' }).click();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Columns' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Email' }).click();
     expect((await saved).status()).toBe(200);
+    // The submenu, then the menu.
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(email).toBeVisible();
 
@@ -88,7 +91,8 @@ test.describe('V1 Contacts', () => {
 
     // Put it back.
     const restored = page.waitForResponse((r) => r.url().endsWith('/api/account/preferences/contacts-columns') && r.request().method() === 'PUT');
-    await page.getByRole('button', { name: 'Columns' }).click();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Columns' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Email' }).click();
     expect((await restored).status()).toBe(200);
     await expect(email).toHaveCount(0);

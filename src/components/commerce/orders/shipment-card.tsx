@@ -207,14 +207,20 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
     }
   };
 
+  // A courier's own number stays; our codes are shown in words.
+  const failedLine = (key: "stateFailed" | "awbFailed", stored: string | null) => {
+    const code = stored?.replace(/^http_/, "") ?? "";
+    if (/^\d+$/.test(code)) return t(key, { code });
+    return t.has(`failedReasons.${code}`) ? t(`failedReasons.${code}`) : t("failedReasons.other");
+  };
   const stateLine = (s: OrderShipmentView): string | null => {
     if (s.create_state === "creating") return t("stateCreating");
     if (s.create_state === "unknown") return t("stateUnknown");
-    if (s.create_state === "failed") return t("stateFailed", { code: s.last_error_code ?? "" });
+    if (s.create_state === "failed") return failedLine("stateFailed", s.last_error_code);
     if (s.create_state === "cancelled") return t("stateCancelled");
     if (s.awb_state === "none" || s.awb_state === "assigning") return t("awbAssigning");
     if (s.awb_state === "unknown") return t("awbUnknown");
-    if (s.awb_state === "failed") return t("awbFailed", { code: s.last_error_code ?? "" });
+    if (s.awb_state === "failed") return failedLine("awbFailed", s.last_error_code);
     return null;
   };
   const statusLabel = (s: OrderShipmentView) =>

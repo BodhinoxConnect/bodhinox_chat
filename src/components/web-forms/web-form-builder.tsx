@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { readableCode } from "@/lib/readable-code";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
 import { FieldErrors } from "@/components/forms/field-editor";
@@ -375,8 +376,8 @@ function WebFormResponses({ formId, definition }: { formId: string; definition: 
 
   const reminder = (row: WebFormDraftRow) => {
     if (!row.reminder_status) return "";
-    const status = tRs.has(row.reminder_status) ? tRs(row.reminder_status) : row.reminder_status;
-    const reason = row.reminder_reason ? (tRr.has(row.reminder_reason) ? tRr(row.reminder_reason) : row.reminder_reason) : "";
+    const status = tRs.has(row.reminder_status) ? tRs(row.reminder_status) : readableCode(row.reminder_status);
+    const reason = row.reminder_reason ? (tRr.has(row.reminder_reason) ? tRr(row.reminder_reason) : tRr("other")) : "";
     return reason ? `${status} (${reason})` : status;
   };
 

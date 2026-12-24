@@ -36,6 +36,9 @@ process.env.SYSTEM_WHATSAPP_OTP_TEMPLATE = 'e2e_login_code';
 process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(path.join(__dirname, 'e2e-whatsapp-code-stub.cjs').replaceAll('\\', '/'))}`.trim();
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
+// Made-up ids, so the Connect WhatsApp button shows; no test follows it to Facebook.
+process.env.NEXT_PUBLIC_META_APP_ID = '100000000000001';
+process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID = '100000000000002';
 // Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real
 // provider: the platform chat settings come from these variables (the test database has no
 // console row). The key is a test-only placeholder the stub ignores.

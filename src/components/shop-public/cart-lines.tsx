@@ -5,7 +5,7 @@
  * list that shows them. Prices are asked for while `live`, and again each time the cart changes; nothing is stored there.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import type { CartPreview, CartPreviewLine } from '@/lib/commerce/public-shop';

@@ -18,7 +18,7 @@ export const popupRules = (settings: Record<string, unknown>): PopupRules => ({
 
 /** Whether the popup may show at this address: never where the buyer pays or signs in. `base`: the shop's own ("/s/<handle>"). */
 export function popupOn(pages: PopupRules['pages'], path: string, base: string): boolean {
-  const rest = path.startsWith(base) ? path.slice(base.length).replace(/\/+$/, '') : path;
+  const rest = (path.startsWith(base) ? path.slice(base.length) : path).replace(/\/+$/, '');
   if (/^\/(cart|checkout|account)(\/|$)/.test(rest)) return false;
   return pages === 'all' || (pages === 'home' ? rest === '' : /^\/(all|c|p|collections|search)(\/|$)/.test(rest));
 }

@@ -1,12 +1,12 @@
 {
-  "testedAt": "2026-12-24T08:25:14.971Z",
+  "testedAt": "2026-11-05T02:49:06.796Z",
   "environment": {
     "database": "local Docker PostgreSQL (scripts/test-db-local.cjs, pgvector/pgvector:pg18)",
-    "postgresVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
-    "hostCpu": "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz",
-    "hostCpuCount": 8,
+    "postgresVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+    "hostCpu": "12th Gen Intel(R) Core(TM) i7-12650H",
+    "hostCpuCount": 16,
     "platform": "win32 10.0.26300",
-    "node": "v24.22.3"
+    "node": "v24.20.0"
   },
   "targets": {
     "claimAndCompleteP95Ms": 50,
@@ -20,10 +20,10 @@
   "completed": 100,
   "duplicateClaims": 0,
   "lostJobs": 0,
-  "enqueueBurstMs": 113,
-  "sequentialDrainMs": 505,
-  "totalMs": 623,
-  "claimAndCompleteMedianMs": 5,
-  "claimAndCompleteP95Ms": 9,
-  "drainJobsPerSecond": 197.85
+  "enqueueBurstMs": 93,
+  "sequentialDrainMs": 755,
+  "totalMs": 853,
+  "claimAndCompleteMedianMs": 7,
+  "claimAndCompleteP95Ms": 8,
+  "drainJobsPerSecond": 132.41
 }

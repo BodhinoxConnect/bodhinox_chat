@@ -225,6 +225,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // back to the deep-linked conversation if they've already clicked
   // elsewhere.
   const autoSelectedForDeepLinkRef = useRef<string | null>(null);
+  /** The chat whose opening added a step to the browser history (phones). */
+  const pushedForRef = useRef<string | null>(null);
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
@@ -787,8 +789,16 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // Reflect the selection in the URL so a refresh lands the user
       // back in the same thread, and so copy-paste links work. Use
       // replace() to avoid polluting browser history with every click.
+      // Below lg the chat covers the list, so opening one is a step the
+      // phone's back gesture can undo.
       const params = new URLSearchParams(searchParams.toString());
       params.set('c', conv.id);
+      if (!activeConversation?.id && !window.matchMedia('(min-width: 1024px)').matches) {
+        pushedForRef.current = conv.id;
+        // Straight to the browser: router.push() adds the step only after the server answers.
+        window.history.pushState(null, '', `${basePath}?${params}`);
+        return;
+      }
       router.replace(`${basePath}?${params}`, { scroll: false });
     },
     [activeConversation?.id, router, searchParams, basePath]
@@ -797,7 +807,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Mobile "back" — deselect the conversation so the list pane comes
   // back. Also clears the ?c= param so a refresh lands on the list
   // instead of re-opening the thread the user just backed out of.
-  const handleCloseConversation = useCallback(() => {
+  const clearConversation = useCallback(() => {
     setJumpRequest(null);
     setActiveConversation(null);
     setActiveContact(null);
@@ -805,12 +815,30 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
+    pushedForRef.current = null;
+  }, []);
+  const handleCloseConversation = useCallback(() => {
+    const pushed = !!activeConversation?.id && pushedForRef.current === activeConversation.id;
+    clearConversation();
+    if (pushed) {
+      router.back();
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete('c');
     router.replace(`${basePath}${params.size ? `?${params}` : ''}`, {
       scroll: false,
     });
-  }, [router, searchParams, basePath]);
+  }, [activeConversation?.id, clearConversation, router, searchParams, basePath]);
+
+  // The phone's back gesture: the address lost ?c=, so the open chat closes too.
+  useEffect(() => {
+    const onPop = () => {
+      if (pushedForRef.current && !new URLSearchParams(window.location.search).has('c')) clearConversation();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [clearConversation]);
 
   const handleMessagesLoaded = useCallback(
     (loaded: Message[], conversationId: string, older = false) => {

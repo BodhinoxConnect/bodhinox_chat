@@ -2,7 +2,7 @@
 
 /** What a buyer chooses a product with, drawn the same on its page (product-buy.tsx) and in the window of its card (quick-view.tsx). */
 import { useId, useState } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, Minus, Plus } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';

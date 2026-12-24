@@ -486,6 +486,14 @@
         "default": null,
         "reference": null,
         "definition": "category TEXT"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at TIMESTAMPTZ"
       }
     ],
     "contact_tags": [

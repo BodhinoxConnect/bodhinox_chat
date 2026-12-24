@@ -190,6 +190,8 @@ const immutable = new Set([
   // Written only by message-hide.ts (v2.4-j)
   'hidden_at',
   'hidden_by',
+  // tags: read so archived ones can be left out of pickers; never set through the data client.
+  'archived_at',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,

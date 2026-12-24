@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
+import { pickTomorrow } from './ui';
 
 // v1.4-l A/B test of campaign messages (both switches come from scripts/e2e-server.cjs). The campaign is scheduled for
 // tomorrow, so nothing is sent. Templates and contacts are this spec's own and are removed afterwards.
@@ -98,9 +99,7 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await next(page);
 
   await page.getByText('Schedule for later').click();
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  const local = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
-  await page.getByLabel('Send at').fill(local);
+  await pickTomorrow(page, 'Send at');
   await page.getByRole('button', { name: 'Schedule campaign' }).click();
   await expect(page.getByRole('dialog')).toContainText(`Half of these people get ${A} and half get ${B}.`);
   await page.getByRole('dialog').getByRole('button', { name: 'Schedule campaign' }).click();

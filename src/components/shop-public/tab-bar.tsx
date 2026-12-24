@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Home, Link2, MessageCircle, Search, ShoppingBag, Store, User, type LucideIcon } from 'lucide-react';
 import { shopHref, type FieldValues } from '@/lib/commerce/shop-sections';
 import { CART_EVENT, cartCount, openSideCart, readCart } from './cart-store';
+import Link, { useLongPathname } from './shop-nav';
 import css from './shop.module.css';
 
 interface Tab { key: string; href: string; icon: LucideIcon; label: string; on: boolean; count?: number; press?: ReturnType<typeof openSideCart>; external?: boolean }
@@ -17,7 +16,7 @@ interface Tab { key: string; href: string; icon: LucideIcon; label: string; on: 
  */
 export function TabBar({ handle, preview = false, items = [], whatsappPhone = null }: { handle: string; preview?: boolean; items?: FieldValues[]; whatsappPhone?: string | null }) {
   const t = useTranslations('ShopPublic');
-  const pathname = usePathname();
+  const pathname = useLongPathname();
   const [count, setCount] = useState(0);
   useEffect(() => {
     const update = () => setCount(cartCount(readCart(handle)));

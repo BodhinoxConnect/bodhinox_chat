@@ -79,5 +79,6 @@ test('an admin sees the workspace plan and usage', async ({ page }) => {
   await expect(page.getByTestId('plan-name')).toHaveText('Enterprise');
   await page.getByText('See all limits').click();
   await expect(page.getByText('Saved segments')).toBeVisible();
+  await page.getByRole('button', { name: "What's included" }).click();
   await expect(page.getByText('Scheduled campaigns')).toBeVisible();
 });

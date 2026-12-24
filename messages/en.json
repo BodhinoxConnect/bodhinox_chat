@@ -3320,7 +3320,48 @@
       "backAria": "Back",
       "failedOnly": "Failed runs only",
       "showAll": "Show all runs",
-      "emptyFailed": "No failed runs."
+      "emptyFailed": "No failed runs.",
+      "details": {
+        "windowClosed": "The 24-hour reply window had closed",
+        "optedOut": "The contact opted out",
+        "blockedOrOptedOut": "Not sent: the contact is blocked or opted out",
+        "waitingMinutes": "Waiting {amount} min",
+        "waitingHours": "Waiting {amount} h",
+        "waitingDays": "Waiting, days: {amount}",
+        "waitingReply": "Waiting for a reply",
+        "conditionMet": "Condition met",
+        "conditionNotMet": "Condition not met",
+        "sent": "Sent",
+        "tagAdded": "Tag added",
+        "tagAlready": "Tag already there",
+        "tagRemoved": "Tag removed",
+        "tagAbsent": "The contact did not have this tag",
+        "tagNotFound": "Tag not found",
+        "noFlow": "No flow chosen",
+        "flowStarted": "Flow started",
+        "flowBusy": "Not started: another flow was running in this chat",
+        "flowNotStarted": "The flow could not start",
+        "assigned": "Assigned",
+        "assignSkipped": "That person cannot take this chat, so routing assigns it",
+        "noAssignee": "Nobody to assign to",
+        "fieldUpdated": "Field updated",
+        "fieldLocked": "An automation cannot change this field",
+        "dealCreated": "Lead added",
+        "dealExists": "The contact already has an open lead in this pipeline",
+        "dealMoved": "Lead moved",
+        "dealLoop": "Not moved: this automation was started by the same lead moving",
+        "dealUnchanged": "The lead was already in this stage",
+        "noDeal": "No open lead in this pipeline",
+        "webhookAnswered": "Webhook sent (HTTP {status})",
+        "noChatToNotify": "No chat to tell the team about",
+        "teamNotified": "Team notified ({count})",
+        "resolved": "Conversation resolved",
+        "unknownStep": "This step is not known",
+        "needsContactAndTag": "{step} needs a contact and a tag",
+        "needsTemplate": "{step} needs a template",
+        "noChat": "Cannot send: the contact has no chat yet",
+        "other": "This step could not be completed"
+      }
     },
     "relative": {
       "never": "never",
@@ -6280,7 +6321,7 @@
     "whatsapp": {
       "title": "WhatsApp",
       "description": "Your WhatsApp Business numbers and their settings.",
-      "tokenCorrupted": "Stored token can't be decrypted",
+      "tokenCorrupted": "This number needs reconnecting",
       "resetting": "Disconnecting...",
       "resetConfig": "Disconnect number",
       "credentialsValid": "Connected",
@@ -6919,6 +6960,12 @@
         "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate.",
         "storedTitle": "Older failed deliveries",
         "storedHint": "No longer among the latest attempts above. They can be resent for 7 days after they failed."
+      },
+      "logErrors": {
+        "request_failed": "Your server did not answer",
+        "blocked_target": "This address is not allowed",
+        "secret_unreadable": "The signing secret could not be read",
+        "other": "Could not be delivered"
       }
     },
     "workspaceAttributes": {
@@ -7860,6 +7907,13 @@
         "ok": "Healthy",
         "attention": "Needs attention",
         "disconnected": "Disconnected"
+      },
+      "errors": {
+        "expired": "access expired, reconnect",
+        "unavailable": "could not reach WhatsApp",
+        "health_check_failed": "the last check failed",
+        "revoke_failed": "could not fully disconnect",
+        "other": "something went wrong"
       }
     },
     "privacy": {
@@ -8446,7 +8500,22 @@
       "latency": "Time taken",
       "latencyValue": "{seconds} s",
       "openConversation": "Open conversation",
-      "close": "Close"
+      "close": "Close",
+      "flagNames": {
+        "url_stripped": "A link was removed",
+        "uncovered_script": "Written in a language we cannot check",
+        "claim_medical_diagnosis": "Gave a medical diagnosis",
+        "claim_dosage": "Gave a medicine dose",
+        "claim_treatment_recommendation": "Recommended a treatment",
+        "claim_medicinal_claim": "Made a health claim about a product",
+        "claim_payment_confirmed": "Said a payment was confirmed",
+        "claim_refund_processed": "Said a refund was made",
+        "claim_attendance_marked": "Said attendance was marked",
+        "claim_appointment_attended": "Said an appointment was attended",
+        "claim_order_shipped": "Said an order was shipped",
+        "claim_order_delivered": "Said an order was delivered",
+        "other": "Another safety check"
+      }
     },
     "tabFeatures": "Assistant features"
   },
@@ -10055,7 +10124,7 @@
       "number_has_catalog": "This number already has a catalogue. Unlink it first.",
       "meta_error": "WhatsApp did not respond as expected. Try again in a few minutes.",
       "catalog_permission": "WhatsApp refused access to this account's catalogues. Give the access token saved for this number the catalog_management permission and assign the catalogue to its system user in Meta Business settings, then try again.",
-      "token_invalid": "The access token saved for this WhatsApp number has expired or was revoked. Update it in Settings → WhatsApp, then try again."
+      "token_invalid": "WhatsApp access for this number has expired or was removed. Reconnect the number in Settings, WhatsApp, then try again."
     },
     "commerceSend": {
       "invalid_message": "Check the message: pick products and fill in the required text within the limits.",
@@ -10495,7 +10564,7 @@
     "whatsappConfig": {
       "fetchFailed": "Failed to fetch configuration",
       "noConfig": "No WhatsApp configuration saved yet. Fill in the form and click Save Configuration.",
-      "tokenCorrupted": "The stored access token cannot be decrypted with the current ENCRYPTION_KEY. This usually means the key changed, or it differs between environments (local vs Hostinger vs Vercel). Click \"Reset Configuration\" below, then re-save.",
+      "tokenCorrupted": "We can no longer read the saved access for this number, so nothing sends from it. Disconnect it below, then connect it again.",
       "credentialsRequired": "access_token and phone_number_id are required",
       "phoneIdDigits": "Phone Number ID must contain only digits. It is the numeric id shown under Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdDigits": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
@@ -10503,12 +10572,12 @@
       "validateFailed": "Failed to validate configuration",
       "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one Bodhinox Connect user.",
       "wabaLinkedElsewhere": "This WhatsApp Business Account already has a number connected in another workspace. One WhatsApp Business Account can only be connected to one workspace; disconnect it there first, or use a number from another account.",
-      "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
+      "encryptFailed": "The access could not be saved. Try again, or contact Bodhinox support.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
       "deleteFailed": "Failed to delete configuration",
       "noConfigShort": "No WhatsApp configuration saved yet.",
-      "tokenUndecryptable": "Stored access token can't be decrypted. Likely ENCRYPTION_KEY changed. Re-enter the token to repair.",
+      "tokenUndecryptable": "We can no longer read the saved access for this number. Disconnect it, then connect it again.",
       "phoneCheckFailed": "Phone metadata check failed: {message}",
       "wabaNoApps": "WABA has no subscribed apps. Re-save the configuration to subscribe.",
       "wabaCheckFailed": "WABA subscription check failed: {message}",
@@ -12255,7 +12324,7 @@
           "return_closed": "Return closed",
           "return_rejected": "Return rejected",
           "return_refund_requested": "Return refund requested",
-          "other": "Event: {kind}",
+          "other": "Order updated",
           "shipment_created": "Courier shipment created",
           "shipment_cancelled": "Courier shipment cancelled",
           "shipment_correction_accepted": "Tracking correction accepted",
@@ -12272,7 +12341,26 @@
           "ai_created": "Created by the AI agent",
           "ai_reply_not_sent": "AI reply not sent: order closed",
           "store_answer_saved": "Answer saved in WooCommerce",
-          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there.",
+          "priced": "Prices worked out",
+          "reserved": "Stock held",
+          "released": "Held stock released",
+          "expired": "Checkout expired",
+          "tender_applied": "Store credit or points used",
+          "tender_returned": "Store credit or points returned",
+          "payment_captured": "Payment received",
+          "payment_recorded": "Payment recorded",
+          "paid_with_credit": "Paid with store credit or points",
+          "late_payment_restocked": "Late payment: stock put back",
+          "coupon_over_limit": "Coupon used past its limit",
+          "payment_exception": "Payment needs a check",
+          "refund_requested": "Refund requested",
+          "refund_retried": "Refund tried again",
+          "refund_processed": "Refund sent",
+          "refund_failed": "Refund failed",
+          "refund_restocked": "Refunded items back in stock",
+          "refund_external": "Refund made outside Bodhinox",
+          "refund_to_store_credit": "Refunded as store credit"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -12312,6 +12400,35 @@
           "store_bad_answer": "the shop gave an unexpected answer",
           "store_disconnected": "the store is disconnected",
           "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there."
+        },
+        "messageReasons": {
+          "provider_rejected": "WhatsApp refused the message",
+          "uncertain": "We could not confirm it was sent",
+          "order_not_open": "The order was no longer open",
+          "contact_missing": "No contact on this order",
+          "contact_blocked": "The contact is blocked",
+          "opted_out": "The contact opted out",
+          "feature_unavailable": "Not included in your plan",
+          "checkout_disabled": "Checkout is turned off",
+          "too_many_open_orders": "The customer has too many open orders",
+          "no_template": "No template chosen",
+          "template_not_found": "Template not found",
+          "template_not_approved": "Template not approved yet",
+          "template_refused": "This template cannot be used here",
+          "template_wrong_number": "Template belongs to another number",
+          "template_buttons_missing": "Template has no reply buttons",
+          "category": "Template is in the wrong category",
+          "no_conversation": "No chat with this customer",
+          "no_address": "No phone number to send to",
+          "number_unavailable": "Your WhatsApp number is not connected",
+          "cooldown": "A similar message was sent recently",
+          "stale_status": "The order status changed",
+          "refunded": "The order was refunded",
+          "disabled": "This message is turned off",
+          "no_product": "No product to review",
+          "already_reviewed": "Already reviewed",
+          "store_disconnected": "The store is disconnected",
+          "other": "Could not be sent"
         }
       },
       "cod": {
@@ -14170,7 +14287,21 @@
       "createAnother": "Add another shipment",
       "pickLines": "Items in this parcel",
       "lineLeft": "({count} left)",
-      "weightFromItems": "Leave the weight empty to use the weight of these items from the catalogue."
+      "weightFromItems": "Leave the weight empty to use the weight of these items from the catalogue.",
+      "failedReasons": {
+        "auth": "The courier login was refused. Nothing was charged.",
+        "not_connected": "The courier is not connected. Nothing was charged.",
+        "provider_rejected": "The courier did not accept the details. Nothing was charged.",
+        "awb_refused": "No courier serves this delivery. Nothing was charged.",
+        "not_serviceable": "No courier serves this delivery. Nothing was charged.",
+        "insufficient_balance": "The courier wallet balance is too low. Nothing was charged.",
+        "address_incomplete": "The delivery or pickup address is not complete. Nothing was charged.",
+        "order_not_paid": "The order was not ready to ship. Nothing was charged.",
+        "order_refunded": "The order was refunded. Nothing was charged.",
+        "refund_in_flight": "A refund is in progress. Nothing was charged.",
+        "recreate_allowed": "Ready to create again.",
+        "other": "The shipment was not accepted. Nothing was charged."
+      }
     },
     "evidence": {
       "provider": "Courier confirmed",
@@ -17156,7 +17287,9 @@
         "earn": "Earned on an order",
         "earn_reversal": "Taken back after a refund",
         "redeem": "Spent on an order",
-        "redeem_reversal": "Returned from an order"
+        "redeem_reversal": "Returned from an order",
+        "referral": "Referral reward",
+        "other": "Other change"
       },
       "groupsTitle": "Customer groups",
       "groupsHelp": "A group is a list of customers that gets a wholesale price list or its own discount rules. Only admins create groups and change who is in them. Contact tags do not change prices.",
@@ -21915,7 +22048,16 @@
       "empty": "No ads made here yet",
       "emptyBody": "Ads you create in Bodhinox show up here.",
       "failedWhy": "Meta did not accept this ad (code {code})",
-      "tryAgain": "Edit and try again"
+      "tryAgain": "Edit and try again",
+      "failedReasons": {
+        "not_connected": "Your Meta account is not connected",
+        "missing_scope": "Meta permission is missing, reconnect",
+        "attempts_exhausted": "We tried several times without success",
+        "video_error": "Meta could not process the video",
+        "video_not_ready": "The video was not ready in time",
+        "instagram_not_linked": "No Instagram account is linked to the Page",
+        "other": "This ad could not be created"
+      }
     },
     "accounts": {
       "title": "Ad accounts",
@@ -27432,7 +27574,8 @@
         "asset_unavailable": "The AI cannot send one of these messages. Choose another one."
       },
       "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
-      "count": "{channel} {on} of {total}"
+      "count": "{channel} {on} of {total}",
+      "toneUnset": "Not set"
     },
     "editor": {
       "newTitle": "Add agent",
@@ -32473,7 +32616,17 @@
       "blocked": "contact blocked",
       "refused": "refused",
       "provider_rejected": "rejected by Meta",
-      "uncertain": "outcome unclear"
+      "uncertain": "outcome unclear",
+      "instagram_window_closed": "reply window closed",
+      "instagram_account_disconnected": "Instagram is disconnected",
+      "instagram_token_invalid": "reconnect Instagram",
+      "instagram_permission_missing": "Instagram permission missing",
+      "instagram_not_enabled": "Instagram is off",
+      "channel_not_supported": "not available on this channel",
+      "contact_blocked": "contact blocked",
+      "invalid_request": "message could not be sent",
+      "not_found": "chat not found",
+      "other": "another reason"
     },
     "public": {
       "metaTitle": "Form",

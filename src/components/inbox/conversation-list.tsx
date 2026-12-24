@@ -1817,7 +1817,7 @@ export function ConversationList({
       add: {
         label: tSaved('saveCurrent'),
         // Nothing picked, or already saved: say what to do instead of opening an empty window.
-        onAdd: () => (viewSave ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+        onAdd: () => (canSaveInboxView(savedStore.allViews, currentFilters, scope) ? setCreating('view') : toast.info(tSaved('pickFirst'))),
       },
     },
     {

@@ -331,7 +331,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                 <span className="text-muted-foreground">
                   {t('logAttempt', { attempt: row.attempt })}
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
-                  {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
+                  {row.error && row.error !== 'http_status' ? ` · ${t.has(`logErrors.${row.error}`) ? t(`logErrors.${row.error}`) : t('logErrors.other')}` : ''}
                 </span>
                 {row.resend && row.delivery_id && (
                   <WebhookResendButton endpointId={id} deliveryId={row.delivery_id} state={row.resend}

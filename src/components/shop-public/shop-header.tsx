@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
+import { useLongPathname } from './shop-nav';
 import css from './shop-frame.module.css';
 
 /** A finger that rests on the page moves it by less than this. */
@@ -10,7 +10,7 @@ const SMALL_MOVE = 6;
 
 /** The logo, left out on the home page, where the shop's name is only read out. `shownHome`: in the builder, whether this is the home page. */
 export function HomeLogo({ home, shownHome, name, children }: { home: string; shownHome?: boolean; name: string; children: ReactNode }) {
-  const here = usePathname();
+  const here = useLongPathname();
   // The box keeps its place in the row.
   return (shownHome ?? here === home) ? <div className="min-w-0"><span className="sr-only">{name}</span></div> : children;
 }
@@ -28,7 +28,7 @@ export function HeaderBar({ home, over: first, elsewhere = false, back = false, 
   /** The other pages say themselves what they start with (leadAttributes in shop-frame.tsx). */
   elsewhere?: boolean; back?: boolean; className: string; children: ReactNode;
 }) {
-  const here = usePathname();
+  const here = useLongPathname();
   const onHome = home === null ? !!first : here === home;
   const top = onHome ? first : null, over = !!top || (!onHome && elsewhere);
   const bar = useRef<HTMLElement>(null);

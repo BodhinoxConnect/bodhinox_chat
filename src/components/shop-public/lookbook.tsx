@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { X } from 'lucide-react';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import css from './shop.module.css';

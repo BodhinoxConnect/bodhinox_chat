@@ -7,7 +7,7 @@
  * lookbook) get plain texts and addresses, never functions.
  */
 import type { CSSProperties } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { Clock, Mail, MapPin, MessageCircle, Pause, Phone, Play, Quote as QuoteIcon } from 'lucide-react';
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import { productPath } from '@/lib/commerce/shop-paths';

@@ -39,6 +39,7 @@ import { EditorMenuGroup, type EditorMenuParts } from './editor-menu-group';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import type { FlowChannelScope } from '@/lib/flows/types';
 import { authFetch } from '@/lib/auth/client';
+import { readableCode } from '@/lib/readable-code';
 import { cn } from '@/lib/utils';
 import { summarizeNode, type BuilderNode, type NodeType } from './shared';
 import { useFlowEditor, type BuilderState } from './flow-editor-state';
@@ -477,6 +478,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
 export function VersionSteps({ version }: { version: Pick<VersionSnapshot, 'nodes' | 'entry_node_id'> }) {
   const t = useTranslations('Flows.versions');
   const tSummary = useTranslations('Flows.summary');
+  const tNodes = useTranslations('Flows.builder.nodes');
   const tagNames = useTagNames();
   return version.nodes.map((node) => {
     const summary = summarizeNode(node as BuilderNode, tSummary, tagNames);
@@ -484,7 +486,7 @@ export function VersionSteps({ version }: { version: Pick<VersionSnapshot, 'node
       <div key={node.node_key} className="rounded-lg border border-border bg-card p-2.5 text-sm">
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">{node.node_key}</span>
-          <span className="text-xs font-medium">{node.node_type}</span>
+          <span className="text-xs font-medium">{tNodes.has(`${node.node_type}.label`) ? tNodes(`${node.node_type}.label`) : readableCode(node.node_type)}</span>
           {node.node_key === version.entry_node_id && (
             <span className="rounded bg-primary-soft px-1.5 text-[10px] text-primary">{t('entry')}</span>
           )}

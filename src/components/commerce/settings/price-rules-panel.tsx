@@ -694,6 +694,9 @@ function Balances({ currency, canEdit }: { currency: string; canEdit: boolean })
     }
   }
   const when = (value: string) => formatWith(value, { dateStyle: "medium", timeStyle: "short" });
+  // A referral's stored reason is an internal name that says the same as its kind.
+  const entryLabel = (e: { kind: string; reason: string | null }) =>
+    `${t.has(`entryKinds.${e.kind}` as never) ? t(`entryKinds.${e.kind}` as never) : t("entryKinds.other")}${e.reason && e.kind !== "referral" ? ` · ${e.reason}` : ""}`;
   return (
     <Card>
       <CardHeader><CardTitle>{t("balancesTitle")}</CardTitle><CardDescription>{t("balancesHelp")}</CardDescription></CardHeader>
@@ -724,13 +727,13 @@ function Balances({ currency, canEdit }: { currency: string; canEdit: boolean })
             <ul className="divide-y text-sm">
               {balances.credit_entries.map((e, i) => (
                 <li key={`c${i}`} className="flex justify-between gap-3 py-1.5">
-                  <span>{t(`entryKinds.${e.kind}` as never)}{e.reason ? ` · ${e.reason}` : ""}<span className="block text-xs text-muted-foreground">{when(e.created_at)}</span></span>
+                  <span>{entryLabel(e)}<span className="block text-xs text-muted-foreground">{when(e.created_at)}</span></span>
                   <span className="tabular-nums">{e.amount < 0 ? "−" : "+"}{formatMoney(Math.abs(e.amount), balances.currency ?? currency, { locale })}</span>
                 </li>
               ))}
               {balances.point_entries.map((e, i) => (
                 <li key={`p${i}`} className="flex justify-between gap-3 py-1.5">
-                  <span>{t(`entryKinds.${e.kind}` as never)}{e.reason ? ` · ${e.reason}` : ""}<span className="block text-xs text-muted-foreground">{when(e.created_at)}</span></span>
+                  <span>{entryLabel(e)}<span className="block text-xs text-muted-foreground">{when(e.created_at)}</span></span>
                   <span className="tabular-nums">{t("pointsDelta", { points: `${e.amount < 0 ? "−" : "+"}${Math.abs(e.amount)}` })}</span>
                 </li>
               ))}

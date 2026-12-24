@@ -6,7 +6,7 @@
  * tried out, but never fills a cart.
  */
 import { useId, useState } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
+import { pickTomorrow } from './ui';
 
 test('an agent schedules a campaign, sees when it will start and cancels it', async ({ page }, testInfo) => {
   // A retry gets its own name, so a half-finished first attempt never leaves two rows with one name.
@@ -16,10 +17,7 @@ test('an agent schedules a campaign, sees when it will start and cancels it', as
 
   await page.getByPlaceholder('e.g., Summer Promo').fill(name);
   await page.getByText('Schedule for later').click();
-  // Tomorrow at 10:00 in the browser's time zone.
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  const local = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
-  await page.getByLabel('Send at').fill(local);
+  await pickTomorrow(page, 'Send at');
   await page.getByRole('button', { name: 'Schedule campaign' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Schedule campaign' }).click();
 

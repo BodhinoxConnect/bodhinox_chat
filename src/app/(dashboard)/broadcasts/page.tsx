@@ -281,8 +281,9 @@ export default function BroadcastsPage() {
   if (loading) {
     // The page's own shape while it loads: its header, then list rows.
     return (
+      // The same boxes as the loaded page: the header is kept, so a menu opened meanwhile stays open.
       <div className="flex flex-col gap-6">
-        {header}
+        <div className="flex flex-col gap-3">{header}</div>
         <PageLoading />
       </div>
     );

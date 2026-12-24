@@ -4,7 +4,7 @@
  * and screen readers' way too. What buyers still need stays here: the policies in one line, and the cart once there is something in it.
  */
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { POLICY_SLUGS, type ShopCustomPage } from '@/lib/commerce/shop-sections';
 import { CartButton } from './cart-button';
 import { ShopLink, type ShopT } from './shop-link';

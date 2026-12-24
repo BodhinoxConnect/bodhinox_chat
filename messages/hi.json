@@ -3153,7 +3153,48 @@
       "backAria": "वापस",
       "failedOnly": "सिर्फ़ असफल रन",
       "showAll": "सभी रन दिखाएँ",
-      "emptyFailed": "कोई असफल रन नहीं।"
+      "emptyFailed": "कोई असफल रन नहीं।",
+      "details": {
+        "windowClosed": "जवाब की 24 घंटे की विंडो बंद हो चुकी थी",
+        "optedOut": "संपर्क ने ऑप्ट-आउट किया है",
+        "blockedOrOptedOut": "नहीं भेजा गया: संपर्क ब्लॉक है या ऑप्ट-आउट कर चुका है",
+        "waitingMinutes": "{amount} मिनट का इंतज़ार",
+        "waitingHours": "{amount} घंटे का इंतज़ार",
+        "waitingDays": "{amount} दिन का इंतज़ार",
+        "waitingReply": "जवाब का इंतज़ार",
+        "conditionMet": "शर्त पूरी हुई",
+        "conditionNotMet": "शर्त पूरी नहीं हुई",
+        "sent": "भेजा गया",
+        "tagAdded": "टैग जोड़ा गया",
+        "tagAlready": "टैग पहले से है",
+        "tagRemoved": "टैग हटाया गया",
+        "tagAbsent": "संपर्क पर यह टैग नहीं था",
+        "tagNotFound": "टैग नहीं मिला",
+        "noFlow": "कोई फ़्लो नहीं चुना गया",
+        "flowStarted": "फ़्लो शुरू हुआ",
+        "flowBusy": "शुरू नहीं हुआ: इस चैट में दूसरा फ़्लो चल रहा था",
+        "flowNotStarted": "फ़्लो शुरू नहीं हो सका",
+        "assigned": "असाइन किया गया",
+        "assignSkipped": "वह व्यक्ति यह चैट नहीं ले सकता, इसलिए रूटिंग इसे असाइन करेगी",
+        "noAssignee": "असाइन करने के लिए कोई नहीं है",
+        "fieldUpdated": "फ़ील्ड अपडेट हुआ",
+        "fieldLocked": "ऑटोमेशन यह फ़ील्ड नहीं बदल सकता",
+        "dealCreated": "लीड बनाई गई",
+        "dealExists": "इस पाइपलाइन में संपर्क की एक लीड पहले से खुली है",
+        "dealMoved": "लीड का चरण बदला गया",
+        "dealLoop": "नहीं बदला गया: यह ऑटोमेशन इसी लीड के बदलने से शुरू हुआ था",
+        "dealUnchanged": "लीड पहले से इसी चरण में थी",
+        "noDeal": "इस पाइपलाइन में कोई खुली लीड नहीं है",
+        "webhookAnswered": "वेबहुक भेजा गया (HTTP {status})",
+        "noChatToNotify": "टीम को बताने के लिए कोई चैट नहीं है",
+        "teamNotified": "टीम को सूचना दी गई ({count})",
+        "resolved": "बातचीत हल हुई",
+        "unknownStep": "यह चरण पहचाना नहीं गया",
+        "needsContactAndTag": "{step} के लिए संपर्क और टैग चाहिए",
+        "needsTemplate": "{step} के लिए टेम्पलेट चाहिए",
+        "noChat": "भेजा नहीं जा सकता: संपर्क के साथ अभी कोई चैट नहीं है",
+        "other": "यह चरण पूरा नहीं हो सका"
+      }
     },
     "relative": {
       "never": "कभी नहीं",
@@ -6082,7 +6123,7 @@
     "whatsapp": {
       "title": "WhatsApp कनेक्शन",
       "description": "अपना Meta WhatsApp Business API कनेक्ट करें। क्रेडेंशियल, वेबहुक और सेटअप के चरण सब यहीं हैं।",
-      "tokenCorrupted": "रखा गया टोकन डिक्रिप्ट नहीं हो सकता",
+      "tokenCorrupted": "यह नंबर दोबारा कनेक्ट करना होगा",
       "resetting": "रीसेट हो रहा है...",
       "resetConfig": "कॉन्फ़िगरेशन रीसेट करें",
       "credentialsValid": "क्रेडेंशियल सही हैं",
@@ -6697,6 +6738,12 @@
         "hint": "वही इवेंट उसी इवेंट id के साथ दोबारा भेजता है, ताकि पाने वाला डुप्लीकेट को अनदेखा कर सके।",
         "storedTitle": "पुरानी असफल डिलीवरी",
         "storedHint": "ये अब ऊपर की ताज़ा कोशिशों में नहीं हैं। असफल होने के बाद 7 दिन तक इन्हें दोबारा भेजा जा सकता है।"
+      },
+      "logErrors": {
+        "request_failed": "आपके सर्वर ने जवाब नहीं दिया",
+        "blocked_target": "इस पते की अनुमति नहीं है",
+        "secret_unreadable": "साइनिंग सीक्रेट पढ़ा नहीं जा सका",
+        "other": "डिलीवर नहीं हो सका"
       }
     },
     "workspaceAttributes": {
@@ -7577,6 +7624,13 @@
         "ok": "ठीक है",
         "attention": "ध्यान देने की ज़रूरत",
         "disconnected": "डिसकनेक्ट है"
+      },
+      "errors": {
+        "expired": "एक्सेस खत्म हो गया, दोबारा कनेक्ट करें",
+        "unavailable": "WhatsApp से संपर्क नहीं हो सका",
+        "health_check_failed": "पिछली जाँच असफल रही",
+        "revoke_failed": "पूरी तरह डिस्कनेक्ट नहीं हो सका",
+        "other": "कुछ गड़बड़ हुई"
       }
     },
     "privacy": {
@@ -8121,7 +8175,22 @@
       "latency": "लगा समय",
       "latencyValue": "{seconds} से.",
       "openConversation": "बातचीत खोलें",
-      "close": "बंद करें"
+      "close": "बंद करें",
+      "flagNames": {
+        "url_stripped": "एक लिंक हटाया गया",
+        "uncovered_script": "ऐसी भाषा में लिखा है जिसे हम जाँच नहीं सकते",
+        "claim_medical_diagnosis": "बीमारी की पहचान बताई",
+        "claim_dosage": "दवा की मात्रा बताई",
+        "claim_treatment_recommendation": "इलाज की सलाह दी",
+        "claim_medicinal_claim": "प्रोडक्ट से सेहत के फ़ायदे का दावा किया",
+        "claim_payment_confirmed": "कहा कि पेमेंट की पुष्टि हो गई",
+        "claim_refund_processed": "कहा कि रिफ़ंड हो गया",
+        "claim_attendance_marked": "कहा कि हाज़िरी लग गई",
+        "claim_appointment_attended": "कहा कि अपॉइंटमेंट पूरा हुआ",
+        "claim_order_shipped": "कहा कि ऑर्डर भेज दिया गया",
+        "claim_order_delivered": "कहा कि ऑर्डर डिलीवर हो गया",
+        "other": "दूसरी सुरक्षा जाँच"
+      }
     },
     "tabFeatures": "असिस्टेंट की सुविधाएँ"
   },
@@ -8790,7 +8859,7 @@
       "number_has_catalog": "इस नंबर का पहले से एक कैटलॉग है। पहले उसे अनलिंक करें।",
       "meta_error": "WhatsApp ने उम्मीद के मुताबिक जवाब नहीं दिया। कुछ मिनट बाद दोबारा कोशिश करें।",
       "catalog_permission": "WhatsApp ने इस अकाउंट के कैटलॉग का एक्सेस नहीं दिया। इस नंबर के सहेजे गए एक्सेस टोकन को catalog_management अनुमति दें और Meta Business सेटिंग्स में कैटलॉग को उसके सिस्टम यूज़र को असाइन करें, फिर दोबारा कोशिश करें।",
-      "token_invalid": "इस WhatsApp नंबर का सहेजा गया एक्सेस टोकन खत्म हो गया है या रद्द कर दिया गया। उसे सेटिंग्स → WhatsApp में अपडेट करें, फिर दोबारा कोशिश करें।"
+      "token_invalid": "इस नंबर का WhatsApp एक्सेस खत्म हो गया है या हटा दिया गया है। सेटिंग्स, WhatsApp में नंबर दोबारा कनेक्ट करें, फिर कोशिश करें।"
     },
     "commerceSend": {
       "invalid_message": "मैसेज जाँचें: प्रोडक्ट चुनें और ज़रूरी टेक्स्ट सीमा के अंदर भरें।",
@@ -9223,7 +9292,7 @@
     "whatsappConfig": {
       "fetchFailed": "कॉन्फ़िगरेशन नहीं लाया जा सका",
       "noConfig": "अभी WhatsApp का कोई कॉन्फ़िगरेशन सहेजा नहीं गया। फ़ॉर्म भरें और “कॉन्फ़िगरेशन सहेजें” पर क्लिक करें।",
-      "tokenCorrupted": "रखा गया एक्सेस टोकन मौजूदा ENCRYPTION_KEY से डिक्रिप्ट नहीं हो सकता। आम तौर पर इसका मतलब है कि कुंजी बदल गई है, या अलग-अलग जगह (लोकल, Hostinger, Vercel) अलग है। नीचे “कॉन्फ़िगरेशन रीसेट करें” पर क्लिक करें, फिर दोबारा सहेजें।",
+      "tokenCorrupted": "इस नंबर का सहेजा गया एक्सेस अब पढ़ा नहीं जा सकता, इसलिए इससे कुछ नहीं भेजा जा रहा। नीचे इसे डिस्कनेक्ट करें, फिर दोबारा कनेक्ट करें।",
       "credentialsRequired": "access_token और phone_number_id ज़रूरी हैं",
       "phoneIdDigits": "Phone Number ID में सिर्फ़ अंक होने चाहिए। यह Meta → WhatsApp → API Setup में दिखने वाली अंकों की id है, फ़ोन नंबर नहीं।",
       "wabaIdDigits": "WhatsApp Business अकाउंट ID में सिर्फ़ अंक होने चाहिए। इसे Meta → WhatsApp → API Setup से कॉपी करें।",
@@ -9231,12 +9300,12 @@
       "validateFailed": "कॉन्फ़िगरेशन जाँचा नहीं जा सका",
       "numberLinkedElsewhere": "यह WhatsApp फ़ोन नंबर यहाँ पहले से किसी दूसरे अकाउंट से लिंक है। हर फ़ोन नंबर सिर्फ़ एक Bodhinox Connect उपयोगकर्ता से कनेक्ट हो सकता है।",
       "wabaLinkedElsewhere": "इस WhatsApp Business अकाउंट का एक नंबर पहले से किसी दूसरे वर्कस्पेस में कनेक्ट है। एक WhatsApp Business अकाउंट सिर्फ़ एक वर्कस्पेस से कनेक्ट हो सकता है; पहले उसे वहाँ डिसकनेक्ट करें, या दूसरे अकाउंट का नंबर इस्तेमाल करें।",
-      "encryptFailed": "टोकन एन्क्रिप्ट नहीं हो सका। जाँचें कि एनवायरनमेंट वेरिएबल में ENCRYPTION_KEY सही 64 अक्षरों का hex है।",
+      "encryptFailed": "एक्सेस सहेजा नहीं जा सका। दोबारा कोशिश करें या Bodhinox सपोर्ट से संपर्क करें।",
       "updateFailed": "कॉन्फ़िगरेशन अपडेट नहीं हो सका",
       "saveFailed": "कॉन्फ़िगरेशन सहेजा नहीं जा सका",
       "deleteFailed": "कॉन्फ़िगरेशन हटाया नहीं जा सका",
       "noConfigShort": "अभी WhatsApp का कोई कॉन्फ़िगरेशन सहेजा नहीं गया।",
-      "tokenUndecryptable": "रखा गया एक्सेस टोकन डिक्रिप्ट नहीं हो सकता। शायद ENCRYPTION_KEY बदल गई है। ठीक करने के लिए टोकन दोबारा डालें।",
+      "tokenUndecryptable": "इस नंबर का सहेजा गया एक्सेस अब पढ़ा नहीं जा सकता। इसे डिस्कनेक्ट करें, फिर दोबारा कनेक्ट करें।",
       "phoneCheckFailed": "फ़ोन की जानकारी की जाँच असफल हुई: {message}",
       "wabaNoApps": "WABA से कोई ऐप सब्सक्राइब नहीं है। सब्सक्राइब करने के लिए कॉन्फ़िगरेशन दोबारा सहेजें।",
       "wabaCheckFailed": "WABA सब्सक्रिप्शन की जाँच असफल हुई: {message}",
@@ -10558,7 +10627,7 @@
           "return_closed": "रिटर्न बंद हुआ",
           "return_rejected": "रिटर्न अस्वीकार हुआ",
           "return_refund_requested": "रिटर्न के रिफ़ंड की रिक्वेस्ट हुई",
-          "other": "इवेंट: {kind}",
+          "other": "ऑर्डर अपडेट हुआ",
           "shipment_created": "कूरियर शिपमेंट बना",
           "shipment_cancelled": "कूरियर शिपमेंट रद्द हुआ",
           "shipment_correction_accepted": "ट्रैकिंग का सुधार स्वीकार हुआ",
@@ -10575,7 +10644,26 @@
           "buyer_tax_updated": "खरीदार का GST विवरण बदला",
           "order_edited": "ऑर्डर संपादित हुआ",
           "store_answer_saved": "जवाब WooCommerce में सेव हुआ",
-          "store_answer_failed": "जवाब WooCommerce में सेव नहीं हो सका। ऑर्डर वहाँ अपडेट करें।"
+          "store_answer_failed": "जवाब WooCommerce में सेव नहीं हो सका। ऑर्डर वहाँ अपडेट करें।",
+          "priced": "कीमत तय हुई",
+          "reserved": "स्टॉक रोका गया",
+          "released": "रोका गया स्टॉक छोड़ा गया",
+          "expired": "चेकआउट का समय खत्म हुआ",
+          "tender_applied": "स्टोर क्रेडिट या पॉइंट इस्तेमाल हुए",
+          "tender_returned": "स्टोर क्रेडिट या पॉइंट लौटाए गए",
+          "payment_captured": "पेमेंट मिला",
+          "payment_recorded": "पेमेंट दर्ज हुआ",
+          "paid_with_credit": "स्टोर क्रेडिट या पॉइंट से पेमेंट हुआ",
+          "late_payment_restocked": "देर से पेमेंट: स्टॉक वापस जोड़ा गया",
+          "coupon_over_limit": "कूपन सीमा से ज़्यादा इस्तेमाल हुआ",
+          "payment_exception": "पेमेंट की जाँच ज़रूरी है",
+          "refund_requested": "रिफ़ंड माँगा गया",
+          "refund_retried": "रिफ़ंड फिर से भेजा गया",
+          "refund_processed": "रिफ़ंड भेजा गया",
+          "refund_failed": "रिफ़ंड नहीं हो सका",
+          "refund_restocked": "रिफ़ंड वाले आइटम स्टॉक में वापस",
+          "refund_external": "रिफ़ंड Bodhinox के बाहर हुआ",
+          "refund_to_store_credit": "स्टोर क्रेडिट के रूप में रिफ़ंड"
         },
         "documents": "डॉक्यूमेंट",
         "documentKinds": {
@@ -10615,6 +10703,35 @@
           "store_bad_answer": "दुकान से अनपेक्षित जवाब मिला",
           "store_disconnected": "स्टोर डिस्कनेक्ट है",
           "status_kept": "जवाब के बाद दुकान में ऑर्डर बदला गया था, इसलिए सिर्फ़ नोट जोड़ा गया और स्थिति वही रही। वहाँ जाँचें।"
+        },
+        "messageReasons": {
+          "provider_rejected": "WhatsApp ने मैसेज अस्वीकार किया",
+          "uncertain": "भेजे जाने की पुष्टि नहीं हो सकी",
+          "order_not_open": "ऑर्डर अब खुला नहीं था",
+          "contact_missing": "इस ऑर्डर में कोई संपर्क नहीं है",
+          "contact_blocked": "संपर्क ब्लॉक है",
+          "opted_out": "संपर्क ने ऑप्ट-आउट किया है",
+          "feature_unavailable": "आपके प्लान में शामिल नहीं है",
+          "checkout_disabled": "चेकआउट बंद है",
+          "too_many_open_orders": "ग्राहक के बहुत सारे ऑर्डर खुले हैं",
+          "no_template": "कोई टेम्पलेट नहीं चुना गया",
+          "template_not_found": "टेम्पलेट नहीं मिला",
+          "template_not_approved": "टेम्पलेट अभी मंज़ूर नहीं हुआ",
+          "template_refused": "यह टेम्पलेट यहाँ इस्तेमाल नहीं हो सकता",
+          "template_wrong_number": "टेम्पलेट किसी और नंबर का है",
+          "template_buttons_missing": "टेम्पलेट में जवाब वाले बटन नहीं हैं",
+          "category": "टेम्पलेट की कैटेगरी सही नहीं है",
+          "no_conversation": "इस ग्राहक के साथ कोई चैट नहीं है",
+          "no_address": "भेजने के लिए कोई फ़ोन नंबर नहीं है",
+          "number_unavailable": "आपका WhatsApp नंबर कनेक्ट नहीं है",
+          "cooldown": "हाल ही में ऐसा ही मैसेज भेजा गया था",
+          "stale_status": "ऑर्डर का स्टेटस बदल गया",
+          "refunded": "ऑर्डर का रिफ़ंड हो गया",
+          "disabled": "यह मैसेज बंद है",
+          "no_product": "रिव्यू के लिए कोई प्रोडक्ट नहीं है",
+          "already_reviewed": "रिव्यू पहले ही मिल चुका है",
+          "store_disconnected": "स्टोर डिस्कनेक्ट है",
+          "other": "भेजा नहीं जा सका"
         }
       },
       "cod": {
@@ -12436,7 +12553,21 @@
       "createAnother": "एक और शिपमेंट बनाएँ",
       "pickLines": "इस पार्सल के आइटम",
       "lineLeft": "({count} बाकी)",
-      "weightFromItems": "कैटलॉग से इन आइटम का वज़न इस्तेमाल करने के लिए वज़न खाली छोड़ें।"
+      "weightFromItems": "कैटलॉग से इन आइटम का वज़न इस्तेमाल करने के लिए वज़न खाली छोड़ें।",
+      "failedReasons": {
+        "auth": "कूरियर ने लॉगिन स्वीकार नहीं किया। कोई शुल्क नहीं लिया गया।",
+        "not_connected": "कूरियर कनेक्ट नहीं है। कोई शुल्क नहीं लिया गया।",
+        "provider_rejected": "कूरियर ने जानकारी स्वीकार नहीं की। कोई शुल्क नहीं लिया गया।",
+        "awb_refused": "कोई कूरियर यह डिलीवरी नहीं करता। कोई शुल्क नहीं लिया गया।",
+        "not_serviceable": "कोई कूरियर यह डिलीवरी नहीं करता। कोई शुल्क नहीं लिया गया।",
+        "insufficient_balance": "कूरियर वॉलेट में बैलेंस कम है। कोई शुल्क नहीं लिया गया।",
+        "address_incomplete": "डिलीवरी या पिकअप का पता अधूरा है। कोई शुल्क नहीं लिया गया।",
+        "order_not_paid": "ऑर्डर भेजने के लिए तैयार नहीं था। कोई शुल्क नहीं लिया गया।",
+        "order_refunded": "ऑर्डर का रिफ़ंड हो गया। कोई शुल्क नहीं लिया गया।",
+        "refund_in_flight": "रिफ़ंड चल रहा है। कोई शुल्क नहीं लिया गया।",
+        "recreate_allowed": "दोबारा बनाने के लिए तैयार।",
+        "other": "शिपमेंट स्वीकार नहीं हुआ। कोई शुल्क नहीं लिया गया।"
+      }
     },
     "evidence": {
       "provider": "कूरियर ने पुष्टि की",
@@ -13402,7 +13533,9 @@
         "earn": "ऑर्डर पर मिला",
         "earn_reversal": "रिफ़ंड के बाद वापस लिया गया",
         "redeem": "ऑर्डर पर खर्च हुआ",
-        "redeem_reversal": "ऑर्डर से लौटाया गया"
+        "redeem_reversal": "ऑर्डर से लौटाया गया",
+        "referral": "रेफ़रल इनाम",
+        "other": "दूसरा बदलाव"
       },
       "groupsTitle": "ग्राहकों के ग्रुप",
       "groupsHelp": "ग्रुप ग्राहकों की वह लिस्ट है जिसे थोक प्राइस लिस्ट या अपने छूट के नियम मिलते हैं। ग्रुप सिर्फ़ एडमिन बनाते हैं और उसमें कौन है यह भी वही बदलते हैं। संपर्क के टैग से कीमतें नहीं बदलतीं।",
@@ -17881,7 +18014,16 @@
       "empty": "यहाँ अभी कोई विज्ञापन नहीं बना",
       "emptyBody": "Bodhinox में बनाए गए विज्ञापन यहाँ दिखते हैं।",
       "failedWhy": "Meta ने यह विज्ञापन स्वीकार नहीं किया (कोड {code})",
-      "tryAgain": "बदलकर फिर कोशिश करें"
+      "tryAgain": "बदलकर फिर कोशिश करें",
+      "failedReasons": {
+        "not_connected": "आपका Meta अकाउंट कनेक्ट नहीं है",
+        "missing_scope": "Meta की अनुमति नहीं है, दोबारा कनेक्ट करें",
+        "attempts_exhausted": "कई कोशिशों के बाद भी नहीं हो सका",
+        "video_error": "Meta वीडियो प्रोसेस नहीं कर सका",
+        "video_not_ready": "वीडियो समय पर तैयार नहीं हुआ",
+        "instagram_not_linked": "पेज से कोई Instagram अकाउंट लिंक नहीं है",
+        "other": "यह विज्ञापन नहीं बनाया जा सका"
+      }
     },
     "accounts": {
       "title": "विज्ञापन अकाउंट",
@@ -23155,7 +23297,8 @@
         "asset_unavailable": "AI इनमें से एक मैसेज नहीं भेज सकता। कोई दूसरा चुनें।"
       },
       "legacyHint": "आज हर चैनल पर हर समय यही एजेंट आपके ग्राहकों को जवाब देता है। कोई एडमिन यह पेज खोलकर इसे संपादित होने वाला एजेंट बना सकता है।",
-      "count": "{channel} {total} में से {on}"
+      "count": "{channel} {total} में से {on}",
+      "toneUnset": "सेट नहीं है"
     },
     "editor": {
       "newTitle": "नया एजेंट",
@@ -27282,7 +27425,17 @@
       "blocked": "संपर्क ब्लॉक है",
       "refused": "मना किया गया",
       "provider_rejected": "Meta ने अस्वीकार किया",
-      "uncertain": "नतीजा साफ़ नहीं"
+      "uncertain": "नतीजा साफ़ नहीं",
+      "instagram_window_closed": "जवाब की विंडो बंद",
+      "instagram_account_disconnected": "Instagram डिस्कनेक्ट है",
+      "instagram_token_invalid": "Instagram दोबारा कनेक्ट करें",
+      "instagram_permission_missing": "Instagram की अनुमति नहीं है",
+      "instagram_not_enabled": "Instagram बंद है",
+      "channel_not_supported": "इस चैनल पर उपलब्ध नहीं",
+      "contact_blocked": "संपर्क ब्लॉक है",
+      "invalid_request": "मैसेज नहीं भेजा जा सका",
+      "not_found": "चैट नहीं मिली",
+      "other": "कोई और कारण"
     },
     "public": {
       "metaTitle": "फ़ॉर्म",

@@ -7,7 +7,7 @@
  * modal dialog, like shop-dialog.tsx; in the builder's preview a block inside the shop's frame with two sample lines.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from './shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, X } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';

@@ -560,8 +560,8 @@ function WhatsAppConfigBody() {
           </Alert>
         )}
 
-        {/* Something to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
-        {config && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
+        {/* Something else to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
+        {config && !showResetBanner && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
           <Alert className={numberDisconnected || checkFailed || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
             <div className="flex items-center gap-2">
               {connectionStatus !== 'connected' && !numberDisconnected && !checkFailed ? (
