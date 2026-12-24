@@ -346,7 +346,8 @@ export function InteractiveBuilder({
           </label>
 
           {!validation.ok && (
-            <p className="text-xs text-red-600 dark:text-red-400">{validation.error}</p>
+            // Grey while nothing is typed yet: a window just opened has no mistake in it.
+            <p className={cn('text-xs', value.body.trim() ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>{validation.error}</p>
           )}
         </div>
 

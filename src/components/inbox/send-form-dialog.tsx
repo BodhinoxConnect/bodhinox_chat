@@ -174,7 +174,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
                     <textarea id="send-form-body" aria-label={t("body", { max: BODY_MAX })} value={body} maxLength={BODY_MAX} rows={3}
                       onChange={(e) => setBody(e.target.value)} placeholder={t("bodyShort")}
                       className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-16 w-full resize-none bg-transparent text-[13px] leading-5 outline-none" />
-                    <p className={cn("text-end text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
+                    <p className={cn("text-end text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                       {BODY_MAX - body.length}
                     </p>
                   </div>

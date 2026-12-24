@@ -37,6 +37,10 @@ import type { CustomField, Tag } from '@/types';
 import { DatePicker } from '@/components/ui/date-picker';
 
 type Field = AudienceCondition['field'];
+/** What a typed shop number is saved as: spend in hundredths, orders as a whole count. */
+export const storedNumber = (field: 'shop_orders' | 'shop_spend', typed: string) =>
+  Math.max(0, field === 'shop_spend' ? Math.round((Number(typed) || 0) * 100) : Math.floor(Number(typed) || 0));
+
 const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
@@ -555,7 +559,7 @@ export function SegmentBuilderDialog({
                     <Input aria-label={c.field === 'shop_orders' ? t('shopOrdersLabel') : t('shopSpendLabel')} type="number" min={0} step={c.field === 'shop_spend' ? 0.01 : 1} className="w-32"
                       // Spend is stored in hundredths and typed as normal money.
                       value={c.field === 'shop_spend' ? c.value / 100 : c.value}
-                      onChange={(e) => update(index, { ...c, value: Math.max(0, Math.round((Number(e.target.value) || 0) * (c.field === 'shop_spend' ? 100 : 1))) })} />
+                      onChange={(e) => update(index, { ...c, value: storedNumber(c.field, e.target.value) })} />
                     <span className="text-xs text-muted-foreground">{c.field === 'shop_spend' ? t('shopSpendHint') : t('shopCounted')}</span>
                   </>
                 )}

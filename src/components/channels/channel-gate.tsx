@@ -132,7 +132,7 @@ export function ChannelStatusBanner({ state, compact = false, inline = false }: 
         <span aria-hidden className="hidden @[100rem]:inline">{short}</span>
         {canEdit ? (
           <Link href={channelSettingsPath(state.channel)}
-            className="ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
+            className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
             {setup ? t('connect') : t('fix')}
           </Link>
         ) : (
@@ -175,7 +175,7 @@ export function ChannelStatusBanner({ state, compact = false, inline = false }: 
       <p aria-hidden className="sm:hidden">{short}</p>
       {setup && instagram && <p className="basis-full text-center">{t('instagramRoutingHint')}</p>}
       {canEdit ? (
-        <Link href={channelSettingsPath(state.channel)} className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">
+        <Link href={channelSettingsPath(state.channel)} className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">
           {setup ? t('connect') : t('fix')}
         </Link>
       ) : (

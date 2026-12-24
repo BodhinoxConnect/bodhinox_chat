@@ -1942,14 +1942,14 @@ export function MessageThread({
               className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
               {(folders || canSendMessages) && (
-                <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+                <div className="grid grid-cols-[repeat(4,auto)] pb-0.5">
                   {folders && (
                     <DropdownMenuItem
                       onClick={() => void toggleFavourite()}
                       aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       title={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       data-thread-favourite
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
                       <span className="w-full truncate text-center">{t('tileFavourite')}</span>
@@ -1961,7 +1961,7 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={t('markUnread')}
                       title={t('markUnread')}
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{t('tileUnread')}</span>
@@ -1973,7 +1973,7 @@ export function MessageThread({
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{t('tileRemind')}</span>
@@ -1985,7 +1985,7 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
                       title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>

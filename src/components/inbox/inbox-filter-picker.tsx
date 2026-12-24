@@ -158,7 +158,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
         </div>
         <div className="flex h-80">
           {!matches && (
-            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
+            <ul className="bg-muted/40 border-border w-32 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
                 const count = c.options.filter((o) => o.selected && !o.reset).length;
@@ -173,7 +173,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                         on ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                       )}
                     >
-                      <span className={cn('shrink-0 [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
+                      <span className={cn('shrink-0 max-sm:hidden [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
                       <span className="min-w-0 flex-1 break-words">{c.label}</span>
                       {count > 0 && (
                         <span className="bg-primary text-primary-foreground flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
@@ -198,14 +198,14 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   aria-pressed={option.selected}
                   onClick={() => choose(option, option.multi)}
                   className={cn(
-                    'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
+                    'flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-start text-[13px] transition-colors duration-150',
                     option.selected ? 'bg-primary/10 text-primary font-medium' : 'text-foreground hover:bg-muted'
                   )}
                 >
                   {option.mark}
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {option.hint && <span className={cn('text-xs tabular-nums', option.selected ? 'text-primary/70' : 'text-muted-foreground')}>{option.hint}</span>}
-                  <Check className={cn('size-4 shrink-0', !option.selected && 'invisible')} aria-hidden />
+                  <span className="min-w-0 flex-1 break-words">{option.label}</span>
+                  {option.hint && <span className={cn('text-xs tabular-nums', option.selected ? 'text-primary' : 'text-muted-foreground')}>{option.hint}</span>}
+                  <Check className={cn('size-4 shrink-0', !option.selected && 'invisible max-sm:hidden')} aria-hidden />
                 </button>
               </li>
             ))}
