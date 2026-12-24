@@ -7,7 +7,9 @@
 // A pause goes through the existing change pipeline (requestAdChange: budget
 // cap, one open change per field, one outbound intent, read-back), as the
 // admin who made the rule, and only while they are still an admin. Alerts use
-// the automation-notice preference. Thresholds are in each ad account's own
+// the automation-notice preference. An ad whose result Bodhinox does not store
+// (video views, reach, post likes) is never paused for its cost per result:
+// the rule only alerts. Thresholds are in each ad account's own
 // currency (major units, like the reports).
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -110,19 +112,27 @@ export function parseAdRuleInput(body: unknown): AdRuleInput | null {
   };
 }
 
+/**
+ * What an object's cost per result divides by. Website-traffic ads are bought for link clicks; the others for the
+ * chats, leads and purchases we store. Null: none came in, and its ad sets aim at something we do not store.
+ */
+export const ruleResults = (o: { objective: string | null; linkClicks: number; results: number; countedGoal: boolean }): number | null =>
+  o.objective === 'OUTCOME_TRAFFIC' || o.objective === 'LINK_CLICKS' ? o.linkClicks : o.results > 0 || o.countedGoal ? o.results : null;
+
 /** The value of a rule's metric for one object's window, or null when it cannot be measured yet. */
-export function ruleValue(metric: RuleMetric, totals: { spend: number; impressions: number; clicks: number; results: number }): number | null {
+export function ruleValue(metric: RuleMetric, totals: { spend: number; impressions: number; clicks: number; results: number | null }): number | null {
   switch (metric) {
     case 'spend': return totals.spend;
     case 'ctr': return totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : null;
     case 'cpm': return totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : null;
     // Spending with no result at all is the worst cost per result.
-    case 'cost_per_result': return totals.results > 0 ? totals.spend / totals.results : totals.spend > 0 ? Number.POSITIVE_INFINITY : null;
+    case 'cost_per_result': return totals.results ? totals.spend / totals.results : totals.spend > 0 ? Number.POSITIVE_INFINITY : null;
   }
 }
 
+/** Without a minimum spend, an ad with no result yet first gets to spend what one result may cost. */
 export const ruleMatches = (rule: Pick<AdRuleInput, 'operator' | 'threshold' | 'minSpend'>, spend: number, value: number | null) =>
-  value !== null && spend >= rule.minSpend && (rule.operator === 'gt' ? value > rule.threshold : value < rule.threshold);
+  value !== null && spend >= (rule.minSpend || (Number.isFinite(value) ? 0 : rule.threshold)) && (rule.operator === 'gt' ? value > rule.threshold : value < rule.threshold);
 
 // ---------------------------------------------------------------------------
 // Admin actions
@@ -200,9 +210,17 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
     const r = dto(rule);
     const candidates = await worker(accountId, async (tx) => {
       const rows = await tx.$queryRaw<{ object_id: string; name: string | null; spend: Prisma.Decimal | null; impressions: bigint | null;
-        clicks: bigint | null; results: bigint | null; acted: boolean }[]>`
+        clicks: bigint | null; link_clicks: bigint | null; results: bigint | null; objective: string | null; counted_goal: boolean; acted: boolean }[]>`
         SELECT i.object_id, max(o.name) AS name, sum(i.spend) AS spend, sum(i.impressions) AS impressions, sum(i.clicks) AS clicks,
+          sum(i.link_clicks) AS link_clicks, max(i.objective) AS objective,
           sum(COALESCE(i.conversations_started,0) + COALESCE(i.leads,0) + COALESCE(i.purchases,0)) AS results,
+          -- Every ad set it runs through aims at a chat, a lead or a purchase, so zero results really means none.
+          COALESCE((SELECT bool_and(COALESCE(s.optimization_goal IN ('CONVERSATIONS','LEAD_GENERATION','QUALITY_LEAD')
+              OR (s.optimization_goal IN ('OFFSITE_CONVERSIONS','VALUE')
+                AND max(i.objective) IN ('OUTCOME_SALES','OUTCOME_LEADS','CONVERSIONS')), false))
+            FROM meta_ad_objects s WHERE s.account_id=${accountId}::uuid AND s.level='adset'
+              AND CASE ${rule.level} WHEN 'campaign' THEN s.campaign_id=i.object_id WHEN 'adset' THEN s.object_id=i.object_id
+                ELSE s.object_id=max(o.adset_id) END), false) AS counted_goal,
           EXISTS (SELECT 1 FROM meta_ad_rule_actions a WHERE a.account_id=${accountId}::uuid AND a.rule_id=${rule.id}::uuid
             AND a.object_id=i.object_id AND a.day=${day}::date) AS acted
         FROM meta_ad_insights i
@@ -215,14 +233,15 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
     });
     const due = candidates.flatMap((c) => {
       if (c.acted) return [];
-      const totals = { spend: Number(c.spend ?? 0), impressions: Number(c.impressions ?? 0), clicks: Number(c.clicks ?? 0), results: Number(c.results ?? 0) };
+      const results = ruleResults({ objective: c.objective, linkClicks: Number(c.link_clicks ?? 0), results: Number(c.results ?? 0), countedGoal: c.counted_goal });
+      const totals = { spend: Number(c.spend ?? 0), impressions: Number(c.impressions ?? 0), clicks: Number(c.clicks ?? 0), results };
       const value = ruleValue(r.metric, totals);
-      return ruleMatches(r, totals.spend, value) ? [{ objectId: c.object_id, name: c.name, value: value! }] : [];
+      return ruleMatches(r, totals.spend, value) ? [{ objectId: c.object_id, name: c.name, value: value!, unmeasured: r.metric === 'cost_per_result' && results === null }] : [];
     }).slice(0, MAX_ACTIONS_PER_RUN);
 
     for (const target of due) {
       let outcome: AdRuleActionDto['outcome'] = 'notified';
-      if (r.action === 'pause') {
+      if (r.action === 'pause' && !target.unmeasured) {
         outcome = 'skipped';
         const isAdmin = await worker(accountId, async (tx) => (await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n
           FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${rule.created_by}::uuid AND role IN ('owner','admin')`)[0]?.n > 0);
@@ -247,7 +266,9 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
           title: outcome === 'queued' ? `Rule "${r.name}" paused the ${what}`
             : outcome === 'skipped' ? `Rule "${r.name}" could not pause the ${what}`
             : `Rule "${r.name}": the ${what} needs a look`,
-          body: `${METRIC_LABEL[r.metric]} ${shown(r.metric, target.value)} over the last ${r.windowDays} day${r.windowDays === 1 ? '' : 's'}.`,
+          body: target.unmeasured
+            ? `Bodhinox cannot measure the results of this ${LEVEL_LABEL[r.level]}, so its cost per result is unknown. The rule did not pause it.`
+            : `${METRIC_LABEL[r.metric]} ${shown(r.metric, target.value)} over the last ${r.windowDays} day${r.windowDays === 1 ? '' : 's'}.`,
           dedupeKey: `ad-rule:${rule.id}:${target.objectId}:${day}`,
         });
       });
