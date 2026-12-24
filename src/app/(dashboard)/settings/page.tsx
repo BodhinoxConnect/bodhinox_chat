@@ -328,7 +328,7 @@ function SettingsPageInner() {
   function shopPanels(): Record<keyof typeof SHOP_SECTIONS, ReactNode> {
     const panel = (id: keyof typeof SHOP_SECTIONS) => (
       <div key={`${accountId}-${id}`} data-support-area="settings.shop">
-        <SettingsPanelHead title={t(`sections.${id}`)} />
+        <SettingsPanelHead title={t(`sections.${id}`)} dirty={shopDirty} />
         <StoreSettingsPanel embedded={{ group: SHOP_SECTIONS[id], onDirtyChange: setShopDirty, onOpenGeneral: () => select('shop-store') }} />
       </div>
     );

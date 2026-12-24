@@ -1,13 +1,13 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { useUnsavedSections } from './settings-draft';
+import { useSettingsSteps } from './settings-steps';
 
 /**
  * Section header shown at the top of every settings panel: back and forward arrows, the title, and an optional
@@ -20,6 +20,7 @@ export function SettingsPanelHead({
   description,
   note = false,
   action,
+  dirty = false,
   className,
 }: {
   title: string;
@@ -29,18 +30,20 @@ export function SettingsPanelHead({
   /** Show the description as a grey line under the bar; only where it says something the page does not. */
   note?: boolean;
   action?: ReactNode;
+  /** Unsaved changes the page keeps itself (the Shop forms). */
+  dirty?: boolean;
   className?: string;
 }) {
-  const router = useRouter();
   const t = useTranslations('Settings');
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
   const unsaved = useUnsavedSections();
+  const steps = useSettingsSteps();
   /** Stepping away drops unsaved changes, so ask first (the side list does the same). */
-  const step = async (move: () => void) => {
-    if (unsaved.size === 0 || await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })) move();
+  const step = async (by: number) => {
+    if ((unsaved.size === 0 && !dirty) || await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })) window.history.go(by);
   };
-  const arrow = 'grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11';
+  const arrow = 'grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-35 pointer-coarse:size-11';
   return (
     <>
     <div
@@ -53,13 +56,13 @@ export function SettingsPanelHead({
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          {/* Phones go back with the round button in the top bar. */}
+          {/* Dimmed when there is nowhere to go, as in System Settings. Phones go back with the round button in the top bar. */}
           <span className="me-2 inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] p-0.5 max-lg:hidden">
-            <button type="button" onClick={() => void step(router.back)} aria-label={t('paneBack')} className={arrow}>
+            <button type="button" disabled={!steps.back} onClick={() => void step(steps.back)} aria-label={t('paneBack')} title={t('paneBack')} className={arrow}>
               <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
             <span aria-hidden className="h-4 w-px bg-separator" />
-            <button type="button" onClick={() => void step(router.forward)} aria-label={t('paneForward')} className={arrow}>
+            <button type="button" disabled={!steps.forward} onClick={() => void step(steps.forward)} aria-label={t('paneForward')} title={t('paneForward')} className={arrow}>
               <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
           </span>
