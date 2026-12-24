@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   ai: null as Record<string, unknown> | null,
   draft: null as { dirty: boolean } | null,
+  accountId: 'a-1',
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -41,7 +42,7 @@ vi.mock('next-intl', () => ({
 }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { id: 'u-1' }, accountId: 'a-1', accountRole: 'admin', loading: false, profileLoading: false, canEditSettings: true }),
+  useAuth: () => ({ user: { id: 'u-1' }, accountId: h.accountId, accountRole: 'admin', loading: false, profileLoading: false, canEditSettings: true }),
 }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
 vi.mock('@/lib/data/client', () => {
@@ -96,6 +97,7 @@ beforeEach(() => {
   h.rows = [];
   h.ai = null;
   h.draft = null;
+  h.accountId = 'a-1';
   vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
   vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {}, location: { search: '' } });
 });
@@ -141,6 +143,14 @@ describe('the two-step PIN shown once after Connect with Facebook', () => {
     await settle();
     (named(body(), 'NumbersList')!.props.onPin as (pin: string) => void)('654321');
     expect(shownPin()).toBe('654321');
+  });
+
+  it('is hidden while another tab has this page on another workspace, and back with its own', () => {
+    (named(page(), 'WhatsAppConfigBody')!.props.onPin as (pin: string) => void)('123456');
+    h.accountId = 'a-2';
+    expect(shownPin()).toBeNull();
+    h.accountId = 'a-1';
+    expect(shownPin()).toBe('123456');
   });
 });
 

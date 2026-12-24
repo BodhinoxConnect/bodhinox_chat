@@ -96,8 +96,10 @@ export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const enabled = useChannelEnabled('whatsapp');
   // The two-step PIN is shown once. It lives here, above the loading and tab branches of the body,
-  // because connecting a number reloads the body.
-  const [pin, setPin] = useState<string | null>(null);
+  // because connecting a number reloads the body. It keeps its workspace: another tab can switch this page to another
+  // one, which must not show it.
+  const { accountId } = useAuth();
+  const [pin, setPin] = useState<{ value: string; accountId: string | null } | null>(null);
   return (
     <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
@@ -108,9 +110,9 @@ export function WhatsAppConfig() {
       <div className="space-y-6">
         <ChannelEnableRow channel="whatsapp" />
         {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
-        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody onPin={setPin} /> : null}
+        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody onPin={(value) => setPin({ value, accountId })} /> : null}
       </div>
-      <SignupPinDialog pin={pin} onClose={() => setPin(null)} />
+      <SignupPinDialog pin={pin && pin.accountId === accountId ? pin.value : null} onClose={() => setPin(null)} />
     </section>
   );
 }
