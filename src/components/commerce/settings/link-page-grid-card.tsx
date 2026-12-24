@@ -5,7 +5,7 @@
  * The page's Instagram posts (12, refreshed by the worker every 6 hours) and what each opens: the post, one of the page's
  * links, or a published product. Also which live web form (v2.4-f) the page shows. Admins edit; agents read.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LinkPageGridView } from "@/lib/commerce/link-page-grid";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 
 const NONE = "none";
 
@@ -38,11 +39,12 @@ export function LinkPageGridCard({ canEdit }: { canEdit: boolean }) {
   const [grid, setGrid] = useState<LinkPageGridView | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    authFetch("/api/commerce/link-page/grid", { cache: "no-store" })
-      .then(async (res) => { if (res.ok) setGrid(((await res.json()) as { grid: LinkPageGridView }).grid); }).catch(() => undefined);
-  }, []);
-  if (!grid) return null;
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/link-page/grid", { cache: "no-store" });
+    if (res.ok) setGrid(((await res.json()) as { grid: LinkPageGridView }).grid);
+    return res;
+  }, []));
+  if (!grid) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const set = (patch: Partial<LinkPageGridView>) => setGrid({ ...grid, ...patch });
 
   const targetOptions = [

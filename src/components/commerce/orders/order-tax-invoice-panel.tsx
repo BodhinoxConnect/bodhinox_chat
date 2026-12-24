@@ -65,8 +65,7 @@ export function OrderTaxInvoicePanel({ order, canAct, onChanged }: { order: Orde
   }
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-      <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
+    <div className="space-y-2">
       {!state.seller_gstin_configured && <p className="text-xs text-muted-foreground">{t("sellerMissing")}</p>}
       <div className="space-y-1">
         <Label htmlFor="order-buyer-gstin">{t("gstin")}</Label>
@@ -91,7 +90,7 @@ export function OrderTaxInvoicePanel({ order, canAct, onChanged }: { order: Orde
             {busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("save")}
           </Button>
-          <Button size="sm" disabled={!canAct || busy !== null || !state.buyer_gstin || changed || !state.seller_gstin_configured}
+          <Button size="sm" variant="outline" disabled={!canAct || busy !== null || !state.buyer_gstin || changed || !state.seller_gstin_configured}
             onClick={() => run("issue", () => issueOrderTaxInvoice(order.id), t("issued"))}>
             {busy === "issue" && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("issue")}

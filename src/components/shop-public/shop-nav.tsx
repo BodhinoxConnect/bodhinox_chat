@@ -7,6 +7,7 @@
  */
 import { createContext, useCallback, useContext, type ComponentProps, type ReactNode } from 'react';
 import NextLink from 'next/link';
+import { usePathname } from 'next/navigation';
 import { shortShopPath } from '@/lib/commerce/shop-domain-config';
 
 /** The shop's handle while the page is open on the shop's own address, else null. */
@@ -23,6 +24,14 @@ export const useOnShopHost = (): boolean => useContext(ShopHostContext) !== null
 export function useShopPath(): (path: string) => string {
   const handle = useContext(ShopHostContext);
   return useCallback((path: string) => (handle === null ? path : shortShopPath(path, handle)), [handle]);
+}
+
+/** The open page in the long form on either address, to compare with the links components build. */
+export function useLongPathname(): string {
+  const handle = useContext(ShopHostContext);
+  const pathname = usePathname();
+  const base = `/s/${handle}`;
+  return handle === null || pathname === base || pathname.startsWith(`${base}/`) ? pathname : `${base}${pathname === '/' ? '' : pathname}`;
 }
 
 export default function Link({ href, ...rest }: ComponentProps<typeof NextLink>) {

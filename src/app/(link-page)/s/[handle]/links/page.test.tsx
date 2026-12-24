@@ -19,6 +19,7 @@ vi.mock('@/lib/commerce/link-page-grid', () => ({ loadPublicExtrasTx: async () =
 vi.mock('@/lib/commerce/shop-page-host', () => ({ foreignPageHost: h.host }));
 vi.mock('@/components/web-forms/public-web-form', () => ({ PublicWebForm: ({ formKey }: { formKey: string }) => <form data-form={formKey} /> }));
 vi.mock('@/components/shop-public/product-card', () => ({
+  buttonLabels: () => ({}), cardLabels: () => ({}),
   ProductGrid: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ProductCard: ({ product, trackedHref }: { product: { id: string }; trackedHref?: string }) => <a href={trackedHref ?? `/s/veda/p/${product.id}`}>card</a>,
 }));

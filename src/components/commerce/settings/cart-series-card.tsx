@@ -6,7 +6,7 @@
  * reminder's delay is the store's own setting (Notifications), shown here read-only. Admins edit; agents read (the API and RLS
  * enforce the same rule).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Plus, Trash2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { CART_SERIES_LIMITS as LIMITS, CART_SERIES_MAX_STEPS, type CartSeriesStep, type CartSeriesView } from "@/lib/commerce/cart-series-config";
 import type { NoticeTemplateOption, NoticeTemplatesView } from "@/lib/commerce/notice-templates";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 
 const URL = "/api/commerce/marketing-settings/cart-series";
@@ -66,22 +67,21 @@ export function CartSeriesCard({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
   useReportDirty("cart-series", JSON.stringify(drafts) !== saved);
 
-  const show = (next: CartSeriesView) => {
+  const show = useCallback((next: CartSeriesView) => {
     const rows = toDrafts(next.steps);
     setView(next);
     setDrafts(rows);
     setSaved(JSON.stringify(rows));
-  };
-  useEffect(() => {
-    void (async () => {
-      const res = await authFetch(URL, { cache: "no-store" });
-      const data = res.ok ? ((await res.json()) as CartSeriesView) : null;
-      if (!data?.enabled) return;
-      show(data);
-      const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
-      if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
-    })().catch(() => undefined);
   }, []);
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch(URL, { cache: "no-store" });
+    const data = res.ok ? ((await res.json()) as CartSeriesView) : null;
+    if (!data?.enabled) return res;
+    show(data);
+    const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
+    if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
+    return templates;
+  }, [show]));
 
   const save = async () => {
     const body = toSteps(drafts);
@@ -96,7 +96,7 @@ export function CartSeriesCard({ canEdit }: { canEdit: boolean }) {
     toast.success(t("saved"));
   };
 
-  if (!view?.enabled) return null;
+  if (!view?.enabled) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   return <CartSeriesForm view={view} drafts={drafts} options={options} canEdit={canEdit} busy={busy} onChange={setDrafts} onSave={() => void save()} />;
 }
 

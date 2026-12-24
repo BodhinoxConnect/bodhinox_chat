@@ -303,16 +303,16 @@ export function tenderRows(
 }
 
 /**
- * The discount rows of an order's breakdown: one per automatic discount (a free-shipping rule shows 0,
- * its saving is the shipping line), then the coupon's part of discount_minor.
+ * The discount rows of an order's breakdown: one per automatic discount (a free-shipping rule has
+ * no amount: its saving is the shipping line), then the coupon's part of discount_minor.
  */
 export function discountRows(
   order: Pick<OrderDetail, "discount_minor" | "auto_discount_minor" | "discount_details" | "coupon_code">,
-  tLife: (key: "discount" | "discountCode" | "freeShipping", values?: Record<string, string>) => string,
-): Array<[string, number]> {
+  tLife: (key: "discount" | "discountCode", values?: Record<string, string>) => string,
+): Array<[string, number | null]> {
   const auto = order.auto_discount_minor ?? 0;
-  const rows: Array<[string, number]> = (order.discount_details ?? []).map((d) =>
-    d.kind === "free_shipping_over" ? [tLife("freeShipping", { name: d.name }), 0] : [d.name, -d.saving_minor]);
+  const rows: Array<[string, number | null]> = (order.discount_details ?? []).map((d) =>
+    d.kind === "free_shipping_over" ? [d.name, null] : [d.name, -d.saving_minor]);
   // An order whose details are missing still shows its whole discount.
   const rest = order.discount_minor - (rows.length ? auto : 0);
   if (rest > 0) rows.push([order.coupon_code ? tLife("discountCode", { code: order.coupon_code }) : tLife("discount"), -rest]);

@@ -10,9 +10,9 @@ const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contac
 const CAMPAIGNS = ['/broadcasts', '/templates', '/forms', '/ads'];
 const SELLING = [
   '/agents',
-  '/pipelines', '/appointments', '/commerce/orders', '/commerce/payments',
+  '/pipelines', '/appointments', '/commerce/orders', '/commerce/orders/customers', '/commerce/orders/abandoned', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
-  '/commerce/store', '/commerce/reviews', '/commerce/settings',
+  '/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings',
   '/analytics', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',
   '/settings',
 ];
@@ -114,7 +114,7 @@ describe('page search', () => {
 
   it('finds the tabs of a section by its name', () => {
     expect(filterPages('store', (key) => key, BOTH).map((page) => page.href)).toEqual(
-      ['/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights']);
+      ['/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings', '/commerce/insights']);
   });
 
   it('searches translated labels, channel names and routes without case or whitespace sensitivity', () => {

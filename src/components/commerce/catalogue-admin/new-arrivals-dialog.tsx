@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from "@/lib/audience/client";
 import { createClient } from "@/lib/data/client";
 import { templateSendNeeds } from "@/lib/whatsapp/template-send-params";
@@ -23,7 +23,6 @@ import { templateKindOf } from "@/lib/whatsapp/template-validators";
 import type { MessageTemplate } from "@/types";
 import { sendNewArrivals } from "./catalogue-api";
 import { OptionSelect } from "@/components/ui/option-select";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 
 type AudienceKind = "all" | "segment" | "list";
 
@@ -82,55 +81,32 @@ export function NewArrivalsDialog({ open, onOpenChange, productIds, onDone }: {
           <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label={t("loading")} /></div>
         ) : (
           <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="na-template">{t("template")}</Label>
-              <OptionSelect fit
-                id="na-template"
-                value={templateId}
-                onValueChange={(v) => setTemplateId(v)}
-                options={[
-                  { value: "", label: t("choose") },
-                  ...usable.map((x) => ({ value: x.id, label: x.name })),
-                ]}
-              />
-              {usable.length === 0 && <p className="text-xs text-muted-foreground">{t("noTemplates", { count: productIds.length })}</p>}
-            </div>
-            {topVars.map((n) => (
-              <div key={n} className="space-y-1.5">
-                <Label htmlFor={`na-var-${n}`}>{t("messageValue", { n })}</Label>
-                <Input id={`na-var-${n}`} value={values[n] ?? ""} maxLength={1024}
-                  onChange={(e) => setValues((v) => ({ ...v, [n]: e.target.value }))} />
-              </div>
-            ))}
-            <div className="space-y-1.5">
-              <Label>{t("audience")}</Label>
-              <SegmentedControl
-                aria-label={t("audience")}
-                value={kind}
-                onValueChange={(v) => { setKind(v as AudienceKind); setTargetId(""); }}
-                options={[
-                  { value: "all", label: t("audAll") },
-                  { value: "segment", label: t("audSegment") },
-                  { value: "list", label: t("audList") },
-                ]}
-              />
+            <FormRows>
+              <FormRow label={t("template")} help={usable.length === 0 ? t("noTemplates", { count: productIds.length }) : undefined}>
+                <OptionSelect fit aria-label={t("template")} value={templateId} onValueChange={(v) => setTemplateId(v)}
+                  options={[{ value: "", label: t("choose") }, ...usable.map((x) => ({ value: x.id, label: x.name }))]} />
+              </FormRow>
+              {topVars.map((n) => (
+                <FormRow key={n} label={t("messageValue", { n })} htmlFor={`na-var-${n}`}>
+                  <Input id={`na-var-${n}`} value={values[n] ?? ""} maxLength={1024} className="w-52 max-w-full border-transparent bg-card"
+                    onChange={(e) => setValues((v) => ({ ...v, [n]: e.target.value }))} />
+                </FormRow>
+              ))}
+              <FormRow label={t("audience")}>
+                <OptionSelect fit aria-label={t("audience")} value={kind} onValueChange={(v) => { setKind(v as AudienceKind); setTargetId(""); }}
+                  options={[{ value: "all", label: t("audAll") }, { value: "segment", label: t("audSegment") }, { value: "list", label: t("audList") }]} />
+              </FormRow>
               {kind !== "all" && (
-                <OptionSelect fit
-                  aria-label={t("audience")}
-                  value={targetId}
-                  onValueChange={(v) => setTargetId(v)}
-                  options={[
-                    { value: "", label: t("choose") },
-                    ...(kind === "segment" ? segments : lists).map((x) => ({ value: x.id, label: x.name })),
-                  ]}
-                />
+                <FormRow label={t(kind === "segment" ? "audSegment" : "audList")}>
+                  <OptionSelect fit aria-label={t(kind === "segment" ? "audSegment" : "audList")} value={targetId} onValueChange={(v) => setTargetId(v)}
+                    options={[{ value: "", label: t("choose") }, ...(kind === "segment" ? segments : lists).map((x) => ({ value: x.id, label: x.name }))]} />
+                </FormRow>
               )}
-              <p className="text-xs text-muted-foreground">{t("consentNote")}</p>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="na-name">{t("campaignName")}</Label>
-              <Input id="na-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
-            </div>
+              <FormRow label={t("campaignName")} htmlFor="na-name">
+                <Input id="na-name" value={name} maxLength={200} className="w-52 max-w-full border-transparent bg-card" onChange={(e) => setName(e.target.value)} />
+              </FormRow>
+            </FormRows>
+            <p className="text-xs text-muted-foreground">{t("consentNote")}</p>
             <p className="text-xs text-muted-foreground">{t("orderNote")}</p>
             {error && <p role="alert" className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
           </div>
