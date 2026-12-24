@@ -12,7 +12,7 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await page.getByRole('menuitem', { name: 'Add list' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Event ${runId}`);
-    await dialog.getByRole('button', { name: 'Add list' }).click();
+    await dialog.getByRole('button', { name: 'Create list' }).click();
     await expect(dialog).toBeHidden();
 
     const chips = page.locator('[data-active-filters]');

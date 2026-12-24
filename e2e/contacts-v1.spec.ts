@@ -15,7 +15,7 @@ test.describe('V1 Contacts', () => {
     await page.getByRole('button', { name: 'Add list' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(name);
-    await dialog.getByRole('button', { name: 'Add list' }).click();
+    await dialog.getByRole('button', { name: 'Create list' }).click();
     await expect(dialog).toBeHidden();
 
     const card = page.locator('[data-list-row]').filter({ hasText: name });
