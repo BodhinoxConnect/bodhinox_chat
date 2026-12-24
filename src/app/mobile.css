@@ -200,7 +200,7 @@
   .studio-main [data-slot="page-header"] > div:first-child > div:first-child > div + div { width: 0; min-width: 100%; }
   /* A title too wide for the row sends the buttons below it, never under them. */
   .studio-main [data-slot="page-header"] > h1 { flex: 1 1 auto; min-width: 0; }
-  .studio-main [data-slot="page-header"] > div:first-child > div:first-child button:has(> svg.lucide-info) { margin-inline: -12px -20px; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child button:has(> svg.lucide-info) { margin-inline: -4px -20px; }
   /* Filters under the title: one line that scrolls to the screen's edges, as in the App Store and Mail. */
   .studio-main [data-slot="page-header"] > div:first-child + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
   .studio-main [data-slot="page-header"] > div:first-child + div > * { flex-shrink: 0; width: auto; max-width: none; }
