@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
+import { safePictureUrl } from './ad-image';
 
 export function AdVariantDialog({ source, onClose, onCreated, replace = false }: {
   source: AdDraftDto;
@@ -131,7 +132,7 @@ export function AdVariantDialog({ source, onClose, onCreated, replace = false }:
               {uploading || reading ? <Loader2 className="size-5 animate-spin" />
                 // A local preview of the chosen file (blob: URL).
                 // eslint-disable-next-line @next/next/no-img-element
-                : image ? <img src={image.preview} alt="" className="size-full object-cover" />
+                : image ? <img src={safePictureUrl(image.preview)} alt="" className="size-full object-cover" />
                 : <span className="flex flex-col items-center gap-1 text-xs"><ImagePlus className="size-5" />{t('uploadImage')}</span>}
             </button>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden"

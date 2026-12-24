@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ authFetch: vi.fn<(url: string, init: RequestInit) => Promise<Response>>() }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.authFetch }));
 
-import { isAdPicture, makeAdImage, uploadAdImage } from './ad-image';
+import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage } from './ad-image';
 
 const file = (type: string, size = 3) => new File([new Uint8Array(size)], 'ad.png', { type });
 const calls = [
@@ -23,7 +23,22 @@ describe('isAdPicture', () => {
   });
 });
 
+describe('safePictureUrl', () => {
+  it('shows https and blob addresses only', () => {
+    expect(safePictureUrl('https://cdn.example.com/a.png?x=1')).toBe('https://cdn.example.com/a.png?x=1');
+    expect(safePictureUrl('blob:https://app.example.com/1-2')).toBe('blob:https://app.example.com/1-2');
+    for (const bad of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:image/svg+xml,<svg/>', 'http://example.com/a.png', '/a.png', '', null, undefined]) {
+      expect(safePictureUrl(bad)).toBeUndefined();
+    }
+  });
+});
+
 describe('ad pictures', () => {
+  it('shows the stored picture when the AI preview is not a JPEG or PNG', async () => {
+    h.authFetch.mockResolvedValue(Response.json({ hash: 'abc', url: 'https://x.test/a.png', preview: 'data:text/html;base64,AQID' }));
+    expect((await makeAdImage('act_1', 'sweets', 'tall')).preview).toBe('https://x.test/a.png');
+  });
+
   it('uploads the file to the chosen ad account', async () => {
     h.authFetch.mockResolvedValue(Response.json({ hash: 'abc' }));
     const image = await uploadAdImage('act_1', file('image/png'));
@@ -37,8 +52,13 @@ describe('ad pictures', () => {
   });
 
   it('sends the prompt, shape and ad account to the AI', async () => {
-    h.authFetch.mockResolvedValue(Response.json({ hash: 'abc', url: 'u', preview: 'data:x' }));
-    expect(await makeAdImage('act_1', 'sweets', 'tall')).toEqual({ hash: 'abc', url: 'u', preview: 'data:x' });
+    h.authFetch.mockResolvedValue(Response.json({ hash: 'abc', url: 'u', preview: 'data:image/png;base64,AQID' }));
+    const image = await makeAdImage('act_1', 'sweets', 'tall');
+    expect(image).toMatchObject({ hash: 'abc', url: 'u' });
+    expect(image.preview).toMatch(/^blob:/);
+    const shown = await (await fetch(image.preview)).blob();
+    expect(shown.type).toBe('image/png');
+    expect([...new Uint8Array(await shown.arrayBuffer())]).toEqual([1, 2, 3]);
     const [url, init] = h.authFetch.mock.calls[0];
     expect(url).toBe('/api/meta-ads/ai');
     expect(JSON.parse(init.body as string)).toEqual({ action: 'image', adAccountId: 'act_1', shape: 'tall', prompt: 'sweets' });

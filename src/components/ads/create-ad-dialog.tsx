@@ -32,7 +32,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
-import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
+import { isCurrencyCode } from '@/lib/commerce/money';
+import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
@@ -40,10 +41,10 @@ import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
-import { isAdPicture, makeAdImage, uploadAdImage, type UploadedImage } from './ad-image';
+import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
 import { AdPreview } from './ad-preview';
 import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
-import { amountText, formatMoneyValue, plainAmount, startsNewAd } from './ads-shared';
+import { amountText, plainAmount, startsNewAd } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
 
@@ -618,7 +619,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // With an end date the whole spend is known before anything is published.
   const runDays = startAt && endAt && endAt > startAt ? Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000) : null;
   const totalSpend = runDays && budgetMinor !== null && currency
-    ? t('totalSpend', { total: formatMoneyValue(Number(minorToDecimalString(budgetMinor * runDays, currency)), currency), days: runDays }) : null;
+    ? t('totalSpend', { total: formatMoney(budgetMinor * runDays, currency), days: runDays }) : null;
 
   // Who sees the ad: sent when it is created, and to ask Meta how many people that is.
   const audience = {
@@ -1020,7 +1021,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                     {cardUploading === c.key ? <Loader2 className="size-5 animate-spin" />
                       // A local preview of the chosen file (blob: URL).
                       // eslint-disable-next-line @next/next/no-img-element
-                      : c.image ? <img src={c.image.preview} alt={t('imageAlt')} className="size-full object-cover" />
+                      : c.image ? <img src={safePictureUrl(c.image.preview)} alt={t('imageAlt')} className="size-full object-cover" />
                       : <span className="flex flex-col items-center gap-1 text-xs"><ImagePlus className="size-5" />{t('uploadImage')}</span>}
                   </button>
                   <Input aria-label={t('cards.headline', { n: i + 1 })} placeholder={t('headline')} value={c.headline} maxLength={255}
@@ -1150,7 +1151,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     [t('goalPlain'), goalTitle],
     [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
     ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-'] as [string, string]] : []),
-    [t('dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoneyValue(Number(minorToDecimalString(budgetMinor, currency)), currency) : '-'],
+    [t('dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoney(budgetMinor, currency) : '-'],
     ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`] as [string, string]] : []),
     [t('schedule'), <>{startAt ? when(startAt) : ''}{endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}{totalSpend && <span className="block text-xs font-normal text-muted-foreground">{totalSpend}</span>}</>],
     [t('audience'), `${countries.map((c) => countryName(locale, c)).join(', ')} · ${ageMin}–${ageMax === 65 ? '65+' : ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
@@ -1314,7 +1315,7 @@ function MediaPick({ title, help, action, label, icon: Icon, src, alt = '', busy
         {busy ? <Loader2 className="size-6 animate-spin" />
           // A local preview of the chosen file (blob: URL).
           // eslint-disable-next-line @next/next/no-img-element
-          : src ? <img src={src} alt={alt} className="size-full object-cover" />
+          : src ? <img src={safePictureUrl(src)} alt={alt} className="size-full object-cover" />
           : <span className="flex w-full flex-col items-center gap-1 px-2 text-center text-xs"><Icon className="size-6" /><span className="line-clamp-2 wrap-anywhere">{action}</span></span>}
       </button>
       <div className="min-w-0 flex-1 space-y-2">

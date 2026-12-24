@@ -3,8 +3,8 @@
 // in the browser (a zero denominator gives "-", never a fake 0), and the
 // platform order and colours of the split.
 
-import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
-import { canonicalAmount, moneyInputText } from '@/lib/format/money-input';
+import { isCurrencyCode } from '@/lib/commerce/money';
+import { canonicalAmount, canonicalInputText } from '@/lib/format/money-input';
 import { activeRegion } from '@/lib/format/region';
 
 /**
@@ -94,7 +94,7 @@ export function plainAmount(typed: string, currency: string | null): string {
 export function amountText(plain: string, currency: string | null): string {
   if (!currency || !isCurrencyCode(currency) || !/^\d+(\.\d+)?$/.test(plain)) return plain;
   try {
-    return moneyInputText(parseMoney(plain, currency), currency);
+    return canonicalInputText(plain, currency);
   } catch {
     return plain;
   }
