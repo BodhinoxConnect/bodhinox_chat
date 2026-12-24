@@ -4,9 +4,10 @@
  * The spinning time picker of iOS: hours, minutes and, where the language uses it, AM/PM. The value is "HH:mm" (24
  * hours). Scroll or tap a number; with the keyboard, arrows step and typed digits set it.
  */
-import { useEffect, useMemo, useRef, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useLocale } from "next-intl"
 
+import { clockParts, wheelSettle } from "@/components/ui/wheel-settle"
 import { cn } from "@/lib/utils"
 
 const ROW = 36
@@ -14,22 +15,21 @@ const pad = (n: number) => String(n).padStart(2, "0")
 
 function Column({ label, items, index, onPick }: { label: string; items: string[]; index: number; onPick: (index: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const timer = useRef(0)
+  const [wheel] = useState(() => wheelSettle())
+  useEffect(() => { wheel.applyTo(onPick) }, [wheel, onPick])
   const typed = useRef({ text: "", at: 0 })
   useEffect(() => {
     const el = box.current
     if (el && Math.round(el.scrollTop / ROW) !== index) el.scrollTop = index * ROW
   }, [index])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Closing the picker right after a scroll still applies the number in the middle.
+  useEffect(() => () => wheel.finish(), [wheel])
   // The number resting in the middle is the choice, once the wheel has stopped.
   const settle = () => {
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      const el = box.current
-      if (!el) return
-      const next = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
-      if (next !== index) onPick(next)
-    }, 110)
+    const el = box.current
+    if (!el) return
+    const next = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
+    wheel.moved(next === index ? null : next)
   }
   const onKey = (e: KeyboardEvent) => {
     const last = items.length - 1
@@ -78,14 +78,16 @@ export function TimeWheel({ value, onChange }: { value: string; onChange: (value
       am: period(9), pm: period(21),
     }
   }, [locale])
-  const set = (h: number, m: number) => onChange(`${pad(h)}:${pad(m)}`)
+  const [clock] = useState(() => clockParts(hour, minute))
+  useEffect(() => { clock.set({ hour, minute }) }, [clock, hour, minute])
+  const set = (part: { hour?: number; minute?: number }) => onChange(clock.set(part))
   const hours = words.twelve ? Array.from({ length: 12 }, (_, i) => String(i || 12)) : Array.from({ length: 24 }, (_, i) => pad(i))
   return (
     <div dir="ltr" className="relative flex justify-center gap-1 [mask-image:linear-gradient(transparent,#000_35%,#000_65%,transparent)]">
       <span aria-hidden className="absolute inset-x-1 top-18 h-9 rounded-[10px] bg-foreground/[0.07]" />
-      <Column label={words.hour} items={hours} index={words.twelve ? hour % 12 : hour} onPick={(i) => set(words.twelve ? i + (hour >= 12 ? 12 : 0) : i, minute)} />
-      <Column label={words.minute} items={Array.from({ length: 60 }, (_, i) => pad(i))} index={minute} onPick={(i) => set(hour, i)} />
-      {words.twelve && <Column label={words.period} items={[words.am, words.pm]} index={hour >= 12 ? 1 : 0} onPick={(i) => set((hour % 12) + i * 12, minute)} />}
+      <Column label={words.hour} items={hours} index={words.twelve ? hour % 12 : hour} onPick={(i) => set({ hour: words.twelve ? i + (clock.now.hour >= 12 ? 12 : 0) : i })} />
+      <Column label={words.minute} items={Array.from({ length: 60 }, (_, i) => pad(i))} index={minute} onPick={(i) => set({ minute: i })} />
+      {words.twelve && <Column label={words.period} items={[words.am, words.pm]} index={hour >= 12 ? 1 : 0} onPick={(i) => set({ hour: (clock.now.hour % 12) + i * 12 })} />}
     </div>
   )
 }

@@ -3374,6 +3374,7 @@
         "windowClosed": "La ventana de respuesta de 24 horas se había cerrado",
         "optedOut": "El contacto se dio de baja",
         "blockedOrOptedOut": "No enviado: el contacto está bloqueado o se dio de baja",
+        "weeklyLimit": "No enviado: esta persona ya recibió el número semanal de mensajes de marketing que permites",
         "waitingMinutes": "Espera de {amount} min",
         "waitingHours": "Espera de {amount} h",
         "waitingDays": "Espera, días: {amount}",
@@ -23834,6 +23835,7 @@
     },
     "summary": {
       "title": "Últimos 30 días",
+      "newest": "Las {count} campañas más recientes",
       "readRate": "Tasa de lectura",
       "people": "{count, plural, one {# destinatario} other {# destinatarios}}"
     }

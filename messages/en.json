@@ -3374,6 +3374,7 @@
         "windowClosed": "The 24-hour reply window had closed",
         "optedOut": "The contact opted out",
         "blockedOrOptedOut": "Not sent: the contact is blocked or opted out",
+        "weeklyLimit": "Not sent: this person already received the weekly number of marketing messages you allow",
         "waitingMinutes": "Waiting {amount} min",
         "waitingHours": "Waiting {amount} h",
         "waitingDays": "Waiting, days: {amount}",
@@ -23834,6 +23835,7 @@
     },
     "summary": {
       "title": "Last 30 days",
+      "newest": "Newest {count} campaigns",
       "readRate": "Read rate",
       "people": "{count, plural, one {# recipient} other {# recipients}}"
     }

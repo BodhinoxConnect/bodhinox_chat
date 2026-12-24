@@ -213,6 +213,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       open={confirm !== null}
       onOpenChange={(open) => { if (!open) setConfirm(null); }}
       destructive={confirm?.kind !== 'sendNow'}
+      focusCancel
       title={confirm?.kind === 'delete' ? t('confirmDeleteTitle') : confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingTitle') : t('confirmSendTitle')}
       body={confirm?.kind === 'delete'
         ? t('confirmDeleteBody', { name: confirm.b.name })

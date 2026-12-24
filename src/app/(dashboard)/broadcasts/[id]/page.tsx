@@ -58,7 +58,7 @@ import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
-import { DatePicker } from "@/components/ui/date-picker";
+import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -370,13 +370,13 @@ export default function BroadcastDetailPage() {
     });
   }
 
-  async function changeSchedule(method: 'PATCH' | 'DELETE') {
+  async function changeSchedule(method: 'PATCH' | 'DELETE', scheduledAt?: string) {
     setScheduleBusy(true);
     try {
       const res = await authFetch(`/api/broadcasts/${broadcastId}/schedule`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        ...(method === 'PATCH' ? { body: JSON.stringify({ scheduledAt: new Date(newTime).toISOString() }) } : {}),
+        ...(method === 'PATCH' ? { body: JSON.stringify({ scheduledAt }) } : {}),
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -540,10 +540,7 @@ export default function BroadcastDetailPage() {
             {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
-            <DatePicker time label={t('newTime')} value={newTime} onChange={(v) => setNewTime(v)} />
-            <Button variant="outline" size="sm" disabled={!newTime || scheduleBusy} onClick={() => changeSchedule('PATCH')}>
-              {t('reschedule')}
-            </Button>
+            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} onReschedule={(at) => void changeSchedule('PATCH', at)} />
             <Button variant="outline" size="sm" disabled={scheduleBusy} onClick={() => changeSchedule('DELETE')}
               className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400">
               {t('cancelSchedule')}

@@ -56,7 +56,7 @@ const MAIN_TABS: Tab[] = ['all', 'draft', 'scheduled', 'sending', 'sent', 'pause
 const MORE_STATUSES: Tab[] = ['failed', 'cancelled'];
 const TABS: Tab[] = [...MAIN_TABS, ...MORE_STATUSES];
 
-// The totals strip reads the newest campaigns of the last 30 days, as many as one sales request takes
+// The totals strip reads the campaigns of the last 30 days, or only the newest ones when there are more than one sales request takes
 // (MAX_SALES_CAMPAIGNS in lib/broadcasts/attribution, a server module).
 const SUMMARY_DAYS = 30;
 const SUMMARY_LIMIT = 50;
@@ -212,13 +212,18 @@ export default function BroadcastsPage() {
   const labels = useCampaignLabels(ids, labelsVersion);
   // The last 30 days at a glance (sent, read rate, replies, revenue), read once when the page opens.
   const [recent, setRecent] = useState<RecentCampaign[] | null>(null);
+  // More campaigns than the strip adds up: it then says so instead of "Last 30 days".
+  const [recentCut, setRecentCut] = useState(false);
   useEffect(() => {
     let live = true;
     void (async () => {
       const since = new Date(Date.now() - SUMMARY_DAYS * 86_400_000).toISOString();
       const { data } = await createClient().from('broadcasts').select('id,sent_count,delivered_count,read_count,replied_count')
-        .gte('created_at', since).order('created_at', { ascending: false }).limit(SUMMARY_LIMIT);
-      if (live) setRecent((data ?? []) as RecentCampaign[]);
+        .gte('created_at', since).order('created_at', { ascending: false }).limit(SUMMARY_LIMIT + 1);
+      if (!live) return;
+      const rows = (data ?? []) as RecentCampaign[];
+      setRecent(rows.slice(0, SUMMARY_LIMIT));
+      setRecentCut(rows.length > SUMMARY_LIMIT);
     })().catch(() => { if (live) setRecent([]); });
     return () => { live = false; };
   }, []);
@@ -228,6 +233,7 @@ export default function BroadcastsPage() {
     const sum = (key: 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count') => recent.reduce((n, b) => n + (b[key] ?? 0), 0);
     return { sent: sum('sent_count'), delivered: sum('delivered_count'), read: sum('read_count'), replied: sum('replied_count'), sales: addSales(Object.values(recentSales)) };
   }, [recent, recentSales]);
+  const summaryTitle = recentCut ? tc('summary.newest', { count: SUMMARY_LIMIT }) : tc('summary.title');
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const actions = useBroadcastActions({ onChanged: refetch });
   const num = (n: number) => n.toLocaleString();
@@ -299,7 +305,7 @@ export default function BroadcastsPage() {
           </>
         }
       >
-        {!loading && summary ? <h2 className="text-[15px] font-semibold text-foreground">{tc('summary.title')}</h2> : null}
+        {!loading && summary ? <h2 className="text-[15px] font-semibold text-foreground">{summaryTitle}</h2> : null}
       </PageHeader>
   );
 
@@ -325,7 +331,7 @@ export default function BroadcastsPage() {
       {header}
 
       {summary && (
-        <section aria-label={tc('summary.title')} data-support-area="campaigns.broadcasts.summary">
+        <section aria-label={summaryTitle} data-support-area="campaigns.broadcasts.summary">
           {/* One panel; the 1px gaps let the line colour through as hairlines. */}
           <dl className="bg-separator border-separator grid grid-cols-2 gap-px overflow-hidden rounded-group border lg:grid-cols-4">
             <SummaryFigure label={tc('stats.sent')} value={num(summary.sent)} detail={`${tc('stats.delivered')} ${num(summary.delivered)}`} />

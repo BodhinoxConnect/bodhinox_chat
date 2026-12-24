@@ -3374,6 +3374,7 @@
         "windowClosed": "A janela de resposta de 24 horas estava fechada",
         "optedOut": "O contato cancelou a inscrição",
         "blockedOrOptedOut": "Não enviado: o contato está bloqueado ou cancelou a inscrição",
+        "weeklyLimit": "Não enviado: esta pessoa já recebeu o número semanal de mensagens de marketing que você permite",
         "waitingMinutes": "Aguardando {amount} min",
         "waitingHours": "Aguardando {amount} h",
         "waitingDays": "Aguardando, dias: {amount}",
@@ -23834,6 +23835,7 @@
     },
     "summary": {
       "title": "Últimos 30 dias",
+      "newest": "As {count} campanhas mais recentes",
       "readRate": "Taxa de leitura",
       "people": "{count, plural, one {# destinatário} other {# destinatários}}"
     }

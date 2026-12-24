@@ -55,7 +55,7 @@ import {
 } from './template-ai-tools';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
-import { stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
+import { loadFailed, stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
   BUTTON_TYPES_BY_KIND,
@@ -996,6 +996,7 @@ function ButtonFields({
  */
 function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: ButtonPatch) => void }) {
   const t = useTranslations('Settings.templates');
+  const tForms = useTranslations('Forms.list');
   const forms = usePublishedForms();
   const [picked, setPicked] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1029,7 +1030,7 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">
-        {loading || stillLoading(forms) ? t('flowFormLoading') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
+        {loading || stillLoading(forms) ? t('flowFormLoading') : loadFailed(forms) ? tForms('loadError') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
       </p>
     </div>
   );

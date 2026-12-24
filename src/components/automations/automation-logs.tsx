@@ -51,7 +51,8 @@ type Translate = ReturnType<typeof useTranslations>
 const RUN_DETAILS: [RegExp, string][] = [
   [/^window_closed$/, "windowClosed"],
   [/^contact_opted_out$/, "optedOut"],
-  [/^template skipped: /, "blockedOrOptedOut"],
+  [/^template skipped: contact (?:is blocked|opted out)$/, "blockedOrOptedOut"],
+  [/^template skipped: weekly marketing limit$/, "weeklyLimit"],
   [/^waiting (\S+) minutes$/, "waitingMinutes"],
   [/^waiting (\S+) hours$/, "waitingHours"],
   [/^waiting (\S+) days$/, "waitingDays"],

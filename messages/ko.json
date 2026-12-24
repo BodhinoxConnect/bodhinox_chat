@@ -3374,6 +3374,7 @@
         "windowClosed": "24시간 답장 시간이 지났습니다",
         "optedOut": "연락처가 수신을 거부했습니다",
         "blockedOrOptedOut": "보내지 않음: 차단되었거나 수신을 거부한 연락처입니다",
+        "weeklyLimit": "보내지 않음: 이 사람은 허용한 주간 마케팅 메시지 수를 이미 받았습니다",
         "waitingMinutes": "{amount}분 대기",
         "waitingHours": "{amount}시간 대기",
         "waitingDays": "{amount}일 대기",
@@ -23834,6 +23835,7 @@
     },
     "summary": {
       "title": "최근 30일",
+      "newest": "최근 캠페인 {count}개",
       "readRate": "읽음률",
       "people": "{count, plural, other {# 수신자}}"
     }
