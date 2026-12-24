@@ -195,7 +195,9 @@ export interface AdObjectDto {
   status: string | null;
   effectiveStatus: string | null;
   objective: string | null;
-  /** Minor units of the ad account currency. */
+  /** Of its own ad account (linked ones may differ); null when not known. Its budgets and spend are in it. */
+  currency: string | null;
+  /** Minor units of `currency`. */
   dailyBudget: number | null;
   lifetimeBudget: number | null;
   startTime: string | null;
@@ -234,6 +236,7 @@ export interface AdChangeDto {
 export interface AdManageView {
   objects: AdObjectDto[];
   changes: AdChangeDto[];
+  /** The primary ad account's, whichever one is shown: the cap is in it. */
   currency: string | null;
   syncedAt: string | null;
   /** Workspace cap on any daily budget (minor units); null when none is set. */
@@ -282,15 +285,16 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       level: AdObjectLevel; object_id: string; campaign_id: string | null; adset_id: string | null; name: string | null;
       status: string | null; effective_status: string | null; objective: string | null; daily_budget_minor: bigint | null;
       lifetime_budget_minor: bigint | null; start_time: Date | null; end_time: Date | null;
-      spend: Prisma.Decimal | null; conversations: bigint | null; leads: bigint | null; ad_account_id: string | null;
+      spend: Prisma.Decimal | null; conversations: bigint | null; leads: bigint | null; ad_account_id: string | null; currency: string | null;
       destination_type: string | null; optimization_goal: string | null; thumbnail_url: string | null; image_url: string | null;
       creative_title: string | null; creative_body: string | null; cta_type: string | null; review_feedback: string | null;
     }[]>`
       SELECT o.level, o.object_id, o.campaign_id, o.adset_id, o.name, o.status, o.effective_status, o.objective,
         o.daily_budget_minor, o.lifetime_budget_minor, o.start_time, o.end_time, i.spend, i.conversations, i.leads,
-        o.ad_account_id, o.destination_type, o.optimization_goal, o.thumbnail_url, o.image_url, o.creative_title,
+        o.ad_account_id, a.currency, o.destination_type, o.optimization_goal, o.thumbnail_url, o.image_url, o.creative_title,
         o.creative_body, o.cta_type, o.review_feedback
       FROM meta_ad_objects o
+      LEFT JOIN meta_ad_accounts a ON a.account_id = o.account_id AND a.ad_account_id = o.ad_account_id
       LEFT JOIN (
         SELECT level, object_id, sum(spend) AS spend, sum(conversations_started) AS conversations, sum(leads) AS leads
         FROM meta_ad_insights
@@ -299,9 +303,6 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       WHERE o.account_id=${accountId}::uuid ${filter}
       ORDER BY CASE o.level WHEN 'campaign' THEN 0 WHEN 'adset' THEN 1 ELSE 2 END, o.name NULLS LAST, o.object_id
       LIMIT ${MAX_OBJECTS}`;
-    // One ad account shown: its own currency (linked accounts may differ).
-    const accountCurrency = adAccountId ? (await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
-      WHERE account_id=${accountId}::uuid AND ad_account_id=${adAccountId}`)[0]?.currency ?? null : null;
     const changes = await tx.$queryRaw<ChangeRow[]>`
       (SELECT ${CHANGE_COLUMNS} FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND status IN ('queued','unknown'))
       UNION ALL
@@ -311,7 +312,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
     return {
       objects: objects.map((o) => ({
         level: o.level, id: o.object_id, campaignId: o.campaign_id, adsetId: o.adset_id, name: o.name, status: o.status,
-        effectiveStatus: o.effective_status, objective: o.objective, dailyBudget: num(o.daily_budget_minor),
+        effectiveStatus: o.effective_status, objective: o.objective, currency: o.currency, dailyBudget: num(o.daily_budget_minor),
         lifetimeBudget: num(o.lifetime_budget_minor), startTime: iso(o.start_time), endTime: iso(o.end_time),
         spend: num(o.spend), conversationsStarted: num(o.conversations), leads: num(o.leads), adAccountId: o.ad_account_id,
         destinationType: o.destination_type, optimizationGoal: o.optimization_goal,
@@ -319,7 +320,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
         ctaType: o.cta_type, reviewFeedback: o.review_feedback,
       })),
       changes: changes.map(changeDto),
-      currency: accountCurrency ?? connection?.ad_account_currency ?? null,
+      currency: connection?.ad_account_currency ?? null,
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),

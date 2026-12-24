@@ -6,7 +6,7 @@ import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import type { AdObjectDto } from '@/lib/meta-ads/manage';
-import { amountDraft, currencyRefused, narrowTree, refreshState, resultShown } from './campaigns-panel';
+import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, narrowTree, refreshState, resultShown } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -25,6 +25,23 @@ it('uses dot decimals with no region, and refuses a comma one', () => {
   expect(amountDraft(123450, 'EUR')).toBe('1234.50');
   expect(parseMoneyInput('1234.50', 'EUR')).toBe(123450);
   expect(() => parseMoneyInput('500,00', 'EUR')).toThrow();
+});
+
+it('shows and reads each budget in its own ad account currency, and the cap in the primary one', () => {
+  const budget = (currency: string | null, dailyBudget: number) => ({ id: 'c1', name: 'c', currency, dailyBudget, lifetimeBudget: null }) as AdObjectDto;
+  const inr = { kind: 'daily_budget', object: budget('INR', 500000) } as const;
+  const jpy = { kind: 'daily_budget', object: budget('JPY', 5000) } as const;
+  const unknown = { kind: 'daily_budget', object: budget(null, 5000) } as const;
+  expect(budgetShown(jpy.object)).toEqual({ label: 'perDay', amount: formatMoney(5000, 'JPY', { locale: 'en' }) });
+  expect(budgetShown(jpy.object)?.amount).toMatch(/¥\s?5,000$/);
+  expect(budgetShown(inr.object)?.amount).toMatch(/₹\s?5,000\.00$/);
+  expect(amountDraft(jpy.object.dailyBudget, editCurrency(jpy, 'INR'))).toBe('5000');
+  expect(editedAmount(jpy, '6000', 'INR')).toBe(6000);
+  expect(editedAmount(inr, '6000', 'INR')).toBe(600000);
+  expect(editedAmount({ kind: 'cap' }, '6000', 'INR')).toBe(600000);
+  // Unknown: a plain number, never in the primary currency, and no amount can be sent.
+  expect(budgetShown(unknown.object)?.amount).toBe((5000).toLocaleString());
+  expect(editedAmount(unknown, '6000', 'INR')).toBeNull();
 });
 
 it('starts empty without an amount or a currency', () => {

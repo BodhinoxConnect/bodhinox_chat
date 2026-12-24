@@ -78,6 +78,25 @@ export const currencyRefused = (c: Pick<AdChangeDto, 'status' | 'field' | 'lastE
 export const amountDraft = (minor: number | null | undefined, currency: string | null | undefined) =>
   minor != null && currency && isCurrencyCode(currency) ? moneyInputText(minor, currency) : '';
 
+/** What an amount being edited is in: the workspace cap in the primary ad account's currency, a budget in its own ad account's. */
+export const editCurrency = (edit: Edit, primary: string | null) => (edit.kind === 'cap' ? primary : edit.object.currency);
+
+/** The typed amount in minor units; null when it does not read as one, or its currency is not known. */
+export function editedAmount(edit: Edit, draft: string, primary: string | null): number | null {
+  const currency = editCurrency(edit, primary);
+  if (!currency || !isCurrencyCode(currency)) return null;
+  try {
+    return parseMoneyInput(draft, currency);
+  } catch {
+    return null;
+  }
+}
+
+/** A line's budget in its own ad account's currency. */
+export const budgetShown = (o: Pick<AdObjectDto, 'dailyBudget' | 'lifetimeBudget' | 'currency'>) =>
+  o.dailyBudget !== null ? { label: 'perDay', amount: money(o.dailyBudget, o.currency) } as const
+    : o.lifetimeBudget !== null ? { label: 'total', amount: money(o.lifetimeBudget, o.currency) } as const : null;
+
 type CampaignTree = { campaign: AdObjectDto; adsets: { adset: AdObjectDto; ads: AdObjectDto[] }[] }[];
 
 /**
@@ -193,7 +212,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     return () => clearTimeout(timer);
   }, [awaited, synced, load]);
 
-  const currency = view?.currency ?? null;
+  const primaryCurrency = view?.currency ?? null;
   const canChange = canManage && !!view?.manageEnabled && (view?.missingScopes.length ?? 1) === 0;
   const openChange = useMemo(() => {
     const map = new Map<string, AdChangeDto>();
@@ -228,7 +247,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
   const statusChoices = (['active', 'paused', 'rejected', 'other'] as const).filter((g) => present.has(g) || g === status);
 
   // Changes come for every ad account. With one chosen, those of the others are not in its list.
-  const here = useMemo(() => new Set(view?.objects.map((o) => o.id)), [view]);
+  const here = useMemo(() => new Map(view?.objects.map((o) => [o.id, o.currency])), [view]);
   const isElsewhere = (c: AdChangeDto) => !!adAccountId && !here.has(c.objectId);
   // Unclear ones stay in sight whatever account is chosen: ask which account they are in, and its currency.
   const [accountOf, setAccountOf] = useState<Map<string, LinkedAdAccount>>(new Map());
@@ -250,15 +269,17 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     return () => { live = false; };
   }, [askAccounts]);
 
+  const currencyOf = (c: AdChangeDto) => here.get(c.objectId) ?? accountOf.get(c.objectId)?.currency ?? null;
+
   const startEdit = (next: Edit) => {
     setEdit(next);
     if (next.kind === 'daily_budget' || next.kind === 'lifetime_budget') {
       const minor = next.kind === 'daily_budget' ? next.object.dailyBudget : next.object.lifetimeBudget;
-      setDraft(amountDraft(minor, currency));
+      setDraft(amountDraft(minor, next.object.currency));
     } else if (next.kind === 'end_time') setDraft(isoToZonedInput(next.object.endTime, timeZone));
     else if (next.kind === 'name') setDraft(next.object.name ?? '');
     else if (next.kind === 'cap') {
-      setDraft(amountDraft(view?.maxDailyBudget, currency));
+      setDraft(amountDraft(view?.maxDailyBudget, primaryCurrency));
     }
   };
 
@@ -273,12 +294,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     if (current.kind === 'end_time') {
       return fromZonedInput(draft, timeZone)?.toISOString() ?? null;
     }
-    if (!currency || !isCurrencyCode(currency)) return null;
-    try {
-      return parseMoneyInput(draft, currency);
-    } catch {
-      return null;
-    }
+    return editedAmount(current, draft, primaryCurrency);
   };
 
   const submit = async () => {
@@ -287,6 +303,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     const value = valueOf(edit);
     if (value === null || value === 0) {
       const isMoney = edit.kind === 'cap' || edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget';
+      const currency = editCurrency(edit, primaryCurrency);
       const unread = value === null && isMoney && draft.trim() !== '' && currency && isCurrencyCode(currency);
       toast.error(unread ? tm('retype', { example: moneyInputExample(currency) }) : t('invalidValue'));
       return;
@@ -381,17 +398,13 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     if (value === null) return '-';
     if (change.field === 'daily_budget' || change.field === 'lifetime_budget') {
       // An amount of an account whose currency is not known is left out, not shown in the wrong one.
-      const own = isElsewhere(change) ? accountOf.get(change.objectId)?.currency ?? null : currency;
-      return isElsewhere(change) && !own ? '-' : money(Number(value), own);
+      const own = currencyOf(change);
+      return own ? money(Number(value), own) : '-';
     }
     if (change.field === 'end_time') return when(value);
     if (change.field === 'status') return t(`status.${value === 'ACTIVE' ? 'active' : 'paused'}`);
     return value;
   };
-
-  const budgetCell = (o: AdObjectDto) =>
-    o.dailyBudget !== null ? t('perDay', { amount: money(o.dailyBudget, currency) })
-      : o.lifetimeBudget !== null ? t('total', { amount: money(o.lifetimeBudget, currency) }) : '-';
 
   /** One figure at the end of a row: the number over its label, one line on a phone. */
   const figure = (label: string, value: string | null, width = 'sm:min-w-24') => (
@@ -406,7 +419,9 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     const paused = o.status === 'PAUSED';
     const changeable = o.status === 'ACTIVE' || o.status === 'PAUSED';
     const icon = OBJECTIVE_ICONS[o.objective ?? ''] ?? Megaphone;
-    const budget = budgetCell(o);
+    const budget = budgetShown(o);
+    // An amount typed without a known currency could be sent 100 times too large.
+    const noMoney = !o.currency || !isCurrencyCode(o.currency);
     const result = resultShown(o, kind);
     return (
       <li key={o.id} data-ad-object={o.level} ref={o.id === focusId ? showFocused : undefined}
@@ -449,8 +464,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
             )}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground sm:justify-end sm:text-end">
-            {figure(t('budget'), budget === '-' ? null : budget, 'sm:min-w-28')}
-            {figure(t('spend30'), o.spend === null ? null : formatSpend(o.spend, currency))}
+            {figure(t('budget'), budget && t(budget.label, { amount: budget.amount }), 'sm:min-w-28')}
+            {figure(t('spend30'), o.spend === null ? null : formatSpend(o.spend, o.currency))}
             {figure(t(result.label), result.value === null ? null : result.value.toLocaleString(), 'sm:w-32')}
           </div>
           {canChange && (
@@ -468,8 +483,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
         </div>
         {canChange && (
           <RowMoreMenu label={tAds('actionsFor', { name: o.name ?? o.id })} actions={[
-            ...(o.dailyBudget !== null ? [{ label: t('changeDaily'), onSelect: () => startEdit({ kind: 'daily_budget', object: o }) }] : []),
-            ...(o.lifetimeBudget !== null ? [{ label: t('changeLifetime'), onSelect: () => startEdit({ kind: 'lifetime_budget', object: o }) }] : []),
+            ...(o.dailyBudget !== null ? [{ label: t('changeDaily'), disabled: noMoney, onSelect: () => startEdit({ kind: 'daily_budget', object: o }) }] : []),
+            ...(o.lifetimeBudget !== null ? [{ label: t('changeLifetime'), disabled: noMoney, onSelect: () => startEdit({ kind: 'lifetime_budget', object: o }) }] : []),
             ...(o.level === 'adset' ? [{ label: t('changeEnd'), onSelect: () => startEdit({ kind: 'end_time', object: o }) }] : []),
             { label: t('rename'), onSelect: () => startEdit({ kind: 'name', object: o }) },
           ]} />
@@ -531,7 +546,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
           )}
         </div>
         <p className="px-4 text-xs text-muted-foreground">
-          {view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, currency) }) : t('noCap')}
+          {view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, primaryCurrency) }) : t('noCap')}
           {' · '}{view.syncedAt ? t('syncedAt', { time: when(view.syncedAt) }) : t('neverSynced')}
           <span role="status">{refreshing && <> · {t(refreshing)}</>}</span>
         </p>
@@ -594,7 +609,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               name={c.objectName ?? c.objectId}
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
               note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span>
-                : currencyRefused(c, currency) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span> : undefined}
+                : currencyRefused(c, currencyOf(c)) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span> : undefined}
               value={(
                 <>
                   <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'
@@ -620,7 +635,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
             <div className="space-y-1">
               <Label htmlFor="ad-edit-value">
                 {edit.kind === 'cap' || edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget'
-                  ? t('amountIn', { currency: currency ?? '' }) : edit.kind === 'end_time' ? t('endDate') : t('name')}
+                  ? t('amountIn', { currency: editCurrency(edit, primaryCurrency) ?? '' }) : edit.kind === 'end_time' ? t('endDate') : t('name')}
               </Label>
               {edit.kind === 'end_time' ? (
                 <DatePicker id="ad-edit-value" time variant="field" label={t('endDate')} value={draft} onChange={setDraft} />
@@ -631,8 +646,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               )}
               {(edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget') && (
                 <p className="text-xs text-muted-foreground">
-                  {t('currentValue', { amount: money(edit.kind === 'daily_budget' ? edit.object.dailyBudget : edit.object.lifetimeBudget, currency) })}
-                  {view.maxDailyBudget !== null && ` · ${t('capIs', { amount: money(view.maxDailyBudget, currency) })}`}
+                  {t('currentValue', { amount: money(edit.kind === 'daily_budget' ? edit.object.dailyBudget : edit.object.lifetimeBudget, edit.object.currency) })}
+                  {view.maxDailyBudget !== null && ` · ${t('capIs', { amount: money(view.maxDailyBudget, primaryCurrency) })}`}
                 </p>
               )}
               {edit.kind === 'end_time' && !edit.object.endTime && <p className="text-xs text-muted-foreground">{t('noEndDate')}</p>}
