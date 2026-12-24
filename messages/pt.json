@@ -18095,7 +18095,12 @@
         "refunds": "Reembolsos",
         "day": "Dia",
         "truncated": "Apenas os 100 produtos mais vendidos são mostrados.",
-        "note": "Os reembolsos são distribuídos entre os produtos de um pedido em proporção ao valor. Os totais por dia e por canal batem com o cartão de receita da página de análises."
+        "note": "Os reembolsos são distribuídos entre os produtos de um pedido em proporção ao valor. Os totais por dia e por canal batem com o cartão de receita da página de análises.",
+        "trendTitle": "Vendas líquidas por dia",
+        "channelTitle": "Vendas por canal",
+        "productsTitle": "Produtos mais vendidos",
+        "exportCsv": "Exportar CSV",
+        "fileName": "vendas-loja"
       },
       "tax": {
         "title": "Relatório de GST",
@@ -18128,7 +18133,8 @@
         "unitCost": "Custo unitário",
         "value": "Valor",
         "truncated": "As listas estão cortadas; os totais cobrem os primeiros 5000 itens.",
-        "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item."
+        "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item.",
+        "liveNote": "O estoque é o atual. Não segue o período."
       },
       "automations": {
         "title": "Automações",
@@ -18170,6 +18176,33 @@
           "recent": "Os pedidos são acompanhados por 7 dias após a mensagem, então os números dos dias recentes ainda podem crescer.",
           "cost": "O custo das mensagens é uma estimativa: elas são associadas por cliente e horário e calculadas pelo seu próprio preço médio na Meta nos últimos 30 dias.",
           "campaigns": "As vendas mostradas em Disparos são outro relatório. O mesmo pedido pode aparecer lá também, então não some os dois."
+        }
+      },
+      "kpi": {
+        "average": "Pedido médio",
+        "orders": "Pedidos pagos",
+        "bestDay": "Melhor dia"
+      },
+      "growth": {
+        "withOrders": "{name}, {count, plural, one {# pedido} other {# pedidos}}",
+        "otherCurrencies": "Somente em {currency}. Outras moedas ficam de fora.",
+        "buyers": {
+          "title": "Compradores novos e recorrentes",
+          "finding": "Compradores recorrentes trazem {share} das vendas",
+          "sub": "Vendas e pedidos conforme o comprador já tivesse comprado antes deste período."
+        },
+        "sources": {
+          "title": "De onde vêm as vendas",
+          "credit": "Cada venda conta uma vez e vale a primeira correspondência: um código de indicação, um clique em anúncio até 28 dias antes e depois uma campanha até 7 dias antes. Por isso os totais podem diferir das páginas de Anúncios e Campanhas."
+        },
+        "earned": {
+          "title": "O que seus anúncios trouxeram de volta",
+          "sub": "O que pagaram, com impostos e frete, as pessoas que clicaram em um anúncio nos 28 dias anteriores.",
+          "none": "Sem gasto com anúncios neste período.",
+          "open": "Abrir Anúncios",
+          "campaigns": "Campanhas por retorno",
+          "row": "{ratio}, {spend} gasto",
+          "unnamed": "Campanha sem nome"
         }
       }
     },

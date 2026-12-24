@@ -18095,7 +18095,12 @@
         "refunds": "Refunds",
         "day": "Day",
         "truncated": "Only the 100 best-selling products are shown.",
-        "note": "Refunds are spread over an order's products in proportion to their value. By-day and by-channel totals match the Revenue card on the Analytics page."
+        "note": "Refunds are spread over an order's products in proportion to their value. By-day and by-channel totals match the Revenue card on the Analytics page.",
+        "trendTitle": "Net sales per day",
+        "channelTitle": "Sales by channel",
+        "productsTitle": "Top products",
+        "exportCsv": "Export CSV",
+        "fileName": "store-sales"
       },
       "tax": {
         "title": "GST report",
@@ -18128,7 +18133,8 @@
         "unitCost": "Unit cost",
         "value": "Value",
         "truncated": "The lists are cut; the totals cover the first 5,000 items.",
-        "basis": "Cost is the unit cost of the newest purchase order line that received this item."
+        "basis": "Cost is the unit cost of the newest purchase order line that received this item.",
+        "liveNote": "Stock is as of now. It does not follow the period."
       },
       "automations": {
         "title": "Automations",
@@ -18170,6 +18176,33 @@
           "recent": "Orders are followed for 7 days after a message, so the figures for recent days can still grow.",
           "cost": "The message cost is an estimate: messages are matched by customer and time, and priced at your own average price at Meta in the last 30 days.",
           "campaigns": "Sales shown on Broadcasts are a separate report. The same order can appear there too, so do not add the two."
+        }
+      },
+      "kpi": {
+        "average": "Average order",
+        "orders": "Paid orders",
+        "bestDay": "Best day"
+      },
+      "growth": {
+        "withOrders": "{name}, {count, plural, one {# order} other {# orders}}",
+        "otherCurrencies": "In {currency} only. Other currencies are left out.",
+        "buyers": {
+          "title": "New and returning buyers",
+          "finding": "Returning buyers bring {share} of sales",
+          "sub": "Sales and orders by whether the buyer had bought before this period."
+        },
+        "sources": {
+          "title": "Where sales come from",
+          "credit": "Each sale counts once, and the first match wins: a referral code, an ad click up to 28 days before, then a campaign up to 7 days before. So totals can differ from the Ads and Campaign pages."
+        },
+        "earned": {
+          "title": "What your ads earned back",
+          "sub": "What people paid, with tax and shipping, after clicking an ad in the 28 days before.",
+          "none": "No ad spend in this period.",
+          "open": "Open Ads",
+          "campaigns": "Campaigns by return",
+          "row": "{ratio}, {spend} spent",
+          "unnamed": "Unnamed campaign"
         }
       }
     },

@@ -18095,7 +18095,12 @@
         "refunds": "Reembolsos",
         "day": "Día",
         "truncated": "Solo se muestran los 100 productos más vendidos.",
-        "note": "Los reembolsos se reparten entre los productos de un pedido en proporción a su valor. Los totales por día y por canal coinciden con la tarjeta de ingresos de la página de analítica."
+        "note": "Los reembolsos se reparten entre los productos de un pedido en proporción a su valor. Los totales por día y por canal coinciden con la tarjeta de ingresos de la página de analítica.",
+        "trendTitle": "Ventas netas por día",
+        "channelTitle": "Ventas por canal",
+        "productsTitle": "Productos más vendidos",
+        "exportCsv": "Exportar CSV",
+        "fileName": "ventas-tienda"
       },
       "tax": {
         "title": "Informe de GST",
@@ -18128,7 +18133,8 @@
         "unitCost": "Costo unitario",
         "value": "Valor",
         "truncated": "Las listas están recortadas; los totales cubren los primeros 5000 artículos.",
-        "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo."
+        "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo.",
+        "liveNote": "El inventario es el actual. No sigue el periodo."
       },
       "automations": {
         "title": "Automatizaciones",
@@ -18170,6 +18176,33 @@
           "recent": "Los pedidos se siguen durante 7 días después de un mensaje, así que las cifras de los días recientes aún pueden crecer.",
           "cost": "El costo de los mensajes es una estimación: se relacionan por cliente y hora, y se calculan con tu propio precio medio en Meta de los últimos 30 días.",
           "campaigns": "Las ventas que se ven en Difusiones son otro informe. El mismo pedido puede aparecer también allí, así que no sumes los dos."
+        }
+      },
+      "kpi": {
+        "average": "Pedido medio",
+        "orders": "Pedidos pagados",
+        "bestDay": "Mejor día"
+      },
+      "growth": {
+        "withOrders": "{name}, {count, plural, one {# pedido} other {# pedidos}}",
+        "otherCurrencies": "Solo en {currency}. Las demás monedas no se incluyen.",
+        "buyers": {
+          "title": "Compradores nuevos y recurrentes",
+          "finding": "Los compradores recurrentes aportan el {share} de las ventas",
+          "sub": "Ventas y pedidos según si el comprador ya había comprado antes de este periodo."
+        },
+        "sources": {
+          "title": "De dónde vienen las ventas",
+          "credit": "Cada venta cuenta una sola vez y gana la primera coincidencia: un código de referido, un clic en un anuncio hasta 28 días antes y luego una campaña hasta 7 días antes. Por eso los totales pueden diferir de las páginas de Anuncios y Campañas."
+        },
+        "earned": {
+          "title": "Lo que recuperaron tus anuncios",
+          "sub": "Lo que pagaron, con impuestos y envío, las personas que hicieron clic en un anuncio en los 28 días anteriores.",
+          "none": "No hay gasto en anuncios en este periodo.",
+          "open": "Abrir Anuncios",
+          "campaigns": "Campañas por retorno",
+          "row": "{ratio}, {spend} gastado",
+          "unnamed": "Campaña sin nombre"
         }
       }
     },
