@@ -22309,6 +22309,7 @@
     }
   },
   "ChannelGate": {
+    "loading": "Loading…",
     "loadFailed": "Couldn't load this section.",
     "retry": "Try again",
     "offTitle": "{channel} is turned off for this workspace",

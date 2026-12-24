@@ -22309,6 +22309,7 @@
     }
   },
   "ChannelGate": {
+    "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar esta seção.",
     "retry": "Tentar novamente",
     "offTitle": "O {channel} está desativado neste espaço de trabalho",
