@@ -31,6 +31,12 @@ function Column({ label, items, index, onPick }: { label: string; items: string[
     const next = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
     wheel.moved(next === index ? null : next)
   }
+  // A tapped or typed number is the choice itself, never one the wheel would pass on its way there.
+  const choose = (next: number) => {
+    wheel.moved(null)
+    if (box.current) box.current.scrollTop = next * ROW
+    onPick(next)
+  }
   const onKey = (e: KeyboardEvent) => {
     const last = items.length - 1
     let next = -1
@@ -39,7 +45,7 @@ function Column({ label, items, index, onPick }: { label: string; items: string[
     else if (e.key === "Home") next = 0
     else if (e.key === "End") next = last
     else if (/^\d$/.test(e.key)) {
-      const now = Date.now()
+      const now = e.timeStamp
       const text = (now - typed.current.at < 900 ? typed.current.text : "").slice(-1) + e.key
       typed.current = { text, at: now }
       next = items.findIndex((item) => Number(item) === Number(text))
@@ -47,7 +53,7 @@ function Column({ label, items, index, onPick }: { label: string; items: string[
       if (next < 0) return
     } else return
     e.preventDefault()
-    onPick(next)
+    choose(next)
   }
   return (
     <div ref={box} role="spinbutton" tabIndex={0} aria-label={label} aria-valuenow={index} aria-valuemin={0} aria-valuemax={items.length - 1} aria-valuetext={items[index]}
@@ -55,7 +61,7 @@ function Column({ label, items, index, onPick }: { label: string; items: string[
       className="relative h-45 min-w-14 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-xl outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-primary/60">
       <div aria-hidden style={{ paddingBlock: ROW * 2 }}>
         {items.map((item, i) => (
-          <div key={item} onClick={() => box.current?.scrollTo({ top: i * ROW, behavior: "smooth" })}
+          <div key={item} onClick={() => choose(i)}
             className={cn("flex h-9 cursor-pointer snap-center items-center justify-center text-lg tabular-nums transition-colors select-none", i === index ? "font-semibold text-foreground" : "text-muted-foreground")}>
             {item}
           </div>

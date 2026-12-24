@@ -743,7 +743,7 @@ export function Step2SelectAudience({
             {t('selectAudience.excludeTags')}
           </p>
         </div>
-        {tags.length === 0 ? (
+        {failed.tags ? loadError('tags') : tags.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t('selectAudience.noTagsFound')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
