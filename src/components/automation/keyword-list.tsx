@@ -298,9 +298,9 @@ function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
             <div role="radiogroup" aria-labelledby="new-keyword-match" className="grid grid-cols-2 gap-1 rounded-xl bg-muted/50 p-1">
               {MATCH_CHOICES.map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={match === m} onClick={() => setMatch(m)}
-                  className={cn('flex h-9 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
+                  className={cn('flex min-h-9 min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
                     match === m ? 'bg-card font-semibold text-foreground shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground')}>
-                  <span className="min-w-0 flex-1 truncate">{t(`match.${m}`)}</span>
+                  <span className="min-w-0 flex-1 leading-tight">{t(`match.${m}`)}</span>
                   {match === m && <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
                 </button>
               ))}

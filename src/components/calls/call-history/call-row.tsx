@@ -54,7 +54,8 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
           <span className={cn(missed && 'font-medium text-red-600 dark:text-red-400', status !== 'answered' && !missed && 'text-amber-700 dark:text-amber-400')}>
             {t(`statuses.${status}`)}
           </span>
-          {' · '}{call.number.label}
+          {/* The narrowest phones show the time here instead of the number's name. */}
+          <span className="hidden min-[360px]:inline">{' · '}{call.number.label}</span>
           {answeredBy && <span className="hidden sm:inline">{' · '}{answeredBy}</span>}
         </span>
         {call.returned === false && (

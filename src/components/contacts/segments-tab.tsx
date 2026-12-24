@@ -11,6 +11,8 @@ import { Copy, Download, Filter, Loader2, Megaphone, Pencil, Plus, Trash2, Users
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth/client';
+import { formatMoney } from '@/lib/format/money';
+import { useStoreCurrency } from './use-store-currency';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
@@ -55,6 +57,7 @@ export function SegmentsTab() {
 
   const [cards, setCards] = useState<SegmentCard[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const currency = useStoreCurrency(!!cards?.some((card) => card.filter.conditions.some((c) => c.field === 'shop_spend')));
   // v1.4-i: the automatic best-customer groups; null while the switch is off and for a viewer.
   const [rfm, setRfm] = useState<RfmOverview | null>(null);
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
@@ -199,7 +202,7 @@ export function SegmentsTab() {
       case 'shop_orders':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.value.toLocaleString(locale)}`;
       case 'shop_spend':
-        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${(c.value / 100).toLocaleString(locale)}`;
+        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${currency ? formatMoney(c.value, currency, { locale }) : '…'}`;
       case 'shop_order_date':
         return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'shop_bought':

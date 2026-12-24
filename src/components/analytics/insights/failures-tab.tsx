@@ -160,7 +160,7 @@ function GroupBars({ report: f }: { report: FailureReport }) {
   const percent = usePercent();
   if (!f.groups.length) return <Empty title={t('groupsEmpty')} text={t('groupsEmptyHint')} />;
   return (
-    <BarList label={t('groupsTitle')} max={Math.max(1, f.total)} rows={f.groups.map((g) => ({
+    <BarList wideNames label={t('groupsTitle')} max={Math.max(1, f.total)} rows={f.groups.map((g) => ({
       key: g.group, name: tg(g.group), value: g.total, color: g.group === 'meta_limit' ? CHART_COLORS.bad : undefined,
       text: format.number(g.total), share: percent(g.total, f.total),
     }))} />

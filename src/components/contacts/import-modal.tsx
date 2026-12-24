@@ -436,7 +436,7 @@ export function ImportModal({
                   if (dropped) void loadFile(dropped);
                 }}
                 className={cn(
-                  'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                  'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                   dragging ? 'border-primary/50 bg-primary/[0.06]' : 'border-border/80 bg-background/40 hover:border-primary/40 hover:bg-background/70'
                 )}
               >

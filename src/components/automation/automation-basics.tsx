@@ -298,7 +298,8 @@ function WhatsAppBasics() {
         if (!next) setAttempt((n) => n + 1);
       }}>
         <DialogContent className="slim-scroll max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-xl">
-          <DialogHeader>
+          {/* The card below shows the same name and explanation, so these are for screen readers only. */}
+          <DialogHeader className="sr-only">
             <DialogTitle>{t('whatsapp.iceBreakers')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">{t('whatsapp.iceBreakersHint')}</DialogDescription>
           </DialogHeader>

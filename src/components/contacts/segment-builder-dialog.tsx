@@ -27,19 +27,21 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
+import { currencyExponent } from '@/lib/commerce/money';
 import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
+import { useStoreCurrency } from './use-store-currency';
 import type { CustomField, Tag } from '@/types';
 import { DatePicker } from '@/components/ui/date-picker';
 
 type Field = AudienceCondition['field'];
-/** What a typed shop number is saved as: spend in hundredths, orders as a whole count. */
-export const storedNumber = (field: 'shop_orders' | 'shop_spend', typed: string) =>
-  Math.max(0, field === 'shop_spend' ? Math.round((Number(typed) || 0) * 100) : Math.floor(Number(typed) || 0));
+/** What a typed amount is saved as: a whole number of the currency's smallest unit (INR 2 decimals, JPY none). */
+export const spendToMinor = (typed: string, currency: string) =>
+  Math.max(0, Math.round((Number(typed) || 0) * 10 ** currencyExponent(currency)));
 
 const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
@@ -281,6 +283,7 @@ export function SegmentBuilderDialog({
 
   // Tracked chat links, ads and lead forms by name (every member may read them).
   const uses = (field: Field) => open && conditions.some((c) => c.field === field);
+  const currency = useStoreCurrency(uses('shop_spend'));
   const chatLinks = useNames(uses('chat_link'), chatLinksUrl, 'links');
   const ads = useNames(uses('ad'), adsUrl, 'rows');
   const leadForms = useNames(uses('lead_form'), leadFormsUrl, 'forms');
@@ -556,10 +559,16 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'at_least', label: t('ops.at_least') }, { value: 'at_most', label: t('ops.at_most') }]} />
-                    <Input aria-label={c.field === 'shop_orders' ? t('shopOrdersLabel') : t('shopSpendLabel')} type="number" min={0} step={c.field === 'shop_spend' ? 0.01 : 1} className="w-32"
-                      // Spend is stored in hundredths and typed as normal money.
-                      value={c.field === 'shop_spend' ? c.value / 100 : c.value}
-                      onChange={(e) => update(index, { ...c, value: storedNumber(c.field, e.target.value) })} />
+                    {c.field === 'shop_orders' ? (
+                      <Input aria-label={t('shopOrdersLabel')} type="number" min={0} className="w-32" value={c.value}
+                        onChange={(e) => update(index, { ...c, value: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+                    ) : (
+                      // Saved in the currency's smallest unit, typed as normal money.
+                      <Input aria-label={t('shopSpendLabel')} type="number" min={0} className="w-32" disabled={!currency}
+                        step={currency ? 10 ** -currencyExponent(currency) : undefined}
+                        value={currency ? c.value / 10 ** currencyExponent(currency) : ''}
+                        onChange={(e) => currency && update(index, { ...c, value: spendToMinor(e.target.value, currency) })} />
+                    )}
                     <span className="text-xs text-muted-foreground">{c.field === 'shop_spend' ? t('shopSpendHint') : t('shopCounted')}</span>
                   </>
                 )}

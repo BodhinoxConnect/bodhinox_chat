@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offersRfm, segmentFields, storedNumber } from './segment-builder-dialog';
+import { offersRfm, segmentFields, spendToMinor } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
@@ -20,8 +20,8 @@ describe('segment builder fields', () => {
     const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
     expect([offersRfm(false, null), offersRfm(false, other), offersRfm(false, using), offersRfm(true, null)]).toEqual([false, false, true, true]);
   });
-  it('save shop spend in hundredths and shop orders as a whole count', () => {
-    expect(['1250.50', '19.99', '1000', '', '-5'].map((v) => storedNumber('shop_spend', v))).toEqual([125050, 1999, 100000, 0, 0]);
-    expect(['3', '3.9', '', '-1'].map((v) => storedNumber('shop_orders', v))).toEqual([3, 3, 0, 0]);
+  it("save shop spend in the shop currency's smallest unit", () => {
+    expect(['1250.50', '19.99', '1000', '', '-5'].map((v) => spendToMinor(v, 'INR'))).toEqual([125050, 1999, 100000, 0, 0]);
+    expect([spendToMinor('5000', 'JPY'), spendToMinor('1.234', 'KWD')]).toEqual([5000, 1234]);
   });
 });

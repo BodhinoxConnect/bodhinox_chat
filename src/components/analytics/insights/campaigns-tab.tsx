@@ -250,7 +250,7 @@ export function CampaignsTab() {
           loading={automations.loading} refreshing={automations.refreshing} error={automations.error} onRetry={automations.retry}
           tools={<MiniToggle label={t('topMode')} value={metric} onChange={setMetric} options={[['runs', t('runs')], ['ctr', t('clickRate')]]} />}>
           {ranked.length ? (
-            <BarList label={t('topTitle')} max={metric === 'runs' ? undefined : 100} rows={ranked.slice(0, 10).map((x) => ({
+            <BarList wideNames label={t('topTitle')} max={metric === 'runs' ? undefined : 100} rows={ranked.slice(0, 10).map((x) => ({
               key: `${x.kind}-${x.id}`, name: x.name, value: metric === 'runs' ? x.runs : x.clickRate ?? 0,
               text: metric === 'runs' ? n(x.runs) : `${x.clickRate}%`, href: automationHref(x),
               action: t('openAutomation', { name: x.name }),

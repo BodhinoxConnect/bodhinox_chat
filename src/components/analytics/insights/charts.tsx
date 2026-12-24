@@ -700,17 +700,16 @@ export interface BarRow {
   share?: string;
 }
 
-/** Horizontal bars with their values; rows can be buttons or links. `limit` folds a long list behind "Show all". `low`, the lowest value, makes room before a shared zero line when it is below zero. */
-export function BarList({ rows, max, low = 0, label, limit }: { rows: BarRow[]; max?: number; low?: number; label: string; limit?: number }) {
+/** Horizontal bars with their values; rows can be buttons or links. `limit` folds a long list behind "Show all". `wideNames` gives long names half the row. `low`, the lowest value, makes room before a shared zero line when it is below zero. */
+export function BarList({ rows, max, low = 0, label, limit, wideNames }: { rows: BarRow[]; max?: number; low?: number; label: string; limit?: number; wideNames?: boolean }) {
   const t = useTranslations('Analytics.kit.bars');
   const [all, setAll] = useState(false);
   const shown = limit && !all ? rows.slice(0, limit) : rows;
   const both = low < 0;
   const top = both ? Math.max(0, ...rows.map((r) => r.value)) : max || Math.max(1, ...rows.map((r) => r.value));
   // On a phone the bar goes under its name, so the name has room to be read.
-  // A mark before the name (a flow, a rule) takes part of its column, so that column is wider.
   const cls = cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-start text-[13px] pointer-coarse:min-h-11',
-    rows.some((r) => r.lead) ? 'sm:grid-cols-[minmax(96px,55%)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(96px,30%)_minmax(0,1fr)_auto]');
+    wideNames ? 'sm:grid-cols-[minmax(96px,55%)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(96px,30%)_minmax(0,1fr)_auto]');
   const interactive = 'transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50';
   return (
     <>

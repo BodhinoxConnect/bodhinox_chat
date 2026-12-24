@@ -300,8 +300,11 @@ Checked: Hallmark's slop check on every file changed in round 1; about 41 screen
 Fixed:
 
 - Faint counts, call lengths, badges and letter counters darkened; faint tag names (about 2 to 1 contrast) now readable in light and dark.
-- Words no longer cut: notification titles, Instagram account defaults and time saved, names in "Top automations", Inbox filter choices on a phone, the small tiles in both chat menus ("Unread", "Remind", "Booking").
-- The spend condition in segments is typed and shown as normal money. Saved segments keep the same meaning.
+- Words no longer cut: notification titles, Instagram account defaults and time saved, Inbox filter choices on a phone, the small tiles in both chat menus ("Unread", "Remind", "Booking").
+- "Top automations" and "Why they failed" give names more room; the longest still end in "..." with the full name on hover.
+- The spend condition in segments is typed and shown as normal money in the shop's own currency, including ones without decimals such as yen. Saved segments keep the same meaning.
+- The Ice breakers window no longer says its name and explanation twice.
+- Call history on the narrowest phones shows the whole call result instead of a cut number name; the choices in "Add keyword" are no longer cut.
 - "Interactive message" no longer opens with a red error before anything is typed.
 - Bigger remove buttons on keywords and a bigger tap area on "Fix it".
 - Leftover arrow and dash decorations removed; empty lists say what to add first.
@@ -313,9 +316,21 @@ Second look: the changed Inbox menus, filter, message window, tags, segment mone
 - White words on the blue and red buttons stay as they are (contrast 3.0 to 3.6). It is the theme's own colour; changing it changes every screen.
 - One-line list descriptions and long chart names may still end in "...". Two lines everywhere would make the lists much longer.
 - The phone top bar still shortens "Campaigns" and "Automation" at 320px.
+- A button that repeats its window's title ("Add keyword" opens "Add keyword") stays: it confirms the right window opened.
+- "The store" and "Message" appear twice in two builder windows: once as the field's name or value, once in the preview. Kept.
+- One-line keyword rows still cut the automation's name on phones; the row opens the automation.
 - Hallmark's own look (its fonts, colours and stamp) was not used; only its checks were.
+
+## Changed parts that also show on other screens
+
+- The interactive message builder (also used by quick replies in Settings), the "WhatsApp needs attention" banner, the Inbox filter picker (also used in Contacts).
+
+## Changed, not opened again afterwards
+
+- Remove buttons on keyword and product chips inside the flow builder, the sending audience's tag buttons in a campaign, the automation log line, tag colours in Edit contact and Import contacts. Type check, lint and tests pass on them.
 
 ## Found, not changed (another session's files)
 
 - Send products window (`src/components/commerce/catalog/send-product-dialog.tsx`) at 320px: its three tabs are cut to "One ...", "Prod...", "Catal...", its headings are in capitals and product names are cut.
+- Instagram subscription settings: small information text.
 - Add appointment window at 320px: "Shared calendar" is cut.
