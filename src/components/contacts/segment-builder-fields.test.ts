@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offersAudienceTools, offersRfm, segmentFields, withSaved } from './segment-builder-dialog';
+import { offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
@@ -35,5 +35,9 @@ describe('segment builder fields', () => {
     expect(withSaved(options, 'a', 'gone')).toBe(options);
     expect(withSaved(options, '', 'gone')).toBe(options);
     expect(withSaved(options, 'b', 'gone')).toEqual([...options, { value: 'b', label: 'gone' }]);
+  });
+  it("save shop spend in the shop currency's smallest unit", () => {
+    expect(['1250.50', '19.99', '1000', '', '-5'].map((v) => spendToMinor(v, 'INR'))).toEqual([125050, 1999, 100000, 0, 0]);
+    expect([spendToMinor('5000', 'JPY'), spendToMinor('1.234', 'KWD')]).toEqual([5000, 1234]);
   });
 });

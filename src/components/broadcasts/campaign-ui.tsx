@@ -11,7 +11,6 @@ import { ChevronDown, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PageHeader } from '@/components/ui/page-header';
 import { nextIndex } from '@/components/ui/segmented-control';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import {
@@ -20,21 +19,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-/** The Campaigns screens' large title: the shared PageHeader, `actions` as its primary action. */
-export function CampaignHeader({
-  title,
-  description,
-  actions,
-  className,
-}: {
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  className?: string;
-}) {
-  return <PageHeader title={title} subtitle={description} primaryAction={actions} className={cn('mb-0', className)} />;
-}
 
 export type PillTab<T extends string> = { value: T; label: string; count?: number };
 
@@ -214,14 +198,6 @@ export function StatusPill({
     >
       {pulse && <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />}
       {children}
-    </span>
-  );
-}
-
-export function IconTile({ icon: Icon, className }: { icon: ComponentType<{ className?: string }>; className?: string }) {
-  return (
-    <span className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary', className)} aria-hidden>
-      <Icon className="size-[18px]" />
     </span>
   );
 }

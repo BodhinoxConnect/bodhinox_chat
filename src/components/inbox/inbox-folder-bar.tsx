@@ -71,12 +71,34 @@ export function InboxFolderBar({
   active,
   onPick,
   label,
+  history,
 }: {
   entries: readonly FolderEntry[];
   active: InboxFilter;
   onPick: (value: InboxFilter) => void;
   label: string;
+  /** Chats whose reply window has closed: a place of its own, before the labels. */
+  history?: { label: string; count?: number; selected: boolean; onPick: () => void };
 }) {
+  const chip = (key: string, text: string, count: number | undefined, on: boolean, pick: () => void, color?: LabelColor) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={on}
+      data-folder={key}
+      onClick={pick}
+      className={cn(
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:relative pointer-coarse:h-9 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1',
+        on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      )}
+    >
+      {color && <LabelDot color={color} />}
+      <span className="max-w-28 truncate">{text}</span>
+      {count !== undefined && <span className="tabular-nums">{count}</span>}
+    </button>
+  );
+  const entryChip = (entry: FolderEntry) =>
+    chip(entry.value, entry.label, entry.count, !history?.selected && entry.value === active, () => onPick(entry.value), entry.color);
   return (
     <div
       role="group"
@@ -86,26 +108,9 @@ export function InboxFolderBar({
       // Scrolls sideways; the right edge fades so a chip cut by the edge reads as "more this way".
       className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 pe-6 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
     >
-      {entries.map((entry) => {
-        const on = entry.value === active;
-        return (
-          <button
-            key={entry.value}
-            type="button"
-            aria-pressed={on}
-            data-folder={entry.value}
-            onClick={() => onPick(entry.value)}
-            className={cn(
-              'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:h-11',
-              on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            )}
-          >
-            {entry.color && <LabelDot color={entry.color} />}
-            <span className="max-w-28 truncate">{entry.label}</span>
-            {entry.count !== undefined && <span className="tabular-nums opacity-70">{entry.count}</span>}
-          </button>
-        );
-      })}
+      {entries.filter((entry) => !entry.color).map(entryChip)}
+      {history && chip('history', history.label, history.count, history.selected, history.onPick)}
+      {entries.filter((entry) => entry.color).map(entryChip)}
     </div>
   );
 }

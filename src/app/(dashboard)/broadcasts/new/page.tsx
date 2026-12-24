@@ -34,7 +34,7 @@ import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
 import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
-import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-display';
+import { InstagramPhonePreview } from '@/components/broadcasts/instagram-phone-preview';
 import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
 import { previewTemplate } from '@/components/broadcasts/wizard-preview';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
@@ -43,7 +43,6 @@ import { TemplatePhonePreview } from '@/components/templates/template-phone-prev
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
-import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 // With its switch on, a template still in review can be used too: the campaign sends once Meta approves it.
@@ -82,7 +81,6 @@ function NewBroadcastWizard() {
   const editingDraft = params.get('draft') === '1';
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
-  const { account } = useAuth();
   const locale = useLocale();
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const { data: channelState } = useWorkspaceChannels();
@@ -185,6 +183,8 @@ function NewBroadcastWizard() {
   const step = stepKey && steps.includes(stepKey) ? stepKey : steps[0];
   const currentStep = steps.indexOf(step);
   const go = (key: StepKey) => setStepKey(key);
+  // Next sits at the end of a long step: the new one starts at its top.
+  useEffect(() => { document.querySelector('.studio-main')?.scrollTo({ top: 0 }); }, [step]);
   /** Back from the first content step: the channel choice when there is one, else the list. */
   const backToStart = () => (showDetails ? go('details') : router.push('/broadcasts'));
 
@@ -473,12 +473,24 @@ function NewBroadcastWizard() {
     : t(`steps.${key}`));
 
   return (
-    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
-      <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
-
-      {/* Step Indicator: underlined steps, numbered dots; finished steps can be revisited. */}
-      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl">
+      {/* Steps down the left on a wide screen (like AiSensy), the step in the middle, the phone preview on the right;
+          on smaller screens the steps are an underlined row above. Finished steps can be revisited.
+          The phone starts beside the title, so the whole of it shows on a laptop screen. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_auto_1fr] min-[75rem]:grid-cols-[172px_minmax(0,1fr)_300px] min-[75rem]:grid-rows-[auto_1fr]">
+      <PageHeader
+        className="mb-0 min-[75rem]:col-span-2"
+        title={t('title')}
+        subtitle={t('subtitle')}
+        primaryAction={audienceCount !== null && (
+          <p className="flex items-baseline gap-2" aria-live="polite">
+            <Users className="size-4 self-center text-primary" aria-hidden />
+            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
+            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
+          </p>
+        )}
+      />
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] min-[75rem]:sticky min-[75rem]:top-4 min-[75rem]:flex-col min-[75rem]:gap-0.5 min-[75rem]:self-start min-[75rem]:overflow-visible">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -487,15 +499,15 @@ function NewBroadcastWizard() {
             <li
               key={key}
               aria-current={isActive ? 'step' : undefined}
-              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
-                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-1 border-primary text-muted-foreground' : 'flex-none border-border text-muted-foreground sm:flex-1'
+              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 min-[75rem]:flex-none min-[75rem]:border-b-0 ${
+                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-none border-primary text-muted-foreground sm:flex-1' : 'flex-none border-border text-muted-foreground sm:flex-1'
               }`}
             >
               <button
                 type="button"
                 disabled={!isCompleted || isProcessing || igSending}
-                onClick={() => setStepKey(key)}
-                className="flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default"
+                onClick={() => go(key)}
+                className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default min-[75rem]:w-full min-[75rem]:rounded-[10px] min-[75rem]:px-2.5 min-[75rem]:py-2 ${isActive ? 'min-[75rem]:bg-card min-[75rem]:shadow-[var(--depth)]' : 'min-[75rem]:enabled:hover:bg-foreground/[0.04]'}`}
               >
                 <span
                   className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
@@ -508,7 +520,7 @@ function NewBroadcastWizard() {
                 >
                   {isCompleted ? <Check className="size-3" /> : index + 1}
                 </span>
-                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline'}>
+                <span className={isActive ? 'truncate' : 'truncate max-sm:sr-only'}>
                   {stepLabel(key)}
                 </span>
               </button>
@@ -517,11 +529,9 @@ function NewBroadcastWizard() {
         })}
       </ol>
 
-      {/* Step content on the left; the phone preview stays in view on the right. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
+      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-2xl bg-card p-4 shadow-[var(--depth)] sm:p-6">
         <div
-          className="transition-all duration-300 ease-in-out"
+          className="transition-opacity duration-300"
           style={{
             opacity: isProcessing ? 0.6 : 1,
             pointerEvents: isProcessing ? 'none' : 'auto',
@@ -553,7 +563,7 @@ function NewBroadcastWizard() {
             />
           )}
           {step === 'template' && abOffered && (
-            <div className="mb-6 rounded-xl border border-border bg-card p-4">
+            <div className="mb-6 rounded-xl border border-border p-4">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
                 <span className="flex items-center gap-1">
                   {tc('abTest.title')}
@@ -699,18 +709,9 @@ function NewBroadcastWizard() {
         </div>
       </div>
 
-      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        {audienceCount !== null && (
-          <p className="flex items-baseline justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3" aria-live="polite">
-            <Users className="size-4 self-center text-primary" aria-hidden />
-            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
-            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
-          </p>
-        )}
+      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="lg:sticky lg:-top-5 lg:-mt-5 lg:self-start lg:col-start-2 lg:row-start-1 lg:row-end-4 min-[75rem]:col-start-3 min-[75rem]:row-end-3">
         {channel === 'instagram' ? (
-          <PhoneFrame who={account?.name || tc('message.yourBusiness')}>
-            <TextBubble text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
-          </PhoneFrame>
+          <InstagramPhonePreview text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
         ) : (
           <TemplatePhonePreview
             template={preview}

@@ -19,7 +19,7 @@ export function totalsByCurrency(rows: Pick<OverviewRow, 'currency' | 'count' | 
 
 const count = (rows: OverviewRow[]) => rows.reduce((n, r) => n + r.count, 0);
 
-/** The three summary cards: open value, won value and the win rate of closed deals. */
+/** The view switch: open, won and lost value, and the win rate of closed deals. */
 export function summarizeOverview(rows: OverviewRow[]) {
   const open = rows.filter((r) => r.status === 'open');
   const won = rows.filter((r) => r.status === 'won');
@@ -27,7 +27,7 @@ export function summarizeOverview(rows: OverviewRow[]) {
   const wonCount = count(won), lostCount = count(lost);
   return {
     open: totalsByCurrency(open), openCount: count(open),
-    won: totalsByCurrency(won), wonCount, lostCount,
+    won: totalsByCurrency(won), wonCount, lost: totalsByCurrency(lost), lostCount,
     winRate: wonCount + lostCount > 0 ? Math.round((wonCount / (wonCount + lostCount)) * 100) : null,
   };
 }

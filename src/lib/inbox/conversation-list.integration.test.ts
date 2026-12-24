@@ -255,6 +255,34 @@ describe.skipIf(!ownerUrl || !appUrl)('inbox list paging and bulk actions on Pos
     await expect(bulkConversationAction(asOwner, { action: { type: 'drop' }, target: { ids: [idsB[0]] } })).rejects.toMatchObject({ code: 'invalid_request' });
   });
 
+  it('puts every chat in either All (current) or History (expired), and counts them by the same rule', async () => {
+    // B's five chats: written to an hour ago, written to 30 hours ago, only our template, no message at all, and undated.
+    const [open, old, template, empty, undated] = idsB;
+    const message = (conversation: string, sender: string, hours: number) => owner.query(
+      "INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at) VALUES($1,$2,$3,'text','x','delivered',now() - $4 * interval '1 hour')",
+      [accountB, conversation, sender, hours]);
+    await message(open, 'customer', 1);
+    await message(old, 'customer', 30);
+    await message(old, 'agent', 1);
+    await message(template, 'agent', 1);
+    await owner.query('UPDATE conversations SET last_message_at=now() WHERE id=ANY($1::uuid[])', [[open, old, template, empty]]);
+    await owner.query('UPDATE conversations SET last_message_at=NULL WHERE id=$1', [undated]);
+    const list = async (session: InboxListQuery['session']) => {
+      const page = await listInboxConversations(asB, query({ session }));
+      return { ids: page.conversations.map((row) => row.id).sort(), counts: page.counts! };
+    };
+    const [all, current, expired] = [await list('all'), await list('current'), await list('expired')];
+    expect(current.ids).toEqual([open]);
+    expect(expired.ids).toEqual([old, template, empty, undated].sort());
+    expect([...current.ids, ...expired.ids].sort()).toEqual(all.ids);
+    expect(all.counts.windows).toEqual({ active: 1, expired: 4 });
+    expect([current.counts.total, expired.counts.total, all.counts.total]).toEqual([current.ids.length, expired.ids.length, all.ids.length]);
+    // The badge beside History is All minus the open windows.
+    expect(all.counts.views.all - all.counts.activeWindow).toBe(expired.ids.length);
+    // Realtime checks place them the same way.
+    expect((await matchInboxConversations(asB, query({ session: 'expired' }), { ids: idsB })).removedIds).toEqual([open]);
+  });
+
   it('From ads (ie-d): only this workspace\'s visible ad chats, with the free window times, and only while the switch is on', async () => {
     const chats = (await owner.query('SELECT id::text, contact_id::text FROM conversations WHERE account_id=$1 AND assigned_agent_id IS NULL ORDER BY id LIMIT 3', [accountA])).rows as { id: string; contact_id: string }[];
     const [replied, late, other] = chats;

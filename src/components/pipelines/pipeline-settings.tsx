@@ -31,7 +31,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
+  Check,
   Trash2,
   Plus,
   GripVertical,
@@ -62,7 +64,6 @@ interface PipelineSettingsProps {
   stages: PipelineStage[];
   onPipelinesChanged: () => void;
   onStagesChanged: () => void;
-  onCreateNewPipeline: () => void;
 }
 
 export function PipelineSettings({
@@ -72,7 +73,6 @@ export function PipelineSettings({
   stages,
   onPipelinesChanged,
   onStagesChanged,
-  onCreateNewPipeline,
 }: PipelineSettingsProps) {
   const t = useTranslations("Pipelines.settings");
   const db = createClient();
@@ -214,16 +214,16 @@ export function PipelineSettings({
 
             <div className="grid flex-1 gap-4 overflow-y-auto p-4">
               <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("pipelineName")}</Label>
+                <Label htmlFor="pipeline-name">{t("pipelineName")}</Label>
                 <Input
+                  id="pipeline-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="border-border bg-card text-foreground"
                 />
               </div>
 
               <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("stages")}</Label>
+                <h3 className="text-sm font-medium text-foreground">{t("stages")}</h3>
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
@@ -233,7 +233,7 @@ export function PipelineSettings({
                     items={localStages.map((s) => s.id)}
                     strategy={verticalListSortingStrategy}
                   >
-                    <div className="space-y-2">
+                    <div className="divide-y divide-separator rounded-2xl bg-muted/60">
                       {localStages.map((stage, index) => (
                         <SortableStageRow
                           key={stage.id}
@@ -258,30 +258,14 @@ export function PipelineSettings({
                 </DndContext>
 
                 {/* Add new stage */}
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {STAGE_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setNewStageColor(color)}
-                      className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
-                      style={{
-                        backgroundColor: color,
-                        borderColor:
-                          newStageColor === color
-                            ? "var(--foreground)"
-                            : "transparent",
-                      }}
-                      aria-label={t("pickColor", { color })}
-                    />
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 ps-9 pe-2">
+                  <ColorSwatch value={newStageColor} onChange={setNewStageColor} colors={STAGE_COLORS} t={t} />
                   <Input
                     value={newStageName}
                     onChange={(e) => setNewStageName(e.target.value)}
                     placeholder={t("newStageNamePlaceholder")}
-                    className="border-border bg-card text-sm text-foreground"
+                    aria-label={t("newStageNamePlaceholder")}
+                    className="text-sm"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleAddStage();
                     }}
@@ -291,9 +275,9 @@ export function PipelineSettings({
                     size="sm"
                     onClick={handleAddStage}
                     disabled={!newStageName.trim()}
-                    className="shrink-0 border-border bg-transparent text-muted-foreground hover:bg-muted"
+                    className="shrink-0"
                   >
-                    <Plus className="mr-1 h-3 w-3" />
+                    <Plus aria-hidden />
                     {t("add")}
                   </Button>
                 </div>
@@ -301,7 +285,7 @@ export function PipelineSettings({
 
               {tasksOn && (
                 <div className="grid gap-2">
-                  <Label htmlFor="pipeline-closing-reminder" className="text-muted-foreground">{t("closingReminder.label")}</Label>
+                  <Label htmlFor="pipeline-closing-reminder" >{t("closingReminder.label")}</Label>
                   <OptionSelect
                     id="pipeline-closing-reminder"
                     aria-label={t("closingReminder.label")}
@@ -316,35 +300,25 @@ export function PipelineSettings({
                 </div>
               )}
 
-              <Button
-                variant="outline"
-                onClick={onCreateNewPipeline}
-                className="w-full border-border bg-transparent text-muted-foreground hover:bg-muted"
-              >
-                <Plus className="mr-1 h-3 w-3" />
-                {t("createNewPipeline")}
-              </Button>
             </div>
 
             <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
               <Button
-                variant="destructive"
+                variant="ghost"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="mr-auto"
+                className="mr-auto text-destructive"
               >
                 {t("deletePipeline")}
               </Button>
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                className="border-border bg-transparent text-muted-foreground hover:bg-muted"
               >
                 {t("cancel")}
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={saving || !name.trim()}
-                className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {saving ? t("saving") : t("saveChanges")}
               </Button>
@@ -394,7 +368,7 @@ function SortableStageRow({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 rounded-xl border border-border bg-card p-2"
+      className="flex min-h-11 items-center gap-2 px-2.5 py-1"
     >
       <button
         type="button"
@@ -409,7 +383,8 @@ function SortableStageRow({
       <Input
         value={stage.name}
         onChange={(e) => onNameChange(e.target.value)}
-        className="h-7 flex-1 border-transparent bg-transparent text-sm text-foreground focus:border-border"
+        aria-label={t("stageName")}
+        className="h-8 flex-1 border-transparent bg-transparent px-2 text-sm text-foreground hover:bg-card focus:bg-card"
       />
       <Button
         variant="ghost"
@@ -438,38 +413,32 @@ function ColorSwatch({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="h-4 w-4 rounded-full border border-border"
-        style={{ backgroundColor: value }}
-        aria-label={t("changeColor")}
-      />
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-6 z-20 flex flex-wrap gap-1 rounded-lg border border-border bg-popover p-2 shadow-lg w-36">
-            {colors.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={t("pickColor", { color: c })}
-                onClick={() => {
-                  onChange(c);
-                  setOpen(false);
-                }}
-                className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
-                style={{
-                  backgroundColor: c,
-                  borderColor:
-                    c === value ? "var(--foreground)" : "transparent",
-                }}
-              />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger aria-label={t("changeColor")}
+        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11">
+        <span aria-hidden className="size-3.5 rounded-full" style={{ backgroundColor: value }} />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-2">
+        <div className="grid grid-cols-5 gap-1">
+          {colors.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={t("pickColor", { color: c })}
+              aria-pressed={c === value}
+              onClick={() => {
+                onChange(c);
+                setOpen(false);
+              }}
+              className="grid size-8 cursor-pointer place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            >
+              <span aria-hidden className="grid size-5 place-items-center rounded-full text-white" style={{ backgroundColor: c }}>
+                {c === value && <Check className="size-3" strokeWidth={3} />}
+              </span>
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

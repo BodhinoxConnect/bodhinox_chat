@@ -198,7 +198,8 @@
     "leads": "Leads",
     "allCampaigns": "Toutes les campagnes",
     "allProducts": "Tous les produits",
-    "alwaysOn": "Réponses permanentes"
+    "alwaysOn": "Réponses permanentes",
+    "callHistory": "Historique des appels"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 non lue} other {Notifications, # non lues}}",
@@ -276,13 +277,18 @@
       "heroDescription": "Vos conversations, vos relations et vos opportunités, au même endroit.",
       "openInbox": "Ouvrir la boîte de réception",
       "aiLabel": "BODHINOX / INTELLIGENCE",
-      "greeting": "Bonjour, {name}"
+      "greeting": "Bonjour {name}, bienvenue sur Bodhinox",
+      "seeAnalytics": "Voir les analyses",
+      "channels": "Canaux",
+      "workspace": "Espace de travail",
+      "help": "Aide et analyses",
+      "setupGuide": "Guide de configuration"
     },
     "quickActions": {
-      "newContact": "Nouveau contact",
-      "newDeal": "Nouveau lead",
-      "newBroadcast": "Nouvelle diffusion",
-      "newAutomation": "Nouvelle automatisation",
+      "newContact": "Ajouter un contact",
+      "newDeal": "Ajouter un lead",
+      "newBroadcast": "Ajouter une campagne",
+      "newAutomation": "Ajouter une automatisation",
       "instagramHome": "Accueil Instagram"
     },
     "activityFeed": {
@@ -317,15 +323,10 @@
       }
     },
     "conversationsChart": {
-      "title": "Conversations au fil du temps",
-      "days": "{count} jours",
-      "rangeLabel": "Période",
+      "title": "Messages au fil du temps",
       "noActivity": "Aucun message sur cette période",
       "incoming": "Entrants",
-      "outgoing": "Sortants",
-      "tooltipIncoming": "{count} entrants",
-      "tooltipOutgoing": "{count} sortants",
-      "ariaLabel": "Conversations par jour"
+      "outgoing": "Sortants"
     },
     "pipelineDonut": {
       "title": "Valeur du pipeline",
@@ -334,21 +335,11 @@
       "total": "Total",
       "ariaLabel": "Valeur du pipeline par étape"
     },
-    "responseTimeChart": {
-      "title": "Première réponse médiane",
-      "target": "objectif {minutes} min",
-      "thisWeek": "Cette semaine :",
-      "lastWeek": "Semaine dernière :",
-      "noReplies": "Aucune réponse enregistrée pour le moment",
-      "avgMinutes": "Minutes médianes"
-    },
     "emptyState": {
       "title": "Pas encore assez de données"
     },
     "operations": {
       "title": "Opérations",
-      "range": "Période",
-      "days": "{count} derniers jours",
       "error": "Impossible d’actualiser les opérations. Les données déjà chargées peuvent être obsolètes.",
       "retry": "Réessayer",
       "loading": "Chargement des opérations…",
@@ -392,39 +383,48 @@
       "topFailingFlow": "Flux le plus en échec : {name}",
       "automations": "Automatisations",
       "flows": "Flux",
-      "latestBroadcast": "Dernière diffusion",
+      "latestBroadcast": "Dernière campagne",
       "delivered": "Distribués",
       "read": "Lus",
       "replied": "Avec réponse",
-      "broadcastEmpty": "Aucune diffusion pour le moment.",
+      "broadcastEmpty": "Aucune campagne pour le moment.",
       "health": {
         "connected": "Connecté",
         "disconnected": "Déconnecté",
         "unavailable": "État indisponible",
         "loading": "Vérification de la connexion…",
-        "quality": "Qualité : {value}",
-        "limit": "Limite de messages : {value}",
         "perDay": "{count} / jour",
         "unlimited": "Illimité",
         "unknown": "Inconnu",
-        "settings": "Paramètres de connexion",
         "retry": "Réessayer",
         "ratings": {
           "GREEN": "Bonne",
           "YELLOW": "Moyenne",
           "RED": "Faible",
           "UNKNOWN": "Inconnue"
-        }
-      }
+        },
+        "connectHint": "Connectez votre numéro professionnel pour commencer à discuter.",
+        "connect": "Connecter",
+        "manage": "Gérer",
+        "qualityLabel": "Note de qualité",
+        "limitLabel": "Limite de messages",
+        "attention": "Action requise",
+        "notConnected": "Non connecté",
+        "instagramHint": "Connectez un compte pour répondre aux messages et aux commentaires.",
+        "apiStatus": "API WhatsApp Business :",
+        "live": "En service",
+        "currentPlan": "Forfait actuel :",
+        "viewPlans": "Voir les forfaits"
+      },
+      "period": "Tous les canaux, {count} derniers jours"
     },
     "onboarding": {
-      "title": "Premiers pas",
       "progress": "{done} sur {total} terminés",
       "dismiss": "Masquer la liste",
       "steps": {
         "whatsapp": "Connecter un numéro WhatsApp",
         "contacts": "Ajouter ou importer des contacts",
-        "templates": "Créer un modèle de message",
+        "templates": "Ajouter un modèle de message",
         "automation": "Créer un flux ou une automatisation",
         "team": "Inviter un collègue"
       },
@@ -433,7 +433,46 @@
         "allowMessages": "Activer « Autoriser l’accès aux messages » dans Instagram",
         "firstCommentAutomation": "Créer votre première automatisation de commentaires"
       },
-      "channel": "Canal"
+      "channel": "Canal",
+      "done": "terminé",
+      "hints": {
+        "whatsapp": "Associez le numéro auquel vos clients écrivent pour recevoir les discussions ici.",
+        "contacts": "Ajoutez des personnes une par une ou importez un fichier.",
+        "templates": "WhatsApp exige un modèle approuvé avant que vous puissiez écrire en premier.",
+        "instagramConnect": "Les messages et commentaires Instagram arrivent ensuite dans votre boîte de réception.",
+        "instagramAllowMessages": "C’est une option de l’application Instagram. Sans elle, les messages ne peuvent pas arriver dans votre boîte de réception.",
+        "instagramCommentAutomation": "Répondez automatiquement à un commentaire et poursuivez en message privé.",
+        "automation": "Laissez les questions courantes trouver réponse en votre absence.",
+        "team": "Partagez la boîte de réception et attribuez-vous des discussions."
+      },
+      "actions": {
+        "whatsapp": "Connecter",
+        "contacts": "Ajouter des contacts",
+        "templates": "Ajouter un modèle",
+        "instagramConnect": "Connecter",
+        "instagramAllowMessages": "Ouvrir les paramètres",
+        "instagramCommentAutomation": "Ajouter une automatisation",
+        "automation": "Ajouter une automatisation",
+        "team": "Inviter"
+      },
+      "titles": {
+        "whatsapp": "Configurez votre compte WhatsApp Business",
+        "instagram": "Configurez votre compte Instagram"
+      },
+      "left": "{count, plural, one {# étape restante} other {# étapes restantes}}",
+      "allSteps": "Toutes les étapes",
+      "guide": "Guide de configuration",
+      "need": "Ce qu’il vous faut :",
+      "needs": {
+        "whatsapp": "un numéro de téléphone pour votre entreprise et un identifiant Facebook.",
+        "contacts": "des noms avec leurs numéros de téléphone, ou un fichier CSV.",
+        "templates": "le texte que vous voulez envoyer. WhatsApp le vérifie ensuite.",
+        "instagramConnect": "un compte professionnel Instagram et ses identifiants.",
+        "instagramAllowMessages": "le téléphone avec votre application Instagram.",
+        "instagramCommentAutomation": "un mot à repérer et la réponse à envoyer.",
+        "automation": "une question fréquente de vos clients, et sa réponse.",
+        "team": "l’adresse e-mail de votre collègue."
+      }
     },
     "nextMoves": {
       "title": "Prochaines étapes",
@@ -456,11 +495,58 @@
       "adSpendNone": "Connectez les publicités Meta pour voir les dépenses",
       "aiHandled": "Traitées par Khaga AI aujourd’hui",
       "aiHandledSub": "{week} en 7 jours, closes sans intervention humaine",
-      "failed": "Les chiffres de l’activité n’ont pas été chargés."
+      "failed": "Les chiffres de l’activité n’ont pas été chargés.",
+      "title": "Votre entreprise",
+      "profile": "Voir le profil de l’entreprise",
+      "settings": "Paramètres de l’espace de travail"
     },
     "templates": {
       "seeAll": "Tout voir",
       "title": "Commencer avec un modèle"
+    },
+    "usage": {
+      "title": "Utilisation du forfait",
+      "seeAll": "Tout voir",
+      "upgrade": "Changer de forfait"
+    },
+    "tools": {
+      "title": "Outils",
+      "link": {
+        "title": "Lien WhatsApp et code QR",
+        "sub": "Partagez-le partout pour lancer une discussion."
+      },
+      "website": {
+        "title": "Bouton de discussion pour site web",
+        "sub": "Permettez aux visiteurs de vous écrire depuis votre site."
+      },
+      "store": {
+        "title": "Boutique en ligne",
+        "sub": "Vendez depuis votre propre page de boutique."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "Envoyez un message à de nombreux clients",
+        "sub": "Partagez une offre ou une nouveauté avec un groupe choisi sur WhatsApp.",
+        "action": "Ajouter une campagne",
+        "message": "Nouveauté : le cabas en cuir",
+        "cta": "Acheter",
+        "reply": "Je veux l’acheter",
+        "reply2": "Il est en stock ?",
+        "reply3": "D’autres couleurs ?"
+      },
+      "ads": {
+        "title": "Des publicités qui ouvrent une discussion WhatsApp",
+        "sub": "Les gens touchent votre publicité Facebook ou Instagram et vous écrivent.",
+        "action": "Ouvrir les publicités",
+        "sponsored": "Sponsorisé",
+        "cta": "Discuter sur WhatsApp",
+        "business": "Votre entreprise",
+        "ask": "Bonjour ! J’ai vu votre publicité. Est-ce disponible ?",
+        "answer": "Oui ! Voulez-vous voir d’autres photos ?"
+      },
+      "pause": "Mettre l’animation en pause",
+      "play": "Lire l’animation"
     }
   },
   "Inbox": {
@@ -479,7 +565,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® n’est pas connecté. Accédez aux Paramètres pour connecter votre compte.",
-      "openConversationFailed": "Impossible d’ouvrir cette conversation. Réessayez."
+      "openConversationFailed": "Impossible d’ouvrir cette conversation. Réessayez.",
+      "moreBanners": "{count} de plus",
+      "fewerBanners": "Afficher moins"
     },
     "conversationList": {
       "viewingDot": "Un collègue a ouvert cette discussion",
@@ -511,7 +599,7 @@
       "slaDueIn": "Répondre dans {value}{unit, select, m { min} h { h} other { j}}",
       "slaOverdue": "En retard de {value}{unit, select, m { min} h { h} other { j}}",
       "filterMyTeam": "Mon équipe",
-      "addFilter": "Filtrer",
+      "addFilter": "Filtres",
       "filterStatus": "Statut",
       "saveAsView": "Enregistrer comme vue",
       "saveView": "Enregistrer",
@@ -589,7 +677,8 @@
       "bulkConfirmMatching": "Cela modifie toutes les conversations qui correspondent au filtre, y compris celles qui ne sont pas encore chargées.",
       "bulkConfirmResolve": "Les conversations résolues quittent la vue « Ouvertes ».",
       "loadingMore": "Chargement de la suite",
-      "websiteVisitor": "Visiteur du site"
+      "websiteVisitor": "Visiteur du site",
+      "olderInHistory": "Aucun message au cours des dernières 24 heures. Les discussions plus anciennes sont dans l’historique."
     },
     "messageThread": {
       "backToConversations": "Retour aux conversations",
@@ -636,8 +725,8 @@
       "resolveFailed": "Impossible de mettre à jour la conversation. Réessayez.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automatisation",
-      "senderBroadcast": "Diffusion",
-      "senderBroadcastNamed": "Diffusion · {name}",
+      "senderBroadcast": "Campagne",
+      "senderBroadcastNamed": "Campagne · {name}",
       "senderTeam": "Votre équipe",
       "senderPhoneApp": "Envoyé depuis l’application du téléphone",
       "senderFormerMember": "Ancien membre",
@@ -698,7 +787,7 @@
       "sessionExpiredHint": "La session de 24 heures a expiré. Utilisez un modèle pour reprendre contact.",
       "templates": "Modèles",
       "readOnlyPlaceholder": "Lecture seule : les lecteurs peuvent consulter mais pas répondre",
-      "sessionExpiredPlaceholder": "Fenêtre fermée : envoyez un modèle pour joindre ce contact",
+      "sessionExpiredPlaceholder": "Envoyez un modèle pour joindre ce contact",
       "typeMessagePlaceholder": "Écrivez un message, ou / pour les réponses rapides",
       "readOnlyTitle": "Lecture seule : votre rôle ne permet pas d’envoyer des messages",
       "recording": "Enregistrement… {current} / {max}",
@@ -709,16 +798,16 @@
       "video": "Vidéo",
       "document": "Document",
       "voiceNote": "Message vocal",
-      "sendTemplate": "Envoyer un modèle",
+      "sendTemplate": "Modèle",
       "menuSend": "Envoyer",
       "menuCompose": "Rédiger",
       "menuFollowUp": "Relance",
-      "menuCreate": "Créer",
+      "menuCreate": "Ajouter",
       "createOrder": "Commande",
       "createQuote": "Devis",
       "createDeal": "Lead",
       "createBooking": "Réservation",
-      "aiNotConfigured": "L’IA n’est pas encore configurée : activez-la dans Paramètres → Assistant IA.",
+      "aiNotConfigured": "L’IA n’est pas encore configurée. Activez-la dans Paramètres › Configuration de l’IA.",
       "draftFailed": "Impossible de rédiger une réponse.",
       "draftEmpty": "L’assistant n’a pas renvoyé de réponse.",
       "aiUnreachable": "Impossible de joindre Khaga. Réessayez dans un instant.",
@@ -743,7 +832,7 @@
       "quickReplyNamePrompt": "Nom de cette réponse rapide :",
       "quickReplySaved": "Enregistré comme réponse rapide.",
       "quickReplySaveError": "Impossible d’enregistrer la réponse rapide.",
-      "fileTooLarge": "Le fichier fait {size} Mo ; la limite pour ce type ({kind}) est de {max} Mo.",
+      "fileTooLarge": "Le fichier fait {size} Mo. La limite pour ce type ({kind}) est de {max} Mo.",
       "mediaKind": {
         "image": "image",
         "video": "vidéo",
@@ -751,11 +840,11 @@
         "audio": "audio"
       },
       "uploadFailed": "Échec de l’importation.",
-      "sendForm": "Envoyer un formulaire",
-      "sendProducts": "Envoyer des produits",
-      "sendPaymentLink": "Envoyer un lien de paiement",
+      "sendForm": "Formulaire",
+      "sendProducts": "Produits",
+      "sendPaymentLink": "Lien de paiement",
       "mediaLibrary": "Médiathèque",
-      "sendStorefrontLink": "Envoyer le lien de la boutique",
+      "sendStorefrontLink": "Lien de la boutique",
       "newLineHint": "Maj+Entrée pour aller à la ligne",
       "emoji": "Emoji",
       "quickRepliesLoading": "Chargement des réponses rapides…",
@@ -768,9 +857,9 @@
       "notePlaceholder": "Écrivez une note pour votre équipe (le client ne la voit jamais)",
       "location": "Position",
       "addNote": "Ajouter une note",
-      "newOrder": "Nouvelle commande",
-      "newQuote": "Nouveau devis",
-      "newDeal": "Nouveau lead",
+      "newOrder": "Ajouter une commande",
+      "newQuote": "Ajouter un devis",
+      "newDeal": "Ajouter un lead",
       "windowClosedShort": "Hors de la fenêtre de 24 heures",
       "useTemplate": "Utiliser un modèle",
       "windowOpen": "{time} restant dans la fenêtre de 24 heures",
@@ -940,7 +1029,7 @@
       "notSet": "Non défini",
       "addAddress": "Ajouter un champ d’adresse",
       "manageTags": "Gérer les tags",
-      "noAvailableTags": "Créez d’abord des tags dans Paramètres → Champs et tags.",
+      "noAvailableTags": "Aucun tag pour le moment. Ajoutez-en dans Contacts, sous Tags.",
       "flowAnswers": "Réponses aux flux",
       "flowAnswersHint": "Réponses récentes recueillies par les flux. Elles ne remplacent pas les détails du contact.",
       "flow": "Flux",
@@ -1010,7 +1099,7 @@
       "title": "Envoyer un formulaire",
       "form": "Formulaire",
       "pickForm": "Choisir un formulaire publié",
-      "noForms": "Aucun formulaire publié pour le moment. Créez-en un et publiez-le dans Formulaires.",
+      "noForms": "Aucun formulaire publié pour le moment. Ajoutez-en un et publiez-le dans Formulaires.",
       "header": "En-tête (facultatif, jusqu’à {max} caractères)",
       "body": "Message (jusqu’à {max} caractères)",
       "footer": "Pied de page (facultatif, jusqu’à {max} caractères)",
@@ -1096,7 +1185,8 @@
       "apply": "Afficher « {name} »",
       "deleteTitle": "Supprimer la vue enregistrée ?",
       "deleteBody": "« {name} » sera retirée de vos vues enregistrées.",
-      "deleteConfirm": "Supprimer"
+      "deleteConfirm": "Supprimer",
+      "pickFirst": "Choisissez d’abord les filtres voulus, puis appuyez sur + pour les enregistrer comme vue."
     },
     "quickReplyFavourites": {
       "add": "Ajouter {title} aux favoris",
@@ -1249,7 +1339,8 @@
         "failed": "Impossible de planifier la réponse. Réessayez.",
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
         "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé."
-      }
+      },
+      "message": "Message"
     },
     "pause": {
       "running": "Les flux et les réponses de l’IA sont activés",
@@ -1314,7 +1405,9 @@
       "failed": "En échec",
       "title": "Dossiers",
       "spam": "Spam",
-      "fromAds": "Depuis des pubs"
+      "fromAds": "Depuis des pubs",
+      "history": "Historique",
+      "historyHint": "Le client n'a pas écrit depuis 24 heures. Sur WhatsApp, envoyez un modèle pour reprendre la conversation."
     },
     "history": {
       "title": "Historique de la discussion",
@@ -1352,9 +1445,9 @@
       "since": "Depuis {when} · {how}",
       "noneYet": "Aucune inscription enregistrée pour WhatsApp pour le moment.",
       "hint": {
-        "opted_in": "Les modèles et les diffusions sont autorisés. Le client peut répondre STOP à tout moment.",
-        "opted_out": "Aucun modèle ni diffusion. Vous pouvez encore répondre dans la fenêtre de 24 heures.",
-        "none": "Obtenez l’accord du client avant d’envoyer des modèles ou des diffusions."
+        "opted_in": "Les modèles et les campagnes sont autorisés. Le client peut répondre STOP à tout moment.",
+        "opted_out": "Aucun modèle ni campagne. Vous pouvez encore répondre dans la fenêtre de 24 heures.",
+        "none": "Obtenez l’accord du client avant d’envoyer des modèles ou des campagnes."
       },
       "source": {
         "in": {
@@ -1377,7 +1470,7 @@
       "confirm": "Oui, le client a accepté",
       "cancel": "Annuler",
       "failed": "Impossible de mettre à jour le consentement. Réessayez.",
-      "banner": "Désinscrit le {when} ({how}). Les modèles et les diffusions sont bloqués ; vous pouvez encore répondre dans la fenêtre de 24 heures.",
+      "banner": "Désinscrit le {when} ({how}). Les modèles et les campagnes sont bloqués ; vous pouvez encore répondre dans la fenêtre de 24 heures.",
       "filter": "Consentement",
       "any": "Tout consentement",
       "updated": "Consentement mis à jour : {status}",
@@ -1498,18 +1591,24 @@
       "title": "Envoyer une position",
       "description": "Le client reçoit un repère qu’il peut ouvrir dans WhatsApp.",
       "name": "Nom du lieu (facultatif)",
-      "namePlaceholder": "Par exemple, notre boutique du centre-ville",
       "address": "Adresse (facultatif)",
-      "addressPlaceholder": "Rue, quartier, ville",
-      "latitude": "Latitude",
-      "longitude": "Longitude",
-      "latitudeError": "Saisissez une latitude comprise entre -90 et 90.",
-      "longitudeError": "Saisissez une longitude comprise entre -180 et 180.",
       "useCurrent": "Utiliser ma position actuelle",
       "locateUnsupported": "Ce navigateur ne peut pas partager votre position.",
       "locateFailed": "Impossible de lire votre position. Autorisez l’accès à la position ou saisissez le point.",
       "cancel": "Annuler",
-      "send": "Envoyer la position"
+      "send": "Envoyer la position",
+      "savedPlaces": "Lieux enregistrés",
+      "savedHint": "Enregistrés dans ce navigateur, pour cet espace de travail.",
+      "newPlace": "Nouveau lieu",
+      "save": "Enregistrer le lieu",
+      "saved": "Lieu enregistré",
+      "saveFailed": "Impossible d’enregistrer le lieu.",
+      "remove": "Retirer {name}",
+      "point": "Lien Google Maps ou coordonnées",
+      "pointHint": "Ouvrez votre boutique dans Google Maps sur un ordinateur et collez le lien ici.",
+      "pointError": "Collez le lien Google Maps complet, ou un point comme 17.4126, 78.4482.",
+      "nameNeeded": "Donnez un nom au lieu pour l’enregistrer.",
+      "checkOnMap": "Vérifier sur Google Maps"
     },
     "contactPanel": {
       "aiSummary": "Résumé de Khaga",
@@ -1699,7 +1798,7 @@
       "lists": {
         "selectLabel": "Liste",
         "none": "Aucune liste",
-        "newList": "Nouvelle liste",
+        "newList": "Ajouter une liste",
         "deleteList": "Supprimer la liste",
         "deleted": "Liste supprimée",
         "deleteFailed": "Impossible de supprimer la liste",
@@ -1727,7 +1826,7 @@
     },
     "form": {
       "addTitle": "Ajouter un contact",
-      "addDesc": "Créez un nouveau contact. Le nom est obligatoire.",
+      "addDesc": "Un numéro de téléphone est obligatoire.",
       "editTitle": "Modifier le contact",
       "editDesc": "Mettez à jour les détails et les tags du contact.",
       "nameLabel": "Nom",
@@ -1746,18 +1845,18 @@
       "cancel": "Annuler",
       "save": "Enregistrer le contact",
       "update": "Mettre à jour",
-      "create": "Créer",
-      "toastSuccessAdd": "Contact créé",
-      "toastSuccessEdit": "Contact mis à jour",
+      "create": "Ajouter le contact",
+      "toastSuccessAdd": "Contact ajouté",
+      "toastSuccessEdit": "Contact enregistré",
       "toastError": "Impossible d’enregistrer le contact",
       "toastConflict": "Un contact avec ce numéro de téléphone existe déjà",
       "viewExisting": "Voir {name}",
       "dupExact": "Un contact avec ce numéro de téléphone existe déjà.",
       "dupSimilar": "Un contact avec un numéro très proche existe déjà.",
       "loadingTags": "Chargement des tags...",
-      "noTagsAvailable": "Aucun tag disponible. Créez des tags dans les Paramètres.",
+      "noTagsAvailable": "Aucun tag pour le moment. Ajoutez-en dans Contacts, sous Tags.",
       "phoneRequired": "Le numéro de téléphone est obligatoire",
-      "phoneNeedsCountryCode": "Incluez l’indicatif du pays : le numéro doit commencer par + (p. ex. +14155550123)",
+      "phoneNeedsCountryCode": "Incluez l’indicatif du pays. Le numéro doit commencer par + (p. ex. +14155550123)",
       "notAuthenticated": "Non authentifié",
       "notLinkedToAccount": "Votre profil n’est lié à aucun compte.",
       "phoneMasked": "Les numéros de téléphone sont masqués pour votre compte : vous ne pouvez donc ni en ajouter ni en modifier. Demandez à un admin.",
@@ -1807,7 +1906,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Cliquez sur un tag pour l’ajouter à ce contact ou le retirer.",
-        "noTagsAvailable": "Aucun tag disponible. Créez des tags dans les Paramètres."
+        "noTagsAvailable": "Aucun tag pour le moment. Ajoutez-en dans Contacts, sous Tags."
       },
       "sendTemplateBtn": "Envoyer un modèle",
       "saveChangesBtn": "Enregistrer les modifications",
@@ -1885,7 +1984,7 @@
       "toastImported_plural": "{count} contacts importés",
       "toastTagsAssigned": "{count} attribution de tag appliquée",
       "toastTagsAssigned_plural": "{count} attributions de tags appliquées",
-      "toastTagsSkipped": "Tags inconnus ignorés (créez-les d’abord dans les Paramètres) : {sample}{more}",
+      "toastTagsSkipped": "Tags inconnus ignorés (ajoutez-les d’abord dans Contacts, sous Tags) : {sample}{more}",
       "toastSkipped": "{count} doublon ignoré",
       "toastSkipped_plural": "{count} doublons ignorés",
       "toastInvalidPhone": "{count} contact n’avait pas de numéro utilisable",
@@ -1916,7 +2015,7 @@
       "toastDeleted": "« {name} » supprimé."
     },
     "segments": {
-      "newTitle": "Nouveau segment",
+      "newTitle": "Ajouter un segment",
       "editTitle": "Modifier le segment",
       "builderDesc": "Un filtre enregistré qui reste à jour lorsque les contacts changent.",
       "nameLabel": "Nom",
@@ -1930,7 +2029,6 @@
       "noTags": "Aucun tag pour le moment",
       "addCondition": "Ajouter une condition",
       "removeCondition": "Retirer la condition",
-      "allMustMatch": "Les contacts doivent remplir toutes les conditions.",
       "matchCount": "{total} contacts correspondent · {sendable} peuvent recevoir du marketing",
       "counting": "Comptage…",
       "incomplete": "Complétez toutes les conditions pour voir le nombre.",
@@ -2005,7 +2103,10 @@
         "replied": "y a répondu",
         "failed": "n’a pas pu la recevoir",
         "not_read": "l’a reçue mais ne l’a pas lue",
-        "not_received": "ne l’a pas reçue"
+        "not_received": "ne l’a pas reçue",
+        "read_not_replied": "l’a lue mais n’a pas répondu",
+        "delivered_not_read": "l’a reçue mais ne l’a pas lue",
+        "clicked": "a cliqué sur son lien"
       },
       "olderCampaign": "(une ancienne campagne)",
       "adIdsLabel": "ID de publicités",
@@ -2025,8 +2126,8 @@
       "followersLabel": "Abonnés",
       "igFreshness": "Les détails Instagram sont actualisés en arrière-plan environ une fois par semaine ; ils peuvent donc être légèrement obsolètes.",
       "shopOrdersLabel": "Nombre de commandes",
-      "shopSpendLabel": "Total des dépenses en unités mineures",
-      "shopSpendHint": "Dans la plus petite unité de la devise, après remboursements (50000 = 500,00).",
+      "shopSpendLabel": "Total des dépenses",
+      "shopSpendHint": "Dans la devise de votre boutique, après remboursements.",
       "shopCounted": "Commandes payées et non annulées.",
       "shopWhichLabel": "Quelle commande",
       "shopFirstOrder": "Première commande",
@@ -2067,7 +2168,22 @@
           "lost": "Ils ont acheté une fois, il y a longtemps. Essayez une offre de retour, puis n’insistez pas.",
           "big_spenders": "Ce sont ceux qui dépensent le plus. Proposez un accès anticipé ou une gamme premium plutôt qu’une remise."
         }
-      }
+      },
+      "add": "Ajouter un segment",
+      "fieldGroups": {
+        "tags": "Étiquettes et listes",
+        "source": "Campagnes et publicités",
+        "details": "Coordonnées du contact",
+        "permission": "Autorisation d’écrire",
+        "channels": "WhatsApp et Instagram",
+        "shop": "Boutique"
+      },
+      "and": "et",
+      "or": "ou",
+      "addAnother": "En ajouter un autre",
+      "typeId": "Saisir un ID",
+      "removeItem": "Retirer {name}",
+      "nameHint": "Donnez-lui un nom pour l’enregistrer."
     },
     "identity": {
       "title": "Identités de canal",
@@ -2110,7 +2226,6 @@
       "instagramSubscriptionField": "Abonnement Instagram",
       "hasNoWhatsApp": "N’a pas de numéro WhatsApp",
       "matchLabel": "Combinaison des conditions",
-      "anyMustMatch": "Un contact correspond lorsqu’au moins une condition est vraie.",
       "consentField": "Consentement enregistré",
       "consentKind": {
         "whatsapp_opt_in": "Inscription WhatsApp",
@@ -2132,7 +2247,7 @@
       "field": "Champ personnalisé",
       "chooseField": "Choisir un champ",
       "value": "Valeur",
-      "apply": "Appliquer"
+      "apply": "Terminé"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2157,7 +2272,7 @@
       "cancel": "Annuler",
       "tabs": {
         "label": "Sections des contacts",
-        "people": "Personnes",
+        "people": "Tous les contacts",
         "segments": "Segments",
         "fields": "Champs personnalisés"
       },
@@ -2199,7 +2314,11 @@
         "clear": "Effacer",
         "clearAll": "Effacer la recherche et les filtres",
         "title": "Filtres",
-        "saveSegment": "Enregistrer comme segment"
+        "saveSegment": "Enregistrer comme segment",
+        "anyScore": "N’importe quel score",
+        "done": "Terminé",
+        "openSegments": "Modifier sur la page Segments",
+        "openLists": "Ouvrir la page Listes"
       },
       "sort": {
         "label": "Tri : {order}",
@@ -2226,7 +2345,7 @@
         "at": "{day}, {time}"
       },
       "profile": {
-        "backToPeople": "Personnes",
+        "backToPeople": "Tous les contacts",
         "added": "Ajouté le {date}",
         "lastSeen": "Dernière activité {when}",
         "more": "Plus d’actions",
@@ -2246,7 +2365,7 @@
         "noCustomFields": "Aucun champ personnalisé pour le moment. Ajoutez-en un pour conserver ici des détails supplémentaires.",
         "notes": "Notes",
         "notesHint": "Seule votre équipe voit les notes.",
-        "newNote": "Nouvelle note",
+        "newNote": "Ajouter une note",
         "notePlaceholder": "Écrivez une note sur {name}",
         "addNote": "Ajouter la note",
         "deleteNoteTitle": "Supprimer cette note ?",
@@ -2255,10 +2374,10 @@
         "noEvents": "Rien ne s’est encore passé.",
         "showAll": "Afficher les {count}",
         "showLess": "Afficher moins",
-        "labels": "Libellés",
-        "addLabel": "Ajouter un libellé",
+        "labels": "Tags",
+        "addLabel": "Ajouter un tag",
         "removeLabel": "Retirer {name}",
-        "noLabels": "Aucun libellé.",
+        "noLabels": "Aucun tag.",
         "messaging": "Messagerie",
         "conversations": "Conversations",
         "noConversations": "Aucune conversation pour le moment.",
@@ -2317,9 +2436,9 @@
         "created": "Contact ajouté",
         "conversation": "Vous a écrit sur {channel}",
         "order": "A passé une commande",
-        "tagAdded": "Libellé « {name} » ajouté",
-        "tagRemoved": "Libellé « {name} » retiré",
-        "tagRemovedDeleted": "Un libellé a été retiré",
+        "tagAdded": "Tag « {name} » ajouté",
+        "tagRemoved": "Tag « {name} » retiré",
+        "tagRemovedDeleted": "Un tag a été retiré",
         "note": "Note ajoutée",
         "fieldChanged": "{field} modifié",
         "customSet": "{field} défini",
@@ -2367,10 +2486,11 @@
         "deleted": "Segment supprimé",
         "deleteFailed": "Impossible de supprimer le segment",
         "exportFailed": "Impossible d’exporter le segment",
-        "broken": "Un libellé, une liste, un champ ou une campagne utilisé par ce segment a été supprimé. Modifiez le segment pour l’utiliser à nouveau.",
+        "broken": "Un tag, une liste, un champ ou une campagne utilisé par ce segment a été supprimé. Modifiez le segment pour l’utiliser à nouveau.",
         "deletedItem": "un élément supprimé",
         "subscribed": "abonné",
-        "unsubscribed": "désabonné"
+        "unsubscribed": "désabonné",
+        "saved": "Segments enregistrés"
       },
       "listsTab": {
         "emptyTitle": "Aucune liste pour le moment",
@@ -2378,8 +2498,8 @@
       },
       "fieldsTab": {
         "hint": "Les champs personnalisés s’affichent sur chaque contact et peuvent être utilisés dans les segments.",
-        "newField": "Nouveau champ",
-        "newTitle": "Nouveau champ",
+        "newField": "Ajouter un champ",
+        "newTitle": "Ajouter un champ",
         "editTitle": "Modifier le champ",
         "dialogDesc": "Conservez des détails comme le forfait, la taille de l’équipe ou la date de renouvellement sur chaque contact.",
         "name": "Nom",
@@ -2400,7 +2520,7 @@
           "date": "Date",
           "choice": "Choix"
         },
-        "create": "Créer le champ",
+        "create": "Ajouter le champ",
         "save": "Enregistrer",
         "created": "Champ « {name} » créé",
         "saved": "Champ enregistré",
@@ -2470,8 +2590,8 @@
           "no_phone": "Associez une colonne à Téléphone.",
           "duplicate": "Deux colonnes sont enregistrées dans le même champ. Modifiez l’une d’elles."
         },
-        "everyoneTag": "Ajouter un libellé à toutes les personnes importées",
-        "noTag": "Aucun libellé",
+        "everyoneTag": "Ajouter un tag à toutes les personnes importées",
+        "noTag": "Aucun tag",
         "back": "Retour",
         "again": "Importer un autre fichier",
         "done": "Terminé",
@@ -2482,7 +2602,13 @@
         },
         "fieldsRejected": "{count, plural, one {# valeur personnalisée ne convenait pas à son champ et a été ignorée} other {# valeurs personnalisées ne convenaient pas à leurs champs et ont été ignorées}}"
       },
-      "whatsappUser": "Utilisateur WhatsApp"
+      "whatsappUser": "Utilisateur WhatsApp",
+      "view": "Affichage",
+      "sortBy": "Trier par",
+      "layoutTable": "Tableau",
+      "layoutList": "Liste",
+      "countLabel": "{count, plural, one {# contact} other {# contacts}}",
+      "selectContact": "Sélectionner un contact"
     },
     "activity": {
       "title": "Activité",
@@ -3058,7 +3184,7 @@
     "readOnly": "Lecture seule : votre rôle ne permet pas de {action}",
     "reasons": {
       "createAutomations": "créer des automatisations",
-      "createBroadcasts": "créer des diffusions",
+      "createBroadcasts": "créer des campagnes",
       "addOrImportContacts": "ajouter ou importer des contacts",
       "deleteContacts": "supprimer des contacts",
       "createFlows": "créer des flux",
@@ -3680,7 +3806,10 @@
     "empty": "Aucun contact trouvé.",
     "error": "Les contacts n’ont pas été chargés.",
     "retry": "Réessayer",
-    "loadMore": "Charger plus"
+    "loadMore": "Charger plus",
+    "change": "Modifier",
+    "cancel": "Annuler",
+    "none": "Aucun contact"
   },
   "NeedsReview": {
     "railLabel": "À vérifier",
@@ -4108,6 +4237,13 @@
     "previousMonth": "Mois précédent",
     "nextMonth": "Mois suivant",
     "time": "Heure",
-    "done": "Terminé"
+    "done": "Terminé",
+    "anyDate": "Toutes les dates"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "Le formulaire \"{form}\" a été rempli",
+      "body": "Ouvrez les réponses pour les consulter."
+    }
   }
 }

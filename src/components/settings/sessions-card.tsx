@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { forgetPlaces } from '@/components/inbox/saved-places';
 import { SettingsGroup } from './settings-row';
 
 export function SessionsCard() {
@@ -35,6 +36,7 @@ export function SessionsCard() {
         toast.error(t('signOutFailed', { message: error.message }));
         return;
       }
+      forgetPlaces();
       window.location.href = '/login';
     } catch (err) {
       const msg = err instanceof Error ? err.message : t('unknownError');

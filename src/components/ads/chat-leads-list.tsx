@@ -118,10 +118,6 @@ export function ChatLeadsList({ canSegment, ad, onClearAd }: { canSegment: boole
           open={messaging}
           onOpenChange={setMessaging}
           segment={null}
-          tags={[]}
-          lists={[]}
-          campaigns={[]}
-          customFields={[]}
           initialConditions={[{ field: 'ad', op: 'clicked_any', adIds: ad ? [ad.id] : [] }]}
           initialName={ad ? t('table.retargetName', { name: ad.name ?? ad.id }) : t('chatLeads.segmentName')}
           onSaved={(segment) => router.push(`/broadcasts/new?segmentId=${encodeURIComponent(segment.id)}`)}

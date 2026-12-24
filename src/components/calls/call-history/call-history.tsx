@@ -8,21 +8,20 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, Download, Phone } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { ChevronLeft, Download, Phone, ShieldCheck } from 'lucide-react';
+import { useLocale, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { saveBlob } from '@/components/analytics/insights/csv';
 import { memberLabel, useMembers } from '@/components/appointments/shared';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
-import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { GroupedList } from '@/components/ui/grouped-list';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -33,19 +32,25 @@ import { ALL_INBOXES_PATH } from '@/lib/channels/routes';
 import { callingOutboundPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { dayInZone } from '@/lib/time/workspace-time';
+import { cn } from '@/lib/utils';
 import { appendCalls, callsQuery, datesValid, fetchCallPage, fetchCallsExport, NO_FILTERS, type CallFilters } from './call-api';
 import { CallRow } from './call-row';
 
 const TABS: CallTab[] = ['all', 'missed', 'incoming', 'outgoing'];
 /** Select value standing for "all" (base-ui Select has no clean empty value). */
 const ALL = '__all';
+/** A toolbar button that is a round icon (like the ... button) until the screen is wide enough for its words. */
+const ICON_UNTIL_WIDE = 'size-11 px-0 sm:size-9 2xl:h-9 2xl:w-auto 2xl:px-3.5';
+// Soft grey, no outline: the same fill as the tab bar and pop-up buttons beside them, like an Apple toolbar.
+const TOOLBAR_GREY = 'border-transparent bg-foreground/[0.07] shadow-none hover:bg-foreground/[0.1] dark:border-transparent dark:bg-foreground/[0.1] dark:hover:bg-foreground/[0.14]';
 
 interface Option { id: string; label: string }
 
 /** What is loaded, and for which query: a result of other filters is never shown as this one's. */
 interface Loaded { query: string; calls: CallListItem[]; cursor: string | null; failed: boolean }
 
-export function CallHistory() {
+/** `inContacts`: shown inside the Contacts frame, whose own list leads back. */
+export function CallHistory({ inContacts = false }: { inContacts?: boolean }) {
   const { accountRole } = useAuth();
   const { timeZone } = useWorkspaceTime();
   const { data: channels } = useWorkspaceChannels();
@@ -94,7 +99,7 @@ export function CallHistory() {
   };
 
   return (
-    <CallHistoryView
+    <CallHistoryView inContacts={inContacts}
       filters={filters}
       onFilters={(change) => setFilters((now) => ({ ...now, ...change }))}
       numbers={numbers.map((n) => ({ id: n.id, label: numberLabel(n, tNumbers) }))}
@@ -117,7 +122,7 @@ function FilterSelect({ label, all, options, value, onChange }: {
 }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(!v || v === ALL ? '' : v)}>
-      <SelectTrigger aria-label={label} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:max-w-56">
+      <SelectTrigger aria-label={label} className="min-h-11 w-full min-w-0 flex-1 basis-[40%] sm:min-h-9 sm:w-auto sm:max-w-56 sm:flex-none">
         <SelectValue>{(v: string) => (v === ALL ? all : (options.find((o) => o.id === v)?.label ?? label))}</SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -128,10 +133,30 @@ function FilterSelect({ label, all, options, value, onChange }: {
   );
 }
 
+/** Calls in order, cut into one group per workspace day ("Today", "Yesterday", then the date), like a phone's call log. */
+function useDayGroups(calls: CallListItem[]): { day: string; label: string; calls: CallListItem[] }[] {
+  const { timeZone, formatDate } = useWorkspaceTime();
+  const locale = useLocale();
+  const now = useNow();
+  const today = dayInZone(now, timeZone);
+  const yesterday = dayInZone(new Date(now.getTime() - 86_400_000), timeZone);
+  const groups: { day: string; label: string; calls: CallListItem[] }[] = [];
+  for (const call of calls) {
+    const day = dayInZone(new Date(call.started_at), timeZone);
+    const last = groups[groups.length - 1];
+    if (last?.day === day) { last.calls.push(call); continue; }
+    const relative = day === today ? 0 : day === yesterday ? -1 : null;
+    const words = relative === null ? formatDate(call.started_at, 'date') : new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(relative, 'day');
+    groups.push({ day, label: words.charAt(0).toLocaleUpperCase() + words.slice(1), calls: [call] });
+  }
+  return groups;
+}
+
 /** The page body. `calls: null` while loading; `onExport` only for admins. */
 export function CallHistoryView({
-  filters, onFilters, numbers, members, calls, failed, onRetry, hasMore, loadingMore, onMore, onExport, exporting, chatHref,
+  filters, onFilters, numbers, members, calls, failed, onRetry, hasMore, loadingMore, onMore, onExport, exporting, chatHref, inContacts = false,
 }: {
+  inContacts?: boolean;
   filters: CallFilters;
   onFilters: (change: Partial<CallFilters>) => void;
   numbers: Option[];
@@ -147,80 +172,96 @@ export function CallHistoryView({
   chatHref: (conversationId: string) => string;
 }) {
   const t = useTranslations('Calls.history');
+  const tDate = useTranslations('DatePicker');
   const valid = datesValid(filters);
+  const groups = useDayGroups(calls ?? []);
+  const permissions = callingOutboundPublicEnabled();
   return (
-    <div data-support-area="inbox.calls" className="mx-auto w-full max-w-6xl">
-      <Link href={ALL_INBOXES_PATH} data-calls-back className="text-primary mb-2 inline-flex min-h-11 items-center gap-0.5 text-sm hover:underline sm:min-h-0">
-        <ChevronLeft className="size-4" aria-hidden />
-        {t('back')}
-      </Link>
-      <PageHeader
-        title={t('title')}
-        primaryAction={onExport && (
-          <Button type="button" variant="outline" onClick={onExport} disabled={exporting || !valid} data-calls-export>
-            <Download aria-hidden />
-            {t(exporting ? 'exporting' : 'export')}
-          </Button>
+    // Laid out like the Inbox and Contacts: one bar on top, then the list edge to edge, scrolling on its own.
+    <div data-support-area="inbox.calls" className="studio-fill bg-card flex min-h-0 min-w-0 flex-1 flex-col">
+      <h1 className="sr-only">{t('title')}</h1>
+      <div data-tuck="" className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        {!inContacts && (
+          <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 max-lg:hidden lg:size-9')}>
+            <ChevronLeft aria-hidden />
+          </Link>
         )}
-      />
-      {callingOutboundPublicEnabled() && (
-        <Link href="/inbox/calls/permissions" data-call-permissions-link className="text-primary mb-3 inline-block text-sm hover:underline">{t('permissionsLink')}</Link>
-      )}
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold max-sm:-order-1">{t('title')}</span>
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>
-            {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3">{t(`tabs.${tab}`)}</TabsTrigger>)}
+            {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3 max-[359px]:px-2">{t(`tabs.${tab}`)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
-        <div className="flex w-full flex-wrap items-end gap-2 sm:ml-auto sm:w-auto">
-          {(numbers.length > 1 || filters.number) && (
-            <FilterSelect label={t('number')} all={t('allNumbers')} options={numbers} value={filters.number} onChange={(number) => onFilters({ number })} />
+        {(numbers.length > 1 || filters.number) && (
+          <FilterSelect label={t('number')} all={t('allNumbers')} options={numbers} value={filters.number} onChange={(number) => onFilters({ number })} />
+        )}
+        {members.length > 1 && filters.tab !== 'missed' && (
+          <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
+        )}
+        {/* From and To stay on one line together; phones put each word above its date. */}
+        <span className="flex w-full gap-2 sm:w-auto">
+        {(['from', 'to'] as const).map((key) => (
+          <span key={key} className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-xs sm:flex-none sm:flex-row sm:items-center sm:gap-2">
+            <span aria-hidden>{t(key)}</span>
+            {/* Apple's compact date picker: a grey pill with the date in words that opens a month calendar. */}
+            <DatePicker value={filters[key]} onChange={(next) => onFilters({ [key]: next })} label={t(key)} placeholder={tDate('anyDate')}
+              invalid={!valid} className="w-full sm:w-auto" />
+          </span>
+        ))}
+        </span>
+        <span className="ms-auto flex flex-wrap items-center gap-2 max-sm:-order-1">
+          {permissions && (
+            <Link href="/inbox/calls/permissions" data-call-permissions-link title={t('permissionsLink')} className={cn(buttonVariants({ variant: 'outline' }), ICON_UNTIL_WIDE, TOOLBAR_GREY)}>
+              <ShieldCheck aria-hidden />
+              <span className="sr-only 2xl:not-sr-only">{t('permissionsLink')}</span>
+            </Link>
           )}
-          {members.length > 1 && filters.tab !== 'missed' && (
-            <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
+          {onExport && (
+            <Button type="button" variant="outline" title={t('export')} className={cn(ICON_UNTIL_WIDE, TOOLBAR_GREY)} onClick={onExport} disabled={exporting || !valid} data-calls-export>
+              <Download aria-hidden />
+              <span className="sr-only 2xl:not-sr-only">{t(exporting ? 'exporting' : 'export')}</span>
+            </Button>
           )}
-          {(['from', 'to'] as const).map((key) => (
-            <label key={key} className="text-muted-foreground flex flex-1 flex-col gap-1 text-xs sm:flex-none">
-              {t(key)}
-              <Input type="date" value={filters[key]} onChange={(e) => onFilters({ [key]: e.target.value })} aria-invalid={!valid} className="min-h-11 sm:min-h-9 sm:w-40" />
-            </label>
-          ))}
-        </div>
+        </span>
       </div>
-      {!valid ? (
-        <p role="alert" className="text-destructive py-6 text-center text-sm">{t('badDates')}</p>
-      ) : failed ? (
-        <InlineError message={t('failed')} onRetry={onRetry} />
-      ) : calls === null ? (
-        <div aria-hidden data-calls-loading className="space-y-2">
-          {[0, 1, 2, 3].map((n) => <div key={n} className="bg-muted h-12 animate-pulse rounded-lg" />)}
-        </div>
-      ) : calls.length === 0 ? (
-        <EmptyState icon={Phone} title={t(filters.tab === 'missed' ? 'emptyMissed' : 'empty')} />
-      ) : (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('contact')}</TableHead>
-                <TableHead>{t('status')}</TableHead>
-                <TableHead className="hidden lg:table-cell">{t('answeredBy')}</TableHead>
-                <TableHead className="hidden md:table-cell">{t('duration')}</TableHead>
-                <TableHead className="hidden sm:table-cell">{t('time')}</TableHead>
-                <TableHead><span className="sr-only">{t('openChat')}</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
-            </TableBody>
-          </Table>
-          {hasMore && (
-            <div className="mt-4 flex justify-center">
-              <Button type="button" variant="outline" onClick={onMore} disabled={loadingMore} data-calls-more>{t('loadMore')}</Button>
-            </div>
-          )}
-        </>
-      )}
+      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+        {!valid ? (
+          <p role="alert" className="text-destructive py-6 text-center text-sm">{t('badDates')}</p>
+        ) : failed ? (
+          <div className="p-4"><InlineError message={t('failed')} onRetry={onRetry} /></div>
+        ) : calls === null ? (
+          <div aria-hidden data-calls-loading className="bg-grouped-surface border-separator mx-auto my-4 w-[calc(100%-1.5rem)] max-w-4xl divide-y divide-separator overflow-hidden rounded-group border sm:my-6 sm:w-[calc(100%-3rem)]">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
+                <div className="bg-muted size-10 animate-pulse rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <div className="bg-muted h-3 w-40 animate-pulse rounded" />
+                  <div className="bg-muted h-3 w-24 animate-pulse rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : calls.length === 0 ? (
+          <EmptyState className="py-16" icon={Phone} title={t(filters.tab === 'missed' ? 'emptyMissed' : 'empty')} />
+        ) : (
+          // Apple's Recents: one white rounded group per day under a small day heading, on the grey sheet.
+          <div className="mx-auto w-full max-w-4xl space-y-6 px-3 py-4 sm:px-6 sm:py-6">
+            {groups.map((group) => (
+              <GroupedList key={group.day} header={<h2 data-calls-day={group.day} className="text-[13px] font-semibold">{group.label}</h2>}>
+                <div role="list" aria-label={group.label}>
+                  {group.calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
+                </div>
+              </GroupedList>
+            ))}
+            {hasMore && (
+              <div className="flex justify-center">
+                <Button type="button" variant="outline" onClick={onMore} disabled={loadingMore} data-calls-more>{t('loadMore')}</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export function ChannelControl({ t, value, locked, disabled, onChange }: {
   t: T; value: SequenceChannel; locked: boolean; disabled: boolean; onChange: (next: SequenceChannel) => void;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 max-sm:w-full!">
       <SegmentedControl aria-label={t('channel.label')} value={value}
         onValueChange={(next) => { if (next !== value) onChange(next); }}
         options={(['instagram', 'whatsapp'] as const).map((c) => ({

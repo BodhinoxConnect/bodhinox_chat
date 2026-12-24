@@ -17,7 +17,7 @@ async function seedTenant(label: string): Promise<Tenant> {
   await withDb(async (db) => {
     await db.query('INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,$4,$5)',
       [contactId, workspace.accountId, workspace.owner.id, contactName, `1417${String(Date.now()).slice(-7)}`]);
-    await db.query('INSERT INTO conversations(id,account_id,user_id,contact_id) VALUES($1,$2,$3,$4)', [conversationId, workspace.accountId, workspace.owner.id, contactId]);
+    await db.query('INSERT INTO conversations(id,account_id,user_id,contact_id,last_message_at) VALUES($1,$2,$3,$4,NOW())', [conversationId, workspace.accountId, workspace.owner.id, contactId]);
     await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_text) VALUES($1,$2,'customer',$3)", [workspace.accountId, conversationId, message]);
     await db.query(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,discount_minor,shipping_minor,tax_minor,
         tax_inclusive,total_minor,status,priced_at,paid_at,amount_paid_minor,checkout_attempt)

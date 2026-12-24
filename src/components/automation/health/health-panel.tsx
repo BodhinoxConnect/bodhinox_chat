@@ -5,9 +5,10 @@
  * first, each with a link to where it is fixed. "Check again" queues a scan and waits for it. "Explain" adds the AI's words
  * below the page's own; it is offered only while the workspace's Insights feature can answer.
  */
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HeartPulse, RotateCw, Sparkles } from 'lucide-react';
+import { HeartPulse, RotateCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -64,8 +65,8 @@ export function HealthFindings({ state, item, explaining, onExplain }: {
         <>
           {explainable && ai.ok && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onExplain} disabled={explaining}>
-                <Sparkles className="size-4" aria-hidden />{t(explaining ? 'ai.working' : 'ai.explain')}
+              <Button type="button" variant="outline" size="sm" data-ai={explaining ? 'busy' : ''} onClick={onExplain} disabled={explaining}>
+                <AiSparkles className="size-4" aria-hidden />{t(explaining ? 'ai.working' : 'ai.explain')}
               </Button>
               <span className="text-xs text-muted-foreground">{t('ai.hint')}</span>
             </div>
@@ -94,7 +95,7 @@ export function HealthFindings({ state, item, explaining, onExplain }: {
                           {text.related && <p className="text-muted-foreground">{text.related}</p>}
                           {explanation && (
                             <div data-testid="health-explanation" className="mt-2 space-y-1 rounded-lg bg-muted p-3">
-                              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Sparkles className="size-3" aria-hidden />{t('ai.label')}</p>
+                              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><AiSparkles className="size-3" aria-hidden />{t('ai.label')}</p>
                               <p>{explanation.why}</p>
                               <p>{explanation.next}</p>
                             </div>

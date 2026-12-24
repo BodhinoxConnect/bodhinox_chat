@@ -463,10 +463,6 @@ export function AdsTable({ canManage, canSegment, range, adAccountId, onSeeLeads
           if (!open) setRetarget(null);
         }}
         segment={null}
-        tags={[]}
-        lists={[]}
-        campaigns={[]}
-        customFields={[]}
         initialConditions={retarget?.conditions}
         initialName={retarget?.name}
         onSaved={() => toast.success(t('retargetSaved'))}

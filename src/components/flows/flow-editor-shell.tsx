@@ -27,7 +27,6 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { useEditorSlot } from "@/components/layout/header-slot";
-import { Settings2 } from "lucide-react";
 
 import { FlowBuilder, FlowVersionBar } from "./flow-builder";
 import { FlowCanvas } from "./flow-canvas";
@@ -37,10 +36,8 @@ import { EditorHeader } from "./header";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
 import { PreviewFromContext } from "./preview-context";
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 import type { ConversationChannel } from "@/types";
-import { useTranslations } from "next-intl";
 
 /**
  * Below this viewport width the canvas needs its touch layout
@@ -73,7 +70,6 @@ interface Props {
 }
 
 export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, phoneCanvas = false }: Props) {
-  const t = useTranslations("Flows.builder");
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -119,8 +115,8 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   return (
     <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
-        {/* Stage 5 top bar: the view switch ("Simple builder"), Preview and
-            Settings sit in the header beside Undo / Redo and Set live. Without the
+        {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
+            switch ("Simple builder"), Dry run and Settings (a side panel). Without the
             phone canvas a phone only gets the list view, so the switch is left out there. */}
         {(() => {
           const bar = (
@@ -130,16 +126,8 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           onViewChange={canSwitchView ? choose : undefined}
           previewOpen={previewOpen}
           onTogglePreview={() => { setPreviewFrom(null); setPreviewOpen((open) => !open); }}
-          settings={
-            <Popover>
-              <PopoverTrigger aria-label={t("studioSettings")} title={t("studioSettings")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-                <Settings2 className="h-3.5 w-3.5" /><span className="hidden @5xl:inline">{t("studioSettings")}</span>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-96 rounded-2xl"><FlowSettings /></PopoverContent>
-            </Popover>
-          }
-          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} statusEl={menu.statusEl} />}
+          settingsPanel={<FlowSettings />}
+          lifecycle={({ statusEl, ...menu }) => <FlowVersionBar menu={menu} statusEl={statusEl} />}
         />
           );
           return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;

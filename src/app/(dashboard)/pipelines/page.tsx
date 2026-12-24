@@ -9,7 +9,7 @@ import type { Pipeline, PipelineStage, Deal, Profile } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
-import { PipelineAnalytics, PipelineSummary } from "@/components/pipelines/pipeline-analytics";
+import { LeadsViewSwitch, PipelineStats } from "@/components/pipelines/pipeline-analytics";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,8 +28,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { GitBranch, Plus, ChevronDown, Settings, Search, User, Check, BarChart3, AlertCircle } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { InlineError } from "@/components/ui/inline-error";
+import { OptionSelect } from "@/components/ui/option-select";
+import { GitBranch, Plus, ChevronDown, Settings, Search, Check, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -53,8 +56,6 @@ const SPEC_DEFAULT_STAGES = [
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const VIEWS: BoardView[] = ["open", "won", "lost"];
-const VIEW_LABEL = { open: "viewOpen", won: "viewWon", lost: "viewLost" } as const;
 
 /** The board as loaded: deals so far, SQL stage summaries for the view, and the overview aggregate. */
 interface BoardData {
@@ -124,9 +125,8 @@ function PipelinesBoard() {
   const [loadingMore, setLoadingMore] = useState<Record<string, boolean>>({});
   const boardRequest = useRef(0);
   const [members, setMembers] = useState<Profile[]>([]);
-  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [deletingDeal, setDeletingDeal] = useState<Deal | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
   const tSales = useTranslations("Sales.pipeline");
 
   // Dialog / sheet state
@@ -394,22 +394,22 @@ function PipelinesBoard() {
   );
 
   const filtering = owner !== "all" || searchTerm !== "";
-  const ownerMember = members.find((m) => m.id === owner);
-  const ownerLabel = owner === "all" ? tSales("allOwners") : owner === "none" ? tSales("unassigned")
-    : (ownerMember?.full_name || ownerMember?.email || tSales("allOwners"));
+  const ownerOptions = [
+    { value: "all", label: tSales("allOwners") },
+    ...members.map((m) => ({ value: m.id, label: m.full_name || m.email || m.id.slice(0, 8) })),
+    { value: "none", label: tSales("unassigned") },
+  ];
 
   async function confirmDeleteDeal() {
     if (!deletingDeal) return;
-    setDeleteBusy(true);
     const { error } = await db.from("deals").delete().eq("id", deletingDeal.id);
-    setDeleteBusy(false);
     if (error) {
       toast.error(tSales("deleteFailed"));
-      return;
+      // The question stays open.
+      throw new Error("delete failed");
     }
     toast.success(tSales("deleted"));
     if (editingDeal?.id === deletingDeal.id) handleDealFormOpenChange(false);
-    setDeletingDeal(null);
     refreshBoard();
   }
 
@@ -484,8 +484,12 @@ function PipelinesBoard() {
     <div className="space-y-4" data-support-area="sales.pipelines">
       <PageHeader
         title={tNav("pipelines")}
+        titleInBar
         className="mb-0"
-        moreActions={canEditSettings ? [{ label: t("addPipeline"), icon: Plus, onSelect: () => setNewPipelineOpen(true) }] : undefined}
+        moreActions={[
+          ...(board ? [{ label: tSales("moreStats"), icon: BarChart3, onSelect: () => setStatsOpen(true) }] : []),
+          ...(canEditSettings ? [{ label: t("addPipeline"), icon: Plus, onSelect: () => setNewPipelineOpen(true) }] : []),
+        ]}
         primaryAction={
           <GatedButton
             canAct={canCreateDeals}
@@ -497,13 +501,12 @@ function PipelinesBoard() {
             {t("addDeal")}
           </GatedButton>
         }
-      />
-
+      >
       {pipelines.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" data-support-area="sales.pipelines.toolbar">
+        <div className="contents" data-support-area="sales.pipelines.toolbar">
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="inline-flex h-8 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm text-foreground transition-colors duration-150 hover:bg-muted data-[popup-open]:bg-muted"
+              className="inline-flex h-9 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3.5 pointer-coarse:min-h-11 text-sm text-foreground transition-colors duration-150 hover:bg-muted data-[popup-open]:bg-muted"
             >
               <GitBranch className="h-4 w-4 text-muted-foreground" />
               <span className="truncate font-medium">
@@ -531,55 +534,26 @@ function PipelinesBoard() {
                   }
                 >
                   <GitBranch className="mr-2 h-3.5 w-3.5" />
-                  {p.name}
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  {p.id === selectedPipelineId && <Check className="h-3.5 w-3.5" aria-hidden />}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator className="bg-border" />
               {selectedPipeline && (
-                <DropdownMenuItem
-                  onClick={() => setSettingsOpen(true)}
-                  className="text-popover-foreground"
-                >
-                  <Settings className="mr-2 h-3.5 w-3.5" />
-                  {t("managePipelines")}
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  {/* The one place to change this pipeline's stages (and rename or delete it). */}
+                  <DropdownMenuItem
+                    onClick={() => setSettingsOpen(true)}
+                    className="text-popover-foreground"
+                  >
+                    <Settings className="mr-2 h-3.5 w-3.5" />
+                    {tSales("manageStages")}
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {selectedPipeline && canEditSettings && (
-            <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
-              <Settings className="h-4 w-4" />
-              {tSales("manageStages")}
-            </Button>
-          )}
-          <SegmentedControl
-            aria-label={tSales("viewLabel")}
-            value={view}
-            onValueChange={setView}
-            options={VIEWS.map((v) => ({ value: v, label: tSales(VIEW_LABEL[v]) }))}
-          />
-          <span className="hidden flex-1 sm:block" />
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={tSales("owner")}
-              className="inline-flex h-8 max-w-[12rem] items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm text-foreground transition-colors duration-150 hover:bg-muted data-[popup-open]:bg-muted"
-            >
-              <User className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{ownerLabel}</span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-56 overflow-y-auto border-border bg-popover text-popover-foreground">
-              {[["all", tSales("allOwners")] as const,
-                ...members.map((m) => [m.id, m.full_name || m.email || m.id.slice(0, 8)] as const),
-                ["none", tSales("unassigned")] as const].map(([value, label]) => (
-                <DropdownMenuItem key={value} onClick={() => setOwner(value)}>
-                  <Check className={`mr-2 h-3.5 w-3.5 ${owner === value ? "opacity-100" : "opacity-0"}`} />
-                  <span className="truncate">{label}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="relative w-full min-w-0 sm:w-56">
+          <div className="relative min-w-32 flex-1 sm:max-w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -588,42 +562,40 @@ function PipelinesBoard() {
               placeholder={tSales("searchDeals")}
               aria-label={tSales("searchDeals")}
               maxLength={100}
-              className="h-8 pl-8"
+              className="h-9 pl-8 pointer-coarse:min-h-11"
             />
           </div>
+          <OptionSelect
+            fit
+            aria-label={tSales("owner")}
+            value={owner}
+            onValueChange={setOwner}
+            contentClassName="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-1rem))]"
+            options={ownerOptions}
+          />
         </div>
       )}
+      </PageHeader>
+
+      {pipelines.length > 0 && !boardError && <LeadsViewSwitch overview={board?.overview ?? null} view={view} onView={setView} />}
 
       {/* Board */}
       {pipelines.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-          <span className="mb-1 flex size-[52px] items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <GitBranch className="size-6" />
-          </span>
-          <h3 className="text-base font-semibold text-foreground">
-            {t("noPipelinesYet")}
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            {t("createToStartTracking")}
-          </p>
-          <GatedButton
-            canAct={canEditSettings}
-            gateReason={tGate("reasons.createPipelines")}
-            onClick={() => setNewPipelineOpen(true)}
-            className="mt-2"
-          >
-            <Plus className="h-4 w-4" />
-            {t("createPipeline")}
-          </GatedButton>
-        </div>
+        <EmptyState
+          icon={GitBranch}
+          title={t("noPipelinesYet")}
+          body={t("createToStartTracking")}
+          action={
+            <GatedButton canAct={canEditSettings} gateReason={tGate("reasons.createPipelines")} onClick={() => setNewPipelineOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {t("createPipeline")}
+            </GatedButton>
+          }
+        />
       ) : (
         <>
           {boardError ? (
-            <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-              <AlertCircle className="size-6 text-destructive" />
-              <p className="text-sm text-foreground">{tSales("loadFailed")}</p>
-              <Button variant="outline" onClick={refreshBoard}>{tSales("retry")}</Button>
-            </div>
+            <InlineError message={tSales("loadFailed")} onRetry={refreshBoard} />
           ) : !board ? (
             <div className="flex gap-3 overflow-hidden">
               {[1, 2, 3, 4].map((i) => (
@@ -631,15 +603,6 @@ function PipelinesBoard() {
               ))}
             </div>
           ) : (
-            <>
-              <PipelineSummary overview={board.overview} />
-              <div>
-                <Button variant="ghost" size="sm" aria-expanded={showAnalytics} onClick={() => setShowAnalytics((v) => !v)}>
-                  <BarChart3 className="h-4 w-4" />
-                  {showAnalytics ? tSales("fewerStats") : tSales("moreStats")}
-                </Button>
-                {showAnalytics && <div className="mt-2"><PipelineAnalytics stages={stages} overview={board.overview} /></div>}
-              </div>
               <PipelineBoard
                 stages={stages}
                 deals={board.deals}
@@ -653,7 +616,6 @@ function PipelinesBoard() {
                 onDeleteDeal={canCreateDeals ? setDeletingDeal : undefined}
                 emptyText={filtering ? tSales("noMatches") : undefined}
               />
-            </>
           )}
         </>
       )}
@@ -665,12 +627,13 @@ function PipelinesBoard() {
             <DialogTitle className="text-popover-foreground">{t("newPipeline")}</DialogTitle>
           </DialogHeader>
           <div className="py-2">
-            <Label className="text-muted-foreground">{t("pipelineName")}</Label>
+            <Label htmlFor="new-pipeline-name">{t("pipelineName")}</Label>
             <Input
+              id="new-pipeline-name"
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
               placeholder={t("pipelineNamePlaceholder")}
-              className="mt-2 bg-muted border-border text-foreground"
+              className="mt-2"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreatePipeline();
               }}
@@ -680,17 +643,12 @@ function PipelinesBoard() {
             </p>
           </div>
           <DialogFooter className="bg-popover/50 border-border">
-            <Button
-              variant="outline"
-              onClick={() => setNewPipelineOpen(false)}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
+            <Button variant="outline" onClick={() => setNewPipelineOpen(false)}>
               {t("cancel")}
             </Button>
             <Button
               onClick={handleCreatePipeline}
               disabled={creating || !newPipelineName.trim()}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {creating ? t("creating") : t("createPipelineBtn")}
             </Button>
@@ -707,28 +665,20 @@ function PipelinesBoard() {
           stages={stages}
           onPipelinesChanged={refreshPipelines}
           onStagesChanged={refreshStages}
-          onCreateNewPipeline={() => {
-            setSettingsOpen(false);
-            setNewPipelineOpen(true);
-          }}
         />
       )}
 
       {/* Delete a deal from its card menu or the deal panel */}
-      <Dialog open={deletingDeal !== null} onOpenChange={(open) => { if (!open) setDeletingDeal(null); }}>
-        <DialogContent className="sm:max-w-sm bg-popover border-border">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">{tSales("deleteTitle")}</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">{tSales("deleteBody", { title: deletingDeal?.title ?? "" })}</p>
-          <DialogFooter className="bg-popover/50 border-border">
-            <Button variant="outline" onClick={() => setDeletingDeal(null)}>{t("cancel")}</Button>
-            <Button variant="destructive" disabled={deleteBusy} onClick={() => void confirmDeleteDeal()}>
-              {tSales("deleteDeal")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deletingDeal !== null}
+        onOpenChange={(open) => { if (!open) setDeletingDeal(null); }}
+        title={tSales("deleteTitle")}
+        body={tSales("deleteBody", { title: deletingDeal?.title ?? "" })}
+        confirmLabel={tSales("deleteDeal")}
+        destructive
+        onConfirm={confirmDeleteDeal}
+      />
+      {board && <PipelineStats open={statsOpen} onOpenChange={setStatsOpen} stages={stages} overview={board.overview} />}
 
       {/* Deal Form (Sheet) */}
       <DealForm

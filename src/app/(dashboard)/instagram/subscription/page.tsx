@@ -134,10 +134,10 @@ export default function InstagramSubscriptionPage() {
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       ) : (
         <>
-          <div data-support-area="instagram.subscription.keywords" className="grid gap-6 lg:grid-cols-2">
+          <div data-support-area="instagram.subscription.keywords" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{t('optOutKeywords')}</CardTitle>
+                <CardTitle className="text-base">{t('optOutTitle')}</CardTitle>
                 <CardDescription>{t('unsubscribedNote')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
@@ -152,7 +152,7 @@ export default function InstagramSubscriptionPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{t('optInKeywords')}</CardTitle>
+                <CardTitle className="text-base">{t('optInTitle')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 <KeywordEditor id="opt-in-words" label={t('optInKeywords')} words={settings.opt_in_keywords}

@@ -60,6 +60,7 @@ export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
 }) {
   const t = useTranslations("Flows.catchup");
   const tApi = useTranslations("Api.instagram");
+  const tPosts = useTranslations("Flows.triggers.igComment");
   const accounts = useInstagramAccounts();
   const named = useMemo(() => [...new Set(triggers.map((tr) => tr.instagram_account_id ?? null))], [triggers]);
   const fixedAccount = named.length === 1 && named[0] ? named[0] : null;
@@ -172,7 +173,7 @@ export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
             )}
             <div className="flex flex-col gap-1 text-sm">
               <span className="font-medium">{t("pickPosts")}</span>
-              <span className="text-xs text-muted-foreground">{t("pickPostsHint")}</span>
+              <span className="text-xs text-muted-foreground">{account ? t("pickPostsHint") : tPosts("chooseAccountFirst")}</span>
               {account && <IgPostPicker key={account} accountId={account} selected={posts} onToggle={toggle} />}
             </div>
             <label className="flex items-start gap-2 text-sm">

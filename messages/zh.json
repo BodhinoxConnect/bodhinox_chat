@@ -198,7 +198,8 @@
     "leads": "线索",
     "allCampaigns": "所有营销活动",
     "allProducts": "所有商品",
-    "alwaysOn": "常驻自动回复"
+    "alwaysOn": "常驻自动回复",
+    "callHistory": "通话记录"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -276,13 +277,18 @@
       "heroDescription": "您的对话、客户关系和商机，尽在一处。",
       "openInbox": "打开收件箱",
       "aiLabel": "BODHINOX / 智能",
-      "greeting": "您好，{name}"
+      "greeting": "{name}，您好，欢迎使用 Bodhinox",
+      "seeAnalytics": "查看数据分析",
+      "channels": "渠道",
+      "workspace": "工作区",
+      "help": "帮助和数据分析",
+      "setupGuide": "设置指南"
     },
     "quickActions": {
-      "newContact": "新建联系人",
-      "newDeal": "新建线索",
-      "newBroadcast": "新建群发",
-      "newAutomation": "新建自动化",
+      "newContact": "添加联系人",
+      "newDeal": "添加线索",
+      "newBroadcast": "添加营销活动",
+      "newAutomation": "添加自动化",
       "instagramHome": "Instagram 首页"
     },
     "activityFeed": {
@@ -317,15 +323,10 @@
       }
     },
     "conversationsChart": {
-      "title": "对话趋势",
-      "days": "{count} 天",
-      "rangeLabel": "日期范围",
+      "title": "消息趋势",
       "noActivity": "此时间段内没有消息活动",
       "incoming": "收到",
-      "outgoing": "发出",
-      "tooltipIncoming": "收到 {count} 条",
-      "tooltipOutgoing": "发出 {count} 条",
-      "ariaLabel": "每日对话数"
+      "outgoing": "发出"
     },
     "pipelineDonut": {
       "title": "管道价值",
@@ -334,21 +335,11 @@
       "total": "总计",
       "ariaLabel": "各阶段管道价值"
     },
-    "responseTimeChart": {
-      "title": "首次回复中位时间",
-      "target": "目标 {minutes} 分钟",
-      "thisWeek": "本周：",
-      "lastWeek": "上周：",
-      "noReplies": "暂无回复记录",
-      "avgMinutes": "中位分钟数"
-    },
     "emptyState": {
       "title": "数据尚不足"
     },
     "operations": {
       "title": "运营",
-      "range": "时间段",
-      "days": "最近 {count} 天",
       "error": "无法刷新运营数据。之前加载的数据可能已过时。",
       "retry": "重试",
       "loading": "正在加载运营数据…",
@@ -392,39 +383,48 @@
       "topFailingFlow": "失败最多的流程：{name}",
       "automations": "自动化",
       "flows": "流程",
-      "latestBroadcast": "最近的群发",
+      "latestBroadcast": "最近的营销活动",
       "delivered": "已送达",
       "read": "已读",
       "replied": "已回复",
-      "broadcastEmpty": "暂无群发。",
+      "broadcastEmpty": "暂无营销活动。",
       "health": {
         "connected": "已连接",
         "disconnected": "已断开",
         "unavailable": "状态不可用",
         "loading": "正在检查连接…",
-        "quality": "质量：{value}",
-        "limit": "消息发送上限：{value}",
         "perDay": "{count} / 天",
         "unlimited": "无限制",
         "unknown": "未知",
-        "settings": "连接设置",
         "retry": "重试",
         "ratings": {
           "GREEN": "良好",
           "YELLOW": "中等",
           "RED": "较低",
           "UNKNOWN": "未知"
-        }
-      }
+        },
+        "connectHint": "连接您的商家号码，开始对话。",
+        "connect": "连接",
+        "manage": "管理",
+        "qualityLabel": "质量评级",
+        "limitLabel": "消息发送上限",
+        "attention": "需要关注",
+        "notConnected": "未连接",
+        "instagramHint": "连接账户以回复消息和评论。",
+        "apiStatus": "WhatsApp Business API：",
+        "live": "已上线",
+        "currentPlan": "当前套餐：",
+        "viewPlans": "查看套餐"
+      },
+      "period": "所有渠道，最近 {count} 天"
     },
     "onboarding": {
-      "title": "开始使用",
       "progress": "已完成 {done}/{total}",
       "dismiss": "隐藏清单",
       "steps": {
         "whatsapp": "连接 WhatsApp 号码",
         "contacts": "添加或导入联系人",
-        "templates": "创建消息模板",
+        "templates": "添加消息模板",
         "automation": "创建流程或自动化",
         "team": "邀请同事"
       },
@@ -433,7 +433,46 @@
         "allowMessages": "在 Instagram 中开启“允许访问消息”",
         "firstCommentAutomation": "创建您的第一个评论自动化"
       },
-      "channel": "渠道"
+      "channel": "渠道",
+      "done": "已完成",
+      "hints": {
+        "whatsapp": "关联客户联系您时使用的号码，对话就会出现在这里。",
+        "contacts": "逐个添加联系人，或导入文件。",
+        "templates": "WhatsApp 要求您先有已批准的模板，才能主动发消息。",
+        "instagramConnect": "之后，Instagram 的消息和评论会进入您的收件箱。",
+        "instagramAllowMessages": "这是 Instagram 应用中的一个开关。不开启它，消息就无法进入您的收件箱。",
+        "instagramCommentAutomation": "自动回复评论，并通过私信继续沟通。",
+        "automation": "您不在时，自动回答常见问题。",
+        "team": "共享收件箱，并互相分配对话。"
+      },
+      "actions": {
+        "whatsapp": "连接",
+        "contacts": "添加联系人",
+        "templates": "添加模板",
+        "instagramConnect": "连接",
+        "instagramAllowMessages": "打开设置",
+        "instagramCommentAutomation": "添加自动化",
+        "automation": "添加自动化",
+        "team": "邀请"
+      },
+      "titles": {
+        "whatsapp": "设置您的 WhatsApp Business 账户",
+        "instagram": "设置您的 Instagram 账户"
+      },
+      "left": "{count, plural, other {还剩 # 步}}",
+      "allSteps": "所有步骤",
+      "guide": "设置指南",
+      "need": "您需要准备：",
+      "needs": {
+        "whatsapp": "一个商家电话号码和一个 Facebook 登录账户。",
+        "contacts": "姓名和电话号码，或一个 CSV 文件。",
+        "templates": "您想发送的文字，随后由 WhatsApp 审核。",
+        "instagramConnect": "一个 Instagram 专业账户及其登录信息。",
+        "instagramAllowMessages": "装有您的 Instagram 应用的手机。",
+        "instagramCommentAutomation": "一个要匹配的词，以及要发送的回复。",
+        "automation": "一个客户常问的问题及其答案。",
+        "team": "您同事的邮箱地址。"
+      }
     },
     "nextMoves": {
       "title": "下一步",
@@ -456,11 +495,58 @@
       "adSpendNone": "连接 Meta 广告以查看支出",
       "aiHandled": "Khaga AI 今日处理",
       "aiHandledSub": "7 天内 {week} 个，无需人工即已关闭",
-      "failed": "业务数据未能加载。"
+      "failed": "业务数据未能加载。",
+      "title": "您的商家",
+      "profile": "查看商家资料",
+      "settings": "工作区设置"
     },
     "templates": {
       "seeAll": "查看全部",
       "title": "从模板开始"
+    },
+    "usage": {
+      "title": "套餐用量",
+      "seeAll": "查看全部",
+      "upgrade": "升级套餐"
+    },
+    "tools": {
+      "title": "工具",
+      "link": {
+        "title": "WhatsApp 链接和二维码",
+        "sub": "分享到任何地方，即可开始对话。"
+      },
+      "website": {
+        "title": "网站聊天按钮",
+        "sub": "让访客从您的网站给您发消息。"
+      },
+      "store": {
+        "title": "网店",
+        "sub": "在您自己的店铺页面销售。"
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "向众多客户发送消息",
+        "sub": "在 WhatsApp 上向选定的人群分享优惠或新消息。",
+        "action": "添加营销活动",
+        "message": "新品上架：真皮托特包",
+        "cta": "立即选购",
+        "reply": "我想买这个",
+        "reply2": "有现货吗？",
+        "reply3": "还有其他颜色吗？"
+      },
+      "ads": {
+        "title": "可打开 WhatsApp 对话的广告",
+        "sub": "用户点击您的 Facebook 或 Instagram 广告，即可给您发消息。",
+        "action": "打开广告",
+        "sponsored": "赞助内容",
+        "cta": "在 WhatsApp 上聊天",
+        "business": "您的商家",
+        "ask": "您好！我看到了您的广告，请问还有货吗？",
+        "answer": "有的！想看更多照片吗？"
+      },
+      "pause": "暂停动画",
+      "play": "播放动画"
     }
   },
   "Inbox": {
@@ -479,7 +565,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® 未连接。请前往“设置”连接您的账户。",
-      "openConversationFailed": "无法打开该对话。请重试。"
+      "openConversationFailed": "无法打开该对话。请重试。",
+      "moreBanners": "还有 {count} 条",
+      "fewerBanners": "收起"
     },
     "conversationList": {
       "viewingDot": "有同事已打开此对话",
@@ -589,7 +677,8 @@
       "bulkConfirmMatching": "这将更改符合筛选条件的所有对话，包括尚未加载的对话。",
       "bulkConfirmResolve": "已解决的对话会移出“进行中”视图。",
       "loadingMore": "正在加载更多",
-      "websiteVisitor": "网站访客"
+      "websiteVisitor": "网站访客",
+      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。"
     },
     "messageThread": {
       "backToConversations": "返回对话列表",
@@ -636,8 +725,8 @@
       "resolveFailed": "无法更新对话。请重试。",
       "senderAi": "Khaga AI",
       "senderAutomation": "自动化",
-      "senderBroadcast": "群发",
-      "senderBroadcastNamed": "群发 · {name}",
+      "senderBroadcast": "营销活动",
+      "senderBroadcastNamed": "营销活动 · {name}",
       "senderTeam": "您的团队",
       "senderPhoneApp": "通过手机应用发送",
       "senderFormerMember": "前成员",
@@ -698,7 +787,7 @@
       "sessionExpiredHint": "24 小时会话已过期。请使用模板重新联系。",
       "templates": "模板",
       "readOnlyPlaceholder": "只读：查看者可以浏览但不能回复",
-      "sessionExpiredPlaceholder": "窗口已关闭：请发送模板联系对方",
+      "sessionExpiredPlaceholder": "请发送模板联系对方",
       "typeMessagePlaceholder": "输入消息，或输入 / 使用快捷回复",
       "readOnlyTitle": "只读：您的角色不能发送消息",
       "recording": "正在录音… {current} / {max}",
@@ -709,16 +798,16 @@
       "video": "视频",
       "document": "文档",
       "voiceNote": "语音消息",
-      "sendTemplate": "发送模板",
+      "sendTemplate": "模板",
       "menuSend": "发送",
       "menuCompose": "撰写",
       "menuFollowUp": "跟进",
-      "menuCreate": "创建",
+      "menuCreate": "添加",
       "createOrder": "订单",
       "createQuote": "报价",
       "createDeal": "线索",
       "createBooking": "预订",
-      "aiNotConfigured": "AI 尚未设置，请在“设置 → AI 助手”中启用。",
+      "aiNotConfigured": "AI 尚未设置。请在“设置 › AI 设置”中开启。",
       "draftFailed": "无法起草回复。",
       "draftEmpty": "助手未返回回复。",
       "aiUnreachable": "无法连接 Khaga。请稍后重试。",
@@ -743,7 +832,7 @@
       "quickReplyNamePrompt": "为此快捷回复命名：",
       "quickReplySaved": "已保存为快捷回复。",
       "quickReplySaveError": "无法保存快捷回复。",
-      "fileTooLarge": "文件大小为 {size} MB，{kind}上限为 {max} MB。",
+      "fileTooLarge": "文件大小为 {size} MB。{kind}上限为 {max} MB。",
       "mediaKind": {
         "image": "图片",
         "video": "视频",
@@ -751,11 +840,11 @@
         "audio": "音频"
       },
       "uploadFailed": "上传失败。",
-      "sendForm": "发送表单",
-      "sendProducts": "发送商品",
-      "sendPaymentLink": "发送付款链接",
+      "sendForm": "表单",
+      "sendProducts": "商品",
+      "sendPaymentLink": "付款链接",
       "mediaLibrary": "媒体库",
-      "sendStorefrontLink": "发送店铺链接",
+      "sendStorefrontLink": "店铺链接",
       "newLineHint": "按 Shift+Enter 换行",
       "emoji": "表情",
       "quickRepliesLoading": "正在加载快捷回复…",
@@ -768,9 +857,9 @@
       "notePlaceholder": "为团队写备注（客户不会看到）",
       "location": "位置",
       "addNote": "添加备注",
-      "newOrder": "新建订单",
-      "newQuote": "新建报价",
-      "newDeal": "新建线索",
+      "newOrder": "添加订单",
+      "newQuote": "添加报价",
+      "newDeal": "添加线索",
       "windowClosedShort": "已超出 24 小时窗口",
       "useTemplate": "使用模板",
       "windowOpen": "24 小时窗口还剩 {time}",
@@ -940,7 +1029,7 @@
       "notSet": "未设置",
       "addAddress": "添加地址字段",
       "manageTags": "管理标签",
-      "noAvailableTags": "请先在“设置 → 字段与标签”中创建标签。",
+      "noAvailableTags": "暂无标签。请在“联系人”的“标签”中添加。",
       "flowAnswers": "流程回答",
       "flowAnswersHint": "流程最近收集的回答。它们不会覆盖联系人详情。",
       "flow": "流程",
@@ -1010,7 +1099,7 @@
       "title": "发送表单",
       "form": "表单",
       "pickForm": "选择已发布的表单",
-      "noForms": "暂无已发布的表单。请在“表单”中创建并发布。",
+      "noForms": "暂无已发布的表单。请在“表单”中添加并发布。",
       "header": "页眉（可选，最多 {max} 个字符）",
       "body": "消息（最多 {max} 个字符）",
       "footer": "页脚（可选，最多 {max} 个字符）",
@@ -1096,7 +1185,8 @@
       "apply": "显示“{name}”",
       "deleteTitle": "删除已保存的视图？",
       "deleteBody": "“{name}”将从您保存的视图中移除。",
-      "deleteConfirm": "删除"
+      "deleteConfirm": "删除",
+      "pickFirst": "请先选择所需的筛选条件，然后按 + 将其保存为视图。"
     },
     "quickReplyFavourites": {
       "add": "将 {title} 添加到收藏",
@@ -1249,7 +1339,8 @@
         "failed": "无法安排回复。请重试。",
         "forbidden": "您的角色不能安排定时回复。",
         "demo_workspace": "这是演示工作区，因此不会发送。"
-      }
+      },
+      "message": "消息"
     },
     "pause": {
       "running": "流程和 AI 回复已开启",
@@ -1314,7 +1405,9 @@
       "failed": "失败",
       "title": "文件夹",
       "spam": "垃圾消息",
-      "fromAds": "来自广告"
+      "fromAds": "来自广告",
+      "history": "历史",
+      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。"
     },
     "history": {
       "title": "对话历史",
@@ -1352,9 +1445,9 @@
       "since": "自 {when} 起 · {how}",
       "noneYet": "尚未记录 WhatsApp 接收授权。",
       "hint": {
-        "opted_in": "可以发送模板和群发。客户可随时回复 STOP。",
-        "opted_out": "不能发送模板或群发。您仍可在 24 小时窗口内回复。",
-        "none": "发送模板或群发前，请先征得客户同意。"
+        "opted_in": "可以发送模板和营销活动。客户可随时回复 STOP。",
+        "opted_out": "不能发送模板或营销活动。您仍可在 24 小时窗口内回复。",
+        "none": "发送模板或营销活动前，请先征得客户同意。"
       },
       "source": {
         "in": {
@@ -1377,7 +1470,7 @@
       "confirm": "是，对方已同意",
       "cancel": "取消",
       "failed": "无法更新授权状态。请重试。",
-      "banner": "已于 {when} 退订（{how}）。模板和群发已被阻止；您仍可在 24 小时窗口内回复。",
+      "banner": "已于 {when} 退订（{how}）。模板和营销活动已被阻止；您仍可在 24 小时窗口内回复。",
       "filter": "同意授权",
       "any": "任意授权状态",
       "updated": "授权状态已更新：{status}",
@@ -1498,18 +1591,24 @@
       "title": "发送位置",
       "description": "客户会收到可在 WhatsApp 中打开的地图标记。",
       "name": "地点名称（可选）",
-      "namePlaceholder": "例如：我们在市中心的门店",
       "address": "地址（可选）",
-      "addressPlaceholder": "街道、区域、城市",
-      "latitude": "纬度",
-      "longitude": "经度",
-      "latitudeError": "请输入 -90 到 90 之间的纬度。",
-      "longitudeError": "请输入 -180 到 180 之间的经度。",
       "useCurrent": "使用我的当前位置",
       "locateUnsupported": "此浏览器无法分享您的位置。",
       "locateFailed": "无法读取您的位置。请允许位置访问或手动输入坐标。",
       "cancel": "取消",
-      "send": "发送位置"
+      "send": "发送位置",
+      "savedPlaces": "已保存的地点",
+      "savedHint": "保存在此浏览器中，仅用于此工作区。",
+      "newPlace": "新地点",
+      "save": "保存地点",
+      "saved": "地点已保存",
+      "saveFailed": "无法保存该地点。",
+      "remove": "移除 {name}",
+      "point": "Google 地图链接或坐标",
+      "pointHint": "在电脑上的 Google 地图中打开您的门店，然后将链接粘贴到此处。",
+      "pointError": "请粘贴完整的 Google 地图链接，或类似 17.4126, 78.4482 的坐标。",
+      "nameNeeded": "请为地点命名后再保存。",
+      "checkOnMap": "在 Google 地图上查看"
     },
     "contactPanel": {
       "aiSummary": "Khaga 摘要",
@@ -1699,7 +1798,7 @@
       "lists": {
         "selectLabel": "列表",
         "none": "无列表",
-        "newList": "新建列表",
+        "newList": "添加列表",
         "deleteList": "删除列表",
         "deleted": "列表已删除",
         "deleteFailed": "无法删除列表",
@@ -1727,7 +1826,7 @@
     },
     "form": {
       "addTitle": "添加联系人",
-      "addDesc": "创建新联系人。姓名为必填项。",
+      "addDesc": "电话号码为必填项。",
       "editTitle": "编辑联系人",
       "editDesc": "更新联系人详情和标签。",
       "nameLabel": "姓名",
@@ -1746,18 +1845,18 @@
       "cancel": "取消",
       "save": "保存联系人",
       "update": "更新",
-      "create": "创建",
-      "toastSuccessAdd": "联系人创建成功",
-      "toastSuccessEdit": "联系人更新成功",
+      "create": "添加联系人",
+      "toastSuccessAdd": "已添加联系人",
+      "toastSuccessEdit": "已保存联系人",
       "toastError": "无法保存联系人",
       "toastConflict": "已有使用此电话号码的联系人",
       "viewExisting": "查看 {name}",
       "dupExact": "已有使用此电话号码的联系人。",
       "dupSimilar": "已有号码非常相似的联系人。",
       "loadingTags": "正在加载标签...",
-      "noTagsAvailable": "没有可用标签。请在“设置”中创建标签。",
+      "noTagsAvailable": "暂无标签。请在“联系人”的“标签”中添加。",
       "phoneRequired": "电话号码为必填项",
-      "phoneNeedsCountryCode": "请包含国家/地区代码，号码必须以 + 开头（例如 +14155550123）",
+      "phoneNeedsCountryCode": "请包含国家/地区代码。号码必须以 + 开头（例如 +14155550123）",
       "notAuthenticated": "未通过身份验证",
       "notLinkedToAccount": "您的个人资料未关联任何账户。",
       "phoneMasked": "您的账户看不到电话号码，因此无法添加或更改号码。请联系管理员。",
@@ -1807,7 +1906,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "点击标签即可为此联系人添加或移除。",
-        "noTagsAvailable": "没有可用标签。请在“设置”中创建标签。"
+        "noTagsAvailable": "暂无标签。请在“联系人”的“标签”中添加。"
       },
       "sendTemplateBtn": "发送模板",
       "saveChangesBtn": "保存更改",
@@ -1885,7 +1984,7 @@
       "toastImported_plural": "已导入 {count} 位联系人",
       "toastTagsAssigned": "已应用 {count} 项标签分配",
       "toastTagsAssigned_plural": "已应用 {count} 项标签分配",
-      "toastTagsSkipped": "已跳过未知标签（请先在“设置”中创建）：{sample}{more}",
+      "toastTagsSkipped": "已跳过未知标签（请先在“联系人”的“标签”中添加）：{sample}{more}",
       "toastSkipped": "已跳过 {count} 个重复项",
       "toastSkipped_plural": "已跳过 {count} 个重复项",
       "toastInvalidPhone": "{count} 位联系人没有可用的电话号码",
@@ -1916,7 +2015,7 @@
       "toastDeleted": "已删除“{name}”。"
     },
     "segments": {
-      "newTitle": "新建分群",
+      "newTitle": "添加分群",
       "editTitle": "编辑分群",
       "builderDesc": "已保存的筛选条件，会随联系人变化保持最新。",
       "nameLabel": "姓名",
@@ -1930,7 +2029,6 @@
       "noTags": "暂无标签",
       "addCondition": "添加条件",
       "removeCondition": "移除条件",
-      "allMustMatch": "联系人必须满足所有条件。",
       "matchCount": "{total} 位联系人匹配 · {sendable} 位可接收营销消息",
       "counting": "正在统计…",
       "incomplete": "填写所有条件即可查看数量。",
@@ -2005,7 +2103,10 @@
         "replied": "已回复",
         "failed": "接收失败",
         "not_read": "已收到但未读",
-        "not_received": "未收到"
+        "not_received": "未收到",
+        "read_not_replied": "已读但未回复",
+        "delivered_not_read": "已送达但未读",
+        "clicked": "点击了其中的链接"
       },
       "olderCampaign": "（较早的营销活动）",
       "adIdsLabel": "广告 ID",
@@ -2025,8 +2126,8 @@
       "followersLabel": "粉丝数",
       "igFreshness": "Instagram 详情大约每周在后台刷新一次，因此可能略有滞后。",
       "shopOrdersLabel": "订单数量",
-      "shopSpendLabel": "总消费额（最小货币单位）",
-      "shopSpendHint": "以最小货币单位计，已扣除退款（50000 = 500.00）。",
+      "shopSpendLabel": "总消费额",
+      "shopSpendHint": "以您店铺的货币计，已扣除退款。",
       "shopCounted": "已付款且未取消的订单。",
       "shopWhichLabel": "哪个订单",
       "shopFirstOrder": "首个订单",
@@ -2067,7 +2168,22 @@
           "lost": "他们很久以前买过一次。尝试一次召回优惠，之后不再打扰。",
           "big_spenders": "他们消费最多。提供优先购买权或高端系列，而不是折扣。"
         }
-      }
+      },
+      "add": "添加分群",
+      "fieldGroups": {
+        "tags": "标签和列表",
+        "source": "营销活动和广告",
+        "details": "联系人资料",
+        "permission": "消息许可",
+        "channels": "WhatsApp 和 Instagram",
+        "shop": "店铺"
+      },
+      "and": "且",
+      "or": "或",
+      "addAnother": "再添加一个",
+      "typeId": "输入 ID",
+      "removeItem": "移除{name}",
+      "nameHint": "填写名称后即可保存。"
     },
     "identity": {
       "title": "渠道身份",
@@ -2110,7 +2226,6 @@
       "instagramSubscriptionField": "Instagram 订阅状态",
       "hasNoWhatsApp": "没有 WhatsApp 号码",
       "matchLabel": "条件组合方式",
-      "anyMustMatch": "至少满足一个条件时，联系人即匹配。",
       "consentField": "已记录的同意",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp 接收授权",
@@ -2132,7 +2247,7 @@
       "field": "自定义字段",
       "chooseField": "选择字段",
       "value": "值",
-      "apply": "应用"
+      "apply": "完成"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2157,7 +2272,7 @@
       "cancel": "取消",
       "tabs": {
         "label": "联系人分区",
-        "people": "人员",
+        "people": "所有联系人",
         "segments": "分群",
         "fields": "自定义字段"
       },
@@ -2199,7 +2314,11 @@
         "clear": "清除",
         "clearAll": "清除搜索和筛选",
         "title": "筛选条件",
-        "saveSegment": "另存为分群"
+        "saveSegment": "另存为分群",
+        "anyScore": "任意评分",
+        "done": "完成",
+        "openSegments": "在“分群”页面编辑",
+        "openLists": "打开“列表”页面"
       },
       "sort": {
         "label": "排序：{order}",
@@ -2226,7 +2345,7 @@
         "at": "{day} {time}"
       },
       "profile": {
-        "backToPeople": "人员",
+        "backToPeople": "所有联系人",
         "added": "添加于 {date}",
         "lastSeen": "最近活跃 {when}",
         "more": "更多操作",
@@ -2246,7 +2365,7 @@
         "noCustomFields": "暂无自定义字段。添加一个即可在此保存更多详情。",
         "notes": "备注",
         "notesHint": "只有您的团队能看到备注。",
-        "newNote": "新备注",
+        "newNote": "添加备注",
         "notePlaceholder": "写一条关于 {name} 的备注",
         "addNote": "添加备注",
         "deleteNoteTitle": "删除此备注？",
@@ -2255,10 +2374,10 @@
         "noEvents": "暂无任何记录。",
         "showAll": "显示全部 {count} 条",
         "showLess": "收起",
-        "labels": "标记",
-        "addLabel": "添加标记",
+        "labels": "标签",
+        "addLabel": "添加标签",
         "removeLabel": "移除 {name}",
-        "noLabels": "没有标记。",
+        "noLabels": "没有标签。",
         "messaging": "消息",
         "conversations": "对话",
         "noConversations": "暂无对话。",
@@ -2317,9 +2436,9 @@
         "created": "已添加联系人",
         "conversation": "通过 {channel} 给您发了消息",
         "order": "下了订单",
-        "tagAdded": "已添加标记“{name}”",
-        "tagRemoved": "已移除标记“{name}”",
-        "tagRemovedDeleted": "已移除一个标记",
+        "tagAdded": "已添加标签“{name}”",
+        "tagRemoved": "已移除标签“{name}”",
+        "tagRemovedDeleted": "已移除一个标签",
         "note": "备注已添加",
         "fieldChanged": "{field}已更改",
         "customSet": "{field}已设置",
@@ -2367,10 +2486,11 @@
         "deleted": "分群已删除",
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
-        "broken": "此分群使用的标记、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
-        "unsubscribed": "已退订"
+        "unsubscribed": "已退订",
+        "saved": "已保存的分群"
       },
       "listsTab": {
         "emptyTitle": "暂无列表",
@@ -2378,8 +2498,8 @@
       },
       "fieldsTab": {
         "hint": "自定义字段会显示在每位联系人上，并可用于分群。",
-        "newField": "新建字段",
-        "newTitle": "新建字段",
+        "newField": "添加字段",
+        "newTitle": "添加字段",
         "editTitle": "编辑字段",
         "dialogDesc": "为每位联系人保存套餐、团队规模或续订日期等详情。",
         "name": "姓名",
@@ -2400,7 +2520,7 @@
           "date": "日期",
           "choice": "选项"
         },
-        "create": "创建字段",
+        "create": "添加字段",
         "save": "保存",
         "created": "字段“{name}”已创建",
         "saved": "字段已保存",
@@ -2470,8 +2590,8 @@
           "no_phone": "请将一列匹配到“电话”。",
           "duplicate": "有两列保存到同一字段。请更改其中一列。"
         },
-        "everyoneTag": "为所有导入的联系人添加标记",
-        "noTag": "无标记",
+        "everyoneTag": "为所有导入的联系人添加标签",
+        "noTag": "无标签",
         "back": "返回",
         "again": "导入其他文件",
         "done": "完成",
@@ -2482,7 +2602,13 @@
         },
         "fieldsRejected": "{count, plural, other {# 个自定义值不符合其字段，已跳过}}"
       },
-      "whatsappUser": "WhatsApp 用户"
+      "whatsappUser": "WhatsApp 用户",
+      "view": "视图",
+      "sortBy": "排序方式",
+      "layoutTable": "表格",
+      "layoutList": "列表",
+      "countLabel": "{count, plural, other {# 位联系人}}",
+      "selectContact": "选择联系人"
     },
     "activity": {
       "title": "动态",
@@ -3058,12 +3184,12 @@
     "readOnly": "只读：您的角色不能{action}",
     "reasons": {
       "createAutomations": "创建自动化",
-      "createBroadcasts": "创建群发",
+      "createBroadcasts": "创建营销活动",
       "addOrImportContacts": "添加或导入联系人",
       "deleteContacts": "删除联系人",
       "createFlows": "创建流程",
-      "createPipelines": "创建销售管道",
-      "createDeals": "创建线索",
+      "createPipelines": "添加销售管道",
+      "createDeals": "添加线索",
       "sendMessages": "发送消息",
       "manageForms": "管理 WhatsApp 表单",
       "manageCatalogs": "管理商品目录",
@@ -3680,7 +3806,10 @@
     "empty": "未找到联系人。",
     "error": "联系人未能加载。",
     "retry": "重试",
-    "loadMore": "加载更多"
+    "loadMore": "加载更多",
+    "change": "更改",
+    "cancel": "取消",
+    "none": "无联系人"
   },
   "NeedsReview": {
     "railLabel": "需要核查",
@@ -4108,6 +4237,13 @@
     "previousMonth": "上个月",
     "nextMonth": "下个月",
     "time": "时间",
-    "done": "完成"
+    "done": "完成",
+    "anyDate": "任意日期"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "表单“{form}”已填写",
+      "body": "打开回复即可查看答案。"
+    }
   }
 }
