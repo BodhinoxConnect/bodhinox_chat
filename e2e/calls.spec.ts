@@ -212,7 +212,7 @@ test('call history lists a missed call: the header link, the Missed tab, the cha
   await expect(page.locator('[data-call-line="completed"]').first()).toContainText('2 min 5 s');
   await expect(page.locator('[data-row-missed-call]').first()).toBeVisible({ timeout: 40_000 });
 
-  await page.locator('[data-calls-link]').first().click();
+  await page.locator('[data-calls-link], [data-rail-item="calls"]').first().click();
   await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
   const rows = page.locator('[data-call-row]').filter({ hasText: name });
   await expect(rows).toHaveCount(2, { timeout: 40_000 });

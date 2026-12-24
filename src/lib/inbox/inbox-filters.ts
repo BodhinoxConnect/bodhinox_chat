@@ -176,7 +176,8 @@ export interface AgentFilter {
 // the rows of the pages it loaded.
 
 export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
-export type ListSession = 'all' | 'active' | 'expired';
+/** 'current': the open windows, newest message first ('active' puts the window that closes next first). */
+export type ListSession = 'all' | 'active' | 'current' | 'expired';
 /** A channel with an inbox page of its own. */
 export type ListScopeChannel = 'whatsapp' | 'instagram';
 /** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
@@ -218,13 +219,25 @@ export interface InboxListQuery {
   lastReplyBy: ListLastBy | null;
 }
 
+/**
+ * The session the list asks for. All chats leaves out the old ones (`current`; they are in History), but only while
+ * nothing narrows it: a search, a filter or a saved view looks through every chat, or it would hide the older matches.
+ * The channel switch alone keeps All as it is.
+ */
+export function listSession(query: InboxListQuery, savedView: boolean): ListSession {
+  const narrowed = query.filter !== 'all' || savedView || !!query.numberId || !!query.instagramAccountId || !!query.agent
+    || query.tagIds.length > 0 || query.company !== null || query.consent !== 'any' || !!query.search.trim()
+    || !!query.lastFrom || !!query.lastTo || !!query.campaign || !!query.customField || !!query.lastReplyBy;
+  return query.session === 'all' && !narrowed ? 'current' : query.session;
+}
+
 export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
 const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
-const SESSIONS: readonly string[] = ['all', 'active', 'expired'];
+const SESSIONS: readonly string[] = ['all', 'active', 'current', 'expired'];
 
 /** A real calendar day written YYYY-MM-DD, else null. */
 export function parseListDate(value: unknown): string | null {

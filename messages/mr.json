@@ -154,7 +154,8 @@
     "basic": "मूलभूत",
     "myAutomations": "माझे ऑटोमेशन",
     "keywords": "कीवर्ड",
-    "support": "सपोर्ट"
+    "support": "सपोर्ट",
+    "callHistory": "कॉल इतिहास"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {नोटिफिकेशन, 1 न वाचलेले} other {नोटिफिकेशन, # न वाचलेली}}",
@@ -232,7 +233,12 @@
       "heroDescription": "तुमची संभाषणे, नाती आणि संधी, सर्व एकाच ठिकाणी.",
       "openInbox": "इनबॉक्स उघडा",
       "aiLabel": "BODHINOX / INTELLIGENCE",
-      "greeting": "नमस्कार, {name}"
+      "greeting": "नमस्कार {name}, Bodhinox मध्ये स्वागत आहे",
+      "seeAnalytics": "अ‍ॅनालिटिक्स पहा",
+      "channels": "चॅनेल्स",
+      "workspace": "वर्कस्पेस",
+      "help": "मदत आणि अ‍ॅनालिटिक्स",
+      "setupGuide": "सेटअप मार्गदर्शक"
     },
     "quickActions": {
       "newContact": "नवीन संपर्क",
@@ -274,14 +280,9 @@
     },
     "conversationsChart": {
       "title": "कालावधीनुसार संभाषणे",
-      "days": "{count} दिवस",
-      "rangeLabel": "तारीख कालावधी",
       "noActivity": "या कालावधीत मेसेजची कोणतीही हालचाल नाही",
       "incoming": "आलेले",
-      "outgoing": "पाठवलेले",
-      "tooltipIncoming": "{count} आलेले",
-      "tooltipOutgoing": "{count} पाठवलेले",
-      "ariaLabel": "दररोजची संभाषणे"
+      "outgoing": "पाठवलेले"
     },
     "pipelineDonut": {
       "title": "पाइपलाइनचे मूल्य",
@@ -290,21 +291,11 @@
       "total": "एकूण",
       "ariaLabel": "टप्प्यानुसार पाइपलाइनचे मूल्य"
     },
-    "responseTimeChart": {
-      "title": "पहिल्या उत्तराची मध्यक वेळ",
-      "target": "लक्ष्य {minutes} मि.",
-      "thisWeek": "या आठवड्यात:",
-      "lastWeek": "मागील आठवड्यात:",
-      "noReplies": "अजून कोणतेही उत्तर नोंदलेले नाही",
-      "avgMinutes": "मध्यक मिनिटे"
-    },
     "emptyState": {
       "title": "अजून पुरेसा डेटा नाही"
     },
     "operations": {
       "title": "कामकाज",
-      "range": "कालावधी",
-      "days": "मागील {count} दिवस",
       "error": "कामकाज रिफ्रेश करता आले नाही. आधी लोड झालेला डेटा जुना असू शकतो.",
       "retry": "पुन्हा प्रयत्न करा",
       "loading": "कामकाज लोड होत आहे…",
@@ -358,23 +349,32 @@
         "disconnected": "डिस्कनेक्ट आहे",
         "unavailable": "स्थिती उपलब्ध नाही",
         "loading": "कनेक्शन तपासत आहे…",
-        "quality": "गुणवत्ता: {value}",
-        "limit": "मेसेजिंग मर्यादा: {value}",
         "perDay": "{count} / दिवस",
         "unlimited": "अमर्यादित",
         "unknown": "अज्ञात",
-        "settings": "कनेक्शन सेटिंग्ज",
         "retry": "पुन्हा प्रयत्न करा",
         "ratings": {
           "GREEN": "चांगली",
           "YELLOW": "मध्यम",
           "RED": "कमी",
           "UNKNOWN": "अज्ञात"
-        }
-      }
+        },
+        "connectHint": "चॅट सुरू करण्यासाठी तुमचा व्यवसाय नंबर कनेक्ट करा.",
+        "connect": "कनेक्ट करा",
+        "manage": "व्यवस्थापित करा",
+        "qualityLabel": "क्वालिटी रेटिंग",
+        "limitLabel": "मेसेज मर्यादा",
+        "attention": "लक्ष देणे आवश्यक",
+        "notConnected": "कनेक्ट केलेले नाही",
+        "instagramHint": "मेसेज आणि कमेंटना उत्तर देण्यासाठी अकाउंट कनेक्ट करा.",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "लाइव्ह",
+        "currentPlan": "सध्याचा प्लॅन:",
+        "viewPlans": "प्लॅन पहा"
+      },
+      "period": "सर्व चॅनेल्स, मागील {count} दिवस"
     },
     "onboarding": {
-      "title": "सुरुवात करा",
       "progress": "{total} पैकी {done} पूर्ण",
       "dismiss": "चेकलिस्ट लपवा",
       "steps": {
@@ -389,7 +389,39 @@
         "allowMessages": "Instagram मध्ये \"Allow access to messages\" सुरू करा",
         "firstCommentAutomation": "पहिले कमेंट ऑटोमेशन तयार करा"
       },
-      "channel": "चॅनेल"
+      "channel": "चॅनेल",
+      "done": "पूर्ण",
+      "hints": {
+        "contacts": "एकेक व्यक्ती जोडा, किंवा फाइल इम्पोर्ट करा.",
+        "automation": "तुम्ही नसताना नेहमीच्या प्रश्नांची उत्तरे जाऊ द्या.",
+        "team": "इनबॉक्स शेअर करा आणि चॅट एकमेकांना असाइन करा."
+      },
+      "actions": {
+        "whatsapp": "कनेक्ट करा",
+        "contacts": "संपर्क जोडा",
+        "templates": "टेम्पलेट जोडा",
+        "instagramConnect": "कनेक्ट करा",
+        "instagramAllowMessages": "सेटिंग्ज उघडा",
+        "instagramCommentAutomation": "ऑटोमेशन जोडा",
+        "automation": "ऑटोमेशन जोडा",
+        "team": "आमंत्रित करा"
+      },
+      "titles": {
+        "whatsapp": "तुमचे WhatsApp Business अकाउंट सेट करा",
+        "instagram": "तुमचे Instagram अकाउंट सेट करा"
+      },
+      "allSteps": "सर्व पायऱ्या",
+      "guide": "सेटअप मार्गदर्शक",
+      "need": "तुम्हाला काय लागेल:",
+      "needs": {
+        "whatsapp": "तुमच्या व्यवसायासाठी फोन नंबर आणि Facebook लॉगिन.",
+        "contacts": "फोन नंबरसह नावे, किंवा CSV फाइल.",
+        "templates": "तुम्हाला पाठवायचे शब्द. नंतर WhatsApp ते तपासते.",
+        "instagramConnect": "Instagram प्रोफेशनल अकाउंट आणि त्याचे लॉगिन.",
+        "instagramAllowMessages": "तुमचे Instagram अ‍ॅप असलेला फोन.",
+        "instagramCommentAutomation": "शोधायचा शब्द आणि पाठवायचे उत्तर.",
+        "team": "तुमच्या टीम सदस्याचा ईमेल पत्ता."
+      }
     },
     "nextMoves": {
       "title": "पुढची पावले",
@@ -412,11 +444,56 @@
       "adSpendNone": "खर्च पाहण्यासाठी Meta जाहिराती कनेक्ट करा",
       "aiHandled": "आज Khaga AI ने हाताळले",
       "aiHandledSub": "7 दिवसांत {week}, व्यक्तीशिवाय बंद",
-      "failed": "व्यवसायाचे आकडे लोड झाले नाहीत."
+      "failed": "व्यवसायाचे आकडे लोड झाले नाहीत.",
+      "title": "तुमचा व्यवसाय",
+      "profile": "व्यवसाय प्रोफाइल पहा",
+      "settings": "वर्कस्पेस सेटिंग्ज"
     },
     "templates": {
       "seeAll": "सर्व पहा",
       "title": "टेम्पलेटपासून सुरुवात करा"
+    },
+    "usage": {
+      "title": "प्लॅनचा वापर",
+      "seeAll": "सर्व पहा",
+      "upgrade": "प्लॅन अपग्रेड करा"
+    },
+    "tools": {
+      "title": "टूल्स",
+      "link": {
+        "title": "WhatsApp लिंक आणि QR कोड",
+        "sub": "चॅट सुरू करण्यासाठी हे कुठेही शेअर करा."
+      },
+      "website": {
+        "title": "वेबसाइट चॅट बटण",
+        "sub": "भेट देणाऱ्यांना तुमच्या साइटवरून मेसेज करू द्या."
+      },
+      "store": {
+        "title": "ऑनलाइन स्टोअर",
+        "sub": "तुमच्या स्वतःच्या शॉप पेजवरून विका."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "अनेक ग्राहकांना मेसेज पाठवा",
+        "action": "कॅम्पेन जोडा",
+        "message": "नवीन आले: लेदर टोट",
+        "cta": "आता खरेदी करा",
+        "reply": "मला हे खरेदी करायचे आहे",
+        "reply2": "हे स्टॉकमध्ये आहे का?",
+        "reply3": "इतर रंग आहेत का?"
+      },
+      "ads": {
+        "title": "WhatsApp चॅट उघडणाऱ्या जाहिराती",
+        "action": "जाहिराती उघडा",
+        "sponsored": "प्रायोजित",
+        "cta": "WhatsApp वर चॅट करा",
+        "business": "तुमचा व्यवसाय",
+        "ask": "नमस्कार! तुमची जाहिरात पाहिली. हे उपलब्ध आहे का?",
+        "answer": "हो, आहे! आणखी फोटो पाहायचे आहेत का?"
+      },
+      "pause": "अ‍ॅनिमेशन थांबवा",
+      "play": "अ‍ॅनिमेशन सुरू करा"
     }
   },
   "Inbox": {
@@ -435,7 +512,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® कनेक्ट नाही. तुमचे अकाउंट कनेक्ट करण्यासाठी सेटिंग्जमध्ये जा.",
-      "openConversationFailed": "ते संभाषण उघडता आले नाही. पुन्हा प्रयत्न करा."
+      "openConversationFailed": "ते संभाषण उघडता आले नाही. पुन्हा प्रयत्न करा.",
+      "moreBanners": "आणखी {count}",
+      "fewerBanners": "कमी दाखवा"
     },
     "conversationList": {
       "viewingDot": "एका टीम सदस्याने हे चॅट उघडले आहे",
@@ -1208,7 +1287,8 @@
         "failed": "उत्तर शेड्युल करता आले नाही. पुन्हा प्रयत्न करा.",
         "forbidden": "तुमची भूमिका उत्तरे शेड्युल करू शकत नाही.",
         "demo_workspace": "हे डेमो वर्कस्पेस आहे, म्हणून हे पाठवले जात नाही."
-      }
+      },
+      "message": "मेसेज"
     },
     "pause": {
       "running": "फ्लो आणि AI उत्तरे सुरू आहेत",
@@ -1273,7 +1353,8 @@
       "failed": "अयशस्वी",
       "title": "फोल्डर",
       "spam": "स्पॅम",
-      "fromAds": "जाहिरातींमधून"
+      "fromAds": "जाहिरातींमधून",
+      "history": "इतिहास"
     },
     "history": {
       "title": "चॅट इतिहास",
@@ -1457,18 +1538,22 @@
       "title": "लोकेशन पाठवा",
       "description": "ग्राहकाला नकाशावरील पिन मिळते, जी तो WhatsApp मध्ये उघडू शकतो.",
       "name": "ठिकाणाचे नाव (ऐच्छिक)",
-      "namePlaceholder": "उदाहरणार्थ, बंजारा हिल्समधील आमचे स्टोअर",
       "address": "पत्ता (ऐच्छिक)",
-      "addressPlaceholder": "रस्ता, परिसर, शहर",
-      "latitude": "अक्षांश",
-      "longitude": "रेखांश",
-      "latitudeError": "-90 ते 90 मधील अक्षांश टाका.",
-      "longitudeError": "-180 ते 180 मधील रेखांश टाका.",
       "useCurrent": "माझे सध्याचे लोकेशन वापरा",
       "locateUnsupported": "हा ब्राउझर तुमचे लोकेशन शेअर करू शकत नाही.",
       "locateFailed": "तुमचे लोकेशन वाचता आले नाही. लोकेशनची परवानगी द्या किंवा ठिकाण टाइप करा.",
       "cancel": "रद्द करा",
-      "send": "लोकेशन पाठवा"
+      "send": "लोकेशन पाठवा",
+      "savedPlaces": "सेव्ह केलेली ठिकाणे",
+      "savedHint": "या वर्कस्पेससाठी, या ब्राउझरमध्ये सेव्ह केले.",
+      "newPlace": "नवीन ठिकाण",
+      "save": "ठिकाण सेव्ह करा",
+      "saved": "ठिकाण सेव्ह झाले",
+      "saveFailed": "ठिकाण सेव्ह करता आले नाही.",
+      "remove": "{name} हटवा",
+      "point": "Google Maps लिंक किंवा नकाशावरील ठिकाण",
+      "nameNeeded": "सेव्ह करण्यासाठी ठिकाणाला नाव द्या.",
+      "checkOnMap": "Google Maps वर पहा"
     },
     "contactPanel": {
       "aiSummary": "Khaga सारांश",
@@ -1908,7 +1993,6 @@
       "noTags": "अजून टॅग नाहीत",
       "addCondition": "अट जोडा",
       "removeCondition": "अट काढा",
-      "allMustMatch": "संपर्कांनी प्रत्येक अट पूर्ण करायला हवी.",
       "matchCount": "{total} संपर्क जुळतात · {sendable} जणांना मार्केटिंग पाठवता येते",
       "counting": "मोजत आहे…",
       "incomplete": "संख्या पाहण्यासाठी प्रत्येक अट पूर्ण भरा.",
@@ -1983,7 +2067,10 @@
         "replied": "त्यांनी त्याला उत्तर दिले",
         "failed": "त्यांना ते मिळू शकले नाही",
         "not_read": "त्यांना ते मिळाले पण वाचले नाही",
-        "not_received": "त्यांना ते मिळाले नाही"
+        "not_received": "त्यांना ते मिळाले नाही",
+        "read_not_replied": "वाचले पण उत्तर दिले नाही",
+        "delivered_not_read": "त्यांना पोहोचले पण वाचले नाही",
+        "clicked": "त्यातील लिंकवर क्लिक केले"
       },
       "olderCampaign": "(जुने कॅम्पेन)",
       "adIdsLabel": "जाहिरात ID",
@@ -2003,7 +2090,7 @@
       "followersLabel": "फॉलोअर",
       "igFreshness": "Instagram तपशील बॅकग्राउंडमध्ये साधारण आठवड्यातून एकदा रिफ्रेश होतात, त्यामुळे ते थोडे जुने असू शकतात.",
       "shopOrdersLabel": "ऑर्डरची संख्या",
-      "shopSpendLabel": "लहान एककात एकूण खर्च",
+      "shopSpendLabel": "एकूण खर्च",
       "shopSpendHint": "चलनाच्या सर्वात लहान एककात, रिफंड वजा करून (50000 = 500.00).",
       "shopCounted": "रद्द न झालेल्या पेमेंट केलेल्या ऑर्डर.",
       "shopWhichLabel": "कोणती ऑर्डर",
@@ -2045,7 +2132,22 @@
           "lost": "त्यांनी खूप पूर्वी एकदा खरेदी केली. त्यांना परत आणण्यासाठी एक ऑफर देऊन पाहा, मग त्यांना त्रास देऊ नका.",
           "big_spenders": "ते सर्वाधिक खर्च करतात. सवलतीऐवजी आधी खरेदीची संधी किंवा प्रीमियम श्रेणी द्या."
         }
-      }
+      },
+      "add": "सेगमेंट जोडा",
+      "fieldGroups": {
+        "tags": "टॅग आणि याद्या",
+        "source": "कॅम्पेन आणि जाहिराती",
+        "details": "संपर्काचा तपशील",
+        "permission": "मेसेज पाठवण्याची परवानगी",
+        "channels": "WhatsApp आणि Instagram",
+        "shop": "शॉप"
+      },
+      "and": "आणि",
+      "or": "किंवा",
+      "addAnother": "आणखी एक जोडा",
+      "typeId": "ID टाका",
+      "removeItem": "{name} हटवा",
+      "nameHint": "सेव्ह करण्यासाठी नाव जोडा."
     },
     "identity": {
       "title": "चॅनेल ओळखी",
@@ -2088,7 +2190,6 @@
       "instagramSubscriptionField": "Instagram सबस्क्रिप्शन",
       "hasNoWhatsApp": "WhatsApp नंबर नाही",
       "matchLabel": "अटी कशा एकत्र होतात",
-      "anyMustMatch": "किमान एक अट खरी असली की संपर्क जुळतो.",
       "consentField": "नोंदीवरील संमती",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp ऑप्ट-इन",
@@ -2177,7 +2278,11 @@
         "clear": "साफ करा",
         "clearAll": "शोध आणि फिल्टर साफ करा",
         "title": "फिल्टर",
-        "saveSegment": "सेगमेंट म्हणून सेव्ह करा"
+        "saveSegment": "सेगमेंट म्हणून सेव्ह करा",
+        "anyScore": "कोणताही स्कोअर",
+        "done": "झाले",
+        "openSegments": "सेगमेंटच्या पेजवर एडिट करा",
+        "openLists": "याद्यांचे पेज उघडा"
       },
       "sort": {
         "label": "क्रम: {order}",
@@ -2348,7 +2453,8 @@
         "broken": "या सेगमेंटमध्ये वापरलेले एखादे लेबल, यादी, फील्ड किंवा कॅम्पेन हटवले आहे. पुन्हा वापरण्यासाठी सेगमेंट एडिट करा.",
         "deletedItem": "हटवलेली एक गोष्ट",
         "subscribed": "सबस्क्राइब केलेले",
-        "unsubscribed": "अनसबस्क्राइब केलेले"
+        "unsubscribed": "अनसबस्क्राइब केलेले",
+        "saved": "सेव्ह केलेले सेगमेंट"
       },
       "listsTab": {
         "emptyTitle": "अजून याद्या नाहीत",
@@ -2460,7 +2566,13 @@
         },
         "fieldsRejected": "{count, plural, one {# कस्टम व्हॅल्यू त्याच्या फील्डमध्ये बसली नाही आणि वगळली} other {# कस्टम व्हॅल्यू त्यांच्या फील्डमध्ये बसल्या नाहीत आणि वगळल्या}}"
       },
-      "whatsappUser": "WhatsApp वापरकर्ता"
+      "whatsappUser": "WhatsApp वापरकर्ता",
+      "view": "पहा",
+      "sortBy": "क्रम",
+      "layoutTable": "टेबल",
+      "layoutList": "यादी",
+      "countLabel": "{count, plural, one {# संपर्क} other {# संपर्क}}",
+      "selectContact": "एक संपर्क निवडा"
     },
     "activity": {
       "title": "अ‍ॅक्टिव्हिटी",
@@ -2618,7 +2730,6 @@
       "title": "शीर्षक",
       "titlePlaceholder": "लीडचे शीर्षक",
       "contact": "संपर्क",
-      "selectContact": "संपर्क निवडा",
       "linkToConversation": "संभाषणाशी लिंक करा",
       "value": "मूल्य",
       "currency": "चलन",
@@ -2666,7 +2777,6 @@
       "stages": "टप्पे",
       "newStageNamePlaceholder": "नवीन टप्प्याचे नाव",
       "add": "जोडा",
-      "createNewPipeline": "नवीन पाइपलाइन तयार करा",
       "saving": "सेव्ह करत आहे...",
       "saveChanges": "बदल सेव्ह करा",
       "dragToReorder": "क्रम बदलण्यासाठी ओढा",
@@ -2700,8 +2810,7 @@
       "wonThisMonth": "या महिन्यात जिंकले",
       "wonThisMonthTooltip": "चालू महिन्याच्या पहिल्या दिवसापासून जिंकले म्हणून खूण केलेले लीड.",
       "lostThisMonth": "या महिन्यात गमावले",
-      "lostThisMonthTooltip": "चालू महिन्याच्या पहिल्या दिवसापासून गमावले म्हणून खूण केलेले लीड.",
-      "howCalculated": "{label} कसे मोजले जाते"
+      "lostThisMonthTooltip": "चालू महिन्याच्या पहिल्या दिवसापासून गमावले म्हणून खूण केलेले लीड."
     }
   },
   "Broadcasts": {
@@ -17096,7 +17205,6 @@
       "service": "सेवा",
       "practitioner": "तज्ज्ञ",
       "location": "लोकेशन",
-      "when": "कधी",
       "contact": "ग्राहक",
       "openInbox": "संभाषण उघडा",
       "status": "स्थिती",
@@ -17221,7 +17329,6 @@
       "date": "तारीख",
       "slot": "वेळ",
       "noSlots": "या दिवशी रिकाम्या वेळा नाहीत.",
-      "book": "बुक करा",
       "booked": "अपॉइंटमेंट बुक झाली"
     },
     "services": {
@@ -17465,7 +17572,6 @@
       "newBooking": "नवीन बुकिंग",
       "bookingLink": "बुकिंग लिंक",
       "viewsLabel": "शेड्युल व्ह्यू",
-      "viewToday": "आज",
       "viewWeek": "आठवडा",
       "viewList": "यादी",
       "truncated": "पहिल्या {count} दाखवत आहे. तारखा कमी करा किंवा आणखी लोड करा.",
@@ -21477,10 +21583,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "खुले लीड",
       "won": "जिंकले",
       "winRate": "जिंकण्याचा दर",
-      "dealsCount": "{count, plural, one {# लीड} other {# लीड}}",
       "lostCount": "{count} गमावले",
       "dealActions": "{title} साठी कृती",
       "openDeal": "लीड उघडा",
@@ -21493,7 +21597,6 @@
       "manageStages": "टप्पे मॅनेज करा",
       "searchDeals": "लीड शोधा",
       "moreStats": "आणखी आकडे",
-      "fewerStats": "कमी आकडे",
       "noMatches": "जुळणारे लीड नाहीत",
       "deleteTitle": "हा लीड हटवायचा?",
       "deleteBody": "\"{title}\" पाइपलाइनमधून काढले जाईल.",
@@ -21504,7 +21607,6 @@
       "viewWon": "जिंकले",
       "viewLost": "गमावले",
       "loadFailed": "लीड लोड करता आले नाहीत.",
-      "retry": "पुन्हा प्रयत्न करा",
       "dealNotFound": "या वर्कस्पेसमध्ये ते लीड सापडले नाही"
     },
     "deal": {
@@ -21513,11 +21615,9 @@
       "saved": "सेव्ह झाले",
       "autosaveHint": "बदल आपोआप सेव्ह होतात.",
       "saveFailed": "तो बदल सेव्ह करता आला नाही",
-      "contactButton": "संपर्क",
       "chatButton": "चॅट",
       "summary": "सारांश",
       "teamNotes": "टीम नोट",
-      "noNotes": "अजून नोट नाहीत.",
       "teamMember": "टीम सदस्य",
       "deleteNote": "नोट हटवा",
       "notePlaceholder": "तुमच्या टीमसाठी नोट जोडा",
@@ -21537,9 +21637,7 @@
       "lostTitle": "हे लीड गमावले म्हणून खूण करायची का?",
       "lostBody": "हवे असल्यास कारण लिहा. तुम्ही लीड नंतर पुन्हा उघडू शकता.",
       "lostReason": "कारण (ऐच्छिक)",
-      "lostReasonPlaceholder": "उदाहरणार्थ, दुसरा पुरवठादार निवडला",
-      "contactSearchPlaceholder": "नाव किंवा फोनने शोधा",
-      "contactSearchFailed": "संपर्क शोधता आले नाहीत"
+      "lostReasonPlaceholder": "उदाहरणार्थ, दुसरा पुरवठादार निवडला"
     },
     "paymentLink": {
       "sendNow": "आत्ता ग्राहकाला पाठवा",
@@ -23173,7 +23271,10 @@
     "empty": "एकही संपर्क सापडला नाही.",
     "error": "संपर्क लोड झाले नाहीत.",
     "retry": "पुन्हा प्रयत्न करा",
-    "loadMore": "आणखी लोड करा"
+    "loadMore": "आणखी लोड करा",
+    "change": "बदला",
+    "cancel": "रद्द करा",
+    "none": "संपर्क नाही"
   },
   "NeedsReview": {
     "railLabel": "तपासणे आवश्यक",

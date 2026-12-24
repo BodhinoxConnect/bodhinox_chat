@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { authFetch } from '@/lib/auth/client';
 import type { DuplicatePair } from '@/lib/contacts/duplicates';
 import type { MergeCounts } from '@/lib/contacts/merge';
@@ -101,14 +101,14 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
   const moving = preview.state === 'ready' ? SHOWN.filter((k) => preview.counts[k] > 0) : [];
 
   return (
-    <Sheet open={!!pair} onOpenChange={onOpenChange}>
-      <SheetContent size="md" className="flex w-full flex-col gap-0" data-support-area="contacts.duplicates.merge">
-        <SheetHeader>
-          <SheetTitle>{t('mergeTitle')}</SheetTitle>
-          <SheetDescription>{t('mergeDescription')}</SheetDescription>
-        </SheetHeader>
+    <Dialog open={!!pair} onOpenChange={onOpenChange}>
+      <DialogContent data-support-area="contacts.duplicates.merge" className="flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-0 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t('mergeTitle')}</DialogTitle>
+          <DialogDescription>{t('mergeDescription')}</DialogDescription>
+        </DialogHeader>
         {pair && (
-          <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4">
+          <div className="flex-1 space-y-5 overflow-y-auto py-4">
             <div className="space-y-2">
               <p className="text-[13px] font-medium text-muted-foreground">{t('keepLabel')}</p>
               <SegmentedControl
@@ -155,7 +155,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
             </div>
           </div>
         )}
-        <SheetFooter className="flex-row justify-end gap-2 border-t border-border">
+        <DialogFooter className="flex-row justify-end gap-2">
           <Button variant="ghost" className="min-h-11" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
           <Button
             className="min-h-11"
@@ -165,8 +165,8 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
             {saving && <Loader2 className="size-4 animate-spin" />}
             {t('mergeConfirm')}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

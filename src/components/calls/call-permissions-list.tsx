@@ -108,7 +108,7 @@ export function CallPermissionsListView({
   );
   return (
     <div data-support-area="inbox.calls" data-testid="call-permissions-list" className="mx-auto w-full max-w-6xl">
-      <Link href="/inbox/calls" className="text-primary mb-2 inline-flex min-h-11 items-center gap-0.5 text-sm hover:underline sm:min-h-0">
+      <Link href="/inbox/calls" className="text-primary mb-2 inline-flex min-h-11 items-center gap-0.5 text-sm hover:underline sm:min-h-0 max-lg:hidden">
         <ChevronLeft className="size-4" aria-hidden />
         {t('back')}
       </Link>
