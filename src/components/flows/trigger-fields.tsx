@@ -44,7 +44,7 @@ function KeywordChips({ keywords, onChange, t }: { keywords: string[]; onChange:
       {keywords.map((k) => (
         <span key={k} className={chip}>
           {k}
-          <button type="button" aria-label={t("removeKeyword", { keyword: k })} onClick={() => onChange(keywords.filter((x) => x !== k))}>
+          <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("removeKeyword", { keyword: k })} onClick={() => onChange(keywords.filter((x) => x !== k))}>
             <X className="size-3" />
           </button>
         </span>
@@ -110,8 +110,8 @@ function IntentFields({ config, onChange }: { config: Config; onChange: (c: Conf
       <Textarea id="trigger-intent" rows={2} value={intent} placeholder={ti("placeholder")} aria-invalid={tooLong || undefined}
         onChange={(e) => onChange({ ...config, intent: e.target.value })} className="bg-muted" />
       <p className="mt-1 text-[10px] text-muted-foreground">{intent.length}/{FLOW_TRIGGER_LIMITS.intentChars} · {ti("help")}</p>
-      {tooLong && <p className="mt-1 text-[10px] text-amber-500">{ti("tooLong")}</p>}
-      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-500">{ti("needsAi")}</p>}
+      {tooLong && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("tooLong")}</p>}
+      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("needsAi")}</p>}
     </div>
   );
 }
@@ -261,7 +261,7 @@ export function AdClickTriggerFields({ config, onChange, t, instagram = false }:
           {ids.map((id) => (
             <span key={id} className={chip}>
               <span className="font-mono">{id}</span>
-              <button type="button" aria-label={t("removeKeyword", { keyword: id })} onClick={() => set(ids.filter((x) => x !== id))}>
+              <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("removeKeyword", { keyword: id })} onClick={() => set(ids.filter((x) => x !== id))}>
                 <X className="size-3" />
               </button>
             </span>

@@ -3183,7 +3183,7 @@
     "readOnly": "للقراءة فقط: دورك لا يسمح لك بـ{action}",
     "reasons": {
       "createAutomations": "إنشاء عمليات أتمتة",
-      "createBroadcasts": "إنشاء رسائل جماعية",
+      "createBroadcasts": "إنشاء حملات",
       "addOrImportContacts": "إضافة جهات اتصال أو استيرادها",
       "deleteContacts": "حذف جهات الاتصال",
       "createFlows": "إنشاء تدفقات",
@@ -4234,5 +4234,11 @@
     "time": "الوقت",
     "done": "تم",
     "anyDate": "أي تاريخ"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "تمت تعبئة النموذج \"{form}\"",
+      "body": "افتح الردود لرؤية الإجابات."
+    }
   }
 }

@@ -3039,7 +3039,6 @@
         "csvContactsFound": "CSVમાં {count} માન્ય કોન્ટેક્ટ મળ્યા.",
         "csvInvalidPhones": "{count} રો છોડી: ફોન નંબર + અને દેશના કોડથી શરૂ થવા જોઈએ (દા.ત. +14155550123).",
         "errorLoadTags": "ટેગ લોડ થઈ શક્યા નહીં",
-        "errorLoadFields": "કસ્ટમ ફીલ્ડ લોડ થઈ શક્યા નહીં",
         "errorCsvParse": "CSV ફાઇલ વાંચી શકાઈ નહીં.",
         "errorCsvMissingPhone": "CSVમાં 'phone' કૉલમ હોવી જરૂરી છે.",
         "audienceSummary": "ઓડિયન્સ સારાંશ",
@@ -3086,7 +3085,6 @@
         "title": "વેરિએબલ વ્યક્તિગત કરો",
         "subtitle": "તમારા ટેમ્પલેટ વેરિએબલને કોન્ટેક્ટ ફીલ્ડ સાથે જોડો અથવા સ્થિર વેલ્યૂ આપો.",
         "headerImage": "હેડર છબી",
-        "headerImageDesc": "આ ટેમ્પલેટને હેડર છબી જોઈએ છે.",
         "imageUrl": "છબી URL",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "વેરિએબલ",
@@ -3332,16 +3330,14 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "નવો મેસેજ મળ્યો",
-          "hint": "કોઈપણ આવતો મેસેજ"
+          "label": "નવો મેસેજ મળ્યો"
         },
         "first_inbound_message": {
           "label": "કોન્ટેક્ટનો પહેલો મેસેજ",
           "hint": "આ કોન્ટેક્ટ તમને પહેલી વાર મેસેજ કરે (જાતે ઉમેરેલા કોન્ટેક્ટ માટે પણ કામ કરે છે)"
         },
         "keyword_match": {
-          "label": "કીવર્ડ મેળ",
-          "hint": "મેસેજમાં ચોક્કસ કીવર્ડ છે"
+          "label": "કીવર્ડ મેળ"
         },
         "interactive_reply": {
           "label": "બટન / લિસ્ટ જવાબ",
@@ -3352,32 +3348,26 @@
           "hint": "આવતા મેસેજથી કોન્ટેક્ટ આપમેળે બને ત્યારે"
         },
         "conversation_assigned": {
-          "label": "વાતચીત અસાઇન થઈ",
-          "hint": "એજન્ટને અસાઇન થાય ત્યારે"
+          "label": "વાતચીત અસાઇન થઈ"
         },
         "tag_added": {
-          "label": "ટેગ ઉમેરાયો",
-          "hint": "કોન્ટેક્ટમાં ટેગ ઉમેરાય ત્યારે"
+          "label": "ટેગ ઉમેરાયો"
         },
         "time_based": {
-          "label": "સમય આધારિત",
-          "hint": "પુનરાવર્તિત શેડ્યૂલ પર"
+          "label": "સમય આધારિત"
         },
         "ad_click": {
-          "label": "Click-to-WhatsApp જાહેરાત",
-          "hint": "ગ્રાહક click-to-WhatsApp જાહેરાતથી તમને મેસેજ કરે"
+          "label": "Click-to-WhatsApp જાહેરાત"
         },
         "appointment_booked": {
           "label": "અપોઇન્ટમેન્ટ બુક થઈ",
           "hint": "અપોઇન્ટમેન્ટ કન્ફર્મ થાય (સ્ટાફ, ફ્લો કે ગ્રાહકના WhatsApp કોડથી)"
         },
         "appointment_cancelled": {
-          "label": "અપોઇન્ટમેન્ટ રદ થઈ",
-          "hint": "કન્ફર્મ અપોઇન્ટમેન્ટ રદ થાય"
+          "label": "અપોઇન્ટમેન્ટ રદ થઈ"
         },
         "appointment_rescheduled": {
-          "label": "અપોઇન્ટમેન્ટનો સમય બદલાયો",
-          "hint": "કન્ફર્મ અપોઇન્ટમેન્ટ નવા સમયે ખસે"
+          "label": "અપોઇન્ટમેન્ટનો સમય બદલાયો"
         },
         "appointment_completed": {
           "label": "અપોઇન્ટમેન્ટ પૂરી થઈ",
@@ -3388,48 +3378,39 @@
           "hint": "સ્ટાફ અપોઇન્ટમેન્ટને નો-શો નોંધે"
         },
         "tag_removed": {
-          "label": "ટેગ દૂર થયો",
-          "hint": "કોન્ટેક્ટમાંથી ટેગ દૂર થાય ત્યારે"
+          "label": "ટેગ દૂર થયો"
         },
         "field_changed": {
-          "label": "ફીલ્ડ બદલાયું",
-          "hint": "કોન્ટેક્ટનું ફીલ્ડ બદલાય ત્યારે"
+          "label": "ફીલ્ડ બદલાયું"
         },
         "order_created": {
-          "label": "ઓર્ડર બન્યો",
-          "hint": "નવો ઓર્ડર મુકાય"
+          "label": "ઓર્ડર બન્યો"
         },
         "order_paid": {
-          "label": "ઓર્ડર ચૂકવાયો",
-          "hint": "ઓર્ડરની ચૂકવણી થાય"
+          "label": "ઓર્ડર ચૂકવાયો"
         },
         "order_shipped": {
-          "label": "ઓર્ડર મોકલાયો",
-          "hint": "ઓર્ડર મોકલવામાં આવે"
+          "label": "ઓર્ડર મોકલાયો"
         },
         "order_delivered": {
-          "label": "ઓર્ડર ડિલિવર થયો",
-          "hint": "ઓર્ડર ડિલિવર થાય"
+          "label": "ઓર્ડર ડિલિવર થયો"
         },
         "order_returned": {
           "label": "ઓર્ડર રિટર્ન થયો",
           "hint": "રિટર્ન થયેલો ઓર્ડર પાછો મળે"
         },
         "payment_received": {
-          "label": "પેમેન્ટ મળ્યું",
-          "hint": "ગ્રાહકનું પેમેન્ટ કેપ્ચર થાય"
+          "label": "પેમેન્ટ મળ્યું"
         },
         "form_submitted": {
           "label": "ફોર્મ સબમિટ થયું",
           "hint": "ગ્રાહક WhatsApp ફોર્મ સબમિટ કરે"
         },
         "deal_stage_changed": {
-          "label": "લીડનો તબક્કો બદલાયો",
-          "hint": "લીડ બીજા તબક્કામાં જાય"
+          "label": "લીડનો તબક્કો બદલાયો"
         },
         "cart_abandoned": {
-          "label": "કાર્ટ અધૂરું છોડ્યું",
-          "hint": "ગ્રાહક ઓર્ડર કર્યા વિના કાર્ટ છોડે"
+          "label": "કાર્ટ અધૂરું છોડ્યું"
         }
       },
       "triggerGroups": {
@@ -3629,7 +3610,6 @@
         "lastRun": "છેલ્લું રન",
         "runLog": "રન લોગ",
         "adClickInstagram": "Click-to-Instagram જાહેરાત",
-        "adClickInstagramHint": "ગ્રાહક Instagram Direct ખોલતી જાહેરાતથી તમને મેસેજ કરે",
         "whenColumn": "જ્યારે આવું થાય",
         "performColumn": "આ ક્રિયાઓ કરો"
       }
@@ -3868,7 +3848,7 @@
     "logs": {
       "title": "રન",
       "description": "આ ફ્લો છેલ્લે 50 વાર ચાલ્યો. દરેક સ્ટેપ જોવા રન ખોલો.",
-      "emptyState": "હજી કોઈ રન નથી. તેને અહીં જોવા પર્સનલ WhatsApp નંબરથી ફ્લો ટ્રિગર કરો.",
+      "emptyState": "હજી કોઈ રન નથી",
       "loadError": "રન લોડ થઈ શક્યા નહીં.",
       "unknownContact": "અજાણ કોન્ટેક્ટ",
       "atNode": "{node} પર રાહ જુએ છે",
@@ -3920,7 +3900,6 @@
       "basic": {
         "stepsNav": "સ્ટેપ",
         "startingStep": "શરૂઆતનું સ્ટેપ",
-        "when": "જ્યારે…",
         "hasErrors": "ભૂલ છે",
         "connected": "સ્ટેપ ({count})",
         "connectedEmpty": "હજી કોઈ સ્ટેપ નથી. નીચે ઉમેરો; તમે ઉમેરો તે પહેલું સ્ટેપ ફ્લો શરૂ કરે છે.",
@@ -9576,7 +9555,7 @@
       "invalidId": "ટેમ્પલેટ id માન્ય નથી.",
       "invalidJsonBody": "JSON બોડી માન્ય નથી.",
       "notFound": "ટેમ્પલેટ મળ્યું નહીં.",
-      "neverSubmitted": "આ ટેમ્પલેટ Metaને ક્યારેય સબમિટ થયું નથી — સબમિટ કરવા તેને બદલે New Template વાપરો.",
+      "neverSubmitted": "આ ટેમ્પલેટ Metaને ક્યારેય સબમિટ થયું નથી — સબમિટ કરવા તેને બદલે “નવું ટેમ્પલેટ” વાપરો.",
       "statusNotEditable": "{status} સ્થિતિનાં ટેમ્પલેટમાં ફેરફાર થઈ શકતો નથી. છૂટ: APPROVED, REJECTED, PAUSED.",
       "authNotEditable": "AUTHENTICATION ટેમ્પલેટમાં અહીં ફેરફાર થઈ શકતો નથી — Meta WhatsApp Managerમાં સંભાળો.",
       "validationFailed": "ચકાસણી નિષ્ફળ.",
@@ -10189,8 +10168,6 @@
       "nextLabel": "આગળ બટનનું લખાણ",
       "fields": "ફીલ્ડ",
       "noFields": "આ સ્ક્રીન ખાલી છે. નીચે ફીલ્ડ ઉમેરો.",
-      "palette": "ફીલ્ડ પ્રકાર",
-      "addField": "ફીલ્ડ ઉમેરો",
       "untitledField": "નામ વગરનું ફીલ્ડ",
       "moveFieldUp": "ફીલ્ડ ઉપર ખસેડો",
       "moveFieldDown": "ફીલ્ડ નીચે ખસેડો",
@@ -20327,7 +20304,6 @@
     "defaultReply": {
       "title": "ડિફૉલ્ટ જવાબ",
       "description": "બીજો કોઈ ફ્લો ન સંભાળે તેવા મેસેજનો જવાબ આપો.",
-      "flow": "ડિફૉલ્ટ જવાબ ફ્લો",
       "noFlow": "હજી કોઈ ડિફૉલ્ટ જવાબ નથી.",
       "create": "ડિફૉલ્ટ જવાબ બનાવો",
       "edit": "ફ્લોમાં ફેરફાર કરો",
@@ -20504,7 +20480,6 @@
       "account": "Instagram અકાઉન્ટ",
       "flow": "ફ્લો",
       "key": "કી",
-      "link": "લિંક",
       "copy": "લિંક કૉપિ કરો",
       "copied": "લિંક કૉપિ થઈ.",
       "copyFailed": "લિંક કૉપિ થઈ શકી નહીં. તેને પસંદ કરીને કૉપિ કરો.",
@@ -20779,7 +20754,6 @@
       "openRate": "ખોલવાનો દર",
       "ctr": "CTR",
       "empty": "હજી કોઈ સિક્વન્સ નથી.",
-      "addMessage": "મેસેજ",
       "createNew": "નવું બનાવો",
       "selectExisting": "હાલનું પસંદ કરો",
       "after": "{amount} {unit} પછી",
@@ -21186,20 +21160,17 @@
       "flow": {
         "search": "ઓટોમેશન શોધો",
         "title": "મારા ઓટોમેશન",
-        "subtitle": "WhatsApp અને Instagram માટે ફ્લો. દરેક એક ટ્રિગરથી શરૂ થાય છે.",
-        "new": "નવું ઓટોમેશન"
+        "subtitle": "WhatsApp અને Instagram માટે ફ્લો. દરેક એક ટ્રિગરથી શરૂ થાય છે."
       },
       "rule": {
         "search": "નિયમ શોધો",
         "title": "નિયમ",
-        "subtitle": "કંઈ થાય ત્યારે આ ક્રિયાઓ કરો.",
-        "new": "નવો નિયમ"
+        "subtitle": "કંઈ થાય ત્યારે આ ક્રિયાઓ કરો."
       },
       "sequence": {
         "search": "સિક્વન્સ શોધો",
         "title": "સિક્વન્સ",
-        "subtitle": "સબ્સ્ક્રાઇબ કરનાર લોકોને દિવસો દરમિયાન મોકલાતા મેસેજ.",
-        "new": "નવી સિક્વન્સ"
+        "subtitle": "સબ્સ્ક્રાઇબ કરનાર લોકોને દિવસો દરમિયાન મોકલાતા મેસેજ."
       }
     },
     "trash": "ટ્રેશ",
@@ -21320,7 +21291,6 @@
       "namePlaceholder": "દા.ત. દિવાળી ઑફર",
       "nameHint": "આ નામ ફક્ત તમારી ટીમ જુએ છે.",
       "nameRequired": "બ્રોડકાસ્ટને નામ આપો.",
-      "channelLabel": "ચેનલ",
       "channelWhatsapp": "WhatsApp ચેનલ",
       "channelWhatsappHint": "ઑપ્ટ-ઇન કરનાર કોઈને પણ મંજૂર ટેમ્પલેટ.",
       "channelInstagram": "Instagram",

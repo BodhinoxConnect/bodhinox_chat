@@ -1,10 +1,10 @@
 "use client";
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  ArrowLeft,
-  ChevronLeft,
+    ChevronLeft,
   AtSign,
   BellRing,
   CalendarCheck,
@@ -57,7 +57,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { cn } from "@/lib/utils";
 import type { FlowTemplateMeta, TemplateGoal, TemplateTrigger } from "@/lib/flows/types";
 import type { PreviewMessage } from "@/lib/flows/preview";
-import { PhoneBubble } from "./flow-preview";
+import { PhoneThread } from "./flow-preview";
 import { PhoneFrame, type PhoneChannel } from "./phone-frame";
 
 /** Shallow card data served by GET /api/flows/templates. */
@@ -243,7 +243,7 @@ function UsesAiBadge() {
   const t = useTranslations("StarterFlows.instagram5");
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-      <Sparkles className="h-3 w-3" aria-hidden />
+      <AiSparkles className="h-3 w-3" aria-hidden />
       {t("usesAi")}
     </span>
   );
@@ -306,7 +306,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
               <li className="rounded-full bg-muted px-2 py-0.5"><KindLabel template={template} /> · {t(`levels.${meta.level}`)}</li>
               <li className="rounded-full bg-muted px-2 py-0.5">{meta.trigger ? t(`triggers.${meta.trigger}`) : t("noTrigger")}</li>
               {meta.goals.map((goal) => <li key={goal} className="rounded-full border border-border px-2 py-0.5">{t(`goals.${goal}`)}</li>)}
-              {meta.uses_ai && <li className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary"><Sparkles className="h-3 w-3" aria-hidden />{t("usesAi")}</li>}
+              {meta.uses_ai && <li className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary"><AiSparkles className="h-3 w-3" aria-hidden />{t("usesAi")}</li>}
               {meta.needs_payments && <li className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5"><CreditCard className="h-3 w-3" aria-hidden />{t("needsPayments")}</li>}
             </ul>
           )}
@@ -337,12 +337,12 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
         </div>
       </div>
       {/* The phone on a drawing-board grid, as the customer would first see the flow. */}
-      <div className="template-phone-stage flex justify-center rounded-xl p-5" data-testid="template-phone">
+      <div className="template-phone-stage flex items-center justify-center rounded-xl p-5" data-testid="template-phone">
         <PhoneFrame channel={channel} title={tPreview("phoneBusiness")} subtitle={channel === "instagram" ? tPreview("phoneSubtitleInstagram") : tPreview("phoneSubtitleWhatsapp")}
-          className="h-[30rem] w-[264px]">
+          className="w-[252px]">
           {(template.preview ?? []).length === 0
             ? <p className="px-4 py-8 text-center text-xs opacity-60">{tPreview("phoneNoMessages")}</p>
-            : template.preview!.map((m) => <PhoneBubble key={m.id} message={m} channel={channel} active={false} t={tPreview} />)}
+            : <PhoneThread messages={template.preview!} channel={channel} t={tPreview} />}
         </PhoneFrame>
       </div>
     </div>
@@ -618,7 +618,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
         {onBack && (
           <button type="button" onClick={onBack}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{tNew("back")}
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{tNew("back")}
           </button>
         )}
         <div className="relative min-w-0 flex-1 basis-56">
@@ -721,7 +721,7 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
   const label = (
     <>
       {entry.name}
-      {template?.meta?.uses_ai && <Sparkles className="ml-1 inline h-3.5 w-3.5 align-[-2px] text-primary" role="img" aria-label={tStarter("usesAi")} />}
+      {template?.meta?.uses_ai && <AiSparkles className="ml-1 inline h-3.5 w-3.5 align-[-2px] text-primary" role="img" aria-label={tStarter("usesAi")} />}
     </>
   );
   const name = (

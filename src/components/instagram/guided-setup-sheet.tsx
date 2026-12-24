@@ -634,7 +634,7 @@ const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('
 
 /** A live Android-phone preview of what the setup sends: the post, the comment thread and the DMs. */
 const WIZARD_PHONE_W = 304;
-const WIZARD_PHONE_H = 632;
+const WIZARD_PHONE_H = 636;
 
 /** The phone's scale beside the form: the scrolling area's height less its padding, up to a little over life size. */
 function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {

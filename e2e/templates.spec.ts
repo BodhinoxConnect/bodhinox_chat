@@ -8,7 +8,9 @@ test('an admin starts a template from the library, saves it as a draft, duplicat
   await login(page, fixtures().users.admin);
   await page.goto('/templates');
 
-  await page.getByRole('button', { name: 'Start from library' }).click();
+  // Everything but Add template is in the header's "..." menu.
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Start from library' }).click();
   await dialog.getByPlaceholder('Search templates').fill('Order confirmation');
   await dialog.getByRole('button', { name: 'Use the Order confirmation template' }).click();
 
@@ -20,16 +22,20 @@ test('an admin starts a template from the library, saves it as a draft, duplicat
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  await page.getByRole('tab', { name: /Drafts/ }).click();
+  // Status is the row of pills above the list.
+  await page.getByRole('radiogroup', { name: 'Filter templates by status' }).getByRole('radio', { name: /Drafts/ }).click();
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 
   // Duplicating opens the copy in the editor; wait for it before closing it.
-  await page.getByRole('button', { name: `Duplicate ${name}`, exact: true }).click();
+  // Each row has one "..." menu.
+  await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect(page.getByText(`Draft ${name}_copy created`).first()).toBeVisible();
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  await page.getByRole('button', { name: `Status history of ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'History' }).click();
   await expect(page.getByText('Saved as draft').first()).toBeVisible();
 });

@@ -3184,7 +3184,7 @@
     "readOnly": "Lecture seule : votre rôle ne permet pas de {action}",
     "reasons": {
       "createAutomations": "créer des automatisations",
-      "createBroadcasts": "créer des diffusions",
+      "createBroadcasts": "créer des campagnes",
       "addOrImportContacts": "ajouter ou importer des contacts",
       "deleteContacts": "supprimer des contacts",
       "createFlows": "créer des flux",
@@ -4239,5 +4239,11 @@
     "time": "Heure",
     "done": "Terminé",
     "anyDate": "Toutes les dates"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "Le formulaire \"{form}\" a été rempli",
+      "body": "Ouvrez les réponses pour les consulter."
+    }
   }
 }

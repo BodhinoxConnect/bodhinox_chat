@@ -11,6 +11,8 @@
 //     transaction, which fills the contact's empty save_to fields (retried by the queue, idempotent). The link may have
 //     been forwarded, so a value the contact already has is never replaced: the draft's conflict_fields names the form
 //     fields whose answer differs, for staff only. The visitor's answer is the same either way.
+// Finishing any draft also tells the owners and admins, in that same transaction (notice.ts). It records no form.submitted
+// event: rules, flows and webhooks that wait for a WhatsApp form must not start, or message anyone, because of a web form.
 // Logs carry ids and codes only: never the key, token, ref or answers.
 import { createAdminClient } from '@/lib/data/admin';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -27,6 +29,7 @@ import {
   DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, WEB_FORM_SAVE_TO_JOB, webFormReminderKey,
   webFormSaveToKey, webFormsEnabled,
 } from './config';
+import { notifyWebFormFilledTx } from './notice';
 import { DRAFT_TOKEN, draftToken, draftTokenHash, verifyFormRef } from './ref';
 
 export class PublicFormError extends Error {
@@ -221,6 +224,7 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(all.answers)}::jsonb, step=${step}, status='finished',
       finished_at=${now}, expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
       WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
+    await notifyWebFormFilledTx(tx, form.accountId, { formId: form.formId, formName: form.name, draftId: row.id });
     // The contact fields are written by a queued job, committed with the finish (never lost after the 200).
     if (row.contact_id) {
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)

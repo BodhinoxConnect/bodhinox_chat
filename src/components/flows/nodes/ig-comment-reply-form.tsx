@@ -30,7 +30,7 @@ export function IgCommentReplyForm({ node, allNodes, onUpdateConfig, notice, t }
   return (
     <>
       <p className="text-muted-foreground text-xs">{tn("help")}</p>
-      {notice && <p role="note" className="text-xs text-amber-500">{notice}</p>}
+      {notice && <p role="note" className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
       <div>
         <span className="text-muted-foreground mb-1 block text-xs">{tn("replies")}</span>
         <IgReplyVariants id={`comment-reply-${node.node_key}`} variants={variants} keepOne

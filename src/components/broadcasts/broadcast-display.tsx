@@ -1,8 +1,8 @@
 'use client';
 
 // Small display pieces for campaigns (Campaigns redesign): the channel dot,
-// the "when" line, the sent percentage, and the phone-style message preview
-// used by the wizard and the campaign report.
+// the "when" line, the sent percentage, and a text's personal
+// parts for the phone preview.
 
 import { useTranslations } from 'next-intl';
 
@@ -113,30 +113,16 @@ export function FailedTagNote({ name, onlyInvalid }: { name: string; onlyInvalid
   return <p className="text-sm text-muted-foreground">{t(onlyInvalid ? 'failedTagNoteInvalidOnly' : 'failedTagNote', { name })}</p>;
 }
 
-/** The shared phone preview (components/ui/phone-frame), kept here for the campaign callers. */
-export { PhoneFrame } from '@/components/ui/phone-frame';
-
-/**
- * A text chat bubble. `{first name}` shows as the sample name in bold, or as
- * a highlighted token when there is no sample.
- */
-export function TextBubble({ text, sampleName, emptyLabel }: { text: string; sampleName?: string | null; emptyLabel: string }) {
+/** A campaign text: `{first name}` shows as the sample name in bold, or as a highlighted token when there is no sample. */
+export function PersonalText({ text, sampleName, emptyLabel }: { text: string; sampleName?: string | null; emptyLabel: string }) {
+  if (!text.trim()) return <span className="opacity-60">{emptyLabel}</span>;
   const parts = text.split('{first name}');
-  return (
-    <div className="flex w-fit max-w-[94%] flex-col gap-0.5 self-start rounded-[4px_14px_14px_14px] bg-card px-2.5 pt-2 pb-1.5 text-[13px] text-foreground shadow-sm [overflow-wrap:anywhere]">
-      <p className="whitespace-pre-wrap">
-        {text.trim()
-          ? parts.map((part, i) => (
-            <span key={i}>
-              {part}
-              {i < parts.length - 1 && (sampleName
-                ? <b className="font-semibold">{sampleName}</b>
-                : <mark className="rounded bg-primary/15 px-1 font-semibold text-primary">{'{first name}'}</mark>)}
-            </span>
-          ))
-          : <span className="text-muted-foreground">{emptyLabel}</span>}
-      </p>
-      <time className="self-end text-[10px] text-muted-foreground">10:24</time>
-    </div>
-  );
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 && (sampleName
+        ? <b className="font-semibold">{sampleName}</b>
+        : <mark className="rounded bg-primary/15 px-1 font-semibold text-primary">{'{first name}'}</mark>)}
+    </span>
+  ));
 }

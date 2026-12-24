@@ -10,6 +10,7 @@ vi.mock("next-intl", async (importOriginal) => ({
 
 import { FormPreview } from "./form-preview";
 import { FieldEditor } from "./field-editor";
+import { QUESTION_GROUPS, QuestionList } from "./question-list";
 import { errorsByPath } from "./form-editing";
 
 const definition: FormDefinition = {
@@ -45,7 +46,7 @@ describe("form builder components", () => {
   });
 
   it("shows server errors next to the matching input and hides edit controls when read-only", () => {
-    const field = { id: "email", type: "email" as const, label: "Email", required: true };
+    const field = { id: "email", type: "email" as const, label: "Email", required: true, save_to: { kind: "contact_field" as const, field: "email" as const } };
     const errors = errorsByPath([{ path: "definition.screens.0.fields.0.label", message: "Label is too long" }]);
     const editable = renderToStaticMarkup(
       <FieldEditor
@@ -56,6 +57,8 @@ describe("form builder components", () => {
         customFields={[{ id: "11111111-1111-4111-8111-111111111111", field_name: "Plan" }]}
         isFirst
         isLast
+        open
+        onToggle={() => {}}
         onChange={() => {}}
         onRemove={() => {}}
         onMove={() => {}}
@@ -76,6 +79,8 @@ describe("form builder components", () => {
         customFields={[]}
         isFirst
         isLast
+        open
+        onToggle={() => {}}
         onChange={() => {}}
         onRemove={() => {}}
         onMove={() => {}}
@@ -83,6 +88,39 @@ describe("form builder components", () => {
     );
     expect(locked).not.toContain("removeField");
     expect(locked).toContain("readOnly");
+  });
+
+  const row = (props: Partial<React.ComponentProps<typeof FieldEditor>>) => renderToStaticMarkup(
+    <FieldEditor field={{ id: "city", type: "short_text", label: "Your city" }} path="screens.0.fields.0" errors={new Map()} readOnly={false}
+      customFields={[]} isFirst isLast open={false} onToggle={() => {}} onChange={() => {}} onRemove={() => {}} onMove={() => {}} {...props} />,
+  );
+  const problem = (key: string) => errorsByPath([{ path: `screens.0.fields.0.${key}`, message: "Something to fix" }]);
+
+  it("shows a closed question as one line that still says what is wrong", () => {
+    const html = row({ errors: problem("label") });
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Your city");
+    expect(html).toContain("Something to fix");
+    expect(html).not.toContain("<input");
+  });
+
+  it("keeps More options closed until something in it is set or wrong", () => {
+    expect(row({ open: true })).not.toContain("fieldIdHint");
+    expect(row({ open: true, field: { id: "city", type: "short_text", label: "Your city", max: 40 } })).toContain("fieldIdHint");
+    const wrong = row({ open: true, errors: problem("id") });
+    expect(wrong).toContain("fieldIdHint");
+    expect(wrong.split("Something to fix").length - 1).toBe(1);
+  });
+
+  it("offers every field type once under Add question, and nothing to add when read-only", () => {
+    expect(QUESTION_GROUPS.flatMap((g) => g.types).sort()).toEqual([...FORM_FIELD_TYPES].sort());
+    const list = (readOnly: boolean) => renderToStaticMarkup(
+      <QuestionList fields={definition.screens[0].fields} path="screens.0" errors={new Map()} readOnly={readOnly} customFields={[]}
+        createField={(type) => ({ id: type, type, label: type })} onChange={() => {}} onRestructure={() => {}} />,
+    );
+    expect(list(false)).toContain("addQuestion");
+    expect(list(true)).not.toContain("addQuestion");
+    expect(list(true)).toContain("Label opt_in");
   });
 
   it("lists id errors on display fields, which have no ID input (R13)", () => {
@@ -97,6 +135,8 @@ describe("form builder components", () => {
         customFields={[]}
         isFirst
         isLast
+        open
+        onToggle={() => {}}
         onChange={() => {}}
         onRemove={() => {}}
         onMove={() => {}}

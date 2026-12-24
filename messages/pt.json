@@ -2991,11 +2991,11 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Disparos",
+      "title": "Campanhas",
       "subtitle": "Envie mensagens em massa para seus contatos usando modelos aprovados.",
-      "newBroadcast": "Novo disparo",
-      "noBroadcastsYet": "Nenhum disparo ainda",
-      "createFirst": "Crie seu primeiro disparo para alcançar seus contatos em escala.",
+      "newBroadcast": "Adicionar campanha",
+      "noBroadcastsYet": "Nenhuma campanha ainda",
+      "createFirst": "Adicione sua primeira campanha para alcançar seus contatos em escala.",
       "table": {
         "name": "Nome",
         "template": "Modelo",
@@ -3005,8 +3005,8 @@
         "status": "Status",
         "date": "Data"
       },
-      "errorLoad": "Falha ao carregar os disparos",
-      "broadcastInProgress": "Disparo em andamento",
+      "errorLoad": "Falha ao carregar as campanhas",
+      "broadcastInProgress": "Campanha em andamento",
       "retry": "Tentar novamente",
       "tabsLabel": "Filtrar por status",
       "tabAll": "Todas",
@@ -3017,10 +3017,10 @@
       "showing": "Mostrando {start}–{end} de {total}",
       "previousPage": "Página anterior",
       "nextPage": "Próxima página",
-      "newApiCampaign": "Nova campanha via API",
+      "newApiCampaign": "Adicionar campanha via API",
       "moreStatuses": "Mais status",
       "launch": {
-        "broadcast": "Disparo",
+        "broadcast": "Campanha",
         "csv": "De um arquivo CSV",
         "api": "Campanha via API"
       }
@@ -3041,17 +3041,17 @@
       "held": "Em espera"
     },
     "detail": {
-      "backToBroadcasts": "Voltar aos disparos",
-      "notFound": "Disparo não encontrado",
+      "backToBroadcasts": "Voltar às campanhas",
+      "notFound": "Campanha não encontrada",
       "template": "Modelo: {name}",
       "createdAt": "Criado em {date}",
-      "deletePrompt": "Excluir este disparo?",
+      "deletePrompt": "Excluir esta campanha?",
       "cancel": "Cancelar",
       "confirm": "Confirmar",
       "deleting": "Excluindo…",
       "delete": "Excluir",
-      "cannotDeleteSending": "Não é possível excluir enquanto um disparo está sendo enviado",
-      "deleteHover": "Excluir este disparo",
+      "cannotDeleteSending": "Não é possível excluir enquanto uma campanha está sendo enviada",
+      "deleteHover": "Excluir esta campanha",
       "funnel": "Funil",
       "recipientsHeader": "Destinatários ({filtered} de {total})",
       "recipientsHeaderAll": "Destinatários ({total})",
@@ -3077,13 +3077,13 @@
         "failed": "Com falha"
       },
       "toastFailedDelete": "Falha ao excluir: {error}",
-      "toastDeleted": "Disparo excluído",
+      "toastDeleted": "Campanha excluída",
       "resumeTitle": "Alguns destinatários precisam de outra tentativa",
       "resumeStalledTitle": "Esta campanha parou no meio do caminho",
       "heldPlanTitle": "Retida: seu plano não inclui campanhas",
       "heldPlanHint": "Nada mais é enviado. Faça upgrade do plano e depois retome esta campanha para enviar o restante.",
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
-      "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
+      "resumeStalledHint": "{count} destinatários nunca receberam o envio. A aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
       "quietWaitTitle": "Aguardando o fim do horário de silêncio",
       "quietWaitHint": "Cada pessoa recebe a mensagem quando o horário de silêncio termina no fuso horário dela.",
       "resumePending": "Retomar envio ({count})",
@@ -3158,8 +3158,8 @@
       "optimisedDeliveryHint": "Pelo menos uma mensagem desta campanha foi enviada pela entrega de marketing otimizada da Meta."
     },
     "new": {
-      "title": "Novo disparo",
-      "subtitle": "Crie e envie uma mensagem em massa para seus contatos.",
+      "title": "Nova campanha",
+      "subtitle": "Escreva e envie uma mensagem de campanha para seus contatos.",
       "steps": {
         "template": "Modelo",
         "audience": "Público",
@@ -3168,12 +3168,12 @@
         "personalizeB": "Personalizar B",
         "send": "Enviar"
       },
-      "toastGiveName": "Dê um nome ao disparo antes de salvar um rascunho.",
+      "toastGiveName": "Dê um nome à campanha antes de salvar um rascunho.",
       "toastNotSignedIn": "Você não está conectado.",
       "toastNotLinked": "Seu perfil não está vinculado a uma conta.",
       "toastFailedDraft": "Falha ao salvar o rascunho: {error}",
       "toastDraftSaved": "Rascunho salvo",
-      "broadcastFailed": "Falha no disparo",
+      "broadcastFailed": "Falha na campanha",
       "csvValueTooLong": "Um valor do CSV usado em uma variável tem mais de 1.024 caracteres. Encurte-o e envie novamente.",
       "recipients": "{count, plural, one {destinatário} other {destinatários}}",
       "previewPick": "Escolha um modelo para vê-lo aqui."
@@ -3184,12 +3184,12 @@
       "cancel": "Cancelar",
       "chooseTemplate": {
         "title": "Escolha um modelo",
-        "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
+        "subtitle": "Selecione um modelo de mensagem aprovado para a sua campanha.",
         "noTemplates": "Nenhum modelo disponível.",
-        "createFirst": "Criar um modelo",
+        "createFirst": "Adicionar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
         "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API.",
-        "newTemplate": "Novo modelo",
+        "newTemplate": "Adicionar modelo",
         "waitingTitle": "Aguardando aprovação",
         "checkStatus": "Verificar status",
         "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher.",
@@ -3197,7 +3197,7 @@
       },
       "selectAudience": {
         "title": "Selecionar público",
-        "subtitle": "Escolha quem receberá este disparo.",
+        "subtitle": "Escolha quem receberá esta campanha.",
         "method": {
           "all": "Todos os contatos",
           "tags": "Filtrar por tags",
@@ -3206,11 +3206,11 @@
           "segment": "Segmento salvo",
           "list": "Lista estática"
         },
-        "allDesc": "Enviar para todos os {count} contatos do seu banco de dados.",
-        "allDescLoading": "Enviar para todos os contatos do seu banco de dados.",
-        "tagDesc": "Enviar para contatos com tags específicas.",
-        "customFieldDesc": "Enviar para contatos que atendem a uma regra de campo personalizado.",
-        "csvDesc": "Envie um CSV com números de telefone (e nomes opcionais).",
+        "allDesc": "Enviar para todos os {count} contatos.",
+        "allDescLoading": "Todos em Contatos.",
+        "tagDesc": "Pessoas com as tags que você escolher.",
+        "customFieldDesc": "Pessoas cujo campo corresponde a um valor.",
+        "csvDesc": "Um arquivo com telefones; nomes são opcionais.",
         "selectTags": "Selecionar tags",
         "searchTags": "Buscar tags...",
         "noTagsFound": "Nenhuma tag encontrada.",
@@ -3224,24 +3224,23 @@
         "operatorContains": "Contém",
         "value": "Valor",
         "valuePlaceholder": "Valor a comparar",
-        "uploadCsv": "Enviar arquivo CSV",
+        "uploadCsv": "Arquivo CSV",
         "csvFormatDesc": "Deve conter uma coluna 'phone' (formato E.164). A coluna 'name' é opcional.",
         "csvContactsFound": "{count} contato(s) válido(s) encontrado(s) no CSV.",
         "csvInvalidPhones": "{count} linha(s) ignorada(s): os números de telefone devem começar com + e o código do país (ex.: +5511999990000).",
         "errorLoadTags": "Falha ao carregar as tags",
-        "errorLoadFields": "Falha ao carregar os campos personalizados",
         "errorCsvParse": "Não foi possível ler o arquivo CSV.",
         "errorCsvMissingPhone": "O CSV deve ter uma coluna 'phone'.",
         "audienceSummary": "Resumo do público",
         "calculating": "Calculando…",
         "estimatedRecipients": "destinatários estimados",
         "selectTypeForEstimate": "Selecione um tipo de público para ver a estimativa.",
-        "segmentDesc": "Enviar para um segmento de Contatos",
+        "segmentDesc": "Um grupo que se atualiza sozinho.",
         "selectSegment": "Escolha um segmento",
         "selectSegmentPlaceholder": "Selecione um segmento",
         "noSegments": "Ainda não há segmentos. Crie um em Contatos.",
         "segmentConsentNote": "Contatos descadastrados ou bloqueados nunca recebem. A contagem mostra quem vai receber.",
-        "listDesc": "Envie para uma lista escolhida em Contatos",
+        "listDesc": "Uma lista escolhida à mão.",
         "selectList": "Escolha uma lista",
         "selectListPlaceholder": "Selecione uma lista",
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
@@ -3270,22 +3269,22 @@
           "failed": "Não foi possível salvar estes números",
           "members": "Pessoas nesta lista: {count}",
           "optedOut": "Descadastrados ou bloqueados, não receberão esta campanha: {count}"
-        }
+        },
+        "noFields": "Ainda não há campos personalizados. Crie um em Contatos."
       },
       "personalize": {
         "title": "Personalizar variáveis",
-        "subtitle": "Associe as variáveis do modelo a campos do contato ou informe valores fixos.",
+        "subtitle": "Preencha cada variável com um campo do contato ou com o mesmo texto para todos.",
         "headerImage": "Imagem do cabeçalho",
-        "headerImageDesc": "Este modelo exige uma imagem de cabeçalho.",
         "imageUrl": "URL da imagem",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "Variáveis",
         "varDesc": "Defina valores para {{name}}",
         "type": "Tipo",
-        "typeStatic": "Valor fixo",
+        "typeStatic": "Texto fixo",
         "typeContact": "Campo do contato",
         "typeCustom": "Campo personalizado",
-        "staticValue": "Valor fixo",
+        "staticValue": "Texto",
         "contactField": "Campo do contato",
         "selectContactField": "Selecione o campo...",
         "customField": "Campo personalizado",
@@ -3299,7 +3298,7 @@
         "enterValue": "Informe o valor...",
         "loadingFields": "Carregando…",
         "noCustomFields": "Nenhum campo personalizado",
-        "unmappedWarning": "Associe todas as variáveis antes de continuar — ainda faltam <mono>{keys}</mono>. Caso contrário, essas variáveis serão enviadas à Meta como strings vazias.",
+        "unmappedWarning": "Preencha todas as variáveis para continuar. Faltam: <mono>{keys}</mono>.",
         "fieldMap": {
           "name": "Nome",
           "phone": "Telefone",
@@ -3348,12 +3347,12 @@
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
-        "subtitle": "Dê um nome ao seu disparo e confirme o envio.",
-        "broadcastName": "Nome do disparo",
+        "subtitle": "Dê um nome à sua campanha e confirme o envio.",
+        "broadcastName": "Nome da campanha",
         "broadcastNamePlaceholder": "ex.: Promoção de verão",
         "summary": "Resumo",
-        "template": "Modelo:",
-        "audience": "Público:",
+        "template": "Modelo",
+        "audience": "Público",
         "audienceAll": "Todos os contatos",
         "audienceTags": "Filtrado por tags",
         "audienceField": "Filtrado por campo personalizado",
@@ -3361,15 +3360,15 @@
         "variables": "Variáveis:",
         "variablesMapped": "{count} associadas",
         "saveDraft": "Salvar como rascunho",
-        "sendNow": "Enviar disparo",
+        "sendNow": "Enviar campanha",
         "sending": "Enviando...",
         "preparing": "Preparando...",
         "progressDesc": "Processando {current} de {total} destinatários...",
         "toastFailedPreview": "Falha ao carregar os dados da pré-visualização",
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
-        "confirmTitle": "Confirmar disparo",
-        "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita.",
+        "confirmTitle": "Confirmar campanha",
+        "confirmDesc": "Você está prestes a enviar esta campanha para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita.",
         "audienceSegment": "Segmento salvo",
         "audienceList": "Lista estática",
         "whenLabel": "Quando enviar",
@@ -3378,7 +3377,7 @@
         "scheduleAt": "Enviar em",
         "scheduleHint": "No fuso horário do espaço de trabalho. Até 90 dias à frente.",
         "scheduleTooSoon": "Escolha um horário pelo menos um minuto à frente.",
-        "scheduleBroadcast": "Agendar transmissão",
+        "scheduleBroadcast": "Agendar campanha",
         "confirmScheduled": "Começará em {when}. Você pode reagendar ou cancelar até lá.",
         "testTitle": "Enviar um teste",
         "testHint": "Envia agora este modelo com suas variáveis para até 3 números. Um valor sem contato correspondente aparece como [name].",
@@ -3403,11 +3402,11 @@
       "lookupCsvContactsFailed": "Falha ao consultar os contatos do CSV: {error}",
       "createCsvContactsFailed": "Falha ao criar os contatos do CSV: {error}",
       "noContactsForAudience": "Nenhum contato encontrado para este público.",
-      "createBroadcastFailed": "Falha ao criar o disparo: {error}",
+      "createBroadcastFailed": "Falha ao criar a campanha: {error}",
       "unknownErrorLower": "erro desconhecido",
       "insertRecipientBatchFailed": "Falha ao inserir o lote de destinatários {batch}: {error}",
-      "fetchRecipientsFailed": "Falha ao buscar os destinatários do disparo",
-      "apiRequestFailed": "Falha na requisição à API de disparo",
+      "fetchRecipientsFailed": "Falha ao buscar os destinatários da campanha",
+      "apiRequestFailed": "Falha na requisição à API de campanhas",
       "noPhoneOnContact": "O contato não tem número de telefone",
       "unknownError": "Erro desconhecido"
     },
@@ -3428,21 +3427,22 @@
       }
     },
     "apiCampaign": {
-      "title": "Nova campanha via API",
+      "title": "Adicionar campanha via API",
       "description": "Uma campanha nomeada à qual seus sistemas adicionam destinatários pela API. Cada lote é reportado aqui.",
       "name": "Nome",
       "template": "Modelo",
       "chooseTemplate": "Escolha um modelo aprovado",
       "cancel": "Cancelar",
-      "create": "Criar",
-      "createFailed": "Não foi possível criar a campanha"
+      "create": "Adicionar",
+      "createFailed": "Não foi possível criar a campanha",
+      "namePlaceholder": "Atualizações de pedidos"
     }
   },
   "Automations": {
     "list": {
       "title": "Automações",
       "subtitle": "Crie fluxos de trabalho que reagem automaticamente a eventos do WhatsApp®.",
-      "create": "Criar automação",
+      "create": "Adicionar automação",
       "retry": "Tentar novamente",
       "templatesTitle": "Modelos para começar rápido",
       "emptyTitle": "Nenhuma automação ainda",
@@ -3479,9 +3479,9 @@
     },
     "logs": {
       "title": "Execuções",
-      "loadError": "Falha ao carregar os logs",
+      "loadError": "Falha ao carregar as execuções",
       "emptyTitle": "Nenhuma execução ainda",
-      "emptyDesc": "Acione esta automação para ver as execuções aqui.",
+      "emptyDesc": "Cada vez que esta automação começar, ela aparecerá aqui.",
       "unknownContact": "Contato desconhecido",
       "step": "{count} etapa",
       "stepPlural": "{count} etapas",
@@ -3495,7 +3495,49 @@
       "backAria": "Voltar",
       "failedOnly": "Somente execuções com falha",
       "showAll": "Mostrar todas as execuções",
-      "emptyFailed": "Nenhuma execução com falha."
+      "emptyFailed": "Nenhuma execução com falha.",
+      "details": {
+        "windowClosed": "A janela de resposta de 24 horas estava fechada",
+        "optedOut": "O contato cancelou a inscrição",
+        "blockedOrOptedOut": "Não enviado: o contato está bloqueado ou cancelou a inscrição",
+        "weeklyLimit": "Não enviado: esta pessoa já recebeu o número semanal de mensagens de marketing que você permite",
+        "waitingMinutes": "Aguardando {amount} min",
+        "waitingHours": "Aguardando {amount} h",
+        "waitingDays": "Aguardando, dias: {amount}",
+        "waitingReply": "Aguardando uma resposta",
+        "conditionMet": "Condição atendida",
+        "conditionNotMet": "Condição não atendida",
+        "sent": "Enviado",
+        "tagAdded": "Tag adicionada",
+        "tagAlready": "A tag já estava lá",
+        "tagRemoved": "Tag removida",
+        "tagAbsent": "O contato não tinha esta tag",
+        "tagNotFound": "Tag não encontrada",
+        "noFlow": "Nenhum fluxo escolhido",
+        "flowStarted": "Fluxo iniciado",
+        "flowBusy": "Não iniciado: outro fluxo estava em andamento nesta conversa",
+        "flowNotStarted": "Não foi possível iniciar o fluxo",
+        "assigned": "Atribuída",
+        "assignSkipped": "Essa pessoa não pode atender esta conversa, então o roteamento a atribui",
+        "noAssignee": "Não há ninguém para atribuir",
+        "fieldUpdated": "Campo atualizado",
+        "fieldLocked": "Uma automação não pode alterar este campo",
+        "dealCreated": "Lead criado",
+        "dealExists": "O contato já tem um lead aberto neste pipeline",
+        "dealMoved": "Lead movido",
+        "dealLoop": "Não movido: a mudança deste mesmo lead iniciou a automação",
+        "dealUnchanged": "O lead já estava nesta etapa",
+        "noDeal": "Nenhum lead aberto neste pipeline",
+        "webhookAnswered": "Webhook enviado (HTTP {status})",
+        "noChatToNotify": "Não há conversa para avisar a equipe",
+        "teamNotified": "Equipe avisada ({count})",
+        "resolved": "Conversa resolvida",
+        "unknownStep": "Esta etapa não é reconhecida",
+        "needsContactAndTag": "{step} precisa de um contato e uma tag",
+        "needsTemplate": "{step} precisa de um modelo",
+        "noChat": "Não é possível enviar: o contato ainda não tem uma conversa",
+        "other": "Não foi possível concluir esta etapa"
+      }
     },
     "relative": {
       "never": "nunca",
@@ -3514,7 +3556,7 @@
         "remove_tag": "Remover tag",
         "assign_conversation": "Atribuir conversa",
         "update_contact_field": "Atualizar campo do contato",
-        "create_deal": "Criar lead",
+        "create_deal": "Adicionar lead",
         "wait": "Aguardar",
         "condition": "Condição (Se/Senão)",
         "send_webhook": "Enviar webhook",
@@ -3532,52 +3574,44 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "Nova mensagem recebida",
-          "hint": "Qualquer mensagem recebida"
+          "label": "Nova mensagem recebida"
         },
         "first_inbound_message": {
           "label": "Primeira mensagem do contato",
           "hint": "Primeira vez que este contato envia uma mensagem (funciona também para contatos adicionados manualmente)"
         },
         "keyword_match": {
-          "label": "Palavra-chave",
-          "hint": "A mensagem contém palavra(s)-chave específica(s)"
+          "label": "Palavra-chave"
         },
         "interactive_reply": {
           "label": "Resposta de botão / lista",
-          "hint": "O cliente toca em um botão ou item de lista cujo id corresponde — encadeie menus entre automações"
+          "hint": "O cliente toca em um botão ou item de lista cujo id corresponde. Encadeie menus entre automações"
         },
         "new_contact_created": {
           "label": "Novo contato criado",
           "hint": "Quando um contato é criado automaticamente a partir de uma mensagem recebida"
         },
         "conversation_assigned": {
-          "label": "Conversa atribuída",
-          "hint": "Quando atribuída a um agente"
+          "label": "Conversa atribuída"
         },
         "tag_added": {
-          "label": "Tag adicionada",
-          "hint": "Quando uma tag é adicionada a um contato"
+          "label": "Tag adicionada"
         },
         "time_based": {
-          "label": "Por horário",
-          "hint": "Em um agendamento recorrente"
+          "label": "Em um horário definido"
         },
         "ad_click": {
-          "label": "Anúncio de clique para WhatsApp",
-          "hint": "O cliente envia mensagem a partir de um anúncio de clique para o WhatsApp"
+          "label": "Anúncio de clique para WhatsApp"
         },
         "appointment_booked": {
           "label": "Agendamento confirmado",
           "hint": "Um agendamento é confirmado (pela equipe, por um fluxo ou pelo código de WhatsApp do cliente)"
         },
         "appointment_cancelled": {
-          "label": "Agendamento cancelado",
-          "hint": "Um agendamento confirmado é cancelado"
+          "label": "Agendamento cancelado"
         },
         "appointment_rescheduled": {
-          "label": "Agendamento remarcado",
-          "hint": "Um agendamento confirmado muda de horário"
+          "label": "Agendamento remarcado"
         },
         "appointment_completed": {
           "label": "Agendamento concluído",
@@ -3588,48 +3622,39 @@
           "hint": "A equipe marca que o cliente não compareceu"
         },
         "tag_removed": {
-          "label": "Tag removida",
-          "hint": "Quando uma tag é removida de um contato"
+          "label": "Tag removida"
         },
         "field_changed": {
-          "label": "Campo alterado",
-          "hint": "Quando um campo do contato muda"
+          "label": "Campo alterado"
         },
         "order_created": {
-          "label": "Pedido criado",
-          "hint": "Um novo pedido é feito"
+          "label": "Pedido criado"
         },
         "order_paid": {
-          "label": "Pedido pago",
-          "hint": "Um pedido é pago"
+          "label": "Pedido pago"
         },
         "order_shipped": {
-          "label": "Pedido enviado",
-          "hint": "Um pedido é despachado"
+          "label": "Pedido enviado"
         },
         "order_delivered": {
-          "label": "Pedido entregue",
-          "hint": "Um pedido é entregue"
+          "label": "Pedido entregue"
         },
         "order_returned": {
           "label": "Pedido devolvido",
           "hint": "A devolução de um pedido é recebida"
         },
         "payment_received": {
-          "label": "Pagamento recebido",
-          "hint": "Um pagamento do cliente é capturado"
+          "label": "Pagamento recebido"
         },
         "form_submitted": {
           "label": "Formulário enviado",
           "hint": "Um cliente envia um formulário do WhatsApp"
         },
         "deal_stage_changed": {
-          "label": "Etapa do lead alterada",
-          "hint": "Um lead muda de etapa"
+          "label": "Etapa do lead alterada"
         },
         "cart_abandoned": {
-          "label": "Carrinho abandonado",
-          "hint": "Um cliente deixa um carrinho sem pedir"
+          "label": "Carrinho abandonado"
         }
       },
       "triggerGroups": {
@@ -3644,7 +3669,7 @@
       "keywordsHint": "Lista separada por vírgulas (ex.: olá, ajuda, comprar)",
       "replyIds": "IDs de resposta",
       "replyIdsHint": "sim, nao, mais_info",
-      "replyIdsHelp": "IDs de botão/item de lista separados por vírgula, correspondência exata. Use os mesmos ids definidos em uma etapa Enviar botões / Enviar lista.",
+      "replyIdsHelp": "IDs de botões ou itens de lista separados por vírgula, com correspondência exata. Use os mesmos IDs definidos em uma etapa Enviar botões ou Enviar lista.",
       "schedule": "Agendamento",
       "scheduleHint": "Expressão cron (ex.: 0 9 * * 1-5)",
       "schedulePlaceholder": "Expressão cron ou HH:mm",
@@ -3693,7 +3718,7 @@
         "templateNameLabel": "Nome do modelo",
         "languageLabel": "Idioma",
         "select": "Selecione um modelo…",
-        "unknown": "{name} ({lang}) — não está na lista de aprovados",
+        "unknown": "{name} ({lang}), não está na lista de aprovados",
         "unknownLang": "desconhecido"
       },
       "branches": {
@@ -3799,7 +3824,7 @@
         "segmentLabel": "Segmento de destinatários",
         "segmentChoose": "Escolha um segmento",
         "segmentHint": "O segmento é verificado de novo a cada execução: novas correspondências entram e contatos que saíram dele ficam de fora.",
-        "segmentNone": "Crie um segmento em Contatos primeiro.",
+        "segmentNone": "Adicione primeiro um segmento em Contatos.",
         "oncePerContact": "Executar uma vez por contato",
         "oncePerContactHint": "Pula os contatos para os quais esta automação já foi executada.",
         "title": "Destinatários agendados",
@@ -3808,7 +3833,7 @@
         "tags": "Contatos com as tags selecionadas",
         "customField": "Contatos que correspondem a um campo personalizado",
         "tagsLegend": "Corresponde a qualquer tag selecionada",
-        "tagsNone": "Primeiro crie uma tag de contato em Configurações.",
+        "tagsNone": "Primeiro adicione uma tag em Contatos.",
         "fieldLabel": "Campo personalizado do destinatário",
         "fieldChoose": "Escolha um campo personalizado",
         "comparisonLabel": "Comparação do destinatário",
@@ -3817,7 +3842,7 @@
         "opContains": "Contém",
         "valueLabel": "Valor do campo do destinatário",
         "valuePlaceholder": "Valor a corresponder",
-        "limitHint": "Escolha destinatários para mensagens, tags, atualizações de contatos e negócios. Cada execução aceita até 10.000 contatos; reduza seleções maiores com um filtro."
+        "limitHint": "Escolha destinatários para mensagens, tags, atualizações de contatos e leads. Cada execução aceita até 10.000 contatos; reduza seleções maiores com um filtro."
       },
       "quick": {
         "when": "Quando",
@@ -3829,7 +3854,6 @@
         "lastRun": "Última execução",
         "runLog": "Registro de execuções",
         "adClickInstagram": "Anúncio de clique para Instagram",
-        "adClickInstagramHint": "O cliente envia mensagem a partir de um anúncio que abre o Instagram Direct",
         "whenColumn": "Quando isto acontecer",
         "performColumn": "Executar estas ações"
       }
@@ -3937,7 +3961,7 @@
       "title": "As regras estão passando para Fluxos",
       "body": "Os fluxos agora fazem o que as regras fazem. Copie uma regra para um fluxo pelo menu dela; a regra continua funcionando até você desativá-la.",
       "help": "O que vai para onde",
-      "newFlow": "Novo fluxo",
+      "newFlow": "Adicionar fluxo",
       "becomes": "vira",
       "helpTitle": "Regras em Fluxos",
       "helpIntro": "Cada gatilho e etapa de regra, e o que vira em um fluxo.",
@@ -3974,8 +3998,8 @@
     "list": {
       "title": "Fluxos",
       "beta": "Beta",
-      "description": "Crie conversas de WhatsApp com ramificações e botões. Útil para menus, FAQs e triagem antes de um humano entrar.",
-      "newFlow": "Nova automação",
+      "description": "Conversas de WhatsApp com botões e ramificações, para menus, perguntas frequentes e triagem de conversas antes de uma pessoa entrar.",
+      "newFlow": "Adicionar automação",
       "statusDraft": "Rascunho",
       "statusActive": "Ativo",
       "statusPaused": "Pausado",
@@ -3987,16 +4011,16 @@
       "deleteSuccess": "Fluxo excluído.",
       "deleteError": "Não foi possível excluir o fluxo.",
       "emptyTitle": "Nenhum fluxo ainda",
-      "emptyDesc": "Crie sua primeira conversa — um menu de boas-vindas, uma consulta de pedido, um bot de FAQ. Os clientes tocam em botões; o bot os leva à resposta certa (ou ao agente certo).",
-      "createFirst": "Crie seu primeiro fluxo",
-      "createTitle": "Nova automação",
+      "emptyDesc": "Comece com um menu de boas-vindas, uma consulta de pedido ou respostas a perguntas frequentes. Os clientes tocam em botões e chegam à resposta ou à pessoa certa.",
+      "createFirst": "Adicione sua primeira automação",
+      "createTitle": "Adicionar automação",
       "createDesc": "Escolha o canal e comece com um modelo ou do zero.",
       "startTemplate": "Começar a partir de um modelo",
-      "nodeCount": "{count} {count, plural, =1 {nó} other {nós}}",
+      "nodeCount": "{count} {count, plural, =1 {etapa} other {etapas}}",
       "startBlank": "Ou comece em branco",
       "placeholderName": "ex.: Menu de boas-vindas",
       "cancel": "Cancelar",
-      "createBlank": "Criar fluxo em branco",
+      "createBlank": "Adicionar fluxo em branco",
       "runCount": "{count} {count, plural, =1 {execução} other {execuções}}",
       "edit": "Editar",
       "delete": "Excluir",
@@ -4062,20 +4086,20 @@
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",
-      "backToFlows": "← Voltar aos fluxos",
+      "backToFlows": "Voltar aos fluxos",
       "loadError": "Não foi possível carregar o fluxo."
     },
     "logs": {
       "title": "Execuções",
       "description": "As 50 execuções mais recentes deste fluxo. Expanda uma execução para ver cada passo que ela seguiu.",
-      "emptyState": "Nenhuma execução ainda. Acione o fluxo a partir de um número pessoal de WhatsApp para vê-lo aparecer aqui.",
+      "emptyState": "Nenhuma execução ainda",
       "loadError": "Não foi possível carregar as execuções.",
       "unknownContact": "Contato desconhecido",
       "atNode": "Aguardando em {node}",
       "started": "Iniciada {time}",
-      "reprompts": "{count} repetições de pergunta",
+      "reprompts": "Perguntado de novo {count} vezes",
       "ranFor": "durou {duration}",
-      "capturedVars": "Variáveis capturadas ({count})",
+      "capturedVars": "Respostas salvas ({count})",
       "noEvents": "Nenhum evento registrado para esta execução.",
       "statusActive": "Ativa",
       "statusCompleted": "Concluída",
@@ -4114,13 +4138,13 @@
         "savedAs": "Salvo como {key}",
         "reason": "Motivo: {reason}",
         "next": "Próximo: {step}"
-      }
+      },
+      "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
     "builder": {
       "basic": {
         "stepsNav": "Etapas",
         "startingStep": "Etapa inicial",
-        "when": "Quando…",
         "hasErrors": "Tem erros",
         "connected": "Etapas ({count})",
         "connectedEmpty": "Ainda não há etapas. Adicione uma abaixo; a primeira que você adicionar inicia o fluxo.",
@@ -4156,24 +4180,24 @@
       "keywordsPlaceholder": "suporte, ajuda, oi",
       "entryNodeTitle": "Primeira etapa:",
       "entryNodePlaceholder": "Escolha a primeira etapa…",
-      "nodesTitle": "Nós ({count})",
+      "nodesTitle": "Etapas ({count})",
       "nodesEmpty": "Adicione a primeira etapa: uma <strong>mensagem</strong>, uma <strong>pergunta</strong> ou uma <strong>ação</strong>.",
       "addNode": "Adicionar etapa",
       "setAsEntry": "Tornar o primeiro passo",
       "removeNode": "Remover nó",
       "showAdvanced": "Mostrar avançado",
       "hideAdvanced": "Ocultar avançado",
-      "nodeKeyLabel": "Chave do nó (identificador interno — mantenha estável para as análises)",
+      "nodeKeyLabel": "Chave da etapa (usada nos relatórios, então não a altere)",
       "replyIdsHint": "Os IDs de resposta de cada opção aparecem acima. O WhatsApp os devolve quando um cliente toca; normalmente você não precisa mexer neles.",
       "badgeEntry": "Primeira etapa",
-      "noNodesYet": "Nenhum nó ainda.",
+      "noNodesYet": "Nenhuma etapa ainda.",
       "deleteNode": "Excluir nó",
       "canvasView": "Canvas",
       "listView": "Lista",
-      "noNodeSelected": "Nenhum nó selecionado",
-      "noNodeDesc": "Selecione um nó no canvas para editar sua configuração.",
+      "noNodeSelected": "Nenhuma etapa selecionada",
+      "noNodeDesc": "Selecione uma etapa no canvas para editá-la.",
       "studioSearch": "Buscar passos…",
-      "studioNoResults": "Nenhum bloco encontrado.",
+      "studioNoResults": "Nenhuma etapa encontrada.",
       "studioInspector": "Configurações da etapa",
       "studioSelectTitle": "Escolha uma etapa para editar",
       "studioSelectHelp": "Selecione uma etapa na tela para editar a mensagem, opções e conexões.",
@@ -4246,12 +4270,12 @@
         "filenameLabel": "Nome do arquivo exibido ao cliente (somente documentos)",
         "filenamePlaceholder": "fatura.pdf",
         "advanceAfterSending": "Depois",
-        "pickNextNode": "Escolha o próximo nó…",
-        "none": "— Nenhum —",
+        "pickNextNode": "Escolha a próxima etapa…",
+        "none": "Nenhum",
         "removeSection": "Remover seção",
         "fileUploaded": "Arquivo enviado.",
         "uploadFailed": "Falha no upload.",
-        "fileTooLarge": "O arquivo tem {size} MB — o limite é 16 MB.",
+        "fileTooLarge": "O arquivo tem {size} MB. O limite é 16 MB.",
         "defaultOptionTitle": "Opção",
         "optionN": "Opção {n}",
         "validationNumber": "Número",
@@ -4736,7 +4760,7 @@
         "calendarLabel": "Escolha um dia",
         "phoneSubtitleWebchat": "Chat do site"
       },
-      "studioLockedHint": "A tela está bloqueada. Desbloqueie-a para editar esta etapa.",
+      "studioLockedHint": "O canvas está bloqueado. Desbloqueie-o para editar esta etapa.",
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
       "orderTriggerHelp": "Começa quando um cliente envia um carrinho do WhatsApp, antes de qualquer fluxo por palavra-chave. O fluxo pode usar estas variáveis:",
       "orderTriggerVariables": "Variáveis do pedido",
@@ -4962,7 +4986,7 @@
     "header": {
       "backToFlows": "Voltar aos fluxos",
       "namePlaceholder": "Nome do fluxo",
-      "unsavedHint": "Alterações não salvas — clique em Salvar para mantê-las",
+      "unsavedHint": "Você tem alterações não salvas",
       "edited": "Editado",
       "runs": "Execuções",
       "delete": "Excluir",
@@ -4970,7 +4994,7 @@
       "activate": "Ativar",
       "fixIssues": "Corrija os problemas abaixo antes de ativar",
       "save": "Salvar",
-      "descriptionPlaceholder": "Adicione uma breve descrição (interna — os clientes não a veem)",
+      "descriptionPlaceholder": "Adicione uma breve descrição (interna, os clientes não a veem)",
       "descriptionLabel": "Descrição do fluxo",
       "automations": "Automações",
       "breadcrumb": "Onde você está",
@@ -4987,11 +5011,17 @@
       "versionHistory": "Histórico de versões",
       "convertToInstagram": "Copiar para o Instagram",
       "convertToWhatsapp": "Copiar para o WhatsApp",
-      "converted": "Copiado como \"{name}\""
+      "converted": "Copiado como \"{name}\"",
+      "menuGroup": {
+        "test": "Testar",
+        "flow": "Fluxo",
+        "danger": "Perigo"
+      },
+      "deleteForever": "Excluir para sempre"
     },
     "gallery": {
       "searchLabel": "Buscar modelos",
-      "searchPlaceholder": "Buscar por nome ou descrição",
+      "searchPlaceholder": "Buscar modelos",
       "categoriesLabel": "Categorias de modelos",
       "all": "Todos",
       "useThis": "Usar este",
@@ -5036,7 +5066,7 @@
         "liveUnpinned": "No ar",
         "paused": "Pausado v{version}",
         "pausedPlain": "Pausado",
-        "archived": "Na lixeira",
+        "archived": "Excluído",
         "testing": "Em teste"
       },
       "unpublishedChanges": "Alterações não publicadas",
@@ -5045,7 +5075,7 @@
       "publishNew": "Atualizar versão ativa",
       "resume": "Retomar",
       "pause": "Pausar",
-      "archive": "Mover para a lixeira",
+      "archive": "Remover",
       "back": "Voltar",
       "saveFirst": "Salve suas alterações primeiro",
       "fixIssues": "Ainda não está pronta: toque para ver o que corrigir",
@@ -5053,15 +5083,15 @@
       "done": {
         "active": "Publicado",
         "paused": "Pausado",
-        "archived": "Movido para a lixeira",
+        "archived": "Removido. Você pode restaurá-lo em Excluídos.",
         "draft": "Movido para rascunho"
       },
       "pauseTitle": "Pausar este fluxo?",
       "pauseBody": "Nenhum cliente novo vai iniciá-lo. Quem já está nele termina na versão em que começou.",
-      "archiveTitle": "Mover este fluxo para a lixeira?",
-      "archiveBody": "Ele para para todos. Você pode restaurá-lo da lixeira ou excluí-lo quando não houver clientes nele.",
+      "archiveTitle": "Remover este fluxo?",
+      "archiveBody": "Ele para para todos. Você pode restaurá-lo em Excluídos ou excluí-lo de vez quando não houver clientes nele.",
       "cancelActive": "Cancelar também {count, plural, one {a execução} other {as # execuções}} em andamento",
-      "archiveNeedsCancel": "{count, plural, one {# cliente ainda está} other {# clientes ainda estão}} neste fluxo; cancele as execuções para movê-lo para a lixeira.",
+      "archiveNeedsCancel": "{count, plural, one {# cliente ainda está} other {# clientes ainda estão}} neste fluxo; cancele as execuções para removê-lo.",
       "drawerTitle": "Versões",
       "drawerHint": "Cada publicação é mantida. Os clientes ficam na versão em que começaram.",
       "viewingTitle": "Versão {version}",
@@ -5080,7 +5110,8 @@
       "revertBody": "O gatilho e as etapas voltam para a versão ativa. Desfazer traz suas alterações de volta.",
       "revertTitle": "Reverter o rascunho para v{version}?",
       "revertMenu": "Reverter para v{version}",
-      "revert": "Reverter"
+      "revert": "Reverter",
+      "moveToDeleted": "Mover para Excluídos"
     },
     "dryRun": {
       "open": "Teste a seco",
@@ -5352,7 +5383,7 @@
         "help": "Começa quando esta tag é adicionada a um contato, por uma pessoa, uma regra, um fluxo ou a API.",
         "tag": "Tag",
         "pick": "Escolha uma tag",
-        "none": "Ainda não há tags. Crie uma em Configurações › Campos e tags.",
+        "none": "Nenhuma tag ainda. Adicione em Contatos, em Tags.",
         "loading": "Carregando tags…",
         "missing": "Uma tag que foi excluída",
         "conversationNote": "Roda na conversa em que a tag foi adicionada, ou na conversa mais recente do contato. Um contato sem conversa é ignorado."
@@ -5426,7 +5457,7 @@
             "segment": "Um segmento salvo"
           },
           "tagsLegend": "Corresponde a qualquer etiqueta escolhida",
-          "noTags": "Crie primeiro uma etiqueta de contato.",
+          "noTags": "Adicione primeiro uma etiqueta de contato.",
           "field": "Campo personalizado",
           "fieldChoose": "Escolha um campo personalizado",
           "operator": "Comparação",
@@ -5550,7 +5581,7 @@
           "log_conversion": "Registrar evento de conversão",
           "set_conversation_status": "Marcar conversa como aberta ou resolvida",
           "notify_team": "Avisar a equipe",
-          "create_deal": "Criar lead",
+          "create_deal": "Adicionar lead",
           "move_deal_stage": "Mover etapa do lead",
           "add_to_email_list": "Adicionar à lista do Mailchimp"
         },
@@ -5591,7 +5622,7 @@
         "title": "Dividir o tráfego",
         "sticky": "Mesmo caminho para o mesmo contato",
         "stickyHelp": "Desativado: cada execução escolhe um caminho ao acaso.",
-        "addPath": "Nova variação",
+        "addPath": "Adicionar variação",
         "path": "Caminho {id}",
         "weight": "Parcela de contatos",
         "total": "Atribuído: {total}%",
@@ -5662,7 +5693,7 @@
     "multiTrigger": {
       "when": "Quando…",
       "then": "Então",
-      "addTrigger": "Novo gatilho",
+      "addTrigger": "Adicionar gatilho",
       "removeTrigger": "Remover gatilho",
       "primary": "Primeiro gatilho",
       "limitReached": "Um fluxo pode ter até {max} gatilhos.",
@@ -5786,7 +5817,7 @@
       "goalPlaceholder": "Por exemplo: ajudar a escolher o plano certo e pegar o e-mail",
       "generate": "Criar tarefas",
       "tasks": "Tarefas",
-      "addTask": "Nova tarefa",
+      "addTask": "Adicionar tarefa",
       "context": "Dê contexto à IA",
       "saveReply": "Salvar a resposta como",
       "preview": "Testar",
@@ -5820,7 +5851,7 @@
       "railCollapse": "Recolher pastas",
       "railExpand": "Expandir pastas",
       "all": "Todas as automações",
-      "new": "Nova pasta",
+      "new": "Adicionar pasta",
       "rename": "Renomear pasta",
       "delete": "Excluir pasta",
       "deleteConfirm": "Excluir a pasta \"{name}\"? Suas automações vão para o nível principal.",
@@ -5864,7 +5895,7 @@
       "moreTriggers": "+{count} mais",
       "deleteTitle": "Excluir esta automação?",
       "deleteTriggers": "Estes gatilhos param junto com ela:",
-      "deleteArchiveHint": "Uma automação que já esteve ativa vai para a Lixeira, e você pode restaurá-la de lá.",
+      "deleteArchiveHint": "Uma automação que já esteve ativa vai para Excluídos, e você pode restaurá-la de lá.",
       "confirmDelete": "Excluir",
       "cancel": "Cancelar",
       "ctrValue": "{value}%",
@@ -5874,7 +5905,7 @@
       "actions": "Mais ações",
       "restore": "Restaurar",
       "restored": "Restaurada. Abra-a para ativá-la de novo.",
-      "archivedDone": "Movida para a Lixeira. Você pode restaurá-la de lá.",
+      "archivedDone": "Removida. Você pode restaurá-la em Excluídos.",
       "deletePermanent": "Isto exclui a automação para sempre. Não pode ser desfeito.",
       "triggerTypes": {
         "keyword": "Palavra-chave",
@@ -6283,7 +6314,7 @@
     },
     "templates": {
       "title": "Modelos de mensagem",
-      "description": "Crie modelos e envie-os à Meta para aprovação. Use \"Sincronizar da Meta\" para importar modelos aprovados em outro lugar.",
+      "description": "Adicione modelos e envie-os à Meta para revisão. Use \"Sincronizar da Meta\" para importar modelos aprovados em outro lugar.",
       "syncFromMeta": "Sincronizar da Meta",
       "qualityScoreTitle": "Pontuação de qualidade da Meta",
       "headerTextLabel": "Texto do cabeçalho",
@@ -6291,32 +6322,32 @@
       "submitFailedHttp": "Falha no envio (HTTP {status})",
       "syncing": "Sincronizando…",
       "syncTitle": "Importar modelos aprovados da sua conta do WhatsApp Business na Meta",
-      "newTemplate": "Novo modelo",
+      "newTemplate": "Adicionar modelo",
       "noTemplates": "Nenhum modelo ainda.",
-      "createFirst": "Crie seu primeiro modelo de mensagem para começar.",
-      "editTitle": "Editar aciona uma nova análise da Meta — o status volta para PENDENTE.",
+      "createFirst": "Adicione seu primeiro modelo para começar.",
+      "editTitle": "Editar aciona uma nova análise da Meta. O status volta para PENDENTE.",
       "editLabel": "Editar modelo",
       "edit": "Editar",
       "resubmitTitle": "Edite o modelo e reenvie à Meta para análise.",
       "resubmitLabel": "Editar e reenviar modelo",
-      "resubmit": "Reenviar",
+      "resubmit": "Enviar para revisão",
       "deleteMetaLocallyAria": "Excluir modelo da Meta e localmente",
       "deleteLocallyAria": "Excluir modelo localmente",
       "deleteMetaLocallyTitle": "Excluir da Meta e localmente",
       "deleteLocallyTitle": "Excluir localmente",
       "dialogEditTitle": "Editar modelo de mensagem",
-      "dialogNewTitle": "Novo modelo de mensagem",
+      "dialogNewTitle": "Adicionar modelo de mensagem",
       "dialogEditDesc": "Salve suas alterações para reenviar à Meta. O status voltará para PENDENTE durante a análise.",
-      "dialogNewDesc": "Crie um modelo e envie-o à Meta para aprovação. Depois de aprovado, você pode usá-lo em disparos e na caixa de entrada.",
+      "dialogNewDesc": "Crie um modelo e envie-o à Meta para aprovação. Depois de aprovado, você pode usá-lo em campanhas e na caixa de entrada.",
       "authWarning": "Modelos de AUTENTICAÇÃO têm um formato fixo de corpo + botão OTP que exige outro construtor. Por enquanto, crie-os no Gerenciador do WhatsApp da Meta e use <bold>Sincronizar da Meta</bold> para importá-los.",
       "templateName": "Nome do modelo",
       "namePlaceholder": "ex.: order_confirmation",
-      "nameFixed": "O nome é fixo depois que o modelo existe na Meta — crie um novo modelo para alterá-lo.",
+      "nameFixed": "O nome é fixo depois que o modelo existe na Meta. Crie um novo modelo para alterá-lo.",
       "nameHint": "Somente letras minúsculas, dígitos e underscores.",
       "category": "Categoria",
       "language": "Idioma",
       "langFixed": "O idioma é fixo depois que o modelo existe na Meta.",
-      "langHint": "Deve corresponder exatamente ao código na Meta — <code>en_US</code> e <code>en</code> são diferentes.",
+      "langHint": "Deve corresponder exatamente ao código na Meta. <code>en_US</code> e <code>en</code> são diferentes.",
       "header": "Cabeçalho",
       "headerNone": "Nenhum",
       "headerText": "Texto",
@@ -6333,13 +6364,13 @@
       "uploadHintVideo": "MP4 ou 3GPP, ≤16 MB",
       "uploadHintDocument": "PDF, Word, PowerPoint, Excel ou texto, ≤16 MB",
       "mediaUrlPlaceholder": "https://… (ou cole um link público de {format})",
-      "imageHint": "Envie um JPEG/PNG (≤5 MB, ≥800×418 px recomendado) ou cole um link HTTPS público — nós o enviamos à Meta para análise automaticamente.",
-      "mediaHint": "Envie um arquivo ou cole um link HTTPS público — nós o enviamos à Meta para análise automaticamente.",
+      "imageHint": "Envie um JPEG/PNG (≤5 MB, ≥800×418 px recomendado) ou cole um link HTTPS público. Nós o enviamos à Meta para análise automaticamente.",
+      "mediaHint": "Envie um arquivo ou cole um link HTTPS público. Nós o enviamos à Meta para análise automaticamente.",
       "videoHint": " MP4 ou 3GPP, ≤16 MB, ≤60 segundos recomendado.",
       "documentHint": " PDF, Word, PowerPoint, Excel ou texto, ≤100 MB via link (≤16 MB quando enviado aqui).",
       "bodyText": "Texto do corpo",
       "bodyPlaceholder": "Olá {{1}}, seu pedido {{2}} foi confirmado.",
-      "bodyHint": "Use {{1}}, {{2}} para variáveis (devem ser contíguas, começando em {{1}}).",
+      "bodyHint": "Use {{1}}, {{2}} para detalhes que mudam, como um nome. Comece em {{1}} e não pule nenhum número.",
       "sampleValues": "Valores de exemplo (a Meta os usa para analisar seu modelo)",
       "sampleAria": "Valor de exemplo para a variável do corpo {var}",
       "samplePlaceholder": "Exemplo para {var}",
@@ -6347,7 +6378,7 @@
       "footerPlaceholder": "Texto do rodapé opcional (máx. 60 caracteres)",
       "buttons": "Botões (opcional)",
       "addButton": "Adicionar botão",
-      "buttonsLimit": "Até {max} botões. Botões QUICK_REPLY devem vir antes dos botões de URL / telefone / copiar código.",
+      "buttonsLimit": "Até {max} botões. As respostas rápidas vêm primeiro, depois os botões de link, ligação e copiar código.",
       "btnQuickReply": "Resposta rápida",
       "btnUrl": "URL",
       "btnPhone": "Telefone",
@@ -6361,29 +6392,29 @@
       "saving": "Salvando…",
       "submitting": "Enviando…",
       "saveResubmit": "Salvar e reenviar",
-      "submitApproval": "Enviar para aprovação",
+      "submitApproval": "Enviar para revisão",
       "deleteDialogTitle": "Excluir modelo?",
-      "deleteMetaDesc": "\"{name}\" será excluído da Meta e do Bodhinox Connect. Disparos ativos que usam este modelo começarão a falhar no próximo envio. Não é possível desfazer.",
+      "deleteMetaDesc": "\"{name}\" será excluído da Meta e do Bodhinox Connect. Campanhas ativas que usam este modelo começarão a falhar no próximo envio. Não é possível desfazer.",
       "deleteLocalDesc": "\"{name}\" será excluído do Bodhinox Connect. Ele nunca foi enviado à Meta, então não há limpeza remota necessária.",
       "deleting": "Excluindo…",
       "delete": "Excluir",
       "toastLoadFailed": "Falha ao carregar os modelos",
       "toastSubmitFailed": "Falha ao enviar",
-      "toastSubmitEditSuccess": "Edição enviada — a Meta costuma analisar em até 24 horas.",
-      "toastSubmitNewSuccess": "Enviado à Meta — o tempo de análise costuma ser de 24 horas. O status é atualizado automaticamente.",
-      "toastSaveEditDry": "Modelo atualizado (simulação — sem chamada à Meta)",
-      "toastSaveNewDry": "Modelo salvo (simulação — sem chamada à Meta)",
+      "toastSubmitEditSuccess": "Edição enviada. A Meta costuma analisar em até 24 horas.",
+      "toastSubmitNewSuccess": "Enviado à Meta. O tempo de análise costuma ser de 24 horas. O status é atualizado automaticamente.",
+      "toastSaveEditDry": "Modelo atualizado (simulação, sem chamada à Meta)",
+      "toastSaveNewDry": "Modelo salvo (simulação, sem chamada à Meta)",
       "toastSyncCount": "{total} {total, plural, =1 {modelo sincronizado} other {modelos sincronizados}} da Meta",
       "toastSyncDetails": " ({inserted} novos, {updated} atualizados)",
       "toastSyncFailed": "Falha ao sincronizar: {preview}",
-      "toastSyncTruncated": "Apenas os primeiros 2000 modelos foram sincronizados — sua conta tem mais. Sincronize novamente para continuar ou contate o suporte se isso persistir.",
+      "toastSyncTruncated": "Apenas os primeiros 2000 modelos foram sincronizados. Sua conta tem mais. Sincronize novamente para continuar ou contate o suporte se isso persistir.",
       "toastSyncError": "Falha ao sincronizar os modelos",
       "toastDeleteSuccess": "Modelo excluído",
       "toastDeleteError": "Falha ao excluir o modelo",
       "toastInvalidImage": "A imagem do cabeçalho deve ser JPEG ou PNG.",
       "toastInvalidVideo": "O vídeo do cabeçalho deve ser um arquivo MP4 ou 3GPP.",
       "toastInvalidDocument": "O documento do cabeçalho deve ser um arquivo PDF, Word, PowerPoint, Excel ou texto.",
-      "toastMediaTooLarge": "O arquivo tem {size} MB — o limite de upload é {max} MB.",
+      "toastMediaTooLarge": "O arquivo tem {size} MB. O limite de upload é {max} MB.",
       "toastUploadSuccess": "Arquivo enviado.",
       "toastUploadFailed": "Falha no upload.",
       "syncFailedHttp": "Falha na sincronização (HTTP {status})",
@@ -6498,10 +6529,10 @@
       "flowFormHelp": "O botão abre este formulário. Cada envio tem seu próprio vínculo com as respostas.",
       "flowFormNone": "Ainda não há formulários publicados. Crie e publique um em Formulários.",
       "flowFormUnavailable": "Este formulário ainda não está publicado no WhatsApp.",
-      "discardTitle": "Descartar alterações?",
+      "discardTitle": "Sair sem salvar?",
       "discardBody": "Este modelo tem alterações não salvas. Ao fechar, elas serão perdidas.",
       "keepEditing": "Continuar editando",
-      "discardChanges": "Descartar",
+      "discardChanges": "Não salvar",
       "browseLibrary": "Ver modelos prontos",
       "ttl": {
         "label": "Parar de tentar entregar após",
@@ -6610,7 +6641,8 @@
           "cancel": "Corrigir primeiro",
           "submit": "Enviar mesmo assim"
         }
-      }
+      },
+      "statusFilter": "Status"
     },
     "roles": {
       "admin": "Administrador",
@@ -8925,7 +8957,7 @@
     "readOnly": "Somente leitura: sua função não pode {action}",
     "reasons": {
       "createAutomations": "criar automações",
-      "createBroadcasts": "criar disparos",
+      "createBroadcasts": "criar campanhas",
       "addOrImportContacts": "adicionar ou importar contatos",
       "deleteContacts": "excluir contatos",
       "createFlows": "criar fluxos",
@@ -8982,12 +9014,12 @@
       "name": "Qualificador de leads",
       "description": "Faça perguntas de qualificação para filtrar leads recebidos.",
       "keywords": "preço,orçamento,comprar",
-      "text": "Ótimo — será um prazer ajudar com os preços! Uma pergunta rápida: quantas licenças, aproximadamente, você precisa?"
+      "text": "Ótimo, será um prazer ajudar com os preços! Uma pergunta rápida: quantas licenças, aproximadamente, você precisa?"
     },
     "follow_up_reminder": {
       "name": "Lembrete de acompanhamento",
       "description": "Envie um lembrete se o contato não responder em 24 horas.",
-      "text": "Passando para saber — ficou com mais alguma dúvida? Estamos à disposição!"
+      "text": "Passando para saber como estão as coisas. Ficou com mais alguma dúvida? Estamos à disposição!"
     }
   },
   "StarterFlows": {
@@ -8999,8 +9031,8 @@
       "footer": "Toque em um botão abaixo para continuar.",
       "existingButton": "Já sou cliente",
       "newButton": "Sou novo cliente",
-      "existingNote": "Cliente existente precisa de ajuda — verifique o histórico da conta antes de responder.",
-      "newNote": "Novo cliente — envie os preços + link de onboarding."
+      "existingNote": "Cliente existente precisa de ajuda. Verifique o histórico da conta antes de responder.",
+      "newNote": "Novo cliente: envie os preços + link de onboarding."
     },
     "faq_bot": {
       "name": "Bot de perguntas frequentes",
@@ -9025,8 +9057,8 @@
       "intro": "Bem-vindo! 👋 Vou fazer algumas perguntas rápidas para direcionar você à pessoa certa.",
       "askName": "Qual é o seu nome?",
       "askEmail": "Obrigado, {name}! Qual é o seu e-mail profissional?",
-      "askCompany": "Quase lá — qual é o nome da sua empresa?",
-      "handoffNote": "Novo lead — nome={name}, e-mail={email}, empresa={company}."
+      "askCompany": "Quase lá. Qual é o nome da sua empresa?",
+      "handoffNote": "Novo lead: nome={name}, e-mail={email}, empresa={company}."
     },
     "opt_in_confirmation": {
       "name": "Confirmação de opt-in",
@@ -9839,7 +9871,7 @@
           "howItWorks": "Uma mensagem com sua palavra recebe o link do seu site e depois a pergunta se precisa de mais algo. \"Falar conosco\" passa a conversa para sua equipe.",
           "note1": "Troque your-website.example na primeira mensagem pelo seu link real antes de publicar.",
           "keywords": "página de vocês, visitar o site",
-          "link": "Este é o nosso site: your-website.example — dê uma olhada!",
+          "link": "Este é o nosso site: your-website.example. Dê uma olhada!",
           "more": "Podemos ajudar com mais alguma coisa?",
           "doneButton": "Tudo certo",
           "humanButton": "Falar conosco",
@@ -10000,7 +10032,7 @@
       "duplicateNodeKey": "Dois passos têm o mesmo id “{key}”.",
       "unreachable": "Nada leva a esta etapa ainda.",
       "keywordsRequired": "Gatilhos por palavra-chave precisam de pelo menos uma palavra-chave.",
-      "blankKeywords": "{count} {count, plural, =1 {palavra-chave está em branco} other {palavras-chave estão em branco}} — elas não vão corresponder a nada.",
+      "blankKeywords": "{count} {count, plural, =1 {palavra-chave está em branco} other {palavras-chave estão em branco}}. Elas não vão corresponder a nada.",
       "startNeedsNext": "O nó Início precisa apontar para um próximo nó.",
       "startMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "sendMessageNeedsText": "O nó Enviar mensagem precisa de um texto.",
@@ -10136,7 +10168,7 @@
       "aiReplyInvalidMaxTurns": "As respostas nesta etapa devem ser um número inteiro de 1 a {max}.",
       "aiReplyInvalidThreshold": "O limite de confiança deve ser um número de 0 a 1.",
       "aiReplyNeedsHandoffNext": "Escolha a etapa que é executada quando a IA transfere a conversa.",
-      "aiReplyNotConfigured": "A IA não está configurada ou está desativada, então esta etapa sempre vai transferir a conversa. Configure-a em Configurações › IA.",
+      "aiReplyNotConfigured": "A IA não está configurada ou está desativada, então esta etapa sempre vai transferir a conversa. Configure-a em Configurações › Configuração da IA.",
       "adClickIds": "Os IDs de anúncios devem conter apenas dígitos, até {max}.",
       "conversionInvalidEvent": "Escolha um evento de conversão.",
       "conversionInvalidValueVar": "A variável do valor deve ser um nome de variável válido.",
@@ -10242,14 +10274,14 @@
     "templates": {
       "nameRequired": "O nome do modelo é obrigatório.",
       "nameInvalid": "O nome do modelo deve usar apenas letras minúsculas, dígitos e sublinhados (1-512 caracteres).",
-      "bodyNotContiguous": "As variáveis do corpo devem ser sequenciais começando em {first} — encontradas: {found}.",
+      "bodyNotContiguous": "As variáveis do corpo devem ser sequenciais começando em {first}. Encontradas: {found}.",
       "bodyRequired": "O texto do corpo é obrigatório.",
       "bodyTooLong": "O texto do corpo excede {max} caracteres (tem {got}).",
       "footerTooLong": "O texto do rodapé excede {max} caracteres (tem {got}).",
       "footerNoVariables": "O texto do rodapé não pode conter variáveis {placeholder} (regra da Meta).",
       "headerTextRequired": "O cabeçalho de texto exige header_content.",
       "headerTextTooLong": "O texto do cabeçalho excede {max} caracteres (tem {got}).",
-      "headerTooManyVariables": "O cabeçalho de texto aceita no máximo uma variável — encontradas {count} (regra da Meta).",
+      "headerTooManyVariables": "O cabeçalho de texto aceita no máximo uma variável. Encontradas: {count} (regra da Meta).",
       "headerVariableMustBeFirst": "A variável do cabeçalho de texto deve ser {var} (regra da Meta).",
       "mediaHeaderRequiresSource": "O cabeçalho {type} exige uma URL pública de exemplo (header_media_url) ou um handle de Resumable Upload (header_handle).",
       "headerMediaUrlScheme": "header_media_url deve usar o esquema http(s).",
@@ -10258,18 +10290,18 @@
       "tooManyUrlButtons": "São permitidos no máximo {max} botões URL (tem {got}).",
       "tooManyPhoneButtons": "É permitido no máximo {max} botão PHONE_NUMBER (tem {got}).",
       "tooManyCopyCodeButtons": "É permitido no máximo {max} botão COPY_CODE (tem {got}).",
-      "quickReplyInterleaved": "Botões QUICK_REPLY não podem ser intercalados com botões URL / PHONE_NUMBER / COPY_CODE — agrupe-os no início.",
+      "quickReplyInterleaved": "Botões QUICK_REPLY não podem ser intercalados com botões URL / PHONE_NUMBER / COPY_CODE. Agrupe-os no início.",
       "buttonMissingText": "O botão #{n} ({type}) está sem texto.",
       "buttonTextTooLong": "O texto do botão #{n} excede {max} caracteres.",
       "urlButtonMissingUrl": "O botão URL #{n} está sem url.",
       "urlButtonInvalidUrl": "O botão URL #{n} tem uma url inválida.",
       "urlButtonTooManyVariables": "O botão URL #{n} pode ter no máximo uma variável (regra da Meta).",
       "urlButtonVariableMustBeFirst": "A variável do botão URL #{n} deve ser {var} (regra da Meta).",
-      "urlButtonNeedsExample": "O botão URL #{n} usa {var} — a Meta exige um valor de exemplo.",
+      "urlButtonNeedsExample": "O botão URL #{n} usa {var}. A Meta exige um valor de exemplo.",
       "phoneButtonMissingNumber": "O botão PHONE_NUMBER #{n} está sem phone_number.",
       "copyCodeButtonMissingExample": "O botão COPY_CODE #{n} está sem valor de exemplo.",
-      "bodySampleCountMismatch": "O corpo tem {count} variável(is) — informe exatamente {count} valor(es) de exemplo (recebidos: {got}).",
-      "headerSampleCountMismatch": "O cabeçalho tem {count} variável(is) — informe exatamente {count} valor(es) de exemplo (recebidos: {got}).",
+      "bodySampleCountMismatch": "O corpo tem {count} variável(is). Informe exatamente {count} valor(es) de exemplo (recebidos: {got}).",
+      "headerSampleCountMismatch": "O cabeçalho tem {count} variável(is). Informe exatamente {count} valor(es) de exemplo (recebidos: {got}).",
       "bodySampleEmpty": "O valor de exemplo #{n} do corpo está vazio.",
       "headerSampleEmpty": "O valor de exemplo #{n} do cabeçalho está vazio.",
       "languageRequired": "O idioma é obrigatório.",
@@ -10278,11 +10310,11 @@
       "headerUrlStatus": "A URL do cabeçalho {kind} retornou {status}. Ela precisa estar acessível publicamente.",
       "headerWrongType": "O cabeçalho {kind} deve ser {formats} (recebido: {contentType}).",
       "headerEmpty": "O cabeçalho {kind} está vazio.",
-      "headerTooLarge": "O cabeçalho {kind} tem {size} MB — o limite da Meta é {max} MB.",
-      "headerTextValueRequired": "A variável {var} do cabeçalho de texto exige um valor — informe headerText.",
-      "mediaHeaderSendSource": "O cabeçalho {type} exige um link ou id de mídia no envio — defina header_media_url no modelo ou informe headerMediaUrl/headerMediaId.",
+      "headerTooLarge": "O cabeçalho {kind} tem {size} MB. O limite da Meta é {max} MB.",
+      "headerTextValueRequired": "A variável {var} do cabeçalho de texto exige um valor. Informe headerText.",
+      "mediaHeaderSendSource": "O cabeçalho {type} exige um link ou id de mídia no envio. Defina header_media_url no modelo ou informe headerMediaUrl/headerMediaId.",
       "bodyValuesMissing": "O corpo tem {count} variável(is), mas apenas {got} valor(es) foram informados.",
-      "urlButtonParamRequired": "O botão URL #{n} usa {var} — exige um valor em buttonParams[{index}].",
+      "urlButtonParamRequired": "O botão URL #{n} usa {var}. Exige um valor em buttonParams[{index}].",
       "kindInvalid": "Tipo de modelo desconhecido: {kind}.",
       "kindFieldNotAllowed": "{field} não se aplica a este tipo de modelo.",
       "locationHeaderCategory": "O cabeçalho de localização só está disponível em modelos padrão de Marketing ou Utilidade.",
@@ -10879,7 +10911,7 @@
     },
     "flows": {
       "statusInvalid": "O status deve ser 'draft', 'active' ou 'archived'",
-      "cannotActivate": "Não é possível ativar o fluxo — corrija os problemas abaixo primeiro.",
+      "cannotActivate": "Não é possível ativar o fluxo. Corrija os problemas abaixo primeiro.",
       "nameEmpty": "O nome não pode ficar vazio",
       "unknownTemplate": "Modelo de fluxo desconhecido \"{slug}\"",
       "insertFailed": "falha ao criar o fluxo",
@@ -10915,10 +10947,10 @@
       "titleRequired": "O título é obrigatório"
     },
     "broadcast": {
-      "alreadyRunning": "Já há um envio em andamento para este disparo. Aguarde a conclusão antes de retomar novamente.",
-      "recipientsRequired": "Informe `recipients` (preferencial) ou `phone_numbers` — deve ser uma lista não vazia",
+      "alreadyRunning": "Já há um envio em andamento para esta campanha. Aguarde a conclusão antes de retomar novamente.",
+      "recipientsRequired": "Informe `recipients` (preferencial) ou `phone_numbers`. Deve ser uma lista não vazia",
       "templateNameRequired": "O nome do modelo é obrigatório",
-      "templateMalformed": "O registro local do modelo está corrompido — use \"Sincronizar da Meta\" em Configurações para corrigi-lo antes de disparar.",
+      "templateMalformed": "O registro local do modelo está corrompido. Use \"Sincronizar da Meta\" em Configurações para corrigi-lo antes de enviar a campanha.",
       "invalidPhoneFormat": "Formato de número de telefone inválido"
     },
     "whatsappConfig": {
@@ -10971,19 +11003,19 @@
       "invalidId": "ID de modelo inválido.",
       "invalidJsonBody": "Corpo JSON inválido.",
       "notFound": "Modelo não encontrado.",
-      "neverSubmitted": "Este modelo nunca foi enviado à Meta — use Novo modelo para enviá-lo.",
+      "neverSubmitted": "Este modelo nunca foi enviado à Meta. Use Adicionar modelo para enviá-lo.",
       "statusNotEditable": "Modelos com status {status} não podem ser editados. Permitidos: APPROVED, REJECTED, PAUSED.",
-      "authNotEditable": "Modelos de AUTENTICAÇÃO não podem ser editados aqui — gerencie-os no Gerenciador do WhatsApp da Meta.",
+      "authNotEditable": "Modelos de AUTENTICAÇÃO não podem ser editados aqui. Gerencie-os no Gerenciador do WhatsApp da Meta.",
       "validationFailed": "Falha na validação.",
       "headerUploadFailed": "Falha ao enviar a mídia do cabeçalho.",
       "metaEditFailed": "Falha ao editar na Meta.",
       "editedSaveFailed": "Editado na Meta, mas falhou ao salvar localmente: {message}. Use \"Sincronizar da Meta\" para recuperar.",
       "editFailed": "Falha ao editar o modelo.",
-      "notConfiguredDelete": "WhatsApp não configurado — não é possível excluir na Meta.",
+      "notConfiguredDelete": "WhatsApp não configurado. Não é possível excluir na Meta.",
       "metaDeleteFailed": "Falha ao excluir na Meta.",
       "deletedLocalFailed": "Excluído na Meta, mas falhou ao excluir localmente: {message}.",
       "deleteFailed": "Falha ao excluir o modelo.",
-      "authNotSupported": "Modelos de AUTENTICAÇÃO ainda não são suportados aqui — crie-os no Gerenciador do WhatsApp da Meta e use \"Sincronizar da Meta\".",
+      "authNotSupported": "Modelos de AUTENTICAÇÃO ainda não são suportados aqui. Crie-os no Gerenciador do WhatsApp da Meta e use \"Sincronizar da Meta\".",
       "metaSubmitFailed": "Falha ao enviar à Meta.",
       "rateLimit": "Limite de requisições da Meta atingido (100 criações de modelo por hora). Tente novamente mais tarde.",
       "submittedSaveFailed": "Enviado à Meta, mas falhou ao salvar localmente: {message}. Use \"Sincronizar da Meta\" para recuperar.",
@@ -11926,10 +11958,10 @@
       "description": "Receba cadastros, agendamentos e respostas de pesquisas dentro do WhatsApp. Os contatos preenchem o formulário sem sair da conversa.",
       "loading": "Carregando formulários",
       "loadError": "Não foi possível carregar seus formulários.",
-      "newForm": "Novo formulário",
+      "newForm": "Adicionar formulário",
       "emptyTitle": "Nenhum formulário ainda",
       "emptyDesc": "Crie um formulário uma vez e envie-o por um fluxo ou uma conversa.",
-      "createFirst": "Crie seu primeiro formulário",
+      "createFirst": "Adicione seu primeiro formulário",
       "colName": "Nome",
       "colCategory": "Categoria",
       "colStatus": "Status",
@@ -11939,14 +11971,14 @@
       "openNamed": "Abrir {name}",
       "duplicateNamed": "Duplicar {name}",
       "deleteNamed": "Excluir {name}",
-      "createTitle": "Novo formulário do WhatsApp",
+      "createTitle": "Adicionar formulário do WhatsApp",
       "createDesc": "Dê um nome ao formulário e escolha a categoria em que o WhatsApp o exibe. Dá para mudar os dois depois.",
       "nameLabel": "Nome do formulário",
       "namePlaceholder": "ex.: Agendamento de demo",
       "categoryLabel": "Categoria",
       "categoryHint": "O WhatsApp usa a categoria para revisar e identificar o formulário.",
       "cancel": "Cancelar",
-      "create": "Criar formulário",
+      "create": "Adicionar formulário",
       "createError": "Não foi possível criar o formulário.",
       "duplicateSuccess": "\"{name}\" foi criado.",
       "duplicateError": "Não foi possível duplicar o formulário.",
@@ -11955,7 +11987,10 @@
       "deleteConfirm": "Excluir formulário",
       "deleteSuccess": "Formulário excluído.",
       "deleteError": "Não foi possível excluir o formulário.",
-      "webForms": "Formulários web"
+      "webForms": "Formulários web",
+      "open": "Abrir",
+      "duplicate": "Duplicar",
+      "delete": "Excluir"
     },
     "edit": {
       "loading": "Carregando formulário",
@@ -12001,14 +12036,12 @@
       "nextLabel": "Texto do botão de avançar",
       "newScreenTitle": "Mais detalhes",
       "newScreenButton": "Continuar",
-      "fields": "Campos",
-      "noFields": "Esta tela está vazia. Adicione um campo abaixo.",
-      "palette": "Tipos de campo",
-      "addField": "Adicionar um campo",
-      "untitledField": "Campo sem título",
-      "moveFieldUp": "Mover campo para cima",
-      "moveFieldDown": "Mover campo para baixo",
-      "removeField": "Remover campo",
+      "fields": "Perguntas",
+      "noFields": "Esta tela está vazia. Adicione uma pergunta abaixo.",
+      "untitledField": "Pergunta sem título",
+      "moveFieldUp": "Mover pergunta para cima",
+      "moveFieldDown": "Mover pergunta para baixo",
+      "removeField": "Remover",
       "textLabel": "Texto",
       "questionLabel": "Pergunta",
       "charCount": "{count} / {max}",
@@ -12042,14 +12075,19 @@
       "number": "Número",
       "numberDefault": "Número padrão",
       "numberUnavailable": "Número não está mais conectado",
-      "numberSameWaba": "Um formulário publicado só pode passar para um número da mesma conta do WhatsApp Business."
+      "numberSameWaba": "Um formulário publicado só pode passar para um número da mesma conta do WhatsApp Business.",
+      "addQuestion": "Adicionar pergunta",
+      "moreOptions": "Mais opções",
+      "typesTyped": "Respostas digitadas",
+      "typesChoices": "Opções para escolher",
+      "typesText": "Só texto"
     },
     "preview": {
       "label": "Prévia do formulário do WhatsApp",
       "back": "Tela anterior",
       "successDefault": "Obrigado, suas respostas foram enviadas.",
       "restart": "Recomeçar",
-      "emptyScreen": "Esta tela ainda não tem campos.",
+      "emptyScreen": "Esta tela ainda não tem perguntas.",
       "optional": "opcional",
       "choose": "Selecionar",
       "managedBy": "Gerenciado pela empresa",
@@ -16697,10 +16735,10 @@
   "AiFlowGenerator": {
     "button": "Criar com Khaga",
     "title": "Criar um fluxo com Khaga",
-    "description": "Descreva o que o chatbot deve fazer. Criamos um rascunho de fluxo que você pode revisar e editar antes de ativar.",
+    "description": "Diga o que ele deve fazer, com suas palavras.",
     "goalLabel": "Objetivo",
     "goalPlaceholder": "ex.: cumprimentar clientes que dizem oi, perguntar se querem rastrear um pedido ou falar com alguém e coletar o número do pedido.",
-    "draftNote": "O fluxo é salvo como rascunho e nunca é ativado automaticamente. Cada tentativa usa um quarto de crédito de IA.",
+    "draftNote": "Salvo como rascunho, nunca ativado sozinho. Cada tentativa usa um quarto de crédito de IA.",
     "ideasLabel": "Ou comece com uma ideia",
     "ideas": {
       "commentDm": {
@@ -22444,7 +22482,7 @@
       "description": "Responda comentários automaticamente e envie uma mensagem privada para quem comenta.",
       "flowsTitle": "Fluxos de comentários",
       "noFlows": "Ainda não há fluxos de comentários.",
-      "newFlow": "Novo fluxo de comentários",
+      "newFlow": "Adicionar fluxo de comentários",
       "legacyBadge": "Regra",
       "convertToFlow": "Converter em fluxo",
       "convertHelp": "Transforma esta regra em um fluxo do Instagram editável. A regra é desativada.",
@@ -22461,7 +22499,7 @@
       "questionPlaceholder": "Qual é o horário de funcionamento?",
       "flow": "Fluxo a iniciar",
       "chooseFlow": "Escolha um fluxo",
-      "noFlows": "Crie um fluxo do Instagram primeiro.",
+      "noFlows": "Adicione primeiro um fluxo do Instagram.",
       "add": "Adicionar iniciador",
       "remove": "Remover",
       "max": "Você pode adicionar até {max} iniciadores.",
@@ -22480,9 +22518,8 @@
     "defaultReply": {
       "title": "Resposta padrão",
       "description": "Responda às mensagens que nenhum outro fluxo atende.",
-      "flow": "Fluxo de resposta padrão",
       "noFlow": "Ainda não há resposta padrão.",
-      "create": "Criar resposta padrão",
+      "create": "Adicionar resposta padrão",
       "edit": "Editar fluxo",
       "active": "Ativada",
       "inactive": "Desativada",
@@ -22818,7 +22855,7 @@
     "live": {
       "title": "Comentários na live",
       "description": "Responda em particular a quem comenta enquanto você está ao vivo no Instagram.",
-      "newFlow": "Novo fluxo de comentários na live",
+      "newFlow": "Adicionar fluxo de comentários na live",
       "noFlows": "Ainda não há fluxos de comentários na live.",
       "reconnectNeeded": "Reconecte sua conta do Instagram para receber comentários da live.",
       "subscribed": "Os comentários da live estão ativados para esta conta."
@@ -22826,12 +22863,11 @@
     "refLinks": {
       "title": "Links ref",
       "description": "Links que abrem uma conversa com você e iniciam um fluxo. Use um link diferente para cada lugar onde compartilhar e veja o que funciona.",
-      "newLink": "Novo link ref",
+      "newLink": "Adicionar link ref",
       "empty": "Ainda não há links ref. Crie um fluxo que comece por um link ref.",
       "account": "Conta do Instagram",
       "flow": "Fluxo",
       "key": "Chave",
-      "link": "Link",
       "copy": "Copiar link",
       "copied": "Link copiado.",
       "copyFailed": "Não foi possível copiar o link. Selecione e copie.",
@@ -22853,7 +22889,7 @@
       "typeLink": "Abrir um link",
       "flow": "Fluxo",
       "chooseFlow": "Escolha um fluxo",
-      "noFlows": "Crie um fluxo do Instagram primeiro.",
+      "noFlows": "Adicione primeiro um fluxo do Instagram.",
       "url": "Link",
       "urlPlaceholder": "https://exemplo.com",
       "add": "Adicionar item",
@@ -22875,7 +22911,8 @@
       "tooLarge": "Os links somam um tamanho grande demais. Encurte alguns links ou remova itens.",
       "adminOnly": "Só administradores podem alterar o menu.",
       "notSynced": "Ainda não publicado.",
-      "lastSynced": "Publicado {time}"
+      "lastSynced": "Publicado {time}",
+      "replacesExisting": "Salvar substitui o menu configurado em outro app para esta conta."
     },
     "aiComments": {
       "tab": "Respostas com IA",
@@ -23099,14 +23136,13 @@
     "sequences": {
       "title": "Sequências",
       "description": "Uma série de mensagens enviadas ao longo do tempo para contatos inscritos.",
-      "new": "Nova sequência",
+      "new": "Adicionar sequência",
       "name": "Nome",
       "subscribers": "Inscritos",
       "messages": "Mensagens",
       "openRate": "Taxa de abertura",
       "ctr": "CTR",
       "empty": "Ainda não há sequências.",
-      "addMessage": "Mensagem",
       "createNew": "Criar nova",
       "selectExisting": "Escolher existente",
       "after": "Após {amount} {unit}",
@@ -23279,7 +23315,9 @@
       "unsubscribedNote": "Enquanto alguém estiver descadastrado, fluxos, automações, a resposta padrão e a IA não enviam mensagens a essa pessoa no Instagram. Sua equipe ainda pode responder manualmente.",
       "loadFailed": "Não foi possível carregar estas configurações.",
       "retry": "Tentar novamente",
-      "loading": "Carregando"
+      "loading": "Carregando",
+      "optOutTitle": "Quando alguém cancela",
+      "optInTitle": "Quando alguém se inscreve"
     },
     "moderation": {
       "tab": "Moderar",
@@ -23412,7 +23450,7 @@
     "archivedNoSwitch": "Restaure primeiro para ativar.",
     "subscribers": "Inscritos",
     "sequenceStarts": "{count, plural, =0 {Ainda sem mensagens} one {# mensagem ao longo de dias} other {# mensagens ao longo de dias}}",
-    "logs": "Ver registros",
+    "logs": "Ver execuções",
     "createRuleError": "Não foi possível criar a regra.",
     "duplicateRuleError": "Não foi possível duplicar a regra.",
     "deleteError": "Não foi possível excluir.",
@@ -23442,8 +23480,8 @@
       "blankRule": "Regra em branco",
       "blankSequence": "Sequência em branco",
       "newTitle": {
-        "rule": "Nova regra",
-        "sequence": "Nova sequência"
+        "rule": "Adicionar regra",
+        "sequence": "Adicionar sequência"
       },
       "create": "Criar",
       "aiBannerTitle": "Economize tempo com IA",
@@ -23512,30 +23550,27 @@
     "pages": {
       "flow": {
         "search": "Pesquisar automações",
-        "title": "Minhas automações",
-        "subtitle": "Fluxos para WhatsApp e Instagram. Cada um começa por um gatilho.",
-        "new": "Nova automação"
+        "title": "Automações",
+        "subtitle": "Fluxos para WhatsApp e Instagram. Cada um começa por um gatilho."
       },
       "rule": {
         "search": "Pesquisar regras",
         "title": "Regras",
-        "subtitle": "Quando algo acontece, faça estas ações.",
-        "new": "Nova regra"
+        "subtitle": "Quando algo acontece, faça estas ações."
       },
       "sequence": {
         "search": "Pesquisar sequências",
         "title": "Sequências",
-        "subtitle": "Mensagens enviadas ao longo de dias a quem se inscreve.",
-        "new": "Nova sequência"
+        "subtitle": "Mensagens enviadas ao longo de dias a quem se inscreve."
       }
     },
-    "trash": "Lixeira",
-    "trashNote": "Automações excluídas. Restaure uma pelo menu.",
+    "trash": "Excluídos",
+    "trashNote": "Restaure uma pelo menu.",
     "leaveTrash": "Voltar a todas",
     "converted": "{name} copiada para {channel} como rascunho",
     "convertToInstagram": "Copiar para o Instagram",
     "convertToWhatsapp": "Copiar para o WhatsApp",
-    "trashEmpty": "A lixeira está vazia",
+    "trashEmpty": "Nada excluído",
     "seqColumns": {
       "messages": "Mensagens",
       "subscribers": "Inscritos",
@@ -23545,7 +23580,8 @@
     "listView": "Visualização em lista",
     "gridView": "Visualização em grade",
     "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
-    "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar."
+    "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar.",
+    "filters": "Filtros"
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -23559,7 +23595,7 @@
     "sentProgress": "Parte do público já enviada",
     "noMatchesHint": "Tente outro status ou outra busca.",
     "clearFilters": "Limpar filtros",
-    "pausedHint": "Esta transmissão está pausada. {count, plural, one {# pessoa ainda aguarda} other {# pessoas ainda aguardam}}. Retome para continuar enviando.",
+    "pausedHint": "Esta campanha está pausada. {count, plural, one {# pessoa ainda aguarda} other {# pessoas ainda aguardam}}. Retome para continuar enviando.",
     "stats": {
       "audience": "Público",
       "sent": "Enviadas",
@@ -23600,14 +23636,14 @@
       "delete": "Excluir",
       "cancel": "Cancelar",
       "actionFailed": "Não deu certo. {error}",
-      "toastDeleted": "Transmissão excluída",
-      "cannotDeleteSending": "Pause a transmissão antes de excluí-la.",
+      "toastDeleted": "Campanha excluída",
+      "cannotDeleteSending": "Pause a campanha antes de excluí-la.",
       "toastUnscheduled": "Agendamento cancelado",
-      "toastPaused": "Transmissão pausada",
+      "toastPaused": "Campanha pausada",
       "toastResumed": "Enviando novamente",
       "toastRetry": "Enviando novamente para os destinatários com falha",
       "toastStarted": "Envio iniciado",
-      "confirmDeleteTitle": "Excluir transmissão?",
+      "confirmDeleteTitle": "Excluir campanha?",
       "confirmDeleteBody": "\"{name}\" e o relatório dela serão removidos.",
       "confirmSendTitle": "Enviar agora?",
       "confirmSendBody": "\"{name}\" começará a ser enviada para {count, plural, one {# pessoa} other {# pessoas}} imediatamente.",
@@ -23649,21 +23685,20 @@
         "review": "Revisão"
       },
       "detailsTitle": "Canal",
-      "detailsSubtitle": "Escolha para onde a transmissão vai.",
+      "detailsSubtitle": "Escolha para onde a campanha vai.",
       "nameLabel": "Nome",
       "namePlaceholder": "ex.: Oferta de Diwali",
       "nameHint": "Só a sua equipe vê este nome.",
-      "nameRequired": "Dê um nome à transmissão.",
-      "channelLabel": "Canal",
+      "nameRequired": "Dê um nome à campanha.",
       "channelWhatsapp": "WhatsApp",
       "channelWhatsappHint": "Um modelo aprovado para quem deu consentimento.",
       "channelInstagram": "Instagram",
       "channelInstagramHint": "Uma mensagem para quem escreveu para você nas últimas 24 horas.",
-      "channelInstagramOff": "Ative o Instagram em Configurações para enviar transmissões pelo Instagram.",
+      "channelInstagramOff": "Ative o Instagram em Configurações para enviar campanhas pelo Instagram.",
       "back": "Voltar",
       "next": "Avançar",
       "messageTitle": "Escreva a mensagem",
-      "messageSubtitle": "Transmissões do Instagram são só texto. Seja breve e pessoal.",
+      "messageSubtitle": "Campanhas do Instagram são só texto. Seja breve e pessoal.",
       "messageLabel": "Mensagem",
       "insertFirstName": "Primeiro nome",
       "messagePlaceholder": "Escreva sua mensagem",
@@ -23685,16 +23720,16 @@
       "leftOutRule": "O Instagram só permite mensagens para quem escreveu para você nas últimas 24 horas. Contatos descadastrados ou bloqueados sempre ficam de fora.",
       "countFailed": "Não foi possível contar o público.",
       "counting": "Contando quem vai receber…",
-      "instagramNoSchedule": "Transmissões do Instagram são enviadas na hora: a janela de 24 horas fecharia antes de um horário posterior.",
+      "instagramNoSchedule": "Campanhas do Instagram são enviadas na hora: a janela de 24 horas fecharia antes de um horário posterior.",
       "sendNow": "Enviar agora",
       "instagramReach": "pessoas escreveram nas últimas 24 horas e vão receber",
-      "templateNotApproved": "Esse modelo ainda não foi aprovado, então não pode ser usado em uma transmissão.",
+      "templateNotApproved": "Esse modelo ainda não foi aprovado, então não pode ser usado em uma campanha.",
       "copyName": "{name} cópia",
       "templateGone": "O modelo original não está mais aprovado. Escolha outro.",
-      "loadFailed": "Não foi possível carregar a transmissão para copiar.",
+      "loadFailed": "Não foi possível carregar a campanha para copiar.",
       "audience": {
         "all": "Todos os contatos",
-        "tags": "Por etiqueta",
+        "tags": "Por tag",
         "customField": "Por campo personalizado",
         "csv": "De um arquivo CSV",
         "segment": "Um segmento",
@@ -23771,7 +23806,7 @@
       "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. Quem já recebeu continua igual. Isso não pode ser desfeito.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
-      "createSegment": "Criar segmento",
+      "createSegment": "Adicionar segmento",
       "createSegmentHint": "Salve as pessoas com um resultado como segmento. Ele se atualiza quando os resultados mudam.",
       "segmentResults": {
         "read_not_replied": "Lida, sem resposta",
@@ -23791,7 +23826,8 @@
       "costCapAmount": "Teto de custo em rupias",
       "costCapMissing": "Digite um valor válido para o teto de custo, ou desative-o, para enviar.",
       "costCapUnavailable": "Não é possível estimar o custo deste modelo, então não dá para definir um teto",
-      "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)"
+      "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)",
+      "cancelRemainingBack": "Voltar"
     },
     "combined": {
       "button": "Relatório combinado",
@@ -23931,6 +23967,12 @@
       "allArchived": "Todas as campanhas estão arquivadas",
       "allArchivedHint": "Elas continuam no arquivo. Nada foi excluído.",
       "showArchived": "Ver arquivadas"
+    },
+    "summary": {
+      "title": "Últimos 30 dias",
+      "newest": "As {count} campanhas mais recentes",
+      "readRate": "Taxa de leitura",
+      "people": "{count, plural, one {# destinatário} other {# destinatários}}"
     }
   },
   "Sales": {
@@ -25818,14 +25860,14 @@
     "switchFailed": "Não foi possível abrir esse espaço de trabalho. Tente de novo."
   },
   "AutomationBasics": {
-    "title": "Básico",
-    "description": "Respostas sempre ativas para cada um dos seus canais.",
+    "title": "Respostas sempre ativas",
+    "description": "Respostas que cada canal envia sozinho, o dia todo, todos os dias.",
     "on": "Ativado",
     "off": "Desativado",
     "alwaysOn": "Sempre ativo",
     "setUp": "Configurar",
     "edit": "Editar",
-    "loadFailed": "Não foi possível carregar seus básicos do WhatsApp.",
+    "loadFailed": "Não foi possível carregar suas respostas.",
     "createFailed": "Não foi possível configurar. Tente de novo.",
     "whatsapp": {
       "defaultReply": "Resposta padrão",
@@ -26168,7 +26210,7 @@
     "clashes": "Conflitos",
     "title": "Palavras-chave",
     "subtitle": "Cada palavra que inicia uma automação, nos dois canais.",
-    "new": "Nova palavra-chave",
+    "new": "Adicionar palavra-chave",
     "search": "Pesquisar palavras-chave",
     "allChannels": "Todos",
     "clashFilter": "{count, plural, one {# conflito} other {# conflitos}}",
@@ -26204,13 +26246,13 @@
     "startsRule": "{name} (regra)",
     "live": "Ativa",
     "off": "Desligada",
-    "newTitle": "Nova palavra-chave",
+    "newTitle": "Adicionar palavra-chave",
     "newDesc": "Vamos criar uma automação que começa quando alguém envia esta palavra. Depois adicione a resposta.",
     "keywordPlaceholder": "PREÇO",
     "keywordRequired": "Digite uma palavra.",
     "channel": "Canal",
     "cancel": "Cancelar",
-    "create": "Criar",
+    "create": "Adicionar",
     "createError": "Não foi possível criar a palavra-chave.",
     "rulePill": "Regra"
   },
@@ -28262,7 +28304,7 @@
       "back": "Formulários",
       "title": "Formulários web",
       "description": "Formulários que qualquer pessoa pode preencher numa página web. As respostas são salvas durante o preenchimento.",
-      "newForm": "Novo formulário web",
+      "newForm": "Adicionar formulário web",
       "emptyTitle": "Nenhum formulário web ainda",
       "emptyDesc": "Crie um formulário web e compartilhe o link, ou envie-o por um botão de fluxo.",
       "colName": "Nome",
@@ -28281,10 +28323,10 @@
       "deleteSuccess": "Formulário web excluído",
       "deleteError": "Não foi possível excluir o formulário web",
       "loadError": "Não foi possível carregar os formulários web",
-      "createTitle": "Novo formulário web",
+      "createTitle": "Adicionar formulário web",
       "createDesc": "Dê um nome. Depois você monta as perguntas.",
       "nameLabel": "Nome",
-      "create": "Criar",
+      "create": "Adicionar",
       "cancel": "Cancelar",
       "createError": "Não foi possível criar o formulário web",
       "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web.",
@@ -28368,7 +28410,17 @@
       "blocked": "contato bloqueado",
       "refused": "recusado",
       "provider_rejected": "rejeitado pela Meta",
-      "uncertain": "resultado incerto"
+      "uncertain": "resultado incerto",
+      "channel_not_supported": "não disponível neste canal",
+      "not_found": "conversa não encontrada",
+      "other": "outro motivo",
+      "instagram_window_closed": "janela de resposta fechada",
+      "instagram_account_disconnected": "Instagram desconectado",
+      "instagram_token_invalid": "reconecte o Instagram",
+      "instagram_permission_missing": "falta uma permissão do Instagram",
+      "instagram_not_enabled": "Instagram desativado",
+      "contact_blocked": "contato bloqueado",
+      "invalid_request": "não foi possível enviar a mensagem"
     },
     "public": {
       "metaTitle": "Formulário",
@@ -28403,6 +28455,10 @@
       "emailField": "Campo de email",
       "consentField": "Campo de consentimento",
       "none": "Não enviar"
+    },
+    "notice": {
+      "title": "O formulário \"{form}\" foi preenchido",
+      "body": "Abra as respostas para vê-las."
     }
   },
   "EmailTools": {
