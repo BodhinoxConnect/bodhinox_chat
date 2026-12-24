@@ -238,6 +238,13 @@ describe('few products and titles', () => {
     expect(html.match(/data-product-card/g)).toHaveLength(1);
     expect(draw('product_grid', {}, [], undefined, [SAREE])).not.toContain('/shop:[');
   });
+  it('draws an old featured collection with nothing chosen as before: its title, and only products the page has for other sections', () => {
+    const old = { title: null, collection: null, category: null, limit: 4 };
+    const alone = draw('featured_collection', old);
+    expect(alone).toContain('noProducts');
+    expect(alone).not.toContain('data-product-card');
+    expect(draw('featured_collection', old, [], undefined, [SAREE]).match(/data-product-card/g)).toHaveLength(1);
+  });
   it('has one photo of a featured product, or all of them', () => {
     const one = draw('featured_product', { product: ID }, [], undefined, [SAREE]), all = draw('featured_product', { product: ID, photos: 'all' }, [], undefined, [SAREE]);
     expect(one).not.toContain('data-preview-control');
