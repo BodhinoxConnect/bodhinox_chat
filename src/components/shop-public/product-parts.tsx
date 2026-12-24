@@ -1,7 +1,7 @@
 'use client';
 
 /** What a buyer chooses a product with, drawn the same on its page (product-buy.tsx) and in the window of its card (quick-view.tsx). */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import Link from './shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, Minus, Plus } from 'lucide-react';
@@ -13,7 +13,7 @@ import { ColorCircle, type ColorFace } from './color-circle';
 import { useDesignExtras } from './design-context';
 import { percentOff } from './price-text';
 import { PriceWord } from './price-word';
-import { LINE_MAX, movedPicks, pickValue, valueState, type ValueState } from './product-options';
+import { LINE_MAX, pickValue, valueState, type ValueState } from './product-options';
 import { str } from './section-kit';
 
 type Variant = PublicProduct['variants'][number];
@@ -26,13 +26,7 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
 }) {
   const t = useTranslations('ShopPublic');
   const asList = useDesignExtras().optionLook === 'list';
-  // A value that does not go with the other picks changes them: which ones, and to what, is said under the options.
-  const [moved, setMoved] = useState<ReturnType<typeof movedPicks>>([]);
-  const choose = (name: string, value: string) => {
-    const next = pickValue(product.variants, names, picked, name, value);
-    setMoved(movedPicks(names, picked, next, name));
-    onPick(next);
-  };
+  const choose = (name: string, value: string) => onPick(pickValue(product.variants, names, picked, name, value));
   const circleLook = circles && str(circles.settings, 'circleLook');
   const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
   /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
@@ -42,7 +36,7 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
       && product.variants.filter((v) => v.options[name] === value && v.imageIndex !== null).map((v) => product.images[v.imageIndex!]).find(Boolean);
     return photo ? { photo } : swatchOf(value, circles.items);
   };
-  const pickers = names.map((name) => {
+  return names.map((name) => {
     const values = valuesOf(name).map((value) => ({ value, face: faceOf(name, value) }));
     if (asList && !values.some((v) => v.face)) return (
       <OptionList key={name} name={name} picked={picked[name]} values={values.map(({ value }) => ({ value, state: valueState(product.variants, names, picked, name, value) }))}
@@ -55,8 +49,8 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
         <div className="flex flex-wrap gap-2">
           {values.map(({ value, face }) => {
             const on = picked[name] === value;
-            // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a value that only goes with other picks changes them; one that cannot be bought at all cannot be picked.
-            const state = valueState(product.variants, names, picked, name, value), buyable = state === 'in_stock' || state === 'moves';
+            // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
+            const state = valueState(product.variants, names, picked, name, value), buyable = state === 'in_stock';
             return (
               <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
                 aria-disabled={!buyable || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : face ? value : undefined}
@@ -76,15 +70,9 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
       </fieldset>
     );
   });
-  return (
-    <>
-      {pickers}
-      {moved.length > 0 && <p className="text-sm font-medium" role="status">{moved.map((m) => t('buy.optionMoved', m)).join(' ')}</p>}
-    </>
-  );
 }
 
-/** One option as a dropdown list. A value that is sold out can be picked, as with the buttons, and says so; one that cannot be bought at all cannot. */
+/** One option as a dropdown list. A value that is sold out can be picked, as with the buttons, and says so; a combination that does not exist cannot. */
 function OptionList({ name, picked, values, onPick }: { name: string; picked: string | undefined; values: { value: string; state: ValueState }[]; onPick: (value: string) => void }) {
   const t = useTranslations('ShopPublic');
   const id = useId();

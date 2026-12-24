@@ -1,0 +1,38 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/components/commerce/settings/store-settings-panel", () => ({ StoreSettingsPanel: () => null }));
+
+import { StoreSettingsPanel } from "@/components/commerce/settings/store-settings-panel";
+import { STORE_SECTIONS } from "@/components/commerce/settings/store-settings-sections";
+import { SETTINGS_SECTIONS } from "@/components/settings/settings-sections";
+import StoreSettingsPage from "./page";
+
+const src = join(process.cwd(), "src");
+const code = (readdirSync(src, { recursive: true }) as string[])
+  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+  .map((file) => ({ file, text: readFileSync(join(src, file), "utf8") }));
+/** Every value written after `start` in the code, up to where the value ends; a value put together from parts keeps its `${`. */
+const links = (start: string) => code.flatMap(({ file, text }) => text.split(start).slice(1).map((rest) => ({ file, value: /^(?:[\w-]|\$\{)*/.exec(rest)![0] })));
+
+describe("store settings page", () => {
+  it("shows the panel itself instead of sending people elsewhere", () => {
+    expect(StoreSettingsPage().type).toBe(StoreSettingsPanel);
+  });
+
+  it("is linked only at sections it has", () => {
+    const found = links("/commerce/settings?section=");
+    // The store checklist, the discounts screen and the WooCommerce card.
+    expect(new Set(found.map((l) => l.value))).toEqual(new Set(["general", "shipping", "checkout", "notifications"]));
+    for (const { file, value } of found) expect(STORE_SECTIONS, file).toContain(value);
+  });
+
+  it("leaves no link to a settings tab that does not exist", () => {
+    const tabs: readonly string[] = [...SETTINGS_SECTIONS, "ai", "needs-review"];
+    const found = links("/settings?tab=");
+    expect(found.length).toBeGreaterThan(50);
+    // One that is a variable as a whole is checked where its values are (settings-index.test.ts, lib/channels).
+    for (const { file, value } of found) if (!value.startsWith("${")) expect(tabs, `${file} -> ${value}`).toContain(value);
+  });
+});

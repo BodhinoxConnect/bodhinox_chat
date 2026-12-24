@@ -13829,6 +13829,7 @@
         },
         "addTags": "Add tags",
         "removeTags": "Remove tags",
+        "changed": "A price changed since the preview, so nothing was saved. Check the new preview and apply it again.",
         "tagsHint": "Separate tags with commas.",
         "preview": "Preview",
         "summary": "Products changing: {products}. Variant prices changing: {variants}. Unchanged products: {skipped}.",
@@ -28256,7 +28257,6 @@
       "pickOne": "Choose",
       "goneOption": "{value}, not available",
       "noMoreAdded": "No more can be added.",
-      "optionMoved": "{name} is now {value}.",
       "taxLater": "Tax, if any, is added at checkout.",
       "askTextQty": "Hi, I have a question about {product}, quantity {quantity}: {url}"
     },

@@ -29,8 +29,8 @@ const EMPTY = { price: "keep" as (typeof PRICE)[number], priceValue: "", round: 
 const words = (text: string) => text.split(",").map((x) => x.trim()).filter(Boolean);
 
 /** The request these fields make, or null while something is missing or unreadable. */
-export function bulkEditBody(f: typeof EMPTY, currency: string | null, ids: string[]): Omit<BulkEditBody, "preview"> | null {
-  const body: Omit<BulkEditBody, "preview"> = { ids };
+export function bulkEditBody(f: typeof EMPTY, currency: string | null, ids: string[]): Omit<BulkEditBody, "preview" | "check"> | null {
+  const body: Omit<BulkEditBody, "preview" | "check"> = { ids };
   if (f.price !== "keep") {
     const percent = f.price === "raisePercent" || f.price === "lowerPercent";
     const value = percent ? percentToBps(f.priceValue) : moneyInput(f.priceValue, currency);
@@ -64,8 +64,15 @@ export function BulkEditDialog({ open, onOpenChange, ids, currency, onDone }: {
   async function send(save: boolean) {
     if (!body) return;
     setBusy(true);
-    const r = await bulkEditProducts({ ...body, preview: !save });
+    const r = await bulkEditProducts({ ...body, preview: !save, ...(save && { check: preview?.check ?? null }) });
+    // A price was saved elsewhere since the preview: nothing was changed, and the new preview is there to be looked at.
+    const fresh = !r.ok && save && r.code === "conflict" ? await bulkEditProducts({ ...body, preview: true }) : null;
     setBusy(false);
+    if (fresh) {
+      setPreview(fresh.ok ? fresh.data : null);
+      toast.error(t("changed"));
+      return;
+    }
     if (!r.ok) { toast.error(errorText(r)); return; }
     if (!save) { setPreview(r.data); return; }
     toast.success(t("done", { count: r.data.products }));

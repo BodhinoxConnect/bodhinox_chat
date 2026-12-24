@@ -142,6 +142,9 @@ export async function scheduleWork() {
   // v1.4-j: win-back messages, one scan a day per workspace that turned them on (returns 0 without a query while its switch is off).
   await import('@/lib/commerce/winback').then((m) => m.scheduleWinbackScans())
     .catch(() => console.error('[worker] win-back scheduling failed'));
+  // Planned shop designs whose job ran out of attempts, once an hour.
+  await import('@/lib/commerce/shop-publish-plans').then((m) => m.reviveThemePlanJobs())
+    .catch(() => console.error('[worker] planned shop design retry failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.

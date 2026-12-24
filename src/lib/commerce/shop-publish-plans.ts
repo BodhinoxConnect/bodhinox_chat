@@ -193,3 +193,19 @@ export async function handleThemePlanJob(accountId: string, { planId, step }: { 
     if (back) await queueStep(tx, accountId, plan.id, 'revert', back);
   }, getWorkerPrisma());
 }
+
+const REVIVE_EVERY_MS = 60 * 60_000;
+let lastRevive = Number.NEGATIVE_INFINITY;
+
+/**
+ * Puts plan steps whose job ran out of attempts back in the queue, at most hourly (worker, with the other periodic work); returns how
+ * many. Without it the plan would stay waiting or live for good. The step looks at the plan's status under its lock, so one that was
+ * done or cancelled meanwhile does nothing, and none is done twice.
+ */
+export async function reviveThemePlanJobs(now = Date.now(), force = false): Promise<number> {
+  if (!force && now - lastRevive < REVIVE_EVERY_MS) return 0;
+  const count = await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending', attempts=0, run_at=now(), lease_until=NULL, lease_token=NULL, updated_at=now()
+    WHERE type=${THEME_PLAN_JOB} AND status='failed'`;
+  lastRevive = now;
+  return count;
+}

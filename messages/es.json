@@ -13829,6 +13829,7 @@
         },
         "addTags": "Añadir etiquetas",
         "removeTags": "Quitar etiquetas",
+        "changed": "Un precio cambió desde la vista previa, así que no se guardó nada. Revisa la nueva vista previa y aplícala de nuevo.",
         "tagsHint": "Separe las etiquetas con comas.",
         "preview": "Vista previa",
         "summary": "Productos que cambian: {products}. Precios de variantes que cambian: {variants}. Productos sin cambios: {skipped}.",
@@ -28256,7 +28257,6 @@
       "pickOne": "Elegir",
       "goneOption": "{value}, no disponible",
       "noMoreAdded": "No se puede añadir más.",
-      "optionMoved": "{name}: ahora {value}.",
       "taxLater": "Los impuestos, si los hay, se añaden al pagar.",
       "askTextQty": "Hola, tengo una pregunta sobre {product}, cantidad {quantity}: {url}"
     },

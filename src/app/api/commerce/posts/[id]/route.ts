@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { deletePost, getPost, parsePostInput, savePost } from '@/lib/commerce/shop-posts';
+import { readPostBody } from '@/lib/commerce/shop-post-body';
 import { isUuid, StoreError, storeErrorResponse } from '@/lib/commerce/store-settings';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -34,7 +35,7 @@ export async function PUT(request: Request, params: Params) {
     const limit = await checkRateLimit(`commerce:posts:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const id = await postId(params);
-    const body = await request.json().catch(() => null) as { version?: unknown } | null;
+    const body = await readPostBody(request) as { version?: unknown } | null;
     return NextResponse.json({ post: await savePost({ ...tenantOf(ctx), userId: ctx.userId }, id, parsePostInput(body), body?.version) });
   } catch (error) {
     return storeErrorResponse(error);

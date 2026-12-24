@@ -116,13 +116,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('catalogue extras on Postgre
     expect(preview).toMatchObject({ products: 2, variants: 2, skipped: 1 });
     expect((await app(asAdmin, (tx) => getShopProduct(tx, accountA, p2))).variants[0].price_minor).toBe(20000);
     // An agent's change reaches nothing.
-    await app(asAgent, (tx) => bulkEditProducts(tx, accountA, agentA, body)).catch(() => null);
+    await app(asAgent, (tx) => bulkEditProducts(tx, accountA, agentA, { ...body, check: preview.check })).catch(() => null);
     expect((await app(asAdmin, (tx) => getShopProduct(tx, accountA, p2))).variants[0].price_minor).toBe(20000);
-    await app(asAdmin, (tx) => bulkEditProducts(tx, accountA, adminA, body));
+    await app(asAdmin, (tx) => bulkEditProducts(tx, accountA, adminA, { ...body, check: preview.check }));
     const saved = await app(asAdmin, (tx) => getShopProduct(tx, accountA, p2));
     expect(saved.variants[0]).toMatchObject({ price_minor: 22000, compare_at_minor: 20000, cost_minor: 1234 });
     expect(saved.tags).toContain('sale');
     expect((await app(asOwnerB, (tx) => getShopProduct(tx, accountB, foreign))).variants[0].price_minor).toBe(10000);
+  });
+
+  it('refuses a save whose prices changed since the preview, and records each old and new price', async () => {
+    const priceOf = async () => (await app(asAdmin, (tx) => getShopProduct(tx, accountA, p2))).variants[0];
+    const { id, price_minor: start } = await priceOf();
+    const body = { ids: [p2], price: { mode: 'amount', value: 500 } };
+    const see = () => app(asAdmin, (tx) => bulkEditProducts(tx, accountA, adminA, { ...body, preview: true }));
+    const save = (check?: string | null) => app(asAdmin, (tx) => bulkEditProducts(tx, accountA, adminA, { ...body, check }));
+    const old = await see();
+    await db.query('UPDATE shop_variants SET price_minor=price_minor+100 WHERE id=$1', [id]);
+    expect(await codeOf(save(old.check))).toBe('conflict:price');
+    expect(await codeOf(save())).toBe('conflict:price');
+    expect((await priceOf()).price_minor).toBe(start! + 100);
+    await save((await see()).check);
+    expect((await priceOf()).price_minor).toBe(start! + 600);
+    // A second press of the same save does not raise it again.
+    expect(await codeOf(save(old.check))).toBe('conflict:price');
+    const { rows } = await db.query("SELECT user_id::text AS by, metadata FROM audit_logs WHERE account_id=$1 AND action='commerce.variant_updated' AND resource_id=$2 AND metadata->>'price_to'=$3", [accountA, id, String(start! + 600)]);
+    expect(rows).toEqual([{ by: adminA, metadata: { product_id: p2, bulk: true, price_from: start! + 100, price_to: start! + 600 } }]);
   });
 
   it('orders categories for admins of their own workspace only', async () => {

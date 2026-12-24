@@ -20,7 +20,7 @@ import { loadShopGate, loadShopHome } from '@/lib/commerce/public-shop';
 import { getDrafts, parseDraftAction, runDraftAction } from '@/lib/commerce/shop-drafts';
 import { previewCookieName, previewToken } from '@/lib/commerce/shop-preview-token';
 import { openPreview } from '@/lib/commerce/shop-preview-visit';
-import { getPlans, handleThemePlanJob, parsePlanAction, runPlanAction } from '@/lib/commerce/shop-publish-plans';
+import { getPlans, handleThemePlanJob, parsePlanAction, reviveThemePlanJobs, runPlanAction } from '@/lib/commerce/shop-publish-plans';
 import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft } from '@/lib/commerce/shop-theme';
 import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/route';
 
@@ -204,6 +204,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('drafts, preview links and p
     expect((await getPlans(admin)).find((p) => p.id === late.id)).toMatchObject({ status: 'failed', problem: 'too_late' });
     expect(await headingLive()).toBe('Newest');
     expect(await getPlans(stranger)).toEqual([]);
+  });
+
+  it('takes up a plan whose job died, both ways, without publishing twice', async () => {
+    const usual = await headingLive();
+    await write('Revived');
+    const plan = (await runPlanAction(admin, parsePlanAction({
+      action: 'schedule', name: 'Revived', publishAt: inMinutes(60), revertAt: inMinutes(120), expectedDraftVersion: await version(),
+    }))).find((p) => p.name === 'Revived')!;
+    const status = async () => (await getPlans(admin)).find((p) => p.id === plan.id)!.status;
+    const key = (step: string) => `shop-plan:${plan.id}:${step}`;
+    const die = (step: string) => db.query("UPDATE jobs SET status='failed', attempts=max_attempts WHERE dedupe_key=$1", [key(step)]);
+    const job = async (step: string) => (await db.query('SELECT status, attempts, run_at <= now() AS due FROM jobs WHERE dedupe_key=$1', [key(step)])).rows[0];
+    const count = async () => (await db.query('SELECT count(*)::int AS n FROM shop_theme_versions WHERE account_id=$1', [account])).rows[0].n;
+
+    // One that is still to come is left alone.
+    await reviveThemePlanJobs(Date.now(), true);
+    expect(await job('publish')).toEqual({ status: 'pending', attempts: 0, due: false });
+    await die('publish');
+    expect([await status(), await reviveThemePlanJobs(Date.now(), true)]).toEqual(['waiting', 1]);
+    expect(await job('publish')).toEqual({ status: 'pending', attempts: 0, due: true });
+    await handleThemePlanJob(account, { planId: plan.id, step: 'publish' });
+    expect([await headingLive(), await status()]).toEqual(['Revived', 'live']);
+    const after = await count();
+
+    // Dead although it had done its work: taken up again, it does nothing.
+    await die('publish');
+    await die('revert');
+    expect(await reviveThemePlanJobs(Date.now(), true)).toBe(2);
+    await handleThemePlanJob(account, { planId: plan.id, step: 'publish' });
+    expect([await headingLive(), await count()]).toEqual(['Revived', after]);
+    await handleThemePlanJob(account, { planId: plan.id, step: 'revert' });
+    expect([await headingLive(), await status(), await count()]).toEqual([usual, 'done', after + 1]);
+    // At most once an hour.
+    await die('revert');
+    expect(await reviveThemePlanJobs()).toBe(0);
   });
 
   it('keeps a library picture that only a saved draft or an article shows', async () => {

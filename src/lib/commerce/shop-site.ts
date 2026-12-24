@@ -107,7 +107,7 @@ export async function checklistOf(tx: TenantTransaction, accountId: string, site
   const online = await onlinePaymentReady(tx, accountId);
   const ordering = !!site.whatsappConfigId && (!!site.otpTemplateId || !!site.whatsappPhone);
   return [
-    { key: 'settings', done: !!row?.settings, href: '/commerce/settings' },
+    { key: 'settings', done: !!row?.settings, href: '/commerce/settings?section=general' },
     { key: 'product', done: !!row?.product, href: '/commerce/catalogue' },
     { key: 'template', done: site.saved, href: '/commerce/store/editor' },
     { key: 'payments', done: online || !!row?.cod, href: '/commerce/payments' },

@@ -13829,6 +13829,7 @@
         },
         "addTags": "Adicionar etiquetas",
         "removeTags": "Remover etiquetas",
+        "changed": "Um preço mudou desde a prévia, por isso nada foi salvo. Confira a nova prévia e aplique de novo.",
         "tagsHint": "Separe as etiquetas com vírgulas.",
         "preview": "Pré-visualizar",
         "summary": "Produtos a alterar: {products}. Preços de variantes a alterar: {variants}. Produtos sem alterações: {skipped}.",
@@ -28256,7 +28257,6 @@
       "pickOne": "Escolher",
       "goneOption": "{value}, não disponível",
       "noMoreAdded": "Não é possível adicionar mais.",
-      "optionMoved": "{name}: agora {value}.",
       "taxLater": "Impostos, se houver, entram no checkout.",
       "askTextQty": "Olá, tenho uma pergunta sobre {product}, quantidade {quantity}: {url}"
     },

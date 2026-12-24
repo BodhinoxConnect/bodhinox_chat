@@ -13829,6 +13829,7 @@
         },
         "addTags": "태그 추가",
         "removeTags": "태그 제거",
+        "changed": "미리보기 이후 가격이 바뀌어 저장하지 않았습니다. 새 미리보기를 확인하고 다시 적용하세요.",
         "tagsHint": "태그는 쉼표로 구분하세요.",
         "preview": "미리보기",
         "summary": "변경되는 상품: {products}. 변경되는 옵션 가격: {variants}. 변경 없는 상품: {skipped}.",
@@ -28256,7 +28257,6 @@
       "pickOne": "선택하세요",
       "goneOption": "{value}, 구매할 수 없음",
       "noMoreAdded": "더 담을 수 없습니다.",
-      "optionMoved": "{name}: 이제 {value}.",
       "taxLater": "세금이 있는 경우 결제 단계에서 추가됩니다.",
       "askTextQty": "안녕하세요, {product}, 수량 {quantity}에 대해 문의드립니다: {url}"
     },

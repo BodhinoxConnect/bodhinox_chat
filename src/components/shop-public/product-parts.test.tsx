@@ -36,21 +36,21 @@ describe('the options of a product', () => {
     expect(options({})).not.toContain('<select');
     expect(options({}).split('<button').length - 1).toBe(6);
   });
-  it('are open when another variant in stock has them, and closed when nothing can be bought', () => {
+  it('are greyed out and cannot be tapped when the pair does not exist, also as circles', () => {
     const button = (value: string) => new RegExp(`<button[^>]*>${value}</button>`).exec(options({}))![0];
-    expect(button('L')).not.toMatch(/disabled=""|aria-disabled|line-through/);
-    expect(button('Blue')).not.toMatch(/disabled=""|aria-disabled|line-through/);
-    expect(button('XL')).toMatch(/ disabled="".*line-through/);
-    expect(options({}, true)).toMatch(/<button(?![^>]* disabled="")[^>]*aria-label="Blue"/);
+    for (const value of ['L', 'Blue', 'XL']) expect(button(value)).toMatch(/ disabled="".*line-through/);
+    // Sold out stays open, so "Notify me" can be reached.
+    expect(button('M')).not.toContain(' disabled=""');
+    expect(options({}, true)).toMatch(/<button[^>]* disabled=""[^>]*aria-label="Blue"/);
   });
   it('are lists with a name, the one that is chosen, and in words what cannot be bought', () => {
     const html = options({ optionLook: 'list' });
     expect(html).not.toContain('<button');
     for (const name of ['Size', 'Color']) expect(html).toMatch(new RegExp(`<label for="([^"]+)"[^>]*>${name}</label><select id="\\1"`));
     expect(html).toContain('<option value="S" selected="">S</option>');
-    // Sold out can be picked, so "Notify me" can be reached; what cannot be bought with any other pick cannot.
+    // Sold out can be picked, so "Notify me" can be reached; a pair that does not exist cannot.
     expect(html).toContain('<option value="M">M, sold out</option>');
-    expect(html).toContain('<option value="L">L</option>');
+    expect(html).toContain('<option value="L" disabled="">L, not available</option>');
     expect(html).toContain('<option value="XL" disabled="">XL, not available</option>');
   });
   it('keep colors as circles', () => {
