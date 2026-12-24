@@ -8,8 +8,8 @@
  * the WABA and phone number the admin picked; both go to /api/whatsapp/embedded-signup, which
  * exchanges the code server side. It has no button of its own: the WhatsApp
  * connect chooser starts it through `openRef` from its first choice, and
- * mounts it outside the chooser's dialog so the popup's answer and the PIN
- * shown once are never lost when the dialog closes.
+ * mounts it outside the chooser's dialog so the popup's answer is never lost
+ * when the dialog closes. The PIN shown once is held by the page (onPin).
  *
  * Before the popup the admin may enter the number's existing two-step PIN
  * (optional); without it the server sets a fresh one and shows it once. When
@@ -130,14 +130,39 @@ export function signupOutcome(ok: boolean, json: SignupResponse, fallback: strin
   return { kind: "failed", error, generatedPin };
 }
 
+/**
+ * The PIN the server generated, shown once. The WhatsApp page holds it, not the button: connecting
+ * reloads that page and moves or removes the button, and the PIN cannot be shown a second time.
+ */
+export function SignupPinDialog({ pin, onClose }: { pin: string | null; onClose: () => void }) {
+  const t = useTranslations("Settings.embeddedSignup");
+  return (
+    <Dialog open={pin !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("pinTitle")}</DialogTitle>
+          <DialogDescription>{t("pinDescription")}</DialogDescription>
+        </DialogHeader>
+        <p className="text-center font-mono text-3xl tracking-[0.4em] text-foreground">{pin}</p>
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>{t("pinDone")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function EmbeddedSignupButton({
   canEdit,
   onConnected,
+  onPin,
   openRef,
   openBizAppRef,
 }: {
   canEdit: boolean;
   onConnected?: (number: EmbeddedSignupConnected) => void;
+  /** Receives a PIN the server generated, before onConnected; the page shows it in SignupPinDialog. */
+  onPin: (pin: string) => void;
   /** Holds the start action (null while busy, unconfigured or read-only). */
   openRef: MutableRefObject<(() => void) | null>;
   /** Holds the WhatsApp Business app start action (null unless coexistence is on, or as openRef). */
@@ -147,8 +172,6 @@ export function EmbeddedSignupButton({
   const config = embeddedSignupPublicConfig();
   const coexistence = coexistencePublicEnabled();
   const [busy, setBusy] = useState(false);
-  // A PIN the server generated, shown once.
-  const [pin, setPin] = useState<string | null>(null);
   // Optional existing PIN, asked before the popup opens.
   const [askPin, setAskPin] = useState(false);
   const [existingPin, setExistingPin] = useState("");
@@ -169,7 +192,7 @@ export function EmbeddedSignupButton({
         body: JSON.stringify(body),
       });
       const outcome = signupOutcome(res.ok, await res.json().catch(() => ({})), t("failed"));
-      if (outcome.generatedPin) setPin(outcome.generatedPin);
+      if (outcome.generatedPin) onPin(outcome.generatedPin);
       if (outcome.kind === "failed") throw new Error(outcome.error);
       if (outcome.kind === "retryPin") {
         setRetryPin("");
@@ -181,7 +204,7 @@ export function EmbeddedSignupButton({
       toast.success(body.onboarding === "biz_app" ? t("bizAppConnected", { name }) : t("connected", { name }));
       if (outcome.number) onConnected?.(outcome.number);
     },
-    [onConnected, t]
+    [onConnected, onPin, t]
   );
 
   const submit = useCallback(async () => {
@@ -396,18 +419,6 @@ export function EmbeddedSignupButton({
               </Button>
             </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={pin !== null} onOpenChange={(open) => { if (!open) setPin(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("pinTitle")}</DialogTitle>
-            <DialogDescription>{t("pinDescription")}</DialogDescription>
-          </DialogHeader>
-          <p className="text-center font-mono text-3xl tracking-[0.4em] text-foreground">{pin}</p>
-          <DialogFooter>
-            <Button type="button" onClick={() => setPin(null)}>{t("pinDone")}</Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

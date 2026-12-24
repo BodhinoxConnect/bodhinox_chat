@@ -121,12 +121,14 @@ export function CrmRecordView({ record, busy, slow, refused, onAct }: CrmRecordV
 const SUMMARY = 'studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold';
 
 /** Loads and shows the CRM details of one contact. Nothing at all while loading, on any error, or with no CRM connected. */
-export default function CrmSection({ contactId, refreshToken, variant, className, titleClassName }: {
+export default function CrmSection({ contactId, refreshToken, variant, className, titleClassName, cardClassName }: {
   contactId: string;
   refreshToken?: string | number;
   variant: 'panel' | 'card';
   className?: string;
   titleClassName?: string;
+  /** The box around the record on the contact page. */
+  cardClassName?: string;
 }) {
   const on = useWorkspaceChannels().data?.crm === true;
   const [state, setState] = useState<CrmPanelState | null>(null);
@@ -163,7 +165,7 @@ export default function CrmSection({ contactId, refreshToken, variant, className
         ) : (
           <section key={record.provider} className={className} aria-label={title} data-support-area="contacts.profile.crm">
             <h2 className={cn(titleClassName, 'mb-2')}>{title}</h2>
-            {view}
+            <div data-slot="grouped-list-group" className={cardClassName}>{view}</div>
           </section>
         );
       })}

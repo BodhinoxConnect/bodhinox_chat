@@ -286,7 +286,7 @@ export function NodeKeySelect({
             <SelectItem key={n.node_key} value={n.node_key}>
               <span className="inline-flex min-w-0 items-center gap-1.5">
                 <Icon className={cn("h-3 w-3 shrink-0", NODE_META[n.node_type].color)} />
-                <span className="truncate">{name(n)}</span>
+                <span className="min-w-0">{name(n)}</span>
               </span>
             </SelectItem>
           );

@@ -42,16 +42,14 @@ test.describe('instagram with INSTAGRAM_ENABLED unset', () => {
   test('Settings shows Instagram as not available, with no connect button', async ({ page }) => {
     const hits = watchInstagramRequests(page);
     await login(page, fixtures().users.admin);
-    // Stage 1: a channel the workspace cannot use has no Settings tab; the old
-    // link opens Settings › Channels, which says why Instagram is unavailable.
+    // The Instagram page always stays in the rail; while the channel is unavailable
+    // it shows only its on/off switch, locked, with the reason.
     await page.goto(INSTAGRAM_SETTINGS_URL);
-    const instagram = page.locator('[data-channel-row="instagram"]');
-    await expect(instagram).toHaveAttribute('data-channel-state', 'unavailable');
+    const instagram = page.getByTestId('channel-enable-instagram');
     await expect(instagram.getByText("Instagram isn't available yet.")).toBeVisible();
     await expect(instagram.getByRole('switch')).toBeDisabled();
     const rail = page.getByRole('navigation', { name: 'Settings sections' });
-    await expect(rail.getByRole('button', { name: 'Channels', exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(rail.getByRole('button', { name: 'Instagram', exact: true })).toHaveCount(0);
+    await expect(rail.getByRole('button', { name: 'Instagram', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('button', { name: 'Connect Instagram' })).toHaveCount(0);
     expect(hits).toEqual([]);
   });

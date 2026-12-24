@@ -64,7 +64,7 @@ function HoldoutSection({ holdout, campaign, canSend, onChanged }: HoldoutProps 
 
   async function choose(version: 'A' | 'B') {
     if (!(await confirm({
-      title: t('confirmTitle', { version: tAb('versionLabel', { label: version }) }), body: t('confirmBody', { count: held }), confirmLabel: t(`send${version}`),
+      title: t('confirmTitle', { version: tAb('versionLabel', { label: version }) }), body: t('confirmBody', { count: held }), confirmLabel: t(`send${version}`), focusCancel: true,
     }))) return;
     setBusy(version);
     try {

@@ -7,12 +7,12 @@ import { fixtures, login } from './fixtures';
 
 async function newBlankFlow(page: Page, name: string) {
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(name);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
   await expect(page.getByTestId('when-card')).toBeVisible();
 }
@@ -50,7 +50,9 @@ test('an agent builds on the canvas with "+", edits in the side panel, undoes a 
   // Reload: the draft (with the restored step) is still there.
   await page.reload();
   await expect(page.locator('.react-flow__node-flow').filter({ hasText: 'Hello from the canvas' })).toHaveCount(1);
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await expect(page.getByText('Hello from the canvas').first()).toBeVisible();
 });
 
@@ -128,15 +130,15 @@ test('an Instagram flow starts on two triggers', async ({ page }) => {
   test.skip(process.env.E2E_INSTAGRAM !== '1', 'needs INSTAGRAM_ENABLED and a connected Instagram account');
   await login(page, fixtures().users.agent);
   await page.goto('/instagram/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Two triggers ${fixtures().runId}`);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page.getByTestId('when-card')).toBeVisible();
 
-  await page.getByTestId('when-card').getByRole('button', { name: 'New trigger' }).click();
+  await page.getByTestId('when-card').getByRole('button', { name: 'Add trigger' }).click();
   await page.getByRole('dialog', { name: 'Start this automation when…' }).getByRole('button', { name: 'Someone replies to your story' }).click();
   await expect(page.getByTestId('when-card').getByText('Someone replies to your story')).toBeVisible();
   await saved(page);

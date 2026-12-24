@@ -30,7 +30,7 @@ export function TicketChip({ c }: { c: Pick<SupportConversationView, "ticketKey"
   if (!state || !c.ticketKey) return null;
   return (
     <span data-testid="khaga-ticket-chip" data-state={state}
-      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", CHIP_TONE[state])}>
+      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap", CHIP_TONE[state])}>
       <span className="font-mono">{c.ticketKey}</span>·<span>{t(`ticket.${state}`)}</span>
     </span>
   );
@@ -43,6 +43,17 @@ export function useWhen() {
   return (iso: string) => {
     const d = new Date(iso);
     return now.getTime() - d.getTime() < 7 * 86_400_000 ? format.relativeTime(d, now) : format.dateTime(d, { dateStyle: "medium" });
+  };
+}
+
+/** A message's own time: the time alone today, the day with it before that. */
+export function useMessageTime() {
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  return (iso: string) => {
+    const d = new Date(iso);
+    const day = (x: Date) => format.dateTime(x, { dateStyle: "short" });
+    return format.dateTime(d, day(d) === day(now) ? { timeStyle: "short" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   };
 }
 
@@ -60,7 +71,7 @@ export function StateChip({ c }: { c: SupportConversationView }) {
   }[state];
   return (
     <span data-testid="khaga-state-chip" data-state={state}
-      className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", tone)}>
+      className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap", tone)}>
       {label}
     </span>
   );
@@ -91,7 +102,7 @@ export function ConversationRow({ c, onOpen, showPreview = false, selected = fal
           <span title={c.subject} className={cn("line-clamp-2 min-w-0 flex-1 text-[14px] leading-snug break-words", c.unread ? "font-semibold" : "font-medium")}>
             {c.subject}
           </span>
-          <span className="text-muted-foreground shrink-0 pt-0.5 text-[11px]">{when(c.lastMessageAt)}</span>
+          <span className="text-muted-foreground shrink-0 pt-0.5 text-[12px]">{when(c.lastMessageAt)}</span>
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
           <StateChip c={c} />

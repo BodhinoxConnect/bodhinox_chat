@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { AlertTriangle, Camera, MessageCircle, PlugZap } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { PageLoading } from '@/components/ui/page-loading';
 import { useCan } from '@/hooks/use-can';
 import { ChannelsSaveError, useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
@@ -32,12 +33,11 @@ import type { Channel } from '@/types';
 export function ChannelGate({ channel, children, exceptPath }: { channel: Channel; children: ReactNode; exceptPath?: string }) {
   const { data, loading, error, refresh } = useWorkspaceChannels();
   const pathname = usePathname() ?? '';
-  const t = useTranslations('ChannelGate');
   if (exceptPath && pathname === exceptPath) return <>{children}</>;
 
   if (!data) {
     if (loading && !error)
-      return <p className="text-muted-foreground p-6 text-sm" role="status">{t('loading')}</p>;
+      return <PageLoading />;
     // Fail open: the APIs behind the page refuse what the workspace cannot do.
     return <>{children}</>;
   }
@@ -150,7 +150,7 @@ export function ChannelStatusBanner({ state, compact = false, inline = false }: 
         <span aria-hidden className="hidden @[100rem]:inline">{short}</span>
         {canEdit ? (
           <Link href={channelSettingsPath(state.channel)}
-            className="ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
+            className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
             {setup ? t('connect') : t('fix')}
           </Link>
         ) : (
@@ -180,16 +180,20 @@ export function ChannelStatusBanner({ state, compact = false, inline = false }: 
       </span>
     );
   }
+  const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
   return (
     <div
       data-channel-banner={state.state}
+      title={message}
       className="mb-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400"
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden />
-      <p>{message}</p>
+      {/* Phones: one line (the short sentence, then Fix it); the full sentence from sm up and for screen readers. */}
+      <p className="sr-only sm:not-sr-only">{message}</p>
+      <p aria-hidden className="sm:hidden">{short}</p>
       {setup && instagram && <p className="basis-full text-center">{t('instagramRoutingHint')}</p>}
       {canEdit ? (
-        <Link href={channelSettingsPath(state.channel)} className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">
+        <Link href={channelSettingsPath(state.channel)} className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">
           {setup ? t('connect') : t('fix')}
         </Link>
       ) : (

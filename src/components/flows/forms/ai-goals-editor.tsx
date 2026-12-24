@@ -102,7 +102,7 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
                 <Input aria-label={`${t("tasks")} ${i + 1}`} value={task.text} maxLength={AI_GOAL_LIMITS.taskChars}
                   onChange={(e) => saveTasks(tasks.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} className="bg-muted" />
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={t("tasks")} onClick={() => saveTasks(tasks.filter((_, j) => j !== i))}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                  className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
@@ -150,7 +150,7 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
                   <ArrowDown className="size-3.5" />
                 </Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t(`types.${goal.type}`)} ×`} onClick={() => saveGoals(goals.filter((_, j) => j !== i))}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                  className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>

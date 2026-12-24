@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Link2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { authFetch, createAuthClient } from '@/lib/auth/client';
@@ -42,11 +43,14 @@ export async function loadGoogleStatus(): Promise<Status | null> {
  */
 export function GoogleLinkCard() {
   const t = useTranslations('Settings.security.google');
+  const tProfile = useTranslations('Settings.profile');
   const searchParams = useSearchParams();
   const outcome = OUTCOMES.find((value) => value === searchParams.get('google'));
   const [status, setStatus] = useState<Status | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  // The password step opens only when the person chooses to link or unlink, as Change password does.
+  const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(outcome ? t(`outcomes.${outcome}`) : null);
   const { user } = useAuth();
 
@@ -87,6 +91,7 @@ export function GoogleLinkCard() {
         return;
       }
       setPassword('');
+      setOpen(false);
       if (method === 'POST' && typeof result.url === 'string') {
         window.location.href = result.url;
         return;
@@ -111,15 +116,33 @@ export function GoogleLinkCard() {
 
   if (!status.passwordSet) {
     return (
-      <SettingsGroup title={t('title')} footer={footer} testId="google-link-no-password">
+      <SettingsGroup icon={Link2} title={t('title')} footer={footer} testId="google-link-no-password">
         <SettingsBlock className="py-3">
           <p className="text-muted-foreground text-sm">{t('noPassword')}</p>
         </SettingsBlock>
         {messageRow}
         <GroupedListRow
+         
           title={<span className={busy || !user?.email ? 'text-muted-foreground' : 'text-primary'}>{t('setPassword')}</span>}
           onClick={busy || !user?.email ? undefined : () => void sendSetPasswordLink()}
         />
+      </SettingsGroup>
+    );
+  }
+
+  if (!open) {
+    return (
+      <SettingsGroup
+        icon={Link2}
+        title={t('title')}
+        footer={footer}
+        action={
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => { setOpen(true); setMessage(null); }}>
+            {status.linked ? t('unlink') : t('link')}
+          </Button>
+        }
+      >
+        {messageRow}
       </SettingsGroup>
     );
   }
@@ -132,20 +155,28 @@ export function GoogleLinkCard() {
       }}
     >
       <SettingsGroup
+        icon={Link2}
         title={t('title')}
         footer={footer}
+        actionAt="row"
         action={
-          <Button type="submit" size="sm" variant={status.linked ? 'outline' : 'default'} disabled={busy || !password} className="min-h-11 sm:min-h-8">
-            {status.linked ? t('unlink') : t('link')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" variant={status.linked ? 'outline' : 'default'} disabled={busy || !password} className="min-h-11 sm:min-h-8">
+              {status.linked ? t('unlink') : t('link')}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} className="min-h-11 sm:min-h-8" onClick={() => { setOpen(false); setPassword(''); }}>
+              {tProfile('cancel')}
+            </Button>
+          </div>
         }
       >
-        <SettingsRow label={t('passwordLabel')} htmlFor="google-link-password" hint={status.linked ? t('unlinkHint') : undefined}>
+        <SettingsRow label={t('passwordLabel')} htmlFor="google-link-password" hint={status.linked ? `${t('passwordHint')} ${t('unlinkHint')}` : t('passwordHint')}>
           <PasswordInput
             id="google-link-password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            autoFocus
             required
           />
         </SettingsRow>

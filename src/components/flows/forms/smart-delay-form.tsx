@@ -24,6 +24,7 @@ import { FLOW_STEP_LIMITS, type SendWindow, type SmartDelayUnit } from "@/lib/fl
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
 import { useCustomFields } from "./use-pickers";
+import { DatePicker, TimePicker } from "@/components/ui/date-picker";
 
 type Patch = (patch: Record<string, unknown>) => void;
 const label = "mb-1 block text-xs text-muted-foreground";
@@ -138,7 +139,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
               </SelectContent>
             </Select>
           </div>
-          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-500">{t("max")}</p>}
+          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("max")}</p>}
         </div>
       ) : (
         <div className="space-y-2">
@@ -161,7 +162,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
           ) : (
             <div>
               <label htmlFor={id("date")} className={label}>{t("specificDate")}</label>
-              <Input id={id("date")} type="datetime-local" value={toLocalInput(cfg.date, dateZone)} onChange={(e) => onUpdateConfig({ date: fromLocalInput(e.target.value, dateZone) })} className="bg-muted" />
+              <DatePicker id={id("date")} time label={t("specificDate")} value={toLocalInput(cfg.date, dateZone)} onChange={(v) => onUpdateConfig({ date: fromLocalInput(v, dateZone) })} variant="field" />
               <p className={help}>{isValidTimeZone(cfg.timezone) ? dateZone : tZone("inZone", { zone: timeZoneShortLabel(dateZone) })}</p>
             </div>
           )}
@@ -180,11 +181,11 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor={id("from")} className={label}>{t("from")}</label>
-                <Input id={id("from")} type="time" value={sendWindow.from} onChange={(e) => onUpdateConfig({ send_window: { ...sendWindow, from: e.target.value } })} className="bg-muted" />
+                <TimePicker id={id("from")} label={t("from")} value={sendWindow.from} onChange={(v) => onUpdateConfig({ send_window: { ...sendWindow, from: v } })} variant="field" />
               </div>
               <div>
                 <label htmlFor={id("to")} className={label}>{t("to")}</label>
-                <Input id={id("to")} type="time" value={sendWindow.to} onChange={(e) => onUpdateConfig({ send_window: { ...sendWindow, to: e.target.value } })} className="bg-muted" />
+                <TimePicker id={id("to")} label={t("to")} value={sendWindow.to} onChange={(v) => onUpdateConfig({ send_window: { ...sendWindow, to: v } })} variant="field" />
               </div>
             </div>
             <fieldset>

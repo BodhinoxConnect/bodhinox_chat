@@ -170,6 +170,8 @@ describe('holding people back', () => {
     h.confirm.mockResolvedValueOnce(false);
     await press();
     expect(h.fetch).not.toHaveBeenCalled();
+    // A stray Enter must not send, so the question starts on Cancel.
+    expect(h.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ focusCancel: true }));
     h.confirm.mockResolvedValue(true);
     h.fetch.mockResolvedValueOnce(Response.json({ released: 40 }));
     await press();

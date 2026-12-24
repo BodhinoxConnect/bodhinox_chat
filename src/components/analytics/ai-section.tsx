@@ -46,7 +46,7 @@ export function AiSection({
           { key: 'unanswered', label: t('unanswered'), value: n(stats.unansweredRecorded), href: '/agents?tab=quality' },
           ...(cost ? [{ key: 'cost', label: t('estimatedCost'), value: format.number(cost.estimatedUsd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }),
             note: cost.unpricedTokens > 0 ? t('estimatedCostUnpriced', { tokens: n(cost.unpricedTokens) }) : t('estimatedCostNote', { tokens: n(cost.promptTokens + cost.completionTokens) }),
-            href: '/agents?tab=usage' }] : []),
+            href: '/settings?tab=ai-usage' }] : []),
         ]} />
       )}
     </Block>

@@ -165,7 +165,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
           <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="text-[13px] leading-[18px] font-semibold outline-none" title={t(`hint.${view.status}`)}>
             {t('title')}
           </h3>
-          <p className="text-muted-foreground truncate text-[11px] leading-4" title={caption}>{caption}</p>
+          <p className="text-muted-foreground text-[11px] leading-4">{caption}</p>
         </div>
         {canEdit && !confirming ? (
           <DropdownMenu>

@@ -146,7 +146,7 @@ export function TestCaseField({ control, tone, disabled, onSkip }: {
 
   return (
     <div className="mt-2">
-      <label className={cn("block px-1 text-[11px] font-semibold", dark ? "text-white/80" : "text-muted-foreground")}>
+      <label className={cn("block px-1 text-xs font-semibold", dark ? "text-white/80" : "text-muted-foreground")}>
         {t("label")}
         <input
           value={value}

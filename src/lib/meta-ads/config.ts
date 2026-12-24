@@ -51,6 +51,14 @@ export function metaAdsManageEnabled(env: Env = process.env): boolean {
   return metaAdsConfig(env) !== null && env.META_ADS_MANAGE_ENABLED?.trim() === 'true';
 }
 
+/**
+ * META_ADS_STATUS_IDENTITY_ENABLED (exactly "true", web and worker; default off): a WhatsApp Status ad's creative also
+ * names who posts it (`wamo_whatsapp_identity_spec`). Off: that field is not sent. Turn on only after a live Meta test.
+ */
+export function metaAdsStatusIdentityEnabled(env: Env = process.env): boolean {
+  return env.META_ADS_STATUS_IDENTITY_ENABLED === 'true';
+}
+
 /** The full config, or null unless the flag is on and every required value is set. */
 export function metaAdsConfig(env: Env = process.env): MetaAdsConfig | null {
   if (!metaAdsEnabled(env)) return null;

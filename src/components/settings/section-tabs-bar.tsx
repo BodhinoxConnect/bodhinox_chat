@@ -1,5 +1,6 @@
 'use client';
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import type { KeyboardEvent } from 'react';
 import { useDirection } from '@/components/app-direction';
 
@@ -26,7 +27,8 @@ export function SectionTabsBar<T extends string>({ label, tabs, active, onSelect
     document.getElementById(`${idPrefix}-${next.id}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-muted/60 p-1">
+    <div role="tablist" aria-label={label} className="relative mb-6 inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-muted p-[3px] [scrollbar-width:none]">
+      <SlidingPill />
       {tabs.map((tab, index) => {
         const on = tab.id === active;
         return (
@@ -40,7 +42,7 @@ export function SectionTabsBar<T extends string>({ label, tabs, active, onSelect
             onClick={() => onSelect(tab.id)}
             onKeyDown={(event) => onKey(event, index)}
             className={cn(
-              'inline-flex min-h-8 shrink-0 items-center rounded-md px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'inline-flex min-h-8 shrink-0 items-center rounded-full px-3.5 text-[13px] pointer-coarse:min-h-11 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
           >

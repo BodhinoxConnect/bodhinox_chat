@@ -489,7 +489,7 @@ function SendButtonsForm({
         ))}
         {buttons.length + linkCount < 3 && <AddRowButton label={t("addButton")} onClick={addButton} />}
       </MessageBubble>
-      <p className="text-muted-foreground -mt-1 text-[11px]">{tc("buttonsHint")}</p>
+      <p className="text-muted-foreground px-1 text-[11px]">{tc("buttonsHint")}</p>
       {instagram && (
         <IgLinkButtons value={cfg.link_buttons} replyButtons={buttons.length} removeLabel={t("removeButton")}
           onChange={(link_buttons) => onUpdateConfig({ link_buttons })}
