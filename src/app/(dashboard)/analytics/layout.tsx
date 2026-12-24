@@ -13,7 +13,7 @@ import { AnalyticsFiltersProvider } from '@/components/analytics/insights/contex
 export default function AnalyticsLayout({ children }: { children: ReactNode }) {
   return (
     <AnalyticsFiltersProvider>
-      <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-4" data-support-area="analytics.page">
+      <div className="mx-auto w-full max-w-[1440px] min-w-0 has-data-wide:max-w-none space-y-4" data-support-area="analytics.page">
         <AnalyticsHeader />
         {children}
       </div>

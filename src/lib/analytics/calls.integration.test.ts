@@ -182,6 +182,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call reports on PostgreSQL'
 
   it('(f) shows number-limited members only their numbers', async () => {
     const limited = await report(granted, 'agent', OCTOBER);
+    // The weekday by hour grid adds up to the hour and weekday figures, without the number not granted.
+    for (const r of [limited, await report(owner, 'owner', OCTOBER)]) {
+      for (const key of ['incoming', 'missed'] as const) {
+        expect(Array.from({ length: 24 }, (_, h) => r.byWeekHour[key].reduce((s, day) => s + day[h], 0))).toEqual(r.byHour[key]);
+        expect(r.byWeekHour[key].map((day) => day.reduce((s, n) => s + n, 0))).toEqual(r.byWeekday[key]);
+      }
+    }
+    expect(limited.byWeekHour.incoming.flat().reduce((s, n) => s + n, 0)).toBe(9);
     expect(limited.totals.incoming).toBe(9);
     expect(limited.numbers.map((n) => n.id)).toEqual([n1]);
     expect(limited.agents.reduce((s, a) => s + a.answered, 0)).toBe(5);

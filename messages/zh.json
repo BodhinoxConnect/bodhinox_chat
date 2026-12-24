@@ -198,7 +198,8 @@
     "leads": "线索",
     "allCampaigns": "所有营销活动",
     "allProducts": "所有商品",
-    "alwaysOn": "常驻自动回复"
+    "alwaysOn": "常驻自动回复",
+    "analyticsCustom": "我的仪表板"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -415,7 +416,8 @@
           "RED": "较低",
           "UNKNOWN": "未知"
         }
-      }
+      },
+      "period": "所有渠道，最近 {count} 天"
     },
     "onboarding": {
       "title": "开始使用",

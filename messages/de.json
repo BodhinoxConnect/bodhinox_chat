@@ -198,7 +198,8 @@
     "leads": "Leads",
     "allCampaigns": "Alle Kampagnen",
     "allProducts": "Alle Produkte",
-    "alwaysOn": "Ständig aktive Antworten"
+    "alwaysOn": "Ständig aktive Antworten",
+    "analyticsCustom": "Meine Dashboards"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Benachrichtigungen, 1 ungelesen} other {Benachrichtigungen, # ungelesen}}",
@@ -415,7 +416,8 @@
           "RED": "Niedrig",
           "UNKNOWN": "Unbekannt"
         }
-      }
+      },
+      "period": "Alle Kanäle, letzte {count} Tage"
     },
     "onboarding": {
       "title": "Erste Schritte",

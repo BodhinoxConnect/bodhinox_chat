@@ -16,13 +16,17 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export function OperationsPanel({
+  days: fixedDays,
   onReplyTarget,
 }: {
+  /** The period of the page it sits on (Analytics); without one the panel has its own control. */
+  days?: 7 | 30 | 90;
   onReplyTarget?: (minutes: number) => void;
 }) {
   const t = useTranslations('Dashboard.operations');
   const { accountId } = useAuth();
-  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [ownDays, setDays] = useState<7 | 30 | 90>(30);
+  const days = fixedDays ?? ownDays;
   const [result, setResult] = useState<{
     accountId: string;
     days: number;
@@ -31,7 +35,7 @@ export function OperationsPanel({
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const data =
-    result?.accountId === accountId && result.days === days
+    result && result.accountId === accountId && result.days === days
       ? result.data
       : null;
 
@@ -77,7 +81,7 @@ export function OperationsPanel({
     <section className="space-y-3.5" aria-label={t('title')} data-support-area="home.operations">
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
         <h2 className="text-foreground min-w-0 text-[17px] font-semibold tracking-tight">{t('title')}</h2>
-        <SegmentedControl
+        {fixedDays ? <p className="text-muted-foreground text-xs">{t('period', { count: days })}</p> : <SegmentedControl
           aria-label={t('range')}
           value={String(days)}
           onValueChange={(v) => {
@@ -85,7 +89,7 @@ export function OperationsPanel({
             setDays(Number(v) as typeof days);
           }}
           options={([7, 30, 90] as const).map((value) => ({ value: String(value), label: t('days', { count: value }) }))}
-        />
+        />}
       </div>
       {error && (
         <div

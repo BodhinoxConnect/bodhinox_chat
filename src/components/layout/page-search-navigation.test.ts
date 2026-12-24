@@ -13,7 +13,7 @@ const SELLING = [
   '/pipelines', '/appointments', '/commerce/orders', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
   '/commerce/store', '/commerce/reviews', '/commerce/settings',
-  '/analytics', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',
+  '/analytics', '/analytics/custom', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',
   '/settings',
 ];
 const AUTOMATION = ['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules'];

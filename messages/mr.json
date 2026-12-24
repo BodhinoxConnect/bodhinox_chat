@@ -15604,7 +15604,6 @@
           "shareOfSent": "पाठवलेल्यांमधील हिस्सा"
         },
         "openBroadcast": "{name} चा फनेल उघडा",
-        "fileName": "broadcasts",
         "whatsappOnly": "ब्रॉडकास्टचे आकडे फक्त WhatsApp चे आहेत. ऑटोमेशन निवडलेल्या चॅनेलसाठी दिसतात.",
         "funnelTitle": "ब्रॉडकास्टची कामगिरी",
         "funnelSub": "या कालावधीत {count, plural, one {# ब्रॉडकास्ट} other {# ब्रॉडकास्ट}}",
