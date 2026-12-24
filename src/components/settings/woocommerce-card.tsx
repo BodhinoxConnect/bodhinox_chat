@@ -277,7 +277,7 @@ function WooCommerceCardInner() {
           </SheetHeader>
           {created && (
             <div className="space-y-4 text-sm">
-              <ol className="text-muted-foreground list-decimal space-y-1 ps-5 text-xs">
+              <ol className="list-decimal space-y-1.5 ps-5">
                 <li>{t('steps.open')}</li>
                 <li>{t('steps.add')}</li>
                 <li>{t('steps.topic')}</li>

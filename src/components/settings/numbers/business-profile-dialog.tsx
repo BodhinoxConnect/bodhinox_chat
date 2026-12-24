@@ -159,11 +159,11 @@ export function BusinessProfileDialog({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent size={canEdit ? "xl" : "md"} className="w-full gap-0">
-        <SheetHeader className="p-4 pr-14 sm:px-6">
+        <SheetHeader className="px-4 py-3 pr-14 sm:px-6">
           <SheetTitle>{t("title")}</SheetTitle>
           <SheetDescription>{numberLabel ? t("descriptionFor", { number: numberLabel }) : t("description")}</SheetDescription>
         </SheetHeader>
-        <div className="@container min-h-0 flex-1 overflow-y-auto border-t border-separator p-4 sm:px-6">
+        <div className="@container min-h-0 flex-1 overflow-y-auto border-t border-separator px-4 py-2 sm:px-6">
           {loading ? (
             <Loader2 className="mx-auto my-10 size-5 animate-spin text-primary" />
           ) : loadError ? (

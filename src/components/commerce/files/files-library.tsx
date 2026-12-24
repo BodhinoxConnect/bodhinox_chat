@@ -152,6 +152,8 @@ function FileDialog({ item, onClose, onDeleted }: { item: MediaLibraryItem; onCl
   // undefined while loading, null when it could not be read.
   const [uses, setUses] = useState<FileUse[] | null | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const Icon = KIND_ICON[item.kind];
 
   useEffect(() => {
     let live = true;
@@ -190,10 +192,12 @@ function FileDialog({ item, onClose, onDeleted }: { item: MediaLibraryItem; onCl
         <DialogHeader>
           <DialogTitle className="break-all pe-8">{item.filename}</DialogTitle>
         </DialogHeader>
-        {item.kind === "image" && (
+        {item.kind === "image" && (broken ? (
+          <span className="flex h-32 w-full items-center justify-center rounded-lg bg-muted"><Icon className="size-8 text-muted-foreground" aria-hidden /></span>
+        ) : (
           // eslint-disable-next-line @next/next/no-img-element -- the private media proxy, not a static asset
-          <img src={item.url} alt={item.filename} className="max-h-[35dvh] w-full rounded-lg bg-muted object-contain" />
-        )}
+          <img src={item.url} alt={item.filename} onError={() => setBroken(true)} className="max-h-[35dvh] w-full rounded-lg bg-muted object-contain" />
+        ))}
         <p className="text-xs text-muted-foreground">{size}</p>
         <div className="space-y-1">
           <p className="text-sm font-medium">{t("usedIn")}</p>

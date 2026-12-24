@@ -34,6 +34,12 @@ export type ConfirmDialogProps = ConfirmOptions & {
   onConfirm: () => void | Promise<void>
 }
 
+/** "Delete X? This cannot be undone." given as one title: the question is the heading, the rest goes under it. */
+export function splitQuestion(title: string): [question: string, rest: string | null] {
+  const parts = /^([\s\S]*(?:[?؟](?=\s)|？))\s*([^?؟？]+)$/.exec(title)
+  return parts ? [parts[1], parts[2]] : [title, null]
+}
+
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -46,6 +52,8 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const t = useTranslations("UiKit")
   const [busy, setBusy] = React.useState(false)
+  const [question, rest] = body ? [title, null] : splitQuestion(title)
+  const text = body || rest
   const cancelRef = React.useRef<HTMLButtonElement>(null)
   const confirmRef = React.useRef<HTMLButtonElement>(null)
 
@@ -83,10 +91,10 @@ export function ConfirmDialog({
           )}
         >
           <div className="flex flex-col gap-1.5">
-            <AlertDialog.Title className="text-headline text-foreground">{title}</AlertDialog.Title>
-            {body ? (
+            <AlertDialog.Title className="text-headline text-foreground">{question}</AlertDialog.Title>
+            {text ? (
               <AlertDialog.Description render={<div />} className="text-callout text-muted-foreground">
-                {body}
+                {text}
               </AlertDialog.Description>
             ) : null}
           </div>

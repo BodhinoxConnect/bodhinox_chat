@@ -458,7 +458,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
             <DropdownMenuItem onClick={() => onOpen("drafts")}><Files />{td("drafts")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpen("plans")}><CalendarClock />{td("plans")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpen("history")}><History />{t("tabs.history")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={onFind}><Search />{t("find.open")}</DropdownMenuItem>
+            {phone && <DropdownMenuItem onClick={onFind}><Search />{t("find.open")}</DropdownMenuItem>}
             <DropdownMenuItem onClick={onShortcuts}><Keyboard />{t("shortcuts.title")}</DropdownMenuItem>
             {canEdit && <DropdownMenuItem onClick={design.save}><Download />{t("designFile.export")}</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={design.open}><Upload />{t("designFile.import")}</DropdownMenuItem>}

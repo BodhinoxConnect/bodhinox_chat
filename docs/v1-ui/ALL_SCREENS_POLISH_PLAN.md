@@ -45,23 +45,23 @@ Pop-ups:
 - [x] inbox-filter-picker (popover)
 - [x] inbox-view (dialog)
 - [x] instagram-template-picker (dialog)
-- [ ] lead-stage-section (menu): the contact panel was opened, but its Lead part was not unfolded.
+- [x] lead-stage-section (menu): opened: the stage menu.
 - [x] location-dialog (dialog)
 - [x] media-picker (dialog): Opened from the store editor, not from a chat.
-- [ ] media-lightbox (dialog): not reached: no photo or video in the chats opened.
+- [x] media-lightbox (dialog): opened with an Instagram photo; its heading on phones was fixed.
 - [x] message-actions (popover)
 - [x] message-composer (dialog, 2 menus): round 2 opened every window in its More menu at 320px.
 - [x] message-thread (dialog, 3 menus): round 2 opened both Block windows (closed with Cancel).
 - [x] new-message-dialog (dialog)
-- [ ] ticket-preview (menu): not reached: the ticket part did not show in the contact panel.
+- [x] ticket-preview (menu): opened: Status, Priority and Type.
 - [x] quick-reply-picker (dialog)
 - [x] rail-create-dialog (dialog)
 - [x] saved-filters-menu (2 dialogs, menu)
-- [ ] inbox-search (menu): only the search box was opened, not its menu.
+- [x] inbox-search (menu): every filter menu opened; the two dates of "Custom range" now stack on phones.
 - [x] send-form-dialog (dialog)
 - [x] send-payment-link-dialog (dialog)
 - [x] send-storefront-link-dialog (dialog)
-- [ ] session-rail (menu): not reached: its menu did not show in the chats opened.
+- [x] session-rail (menu): opened: the quick chats menu.
 - [ ] spam-banner (dialog): not opened: it needs a chat marked as spam, which would change the data.
 - [x] template-picker (dialog)
 - [ ] permission-dialog (dialog): not opened: it asks a real customer for permission to call.
@@ -85,7 +85,7 @@ Pop-ups:
 - [x] contact-profile (2 menus)
 - [x] custom-fields-tab (dialog)
 - [x] import-modal (dialog)
-- [ ] link-identity-dialog (dialog): not opened: needs a contact with a second identity.
+- [x] link-identity-dialog (dialog): opened, with a search and a pick.
 - [x] manage-rows (menu)
 - [x] new-list-dialog (dialog)
 - [ ] profile-section (dialog): not opened; the small windows on Segments and Custom fields use the same part.
@@ -105,7 +105,7 @@ Pop-ups:
 Pop-ups:
 
 - [x] api-campaign-dialog (dialog)
-- [ ] broadcast-actions (2 dialogs, menu): menu and Delete window opened; its other confirm window was not.
+- [x] broadcast-actions (2 dialogs, menu): Send now, Cancel remaining and Delete opened; the words no longer change while a window closes.
 - [x] campaign-ui (menu)
 - [x] combined-report-dialog (dialog)
 - [x] new-broadcast-menu (menu)
@@ -148,14 +148,14 @@ Pop-ups:
 - [x] dry-run-panel (sheet)
 - [x] flow-builder (2 menus): Fixed: the simple builder said When twice; its trigger name was cut. Menus and five step forms opened.
 - [x] flow-canvas (dialog, popover, menu): Fixed: the trigger panel said the trigger three times. Add step, details and canvas help opened.
-- [ ] flow-list (3 dialogs, popover, 3 menus): menus, Delete and Rename opened; not its third window.
-- [ ] actions-form (dialog): the Actions step was opened, not its window.
+- [x] flow-list (3 dialogs, popover, 3 menus): Rename, Move and Delete opened.
+- [x] actions-form (dialog): opened; the long names wrap.
 - [x] fields (popover)
-- [ ] message-bubble (menu): reactions opened; its menu was not.
+- [x] message-bubble (menu): reactions and the row of Reply, React and Copy opened.
 - [ ] question-forms (popover): the Ask question step was opened, not its own small list.
 - [x] variable-picker (popover): Fixed: plain names instead of raw code that was cut off.
-- [ ] header (2 dialogs, sheet, menu): Dry run, Test mode, Flow settings, Why is this failing and Move to Deleted opened; Delete forever did not open.
-- [ ] trigger-stack (dialog): could not be opened: the demo flow shows no Add trigger button.
+- [x] header (2 dialogs, sheet, menu): Delete forever opened; the question and its explanation are now apart.
+- [x] trigger-stack (dialog): opened, with its menus.
 - [ ] version-bar (dialog, sheet, menu): versions list opened; its confirm window was not.
 - [x] sequence-editor (2 sheets, menu): Fixed: Rename is a small window.
 - [x] sequence-list (sheet)
@@ -178,7 +178,7 @@ Pop-ups:
 
 Pop-ups:
 
-- [ ] comment-catchup-dialog (dialog): not opened: the button was not on the page in the demo.
+- [x] comment-catchup-dialog (dialog): opened; asks for the account first.
 - [x] comment-rules-editor (sheet, menu)
 - [x] guided-setup-sheet (sheet)
 
@@ -193,7 +193,7 @@ Pop-ups:
 - [x] knowledge-panel (2 menus)
 - [x] source-dialogs (dialog, sheet)
 - [x] quality-panel (dialog)
-- [ ] ai-activity (dialog): not opened: the demo has no activity in the period shown.
+- [x] ai-activity (dialog): opened; shows only the numbers that were recorded.
 
 ## Help and support
 
@@ -218,9 +218,9 @@ Pop-ups:
 - [x] builder-block-menu (menu): Block menu opened.
 - [x] builder-board (dialog, 2 menus)
 - [x] builder-canvas-menu (dialog, menu): The same menu was opened by right-clicking a section in the list, not on the picture of the shop.
-- [ ] builder-create (dialog): only the Add page menu was opened; this window makes a real product or collection.
+- [x] builder-create (dialog): opened, nothing created.
 - [x] builder-drafts (dialog, menu)
-- [ ] builder-example (popover): not reached: it shows only on the product page design.
+- [x] builder-example (popover): opened on the product page design.
 - [x] builder-fields (popover)
 - [x] builder-find (dialog)
 - [x] builder-inspector (2 menus)
@@ -230,9 +230,9 @@ Pop-ups:
 - [x] redirects-card (sheet)
 - [x] store-current-theme (dialog): Large preview opened.
 - [x] store-dialogs (dialog)
-- [ ] theme-editor (2 menus): theme settings opened; its two menus were not.
+- [x] theme-editor (2 menus): both opened; Find is no longer there twice on a computer.
 - [x] theme-gallery (dialog)
-- [ ] files-library (dialog): not opened here; the same library was opened from the store editor.
+- [x] files-library (dialog): opened; a picture that cannot load shows an icon.
 - [ ] store-settings-panel (dialog): belongs to Settings, which another session handled.
 
 ## Sign-in and onboarding
@@ -269,7 +269,7 @@ Pop-ups:
 - [x] filter-picker (popover)
 - [x] focus-view (dialog)
 - [x] kind-menu (menu)
-- [ ] mark-menu (menu): not opened: it belongs to charts on a custom dashboard.
+- [x] mark-menu (menu): opened on the channel chart.
 - [x] note-editor (dialog)
 - [x] analytics-header (popover)
 - [x] bucket-sheet (sheet)
@@ -277,7 +277,7 @@ Pop-ups:
 - [x] message-log-tab (dialog)
 - [x] point-sheet (sheet): Opened from a label row.
 - [x] team-tab (dialog)
-- [ ] saved-reports (dialog, 2 sheets, 2 menus): Build report and its lists opened; saved report windows were not.
+- [x] saved-reports (dialog, 2 sheets, 2 menus): opened with a made-up report: view, schedule, edit, delete.
 - [x] template-analytics-dialog (dialog)
 
 ## Not covered, and why

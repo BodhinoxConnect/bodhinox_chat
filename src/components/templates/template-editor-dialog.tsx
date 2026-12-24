@@ -47,7 +47,7 @@ import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/templ
 import { formatTtl } from './template-ttl-note';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
-import { usePublishedForms } from '@/components/flows/forms/use-pickers';
+import { stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
   BUTTON_TYPES_BY_KIND,
@@ -925,7 +925,7 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">
-        {loading ? t('flowFormLoading') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
+        {loading || stillLoading(forms) ? t('flowFormLoading') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
       </p>
     </div>
   );

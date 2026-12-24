@@ -57,14 +57,14 @@ interface Member {
   role: string;
 }
 
-const hourLabel = (h: number, m = 0) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
   const tr = useTranslations("Analytics.reports");
   const tZone = useTranslations("TimeZonePicker");
   const { zoneShort } = useWorkspaceTime();
   const format = useFormatter();
+  // Written the way the rest of the page writes a time ("8:00 AM").
+  const hourLabel = (h: number, m = 0) => format.dateTime(new Date(Date.UTC(2026, 0, 1, h, m)), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   const confirm = useConfirm();
   const [loadFailed, setLoadFailed] = useState(false);
   const [schedules, setSchedules] = useState<ReportScheduleView[] | null>(null);

@@ -7914,7 +7914,7 @@
       "title": "Privacidad y acceso",
       "description": "Exporta tus datos, controla el acceso de soporte y elimina tu cuenta.",
       "stepUp": {
-        "password": "Contraseña actual",
+        "password": "Tu contraseña actual",
         "code": "Código del autenticador o de recuperación",
         "codePlaceholder": "123456",
         "googleHint": "Tu cuenta inicia sesión con Google. Si se te pide, vuelve a iniciar sesión con Google y regresa aquí en unos minutos."
@@ -8445,7 +8445,6 @@
       "tokensValue": "{total} ({prompt} de entrada, {completion} de salida)",
       "latency": "Tiempo empleado",
       "latencyValue": "{seconds} s",
-      "notRecorded": "No registrado",
       "openConversation": "Abrir conversación",
       "close": "Cerrar"
     },
@@ -26940,6 +26939,7 @@
       "templatePreview": "Vista previa",
       "cancelRemaining": "Cancelar el resto",
       "cancelRemainingTitle": "¿Cancelar el resto de esta campaña?",
+      "cancelRemainingBack": "Volver",
       "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Quienes ya lo recibieron no cambian. No se puede deshacer.",
       "toastCancelled": "Campaña cancelada",
       "heldForReview": "{count, plural, one {# mensaje tiene un resultado desconocido y queda para revisión} other {# mensajes tienen un resultado desconocido y quedan para revisión}}",

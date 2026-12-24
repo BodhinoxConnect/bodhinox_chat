@@ -131,14 +131,12 @@ export function readActions(value: unknown): FlowAction[] {
 }
 
 /** The ordered action list with its picker. `idBase` keeps field ids unique per step. */
-export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey, allowEmpty = false }: {
+export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey }: {
   idBase: string;
   actions: FlowAction[];
   onChange: (actions: FlowAction[]) => void;
   allNodes: BuilderNode[];
   currentKey: string;
-  /** An optional list (an Ask Question's actions on a valid answer): no "add at least one" warning. */
-  allowEmpty?: boolean;
 }) {
   const t = useTranslations("Flows.nodes.actions");
   const { channelScope } = useFlowEditor();
@@ -171,7 +169,6 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
           </li>
         ))}
       </ol>
-      {actions.length === 0 && !allowEmpty && <p className="text-xs text-amber-700 dark:text-amber-400">{t("empty")}</p>}
       <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => setPicking(true)}>
         <Plus className="size-3.5" />{t("add")}
       </Button>
@@ -185,7 +182,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                   {types.map((type) => (
-                    <Button key={type} type="button" variant="ghost" className="h-auto justify-start py-2 text-left text-xs"
+                    <Button key={type} type="button" variant="ghost" className="h-auto min-w-0 justify-start py-2 text-start text-xs whitespace-normal"
                       onClick={() => { onChange([...actions, defaultAction(type, whatsapp)]); setPicking(false); }}>
                       {typeLabel({ type })}
                     </Button>

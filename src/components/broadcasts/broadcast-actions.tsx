@@ -195,7 +195,10 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy !== null}>{t('cancel')}</Button>
+          <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy !== null}>
+            {/* "Cancel" beside "Cancel remaining" reads as the same answer twice. */}
+            {confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}
+          </Button>
           {confirm?.kind === 'cancelRemaining' ? (
             <Button variant="destructive" disabled={busy !== null} onClick={() => {
               const target = confirm.b;
@@ -244,7 +247,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
               type="button"
               disabled={busy !== null}
               onClick={() => { if (segmentFor) void makeSegment(segmentFor, result); }}
-              className="flex min-h-11 w-full items-center px-4 text-left text-sm text-foreground hover:bg-muted disabled:opacity-50"
+              className="flex min-h-11 w-full items-center px-4 text-start text-sm text-foreground outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:opacity-50"
             >
               {tc(`segmentResults.${result}`)}
             </button>

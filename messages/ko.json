@@ -7914,7 +7914,7 @@
       "title": "개인정보 및 접근",
       "description": "데이터를 내보내고, 지원팀 접근을 관리하고, 계정을 삭제하세요.",
       "stepUp": {
-        "password": "현재 비밀번호",
+        "password": "내 현재 비밀번호",
         "code": "인증 앱 코드 또는 복구 코드",
         "codePlaceholder": "123456",
         "googleHint": "이 계정은 Google로 로그인합니다. 요청되면 Google로 다시 로그인한 뒤 몇 분 안에 이곳으로 돌아오세요."
@@ -8445,7 +8445,6 @@
       "tokensValue": "{total}(입력 {prompt}, 출력 {completion})",
       "latency": "소요 시간",
       "latencyValue": "{seconds}초",
-      "notRecorded": "기록되지 않음",
       "openConversation": "대화 열기",
       "close": "닫기"
     },
@@ -26940,6 +26939,7 @@
       "templatePreview": "미리보기",
       "cancelRemaining": "나머지 취소",
       "cancelRemainingTitle": "이 캠페인의 나머지를 취소할까요?",
+      "cancelRemainingBack": "돌아가기",
       "cancelRemainingBody": "\"{name}\"의 메시지는 더 이상 보내지 않습니다. 이미 받은 사람은 그대로입니다. 되돌릴 수 없습니다.",
       "toastCancelled": "캠페인이 취소되었습니다",
       "heldForReview": "{count, plural, other {메시지 #건은 결과를 알 수 없어 검토 대기 중입니다}}",

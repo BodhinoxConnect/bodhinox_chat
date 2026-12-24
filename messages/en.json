@@ -7914,7 +7914,7 @@
       "title": "Privacy & access",
       "description": "Export your data, control support access, and delete your account.",
       "stepUp": {
-        "password": "Current password",
+        "password": "Your current password",
         "code": "Authenticator or recovery code",
         "codePlaceholder": "123456",
         "googleHint": "Your account signs in with Google. If asked, sign in with Google again, then return here within a few minutes."
@@ -8445,7 +8445,6 @@
       "tokensValue": "{total} ({prompt} in, {completion} out)",
       "latency": "Time taken",
       "latencyValue": "{seconds} s",
-      "notRecorded": "Not recorded",
       "openConversation": "Open conversation",
       "close": "Close"
     },
@@ -26940,6 +26939,7 @@
       "templatePreview": "Preview",
       "cancelRemaining": "Cancel remaining",
       "cancelRemainingTitle": "Cancel the rest of this campaign?",
+      "cancelRemainingBack": "Go back",
       "cancelRemainingBody": "No more messages from \"{name}\" will be sent. People already sent stay as they are. This cannot be undone.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",

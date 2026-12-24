@@ -85,6 +85,15 @@ describe('AI activity states', () => {
     expect(html).toContain('Open conversation');
     expect(render(<ActivityDetailBody detail={{ ...detail, conversation_id: null }} onClose={noop} />)).not.toContain('/inbox');
   });
+
+  it('leaves out the numbers a skipped message never had', () => {
+    const detail: ActivityDetail = {
+      ...event('e1'), conversation_id: null, customer_text: 'hi', reply_text: null, sources: [], confidence: null, guard_flags: [],
+      provider: null, model: null, latency_ms: null, total_tokens: 0, prompt_tokens: 0, completion_tokens: 0,
+    };
+    const html = render(<ActivityDetailBody detail={detail} onClose={noop} />);
+    for (const label of ['Confidence', 'Provider', 'Model', 'Tokens', 'Time taken']) expect(html).not.toContain(label);
+  });
 });
 
 describe('AI activity loader', () => {

@@ -205,7 +205,11 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
  * expire (mirroring is deferred), so a failed load says the media is no longer
  * available on Instagram instead of showing a broken element.
  */
-function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnType<typeof useTranslations> }) {
+function InstagramMediaBubble({ message, t, tc, onOpen }: {
+  message: Message; t: ReturnType<typeof useTranslations>; tc: ReturnType<typeof useTranslations>;
+  /** Opens the photo viewer on this message, as for WhatsApp photos. */
+  onOpen?: () => void;
+}) {
   const [broken, setBroken] = useState(false);
   const url = message.media_url!;
   if (broken) {
@@ -217,17 +221,24 @@ function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnTyp
     );
   }
   switch (message.content_type) {
-    case 'image':
-      return (
+    case 'image': {
+      const image = (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
-          alt=""
+          alt={t('imageAlt')}
           referrerPolicy="no-referrer"
           className="max-h-64 max-w-60 rounded-lg object-contain"
           onError={() => setBroken(true)}
         />
       );
+      return onOpen ? (
+        <button type="button" onClick={onOpen} aria-label={t('viewImage')}
+          className="block w-fit cursor-zoom-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {image}
+        </button>
+      ) : image;
+    }
     case 'video':
       return (
         <video src={url} controls preload="metadata" className="max-h-64 max-w-60 rounded-lg" onError={() => setBroken(true)} />
@@ -290,8 +301,8 @@ function MessageContent({
     ['image', 'video', 'audio', 'document'].includes(message.content_type)
   ) {
     return message.content_type === 'audio'
-      ? <><InstagramMediaBubble message={message} tc={tc} /><VoiceTranscript messageId={message.id} /></>
-      : <InstagramMediaBubble message={message} tc={tc} />;
+      ? <><InstagramMediaBubble message={message} t={t} tc={tc} /><VoiceTranscript messageId={message.id} /></>
+      : <InstagramMediaBubble message={message} t={t} tc={tc} onOpen={openMedia} />;
   }
 
   switch (message.content_type) {

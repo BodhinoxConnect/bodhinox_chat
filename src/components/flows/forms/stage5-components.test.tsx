@@ -78,9 +78,9 @@ describe("Actions form", () => {
     expect(html("instagram", true)).not.toContain("recordConsent");
   });
 
-  it("asks for at least one action", () => {
+  it("leaves the \"add at least one action\" warning to the step's own notice, so it is not said twice", () => {
     const html = renderToStaticMarkup(<ActionsForm node={node("actions", { actions: [] })} allNodes={[]} onUpdateConfig={noop} />);
-    expect(html).toContain("Flows.nodes.actions.empty");
+    expect(html).not.toContain("Flows.nodes.actions.empty");
   });
 });
 

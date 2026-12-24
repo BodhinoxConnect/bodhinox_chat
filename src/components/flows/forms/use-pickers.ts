@@ -15,8 +15,12 @@ export interface FlowCustomField {
   field_name: string;
 }
 
+const WAITING: never[] = [];
+/** Whether a list from these hooks is still on its way, so "nothing here" is not said too soon. */
+export const stillLoading = (items: readonly unknown[]) => items === WAITING;
+
 function useLoaded<T>(load: () => Promise<T[]>): T[] {
-  const [items, setItems] = useState<T[]>([]);
+  const [items, setItems] = useState<T[]>(WAITING);
   useEffect(() => {
     let cancelled = false;
     load().then((loaded) => !cancelled && setItems(loaded)).catch(() => {});

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Film, Loader2, Music, Search, Trash2, Upload } from "lucide-react";
+import { FileText, Film, Images, Loader2, Music, Search, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
@@ -71,11 +71,25 @@ export function deleteOutcomeKey(result: { outcome?: unknown; references?: unkno
   return Array.isArray(result.references) && result.references.includes("ai_agent") ? "hiddenByAgent" : "hidden";
 }
 
+const TILE = "flex w-full flex-col rounded-md text-start hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
+
+function TileBody({ item }: { item: LibraryItem }) {
+  const formatBytes = useFormatBytes();
+  return (
+    <>
+      <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted"><Thumb item={item} /></span>
+      <span className="block truncate px-2 pt-1.5 text-xs font-medium">{item.filename}</span>
+      <span className="block px-2 pb-1.5 text-xs text-muted-foreground">{formatBytes(item.byte_size)}</span>
+    </>
+  );
+}
+
 function Thumb({ item }: { item: LibraryItem }) {
-  if (item.kind === "image")
+  const [broken, setBroken] = useState(false);
+  if (item.kind === "image" && !broken)
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={item.url} alt="" loading="lazy" className="size-full object-cover" />;
-  const Icon = item.kind === "video" ? Film : item.kind === "audio" ? Music : FileText;
+    return <img src={item.url} alt="" loading="lazy" onError={() => setBroken(true)} className="size-full object-cover" />;
+  const Icon = item.kind === "video" ? Film : item.kind === "audio" ? Music : item.kind === "image" ? Images : FileText;
   return <Icon className="size-8 text-muted-foreground" aria-hidden />;
 }
 
@@ -88,7 +102,6 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
 }) {
   const t = useTranslations("MediaLibrary");
   const confirm = useConfirm();
-  const formatBytes = useFormatBytes();
   const [kind, setKind] = useState<MediaKind | "all">(initialKind);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -207,17 +220,18 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {items.map((item) => (
               <li key={item.id} className="group relative overflow-hidden rounded-md border bg-card">
-                <button
-                  type="button"
-                  disabled={mode !== "pick"}
-                  onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename, content_type: item.content_type })}
-                  className={cn("flex w-full flex-col text-start", mode === "pick" && "cursor-pointer hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}
-                  aria-label={mode === "pick" ? t("pick", { name: item.filename }) : item.filename}
-                >
-                  <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted"><Thumb item={item} /></span>
-                  <span className="block truncate px-2 pt-1.5 text-xs font-medium">{item.filename}</span>
-                  <span className="block px-2 pb-1.5 text-xs text-muted-foreground">{formatBytes(item.byte_size)}</span>
-                </button>
+                {mode === "pick" ? (
+                  <button
+                    type="button"
+                    onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename, content_type: item.content_type })}
+                    className={cn(TILE, "cursor-pointer")}
+                    aria-label={t("pick", { name: item.filename })}
+                  >
+                    <TileBody item={item} />
+                  </button>
+                ) : (
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" title={item.filename} className={TILE}><TileBody item={item} /></a>
+                )}
                 {mode === "manage" && item.can_delete && (
                   <Button
                     type="button"

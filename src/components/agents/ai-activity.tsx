@@ -137,7 +137,7 @@ export function AiActivity() {
     <div className="min-w-0 space-y-5">
       {/* The open tab already shows the name; it is only read out here. */}
       <SectionHead title={<span className="sr-only">{t('title')}</span>} body={t('description')} />
-      <div className="flex min-w-0 flex-wrap items-center gap-2 px-4 max-sm:px-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <SegmentedControl
           aria-label={t('period')}
           value={filters.range}
@@ -313,7 +313,17 @@ export function ActivityDetailBody({ detail, onClose }: { detail: ActivityDetail
   const format = useFormatter();
   const { reasonLabel } = useActivityLabels();
   const number = (n: number) => format.number(n);
-  const notRecorded = t('notRecorded');
+  // Only what was recorded: a skipped message has no model, tokens or time to show.
+  const facts: Array<[string, string]> = [];
+  if (detail.confidence !== null) facts.push([t('confidence'), format.number(detail.confidence, { style: 'percent' })]);
+  if (detail.provider) facts.push([t('provider'), detail.provider]);
+  if (detail.model) facts.push([t('model'), detail.model]);
+  if (detail.total_tokens > 0) {
+    facts.push([t('tokens'), t('tokensValue', {
+      total: number(detail.total_tokens), prompt: number(detail.prompt_tokens), completion: number(detail.completion_tokens),
+    })]);
+  }
+  if (detail.latency_ms !== null) facts.push([t('latency'), t('latencyValue', { seconds: format.number(detail.latency_ms / 1000, { maximumFractionDigits: 1 }) })]);
 
   return (
     <div className="min-w-0 space-y-5 text-body">
@@ -353,25 +363,16 @@ export function ActivityDetailBody({ detail, onClose }: { detail: ActivityDetail
           : <p className="px-4 py-2.5 text-muted-foreground">{t('noFlags')}</p>}
       </GroupedList>
 
-      <GroupedList>
+      {facts.length > 0 && <GroupedList>
         <dl>
-          {[
-            [t('confidence'), detail.confidence === null ? notRecorded : format.number(detail.confidence, { style: 'percent' })],
-            [t('provider'), detail.provider ?? notRecorded],
-            [t('model'), detail.model ?? notRecorded],
-            [t('tokens'), t('tokensValue', {
-              total: number(detail.total_tokens), prompt: number(detail.prompt_tokens), completion: number(detail.completion_tokens),
-            })],
-            [t('latency'), detail.latency_ms === null ? notRecorded
-              : t('latencyValue', { seconds: format.number(detail.latency_ms / 1000, { maximumFractionDigits: 1 }) })],
-          ].map(([label, value]) => (
+          {facts.map(([label, value]) => (
             <div key={label} className={cn(ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-4 py-2.5')}>
               <dt className="text-foreground">{label}</dt>
               <dd className="ms-auto min-w-0 break-words text-end text-muted-foreground">{value}</dd>
             </div>
           ))}
         </dl>
-      </GroupedList>
+      </GroupedList>}
 
       <div className="flex flex-wrap justify-end gap-2">
         {detail.conversation_id && (

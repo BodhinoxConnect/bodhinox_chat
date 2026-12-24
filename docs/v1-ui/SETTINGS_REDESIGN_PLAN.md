@@ -84,14 +84,18 @@ All of them were changed in code to the pattern. A tick means it was also opened
 - [x] Workspace attribute
 - [x] Tracked chat link
 - [x] "More" menus, search results, the leave-without-saving alert
-- [ ] Business profile: the window opens, but its fields were not seen (they kept loading)
-- [ ] Login phone, member channels
-- [ ] Sessions and devices, account export
+- [x] Business profile, with its fields; the phone now fits without scrolling
+- [x] Login phone, member channels
+- [x] Sessions and devices (both sign-out questions)
+- [ ] Account export: its button was not on the page in the demo
 - [ ] Downgrade plan, rate card (needs a plan or a charge the demo does not have)
-- [ ] Connect WhatsApp and Instagram, embedded sign-up steps (they start a real connection)
-- [ ] AI knowledge
-- [ ] CRM fields and sync log, WooCommerce windows
-- [ ] Profile photo menu (it opens the computer's file window), media file view, conversion event
+- [x] Connect Instagram, first window
+- [ ] Connect WhatsApp, embedded sign-up steps (they start a real connection)
+- [x] AI knowledge (Khaga AI, Knowledge, Add)
+- [x] CRM fields and sync log, WooCommerce windows (with made-up answers in the browser, nothing connected)
+- [x] Conversion event menu and renaming
+- [x] Media library: a file did nothing when pressed; it now opens in a new tab (the file itself could not be shown here: this laptop has no file storage)
+- [ ] Profile photo menu (it opens the computer's file window)
 
 ## Choices made for you
 

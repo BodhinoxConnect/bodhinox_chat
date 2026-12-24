@@ -412,9 +412,9 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
             ]}
           />
           {datePreset === 'custom' && (
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
               <DatePicker label={t('from')} value={filters.from} onChange={(v) => setFilter('from', v)} max={filters.to || undefined} />
-              <span className="text-muted-foreground text-xs">–</span>
+              <span aria-hidden className="text-muted-foreground text-xs max-sm:hidden">–</span>
               <DatePicker label={t('to')} value={filters.to} onChange={(v) => setFilter('to', v)} min={filters.from || undefined} />
             </span>
           )}
