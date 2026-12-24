@@ -22,12 +22,12 @@ describe('sections', () => {
     const tabs = (id: string) => both.find((s) => s.id === id)!.tabs.map((t) => [t.href, t.labelKey]);
     expect(both.find((s) => s.id === 'sales')!.labelKey).toBe('leads');
     expect(tabs('sales')).toEqual([['/pipelines', 'pipelines'], ['/appointments', 'appointments']]);
-    expect(tabs('orders')).toEqual([['/commerce/orders', 'orders'], ['/commerce/orders/customers', 'shopCustomers'], ['/commerce/orders/abandoned', 'abandonedCarts'], ['/commerce/payments', 'payments']]);
+    expect(tabs('orders')).toEqual([['/commerce/orders', 'orders'], ['/commerce/payments', 'payments']]);
     expect(tabs('products')).toEqual([['/commerce/catalogue', 'allProducts'], ['/commerce/products', 'whatsappSync']]);
     expect(both.find((s) => s.id === 'store')!.labelKey).toBe('onlineStore');
-    expect(tabs('store')).toEqual([['/commerce/store', 'store'], ['/commerce/store/discounts', 'discounts'], ['/commerce/store/posts', 'shopBlog'], ['/commerce/reviews', 'reviews'], ['/commerce/store/files', 'shopFiles'], ['/commerce/settings', 'storeSettings']]);
+    expect(tabs('store')).toEqual([['/commerce/store', 'store'], ['/commerce/reviews', 'reviews'], ['/commerce/settings', 'storeSettings']]);
     expect(both.find((s) => s.id === 'analytics')!.href).toBe('/analytics');
-    expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsCustom', 'analyticsConversations', 'store', 'campaignResults', 'analyticsTeam', 'reports']);
+    expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsConversations', 'store', 'campaignResults', 'analyticsTeam', 'reports']);
   });
 
   it('shows at most four tabs in a row, the rest under More', () => {
@@ -111,7 +111,6 @@ describe('sections', () => {
     expect(tab('/contacts/tags')).toBe('/contacts/tags');
     expect(tab('/analytics')).toBe('/analytics');
     expect(tab('/analytics/campaigns')).toBe('/analytics/campaigns');
-    expect(tab('/analytics/custom')).toBe('/analytics/custom');
     expect(tab('/commerce/orders/counter')).toBe('/commerce/orders');
     expect(tab('/dashboard')).toBeNull();
   });
@@ -189,7 +188,7 @@ describe('featureForPath', () => {
   it('leaves a sent campaign and every unlocked page open', () => {
     // A campaign's own page keeps its results and Cancel reachable after a downgrade.
     expect(featureForPath('/broadcasts/123e4567-e89b-12d3-a456-426614174000')).toBeNull();
-    for (const path of ['/analytics', '/analytics/custom', '/analytics/conversations', '/dashboard', '/templates', '/adsx', '/settings'])
+    for (const path of ['/analytics', '/analytics/conversations', '/dashboard', '/templates', '/adsx', '/settings'])
       expect(featureForPath(path), path).toBeNull();
   });
 });
