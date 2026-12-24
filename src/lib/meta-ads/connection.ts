@@ -326,19 +326,28 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
   let row: MetaAdConnectionRow | null;
   try {
     row = await asWorker(actor, async (tx) => {
-      const rows = await tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
+      // The workspace's daily budget cap stays when the same ad account is connected again. It is an amount in that
+      // account's currency, so another ad account starts without one.
+      const rows = await tx.$queryRaw<(MetaAdConnectionRow & { max_daily_budget_minor: bigint | null })[]>`UPDATE meta_ad_connections SET
           status='active', business_id=${account.businessId}, ad_account_id=${account.id}, ad_account_name=${account.name},
           ad_account_currency=${account.currency}, page_id=${page.id}, page_name=${page.name},
-          page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now()
+          page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now(),
+          max_daily_budget_minor=COALESCE(max_daily_budget_minor, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
+            WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
+              AND old.ad_account_currency IS NOT DISTINCT FROM ${account.currency}::text
+            ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))
         WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending'
-        RETURNING ${PUBLIC_SELECT}`;
+        RETURNING ${PUBLIC_SELECT}, max_daily_budget_minor`;
       if (!rows[0]) return null;
       // The chosen ad account is the primary one; more can be added from Settings > Ads.
       await setPrimaryAdAccountTx(tx, actor.accountId, {
         connectionId: rows[0].id, adAccountId: account.id, name: account.name, currency: account.currency,
         businessId: account.businessId, userId: actor.userId,
       });
-      await audit(tx, actor, 'meta_ads.connect', rows[0].id, { adAccountId: account.id, pageId: page.id });
+      await audit(tx, actor, 'meta_ads.connect', rows[0].id, {
+        adAccountId: account.id, pageId: page.id,
+        ...(rows[0].max_daily_budget_minor == null ? {} : { maxDailyBudget: Number(rows[0].max_daily_budget_minor) }),
+      });
       return rows[0];
     });
   } catch (error) {

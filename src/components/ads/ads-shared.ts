@@ -7,6 +7,13 @@ import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { canonicalAmount, moneyInputText } from '@/lib/format/money-input';
 import { activeRegion } from '@/lib/format/region';
 
+/**
+ * Whether an ad made here can be the start of a new one. An edit or A/B variant that was not made cannot: it belongs
+ * in an ad set that already runs, and as a new ad it would get a second campaign and budget (getAdDraftSetup refuses it too).
+ */
+export const startsNewAd = (d: { status: string; variantOf: string | null; replacesAdId: string | null }) =>
+  d.status === 'created' || (d.status !== 'discarded' && !d.variantOf && !d.replacesAdId);
+
 export type RangePreset = 'last_7d' | 'last_30d' | 'last_90d' | 'custom';
 
 export interface AdsRange {

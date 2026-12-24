@@ -7846,7 +7846,7 @@
       "lastError": "Last Meta error code: {code}",
       "reconnect": "Reconnect",
       "reconnectConfirm": "Reconnect to Facebook?",
-      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept."
+      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept. The daily budget cap is kept only if you choose the same ad account again. For another ad account, set a new cap in Campaigns."
     },
     "zoom": {
       "title": "Zoom meetings",
@@ -19072,7 +19072,7 @@
       },
       "groupSaved": "Saved setups",
       "groupEarlier": "Earlier ads",
-      "audiencesGone": "Filled in, but some audiences are gone or belong to another ad account. Check who sees the ad.",
+      "audiencesGone": "{count, plural, one {# audience of that setup is} other {# audiences of that setup are}} gone or belong to another ad account. Without them this ad can reach other people than before. Check who sees it before you publish.",
       "earlierFailed": "Could not open that ad. Try again.",
       "language": "Language {id}",
       "sameVideo": "Video from the earlier ad",

@@ -182,6 +182,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect(await failure(getAdDraftSetup(asB, source.id))).toBe('not_found');
   });
 
+  it("gives an earlier ad's audiences back as this workspace's own, and counts the ones that are gone", async () => {
+    const add = async (accountId: string, userId: string, adAccountId: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$6 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, adAccountId, `Setup ${metaId}`, metaId, userId, accountId])).rows[0].id as string;
+    const [inMeta, outMeta] = [nextId(), nextId()];
+    const [include, exclude] = [await add(accountA, adminA, ID.adAccount, inMeta), await add(accountA, adminA, ID.adAccount, outMeta)];
+    const source = await requestAdCreate(asA, input({ audienceIds: [include], excludedAudienceIds: [exclude] }));
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [exclude], audiencesGone: 0 });
+    // The same audience under another ad account is not this ad's audience.
+    await owner.query('DELETE FROM meta_audiences WHERE id=$1', [exclude]);
+    await add(accountA, adminA, `59${seed}`, outMeta);
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [], audiencesGone: 1 });
+  });
+
+  it('does not start a new campaign from an edit or A/B variant that was not made', async () => {
+    makeAll();
+    const source = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: source.id }, attempt);
+    for (const replace of [false, true]) {
+      const variant = await requestAdVariant(asA, { sourceId: source.id, name: null, primaryText: 'B', headline: null, description: null, imageHash: HASH, imageUrl: null, replace });
+      await owner.query("UPDATE meta_ad_drafts SET status='failed' WHERE id=$1", [variant.id]);
+      expect(await failure(getAdDraftSetup(asA, variant.id))).toBe('invalid_choice');
+      // Once made it is an ad like any other.
+      await owner.query("UPDATE meta_ad_drafts SET status='created', ad_id=$2 WHERE id=$1", [variant.id, nextId()]);
+      expect(await getAdDraftSetup(asA, variant.id)).toMatchObject({ primaryText: 'B' });
+    }
+  });
+
   const object = (over: Record<string, unknown> = {}) => ({
     level: 'ad', id: ID.ad, campaignId: ID.camp, adsetId: ID.set, name: 'Lamp offer', status: 'ACTIVE', effectiveStatus: 'ACTIVE',
     objective: null, dailyBudgetMinor: null, lifetimeBudgetMinor: null, startTime: null, endTime: null, destinationType: null,

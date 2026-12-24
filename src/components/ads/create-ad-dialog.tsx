@@ -43,7 +43,7 @@ import type { AdStart } from './ad-writer';
 import { isAdPicture, makeAdImage, uploadAdImage, type UploadedImage } from './ad-image';
 import { AdPreview } from './ad-preview';
 import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
-import { amountText, formatMoneyValue, plainAmount } from './ads-shared';
+import { amountText, formatMoneyValue, plainAmount, startsNewAd } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
 
@@ -67,6 +67,8 @@ interface SavedSetup {
   placements?: PlacementOption[]; interests?: TargetingChoice[]; places?: TargetingChoice[]; languages?: TargetingChoice[];
   whatsappNumber?: string; format?: Format; cards?: { headline: string; description: string; link: string; image: StoredImage | null }[];
   adAccountId?: string; pageId?: string; image?: StoredImage | null; video?: { id: string; name: string } | null; leadFormId?: string; include?: string[]; exclude?: string[];
+  /** Audiences of an earlier ad the server could not find any more (never saved). */
+  audiencesGone?: number;
 }
 /** An uploaded image that can still be shown later (its address at Meta, never this browser's own preview). */
 type StoredImage = { hash: string; url: string };
@@ -135,6 +137,25 @@ export function adSectionsValid(f: {
 
 /** Create paused / Publish are enabled once goal, audience and ad are complete (Review is optional). */
 export const adReady = (valid: readonly boolean[]) => valid[0] && valid[1] && valid[2];
+
+/** A setup's audiences that can still be used here, and how many cannot. */
+export function keptAudiences(setup: Pick<SavedSetup, 'include' | 'exclude' | 'audiencesGone'>, usable: readonly string[]) {
+  const known = (ids: unknown): string[] => (Array.isArray(ids) ? ids.filter((id) => usable.includes(id)) : []);
+  const include = known(setup.include), exclude = known(setup.exclude);
+  const asked = (setup.include?.length ?? 0) + (setup.exclude?.length ?? 0) + (setup.audiencesGone ?? 0);
+  return { include, exclude, gone: asked - include.length - exclude.length };
+}
+
+/** Stays on screen where the people are chosen and above the publish button: without them the ad can go to more people. */
+export function AudiencesGone({ count }: { count: number }) {
+  const ts = useTranslations('Ads.setups');
+  if (count === 0) return null;
+  return (
+    <p role="alert" data-testid="create-ad-audiences-gone" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200">
+      {ts('audiencesGone', { count })}
+    </p>
+  );
+}
 
 /** What an ad started from Audiences, Forms or an earlier ad already has. */
 export type AdSeed = { audienceId: string; adAccountId: string } | { formId: string } | { earlierId: string; adAccountId: string };
@@ -215,6 +236,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [audiences, setAudiences] = useState<{ id: string; name: string; adAccountId: string; kind: string }[] | null>(null);
   const [include, setInclude] = useState<string[]>([]);
   const [exclude, setExclude] = useState<string[]>([]);
+  const [audiencesGone, setAudiencesGone] = useState(0);
   const [bidCap, setBidCap] = useState('');
   const [pages, setPages] = useState<{ id: string; name: string | null; connected: boolean }[]>([]);
   const [chosenPage, setPageId] = useState('');
@@ -253,7 +275,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       .catch(() => {});
     authFetch('/api/meta-ads/drafts', { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as { drafts: AdDraftDto[] }).drafts : []))
-      .then((list) => { if (live) setEarlier(list.filter((d) => d.status !== 'discarded').map((d) => ({ id: d.id, name: d.name }))); })
+      .then((list) => { if (live) setEarlier(list.filter(startsNewAd).map((d) => ({ id: d.id, name: d.name }))); })
       .catch(() => {});
     return () => { live = false; };
   }, [open]);
@@ -293,11 +315,10 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       const i = img as Partial<StoredImage> | null | undefined;
       return here && i && typeof i.hash === 'string' && typeof i.url === 'string' && HTTPS.test(i.url) ? { hash: i.hash, url: i.url, preview: i.url } : null;
     };
-    const known = (ids: unknown) => (here && Array.isArray(ids) ? ids.filter((id) => accountAudiences.some((a) => a.id === id)) : []);
-    const included = known(setup.include);
-    const excluded = known(setup.exclude);
-    setInclude(included);
-    setExclude(excluded);
+    const kept = keptAudiences(setup, here ? accountAudiences.map((a) => a.id) : []);
+    setInclude(kept.include);
+    setExclude(kept.exclude);
+    setAudiencesGone(kept.gone);
     setLeadFormId(here && str(setup.leadFormId) ? setup.leadFormId! : '');
     setFormat(setup.format === 'video' || setup.format === 'carousel' ? setup.format : 'image');
     setImage(stored(setup.image));
@@ -305,9 +326,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setCards(Array.isArray(setup.cards) && setup.cards.length >= 2
       ? setup.cards.slice(0, 10).map((c, i) => ({ key: i + 1, headline: str(c.headline) ?? '', description: str(c.description) ?? '', link: str(c.link) ?? '', image: stored(c.image) }))
       : NO_CARDS);
-    const asked = (setup.include?.length ?? 0) + (setup.exclude?.length ?? 0);
-    if (asked > included.length + excluded.length) toast.warning(ts('audiencesGone'));
-    if (asked === included.length + excluded.length || (setup.budget && !sameMoney)) done();
+    done();
   };
 
   /** An earlier ad's choices, as the form keeps them. */
@@ -330,7 +349,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         places: s.places.map((p) => choice(p.type, p.key, p.name, p.countryCode)),
         // Only a language's number is stored.
         languages: s.locales.map((n) => choice('locale', String(n), ts('language', { id: n }))),
-        adAccountId: s.adAccountId, pageId: s.pageId, leadFormId: s.leadFormId ?? '', include: s.audienceIds, exclude: s.excludedAudienceIds,
+        adAccountId: s.adAccountId, pageId: s.pageId, leadFormId: s.leadFormId ?? '', include: s.audienceIds, exclude: s.excludedAudienceIds, audiencesGone: s.audiencesGone,
         format: s.format, image: s.image, video: s.videoId ? { id: s.videoId, name: ts('sameVideo') } : null,
         cards: s.cards?.map((c) => ({ headline: c.headline ?? '', description: c.description ?? '', link: c.link ?? '', image: null })),
       });
@@ -788,6 +807,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const ageOptions = AGES.map((n) => ({ value: String(n), label: n === 65 ? '65+' : String(n) }));
   const audienceStep = (
     <div className="space-y-6" data-testid="create-ad-section-audience">
+      <AudiencesGone count={audiencesGone} />
       <section className="space-y-4">
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1" aria-live="polite" data-testid="create-ad-reach">
           <h3 className="text-[15px] font-semibold text-foreground">{t('peopleTitle')}</h3>
@@ -1146,6 +1166,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   ];
   const reviewStep = (
     <div className="space-y-5" data-testid="create-ad-section-review">
+      <AudiencesGone count={audiencesGone} />
       <div className="space-y-1">
         <Label htmlFor="create-ad-name">{t('name')}</Label>
         <Input id="create-ad-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={autoName} />

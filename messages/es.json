@@ -7846,7 +7846,7 @@
       "lastError": "Último código de error de Meta: {code}",
       "reconnect": "Volver a conectar",
       "reconnectConfirm": "¿Volver a conectar con Facebook?",
-      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales."
+      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales. El límite de presupuesto diario se conserva solo si vuelves a elegir la misma cuenta publicitaria. Para otra cuenta, define un límite nuevo en Campañas."
     },
     "zoom": {
       "title": "Reuniones de Zoom",
@@ -19072,7 +19072,7 @@
       },
       "groupSaved": "Configuraciones guardadas",
       "groupEarlier": "Anuncios anteriores",
-      "audiencesGone": "Datos completados, pero algunas audiencias ya no existen o son de otra cuenta publicitaria. Revisa quién verá el anuncio.",
+      "audiencesGone": "{count, plural, one {# audiencia de esa configuración ya no existe o es} other {# audiencias de esa configuración ya no existen o son}} de otra cuenta publicitaria. Sin ellas, este anuncio puede llegar a otras personas. Revisa quién lo verá antes de publicarlo.",
       "earlierFailed": "No se pudo abrir ese anuncio. Inténtalo de nuevo.",
       "language": "Idioma {id}",
       "sameVideo": "Video del anuncio anterior",

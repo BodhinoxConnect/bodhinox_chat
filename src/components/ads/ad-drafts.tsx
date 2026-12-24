@@ -18,7 +18,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdDraftDto } from '@/lib/meta-ads/create';
-import { formatMoneyValue } from './ads-shared';
+import { formatMoneyValue, startsNewAd } from './ads-shared';
 import { AdsList, AdsRow, LoadingRows, type RowAction } from './ads-ui';
 import { AdVariantDialog } from './ad-variant-dialog';
 import { isCurrencyCode } from '@/lib/commerce/money';
@@ -158,7 +158,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
             detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
             action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
               <>
-                {d.status === 'failed' && onTryAgain && (
+                {d.status === 'failed' && onTryAgain && startsNewAd(d) && (
                   <Button type="button" size="sm" variant="outline" onClick={() => onTryAgain(d)}>{t('tryAgain')}</Button>
                 )}
                 {d.status === 'unknown' && (
