@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { FlaskConical, Loader2, Truck, Unplug } from "lucide-react";
+import { FlaskConical, Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -146,13 +146,12 @@ export function CourierCard({ provider }: { provider: CourierCardProvider }) {
   );
 
   return (
-    // Save or Connect is the one primary action; Test and Disconnect sit in the group's more menu.
+    // Save or Connect sits under the fields it saves; Test and Disconnect sit in the group's more menu.
     <SettingsGroup
-      title={
+      actionAt="row"
+      title={status &&
         <span className="inline-flex flex-wrap items-center gap-2">
-          <Truck className="h-4 w-4" />
-          {name}
-          <Badge variant="outline" className="normal-case">{t("notTestedBadge")}</Badge>
+          {status && !connected && <Badge variant="outline" className="normal-case">{t("betaBadge")}</Badge>}
           {connected && (reconnect
             ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>
             : <Badge variant="secondary" className="normal-case">{t("connectedBadge")}</Badge>)}
@@ -160,7 +159,7 @@ export function CourierCard({ provider }: { provider: CourierCardProvider }) {
       }
       footer={status && (status.available || connected) ? (!canEdit ? <>{description} {t("adminOnly")}</> : description) : undefined}
       action={canEdit && status?.available ? (
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
+        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
           {busy === "save" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
           {connected ? t("save") : t("connect")}
         </Button>

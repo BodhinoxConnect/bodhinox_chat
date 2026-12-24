@@ -12,7 +12,9 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { authFetch } from '@/lib/auth/client';
+import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 // Settings › Conversion events (Stage 5, 5F). Admins name the results a flow
 // counts with an Actions step's "Log conversion" (a booked call, a sign-up),
@@ -100,42 +102,45 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <section className="max-w-2xl" data-testid="conversion-events-settings" data-support-area="settings.conversion-events">
+    <section data-support-area="settings.conversion-events" data-testid="conversion-events-settings">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {!canEdit && <p className="mb-4 text-sm text-muted-foreground" role="note">{t('readOnly')}</p>}
 
+      <SettingsGroup>
       {canEdit && (
-        <form
-          className="mb-5 flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-        >
-          <Input
-            aria-label={t('name')}
-            placeholder={t('namePlaceholder')}
-            value={name}
-            maxLength={NAME_MAX}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Button type="submit" disabled={!validName(name) || busy === 'new'}>
-            {busy === 'new' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            {t('add')}
-          </Button>
-        </form>
+        <SettingsBlock>
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}
+          >
+            <Input
+              aria-label={t('name')}
+              placeholder={t('namePlaceholder')}
+              value={name}
+              maxLength={NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Button type="submit" variant="outline" disabled={!validName(name) || busy === 'new'}>
+              {busy === 'new' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {t('add')}
+            </Button>
+          </form>
+        </SettingsBlock>
       )}
 
       {failed ? (
-        <InlineError message={t('loadFailed')} onRetry={() => void load()} />
+        <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>
       ) : types === null ? (
-        <PageLoading rows={3} />
+        <SettingsBlock><PageLoading rows={3} /></SettingsBlock>
       ) : types.length === 0 ? (
-        <EmptyState icon={Target} title={t('empty')} />
+        <SettingsBlock><EmptyState icon={Target} title={t('empty')} /></SettingsBlock>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className={SETTINGS_ROW_HAIRLINE}>
           {types.map((type) => (
-            <li key={type.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <li key={type.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3')}>
               {editing?.id === type.id ? (
                 <form
                   className="flex flex-1 gap-2"
@@ -151,8 +156,8 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
                     autoFocus
                     onChange={(e) => setEditing({ id: type.id, name: e.target.value })}
                   />
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>{t('cancel')}</Button>
                   <Button type="submit" size="sm" disabled={!validName(editing.name) || busy === type.id}>{t('save')}</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{t('cancel')}</Button>
                 </form>
               ) : (
                 <>
@@ -162,23 +167,15 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
                       {t('recent')}: {t('count', { count: type.recent_count })}
                     </p>
                   </div>
-                  {type.archived && <Badge variant="outline" className="text-[10px]">{t('archived')}</Badge>}
+                  {type.archived && <Badge variant="outline" className="text-xs">{t('archived')}</Badge>}
                   {canEdit && (
-                    <div className="flex gap-1">
-                      {!type.archived && (
-                        <Button size="sm" variant="ghost" onClick={() => setEditing({ id: type.id, name: type.name })}
-                          aria-label={`${t('rename')}: ${type.name}`}>
-                          <Pencil className="h-3.5 w-3.5" />
-                          {t('rename')}
-                        </Button>
-                      )}
-                      <Button size="sm" variant="ghost" disabled={busy === type.id}
-                        onClick={() => void patch(type.id, { archived: !type.archived })}
-                        aria-label={`${type.archived ? t('restore') : t('archive')}: ${type.name}`}>
-                        {type.archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-                        {type.archived ? t('restore') : t('archive')}
-                      </Button>
-                    </div>
+                    <SettingsMoreMenu
+                      label={type.name}
+                      actions={[
+                        { label: t('rename'), icon: Pencil, hidden: type.archived, onSelect: () => setEditing({ id: type.id, name: type.name }) },
+                        { label: type.archived ? t('restore') : t('archive'), icon: type.archived ? RotateCcw : Archive, disabled: busy === type.id, onSelect: () => void patch(type.id, { archived: !type.archived }) },
+                      ]}
+                    />
                   )}
                 </>
               )}
@@ -186,6 +183,7 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
           ))}
         </ul>
       )}
+      </SettingsGroup>
     </section>
   );
 }

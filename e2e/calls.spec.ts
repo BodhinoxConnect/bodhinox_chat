@@ -299,6 +299,7 @@ test('an admin turns call recording on only after confirming that customers are 
   await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
   await login(page, users.owner);
   await page.goto('/settings?tab=whatsapp');
+  await page.locator('[data-wa-tabs]').getByRole('tab', { name: 'Calls', exact: true }).click();
   const card = page.getByTestId('call-recording-card');
   await expect(card).toBeVisible({ timeout: 60_000 });
   await card.locator('[data-call-recording-mode]').click();

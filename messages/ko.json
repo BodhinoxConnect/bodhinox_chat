@@ -7,7 +7,10 @@
     "deliveryHint": "가입 인증 메일 전송을 확인하기 위해 본인 계정 주소로 테스트 메일을 보냅니다. 비밀번호나 팀 접근 권한은 변경되지 않습니다.",
     "show": "비밀번호 표시",
     "hide": "비밀번호 숨기기",
-    "requirements": "8자 이상이며 대문자, 숫자, 특수문자를 각각 하나 이상 포함해야 합니다."
+    "requirements": "8자 이상이며 대문자, 숫자, 특수문자를 각각 하나 이상 포함해야 합니다.",
+    "deliveryTitle": "인증 이메일 테스트",
+    "deliveryShortHint": "내 주소로 테스트 이메일을 한 통 보냅니다.",
+    "deliverySend": "테스트 보내기"
   },
   "LoginPage": {
     "titleAccept": "로그인하여 수락하기",
@@ -202,7 +205,8 @@
     "leads": "리드",
     "allCampaigns": "모든 캠페인",
     "allProducts": "모든 상품",
-    "alwaysOn": "상시 응답"
+    "alwaysOn": "상시 응답",
+    "callHistory": "통화 기록"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -2509,8 +2513,8 @@
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
-        "newField": "새 필드",
-        "newTitle": "새 필드",
+        "newField": "필드 추가",
+        "newTitle": "필드 추가",
         "editTitle": "필드 수정",
         "dialogDesc": "요금제, 팀 규모, 갱신일 같은 정보를 연락처마다 보관하세요.",
         "name": "이름",
@@ -2531,7 +2535,7 @@
           "date": "날짜",
           "choice": "선택"
         },
-        "create": "필드 만들기",
+        "create": "필드 추가",
         "save": "저장",
         "created": "\"{name}\" 필드를 만들었습니다",
         "saved": "필드를 저장했습니다",
@@ -5984,9 +5988,9 @@
       "integrationsHint": "Shopify, Razorpay, Zoom 등"
     },
     "members": {
-      "title": "팀원",
+      "title": "팀",
       "description": "이 계정에 접근 권한이 있는 사람들입니다. 역할에 따라 각 팀원이 할 수 있는 작업이 결정됩니다.",
-      "inviteMember": "멤버 초대",
+      "inviteMember": "멤버 추가",
       "online": "온라인",
       "away": "자리비움",
       "offline": "오프라인",
@@ -5998,7 +6002,7 @@
       "removedToast": "{name}을(를) 제거했습니다",
       "updatedToast": "{name}을(를) {role}(으)로 변경했습니다",
       "pendingInvitations": "대기 중인 초대",
-      "inviteHint": "보안을 위해 초대 URL 원문은 생성 시 한 번만 표시됩니다 — 다시 공유하려면 아래에서 초대를 취소하고 새로 만드세요.",
+      "inviteHint": "초대 링크는 만들 때 한 번만 표시됩니다. 다시 공유하려면 초대를 삭제하고 새로 추가하세요.",
       "noPendingTitle": "대기 중인 초대가 없습니다.",
       "noPendingDesc": "위의 <bold>멤버 초대</bold>를 클릭해 공유 가능한 링크를 생성하세요.",
       "untitledInvite": "제목 없는 초대",
@@ -6006,7 +6010,7 @@
       "expiresInDays": "{days}일 후 만료",
       "expiresInHours": "{hours}시간 후 만료",
       "expired": "만료됨",
-      "revoke": "취소",
+      "revoke": "삭제",
       "revokedToast": "초대가 취소되었습니다",
       "loadFailed": "팀원을 불러오지 못했습니다",
       "loadInvitationsFailed": "초대를 불러오지 못했습니다",
@@ -6083,13 +6087,13 @@
       "inviteLink": "초대 링크",
       "copy": "복사",
       "saveLinkNow": "지금 이 링크를 저장하세요.",
-      "saveLinkHint": "원문은 저장되지 않으며, 이 대화상자를 닫으면 URL이 사라집니다. 다시 공유하려면 이 초대를 취소하고 새로 만드세요.",
+      "saveLinkHint": "지금 링크를 복사하세요. 이 창을 닫으면 다시 표시되지 않습니다. 나중에 공유하려면 이 초대를 삭제하고 새로 만드세요.",
       "sendViaWhatsApp": "WhatsApp으로 보내기",
       "done": "완료",
       "dialogTitle": "팀원 초대",
       "networkError": "서버에 연결할 수 없습니다. 다시 시도할까요?",
       "fallbackAccountName": "우리 Bodhinox Connect 계정",
-      "dialogDesc": "일회용 초대 링크를 생성합니다. WhatsApp, Slack 등 원하는 채널로 공유하세요 — 이메일 서비스가 필요하지 않습니다.",
+      "dialogDesc": "한 번만 쓸 수 있는 링크를 만들어 WhatsApp, Slack 등 원하는 곳에 공유하세요. 이메일은 발송되지 않습니다.",
       "roleLabel": "역할",
       "validForLabel": "링크 유효 기간",
       "days1": "1일",
@@ -6097,24 +6101,24 @@
       "days30": "30일",
       "labelTitle": "라벨",
       "optional": "(선택)",
-      "labelPlaceholder": "예: Sara — 지원팀",
-      "labelHint": "아래 대기 목록에서 링크를 누구에게 보냈는지 기억하는 데 도움이 됩니다.",
+      "labelPlaceholder": "예: Sara, 지원팀",
+      "labelHint": "대기 중인 초대 목록에 표시됩니다.",
       "cancel": "취소",
       "creating": "만드는 중...",
       "generateLink": "링크 생성",
       "labelTooLong": "라벨은 {max}자 이하여야 합니다",
       "copied": "초대 링크가 복사되었습니다",
-      "clipboardBlocked": "클립보드 접근이 차단되었습니다 — 링크를 직접 복사하세요",
+      "clipboardBlocked": "클립보드 접근이 차단되었습니다. 링크를 직접 복사하세요",
       "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 Bodhinox Connect의 {accountName}에 참여하세요: {url}",
       "createFailed": "초대를 만들지 못했습니다"
     },
     "tagsAndFields": {
       "title": "필드 & 태그",
-      "description": "연락처를 정리하는 두 가지 방법: 빠른 그룹화를 위한 색상 태그와, 구조화된 데이터를 위한 커스텀 필드.",
+      "description": "태그, 커스텀 필드, 워크스페이스 속성.",
       "tagsTitle": "태그",
       "tagsDesc": "연락처를 그룹화하고 필터링하기 위한 색상 라벨입니다.",
       "fieldsTitle": "커스텀 필드",
-      "fieldsDesc": "추가 연락처 필드입니다 (예: 우편번호, 리드 출처). 모든 연락처와 \"연락처 필드 업데이트\" 자동화 액션에 표시됩니다.",
+      "fieldsDesc": "모든 연락처에 담는 추가 정보입니다(예: 우편번호, 리드 출처). 플로우에서 사용할 수 있습니다.",
       "adminRole": "관리자",
       "failedToLoadTags": "태그를 불러오지 못했습니다",
       "nameRequired": "태그 이름은 필수입니다",
@@ -6124,7 +6128,7 @@
       "tagDeleted": "태그가 삭제되었습니다",
       "failedToDeleteTag": "태그를 삭제하지 못했습니다",
       "deleteAria": "{name} 삭제",
-      "noTags": "아직 태그가 없습니다 — 아래에서 첫 태그를 만들어보세요.",
+      "noTags": "아직 태그가 없습니다. 첫 태그를 추가하세요.",
       "placeholder": "예: 뉴스레터",
       "useColor": "{color} 사용",
       "addTag": "태그 추가",
@@ -6151,7 +6155,9 @@
       "save": "저장",
       "tagUpdated": "태그가 업데이트되었습니다",
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
-      "tagNameLabel": "태그 이름"
+      "tagNameLabel": "태그 이름",
+      "noTagsTitle": "아직 태그가 없습니다",
+      "actionsFor": "{name} 작업"
     },
     "templates": {
       "title": "메시지 템플릿",
@@ -6495,24 +6501,24 @@
       "ownerHint": "계정과 결제에 대한 전체 권한"
     },
     "whatsapp": {
-      "title": "WhatsApp 연결",
-      "description": "Meta WhatsApp 비즈니스 API를 연결하세요. 자격 증명, 웹훅, 설정 단계가 모두 여기 있습니다.",
-      "tokenCorrupted": "저장된 토큰을 복호화할 수 없습니다",
-      "resetting": "초기화 중...",
-      "resetConfig": "설정 초기화",
+      "title": "WhatsApp",
+      "description": "WhatsApp 비즈니스 번호와 번호별 설정입니다.",
+      "tokenCorrupted": "이 번호를 다시 연결해야 합니다",
+      "resetting": "연결 해제 중...",
+      "resetConfig": "번호 연결 해제",
       "credentialsValid": "자격 증명이 유효합니다",
       "notConnected": "연결되지 않음",
       "connectedDesc": "액세스 토큰으로 Meta 인증이 완료되었습니다. 웹훅이 실제로 연결되었는지는 아래 등록 상태를 확인하세요.",
-      "notConnectedDesc": "아래에서 Meta API 자격 증명을 설정해 WhatsApp 비즈니스 계정을 연결하세요.",
+      "notConnectedDesc": "Meta가 이 번호의 연결을 수락하지 않았습니다. 연결을 해제한 뒤 \"{action}\" 버튼으로 다시 연결하세요.",
       "registered": "등록됨 — Meta가 Bodhinox Connect로 이벤트를 전달합니다",
-      "notRegistered": "등록되지 않음 — Meta가 이벤트를 전달하지 않습니다",
+      "notRegistered": "등록되지 않음. Meta가 이벤트를 전달하지 않습니다",
       "verifyWithMeta": "Meta로 확인",
       "subscribedSince": "{date}부터 구독 중입니다. 이벤트가 더 이상 도착하지 않으면 Meta로 확인을 클릭하세요.",
       "unknownDate": "알 수 없음",
       "lastAttemptFailed": "마지막 시도 실패 원인: ",
-      "retryHint": "아래에 2단계 PIN을 입력(또는 수정)하고 설정 저장을 클릭해 다시 시도하세요.",
-      "noRegistrationHint": "이 번호는 등록 추적 기능이 생기기 전에 저장되었거나 등록이 생략되었습니다. 아래에 2단계 PIN을 입력하고 설정 저장을 클릭해 구독하세요.",
-      "diagnosticLastRun": "진단 — 마지막 실행: ",
+      "retryHint": "\"Meta로 확인\" 버튼으로 다시 점검하거나, 번호 연결을 해제한 뒤 다시 연결하세요.",
+      "noRegistrationHint": "이 번호는 등록 추적 기능이 생기기 전에 저장되었거나 등록이 생략되었습니다. \"Meta로 확인\" 버튼을 누르거나, 번호 연결을 해제한 뒤 \"{action}\" 버튼으로 다시 연결하세요.",
+      "diagnosticLastRun": "진단, 마지막 실행: ",
       "live": "실시간",
       "notLive": "실시간 아님",
       "apiCredentialsTitle": "API 자격 증명",
@@ -6533,10 +6539,10 @@
       "webhookTitle": "웹훅 설정",
       "webhookDesc": "Meta 앱 대시보드의 웹훅 콜백으로 이 URL을 사용하세요.",
       "webhookUrl": "웹훅 콜백 URL",
-      "mediaTitle": "첨부파일 저장",
+      "mediaTitle": "첨부파일",
       "mediaDesc": "Meta는 수신된 미디어를 도착 후 약 30일이 지나면 삭제합니다. 첨부파일을 자체 스토리지에 복사해 두면 계속 볼 수 있습니다.",
       "mirrorInbound": "수신 첨부파일 보관",
-      "mirrorInboundDesc": "고객이 보낸 사진, 동영상, 음성 메모, 문서를 모두 복사해 저장합니다. 워크스페이스의 파일 저장소를 사용하며 16MB를 초과하는 파일은 건너뜁니다.",
+      "mirrorInboundDesc": "연락처가 보낸 사진, 동영상, 파일의 사본을 보관합니다. Meta는 30일 후에 삭제합니다.",
       "mirrorInboundOffWarning": "새 첨부파일이 더 이상 복사되지 않으며, 도착 후 약 30일이 지나면 볼 수 없게 됩니다.",
       "mirrorInboundSaveFailed": "첨부파일 설정을 업데이트하지 못했습니다.",
       "loadFailed": "WhatsApp 설정을 불러오지 못했습니다",
@@ -6552,12 +6558,12 @@
       "apiConnectionOk": "API 연결에 성공했습니다",
       "apiConnectionFailed": "API 연결에 실패했습니다",
       "connectionTestFailed": "연결 테스트에 실패했습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
-      "fullyWired": "번호가 완전히 연결되었습니다 — Meta가 이벤트를 전달하고 있습니다.",
+      "fullyWired": "번호가 완전히 연결되었습니다. Meta가 이벤트를 전달하고 있습니다.",
       "notFullyRegistered": "번호가 완전히 등록되지 않았습니다. 어느 단계가 실패했는지 아래 점검 항목을 확인하세요.",
       "verifyEndpointUnreachable": "확인 엔드포인트에 연결할 수 없습니다.",
       "resetConfirm": "현재 WhatsApp 설정을 삭제하고 다시 입력할 수 있게 합니다. 계속할까요?",
-      "resetFailed": "설정을 초기화하지 못했습니다",
-      "resetDone": "설정이 초기화되었습니다. 이제 자격 증명을 다시 입력할 수 있습니다.",
+      "resetFailed": "번호 연결을 해제하지 못했습니다",
+      "resetDone": "번호 연결이 해제되었습니다. \"WhatsApp 연결\" 버튼으로 다시 연결하세요.",
       "webhookCopied": "웹훅 URL이 클립보드에 복사되었습니다",
       "phoneNumberIdPlaceholder": "예: 100234567890123",
       "wabaIdPlaceholder": "예: 100234567890456",
@@ -6597,14 +6603,25 @@
       "phoneNumberIdNotNumeric": "전화번호 ID는 숫자만 포함해야 합니다. 전화번호가 아닌, Meta → WhatsApp → API 설정에 표시된 숫자 ID를 복사하세요.",
       "wabaIdNotNumeric": "WhatsApp 비즈니스 계정 ID는 숫자만 포함해야 합니다. Meta → WhatsApp → API 설정에서 복사하세요.",
       "wabaSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있어 수신 웹훅을 받을 수 있습니다.",
-      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요.",
+      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 이 번호의 연결을 해제한 뒤 \"{action}\" 버튼으로 다시 연결해 구독하세요.",
       "businessProfileTitle": "비즈니스 프로필",
       "businessProfileDesc": "고객이 {name}에서 보는 소개, 주소, 웹사이트, 사진입니다.",
       "businessProfileEdit": "비즈니스 프로필 편집",
       "businessProfileView": "비즈니스 프로필 보기",
       "numberDisconnectedTitle": "이 번호는 연결이 해제되었습니다",
-      "numberDisconnectedHint": "이 번호에서는 아무것도 발송되지 않습니다. 다시 사용하려면 아래에 새 액세스 토큰을 입력하고 저장하거나(전화번호 ID는 그대로 유지됩니다) 임베디드 가입으로 다시 연결하세요. 대화, 캠페인, 플로우는 그대로 유지됩니다.",
-      "copyWebhookUrl": "웹훅 URL 복사"
+      "numberDisconnectedHint": "이 번호에서는 아무것도 발송되지 않습니다. 다시 사용하려면 \"{action}\" 버튼으로 연결하세요. 대화, 캠페인, 플로우는 그대로 유지됩니다.",
+      "copyWebhookUrl": "웹훅 URL 복사",
+      "connectionCheckFailed": "연결 확인 실패",
+      "notRegisteredNote": "Meta가 아직 이 번호의 메시지를 전달하지 않습니다.",
+      "lastAttemptFailedNote": "마지막 등록 시도가 실패했습니다.",
+      "tabs": {
+        "label": "WhatsApp 설정",
+        "numbers": "번호",
+        "links": "채팅 링크",
+        "conversations": "대화",
+        "calls": "통화",
+        "advanced": "고급"
+      }
     },
     "sections": {
       "overview": "개요",
@@ -6615,12 +6632,12 @@
       "templates": "템플릿",
       "quick-replies": "빠른 답장",
       "fields": "필드 & 태그",
-      "deals": "리드 및 통화",
-      "members": "팀원",
+      "deals": "통화",
+      "members": "팀",
       "api": "API 및 웹훅",
-      "inbox": "받은 편지함",
-      "plan": "요금제 및 사용량",
-      "payments": "결제",
+      "inbox": "운영 시간",
+      "plan": "요금제 및 결제",
+      "payments": "결제 제공업체",
       "notifications": "알림",
       "media": "미디어 라이브러리",
       "ads": "광고",
@@ -6628,9 +6645,17 @@
       "instagram": "Instagram",
       "privacy": "개인정보 및 접근",
       "conversion-events": "전환 이벤트",
-      "workspace": "워크스페이스",
+      "workspace": "일반",
       "integrations": "연동",
-      "audit-log": "감사 로그"
+      "audit-log": "감사 로그",
+      "webchat": "웹사이트 채팅",
+      "assignment": "채팅 배정",
+      "invoices": "청구서",
+      "billing-details": "청구 정보",
+      "ai-setup": "AI 설정",
+      "ai": "AI 동작 방식",
+      "ai-channels": "AI 채널",
+      "ai-usage": "AI 사용량"
     },
     "groups": {
       "account": "계정",
@@ -6655,7 +6680,7 @@
       "unknownError": "알 수 없는 오류",
       "displayName": "표시 이름",
       "email": "이메일",
-      "emailChangeHint": "<bold>{oldEmail}</bold>과(와) <bold>{newEmail}</bold>의 받은편지함을 확인하세요 — 변경 사항이 적용되려면 둘 다 확인이 필요합니다.",
+      "emailChangeHint": "<bold>{oldEmail}</bold>과(와) <bold>{newEmail}</bold>의 받은편지함을 확인하세요. 변경 사항이 적용되려면 둘 다 확인이 필요합니다.",
       "accountDetails": "계정 정보",
       "role": "역할",
       "joined": "가입일",
@@ -6673,9 +6698,9 @@
       "saveFailed": "저장 실패: {message}",
       "profileSaved": "프로필이 저장되었습니다",
       "emailChangeFailed": "이메일 변경 실패: {message}",
-      "profileSavedEmailCheck": "프로필이 저장되었습니다 — 이메일 주소 변경을 확인하려면 이메일을 확인하세요",
+      "profileSavedEmailCheck": "프로필이 저장되었습니다. 이메일 주소 변경을 확인하려면 이메일을 확인하세요",
       "passwordTitle": "비밀번호",
-      "passwordDesc": "최소 {min}자 이상 사용하세요. 변경 후에도 이 기기에서는 로그인이 유지됩니다.",
+      "passwordDesc": "변경한 후에는 다시 로그인해야 합니다.",
       "currentPassword": "현재 비밀번호",
       "newPassword": "새 비밀번호",
       "confirmPassword": "새 비밀번호 확인",
@@ -6707,18 +6732,22 @@
         "qrSvg": "QR 코드 다운로드 (SVG)",
         "copied": "복사됨",
         "copyFailed": "복사하지 못했습니다. 다시 시도하세요."
-      }
+      },
+      "preferences": "환경설정",
+      "twoStepCode": "2단계 인증 코드",
+      "twoStepCodeHint": "인증 앱의 코드 또는 복구 코드를 입력하세요.",
+      "changePassword": "비밀번호 변경",
+      "emailPending": "{email}에서 확인 링크를 확인하세요. 확인할 때까지 현재 이메일이 유지됩니다. 확인하면 모든 기기에서 로그아웃됩니다."
     },
     "appearance": {
       "title": "화면 설정",
       "description": "앱 전체에서 사용할 모드와 강조 색상을 설정합니다. 이 기기에 저장되며, 바로 적용되니 자유롭게 시도해보세요.",
       "mode": "모드",
-      "colorMode": "색상 모드",
-      "useMode": "{mode} 모드 사용",
       "active": "사용 중",
       "accentColor": "강조 색상",
       "useTheme": "{name} 테마 사용",
-      "themeId": "테마 ID: {id}"
+      "themeId": "테마 ID: {id}",
+      "accentColorHint": "이 기기에 저장되며 바로 적용됩니다."
     },
     "security": {
       "title": "로그인 & 보안",
@@ -6743,7 +6772,8 @@
         },
         "noPassword": "이 계정은 Google로 만들어져 아직 비밀번호가 없습니다. Google 연결을 해제하거나 2단계 인증을 끄려면 먼저 비밀번호를 설정하세요.",
         "setPassword": "비밀번호 설정 링크를 이메일로 받기",
-        "setPasswordSent": "받은편지함에서 비밀번호 설정 링크를 확인하세요."
+        "setPasswordSent": "받은편지함에서 비밀번호 설정 링크를 확인하세요.",
+        "passwordHint": "본인 확인을 위해 비밀번호를 요청합니다."
       },
       "devices": {
         "title": "로그인된 기기",
@@ -6757,7 +6787,10 @@
         "activity": "{lastUsed} 활동 · {signedIn} 로그인",
         "signOut": "로그아웃",
         "signOutOthers": "{count, plural, other {다른 세션 #개에서 로그아웃}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "기기 {count}대 모두 보기",
+        "confirmOthers": "{count, plural, other {다른 세션 #개에서 로그아웃할까요?}}",
+        "confirmOthersBody": "해당 브라우저는 다시 로그인해야 합니다. 이 기기는 로그인 상태로 유지됩니다."
       },
       "deviceApproval": {
         "title": "새 기기",
@@ -6777,7 +6810,9 @@
         "loadFailed": "팀의 세션을 불러오지 못했습니다.",
         "revokeFailed": "해당 세션에서 로그아웃하지 못했습니다. 다시 시도하세요.",
         "signOut": "로그아웃",
-        "signOutNamed": "{name} 로그아웃"
+        "signOutNamed": "{name} 로그아웃",
+        "confirmSignOut": "{name} 님을 로그아웃할까요?",
+        "confirmSignOutBody": "해당 브라우저는 모든 워크스페이스에서 다시 로그인해야 합니다."
       },
       "manageTwoStep": "2단계 인증 및 복구 코드 관리",
       "teamTwoStep": {
@@ -6841,13 +6876,20 @@
         "listEmpty": "켜기 전에 주소를 하나 이상 추가하세요.",
         "ipUnknown": "내 주소를 확인할 수 없어 여기서는 목록을 켤 수 없습니다.",
         "currentIpExcluded": "먼저 현재 내 주소를 추가하세요. 그러지 않으면 본인도 접속할 수 없게 됩니다."
+      },
+      "twoStep": {
+        "title": "2단계 인증",
+        "hint": "로그인할 때 휴대폰의 코드를 입력합니다. 복구 코드도 여기에서 관리합니다.",
+        "manage": "관리",
+        "on": "켜짐",
+        "off": "꺼짐"
       }
     },
     "browserNotifications": {
       "title": "브라우저 알림",
       "description": "다른 페이지를 보고 있어도 새 고객 메시지마다 데스크톱 알림을 받습니다. 이 기기에 저장됩니다.",
-      "toggleLabel": "새 고객 메시지 알림 받기",
-      "toggleDesc": "브라우저 탭에 앱이 열려 있는 동안에만 작동합니다.",
+      "toggleLabel": "앱이 열려 있을 때 알림",
+      "toggleDesc": "앱이 탭에 열려 있는 동안 새 연락처 메시지마다 데스크톱 알림을 표시합니다. 이 기기에 저장됩니다.",
       "statusGranted": "브라우저에서 허용됨.",
       "statusDefault": "켜면 브라우저가 알림 권한을 요청합니다.",
       "statusDenied": "브라우저 설정에서 차단됨",
@@ -6871,10 +6913,10 @@
     },
     "apiKeys": {
       "title": "API 키",
-      "description": "키는 공개 REST API(<apiCode>/api/v1</apiCode>)를 인증해 직접 자동화를 구축할 수 있게 해줍니다. <headerCode>Authorization: Bearer &lt;key&gt;</headerCode> 형식으로 전송하세요.",
-      "newApiKey": "새 API 키",
+      "description": "키는 공개 REST API(<apiCode>/api/v1</apiCode>)를 인증해 직접 자동화를 구축할 수 있게 해줍니다. <headerCode>Authorization: Bearer YOUR_KEY</headerCode> 형식으로 전송하세요.",
+      "newApiKey": "API 키 추가",
       "noApiKeys": "아직 API 키가 없습니다.",
-      "createOneHint": "<bold>새 API 키</bold>를 클릭해 만드세요.",
+      "createOneHint": "<bold>API 키 추가</bold>를 클릭해 만드세요.",
       "askAdminHint": "관리자에게 생성을 요청하세요.",
       "revoked": "취소됨",
       "expired": "만료됨",
@@ -6895,14 +6937,14 @@
       "scopesHint": "권한 범위가 없는 키도 <code>GET /api/v1/me</code>를 호출해 동작을 확인할 수 있습니다.",
       "cancel": "취소",
       "creating": "만드는 중…",
-      "createKey": "키 생성",
+      "createKey": "키 추가",
       "copyTitle": "API 키 복사",
-      "copyDesc": "전체 키가 표시되는 것은 이번이 마지막입니다. 안전한 곳에 보관하세요 — 분실하면 취소하고 새로 만드세요.",
+      "copyDesc": "전체 키는 지금 한 번만 표시됩니다. 안전한 곳에 보관하세요. 잃어버리면 취소하고 새로 만드세요.",
       "apiKeyLabel": "API 키",
       "copy": "복사",
       "copySuccess": "API 키가 복사되었습니다",
-      "copyFailed": "복사 실패 — 직접 선택해 복사하세요",
-      "newKeyTitle": "새 API 키",
+      "copyFailed": "복사 실패. 직접 선택해 복사하세요",
+      "newKeyTitle": "API 키 추가",
       "newKeyDesc": "이 키를 사용할 연동 서비스의 이름을 붙이고, 필요한 권한 범위만 부여하세요.",
       "done": "완료",
       "networkError": "서버에 연결할 수 없습니다",
@@ -6942,10 +6984,10 @@
       "renewFailed": "키를 갱신하지 못했습니다"
     },
     "deals": {
-      "title": "리드 및 통화",
+      "title": "통화",
       "description": "새 리드와 파이프라인, 대시보드 합계에 사용되는 통화입니다.",
       "defaultCurrency": "기본 통화",
-      "defaultCurrencyDesc": "새 리드는 이 통화를 기본값으로 사용하며, 파이프라인과 대시보드 합계도 이 통화로 표시됩니다. 기존 리드는 저장 당시의 통화를 그대로 유지합니다.",
+      "defaultCurrencyDesc": "새 리드와 합계에 사용됩니다. 기존 리드는 원래 통화를 유지합니다.",
       "currencyLabel": "통화",
       "adminOnlyHint": "계정 관리자만 기본 통화를 변경할 수 있습니다.",
       "save": "저장",
@@ -6967,7 +7009,7 @@
       "model": "모델",
       "apiKey": "API 키",
       "testKey": "키 테스트",
-      "testSuccess": "키가 정상 작동합니다 — 공급자가 응답했습니다.",
+      "testSuccess": "키가 정상 작동합니다. 공급자가 응답했습니다.",
       "testRejected": "공급자가 요청을 거부했습니다.",
       "testNetworkError": "공급자에 연결할 수 없습니다.",
       "keyAlert": {
@@ -6981,9 +7023,9 @@
           "unreachable": "오늘 공급자가 여러 번 응답하지 않았거나 오류로 응답했습니다. 공급자의 계정과 모델, 상태 페이지를 확인한 다음 키를 테스트하세요."
         }
       },
-      "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요 — 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
+      "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요: 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
       "businessContext": "비즈니스 맥락 & 지침",
-      "promptPlaceholder": "예: 저희는 커피 장비 매장 Acme입니다. 따뜻하고 간결하게 응대해주세요. 가격이나 배송일은 절대 언급하지 말고 사람에게 인계하세요.",
+      "promptPlaceholder": "예: 저희는 커피 장비 매장 Acme입니다. 따뜻하고 간결하게 응대해주세요. 가격이나 배송일은 절대 언급하지 마세요. 그런 문의는 사람에게 인계하세요.",
       "enableAssistant": "AI 어시스턴트 활성화",
       "enableAssistantDesc": "마스터 스위치입니다. 인박스의 \"AI로 초안 작성\" 버튼을 켭니다.",
       "autoReply": "수신 메시지 자동 응답",
@@ -7014,7 +7056,7 @@
         "unavailable": "이 기능을 켜려면 Instagram을 연결하세요."
       },
       "loading": "AI 설정을 불러오는 중…",
-      "connectStep": "1단계 · 제공업체 연결",
+      "connectStep": "제공업체 계정",
       "connectedKeySaved": "연결됨 · 키 저장됨",
       "notConnected": "아직 연결되지 않았습니다. 제공업체를 선택하고 키를 추가한 뒤 연결을 테스트하세요.",
       "recommendedModel": "{model} (추천)",
@@ -7086,14 +7128,14 @@
       "nameRequired": "빠른 답장의 이름을 입력하세요.",
       "saveError": "빠른 답장을 저장하지 못했습니다.",
       "updated": "빠른 답장을 수정했습니다.",
-      "created": "빠른 답장을 만들었습니다.",
+      "created": "빠른 답장을 추가했습니다.",
       "deleteConfirm": "이 빠른 답장을 삭제할까요?",
       "deleteError": "빠른 답장을 삭제하지 못했습니다.",
       "title": "빠른 답장",
-      "description": "상담원이 인박스 작성기에서 삽입할 수 있는 재사용 가능한 문구(일반 텍스트 또는 저장된 인터랙티브 메시지)입니다.",
-      "new": "새 빠른 답장",
+      "description": "상담원이 인박스 작성기에서 삽입할 수 있는 재사용 가능한 문구입니다: 일반 텍스트 또는 저장된 인터랙티브 메시지.",
+      "new": "빠른 답장 추가",
       "edit": "빠른 답장 편집",
-      "empty": "아직 빠른 답장이 없습니다. 하나 만들어 여러 대화에서 재사용하세요.",
+      "empty": "아직 빠른 답장이 없습니다. 하나 추가해 채팅에서 재사용하세요.",
       "nameLabel": "이름",
       "namePlaceholder": "예: 영업시간",
       "kindText": "텍스트",
@@ -7104,7 +7146,8 @@
       "delete": "빠른 답장 삭제",
       "variablesTitle": "고객 정보",
       "variablesHint": "눌러서 추가하세요. 답장을 넣을 때 고객 정보로 채워지며, 보내기 전에 텍스트를 수정할 수 있습니다. 정보가 없을 때 쓸 대체 단어를 {example}처럼 추가하세요.",
-      "variablesCustomHint": "사용자 지정 필드는 {example}처럼 쓰세요."
+      "variablesCustomHint": "사용자 지정 필드는 {example}처럼 쓰세요.",
+      "kindLabel": "답장 유형"
     },
     "rail": {
       "sections": {
@@ -7180,6 +7223,12 @@
         "hint": "같은 이벤트를 같은 이벤트 ID로 다시 보내므로 수신자가 중복을 무시할 수 있습니다.",
         "storedTitle": "이전에 실패한 전송",
         "storedHint": "위의 최근 시도 목록에는 더 이상 없습니다. 실패 후 7일 동안 다시 보낼 수 있습니다."
+      },
+      "logErrors": {
+        "request_failed": "서버가 응답하지 않음",
+        "blocked_target": "허용되지 않는 주소",
+        "secret_unreadable": "서명 시크릿을 읽을 수 없음",
+        "other": "전달할 수 없음"
       }
     },
     "workspaceAttributes": {
@@ -7189,7 +7238,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "값",
       "secretLabel": "비밀",
-      "secretHint": "비밀 값은 암호화되어 저장되고 다시 표시되지 않으며 자동화 웹훅 단계에서만 사용됩니다. 고객 메시지에는 쓰이지 않습니다. 기존 키를 저장하면 덮어씁니다.",
+      "secretHint": "자동화 웹훅에서 사용되며 고객 메시지에는 쓰이지 않습니다. 비밀 값은 암호화되고 다시 표시되지 않습니다. 기존 키를 저장하면 덮어씁니다.",
       "save": "저장",
       "empty": "아직 속성이 없습니다.",
       "hidden": "숨김",
@@ -7199,7 +7248,8 @@
       "loadFailed": "속성을 불러올 수 없습니다",
       "saveFailed": "속성을 저장할 수 없습니다",
       "deleteFailed": "속성을 삭제할 수 없습니다",
-      "add": "속성 추가"
+      "add": "속성 추가",
+      "delete": "삭제"
     },
     "plan": {
       "title": "요금제 및 사용량",
@@ -7276,7 +7326,8 @@
           "monthly": "월간 한도는 매월 1일(인도 시간)에 초기화됩니다. AI 답변은 AI 크레딧 1개를, 도우미 작업(요약, 제안, 초안, 번역)은 크레딧 1/4개를 사용합니다. 요금제 크레딧을 모두 쓰면 오래된 AI 팩부터 사용되며, 남은 팩 크레딧은 구매 후 90일이 지나 만료될 때까지 이월됩니다.",
           "warnings": "한도가 80%와 100%에 도달하면 소유자와 관리자에게 알림이 전송됩니다. 월간 메시지 및 활성 연락처 한도에 도달하면 새 캠페인과 예약 발송이 중지되며, 고객에게 보내는 답장은 막지 않습니다.",
           "expiry": "플랜이 만료되거나 취소되면 초과한 목록, 세그먼트, 플로우, 자동화는 삭제되지 않고 보관됩니다."
-        }
+        },
+        "resets": "매월 1일에 초기화됩니다."
       },
       "upgradeHintBilling": "아래 결제에서 플랜을 선택하거나 변경하세요.",
       "adjusted": "Bodhinox가 이 워크스페이스에 맞게 조정함",
@@ -7289,7 +7340,11 @@
         "soft": "참고용이며 차단하지 않습니다",
         "hard_per_file": "파일마다 확인하며 더 큰 파일은 거부됩니다",
         "per_reply": "AI 답변 하나가 읽는 지식과 대화의 양이며, 차단하지 않습니다"
-      }
+      },
+      "usageTitle": "사용량",
+      "allLimits": "모든 한도 보기",
+      "includedTitle": "포함된 기능",
+      "noLimitNote": "숫자가 하나만 표시된 항목은 요금제에 한도가 없습니다."
     },
     "iceBreakers": {
       "title": "대화 시작 문구",
@@ -7357,7 +7412,8 @@
         "hint": "JPEG 또는 PNG, 최대 5MB. 정사각형 이미지가 가장 잘 보입니다.",
         "type": "JPEG 또는 PNG 이미지를 사용하세요.",
         "tooLarge": "사진은 최대 5MB까지 가능합니다.",
-        "empty": "사진 파일이 비어 있습니다."
+        "empty": "사진 파일이 비어 있습니다.",
+        "upload": "사진 업로드"
       },
       "about": "소개",
       "descriptionField": "설명",
@@ -7392,7 +7448,8 @@
         "ONLINE_GAMBLING": "온라인 도박 및 게임",
         "PHYSICAL_GAMBLING": "오프라인 도박 및 게임",
         "OTC_DRUGS": "일반의약품"
-      }
+      },
+      "preview": "고객에게 보이는 화면"
     },
     "greenTick": {
       "title": "녹색 인증 배지 받기",
@@ -7515,7 +7572,8 @@
         "number_not_found": "해당 WhatsApp 번호를 찾을 수 없습니다."
       },
       "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
-      "ordersLink": "주문 보기"
+      "ordersLink": "주문 보기",
+      "sendThisMessage": "이 메시지 보내기"
     },
     "workingHours": {
       "title": "운영 시간 및 부재 메시지",
@@ -7535,10 +7593,10 @@
       "awayDescription": "운영 시간 외에 메시지를 보낸 고객에게 휴무 구간마다 한 번 보냅니다. 봇이나 플로우가 이미 답한 경우에는 보내지 않습니다.",
       "awayText": "부재 메시지 내용",
       "awayPlaceholder": "메시지 감사합니다! 지금은 운영 시간이 아니며, 운영을 시작하면 답장드리겠습니다.",
-      "slaLabel": "첫 답장 목표(분)",
+      "slaLabel": "첫 답장이 없으면 알림(분 후)",
       "slaHint": "대화가 이보다 오래 기다리면 소유자, 관리자, 담당자에게 알립니다.",
       "autoResolveLabel": "자동 해결 시간(시간)",
-      "autoResolveHint": "팀이 마지막으로 답한 뒤 활동이 없는 대화를 해결 처리합니다. 답장을 기다리는 고객의 대화는 해결하지 않습니다.",
+      "autoResolveHint": "팀이 마지막으로 답한 비활성 채팅은 해결 처리되며, 고객이 답장을 기다리는 채팅은 해결되지 않습니다.",
       "off": "사용 안 함",
       "save": "저장",
       "saved": "받은편지함 설정을 저장했습니다",
@@ -7546,17 +7604,20 @@
       "adminsOnly": "관리자와 소유자만 이 설정을 변경할 수 있습니다.",
       "instagramAway": {
         "label": "Instagram에서 부재 메시지 보내기",
-        "help": "같은 부재 메시지를 사용합니다. 고객 메시지 후 24시간 이내에만 보냅니다.",
+        "help": "같은 부재 메시지를 사용하며, 고객 메시지 후 24시간 이내에만 보냅니다.",
         "needsMessage": "먼저 부재 메시지를 작성하세요."
       },
       "awayMode": "운영 시간이 아닐 때",
       "awayModeCustomer": "고객에게 부재 답장 보내기",
       "awayModeNote": "채팅에 비공개 메모로 남기기(고객에게는 아무것도 보내지 않음)",
-      "awayModeHint": "WhatsApp 및 Instagram 채팅에 휴무 구간마다 한 번 적용됩니다."
+      "awayModeHint": "WhatsApp 및 Instagram 채팅에 휴무 구간마다 한 번 적용됩니다.",
+      "edit": "편집",
+      "editDay": "{day} 운영 시간 편집",
+      "done": "완료"
     },
     "routingRules": {
       "title": "배정 규칙",
-      "description": "새 대화를 자동으로 배정합니다. 위에서부터 조건을 모두 충족하는 첫 번째 활성 규칙이 담당자를 정합니다.",
+      "description": "위에서부터 처음 일치하는 규칙이 채팅 담당자를 정합니다.",
       "adminsOnly": "관리자와 소유자만 배정 규칙을 관리할 수 있습니다.",
       "loadFailed": "배정 규칙을 불러오지 못했습니다. 페이지를 새로고침해 다시 시도하세요.",
       "empty": "아직 규칙이 없습니다. 누군가 맡을 때까지 대화는 미배정 상태로 남습니다.",
@@ -7574,9 +7635,9 @@
       "unknownMember": "이전 멤버",
       "roundRobinSummary": "순환 배정: {names}",
       "reassignSummary": "{minutes, plural, other {#분}} 동안 답장이 없으면 다음 멤버에게 넘김",
-      "editTitle": "배정 규칙 편집",
-      "addTitle": "새 배정 규칙",
-      "dialogDescription": "입력한 조건을 모두 충족해야 합니다. 모두 비워 두면 모든 대화에 적용됩니다.",
+      "editTitle": "규칙 편집",
+      "addTitle": "규칙 추가",
+      "dialogDescription": "아직 아무도 맡지 않은 새 채팅을 선택한 사람에게 보냅니다.",
       "name": "이름",
       "conditions": "조건",
       "conditionsHint": "담당자도 없고 봇도 응대하지 않는 대화에 고객이 메시지를 보낼 때 확인합니다.",
@@ -7589,16 +7650,15 @@
       "hoursAny": "언제든지",
       "hoursWithin": "운영 시간 중",
       "hoursOutside": "운영 시간 외",
-      "assignTo": "배정 대상",
       "assignMode": "배정 방식",
-      "modeMember": "멤버 한 명",
-      "modeRoundRobin": "멤버 간 순환 배정",
-      "reassign": "다음 멤버에게 넘기기까지(분)",
-      "reassignHint": "그때까지 아무도 답하지 않으면 목록의 다음 멤버에게 대화를 넘깁니다. 비워 두면 그대로 둡니다.",
+      "modeMember": "한 사람",
+      "modeRoundRobin": "돌아가며",
+      "reassign": "답장이 없으면 다음 사람에게 넘기기(분)",
+      "reassignHint": "비워 두면 같은 사람이 계속 맡습니다.",
       "off": "사용 안 함",
       "cancel": "취소",
       "save": "저장",
-      "modeTeam": "팀 (순환 배정)",
+      "modeTeam": "팀",
       "team": "팀",
       "teamSummary": "팀: {team}",
       "unknownTeam": "삭제된 팀",
@@ -7629,7 +7689,35 @@
       "removeField": "조건 삭제",
       "deletedField": "삭제된 필드",
       "fieldsSummary": "{count, plural, other {연락처 조건 #개}}",
-      "fieldsOff": "연락처 정보 조건이 현재 꺼져 있습니다. 다시 켜질 때까지 이 규칙은 어떤 채팅에도 적용되지 않습니다. 규칙의 나머지 부분은 변경하거나 규칙을 끌 수 있습니다."
+      "fieldsOff": "연락처 정보 조건이 현재 꺼져 있습니다. 다시 켜질 때까지 이 규칙은 어떤 채팅에도 적용되지 않습니다. 규칙의 나머지 부분은 변경하거나 규칙을 끌 수 있습니다.",
+      "whichTitle": "어떤 채팅?",
+      "whoAll": "모든 새 채팅",
+      "sumNewChats": "새 채팅",
+      "addCondition": "다음 채팅만…",
+      "removeCondition": "{name} 제거",
+      "cond": {
+        "keywords": "단어를 언급",
+        "tags": "연락처 태그가 있음",
+        "channel": "특정 채널에서 옴",
+        "number": "특정 번호로 옴",
+        "hours": "특정 시간에 도착"
+      },
+      "whoTitle": "누가 받나요?",
+      "modeHint": {
+        "member": "조건에 맞는 모든 채팅이 이 사람에게 갑니다.",
+        "round_robin": "선택한 사람들에게 채팅을 하나씩 돌아가며 나눕니다.",
+        "team": "팀원들에게 채팅을 나눕니다."
+      },
+      "nobodyYet": "받을 사람을 선택하세요",
+      "moreOptions": "추가 옵션",
+      "nameOptional": "규칙 이름(선택)",
+      "sumMention": "{words} 언급",
+      "sumTagged": "{tags} 태그",
+      "sumOn": "{channel}에서",
+      "sumNumber": "{number}(으)로",
+      "sumWithin": "근무 시간 중",
+      "sumOutside": "근무 시간 외",
+      "unnamedNumber": "번호 {phoneNumberId}"
     },
     "teams": {
       "title": "팀",
@@ -7645,7 +7733,7 @@
       "deleteOpensTemplates": "{count, plural, other {이 팀에만 제한된 메시지 템플릿이 #개 있습니다. 삭제하면 모든 사람이 사용할 수 있게 됩니다.}}",
       "deleteFailed": "팀을 삭제하지 못했습니다.",
       "deleted": "팀이 삭제되었습니다",
-      "addTitle": "새 팀",
+      "addTitle": "팀 추가",
       "editTitle": "팀 편집",
       "dialogDescription": "팀 이름을 정하고 멤버를 선택하세요.",
       "name": "이름",
@@ -7815,7 +7903,8 @@
         "dataset": "데이터 세트 {id}",
         "saved": "전환 API 설정이 저장되었습니다",
         "saveNumber": "번호 저장",
-        "dealEvents": "리드 단계 보내기: 광고에서 온 연락처의 리드가 열리면 리드로, 성사되면 구매(리드 금액)로 보냅니다."
+        "dealEvents": "리드 단계 보내기: 광고에서 온 연락처의 리드가 열리면 리드로, 성사되면 구매(리드 금액)로 보냅니다.",
+        "dealEventsHint": "광고에서 온 리드의 열림·성사를 Meta에 보냅니다."
       },
       "disconnect": "연결 해제",
       "disconnectConfirm": "Meta 광고 연결을 해제할까요? 잠재 고객 광고 수신과 전환 전송이 중단됩니다. 저장된 결과와 잠재 고객은 유지됩니다.",
@@ -7842,7 +7931,10 @@
       "sdkFailed": "Facebook 로그인을 불러오지 못했습니다. 팝업과 facebook.com을 허용한 뒤 다시 시도하세요.",
       "loginCancelled": "Facebook 로그인이 취소되었습니다.",
       "leadsNotSubscribed": "이 페이지는 아직 잠재 고객 광고를 구독하지 않았습니다. 연결을 해제한 뒤 다시 연결해 재시도하세요.",
-      "lastError": "마지막 Meta 오류 코드: {code}"
+      "lastError": "마지막 Meta 오류 코드: {code}",
+      "reconnect": "다시 연결",
+      "reconnectConfirm": "Facebook에 다시 연결할까요?",
+      "reconnectBody": "다시 로그인하고 Facebook이 요청하는 권한을 모두 허용하세요. 그런 다음 광고 계정과 페이지를 다시 선택하고, 전환을 사용한다면 다시 켜세요. 결과와 잠재 고객은 유지됩니다."
     },
     "zoom": {
       "title": "Zoom 회의",
@@ -7889,7 +7981,8 @@
         "provider_unreachable": "Zoom에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
         "zoom_account_in_use": "이 Zoom 계정은 이미 다른 워크스페이스에 연결되어 있습니다.",
         "feature_unavailable": "온라인 회의는 현재 요금제에 포함되어 있지 않습니다."
-      }
+      },
+      "statusRow": "상태"
     },
     "shiprocket": {
       "title": "Shiprocket",
@@ -7955,7 +8048,6 @@
       "statusTokenInvalid": "액세스가 만료되었습니다. 계속 답장하려면 다시 연결하세요.",
       "statusPermissionMissing": "권한 없음: {feature}에 {scopes} 권한이 필요합니다",
       "statusDisconnected": "연결 해제됨",
-      "lastWebhook": "마지막 메시지 수신: {date}",
       "neverReceived": "아직 받은 메시지가 없습니다",
       "tokenExpires": "액세스는 자동으로 갱신됩니다. 만료: {date}",
       "commentsAvailable": "댓글 답장: 사용 가능",
@@ -8068,6 +8160,25 @@
           "planLimit": "요금제에 Instagram 계정을 더 추가할 수 없습니다.",
           "failed": "Instagram 계정을 연결할 수 없습니다. 다시 시도하세요."
         }
+      },
+      "accountsTitle": "계정",
+      "accessExpires": "액세스 만료: {date}",
+      "summary": {
+        "title": "{handle} 한눈에 보기",
+        "account": "계정",
+        "accountId": "Instagram 계정 ID",
+        "connectedWith": "연결 방식",
+        "kinds": {
+          "unified": "Meta 비즈니스 로그인",
+          "instagram_login": "Instagram 로그인",
+          "facebook_page": "Facebook 페이지"
+        },
+        "pageId": "Facebook 페이지 ID",
+        "noPage": "연결된 페이지 없음",
+        "lastMessage": "마지막으로 받은 메시지",
+        "commentsOn": "사용 가능",
+        "commentsOff": "사용 안 함",
+        "connection": "연결"
       }
     },
     "integrationHealth": {
@@ -8098,6 +8209,13 @@
         "ok": "정상",
         "attention": "확인 필요",
         "disconnected": "연결 끊김"
+      },
+      "errors": {
+        "expired": "접근 권한 만료, 다시 연결하세요",
+        "unavailable": "WhatsApp에 연결할 수 없음",
+        "health_check_failed": "마지막 확인 실패",
+        "revoke_failed": "완전히 연결 해제하지 못함",
+        "other": "문제가 발생함"
       }
     },
     "privacy": {
@@ -8150,7 +8268,7 @@
         }
       },
       "title": "개인정보 및 접근",
-      "description": "데이터를 내보내고, 지원팀 접근을 관리하고, 워크스페이스에서 나가거나 삭제하고, 계정을 삭제합니다.",
+      "description": "데이터를 내보내고, 지원팀 접근을 관리하고, 계정을 삭제하세요.",
       "stepUp": {
         "password": "현재 비밀번호",
         "code": "인증 앱 코드 또는 복구 코드",
@@ -8235,20 +8353,21 @@
         "description": "{name}의 멤버에서 빠집니다. 다른 워크스페이스로 이동합니다.",
         "start": "이 워크스페이스 나가기",
         "confirm": "지금 나가기",
-        "back": "뒤로"
+        "back": "뒤로",
+        "ownerHint": "먼저 다른 멤버에게 소유권을 넘기세요"
       },
       "create": {
-        "title": "다른 워크스페이스 만들기",
+        "title": "다른 워크스페이스 추가",
         "description": "다른 사업 등을 위해 내가 소유하는 별도의 워크스페이스를 만듭니다. 바로 전환됩니다.",
         "name": "워크스페이스 이름",
-        "submit": "워크스페이스 만들기",
+        "submit": "워크스페이스 추가",
         "slug": "링크 이름(선택)",
         "slugHint": "워크스페이스 링크는 /w/link-name 형식입니다. 비워 두면 자동으로 만듭니다."
       },
       "deleteAccount": {
         "title": "내 계정 삭제",
         "description": "로그인 정보, 이름, 이메일 주소를 삭제하고 모든 기기에서 로그아웃합니다.",
-        "start": "내 계정 삭제",
+        "start": "삭제…",
         "effects": {
           "ownership": "다른 멤버가 있는 워크스페이스를 소유하고 있으면 계정을 삭제할 수 없습니다. 먼저 소유권을 이전하세요.",
           "soleWorkspaces": "내가 유일한 멤버인 워크스페이스에는 30일 유예 기간의 삭제 요청이 생성됩니다.",
@@ -8330,7 +8449,8 @@
       "disconnectConfirm": "{name} 연결을 해제할까요? 저장된 자격 증명이 삭제됩니다. 기존 배송 기록은 유지됩니다.",
       "disconnected": "연결을 해제했습니다.",
       "disconnectFailed": "연결을 해제하지 못했습니다.",
-      "adminOnly": "관리자만 택배사 연결을 변경할 수 있습니다."
+      "adminOnly": "관리자만 택배사 연결을 변경할 수 있습니다.",
+      "betaBadge": "베타"
     },
     "openRouterPicker": {
       "title": "OpenRouter 모델",
@@ -8377,7 +8497,11 @@
       "saved": "시간을 저장했습니다",
       "saveFailed": "시간을 저장하지 못했습니다"
     },
-    "paneBack": "뒤로"
+    "paneBack": "뒤로",
+    "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요.",
+    "paneForward": "앞으로",
+    "advanced": "고급",
+    "searchSettings": "설정 검색"
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -8464,7 +8588,7 @@
       "usedTitle": "이미 사용된 초대입니다",
       "usedBody": "이 초대는 이미 수락되었습니다. 본인이 아니라면 계정 관리자에게 새 링크를 요청하세요.",
       "expiredTitle": "초대가 만료되었습니다",
-      "expiredBody": "이 초대는 만료되었습니다. 계정 관리자에게 새 초대를 요청하세요 — 몇 초면 생성됩니다.",
+      "expiredBody": "이 초대는 만료되었습니다. 계정 관리자에게 새 초대를 요청하세요. 몇 초면 생성됩니다.",
       "serverErrorTitle": "문제가 발생했습니다",
       "serverErrorBody": "지금은 이 초대를 확인할 수 없습니다. 잠시 후 페이지를 새로 고쳐 보세요."
     },
@@ -8600,10 +8724,10 @@
     "tabUsage": "사용량",
     "playground": {
       "title": "플레이그라운드",
-      "subtitle": "— 고객 입장에서 답변을 테스트하세요",
+      "subtitle": "고객 입장에서 답변을 테스트하세요",
       "reset": "초기화",
       "emptyTitle": "메시지를 보내 에이전트가 어떻게 답하는지 확인하세요.",
-      "emptyDesc": "지식베이스를 사용하며 자동 응답 봇과 똑같이 동작합니다 — 인계까지 포함해서요.",
+      "emptyDesc": "지식베이스를 사용하며 인계를 포함해 자동 응답 봇과 똑같이 동작합니다.",
       "goToSetup": "아직 설정하지 않았나요? 설정으로 이동",
       "handoff": "여기서 사람에게 인계합니다",
       "thinking": "생각 중…",
@@ -8611,7 +8735,7 @@
       "waitingHint": "제공자가 응답 중입니다. 무료 모델이 혼잡할 수 있습니다. 시간이 초과되면 메시지를 다시 시도할 수 있습니다.",
       "responseDetails": "모델: {model} · 지식 발췌: {count} · 총 {seconds}초 (검색 {retrieval}초, 모델 {generation}초)",
       "placeholder": "고객 메시지를 입력하세요…",
-      "notConfigured": "아직 에이전트가 설정되지 않았습니다 — 먼저 설정을 완료하세요.",
+      "notConfigured": "아직 에이전트가 설정되지 않았습니다. 먼저 설정을 완료하세요.",
       "noReply": "답변을 받을 수 없습니다.",
       "unreachable": "에이전트에 연결할 수 없습니다."
     },
@@ -8706,9 +8830,23 @@
       "tokensValue": "{total}(입력 {prompt}, 출력 {completion})",
       "latency": "소요 시간",
       "latencyValue": "{seconds}초",
-      "notRecorded": "기록되지 않음",
       "openConversation": "대화 열기",
-      "close": "닫기"
+      "close": "닫기",
+      "flagNames": {
+        "url_stripped": "링크를 제거함",
+        "uncovered_script": "확인할 수 없는 언어로 작성됨",
+        "claim_medical_diagnosis": "의학적 진단을 제시함",
+        "claim_dosage": "약 복용량을 안내함",
+        "claim_treatment_recommendation": "치료법을 권함",
+        "claim_medicinal_claim": "상품의 건강 효과를 주장함",
+        "claim_payment_confirmed": "결제가 확인되었다고 말함",
+        "claim_refund_processed": "환불이 처리되었다고 말함",
+        "claim_attendance_marked": "출석이 기록되었다고 말함",
+        "claim_appointment_attended": "예약에 참석했다고 말함",
+        "claim_order_shipped": "주문이 발송되었다고 말함",
+        "claim_order_delivered": "주문이 배송 완료되었다고 말함",
+        "other": "기타 안전 확인"
+      }
     },
     "tabFeatures": "어시스턴트 기능"
   },
@@ -9856,7 +9994,7 @@
     "errorDesc": "이 페이지에서 예기치 않은 오류가 발생했습니다. 다시 시도하고, 계속 발생하면 페이지를 새로 고치세요.",
     "tryAgain": "다시 시도",
     "reload": "페이지 새로 고침",
-    "goHome": "대시보드로 이동",
+    "goHome": "홈으로 이동",
     "reference": "참조: {digest}",
     "notFoundTitle": "페이지를 찾을 수 없습니다",
     "notFoundDesc": "링크가 잘못 입력되었거나 오래되었을 수 있습니다."
@@ -11147,16 +11285,16 @@
   },
   "inboxSettings": {
     "title": "받은 편지함",
-    "description": "대기열과 운영 보고서에 사용할 작업 공간 응답 목표를 설정합니다.",
+    "description": "이 시간보다 오래 기다린 채팅은 지연으로 표시됩니다.",
     "loading": "설정 로딩 중…",
     "error": "설정을 불러오거나 저장하지 못했습니다. 다시 시도하세요.",
     "retry": "다시 시도",
     "label": "응답 목표(분)",
-    "help": "1~1440분 사이의 정수를 입력하세요.",
+    "help": "1~1440.",
     "invalid": "1~1440 사이의 정수를 입력하세요.",
     "readOnly": "작업 공간 관리자만 이 설정을 변경할 수 있습니다.",
     "saving": "저장 중…",
-    "save": "목표 저장",
+    "save": "저장",
     "saved": "응답 목표가 저장되었습니다.",
     "pause": {
       "title": "상담원 답장 후 자동화",
@@ -11242,7 +11380,11 @@
       "keep": "메시지를 보관하고 삭제됨으로 표시",
       "save": "저장",
       "saved": "삭제된 메시지 설정을 저장했습니다"
-    }
+    },
+    "hoursTitle": "운영 시간",
+    "hoursDescription": "팀이 응대 가능한 시간, 운영 시간 외에 고객에게 보내는 메시지, 답장이 늦을 때 알림을 보내는 기준입니다.",
+    "assignmentTitle": "채팅 배정",
+    "assignmentDescription": "새 채팅을 누가 받는지, 상담원이 무엇을 볼 수 있는지, 사람이 응대할 때 자동화가 언제 일시 중지되는지 정합니다."
   },
   "Plan": {
     "lockedTitle": "{feature}은(는) 현재 요금제에 포함되어 있지 않습니다",
@@ -11974,7 +12116,8 @@
         "summary": "고급: 액세스 토큰으로 연결",
         "help": "Meta에서 WhatsApp 앱을 직접 관리하고 있는 경우에만 사용하세요. 전화번호 ID와 영구 액세스 토큰을 붙여 넣습니다.",
         "action": "API 정보 입력"
-      }
+      },
+      "addNumber": "번호 추가"
     },
     "settings": {
       "title": "연결된 번호",
@@ -12005,8 +12148,8 @@
       "phoneNumberIdLabel": "전화번호 ID {id}",
       "wabaIdLabel": "WABA {id}",
       "empty": "아직 연결된 번호가 없습니다.",
-      "select": "편집",
-      "selected": "편집 중",
+      "select": "보기",
+      "selected": "보는 중",
       "phoneLocked": "다른 번호를 연결하려면 번호 직접 추가를 사용하세요.",
       "ratings": {
         "GREEN": "높음",
@@ -12181,7 +12324,22 @@
       "buttonTitle": "웹사이트 버튼",
       "buttonLabel": "WhatsApp으로 채팅",
       "copySnippet": "버튼 코드 복사",
-      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
+      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요.",
+      "buttonStyle": "버튼 스타일",
+      "floatingHint": "추가한 모든 페이지의 오른쪽 아래 모서리에 떠 있습니다.",
+      "styles": {
+        "pill": "기본",
+        "icon": "로고 포함",
+        "dark": "어두운",
+        "outline": "테두리",
+        "tile": "타일",
+        "card": "카드",
+        "bar": "가로 막대",
+        "text": "텍스트 링크",
+        "floating": "플로팅 아이콘",
+        "floatingLabel": "플로팅 버튼"
+      },
+      "buttonNote": "보통 몇 분 안에 답장해요"
     },
     "calling": {
       "label": "WhatsApp 통화",
@@ -12233,7 +12391,8 @@
         "onboarded": "WhatsApp 계정이 최적화된 전송을 사용할 준비가 되었습니다.",
         "eligible": "사용하려면 WhatsApp 관리자 > 개요에서 Marketing Messages 약관에 동의한 다음 확인을 누르세요. 그때까지 메시지는 일반 전송을 사용합니다.",
         "unknown": "Meta가 이 번호의 사용 가능 여부를 아직 확인하지 않았습니다. 그때까지 메시지는 일반 전송을 사용합니다.",
-        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요."
+        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요.",
+        "unknownShort": "Meta에서 아직 확인하지 않았어요."
       },
       "check": "확인",
       "checked": "상태가 업데이트되었습니다",
@@ -12243,6 +12402,26 @@
         "invalid": "설정을 켤지 끌지 선택하세요.",
         "checkFailed": "Meta가 이 번호의 상태를 알려주지 않았습니다. 잠시 후 다시 시도하세요."
       }
+    },
+    "summary": {
+      "title": "{name} 한눈에 보기",
+      "displayName": "표시 이름",
+      "phoneNumberId": "전화번호 ID",
+      "wabaId": "WhatsApp 비즈니스 계정 ID",
+      "limit": "메시지 한도",
+      "status": "번호 상태",
+      "quality": "품질 등급",
+      "nameStatus": "표시 이름 검토",
+      "registration": "등록",
+      "notRegistered": "등록되지 않음",
+      "approved": "승인됨",
+      "inReview": "검토 중",
+      "declined": "거부됨",
+      "verify": "Meta로 확인",
+      "copy": "{label} 복사",
+      "copied": "복사됨",
+      "copyFailed": "복사하지 못했습니다",
+      "details": "Meta 지원용 세부 정보"
     }
   },
   "Commerce": {
@@ -15453,6 +15632,11 @@
     },
     "orderEdit": {
       "balanceLinkDescription": "주문 {reference} 잔액"
+    },
+    "filters": {
+      "title": "필터",
+      "clear": "필터 지우기",
+      "remove": "{name} 지우기"
     }
   },
   "Payments": {
@@ -15504,7 +15688,7 @@
       "adminOnly": "관리자만 결제 설정을 변경할 수 있습니다.",
       "whatsappPay": {
         "title": "WhatsApp Pay",
-        "intro": "고객이 WhatsApp 안에서 결제합니다. WhatsApp Manager에서 Razorpay 결제 구성을 만들고 위에서 Razorpay를 연결한 뒤 여기에 구성 이름을 입력하세요.",
+        "intro": "고객이 WhatsApp 안에서 결제합니다. WhatsApp Manager에서 Razorpay 결제 구성을 만들고 결제 제공업체에서 Razorpay를 연결한 뒤 아래에 구성 이름을 입력하세요.",
         "enabled": "채팅에서 결제",
         "configurationName": "구성 이름",
         "configurationHelp": "WhatsApp Manager의 결제 구성에 표시된 그대로 입력하세요.",
@@ -15526,7 +15710,7 @@
         "checkAgain": "다시 확인",
         "saved": "WhatsApp Pay 설정을 저장했습니다.",
         "saveFailed": "WhatsApp Pay 설정을 저장하지 못했습니다.",
-        "razorpayNeeded": "채팅 결제를 켜기 전에 위에서 Razorpay를 연결하세요.",
+        "razorpayNeeded": "채팅 결제를 켜기 전에 Razorpay를 연결하세요.",
         "numberDisconnected": "이 번호는 연결이 끊겼습니다. WhatsApp Pay를 사용하려면 다시 연결하세요."
       },
       "payu": {
@@ -15555,7 +15739,8 @@
         "useRazorpay": "Razorpay 사용",
         "defaultSaved": "결제 링크 제공업체가 변경되었습니다",
         "adminOnly": "소유자와 관리자만 PayU 설정을 변경할 수 있습니다."
-      }
+      },
+      "statusRow": "상태"
     },
     "list": {
       "title": "결제",
@@ -16009,7 +16194,8 @@
         "no_refresh_token": "Google에서 지속 접근 권한을 주지 않았습니다. Google 계정에서 앱을 제거한 뒤 다시 연결하세요.",
         "no_email": "Google에서 이 계정의 확인된 이메일을 제공하지 않았습니다.",
         "provider_unreachable": "Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
-      }
+      },
+      "statusRow": "상태"
     },
     "commerceFollowups": {
       "title": "결제 이탈 추가 알림",
@@ -16096,7 +16282,7 @@
     },
     "campaign_finished": {
       "label": "캠페인 완료",
-      "description": "내가 볼 수 있는 브로드캐스트 발송이 끝났습니다."
+      "description": "내가 볼 수 있는 캠페인 발송이 끝났습니다."
     },
     "template_rejected": {
       "label": "템플릿 거부",
@@ -16232,14 +16418,14 @@
     "used": "{used} 사용 중",
     "usedOfLimit": "{limit} 중 {used} 사용 중",
     "meterLabel": "사용한 저장 공간",
-    "libraryCount": "{count, plural, =0 {라이브러리에 파일이 없습니다} other {라이브러리에 파일 #개 ({size})}}",
+    "libraryCount": "{count, plural, =0 {아직 파일이 없습니다} other {파일 #개}}",
     "manage": "파일 관리",
     "manageTitle": "미디어 라이브러리 관리",
     "manageDescription": "상담원은 자신이 업로드한 파일을, 관리자는 모든 파일을 삭제할 수 있습니다. 최근 {days}일 이내 메시지, 템플릿 또는 플로우에서 사용 중인 파일은 라이브러리에서만 제거됩니다.",
     "deleteAction": "삭제"
   },
   "NotificationPreferences": {
-    "title": "알림 설정",
+    "title": "알림",
     "description": "앱과 이메일 요약에서 받을 알림을 선택하세요. 이 설정은 나에게만 적용됩니다.",
     "loading": "설정을 불러오는 중…",
     "loadFailed": "알림 설정을 불러오지 못했습니다.",
@@ -16336,7 +16522,6 @@
     "subscription": {
       "current": "구독: {plan}",
       "none": "구독 없음",
-      "noneHint": "아래에서 플랜을 선택해 구독하세요.",
       "status": {
         "trialing": "체험",
         "active": "활성",
@@ -16366,7 +16551,16 @@
         "cancel": "결제 대행사와 취소를 확인하는 중입니다. 필요하면 다시 요청할 수 있습니다."
       },
       "pay": "지금 결제",
-      "cancel": "구독 취소"
+      "cancel": "구독 취소",
+      "changePlan": "요금제 변경",
+      "choosePlan": "요금제 선택",
+      "price": "요금제 가격",
+      "priceValue": "{price} / {per}",
+      "billingDate": "다음 결제일",
+      "noneShort": "아직 유료 요금제가 없습니다.",
+      "statusLabel": "상태",
+      "featuresLabel": "포함된 기능",
+      "featuresValue": "{total}개 중 {included}개"
     },
     "plans": {
       "title": "플랜 선택",
@@ -16513,7 +16707,8 @@
       "choose": "플랜 선택",
       "extend": "결제 수단을 추가하면 무료 체험이 {days}일로 연장됩니다.",
       "addPaymentMethod": "결제 수단 추가"
-    }
+    },
+    "adminsOnly": "결제 권한이 있는 워크스페이스 소유자와 관리자만 볼 수 있습니다."
   },
   "AiAgentFoundation": {
     "tones": {
@@ -16658,7 +16853,7 @@
     "uploadedTruncated": "파일을 추가했습니다. 내용이 너무 길어 앞부분만 저장했습니다.",
     "recrawlQueued": "새로 고침을 대기열에 추가했습니다.",
     "deleted": "소스를 삭제했습니다.",
-    "actionFailed": "문제가 발생했습니다. 다시 시도해 주세요.",
+    "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
     "recrawl": "다시 크롤링",
     "reindex": "다시 색인",
     "deleteLabel": "{title} 삭제",
@@ -20340,11 +20535,9 @@
     "medianEditHint": "변경된 텍스트 비율(중앙값)",
     "summaries": "요약",
     "routedToStaff": "직원에게 전달",
-    "tokensThisMonth": "이번 달 AI 토큰",
     "assessments": "평가: AI 모델 {model}건, 키워드 매칭 {keyword}건.",
     "guardFlags": "작동한 안전 검사",
     "noFlags": "작동한 안전 검사가 없습니다.",
-    "autonomyNote": "이 수치는 직원이 제안에 얼마나 의존하는지 보여 줍니다. 사람이 보내기를 누르기 전에는 아무것도 고객에게 전송되지 않습니다.",
     "flags": {
       "pii_redacted": "AI 호출 전에 개인정보를 가림",
       "injection_marker": "고객 또는 문서 내용에서 지시문 같은 텍스트 발견",
@@ -22246,12 +22439,13 @@
       "turnOff": "{channel} 끄기",
       "connect": "연결",
       "manage": "관리",
-      "disconnectFirst": "메시지를 놓치지 않도록 {channel}을(를) 끄기 전에 연결을 해제하세요.",
       "lastChannel": "채널을 하나 이상 켜 두세요.",
       "adminOnly": "관리자만 채널을 변경할 수 있습니다.",
       "notIncluded": "현재 요금제에는 Instagram이 포함되어 있지 않습니다.",
       "notAvailableYet": "Instagram은 아직 사용할 수 없습니다.",
-      "saved": "채널이 업데이트되었습니다"
+      "saved": "채널이 업데이트되었습니다",
+      "useChannel": "{channel} 사용",
+      "useChannelHint": "전용 인박스, 플로우, 자동화가 생깁니다."
     },
     "errors": {
       "invalid_request": "켜거나 끌 채널을 선택하세요.",
@@ -24079,11 +24273,11 @@
     }
   },
   "AiStudio": {
-    "title": "AI",
+    "title": "Khaga AI",
     "description": "대신 답장하는 에이전트, 에이전트가 아는 내용, 그리고 얼마나 잘하고 있는지 확인하세요.",
-    "newAgent": "새 에이전트",
+    "newAgent": "에이전트 추가",
     "addSource": "소스 추가",
-    "sectionsLabel": "AI 섹션",
+    "sectionsLabel": "Khaga AI 섹션",
     "tabs": {
       "agents": "에이전트",
       "knowledge": "지식",
@@ -24111,7 +24305,7 @@
       "orderHint": "대화마다 에이전트 한 명이 답합니다. 이미 그 대화에 답한 에이전트가 먼저이고, 없으면 해당 채널과 시간에 켜져 있는 이 목록의 첫 번째 에이전트가 답합니다.",
       "emptyTitle": "아직 에이전트가 없습니다",
       "emptyBody": "에이전트는 지식 베이스를 사용해 고객에게 대신 답합니다.",
-      "createFirst": "에이전트 만들기",
+      "createFirst": "에이전트 추가",
       "noMatchTitle": "일치하는 에이전트가 없습니다",
       "noMatchBody": "다른 검색어나 필터를 사용해 보세요.",
       "clearFilters": "필터 지우기",
@@ -24154,15 +24348,15 @@
       "moveDown": "아래로 이동",
       "delete": "삭제",
       "readOnly": "관리자만 에이전트를 변경할 수 있습니다.",
-      "defaultHint": "처음부터 있던 에이전트입니다. 지침, 어조, 인계 규칙은 설정에 있는 내용을 사용합니다.",
+      "defaultHint": "처음부터 있던 에이전트입니다. 지침, 어조, 인계 규칙은 설정 › AI 설정에 있는 내용을 사용합니다.",
       "deleteTitle": "{name}을(를) 삭제할까요?",
       "deleteOn": "이 에이전트는 켜져 있습니다. 즉시 고객 응답을 멈춥니다.",
       "deleteOff": "이 에이전트와 설정이 삭제됩니다.",
       "deleteConfirm": "에이전트 삭제",
       "toasts": {
-        "created": "에이전트를 만들었습니다. 준비되면 켜세요.",
+        "created": "에이전트를 추가했습니다. 준비되면 켜세요.",
         "saved": "에이전트를 저장했습니다",
-        "duplicated": "{name}을(를) 만들었습니다. 지금은 꺼져 있습니다.",
+        "duplicated": "{name}을(를) 추가했습니다. 지금은 꺼져 있습니다.",
         "deleted": "에이전트를 삭제했습니다",
         "on": "{name}이(가) 켜져 고객에게 답하고 있습니다",
         "off": "{name}이(가) 꺼졌습니다",
@@ -24182,10 +24376,14 @@
         "asset_unavailable": "AI가 보낼 수 없는 메시지가 있습니다. 다른 메시지를 선택하세요."
       },
       "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다.",
-      "count": "{channel} {total}개 중 {on}개"
+      "count": "{channel} {total}개 중 {on}개",
+      "title": "내 에이전트",
+      "rowHandled": "채팅",
+      "rowSolved": "AI가 해결",
+      "toneUnset": "설정 안 됨"
     },
     "editor": {
-      "newTitle": "새 에이전트",
+      "newTitle": "에이전트 추가",
       "editTitle": "{name} 편집",
       "name": "이름",
       "namePlaceholder": "예: 마야",
@@ -24210,7 +24408,7 @@
       "from": "시작",
       "to": "종료",
       "timezone": "시간은 받은편지함 설정의 시간대를 따릅니다.",
-      "create": "에이전트 만들기",
+      "create": "에이전트 추가",
       "save": "변경 사항 저장",
       "errors": {
         "name": "다른 에이전트가 쓰지 않는 이름을 입력하세요.",
@@ -24227,7 +24425,7 @@
         "hint": "비즈니스나 에이전트의 목표를 설명하세요. 역할, 이름, 지침을 채워 드리니 검토하세요.",
         "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
         "apply": "채우기",
-        "filled": "채웠습니다. 검토 후 만드세요.",
+        "filled": "채웠습니다. 검토 후 추가하세요.",
         "name": "{role, select, sales {영업} support {지원} bookings {예약} orders {주문} other {일반}} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
       },
@@ -24260,7 +24458,14 @@
         "followupLabel": "후속 메시지",
         "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
       },
-      "webchatToggle": "웹사이트 채팅에서 답변"
+      "webchatToggle": "웹사이트 채팅에서 답변",
+      "sections": {
+        "label": "에이전트 섹션",
+        "about": "정보",
+        "where": "위치와 시간",
+        "replies": "답변",
+        "handover": "담당자 연결"
+      }
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -24296,7 +24501,8 @@
       "phoneSubtitle": "테스트 채팅",
       "wouldSendSaved": "저장된 메시지 ‘{name}’을(를) 보냅니다",
       "wouldSendTemplate": "템플릿 ‘{name}’을(를) 보냅니다",
-      "wouldSendFile": "파일 ‘{name}’을(를) 보냅니다"
+      "wouldSendFile": "파일 ‘{name}’을(를) 보냅니다",
+      "safe": "나에게만 보여요. 아무것도 전송되지 않아요."
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -24758,10 +24964,10 @@
       "saved": "저장했습니다.",
       "failed": "저장하지 못했습니다. 다시 시도하세요.",
       "loadFailed": "AI가 답변하는 곳을 불러오지 못했습니다.",
-      "newAgentHint": "에이전트를 만든 뒤 답변할 번호와 계정을 정확히 고르세요.",
+      "newAgentHint": "에이전트를 추가한 뒤 답변할 번호와 계정을 정확히 고르세요.",
       "blocked": {
         "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
-        "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
+        "not_set_up": "설정 안 됨: 먼저 설정 › AI 설정에서 모델을 추가하세요.",
         "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
         "paused": "워크스페이스 전체에서 AI가 일시 중지되었습니다."
       },
@@ -24770,7 +24976,7 @@
         "onMore": "{agent}이(가) 여기서 답변하며, 시간대별로 {count}개 더 있습니다",
         "off": "꺼짐: 메시지는 팀에게 갑니다",
         "noAgent": "켜져 있지만 에이전트가 에이전트 탭에서 꺼져 있습니다",
-        "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요",
+        "notSetUp": "설정 안 됨: 설정 › AI 설정에서 모델을 추가하세요",
         "plan": "요금제에 AI 답변이 포함되어 있지 않습니다",
         "paused": "일시 중지: 워크스페이스 전체에서 AI가 꺼져 있습니다",
         "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다",
@@ -24791,9 +24997,9 @@
       "line": "고객에게 AI 답변: {state}",
       "on": "켜짐",
       "off": "꺼짐",
-      "hintOn": "채널 탭에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
+      "hintOn": "설정 › AI 채널에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
       "hintOff": "일시 중지: 메시지는 팀에게 갑니다.",
-      "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요.",
+      "notSetUp": "설정 안 됨: 설정 › AI 설정에서 모델을 추가하세요.",
       "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
       "openSetup": "설정 열기",
       "toastOn": "AI가 고객에게 답변하고 있습니다.",
@@ -24844,6 +25050,43 @@
         "file_missing": "보내지 않음: 삭제된 파일입니다.",
         "unsupported_file": "보내지 않음: AI가 보낼 수 없는 파일 형식입니다."
       }
+    },
+    "setupCard": {
+      "title": "Khaga AI 설정하기",
+      "body": "AI 제공업체를 연결하고 비즈니스 정보를 추가하면 에이전트가 답장할 수 있습니다.",
+      "action": "설정 열기"
+    },
+    "alive": {
+      "label": "Khaga",
+      "poke": "Khaga. 더 들으려면 누르세요.",
+      "awake": "깨어 있어요. 고객에게 답하고 있어요.",
+      "asleep": "쉬고 있어요. 저를 켜면 고객에게 답할게요.",
+      "setup": "아직 설정되지 않았어요. 설정 › AI 설정에서 모델을 추가하면 깨어날게요.",
+      "chats": "채팅 {handled}개를 처리했고 {solved}개는 사람 없이 해결했어요.",
+      "busiest": "가장 바쁜 에이전트는 {name}입니다. 채팅 {count}개를 맡았어요.",
+      "team": "지금 에이전트 {count}개가 켜져 있어요.",
+      "listening": "듣고 있어요.",
+      "thinking": "생각해 볼게요.",
+      "answered": "제 답변이에요.",
+      "handover": "이건 사람에게 넘길게요.",
+      "ask": "고객이 물어볼 만한 것을 물어보세요",
+      "askHint": "{name} 테스트입니다. 고객에게 전송되지 않아요.",
+      "send": "Khaga에게 묻기",
+      "openSetup": "설정 열기",
+      "wake": "Khaga 깨우기",
+      "reconnectLine": "{name}을(를) 다시 연결해야 해요.",
+      "reconnect": "다시 연결",
+      "noAgentLine": "지금 {name}에는 답하는 에이전트가 없어요.",
+      "chooseAgent": "에이전트 선택",
+      "unansweredLine": "이 고객에게는 답하지 못했어요.",
+      "askedCount": "{count}번 물어봤어요",
+      "teach": "답을 알려 주세요",
+      "teachSave": "Khaga에게 알려 주기",
+      "cancel": "취소",
+      "thanksAdmin": "고마워요. 기억해 둘게요.",
+      "thanksAgent": "고마워요. 이제 관리자가 제 지식에 추가할 수 있어요.",
+      "next": "다음",
+      "count": "{n}/{total}"
     }
   },
   "SettingsRedesign": {
@@ -24851,8 +25094,10 @@
       "label": "저장하지 않은 변경 사항",
       "unsaved": "저장하지 않은 변경 사항",
       "discard": "취소",
-      "save": "변경 사항 저장",
-      "leaveConfirm": "저장하지 않은 변경 사항이 있습니다. 이 섹션을 떠나고 변경 사항을 버릴까요?"
+      "save": "저장",
+      "leaveConfirm": "저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이 섹션을 나갈까요?",
+      "cancel": "취소",
+      "leave": "저장하지 않고 나가기"
     },
     "profile": {
       "language": "언어",
@@ -24866,14 +25111,14 @@
       "regionFormatFailed": "숫자 및 날짜 형식을 저장하지 못했습니다."
     },
     "workspace": {
-      "title": "워크스페이스",
+      "title": "일반",
       "description": "팀 전체에 적용되는 정보입니다.",
       "loadFailed": "워크스페이스 설정을 불러오지 못했습니다.",
       "loading": "불러오는 중",
       "adminsOnly": "관리자와 소유자만 이 설정을 변경할 수 있습니다.",
       "name": "워크스페이스 이름",
       "nameHint": "팀원에게 표시되는 이름",
-      "timezoneHint": "이 워크스페이스의 모든 날짜와 시간에 사용됩니다: 받은편지함, 예약, 캠페인, 자동화, 보고서",
+      "timezoneHint": "이 워크스페이스의 모든 날짜와 시간에 사용됩니다",
       "language": "기본 언어",
       "languageHint": "직접 언어를 고르지 않은 멤버에게 적용",
       "languageUnset": "설정 안 함 (앱 기본값)",
@@ -24894,10 +25139,17 @@
         "slugTaken": "다른 워크스페이스가 이미 이 링크 이름을 사용하고 있습니다."
       },
       "link": "워크스페이스 링크",
-      "linkHint": "팀을 로그인 화면으로 안내한 뒤 이 워크스페이스로 이동합니다",
+      "linkHint": "변경하면 이전 링크가 작동하지 않습니다",
       "linkNote": "링크 이름을 바꾸면 이전 링크는 더 이상 작동하지 않습니다.",
       "copyLink": "링크 복사",
-      "linkCopied": "링크를 복사했습니다"
+      "linkCopied": "링크를 복사했습니다",
+      "hoursEdit": "운영 시간 편집",
+      "detailsTitle": "워크스페이스 정보",
+      "regionTitle": "지역 및 언어",
+      "dangerTitle": "나가기 또는 삭제",
+      "localTime": "현지 시간",
+      "openToday": "오늘 운영 시간",
+      "alwaysOpen": "항상 운영"
     },
     "notifications": {
       "checkFields": "표시된 항목을 확인하세요",
@@ -24936,7 +25188,13 @@
       "testBody": "테스트 알림입니다.",
       "testShown": "테스트 알림을 표시했습니다",
       "testNeedsPermission": "먼저 푸시 또는 브라우저 알림을 켜세요.",
-      "testFailed": "테스트 알림을 보내지 못했습니다."
+      "testFailed": "테스트 알림을 보내지 못했습니다.",
+      "groups": {
+        "chats": "대화",
+        "campaigns": "캠페인 및 템플릿",
+        "bookings": "예약",
+        "workspace": "자동화 및 워크스페이스"
+      }
     },
     "audit": {
       "description": "누가 언제 무엇을 바꿨는지 보여 줍니다. 항목에는 식별자와 숫자만 표시되며 메시지 내용은 표시되지 않습니다.",
@@ -24966,12 +25224,16 @@
         "integrations": "연동",
         "settings": "설정",
         "other": "기타"
-      }
+      },
+      "on": "켜짐",
+      "off": "꺼짐",
+      "yes": "예",
+      "no": "아니요"
     },
     "team": {
       "tabs": "팀 섹션",
       "members": "멤버",
-      "groups": "그룹",
+      "groups": "팀 목록",
       "permissions": "권한",
       "seats": "{total}석 중 {used}석 사용 중",
       "seatsOnPlan": "{plan} 요금제 {total}석 중 {used}석 사용 중"
@@ -25030,7 +25292,8 @@
           "text": "이벤트가 생길 때마다 내 시스템으로 보냅니다."
         },
         "metaAds": {
-          "name": "Meta 광고"
+          "name": "Meta 광고",
+          "text": "WhatsApp 채팅을 여는 광고를 운영합니다."
         },
         "apiKeys": {
           "name": "API 키",
@@ -25039,9 +25302,25 @@
         "crm": {
           "name": "CRM",
           "text": "새 연락처를 CRM으로 보냅니다."
+        },
+        "mailchimp": {
+          "text": "연락처를 이메일 잠재고객으로 보냅니다."
+        },
+        "payu": {
+          "text": "PayU로 결제 링크를 보냅니다."
+        },
+        "whatsappPay": {
+          "text": "고객이 WhatsApp 안에서 결제합니다."
         }
       },
-      "connect": "연결"
+      "connect": "연결",
+      "groups": {
+        "shops": "온라인 쇼핑몰",
+        "delivery": "회의 및 배송",
+        "marketing": "광고, 시트 및 연락처",
+        "tools": "기타 도구"
+      },
+      "healthHint": "각 연결의 최근 활동 및 오류"
     },
     "quickReplies": {
       "search": "빠른 답장 검색",
@@ -25591,7 +25870,7 @@
       "quiet-hours": "방해 금지 시간",
       "appearance": "화면 모드",
       "privacy": "개인정보 및 접근",
-      "workspace": "워크스페이스",
+      "workspace": "일반",
       "workspace-language": "기본 언어",
       "time-zone": "시간대",
       "channels": "채널",
@@ -25599,43 +25878,49 @@
       "whatsapp-numbers": "전화번호",
       "instagram": "Instagram",
       "webchat": "웹사이트 채팅",
-      "members": "팀원",
+      "members": "팀",
       "invite": "팀원 초대",
-      "inbox": "받은 편지함",
+      "inbox": "운영 시간",
       "working-hours": "근무 시간",
       "away-message": "부재 메시지",
       "reply-target": "응답 시간 목표",
       "routing": "라우팅 규칙",
       "automation-pause": "자동화 일시 중지",
       "handoff-reminder": "담당자를 기다리는 채팅 알림",
-      "assignment": "배정 방식",
+      "assignment": "채팅 배정",
       "visibility": "상담원 공개 범위",
       "media": "미디어 라이브러리",
       "templates": "템플릿",
       "quick-replies": "빠른 답장",
-      "fields": "필드 및 태그",
+      "fields": "태그",
       "conversion-events": "전환 이벤트",
-      "deals": "리드 및 통화",
-      "ai": "AI 어시스턴트",
-      "ai-setup": "AI 제공업체 및 모델",
+      "deals": "통화",
+      "ai": "AI 동작 방식",
+      "ai-setup": "AI 설정",
       "ai-knowledge": "AI 지식",
-      "ai-channels": "AI가 답변하는 곳",
+      "ai-channels": "AI 채널",
       "ai-activity": "AI 활동",
       "ai-usage": "AI 사용량",
       "integrations": "연동",
-      "payments": "결제",
+      "payments": "결제 제공업체",
       "connections": "미팅 및 배송",
-      "ads": "광고",
+      "ads": "Meta 광고",
       "api": "API 및 웹훅",
       "webhooks": "웹훅",
-      "plan": "요금제 및 사용량",
+      "plan": "요금제 및 결제",
       "audit-log": "감사 로그",
       "contact-fields": "연락처 필드",
       "store-settings": "스토어 설정",
       "booking-settings": "예약 설정",
       "needs-review": "검토 필요",
       "consent-keywords": "수신 거부 키워드",
-      "send-guard": "방해 금지 시간 및 마케팅 한도"
+      "send-guard": "방해 금지 시간 및 마케팅 한도",
+      "assignment-mode": "배정 방식",
+      "accent-color": "강조 색상",
+      "invoices": "청구서",
+      "billing-details": "청구 정보",
+      "workspace-attributes": "워크스페이스 속성",
+      "consent-policy": "수신 거부 범위 및 개인정보 문구"
     }
   },
   "Workspaces": {
@@ -25643,7 +25928,7 @@
     "subtitle": "내가 속한 모든 워크스페이스입니다. 작업할 워크스페이스를 여세요.",
     "switchTitle": "워크스페이스 전환",
     "all": "모든 워크스페이스",
-    "create": "워크스페이스 만들기",
+    "create": "워크스페이스 추가",
     "cancel": "취소",
     "loading": "워크스페이스를 불러오는 중…",
     "loadFailed": "워크스페이스를 불러올 수 없습니다.",
@@ -25719,7 +26004,7 @@
   "AiUsage": {
     "title": "이번 달 사용량",
     "description": "이번 달 워크스페이스에서 사용한 AI 크레딧과 토큰입니다.",
-    "period": "이번 달 현재까지. {date}에 초기화됩니다.",
+    "period": "{date}에 초기화",
     "download": "CSV 다운로드",
     "loadFailed": "AI 사용량을 불러오지 못했습니다.",
     "key": {
@@ -25729,8 +26014,8 @@
     },
     "keyHint": {
       "platform": "답장은 Bodhinox의 AI 계정으로 작성됩니다.",
-      "workspace": "답장은 내 제공업체 계정으로 작성되며, 비용은 제공업체가 청구합니다.",
-      "none": "고객에게 답하려면 설정에서 AI를 설정하세요."
+      "workspace": "답장 비용은 제공업체가 청구합니다.",
+      "none": "고객에게 답하려면 설정 › AI 설정에서 AI를 설정하세요."
     },
     "credits": "AI 크레딧",
     "tokens": "AI 토큰",
@@ -25740,11 +26025,10 @@
     "creditsPlanPacks": "요금제에 매월 {plan} 크레딧, 크레딧 팩에서 {packs} 크레딧이 추가됩니다.",
     "creditsRunOut": "이 속도라면 {date}경 크레딧이 소진됩니다.",
     "tokensRunOut": "이 속도라면 {date}경 토큰 예산이 소진됩니다.",
-    "tokensHint": "지식 색인은 토큰에 포함되지 않습니다.",
     "empty": "이번 달 AI 사용 내역이 아직 없습니다.",
     "emptyHint": "AI가 답장하고, 팀을 돕고, 지식을 색인하면 여기에 표시됩니다.",
     "byFeature": "기능별",
-    "byFeatureHint": "지식 색인은 요금제에 포함되며 크레딧을 사용하지 않습니다.",
+    "byFeatureHint": "지식 색인은 요금제에 포함됩니다. 크레딧을 사용하지 않으며 토큰에도 포함되지 않습니다.",
     "features": {
       "replies": "고객 답장",
       "helpers": "팀 도우미",
@@ -25792,7 +26076,7 @@
     "headline": "무엇을 도와드릴까요?",
     "recent": "최근 메시지",
     "ask": "질문하기",
-    "askHint": "Khaga 지원이 먼저 답하고, 팀도 도와드려요",
+    "askHint": "Khaga Support가 바로 답합니다. 팀은 보통 영업일 기준 하루 안에 답합니다.",
     "searchLabel": "도움말 검색",
     "searchPlaceholder": "도움말 검색",
     "searchFailed": "지금은 검색할 수 없습니다. 다시 시도하세요.",
@@ -26021,6 +26305,12 @@
       "unavailable": "지금은 테스트 케이스를 확인할 수 없습니다.",
       "retry": "다시 시도",
       "sendWithout": "없이 보내기"
+    },
+    "pageHelp": "이 페이지 도움말",
+    "replyTime": "팀은 보통 영업일 기준 하루 안에 답합니다.",
+    "solved": {
+      "ask": "궁금한 점이 해결되었나요?",
+      "yes": "네, 감사합니다"
     }
   },
   "AutomationKeywords": {
@@ -26309,7 +26599,7 @@
         "teaserDelay": "다음 시간(초) 후 표시",
         "teaserNeedsLauncher": "말풍선을 표시하려면 채팅 버튼이 필요하지만 현재 꺼져 있습니다.",
         "scheduleTitle": "일정",
-        "scheduleHint": "설정 > 받은 편지함의 운영 시간을 사용합니다. 이미 채팅이 있는 방문자에게는 항상 위젯이 표시됩니다.",
+        "scheduleHint": "설정 > 운영 시간의 시간을 사용합니다. 이미 채팅이 있는 방문자에게는 항상 위젯이 표시됩니다.",
         "scheduleLabel": "위젯 표시 시간",
         "schedule": {
           "always": "항상",
@@ -27398,7 +27688,7 @@
   },
   "ChatLinks": {
     "title": "추적 채팅 링크 및 QR 코드",
-    "footer": "고객이 (ref ...) 부분을 지우지 않고 메시지를 보낸 경우에만 채팅으로 집계됩니다. 클릭 기록은 90일 동안 보관됩니다.",
+    "footer": "고객이 메시지 끝의 짧은 코드를 지우지 않고 보낸 경우에만 채팅으로 집계됩니다. 클릭 기록은 90일 동안 보관됩니다.",
     "newLink": "새 추적 링크",
     "editLink": "추적 링크 편집",
     "formDesc": "포스터, 게시물, 페이지마다 링크를 하나씩 만들고 어떤 링크로 고객이 오는지 확인하세요.",

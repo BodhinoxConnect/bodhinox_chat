@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import { createClient } from '@/lib/data/client';
 import { Button } from '@/components/ui/button';
@@ -16,9 +16,9 @@ import {
 } from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup } from './settings-row';
 
-export function SessionsCard() {
+/** "Sign out of all devices" (this one included): the last row of "Where you're signed in", with its confirm dialog. */
+export function SignOutAllRow() {
   const t = useTranslations('Settings.profile');
   const db = createClient();
   const [open, setOpen] = useState(false);
@@ -46,10 +46,7 @@ export function SessionsCard() {
 
   return (
     <>
-      <SettingsGroup title={<><LogOut className="size-4 text-primary rtl:-scale-x-100" />
-            {t('sessionsTitle')}</>} footer={t('sessionsDesc')}>
-        <GroupedListRow destructive title={t('signOutAll')} onClick={() => setOpen(true)} />
-      </SettingsGroup>
+      <GroupedListRow destructive title={t('signOutAll')} onClick={() => setOpen(true)} />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

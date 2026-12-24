@@ -32,7 +32,7 @@ export function ErrorState({ error, retry }: { error: unknown; retry: () => void
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 py-10">
       <Card className="border-border bg-card w-full max-w-md">
-        <CardHeader className="items-center text-center">
+        <CardHeader>
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10">
             <AlertTriangle className="h-6 w-6 text-amber-500" />
           </div>

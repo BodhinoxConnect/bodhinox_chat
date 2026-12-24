@@ -11,8 +11,10 @@ import { fixtures, login } from './fixtures';
 test.describe('meetings and shipping without provider configuration', () => {
   test('Settings shows Zoom as not available and Shiprocket as not connected', async ({ page }) => {
     await login(page, fixtures().users.owner);
-    await page.goto('/settings?tab=connections');
+    // Each app opens on its own page of Settings > Integrations.
+    await page.goto('/settings?tab=integrations&app=zoom');
     await expect(page.getByText('Not available on this deployment').first()).toBeVisible();
+    await page.goto('/settings?tab=integrations&app=shiprocket');
     await expect(page.getByText('Not connected').first()).toBeVisible();
     // The Shiprocket connection form is offered to admins.
     await expect(page.getByLabel(/API user email/i).first()).toBeVisible();
@@ -31,7 +33,7 @@ test.describe('meetings and shipping without provider configuration', () => {
     await login(page, fixtures().users.owner);
     await page.goto(`/commerce/orders/${unshippedOrderId}`);
     await expect(page.getByRole('button', { name: 'Mark as shipped' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Create shipment/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Add shipment/i })).toHaveCount(0);
     const detail = await page.request.get(`/api/commerce/orders/${unshippedOrderId}`);
     expect(detail.status()).toBe(200);
   });

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Label } from '@/components/ui/label';
+import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -18,7 +18,7 @@ import {
 } from '@/lib/ai/handoff-options';
 import type { AccountMember } from '@/types';
 
-const trigger = 'min-h-11 w-full sm:min-h-9';
+const trigger = `${groupedControl} min-h-9 w-auto gap-1.5 pe-1 text-muted-foreground`;
 const MODE_LABEL = { off: 'modeNone', workspace: 'modeWorkspace', custom: 'modeCustom' } as const;
 const TARGET_LABEL = { default: 'toDefault', person: 'toPerson', queue: 'toQueue', last_handler: 'toLastHandler' } as const;
 
@@ -55,47 +55,40 @@ export function HandoffOptionsFields({ value, onChange, disabled, error, idPrefi
   };
 
   return (
-    <div className="space-y-4" data-testid="handoff-options">
-      <h3 className="text-sm font-semibold">{t('title')}</h3>
-      <div className="space-y-1.5">
-        <p className="text-sm font-medium">{t('messageLabel')}</p>
+    <div data-testid="handoff-options">
+     <GroupedList header={<h3>{t('title')}</h3>}
+      footer={<>{value.to === 'last_handler' ? `${t('toLastHandlerHint')} ` : ''}{t('toHint')}</>}>
+      <GroupedListField stacked label={t('messageLabel')}
+        hint={value.mode === 'workspace' ? <>{t('messageHint')} {t('modeWorkspaceHint')}</> : t('messageHint')}>
         <SegmentedControl<HandoffMessageMode>
           aria-label={t('messageLabel')}
           value={value.mode}
           onValueChange={(mode) => set({ mode })}
           options={HANDOFF_MESSAGE_MODES.map((mode) => ({ value: mode, label: t(MODE_LABEL[mode]), disabled }))}
         />
-        <p className="text-xs text-muted-foreground">{t('messageHint')}</p>
-        {value.mode === 'workspace' && <p className="text-xs text-muted-foreground">{t('modeWorkspaceHint')}</p>}
-      </div>
+      </GroupedListField>
 
       {value.mode === 'custom' && (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-message`}>{t('customLabel')}</Label>
+        <GroupedListField stacked label={t('customLabel')} htmlFor={`${idPrefix}-message`}>
           <Textarea id={`${idPrefix}-message`} rows={3} value={value.message} placeholder={t('customPlaceholder')} disabled={disabled}
             maxLength={HANDOFF_MESSAGE_MAX_CHARS} aria-invalid={messageError ? true : undefined} aria-describedby={`${idPrefix}-message-help`}
             onChange={(e) => set({ message: e.target.value })} />
-          <div id={`${idPrefix}-message-help`} className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
+          <div id={`${idPrefix}-message-help`} className="flex w-full items-start justify-between gap-3 text-xs text-muted-foreground">
             {messageError ? <span role="alert" className="font-medium text-destructive">{messageError}</span>
               : <span>{showInstagramNote && utf8Bytes(text) > INSTAGRAM_MESSAGE_MAX_BYTES ? t('instagramTooLong') : ''}</span>}
             <span className="shrink-0 tabular-nums">{t('counter', { count: [...text].length, max: HANDOFF_MESSAGE_MAX_CHARS })}</span>
           </div>
-        </div>
+        </GroupedListField>
       )}
 
       {value.mode !== 'off' && (
-        <div className="flex items-start justify-between gap-3">
-          <span className="min-w-0 text-sm">
-            <span className="block font-medium" id={`${idPrefix}-sensitive`}>{t('onSensitive')}</span>
-            <span className="block text-xs text-muted-foreground">{t('onSensitiveHint')}</span>
-          </span>
+        <GroupedListField label={t('onSensitive')} hint={t('onSensitiveHint')} labelId={`${idPrefix}-sensitive`}>
           <Switch checked={value.onSensitive} disabled={disabled} aria-labelledby={`${idPrefix}-sensitive`}
             onCheckedChange={(v: boolean) => set({ onSensitive: v })} />
-        </div>
+        </GroupedListField>
       )}
 
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-to`}>{t('toLabel')}</Label>
+      <GroupedListField label={t('toLabel')} htmlFor={`${idPrefix}-to`}>
         <Select value={value.to} disabled={disabled} onValueChange={(v) => { if (v) set({ to: v as HandoffTarget }); }}>
           <SelectTrigger id={`${idPrefix}-to`} className={trigger}>
             <SelectValue>{(v: HandoffTarget) => t(TARGET_LABEL[v])}</SelectValue>
@@ -104,13 +97,10 @@ export function HandoffOptionsFields({ value, onChange, disabled, error, idPrefi
             {HANDOFF_TARGETS.map((to) => <SelectItem key={to} value={to}>{t(TARGET_LABEL[to])}</SelectItem>)}
           </SelectContent>
         </Select>
-        {value.to === 'last_handler' && <p className="text-xs text-muted-foreground">{t('toLastHandlerHint')}</p>}
-        <p className="text-xs text-muted-foreground">{t('toHint')}</p>
-      </div>
+      </GroupedListField>
 
       {needMembers && (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-person`}>{t('personLabel')}</Label>
+        <GroupedListField label={t('personLabel')} htmlFor={`${idPrefix}-person`} error={error === 'person_missing' ? t('errors.person_missing') : null}>
           <Select value={value.userId} disabled={disabled} onValueChange={(v) => { if (v) set({ userId: v }); }}>
             <SelectTrigger id={`${idPrefix}-person`} className={trigger} aria-invalid={error === 'person_missing' ? true : undefined}>
               <SelectValue>{(v: string | null) => (v ? personName(v) : t('personPlaceholder'))}</SelectValue>
@@ -119,9 +109,9 @@ export function HandoffOptionsFields({ value, onChange, disabled, error, idPrefi
               {(members ?? []).map((m) => <SelectItem key={m.user_id} value={m.user_id}>{memberLabel(m)}</SelectItem>)}
             </SelectContent>
           </Select>
-          {error === 'person_missing' && <p className="text-xs font-medium text-destructive" role="alert">{t('errors.person_missing')}</p>}
-        </div>
+        </GroupedListField>
       )}
+     </GroupedList>
     </div>
   );
 }

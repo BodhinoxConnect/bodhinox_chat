@@ -1,4 +1,8 @@
 'use client';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { PageLoading } from '@/components/ui/page-loading';
+import { SettingsLoading } from './settings-row';
 import {
   Select,
   SelectContent,
@@ -18,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SettingsPanelHead } from './settings-panel-head';
 import { OpenRouterModelPicker } from './openrouter-model-picker';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AiHelpersGroup } from './ai-helpers';
@@ -30,6 +33,7 @@ import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
 import { cn } from "@/lib/utils";
+import { useSettingsDraft } from "./settings-draft";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from "./settings-row";
 import { clampPhoneAppPause } from "@/lib/inbox/pause-state";
 
@@ -62,25 +66,24 @@ interface ManagedView {
 }
 
 /** One of the two large choice rows (Bodhinox AI, or the workspace's own provider). */
-function ChoiceRow({ selected, onSelect, disabled, icon: Icon, title, badge, body, note, testId }: {
-  selected: boolean; onSelect: () => void; disabled: boolean; icon: typeof Sparkles; title: string; badge?: string;
+function ChoiceRow({ selected, onSelect, disabled, icon, tone, title, badge, body, note, testId }: {
+  selected: boolean; onSelect: () => void; disabled: boolean; icon: typeof Sparkles; tone: TileTone; title: string; badge?: string;
   body: string; note?: React.ReactNode; testId: string;
 }) {
   return (
     <button type="button" role="radio" aria-checked={selected} onClick={onSelect} disabled={disabled} data-testid={testId}
-      className={cn(SETTINGS_ROW_HAIRLINE, 'flex w-full min-h-16 items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-70')}>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-muted text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+      className={cn(SETTINGS_ROW_HAIRLINE, 'flex w-full min-h-16 items-start gap-3 px-4 py-3.5 text-start outline-none transition-colors not-first:before:start-14 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-70')}>
+      <AppIcon icon={icon} tone={tone} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="text-[15px] font-semibold text-foreground">{title}</span>
-          {badge ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{badge}</span> : null}
+          <span className="text-body font-semibold text-foreground">{title}</span>
+          {badge ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{badge}</span> : null}
         </span>
-        <span className="mt-0.5 block text-[13px] text-muted-foreground">{body}</span>
-        {note ? <span className="mt-1 block text-[13px]">{note}</span> : null}
+        <span className="mt-0.5 block text-subhead text-muted-foreground">{body}</span>
+        {note ? <span className="mt-1 block text-subhead">{note}</span> : null}
       </span>
-      <span aria-hidden className={cn('mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border',
-        selected ? 'border-primary bg-primary text-primary-foreground' : 'border-separator')}>
-        {selected ? <Check className="size-3" /> : null}
+      <span aria-hidden className="flex size-5 shrink-0 items-center justify-center self-center text-primary">
+        {selected ? <Check className="size-5" strokeWidth={2.75} /> : null}
       </span>
     </button>
   );
@@ -267,6 +270,12 @@ export function AiConfig() {
     handoff_agent_id: handoffAgentId || null,
   };
 
+  // What the saved setup would send, taken once each load has filled the form: a difference is an unsaved change.
+  const bodyJson = JSON.stringify(buildBody());
+  const [savedJson, setSavedJson] = useState<string | null>(null);
+  if (loading && savedJson !== null) setSavedJson(null);
+  if (!loading && savedJson === null) setSavedJson(bodyJson);
+
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);
@@ -328,6 +337,13 @@ export function AiConfig() {
     }
   };
 
+  // Changes to a saved setup wait for the page's Save bar. A first setup has its own button below: keeping the
+  // offered choice is not a change, but it still has to be saved.
+  useSettingsDraft('ai-setup:provider', {
+    dirty: canEdit && configured && savedJson !== null && bodyJson !== savedJson,
+    saving, save: handleSave, discard: () => { void fetchConfig(); },
+  });
+
   const handleRemove = async () => {
     const ok = await confirm({
       title: t('removeConfirmTitle'),
@@ -366,9 +382,7 @@ export function AiConfig() {
 
   if (loading || profileLoading) {
     return (
-      <div role="status" aria-label={t('loading')}>
-        <PageLoading rows={5} />
-      </div>
+      <SettingsLoading rows={5} />
     );
   }
 
@@ -387,25 +401,20 @@ export function AiConfig() {
   const connected = configured && savedProvider === provider && (provider === 'gemini' || hasStoredKey);
   const testButton = (
     <Button variant="outline" size="sm" onClick={handleTest} disabled={disabled || testing} className="min-h-11 sm:min-h-8">
-      {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+      {testing ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="me-2 h-4 w-4" />}
       {t('testConnection')}
     </Button>
   );
 
   return (
     <div>
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-      />
+      <div className="space-y-8">
+        {!canEdit && (
+          <p className={cn(GROUP_SURFACE, 'px-4 py-3 text-[15px] text-muted-foreground')}>
+            {t('adminOnlyConfig')}
+          </p>
+        )}
 
-      {!canEdit && (
-        <p className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          {t('adminOnlyConfig')}
-        </p>
-      )}
-
-      <div className="space-y-6">
         <SettingsGroup title={ts('choiceTitle')} footer={privacyLine} testId="ai-setup-choice"
           more={keyMode === 'managed' ? [{
             label: t('remove'),
@@ -417,10 +426,10 @@ export function AiConfig() {
           }] : undefined}>
           <div role="radiogroup" aria-label={ts('choiceTitle')}>
             <ChoiceRow testId="ai-choice-managed" selected={keyMode === 'managed'} onSelect={() => setKeyMode('managed')} disabled={disabled}
-              icon={Sparkles} title={ts('managedTitle')} badge={ts('managedBadge')} body={ts('managedBody')}
+              icon={AiSparkles} tone="indigo" title={ts('managedTitle')} badge={ts('managedBadge')} body={ts('managedBody')}
               note={managedNote} />
             <ChoiceRow testId="ai-choice-own" selected={keyMode === 'own'} onSelect={() => setKeyMode('own')} disabled={disabled}
-              icon={KeyRound} title={ts('ownTitle')} body={ts('ownBody')} />
+              icon={KeyRound} tone="orange" title={ts('ownTitle')} body={ts('ownBody')} />
           </div>
         </SettingsGroup>
 
@@ -428,7 +437,7 @@ export function AiConfig() {
 
         {keyMode === 'own' && (
           <SettingsGroup
-            title={<><Sparkles className="h-4 w-4 text-primary" /> {t('connectStep')}</>}
+            title={t('connectStep')}
             footer={provider === 'gemini' ? t('geminiSecurityNotice') : t('encryptionNotice')}
             action={testButton}
             more={[{
@@ -440,7 +449,7 @@ export function AiConfig() {
               hidden: !configured,
             }]}
           >
-            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')} role="status">
+            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-[15px] text-muted-foreground')} role="status">
               {connected ? t('connectedKeySaved') : t('notConnected')}
             </div>
             <SettingsRow label={t('provider')} htmlFor="ai-provider">
@@ -529,7 +538,7 @@ export function AiConfig() {
             )}
 
             {provider === 'gemini' ? (
-              <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>
+              <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-[15px] text-muted-foreground')}>
                 {t('geminiEnvHint')}
               </div>
             ) : (
@@ -573,7 +582,7 @@ export function AiConfig() {
 
             {testResult && (
               <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3')}>
-                <p role="status" className={testResult.ok ? 'text-sm text-emerald-700 dark:text-emerald-400' : 'text-sm text-destructive'}>
+                <p role="status" className={testResult.ok ? 'text-body text-emerald-700 dark:text-emerald-400' : 'text-body text-destructive'}>
                   {testResult.ok ? testResult.message : t('testFailed', { reason: testResult.message })}
                 </p>
               </div>
@@ -583,7 +592,7 @@ export function AiConfig() {
         )}
 
         <SettingsGroup title={t('behaviour')} footer={t('behaviourDesc')}>
-          <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" className="sm:grid-cols-1 sm:items-start sm:gap-2">
+          <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" stacked>
             <Textarea
               id="ai-prompt"
               value={systemPrompt}
@@ -674,12 +683,14 @@ export function AiConfig() {
           semanticSearch={semanticSearch}
         />
 
-        <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={disabled} className="min-h-11 sm:min-h-9">
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('save')}
-          </Button>
-        </div>
+        {canEdit && !configured && (
+          <div className="flex justify-end">
+            <Button onClick={handleSave} disabled={disabled} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:min-w-32">
+              {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {t('save')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

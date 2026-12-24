@@ -29,7 +29,8 @@ function build(articles: readonly HelpArticle[]) {
   const docs = articles.map((article) => {
     const body = new Map<string, number>();
     for (const w of helpTokens(article.body)) body.set(w, (body.get(w) ?? 0) + 1);
-    const title = new Set(helpTokens(`${article.title} ${article.guide}`));
+    // The troubleshooting titles share a long opening ("... what Bodhinox Connect shows: X") that says nothing about X.
+    const title = new Set(helpTokens(`${article.title.split(': ').pop()} ${article.guide}`));
     for (const w of new Set([...title, ...body.keys()])) df.set(w, (df.get(w) ?? 0) + 1);
     return { article, title, body, text: `${article.title}\n${article.body}`.toLowerCase() };
   });
@@ -68,7 +69,40 @@ export function searchHelp(query: string, limit = 5, articles: readonly HelpArti
 }
 
 export function helpArticle(id: string): HelpArticle | null {
-  return HELP_ARTICLES.find((a) => a.id === id) ?? null;
+  const found = HELP_ARTICLES.find((a) => a.id === id);
+  if (found) return found;
+  // Older conversations link the troubleshooting articles by the ids they had before the rename.
+  const [doc, slug = ''] = id.split('/');
+  const renamed = `${doc}/${slug.replace('what-wacrm-shows', 'what-bodhinox-connect-shows').slice(0, 80)}`;
+  return HELP_ARTICLES.find((a) => a.id === renamed) ?? null;
+}
+
+const FIND_YOUR_WAY = 'user-guide/find-your-way-around-the-application';
+const CONTACTS = 'user-guide/set-up-contacts-team-and-a-sales-pipeline';
+const AUTOMATION = ['user-guide/create-an-automation', 'user-guide/create-a-visual-flow'];
+
+/** The articles offered before the member types, by the first part of the page's address (help.test.ts checks the ids). */
+export const PAGE_HELP: Readonly<Record<string, readonly string[]>> = {
+  dashboard: [FIND_YOUR_WAY, 'user-guide/connect-the-official-whatsapp-cloud-api'],
+  inbox: ['agent-knowledge-base/use-ai-in-the-inbox', 'quick-reply-actions/quick-reply-media-and-actions'],
+  contacts: [CONTACTS],
+  pipelines: [CONTACTS],
+  automation: AUTOMATION,
+  automations: AUTOMATION,
+  flows: ['user-guide/create-a-visual-flow', 'user-guide/create-an-automation'],
+  ads: ['user-guide/click-to-whatsapp-ads'],
+  agents: ['user-guide/configure-ai-agents', 'agent-knowledge-base/give-the-agent-business-knowledge'],
+  appointments: ['user-guide/appointments-and-booking-pages'],
+  commerce: ['user-guide/store-orders-and-payments-orders', 'user-guide/store-orders-and-payments-catalogue'],
+  analytics: ['user-guide/publishing-flows-dry-runs-safer-automations-and-reports-analytics-comparisons-an'],
+  settings: ['whatsapp-connection-troubleshooting/connecting-with-facebook', 'user-guide/plans-usage-privacy-and-account-plan-usage'],
+  instagram: ['user-guide/instagram'],
+};
+
+/** Up to two articles about the page the member is on; none for a page without one. */
+export function helpForPage(page: string): HelpArticle[] {
+  const ids = Object.hasOwn(PAGE_HELP, page) ? PAGE_HELP[page] : [];
+  return ids.map(helpArticle).filter((a) => a !== null);
 }
 
 /** The query in a request: trimmed, 1..HELP_QUERY_MAX characters, or null. */

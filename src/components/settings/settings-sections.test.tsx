@@ -1,6 +1,7 @@
-// Stage 1 channel separation: Settings › Channels is a section, and the tabs
-// of a channel the workspace does not use are hidden (an old link to one
-// opens Settings › Channels instead).
+// Stage 1 channel separation: each channel has its own Settings page (with its
+// on/off switch), which always stays in the rail; WhatsApp's templates tab is
+// hidden while WhatsApp is off. The old "All channels" and Appearance pages are
+// gone and their links open WhatsApp and Your profile.
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
@@ -14,14 +15,14 @@ import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/rout
 const render = (hidden?: ReadonlySet<(typeof SETTINGS_SECTIONS)[number]>) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-      <SettingsRail active="overview" onSelect={() => {}} hidden={hidden} />
+      <SettingsRail active="workspace" onSelect={() => {}} hidden={hidden} />
     </NextIntlClientProvider>,
   );
 
 describe('settings sections per channel', () => {
-  it('has a Channels section reachable at the channels settings path', () => {
-    expect(SETTINGS_SECTIONS).toContain('channels');
-    expect(resolveSection(new URLSearchParams(CHANNELS_SETTINGS_PATH.split('?')[1]).get('tab'))).toBe('channels');
+  it('opens WhatsApp for the old channels settings path, and each channel at its own path', () => {
+    expect(SETTINGS_SECTIONS).not.toContain('channels');
+    expect(resolveSection(new URLSearchParams(CHANNELS_SETTINGS_PATH.split('?')[1]).get('tab'))).toBe('whatsapp');
     for (const channel of ['whatsapp', 'instagram'] as const)
       expect(resolveSection(new URLSearchParams(channelSettingsPath(channel).split('?')[1]).get('tab'))).toBe(channel);
   });
@@ -31,61 +32,101 @@ describe('settings sections per channel', () => {
     expect([...hiddenSections(['whatsapp', 'instagram'])]).toEqual([]);
   });
 
-  it('hides WhatsApp and its templates for an Instagram-only workspace, and Instagram for a WhatsApp-only one', () => {
-    expect([...hiddenSections(['instagram'])].sort()).toEqual([...CHANNEL_SECTIONS.whatsapp].sort());
-    expect([...hiddenSections(['whatsapp'])]).toEqual(['instagram']);
+  it('hides only WhatsApp\'s templates for an Instagram-only workspace, and nothing for a WhatsApp-only one', () => {
+    expect([...hiddenSections(['instagram'])]).toEqual(['templates']);
+    expect([...CHANNEL_SECTIONS.whatsapp]).toEqual(['templates']);
+    expect([...hiddenSections(['whatsapp'])]).toEqual([]);
   });
 
-  it('opens Settings › Channels for an old link to a hidden channel tab, and anything else as asked', () => {
-    const hidden = hiddenSections(['whatsapp']);
-    expect(visibleSection(resolveSection('instagram'), hidden)).toBe('channels');
-    expect(visibleSection(resolveSection('whatsapp'), hidden)).toBe('whatsapp');
+  it('keeps a switched-off channel\'s own page open, and sends a hidden templates link to WhatsApp', () => {
+    expect(visibleSection(resolveSection('instagram'), hiddenSections(['whatsapp']))).toBe('instagram');
+    expect(visibleSection(resolveSection('whatsapp'), hiddenSections(['instagram']))).toBe('whatsapp');
     expect(visibleSection(resolveSection('members'), hiddenSections(['instagram']))).toBe('members');
-    expect(visibleSection(resolveSection('templates'), hiddenSections(['instagram']))).toBe('channels');
+    expect(visibleSection(resolveSection('templates'), hiddenSections(['instagram']))).toBe('whatsapp');
+  });
+
+  it('opens Your profile for the old Appearance link', () => {
+    expect(SETTINGS_SECTIONS).not.toContain('appearance');
+    expect(resolveSection('appearance')).toBe('profile');
   });
 });
 
 describe('SettingsRail', () => {
-  it('shows one Channels entry (WhatsApp and Instagram are its tabs), and the redesign sections', () => {
+  it('lists the groups and one entry per channel (ManyChat\'s rail), with no Overview entry', () => {
     const html = render();
-    expect(html).toContain('Channels.settings.title');
+    for (const group of ['you', 'workspace', 'channels', 'inbox', 'khaga', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
+    for (const group of ['billing', 'automation', 'extensions']) expect(html).not.toContain(`Settings.groups.${group}`);
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
-    expect(html).not.toContain('Settings.sections.whatsapp');
-    expect(html).not.toContain('Settings.sections.instagram');
-    for (const section of ['workspace', 'integrations', 'audit-log']) expect(html).toContain(`Settings.sections.${section}`);
-    // Payments and Meetings & shipping are cards in Integrations now.
-    expect(html).not.toContain('Settings.sections.payments');
+    expect(html).not.toContain('Settings.sections.overview');
+    for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media',
+      'conversion-events', 'ai-setup', 'ai-channels', 'ai-usage']) expect(html).toContain(`Settings.sections.${section}`);
+    expect(html).toContain('Settings.sections.ai<');
+    // Currency is part of General; invoices and billing details open from Plan & billing.
+    for (const section of ['deals', 'invoices', 'billing-details']) expect(html).not.toContain(`Settings.sections.${section}<`);
+    // No Appearance or "All channels" page any more.
+    expect(html).not.toContain('Settings.sections.appearance');
+    expect(html).not.toContain('Settings.sections.channels');
+    // Meetings & shipping and the Meta ad account are cards in Integrations; Fields & tags lives in Contacts.
     expect(html).not.toContain('Settings.sections.connections');
+    expect(html).not.toContain('Settings.sections.ads');
+    expect(html).not.toContain('Settings.sections.fields');
   });
 
-  it('drops the templates tab of a disabled WhatsApp channel', () => {
-    const instagramOnly = render(hiddenSections(['instagram']));
-    expect(instagramOnly).not.toContain('Settings.sections.templates');
-    expect(instagramOnly).toContain('Channels.settings.title');
+  it('keeps both channel pages in the rail when one is off, so it can be switched back on', () => {
+    for (const enabled of [['instagram'], ['whatsapp']] as const) {
+      const html = render(hiddenSections(enabled));
+      expect(html).not.toContain('Settings.sections.templates');
+      expect(html).toContain('Settings.sections.whatsapp');
+      expect(html).toContain('Settings.sections.instagram');
+    }
   });
 
-  it('marks the parent entry active for a child section, and sections with unsaved changes', () => {
+  it('lists Inbox as Working hours, Chat assignment, then Quick replies', () => {
+    const html = render();
+    const at = (section: string) => html.indexOf(`Settings.sections.${section}<`);
+    expect(at('inbox')).toBeGreaterThan(-1);
+    expect(at('inbox')).toBeLessThan(at('assignment'));
+    expect(at('assignment')).toBeLessThan(at('quick-replies'));
+  });
+
+  it('marks the active entry, and sections with unsaved changes', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-        <SettingsRail active={railSection('whatsapp')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
+        <SettingsRail active={railSection('ads')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
       </NextIntlClientProvider>,
     );
     const current = html.split('<button').find((button) => button.includes('aria-current="page"')) ?? '';
-    expect(current).toContain('Channels.settings.title');
+    expect(current).toContain('Settings.sections.integrations');
     expect(html).toContain('Settings.unsavedChanges');
   });
 });
 
 describe('redesign sections', () => {
   it('opens old links inside their new home and keeps every old tab value valid', () => {
-    expect(railSection('whatsapp')).toBe('channels');
-    expect(railSection('instagram')).toBe('channels');
-    expect(railSection('payments')).toBe('integrations');
+    expect(railSection('whatsapp')).toBe('whatsapp');
+    expect(railSection('instagram')).toBe('instagram');
+    expect(railSection('payments')).toBe('payments');
     expect(railSection('connections')).toBe('integrations');
+    expect(railSection('ads')).toBe('integrations');
     expect(railSection('api')).toBe('api');
-    for (const tab of ['payments', 'connections', 'api', 'members', 'workspace', 'integrations', 'audit-log'])
+    expect(railSection('deals')).toBe('workspace');
+    expect(railSection('invoices')).toBe('plan');
+    expect(railSection('billing-details')).toBe('plan');
+    for (const tab of ['payments', 'connections', 'ads', 'deals', 'media', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment'])
       expect(resolveSection(tab)).toBe(tab);
+  });
+
+  it('sends Fields & tags (and the old Tags and Custom fields tabs) to Contacts', () => {
+    for (const tab of ['fields', 'tags', 'custom-fields']) expect(resolveSection(tab)).toBe('fields');
+    expect(SECTION_META.fields.href).toBe('/contacts/tags');
+    expect(isRailSection('fields')).toBe(false);
+  });
+
+  it('names Deals & currency Currency and Payments Payment providers', () => {
+    expect(SECTION_META.deals.label).toBe('Currency');
+    expect(SECTION_META.payments.label).toBe('Payment providers');
+    expect(SECTION_META.media.group).toBe('workspace');
   });
 
   it('sends Templates to the one Campaigns screen instead of a Settings copy', () => {
@@ -93,18 +134,26 @@ describe('redesign sections', () => {
     expect(isRailSection('templates')).toBe(false);
   });
 
-  it('sends a hidden audit log link to the Overview, not to Channels', () => {
-    expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('overview');
+  it('sends a hidden audit log link to General, not to Channels', () => {
+    expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
+  });
+
+  it('sends a hidden AI behaviour or AI usage link to General', () => {
+    for (const s of ['ai', 'ai-usage'] as const) expect(visibleSection(resolveSection(s), new Set([s]))).toBe('workspace');
+  });
+
+  it('sends a hidden invoices or billing details link to Plan & usage', () => {
+    for (const s of ['invoices', 'billing-details'] as const) expect(visibleSection(s, new Set([s]))).toBe('plan');
   });
 });
 
 describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
-  it('is a Channels tab reachable at ?tab=webchat, never its own rail entry', () => {
+  it('is a Channels entry of its own, reachable at ?tab=webchat', () => {
     expect(SETTINGS_SECTIONS).toContain('webchat');
-    expect(SECTION_META.webchat).toMatchObject({ parent: 'channels', group: 'workspace' });
+    expect(SECTION_META.webchat).toMatchObject({ group: 'channels' });
     expect(resolveSection('webchat')).toBe('webchat');
-    expect(railSection('webchat')).toBe('channels');
-    expect(render()).not.toContain('Settings.sections.webchat');
+    expect(railSection('webchat')).toBe('webchat');
+    expect(render(new Set(['webchat']))).not.toContain('Settings.sections.webchat');
   });
 
   it('is hidden unless the channel state carries webchat (switch off, or state not loaded)', () => {
@@ -114,7 +163,7 @@ describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
     expect(webchatHidden(today)).toBe(true);
     expect(webchatHidden({ ...today, webchat: { available: false, unavailableReason: 'plan' } })).toBe(false);
     expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
-    // An old ?tab=webchat link while hidden opens Settings › Channels.
-    expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('channels');
+    // An old ?tab=webchat link while hidden opens WhatsApp, the first channel.
+    expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('whatsapp');
   });
 });

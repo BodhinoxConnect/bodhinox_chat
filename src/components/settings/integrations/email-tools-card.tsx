@@ -4,7 +4,7 @@
 // anything but 200 (404 while EMAIL_TOOLS_ENABLED is off, 403 for a member who is not an admin). An admin pastes the API key (never
 // shown again: the field starts empty and is cleared after saving), chooses the audience, reads the recent pushes and disconnects.
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Loader2, Mail, Unplug } from 'lucide-react';
+import { KeyRound, Loader2, Unplug } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -26,7 +26,7 @@ const BASE = '/api/integrations/email-tools';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** The connection (null: none), or undefined while it is hidden. */
-async function loadConnection(): Promise<EmailToolConnectionDto | null | undefined> {
+export async function loadConnection(): Promise<EmailToolConnectionDto | null | undefined> {
   try {
     const res = await authFetch(BASE, { cache: 'no-store' });
     return res.ok ? ((await res.json()) as { connection: EmailToolConnectionDto | null }).connection : undefined;
@@ -87,8 +87,8 @@ export function EmailToolsCard() {
 
   return (
     <SettingsGroup
-      title={<><Mail className="size-4" aria-hidden="true" /> Mailchimp
-        {connection && !invalid && <Badge variant="secondary">{t('connected')}</Badge>}
+      title={connection && <>
+        {!invalid && <Badge variant="secondary">{t('connected')}</Badge>}
         {invalid && <Badge variant="outline">{t('attention')}</Badge>}</>}
       footer={t('description')}
       more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !connection, onSelect: () => void disconnect() }]}

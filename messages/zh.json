@@ -7,7 +7,10 @@
     "deliveryHint": "向您自己的账户地址发送一封测试邮件，以检查注册验证邮件能否送达。这不会更改您的密码或团队访问权限。",
     "show": "显示密码",
     "hide": "隐藏密码",
-    "requirements": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。"
+    "requirements": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "deliveryTitle": "验证邮件测试",
+    "deliveryShortHint": "向您自己的邮箱发送一封测试邮件。",
+    "deliverySend": "发送测试"
   },
   "LoginPage": {
     "titleAccept": "登录以接受邀请",
@@ -198,7 +201,8 @@
     "leads": "线索",
     "allCampaigns": "所有营销活动",
     "allProducts": "所有商品",
-    "alwaysOn": "常驻自动回复"
+    "alwaysOn": "常驻自动回复",
+    "callHistory": "通话记录"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -2378,8 +2382,8 @@
       },
       "fieldsTab": {
         "hint": "自定义字段会显示在每位联系人上，并可用于分群。",
-        "newField": "新建字段",
-        "newTitle": "新建字段",
+        "newField": "添加字段",
+        "newTitle": "添加字段",
         "editTitle": "编辑字段",
         "dialogDesc": "为每位联系人保存套餐、团队规模或续订日期等详情。",
         "name": "姓名",
@@ -2400,7 +2404,7 @@
           "date": "日期",
           "choice": "选项"
         },
-        "create": "创建字段",
+        "create": "添加字段",
         "save": "保存",
         "created": "字段“{name}”已创建",
         "saved": "字段已保存",
@@ -2605,12 +2609,12 @@
       "templates": "模板",
       "quick-replies": "快捷回复",
       "fields": "字段与标签",
-      "deals": "线索与货币",
-      "members": "团队成员",
+      "deals": "货币",
+      "members": "团队",
       "api": "API 与 webhook",
-      "inbox": "收件箱",
-      "plan": "套餐与用量",
-      "payments": "付款",
+      "inbox": "工作时间",
+      "plan": "套餐与账单",
+      "payments": "支付服务商",
       "notifications": "通知",
       "media": "媒体库",
       "ads": "广告",
@@ -2618,9 +2622,17 @@
       "instagram": "Instagram",
       "privacy": "隐私与访问",
       "conversion-events": "转化事件",
-      "workspace": "工作区",
+      "workspace": "通用",
       "integrations": "集成",
-      "audit-log": "审计日志"
+      "audit-log": "审计日志",
+      "webchat": "网站聊天",
+      "assignment": "对话分配",
+      "invoices": "账单发票",
+      "billing-details": "账单信息",
+      "ai-setup": "AI 设置",
+      "ai": "AI 行为",
+      "ai-channels": "AI 渠道",
+      "ai-usage": "AI 用量"
     },
     "groups": {
       "account": "账户",
@@ -2645,7 +2657,7 @@
       "unknownError": "未知错误",
       "displayName": "显示名称",
       "email": "电子邮箱",
-      "emailChangeHint": "请查看 <bold>{oldEmail}</bold> 和 <bold>{newEmail}</bold> 的收件箱，两者都确认后更改才会生效。",
+      "emailChangeHint": "请查看 <bold>{oldEmail}</bold> 和 <bold>{newEmail}</bold> 的收件箱。两者都确认后更改才会生效。",
       "accountDetails": "账户详情",
       "role": "角色",
       "joined": "加入时间",
@@ -2663,9 +2675,9 @@
       "saveFailed": "保存失败：{message}",
       "profileSaved": "个人资料已保存",
       "emailChangeFailed": "邮箱更改失败：{message}",
-      "profileSavedEmailCheck": "个人资料已保存，请查看邮件以确认邮箱更改",
+      "profileSavedEmailCheck": "个人资料已保存。请查看邮件以确认邮箱更改",
       "passwordTitle": "密码",
-      "passwordDesc": "请至少使用 {min} 个字符。更改后您在此设备上仍保持登录。",
+      "passwordDesc": "更改后，您需要重新登录。",
       "currentPassword": "当前密码",
       "newPassword": "新密码",
       "confirmPassword": "确认新密码",
@@ -2697,18 +2709,22 @@
         "qrSvg": "下载二维码（SVG）",
         "copied": "已复制",
         "copyFailed": "无法复制，请重试。"
-      }
+      },
+      "preferences": "偏好设置",
+      "twoStepCode": "两步验证代码",
+      "twoStepCodeHint": "来自身份验证器应用的代码，或恢复代码。",
+      "changePassword": "更改密码",
+      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。"
     },
     "appearance": {
       "title": "外观",
       "description": "设置应用的模式和强调色。保存在此设备上，更改会立即生效。",
       "mode": "模式",
-      "colorMode": "颜色模式",
-      "useMode": "使用{mode}模式",
       "active": "使用中",
       "accentColor": "强调色",
       "useTheme": "使用{name}主题",
-      "themeId": "主题 ID：{id}"
+      "themeId": "主题 ID：{id}",
+      "accentColorHint": "保存到此设备并立即生效。"
     },
     "security": {
       "title": "登录与安全",
@@ -2733,7 +2749,8 @@
         },
         "noPassword": "您的账户是通过 Google 创建的，尚未设置密码。请先设置密码，然后才能取消关联 Google 或关闭两步验证。",
         "setPassword": "通过邮件向我发送设置密码的链接",
-        "setPasswordSent": "请在收件箱中查看设置密码的链接。"
+        "setPasswordSent": "请在收件箱中查看设置密码的链接。",
+        "passwordHint": "我们需要您输入密码，以确认是您本人。"
       },
       "devices": {
         "title": "您的登录位置",
@@ -2747,7 +2764,10 @@
         "activity": "活跃于 {lastUsed} · 登录于 {signedIn}",
         "signOut": "退出登录",
         "signOutOthers": "{count, plural, other {退出其他 # 个会话}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "显示全部 {count} 台设备",
+        "confirmOthers": "{count, plural, other {要退出其他 # 个会话吗？}}",
+        "confirmOthersBody": "那些浏览器需要重新登录。此设备将保持登录状态。"
       },
       "deviceApproval": {
         "title": "新设备",
@@ -2767,7 +2787,9 @@
         "loadFailed": "无法加载团队的会话。",
         "revokeFailed": "无法退出该会话。请重试。",
         "signOut": "退出登录",
-        "signOutNamed": "让 {name} 退出登录"
+        "signOutNamed": "让 {name} 退出登录",
+        "confirmSignOut": "要让 {name} 退出登录吗？",
+        "confirmSignOutBody": "该浏览器需要在所有工作区重新登录。"
       },
       "manageTwoStep": "管理两步验证和恢复代码",
       "teamTwoStep": {
@@ -2831,13 +2853,20 @@
         "listEmpty": "开启前请至少添加一个地址。",
         "ipUnknown": "我们无法识别您的地址，因此无法从此处开启列表。",
         "currentIpExcluded": "请先添加您当前的地址，否则您自己也会无法访问。"
+      },
+      "twoStep": {
+        "title": "两步验证",
+        "hint": "登录时输入手机上的代码。恢复代码也在那里。",
+        "manage": "管理",
+        "on": "已开启",
+        "off": "已关闭"
       }
     },
     "browserNotifications": {
       "title": "浏览器通知",
       "description": "每当有新的客户消息时获得桌面提醒，即使您正在浏览其他页面。保存在此设备上。",
-      "toggleLabel": "有新客户消息时通知我",
-      "toggleDesc": "仅在浏览器标签页中打开应用时有效。",
+      "toggleLabel": "应用打开时的提醒",
+      "toggleDesc": "在标签页中打开应用时，每条新的联系人消息都会弹出桌面提醒。保存到此设备。",
       "statusGranted": "您的浏览器已允许。",
       "statusDefault": "开启后浏览器会请求您的许可。",
       "statusDenied": "已在浏览器设置中阻止",
@@ -2865,7 +2894,8 @@
       }
     },
     "unsavedChanges": "未保存的更改",
-    "paneBack": "后退"
+    "paneBack": "后退",
+    "paneForward": "前进"
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",
@@ -3078,7 +3108,7 @@
     "errorDesc": "此页面发生意外错误。请重试；如果问题持续存在，请重新加载页面。",
     "tryAgain": "重试",
     "reload": "重新加载页面",
-    "goHome": "前往仪表板",
+    "goHome": "前往首页",
     "reference": "参考编号：{digest}",
     "notFoundTitle": "未找到页面",
     "notFoundDesc": "链接可能有误或已过时。"
@@ -3112,16 +3142,16 @@
   },
   "inboxSettings": {
     "title": "收件箱",
-    "description": "设置工作区的回复目标，用于等待队列和运营报告。",
+    "description": "等待时间超过此值的对话会显示为超时。",
     "loading": "正在加载收件箱设置…",
     "error": "无法加载或保存收件箱设置。请重试。",
     "retry": "重试",
     "label": "回复目标（分钟）",
-    "help": "请输入 1 到 1440 之间的整数分钟数。",
+    "help": "1 到 1440。",
     "invalid": "请输入 1 到 1440 之间的整数。",
     "readOnly": "只有工作区管理员可以更改此设置。",
     "saving": "正在保存…",
-    "save": "保存目标",
+    "save": "保存",
     "saved": "回复目标已保存。",
     "pause": {
       "title": "客服回复后的自动化",
@@ -3193,7 +3223,11 @@
       "blockedWordsInvalid": "最多使用 {max} 个词或短语，每个 2 至 {length} 个字符。",
       "save": "保存",
       "saved": "垃圾消息防护已保存"
-    }
+    },
+    "hoursTitle": "工作时间",
+    "hoursDescription": "团队何时在线、非工作时间客户会收到什么，以及回复过晚时何时发出提醒。",
+    "assignmentTitle": "对话分配",
+    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。"
   },
   "FormMessages": {
     "submitted": "已提交表单：{name}",
@@ -3225,7 +3259,7 @@
     },
     "campaign_finished": {
       "label": "营销活动完成",
-      "description": "您可查看的群发已发送完成。"
+      "description": "您可查看的营销活动已发送完成。"
     },
     "template_rejected": {
       "label": "模板被拒绝",
@@ -3327,7 +3361,7 @@
     "sun": "星期日"
   },
   "NotificationPreferences": {
-    "title": "通知偏好设置",
+    "title": "通知",
     "description": "选择在应用内和邮件摘要中接收哪些通知。这些设置仅对您生效。",
     "loading": "正在加载您的偏好设置…",
     "loadFailed": "无法加载您的通知偏好设置。",
@@ -3405,8 +3439,10 @@
       "label": "未保存的更改",
       "unsaved": "未保存的更改",
       "discard": "放弃",
-      "save": "保存更改",
-      "leaveConfirm": "您有未保存的更改。要离开此部分并放弃更改吗？"
+      "save": "保存",
+      "leaveConfirm": "您有未保存的更改。要不保存就离开此部分吗？",
+      "cancel": "取消",
+      "leave": "不保存并离开"
     },
     "profile": {
       "language": "语言",
@@ -3420,14 +3456,14 @@
       "regionFormatFailed": "无法保存您的数字和日期格式。"
     },
     "workspace": {
-      "title": "工作区",
+      "title": "通用",
       "description": "适用于整个团队的信息。",
       "loadFailed": "无法加载工作区设置。",
       "loading": "正在加载",
       "adminsOnly": "只有管理员和所有者可以更改这些设置。",
       "name": "工作区名称",
       "nameHint": "您的团队会看到此名称",
-      "timezoneHint": "此工作区的所有日期和时间均使用该时区：收件箱、预约、营销活动、自动化和报告",
+      "timezoneHint": "用于此工作区的所有日期和时间",
       "language": "默认语言",
       "languageHint": "适用于未自行选择语言的成员",
       "languageUnset": "未设置（应用默认）",
@@ -3448,10 +3484,17 @@
         "slugTaken": "其他工作区已在使用该链接名称。"
       },
       "link": "工作区链接",
-      "linkHint": "引导您的团队登录并进入此工作区",
+      "linkHint": "更改后，旧链接将失效",
       "linkNote": "更改链接名称后，旧链接将失效。",
       "copyLink": "复制链接",
-      "linkCopied": "链接已复制"
+      "linkCopied": "链接已复制",
+      "hoursEdit": "编辑时间",
+      "detailsTitle": "工作区详情",
+      "regionTitle": "地区和语言",
+      "dangerTitle": "离开或删除",
+      "localTime": "当地时间",
+      "openToday": "今日营业",
+      "alwaysOpen": "全天候营业"
     },
     "notifications": {
       "checkFields": "请检查标记的字段",
@@ -3490,7 +3533,13 @@
       "testBody": "这是一条测试通知。",
       "testShown": "已显示测试通知",
       "testNeedsPermission": "请先开启推送或浏览器通知。",
-      "testFailed": "无法发送测试通知。"
+      "testFailed": "无法发送测试通知。",
+      "groups": {
+        "chats": "对话",
+        "campaigns": "营销活动和模板",
+        "bookings": "预订",
+        "workspace": "自动化和工作区"
+      }
     },
     "audit": {
       "description": "谁在何时更改了什么。条目仅显示标识符和数量，绝不包含消息内容。",
@@ -3520,12 +3569,16 @@
         "integrations": "集成",
         "settings": "设置",
         "other": "其他"
-      }
+      },
+      "on": "已开启",
+      "off": "已关闭",
+      "yes": "是",
+      "no": "否"
     },
     "team": {
       "tabs": "团队分区",
       "members": "成员",
-      "groups": "小组",
+      "groups": "团队",
       "permissions": "权限",
       "seats": "已使用 {used}/{total} 个席位",
       "seatsOnPlan": "{plan} 套餐已使用 {used}/{total} 个席位"
@@ -3584,14 +3637,31 @@
           "text": "事件发生时即发送到您自己的系统。"
         },
         "metaAds": {
-          "name": "Meta 广告"
+          "name": "Meta 广告",
+          "text": "投放可打开 WhatsApp 对话的广告。"
         },
         "apiKeys": {
           "name": "API 密钥",
           "text": "让您自己的应用发送消息和读取数据。"
+        },
+        "mailchimp": {
+          "text": "将联系人发送到您的邮件受众。"
+        },
+        "payu": {
+          "text": "通过 PayU 发送付款链接。"
+        },
+        "whatsappPay": {
+          "text": "让客户在 WhatsApp 内付款。"
         }
       },
-      "connect": "连接"
+      "connect": "连接",
+      "groups": {
+        "shops": "网店",
+        "delivery": "会议和配送",
+        "marketing": "广告、表格和联系人",
+        "tools": "其他工具"
+      },
+      "healthHint": "每个连接的最近活动和错误"
     },
     "quickReplies": {
       "search": "搜索快捷回复",
@@ -3740,7 +3810,7 @@
       "quiet-hours": "免打扰时段",
       "appearance": "外观",
       "privacy": "隐私与访问",
-      "workspace": "工作区",
+      "workspace": "通用",
       "workspace-language": "默认语言",
       "time-zone": "时区",
       "channels": "渠道",
@@ -3748,42 +3818,48 @@
       "whatsapp-numbers": "电话号码",
       "instagram": "Instagram",
       "webchat": "网站聊天",
-      "members": "团队成员",
+      "members": "团队",
       "invite": "邀请同事",
-      "inbox": "收件箱",
+      "inbox": "工作时间",
       "working-hours": "工作时间",
       "away-message": "离开消息",
       "reply-target": "回复时间目标",
       "routing": "分配规则",
       "automation-pause": "暂停自动化",
       "handoff-reminder": "等待人工处理的对话提醒",
-      "assignment": "分配模式",
+      "assignment": "对话分配",
       "visibility": "客服可见性",
       "media": "媒体库",
       "templates": "模板",
       "quick-replies": "快捷回复",
-      "fields": "字段与标签",
+      "fields": "标签",
       "conversion-events": "转化事件",
-      "deals": "线索与货币",
-      "ai": "AI 助手",
-      "ai-setup": "AI 服务商和模型",
+      "deals": "货币",
+      "ai": "AI 行为",
+      "ai-setup": "AI 设置",
       "ai-knowledge": "AI 知识库",
-      "ai-channels": "AI 回复的位置",
+      "ai-channels": "AI 渠道",
       "ai-activity": "AI 动态",
       "ai-usage": "AI 用量",
       "integrations": "集成",
-      "payments": "付款",
+      "payments": "支付服务商",
       "connections": "会议与物流",
-      "ads": "广告",
+      "ads": "Meta 广告",
       "api": "API 与 webhook",
       "webhooks": "Webhook",
-      "plan": "套餐与用量",
+      "plan": "套餐与账单",
       "audit-log": "审计日志",
       "contact-fields": "联系人字段",
       "store-settings": "店铺设置",
       "booking-settings": "预订设置",
       "needs-review": "需要核查",
-      "consent-keywords": "退订关键词"
+      "consent-keywords": "退订关键词",
+      "assignment-mode": "分配模式",
+      "accent-color": "强调色",
+      "invoices": "账单发票",
+      "billing-details": "账单信息",
+      "workspace-attributes": "工作区属性",
+      "consent-policy": "退订范围和隐私文案"
     }
   },
   "Workspaces": {
@@ -3791,7 +3867,7 @@
     "subtitle": "您所属的所有工作区。打开一个即可开始工作。",
     "switchTitle": "切换工作区",
     "all": "所有工作区",
-    "create": "创建工作区",
+    "create": "添加工作区",
     "cancel": "取消",
     "loading": "正在加载工作区…",
     "loadFailed": "无法加载您的工作区。",

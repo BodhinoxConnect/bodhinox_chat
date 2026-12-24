@@ -7,7 +7,10 @@
     "deliveryHint": "Senden Sie eine Test-E-Mail an Ihre eigene Kontoadresse, um die Zustellung der Registrierungsbestätigung zu prüfen. Ihr Passwort und der Teamzugriff ändern sich dadurch nicht.",
     "show": "Passwort anzeigen",
     "hide": "Passwort verbergen",
-    "requirements": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen."
+    "requirements": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen.",
+    "deliveryTitle": "Test der Bestätigungs-E-Mail",
+    "deliveryShortHint": "Sendet eine Test-E-Mail an Ihre eigene Adresse.",
+    "deliverySend": "Test senden"
   },
   "LoginPage": {
     "titleAccept": "Zum Annehmen anmelden",
@@ -198,7 +201,8 @@
     "leads": "Leads",
     "allCampaigns": "Alle Kampagnen",
     "allProducts": "Alle Produkte",
-    "alwaysOn": "Ständig aktive Antworten"
+    "alwaysOn": "Ständig aktive Antworten",
+    "callHistory": "Anrufliste"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Benachrichtigungen, 1 ungelesen} other {Benachrichtigungen, # ungelesen}}",
@@ -2378,8 +2382,8 @@
       },
       "fieldsTab": {
         "hint": "Benutzerdefinierte Felder erscheinen bei jedem Kontakt und können in Segmenten verwendet werden.",
-        "newField": "Neues Feld",
-        "newTitle": "Neues Feld",
+        "newField": "Feld hinzufügen",
+        "newTitle": "Feld hinzufügen",
         "editTitle": "Feld bearbeiten",
         "dialogDesc": "Halten Sie Details wie Tarif, Teamgröße oder Verlängerungsdatum bei jedem Kontakt fest.",
         "name": "Name",
@@ -2400,7 +2404,7 @@
           "date": "Datum",
           "choice": "Auswahl"
         },
-        "create": "Feld erstellen",
+        "create": "Feld hinzufügen",
         "save": "Speichern",
         "created": "Feld „{name}“ erstellt",
         "saved": "Feld gespeichert",
@@ -2605,12 +2609,12 @@
       "templates": "Vorlagen",
       "quick-replies": "Schnellantworten",
       "fields": "Felder & Tags",
-      "deals": "Leads & Währung",
-      "members": "Teammitglieder",
+      "deals": "Währung",
+      "members": "Team",
       "api": "API & Webhooks",
-      "inbox": "Posteingang",
-      "plan": "Tarif & Nutzung",
-      "payments": "Zahlungen",
+      "inbox": "Arbeitszeiten",
+      "plan": "Tarif & Abrechnung",
+      "payments": "Zahlungsanbieter",
       "notifications": "Benachrichtigungen",
       "media": "Mediathek",
       "ads": "Anzeigen",
@@ -2618,9 +2622,17 @@
       "instagram": "Instagram",
       "privacy": "Datenschutz & Zugriff",
       "conversion-events": "Conversion-Ereignisse",
-      "workspace": "Workspace",
+      "workspace": "Allgemein",
       "integrations": "Integrationen",
-      "audit-log": "Audit-Protokoll"
+      "audit-log": "Audit-Protokoll",
+      "webchat": "Website-Chat",
+      "assignment": "Chat-Zuweisung",
+      "invoices": "Rechnungen",
+      "billing-details": "Rechnungsdaten",
+      "ai-setup": "KI-Einrichtung",
+      "ai": "KI-Verhalten",
+      "ai-channels": "KI-Kanäle",
+      "ai-usage": "KI-Nutzung"
     },
     "groups": {
       "account": "Konto",
@@ -2665,7 +2677,7 @@
       "emailChangeFailed": "Änderung der E-Mail-Adresse fehlgeschlagen: {message}",
       "profileSavedEmailCheck": "Profil gespeichert. Bestätigen Sie die neue Adresse über Ihre E-Mail",
       "passwordTitle": "Passwort",
-      "passwordDesc": "Verwenden Sie mindestens {min} Zeichen. Nach der Änderung bleiben Sie auf diesem Gerät angemeldet.",
+      "passwordDesc": "Nach der Änderung müssen Sie sich erneut anmelden.",
       "currentPassword": "Aktuelles Passwort",
       "newPassword": "Neues Passwort",
       "confirmPassword": "Neues Passwort bestätigen",
@@ -2697,18 +2709,22 @@
         "qrSvg": "QR-Code herunterladen (SVG)",
         "copied": "Kopiert",
         "copyFailed": "Kopieren nicht möglich. Versuchen Sie es noch einmal."
-      }
+      },
+      "preferences": "Präferenzen",
+      "twoStepCode": "Bestätigungscode",
+      "twoStepCodeHint": "Aus Ihrer Authenticator-App oder ein Wiederherstellungscode.",
+      "changePassword": "Passwort ändern",
+      "emailPending": "Prüfen Sie {email} auf einen Bestätigungslink. Ihre aktuelle E-Mail-Adresse bleibt aktiv, bis Sie bestätigen. Mit der Bestätigung werden alle Geräte abgemeldet."
     },
     "appearance": {
       "title": "Darstellung",
       "description": "Legen Sie Modus und Akzentfarbe der App fest. Wird auf diesem Gerät gespeichert und ist sofort sichtbar.",
       "mode": "Modus",
-      "colorMode": "Farbmodus",
-      "useMode": "Modus „{mode}“ verwenden",
       "active": "Aktiv",
       "accentColor": "Akzentfarbe",
       "useTheme": "Design „{name}“ verwenden",
-      "themeId": "Design-ID: {id}"
+      "themeId": "Design-ID: {id}",
+      "accentColorHint": "Wird auf diesem Gerät gespeichert und sofort angewendet."
     },
     "security": {
       "title": "Anmeldung & Sicherheit",
@@ -2733,7 +2749,8 @@
         },
         "noPassword": "Ihr Konto wurde mit Google erstellt und hat noch kein Passwort. Legen Sie ein Passwort fest, bevor Sie die Google-Verknüpfung aufheben oder die Bestätigung in zwei Schritten ausschalten.",
         "setPassword": "Link zum Festlegen eines Passworts per E-Mail senden",
-        "setPasswordSent": "In Ihrem Posteingang finden Sie einen Link zum Festlegen Ihres Passworts."
+        "setPasswordSent": "In Ihrem Posteingang finden Sie einen Link zum Festlegen Ihres Passworts.",
+        "passwordHint": "Wir fragen nach Ihrem Passwort, um Ihre Identität zu bestätigen."
       },
       "devices": {
         "title": "Wo Sie angemeldet sind",
@@ -2747,7 +2764,10 @@
         "activity": "Aktiv {lastUsed} · Angemeldet {signedIn}",
         "signOut": "Abmelden",
         "signOutOthers": "{count, plural, one {# andere Sitzung abmelden} other {# andere Sitzungen abmelden}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "Alle {count} Geräte anzeigen",
+        "confirmOthers": "{count, plural, one {Von # anderen Sitzung abmelden?} other {Von # anderen Sitzungen abmelden?}}",
+        "confirmOthersBody": "Diese Browser müssen sich erneut anmelden. Dieses Gerät bleibt angemeldet."
       },
       "deviceApproval": {
         "title": "Neue Geräte",
@@ -2767,7 +2787,9 @@
         "loadFailed": "Die Sitzungen Ihres Teams konnten nicht geladen werden.",
         "revokeFailed": "Diese Sitzung konnte nicht abgemeldet werden. Versuchen Sie es erneut.",
         "signOut": "Abmelden",
-        "signOutNamed": "{name} abmelden"
+        "signOutNamed": "{name} abmelden",
+        "confirmSignOut": "{name} abmelden?",
+        "confirmSignOutBody": "Dieser Browser muss sich in jedem Workspace erneut anmelden."
       },
       "manageTwoStep": "Bestätigung in zwei Schritten und Wiederherstellungscodes verwalten",
       "teamTwoStep": {
@@ -2831,13 +2853,20 @@
         "listEmpty": "Fügen Sie vor dem Einschalten mindestens eine Adresse hinzu.",
         "ipUnknown": "Ihre eigene Adresse ist nicht sichtbar, daher lässt sich die Liste von hier aus nicht einschalten.",
         "currentIpExcluded": "Fügen Sie zuerst Ihre aktuelle Adresse hinzu, sonst sperren Sie sich selbst aus."
+      },
+      "twoStep": {
+        "title": "Bestätigung in zwei Schritten",
+        "hint": "Geben Sie beim Anmelden einen Code von Ihrem Telefon ein. Dort finden Sie auch die Wiederherstellungscodes.",
+        "manage": "Verwalten",
+        "on": "Ein",
+        "off": "Aus"
       }
     },
     "browserNotifications": {
       "title": "Browser-Benachrichtigungen",
       "description": "Erhalten Sie für jede neue Kundennachricht einen Hinweis auf dem Desktop, auch wenn Sie auf einer anderen Seite sind. Wird auf diesem Gerät gespeichert.",
-      "toggleLabel": "Über neue Kundennachrichten benachrichtigen",
-      "toggleDesc": "Funktioniert nur, solange die App in einem Browser-Tab geöffnet ist.",
+      "toggleLabel": "Hinweise, während die App geöffnet ist",
+      "toggleDesc": "Ein Desktop-Hinweis für jede neue Kontaktnachricht, solange die App in einem Tab geöffnet ist. Wird auf diesem Gerät gespeichert.",
       "statusGranted": "Von Ihrem Browser erlaubt.",
       "statusDefault": "Beim Einschalten fragt Ihr Browser nach der Berechtigung.",
       "statusDenied": "In den Browser-Einstellungen blockiert",
@@ -2865,7 +2894,8 @@
       }
     },
     "unsavedChanges": "Nicht gespeicherte Änderungen",
-    "paneBack": "Zurück"
+    "paneBack": "Zurück",
+    "paneForward": "Vorwärts"
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
@@ -3078,7 +3108,7 @@
     "errorDesc": "Auf dieser Seite ist ein unerwarteter Fehler aufgetreten. Versuchen Sie es erneut; wenn er wieder auftritt, laden Sie die Seite neu.",
     "tryAgain": "Erneut versuchen",
     "reload": "Seite neu laden",
-    "goHome": "Zum Dashboard",
+    "goHome": "Zur Startseite",
     "reference": "Referenz: {digest}",
     "notFoundTitle": "Seite nicht gefunden",
     "notFoundDesc": "Der Link ist möglicherweise falsch geschrieben oder veraltet."
@@ -3112,16 +3142,16 @@
   },
   "inboxSettings": {
     "title": "Posteingang",
-    "description": "Legen Sie das Antwortziel des Workspace fest, das Warteschlangen und Betriebsberichte verwenden.",
+    "description": "Chats, die länger warten, werden als verspätet angezeigt.",
     "loading": "Posteingangseinstellungen werden geladen…",
     "error": "Die Posteingangseinstellungen konnten nicht geladen oder gespeichert werden. Bitte versuchen Sie es erneut.",
     "retry": "Erneut versuchen",
     "label": "Antwortziel (Minuten)",
-    "help": "Geben Sie eine ganze Zahl von 1 bis 1440 Minuten ein.",
+    "help": "Von 1 bis 1440.",
     "invalid": "Geben Sie eine ganze Zahl von 1 bis 1440 ein.",
     "readOnly": "Nur Workspace-Administratoren können diese Einstellung ändern.",
     "saving": "Wird gespeichert…",
-    "save": "Ziel speichern",
+    "save": "Speichern",
     "saved": "Antwortziel gespeichert.",
     "pause": {
       "title": "Automatisierungen nach der Antwort eines Agenten",
@@ -3193,7 +3223,11 @@
       "blockedWordsInvalid": "Verwenden Sie bis zu {max} Wörter oder Ausdrücke mit je 2 bis {length} Zeichen.",
       "save": "Speichern",
       "saved": "Spamschutz gespeichert"
-    }
+    },
+    "hoursTitle": "Arbeitszeiten",
+    "hoursDescription": "Wann Ihr Team erreichbar ist, was Kunden außerhalb der Arbeitszeiten erfahren und wann eine späte Antwort einen Hinweis auslöst.",
+    "assignmentTitle": "Chat-Zuweisung",
+    "assignmentDescription": "Wer jeden neuen Chat erhält, was Agenten sehen können und wann Automatisierungen für einen Menschen pausieren."
   },
   "FormMessages": {
     "submitted": "Formular abgeschickt: {name}",
@@ -3225,7 +3259,7 @@
     },
     "campaign_finished": {
       "label": "Abgeschlossene Kampagnen",
-      "description": "Ein für Sie sichtbarer Broadcast wurde vollständig gesendet."
+      "description": "Eine für Sie sichtbare Kampagne wurde vollständig gesendet."
     },
     "template_rejected": {
       "label": "Abgelehnte Vorlagen",
@@ -3327,7 +3361,7 @@
     "sun": "Sonntag"
   },
   "NotificationPreferences": {
-    "title": "Benachrichtigungseinstellungen",
+    "title": "Benachrichtigungen",
     "description": "Wählen Sie, worüber Sie in der App und in der E-Mail-Übersicht informiert werden. Diese Einstellungen gelten nur für Sie.",
     "loading": "Ihre Einstellungen werden geladen…",
     "loadFailed": "Ihre Benachrichtigungseinstellungen konnten nicht geladen werden.",
@@ -3405,8 +3439,10 @@
       "label": "Nicht gespeicherte Änderungen",
       "unsaved": "Nicht gespeicherte Änderungen",
       "discard": "Verwerfen",
-      "save": "Änderungen speichern",
-      "leaveConfirm": "Sie haben nicht gespeicherte Änderungen. Diesen Bereich verlassen und sie verwerfen?"
+      "save": "Speichern",
+      "leaveConfirm": "Sie haben nicht gespeicherte Änderungen. Diesen Bereich verlassen, ohne sie zu speichern?",
+      "cancel": "Abbrechen",
+      "leave": "Ohne Speichern verlassen"
     },
     "profile": {
       "language": "Sprache",
@@ -3420,14 +3456,14 @@
       "regionFormatFailed": "Ihr Zahlen- und Datumsformat konnte nicht gespeichert werden."
     },
     "workspace": {
-      "title": "Workspace",
+      "title": "Allgemein",
       "description": "Angaben, die für das ganze Team gelten.",
       "loadFailed": "Die Workspace-Einstellungen konnten nicht geladen werden.",
       "loading": "Wird geladen",
       "adminsOnly": "Nur Admins und Inhaber können diese Einstellungen ändern.",
       "name": "Name des Workspace",
       "nameHint": "Ihr Team sieht diesen Namen",
-      "timezoneHint": "Gilt für alle Datums- und Zeitangaben in diesem Workspace: Posteingang, Termine, Kampagnen, Automatisierungen und Berichte",
+      "timezoneHint": "Gilt für alle Datums- und Zeitangaben in diesem Workspace",
       "language": "Standardsprache",
       "languageHint": "Für Mitglieder, die keine eigene gewählt haben",
       "languageUnset": "Nicht festgelegt (App-Standard)",
@@ -3448,10 +3484,17 @@
         "slugTaken": "Ein anderer Workspace verwendet diesen Linknamen bereits."
       },
       "link": "Workspace-Link",
-      "linkHint": "Führt Ihr Team zur Anmeldung und dann in diesen Workspace",
+      "linkHint": "Bei einer Änderung funktioniert der alte Link nicht mehr",
       "linkNote": "Wenn Sie den Linknamen ändern, funktioniert der alte Link nicht mehr.",
       "copyLink": "Link kopieren",
-      "linkCopied": "Link kopiert"
+      "linkCopied": "Link kopiert",
+      "hoursEdit": "Zeiten bearbeiten",
+      "detailsTitle": "Workspace-Details",
+      "regionTitle": "Region und Sprache",
+      "dangerTitle": "Verlassen oder löschen",
+      "localTime": "Ortszeit",
+      "openToday": "Heute geöffnet",
+      "alwaysOpen": "Immer geöffnet"
     },
     "notifications": {
       "checkFields": "Prüfen Sie die markierten Felder",
@@ -3490,7 +3533,13 @@
       "testBody": "Dies ist eine Testbenachrichtigung.",
       "testShown": "Testbenachrichtigung angezeigt",
       "testNeedsPermission": "Schalten Sie zuerst Push- oder Browser-Benachrichtigungen ein.",
-      "testFailed": "Die Testbenachrichtigung konnte nicht gesendet werden."
+      "testFailed": "Die Testbenachrichtigung konnte nicht gesendet werden.",
+      "groups": {
+        "chats": "Unterhaltungen",
+        "campaigns": "Kampagnen und Vorlagen",
+        "bookings": "Buchungen",
+        "workspace": "Automatisierung und Workspace"
+      }
     },
     "audit": {
       "description": "Wer wann was geändert hat. Einträge zeigen Kennungen und Anzahlen, nie Nachrichteninhalte.",
@@ -3520,12 +3569,16 @@
         "integrations": "Integrationen",
         "settings": "Einstellungen",
         "other": "Sonstige"
-      }
+      },
+      "on": "Aktiviert",
+      "off": "Deaktiviert",
+      "yes": "Ja",
+      "no": "Nein"
     },
     "team": {
       "tabs": "Teambereiche",
       "members": "Mitglieder",
-      "groups": "Gruppen",
+      "groups": "Teams",
       "permissions": "Berechtigungen",
       "seats": "{used} von {total} Plätzen belegt",
       "seatsOnPlan": "{used} von {total} Plätzen im Tarif {plan} belegt"
@@ -3584,14 +3637,31 @@
           "text": "Senden Sie Ereignisse in Echtzeit an Ihre eigenen Systeme."
         },
         "metaAds": {
-          "name": "Meta-Anzeigen"
+          "name": "Meta-Anzeigen",
+          "text": "Schalten Sie Anzeigen, die einen WhatsApp-Chat öffnen."
         },
         "apiKeys": {
           "name": "API-Schlüssel",
           "text": "Lassen Sie Ihre eigenen Apps Nachrichten senden und Daten lesen."
+        },
+        "mailchimp": {
+          "text": "Senden Sie Kontakte an Ihre E-Mail-Zielgruppe."
+        },
+        "payu": {
+          "text": "Senden Sie Zahlungslinks über PayU."
+        },
+        "whatsappPay": {
+          "text": "Lassen Sie Kunden direkt in WhatsApp bezahlen."
         }
       },
-      "connect": "Verbinden"
+      "connect": "Verbinden",
+      "groups": {
+        "shops": "Onlineshops",
+        "delivery": "Meetings und Lieferung",
+        "marketing": "Anzeigen, Tabellen und Kontakte",
+        "tools": "Weitere Tools"
+      },
+      "healthHint": "Letzte Aktivität und Fehler jeder Verbindung"
     },
     "quickReplies": {
       "search": "Schnellantworten suchen",
@@ -3740,7 +3810,7 @@
       "quiet-hours": "Ruhezeiten",
       "appearance": "Darstellung",
       "privacy": "Datenschutz & Zugriff",
-      "workspace": "Workspace",
+      "workspace": "Allgemein",
       "workspace-language": "Standardsprache",
       "time-zone": "Zeitzone",
       "channels": "Kanäle",
@@ -3748,42 +3818,48 @@
       "whatsapp-numbers": "Telefonnummern",
       "instagram": "Instagram",
       "webchat": "Website-Chat",
-      "members": "Teammitglieder",
+      "members": "Team",
       "invite": "Teammitglied einladen",
-      "inbox": "Posteingang",
+      "inbox": "Arbeitszeiten",
       "working-hours": "Arbeitszeiten",
       "away-message": "Abwesenheitsnachricht",
       "reply-target": "Antwortzeitziel",
       "routing": "Routing-Regeln",
       "automation-pause": "Automatisierungen pausieren",
       "handoff-reminder": "Erinnerung für Chats, die auf einen Mitarbeiter warten",
-      "assignment": "Zuweisungsmodus",
+      "assignment": "Chat-Zuweisung",
       "visibility": "Sichtbarkeit für Agenten",
       "media": "Mediathek",
       "templates": "Vorlagen",
       "quick-replies": "Schnellantworten",
-      "fields": "Felder & Tags",
+      "fields": "Tags",
       "conversion-events": "Conversion-Ereignisse",
-      "deals": "Leads & Währung",
-      "ai": "KI-Assistent",
-      "ai-setup": "KI-Anbieter und -Modell",
+      "deals": "Währung",
+      "ai": "KI-Verhalten",
+      "ai-setup": "KI-Einrichtung",
       "ai-knowledge": "KI-Wissen",
-      "ai-channels": "Wo die KI antwortet",
+      "ai-channels": "KI-Kanäle",
       "ai-activity": "KI-Aktivität",
       "ai-usage": "KI-Nutzung",
       "integrations": "Integrationen",
-      "payments": "Zahlungen",
+      "payments": "Zahlungsanbieter",
       "connections": "Meetings & Versand",
-      "ads": "Anzeigen",
+      "ads": "Meta-Anzeigen",
       "api": "API & Webhooks",
       "webhooks": "Webhooks",
-      "plan": "Tarif & Nutzung",
+      "plan": "Tarif & Abrechnung",
       "audit-log": "Audit-Protokoll",
       "contact-fields": "Kontaktfelder",
       "store-settings": "Shop-Einstellungen",
       "booking-settings": "Buchungseinstellungen",
       "needs-review": "Zu prüfen",
-      "consent-keywords": "Schlüsselwörter zum Abmelden"
+      "consent-keywords": "Schlüsselwörter zum Abmelden",
+      "assignment-mode": "Zuweisungsmodus",
+      "accent-color": "Akzentfarbe",
+      "invoices": "Rechnungen",
+      "billing-details": "Rechnungsdaten",
+      "workspace-attributes": "Workspace-Attribute",
+      "consent-policy": "Umfang der Abmeldung und Datenschutztext"
     }
   },
   "Workspaces": {
@@ -3791,7 +3867,7 @@
     "subtitle": "Alle Workspaces, zu denen Sie gehören. Öffnen Sie einen, um darin zu arbeiten.",
     "switchTitle": "Workspace wechseln",
     "all": "Alle Workspaces",
-    "create": "Workspace erstellen",
+    "create": "Workspace hinzufügen",
     "cancel": "Abbrechen",
     "loading": "Workspaces werden geladen…",
     "loadFailed": "Ihre Workspaces konnten nicht geladen werden.",
