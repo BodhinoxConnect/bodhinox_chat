@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
+import { pickTomorrow } from './ui';
 
 // v1.4-l A/B test of campaign messages (both switches come from scripts/e2e-server.cjs). The campaign is scheduled for
 // tomorrow, so nothing is sent. Templates and contacts are this spec's own and are removed afterwards.
@@ -51,7 +52,7 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await page.getByRole('switch', { name: /Test two messages/ }).click();
   await pick(page, A);
   await next(page);
-  await page.getByRole('button', { name: /All Contacts/ }).click();
+  await page.getByRole('button', { name: /All contacts/ }).click();
   await next(page);
   await value(page).fill('Alpha');
   await next(page);
@@ -64,7 +65,7 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await value(page).fill('Bravo');
   await next(page);
   await page.getByPlaceholder('e.g., Summer Promo').fill(name);
-  await page.getByRole('button', { name: 'Save as Draft' }).click();
+  await page.getByRole('button', { name: 'Save as draft' }).click();
   await expect(page).toHaveURL(/\/broadcasts$/);
 
   // The draft holds both versions.
@@ -98,12 +99,10 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   await next(page);
 
   await page.getByText('Schedule for later').click();
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  const local = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
-  await page.getByLabel('Send at').fill(local);
-  await page.getByRole('button', { name: 'Schedule Broadcast' }).click();
+  await pickTomorrow(page, 'Send at');
+  await page.getByRole('button', { name: 'Schedule campaign' }).click();
   await expect(page.getByRole('dialog')).toContainText(`Half of these people get ${A} and half get ${B}.`);
-  await page.getByRole('dialog').getByRole('button', { name: 'Schedule Broadcast' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Schedule campaign' }).click();
   await expect(page).toHaveURL(/\/broadcasts\/[0-9a-f-]{36}$/);
 
   // Results per version, the message of each version, and who got which in the table and the CSV.

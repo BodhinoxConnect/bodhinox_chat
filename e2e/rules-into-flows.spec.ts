@@ -29,14 +29,15 @@ test.describe('Rules into Flows in the flow builder with AUTOMATION_RULES_INTO_F
   test('the trigger picker offers none of the seven new triggers', async ({ page }) => {
     await login(page, fixtures().users.agent);
     await page.goto('/flows');
-    await page.getByRole('button', { name: 'New automation' }).first().click();
+    await page.getByRole('button', { name: 'Add automation' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: /Start from scratch/ }).click();
     await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Rules picker ${fixtures().runId}`);
-    await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+    await dialog.getByRole('button', { name: 'Add blank flow' }).click();
     await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
     // The simple builder's trigger menu lists every offered trigger.
-    await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+    await page.getByTestId('editor-more').click();
+    await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
     await page.getByRole('combobox').filter({ hasText: /keyword/i }).first().click();
     await expect(page.getByRole('option', { name: 'Tag is added' })).toHaveCount(1);
     for (const title of ['Tag is removed', 'Contact field changes', 'Chat is assigned', 'Date in a contact field',

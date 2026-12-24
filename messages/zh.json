@@ -3058,7 +3058,7 @@
     "readOnly": "只读：您的角色不能{action}",
     "reasons": {
       "createAutomations": "创建自动化",
-      "createBroadcasts": "创建群发",
+      "createBroadcasts": "创建营销活动",
       "addOrImportContacts": "添加或导入联系人",
       "deleteContacts": "删除联系人",
       "createFlows": "创建流程",
@@ -4109,5 +4109,11 @@
     "nextMonth": "下个月",
     "time": "时间",
     "done": "完成"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "表单“{form}”已填写",
+      "body": "打开回复即可查看答案。"
+    }
   }
 }

@@ -3058,7 +3058,7 @@
     "readOnly": "Schreibgeschützt: Ihre Rolle darf nicht {action}",
     "reasons": {
       "createAutomations": "Automatisierungen erstellen",
-      "createBroadcasts": "Broadcasts erstellen",
+      "createBroadcasts": "Kampagnen erstellen",
       "addOrImportContacts": "Kontakte hinzufügen oder importieren",
       "deleteContacts": "Kontakte löschen",
       "createFlows": "Flows erstellen",
@@ -4109,5 +4109,11 @@
     "nextMonth": "Nächster Monat",
     "time": "Uhrzeit",
     "done": "Fertig"
+  },
+  "WebForms": {
+    "notice": {
+      "title": "Das Formular \"{form}\" wurde ausgefüllt",
+      "body": "Öffnen Sie die Antworten, um sie zu sehen."
+    }
   }
 }

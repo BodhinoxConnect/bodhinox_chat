@@ -22,6 +22,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   archiveCampaign, cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow, unarchiveCampaign,
 } from '@/lib/broadcasts/campaign-client';
@@ -49,7 +50,8 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if (b.status === 'sending' && b.kind !== 'api') list.push('pause');
     if (b.status === 'paused') list.push('resume');
     if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
-    if ((b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
+    // The campaign page has its own Retry failed card, which counts only what can be retried.
+    if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
     if (opts.inDetail && STARTED.has(b.status)) list.push('createSegment');
     if (opts.organise) {
       list.push('labels');
@@ -63,14 +65,13 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
   return list;
 }
 
-/** The one action the campaign page leads with, by status (none for a finished campaign without failures). */
+/** The one action the campaign page leads with, by status (none for a finished campaign: its card offers Retry failed). */
 export function primaryAction(b: ActionRow, canSend: boolean): BroadcastAction | null {
   if (!canSend) return null;
   if (b.status === 'draft') return 'edit';
   if (b.status === 'scheduled') return 'sendNow';
   if (b.status === 'sending' && b.kind !== 'api') return 'pause';
   if (b.status === 'paused') return 'resume';
-  if ((b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) return 'retryFailed';
   return null;
 }
 
@@ -208,54 +209,32 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   }
 
   const dialogs: ReactNode = (
-    <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open && !busy) setConfirm(null); }}>
-      <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {confirm?.kind === 'delete' ? t('confirmDeleteTitle') : confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingTitle') : t('confirmSendTitle')}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            {confirm?.kind === 'delete'
-              ? t('confirmDeleteBody', { name: confirm.b.name })
-              : confirm?.kind === 'cancelRemaining'
-                ? tc('cancelRemainingBody', { name: confirm.b.name })
-                : t('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy !== null}>{t('cancel')}</Button>
-          {confirm?.kind === 'cancelRemaining' ? (
-            <Button variant="destructive" disabled={busy !== null} onClick={() => {
-              const target = confirm.b;
-              setConfirm(null);
-              void guarded(target, async () => {
-                const result = await cancelRemaining(target.id);
-                // Rows whose send outcome is unknown stay for reconciliation on the campaign page.
-                if (result.heldForReview > 0) toast.warning(tc('heldForReview', { count: result.heldForReview }));
-              }, tc('toastCancelled'));
-            }}>
-              <Ban />
-              {tc('cancelRemaining')}
-            </Button>
-          ) : confirm?.kind === 'delete' ? (
-            <Button variant="destructive" disabled={busy !== null} onClick={() => void remove(confirm.b)}>
-              {busy && <Loader2 className="animate-spin" />}
-              {t('delete')}
-            </Button>
-          ) : (
-            <Button disabled={busy !== null} onClick={() => {
-              const target = confirm?.b;
-              if (!target) return;
-              setConfirm(null);
-              void guarded(target, () => sendScheduledNow(target.id), t('toastStarted'));
-            }}>
-              <Send />
-              {t('sendNow')}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={confirm !== null}
+      onOpenChange={(open) => { if (!open) setConfirm(null); }}
+      destructive={confirm?.kind !== 'sendNow'}
+      title={confirm?.kind === 'delete' ? t('confirmDeleteTitle') : confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingTitle') : t('confirmSendTitle')}
+      body={confirm?.kind === 'delete'
+        ? t('confirmDeleteBody', { name: confirm.b.name })
+        : confirm?.kind === 'cancelRemaining'
+          ? tc('cancelRemainingBody', { name: confirm.b.name })
+          : t('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
+      // "Cancel" beside "Cancel remaining" reads as the same answer twice.
+      cancelLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}
+      confirmLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemaining') : confirm?.kind === 'delete' ? t('delete') : t('sendNow')}
+      onConfirm={() => {
+        if (!confirm) return;
+        const { kind, b } = confirm;
+        if (kind === 'delete') return remove(b);
+        // The window closes at once; the row shows the progress.
+        if (kind === 'sendNow') return void guarded(b, () => sendScheduledNow(b.id), t('toastStarted'));
+        void guarded(b, async () => {
+          const result = await cancelRemaining(b.id);
+          // Rows whose send outcome is unknown stay for reconciliation on the campaign page.
+          if (result.heldForReview > 0) toast.warning(tc('heldForReview', { count: result.heldForReview }));
+        }, tc('toastCancelled'));
+      }}
+    />
   );
 
   const segmentDialog: ReactNode = (
@@ -272,7 +251,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
               type="button"
               disabled={busy !== null}
               onClick={() => { if (segmentFor) void makeSegment(segmentFor, result); }}
-              className="flex min-h-11 w-full items-center px-4 text-left text-sm text-foreground hover:bg-muted disabled:opacity-50"
+              className="flex min-h-11 w-full items-center px-4 text-start text-sm text-foreground outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:opacity-50"
             >
               {tc(`segmentResults.${result}`)}
             </button>

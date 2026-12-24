@@ -22,6 +22,8 @@ function render(locale: 'en' | 'es', tagId = TAG) {
 describe('VersionSteps', () => {
   it('names the tag, in the member\'s language', () => {
     expect(render('en')).toContain('Add tag VIP');
+    expect(render('en')).toContain('Tag contact');
+    expect(render('en')).not.toContain('set_tag');
     expect(render('es')).toContain('Agregar etiqueta VIP');
   });
 

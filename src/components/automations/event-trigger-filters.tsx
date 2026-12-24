@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl";
 
 import { createClient } from "@/lib/data/client";
 import { OptionSelect } from "@/components/ui/option-select";
-import { usePublishedForms } from "@/components/flows/forms/use-pickers";
+import { stillLoading, usePublishedForms } from "@/components/flows/forms/use-pickers";
 import { EVENT_TRIGGER_FILTERS, dormantOrderSource, eventTriggerVars, isAppointmentTrigger, selectableOrderSources } from "@/lib/events/trigger-filters";
 import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import type { EventTriggerType } from "@/lib/events/types";
@@ -84,7 +84,7 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
             options={[
               { value: "", label: t("anyForm") },
               ...forms.map((form) => ({ value: form.id, label: form.name })),
-              ...(value("form_id") && !forms.some((f) => f.id === value("form_id")) ? [{ value: value("form_id"), label: t("missing") }] : []),
+              ...(value("form_id") && !forms.some((f) => f.id === value("form_id")) ? [{ value: value("form_id"), label: stillLoading(forms) ? "…" : t("missing") }] : []),
             ]} />
         </div>
       )}

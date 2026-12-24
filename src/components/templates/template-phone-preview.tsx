@@ -17,12 +17,13 @@ export function TemplatePhonePreview({ template, empty, className }: {
   /** The template to draw; null shows `empty` inside the phone instead. */
   template: TemplateDraftInput | null;
   empty?: ReactNode;
+  /** A narrower width for tight places; the height follows from it. */
   className?: string;
 }) {
   const t = useTranslations('Campaigns.message');
   const { account } = useAuth();
   return (
-    <PhoneFrame who={account?.name || t('yourBusiness')} className={className}>
+    <PhoneFrame who={account?.name || t('yourBusiness')} className={className} chat={Boolean(template)}>
       {template ? <TemplatePreview template={template} bare /> : empty}
     </PhoneFrame>
   );

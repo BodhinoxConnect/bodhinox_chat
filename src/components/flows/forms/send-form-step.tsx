@@ -22,7 +22,7 @@ import { SEND_FORM_LIMITS } from "@/lib/flows/validate";
 import type { SendFormNodeConfig } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
-import { usePublishedForms } from "./use-pickers";
+import { stillLoading, usePublishedForms } from "./use-pickers";
 
 type T = ReturnType<typeof useTranslations>;
 type Patch = (patch: Record<string, unknown>) => void;
@@ -33,6 +33,7 @@ const help = "mt-1 text-[10px] text-muted-foreground";
 export function SendFormStepForm({ node, allNodes, onUpdateConfig, t }: { node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch; t: T }) {
   const cfg = node.config as unknown as Partial<SendFormNodeConfig>;
   const forms = usePublishedForms();
+  const loading = stillLoading(forms);
   const id = (field: string) => `form-${node.node_key}-${field}`;
   const varKey = cfg.var_key ?? "";
   // A form unpublished since it was picked still shows, so the step does not look empty.
@@ -56,11 +57,11 @@ export function SendFormStepForm({ node, allNodes, onUpdateConfig, t }: { node: 
         <Select value={cfg.form_id ?? ""} onValueChange={(v) => onUpdateConfig({ form_id: v ?? "" })}>
           <SelectTrigger id={id("form")} className="bg-muted"><SelectValue placeholder={t("pickForm")} /></SelectTrigger>
           <SelectContent>
-            {missing && <SelectItem value={cfg.form_id!}>{t("formUnavailable")}</SelectItem>}
+            {missing && <SelectItem value={cfg.form_id!}>{loading ? "…" : t("formUnavailable")}</SelectItem>}
             {forms.map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <p className={help}>{forms.length ? t("formHelp") : t("formNoneHelp")}</p>
+        <p className={help}>{forms.length || loading ? t("formHelp") : t("formNoneHelp")}</p>
       </div>
       {text("header", "formHeader")}
       <div>

@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, Loader2, RotateCw, Send, UserRound } from 'lucide-react';
+import { ChevronLeft, ArrowRight, Loader2, RotateCw, Send, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -73,7 +73,7 @@ export function InstagramMessageStep({ text, onTextChange, onNext, onBack }: {
         </div>
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} className="text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button onClick={() => { setTouched(true); if (text.trim()) onNext(); }}>
@@ -154,7 +154,7 @@ export function InstagramReviewStep({ name, onNameChange, audience, audienceLabe
         </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} disabled={sending} className="text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button onClick={onSend} disabled={sending || !name.trim() || failed || !count || count.eligible === 0}>
