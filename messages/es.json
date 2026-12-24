@@ -202,7 +202,12 @@
     "leads": "Leads",
     "allCampaigns": "Todas las campañas",
     "allProducts": "Todos los productos",
-    "alwaysOn": "Respuestas siempre activas"
+    "alwaysOn": "Respuestas siempre activas",
+    "discounts": "Descuentos",
+    "abandonedCarts": "Carritos abandonados",
+    "shopCustomers": "Clientes",
+    "shopFiles": "Archivos",
+    "shopBlog": "Blog"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -11044,7 +11049,9 @@
       "invalidOutput": "La IA no pudo generar una sugerencia útil. Prueba a reformular tu objetivo.",
       "loadFailed": "No se pudieron cargar tus plantillas. Inténtalo de nuevo.",
       "noApprovedTemplates": "Necesitas al menos una plantilla aprobada para que el asistente pueda planificar una campaña.",
-      "writerInvalid": "Escribe el nombre del producto, hasta 10 datos cortos y elige un tono."
+      "writerInvalid": "Escribe el nombre del producto, hasta 10 datos cortos y elige un tono.",
+      "storeWriterInvalid": "Describe el negocio en 10 a 600 caracteres.",
+      "sectionWriterInvalid": "Di qué debe mostrar la sección en 3 a 400 caracteres."
     },
     "metaAds": {
       "notEnabled": "Los anuncios de Meta no están activados",
@@ -12336,7 +12343,8 @@
         "unlinkConfirm": "Desvincular",
         "unlinked": "Catálogo desvinculado.",
         "unlinkError": "No se pudo desvincular el catálogo.",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "actions": "Más para {name}"
       },
       "connect": {
         "title": "Conectar un catálogo",
@@ -12360,7 +12368,7 @@
         "connectedSettingsPending": "Catálogo conectado y los productos se están sincronizando. WhatsApp no activó ahora el carrito ni el botón del catálogo: actívalos desde la tarjeta del catálogo en un minuto."
       },
       "products": {
-        "title": "Productos",
+        "title": "Sincronización con WhatsApp",
         "description": "Los productos de tu catálogo de WhatsApp, sincronizados con Meta Commerce Manager.",
         "listTitle": "Productos",
         "search": "Buscar por nombre o ID de contenido",
@@ -12427,8 +12435,8 @@
       "loading": "Cargando pedidos",
       "loadError": "No se pudieron cargar los pedidos",
       "searchPlaceholder": "Buscar por cliente, teléfono o pedido",
-      "filterStatus": "Filtrar por estado",
-      "filterSource": "Filtrar por origen",
+      "filterStatus": "Estado",
+      "filterSource": "Origen",
       "allStatuses": "Todos los estados",
       "allSources": "Todos los orígenes",
       "noMatches": "Ningún pedido coincide con estos filtros",
@@ -12571,7 +12579,7 @@
         "refundedInFull": "Este pedido se reembolsó por completo, así que no se puede enviar. Usa Cancelar y reembolsar para cerrarlo.",
         "prepaidOfferOpen": "Todavía hay una oferta de pago inmediato abierta para este pedido. Espera a que termine o cancélala primero en el pedido.",
         "prepaidOfferPaid": "El comprador ya pagó este pedido en línea y el pago aún no está registrado aquí. Espera unos minutos. Si sigue igual, el proveedor de pagos se desconectó o se cambió: vuelve a conectarlo para que el pago se pueda registrar.",
-        "freeShipping": "{name} (envío gratis)",
+        "freeShipping": "Gratis",
         "storeCreditPaid": "Pagado con crédito de tienda",
         "pointsPaid": "Pagado con {points} puntos",
         "freeGift": "Regalo"
@@ -12596,7 +12604,7 @@
           "return_closed": "Devolución cerrada",
           "return_rejected": "Devolución rechazada",
           "return_refund_requested": "Reembolso de devolución solicitado",
-          "other": "Evento: {kind}",
+          "other": "Pedido actualizado",
           "shipment_created": "Envío con transportista creado",
           "shipment_cancelled": "Envío con transportista cancelado",
           "shipment_correction_accepted": "Corrección de seguimiento aceptada",
@@ -12620,7 +12628,26 @@
           "cod_auto_cancel_requested": "Cancelación automática enviada a WooCommerce",
           "cod_late_answer": "El cliente respondió a la pregunta de contra reembolso después de la cancelación automática",
           "store_cancel_saved": "Cancelación automática guardada en WooCommerce",
-          "store_cancel_failed": "WooCommerce no canceló el pedido automáticamente. Revísalo allí."
+          "store_cancel_failed": "WooCommerce no canceló el pedido automáticamente. Revísalo allí.",
+          "priced": "Precios calculados",
+          "reserved": "Existencias reservadas",
+          "released": "Reserva de existencias liberada",
+          "expired": "Pago caducado",
+          "tender_applied": "Crédito o puntos usados",
+          "tender_returned": "Crédito o puntos devueltos",
+          "payment_captured": "Pago recibido",
+          "payment_recorded": "Pago registrado",
+          "paid_with_credit": "Pagado con crédito o puntos",
+          "late_payment_restocked": "Pago tardío: existencias repuestas",
+          "coupon_over_limit": "Cupón usado por encima de su límite",
+          "payment_exception": "El pago necesita revisión",
+          "refund_requested": "Reembolso solicitado",
+          "refund_retried": "Reembolso reintentado",
+          "refund_processed": "Reembolso enviado",
+          "refund_failed": "El reembolso falló",
+          "refund_restocked": "Artículos reembolsados repuestos",
+          "refund_external": "Reembolso hecho fuera de Bodhinox",
+          "refund_to_store_credit": "Reembolsado como crédito de la tienda"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12679,6 +12706,35 @@
         "lateAnswers": {
           "yes": "quiere el pedido",
           "no": "no quiere el pedido"
+        },
+        "messageReasons": {
+          "provider_rejected": "WhatsApp rechazó el mensaje",
+          "uncertain": "No pudimos confirmar si se envió",
+          "order_not_open": "El pedido ya no estaba abierto",
+          "contact_missing": "Este pedido no tiene contacto",
+          "contact_blocked": "El contacto está bloqueado",
+          "opted_out": "El contacto se dio de baja",
+          "feature_unavailable": "No está incluido en tu plan",
+          "checkout_disabled": "El pago está desactivado",
+          "too_many_open_orders": "El cliente tiene demasiados pedidos abiertos",
+          "no_template": "No se eligió una plantilla",
+          "template_not_found": "Plantilla no encontrada",
+          "template_not_approved": "La plantilla aún no está aprobada",
+          "template_refused": "Esta plantilla no se puede usar aquí",
+          "template_wrong_number": "La plantilla pertenece a otro número",
+          "template_buttons_missing": "La plantilla no tiene botones de respuesta",
+          "category": "La plantilla es de otra categoría",
+          "no_conversation": "No hay ningún chat con este cliente",
+          "no_address": "No hay un número de teléfono al que enviar",
+          "number_unavailable": "Tu número de WhatsApp no está conectado",
+          "cooldown": "Hace poco se envió un mensaje parecido",
+          "stale_status": "El estado del pedido cambió",
+          "refunded": "El pedido se reembolsó",
+          "disabled": "Este mensaje está desactivado",
+          "no_product": "No hay ningún producto que reseñar",
+          "already_reviewed": "Ya tiene una reseña",
+          "store_disconnected": "La tienda está desconectada",
+          "other": "No se pudo enviar"
         }
       },
       "cod": {
@@ -12693,7 +12749,7 @@
         },
         "lateYes": "El cliente confirmó este pedido después de que se cancelara automáticamente o se solicitara su cancelación. Revisa el pedido y contacta con el cliente."
       },
-      "filterCodConfirmation": "Filtrar por confirmación contra reembolso",
+      "filterCodConfirmation": "Confirmación de contra reembolso",
       "allCodConfirmations": "Todas las confirmaciones",
       "risk": {
         "label": "Riesgo",
@@ -12714,18 +12770,18 @@
       },
       "tags": {
         "label": "Etiquetas",
-        "help": "Etiquetas cortas para tu equipo. Los clientes nunca las ven.",
+        "help": "Etiquetas cortas para tu equipo.",
         "placeholder": "Añadir etiqueta",
         "add": "Añadir etiqueta",
         "remove": "Quitar etiqueta {tag}",
         "invalid": "Una etiqueta tiene de 1 a 24 letras, números, espacios, - o _, y un pedido puede tener 10.",
-        "filter": "Filtrar por etiqueta",
+        "filter": "Etiqueta",
         "saveError": "No se pudieron guardar las etiquetas. Inténtalo de nuevo."
       },
       "exportCsv": "Exportar CSV",
       "quote": {
-        "open": "Nueva cotización",
-        "title": "Nueva cotización",
+        "open": "Añadir cotización",
+        "title": "Añadir cotización",
         "description": "Prepara un carrito y envía su enlace por WhatsApp. El cliente paga en tu tienda y los precios se calculan de nuevo en ese momento.",
         "expires": "Enlace válido durante",
         "h24": "1 día",
@@ -12789,7 +12845,7 @@
           "noLink": "No se pudo crear el enlace de pago.",
           "notConnected": "Razorpay no está conectado, así que no se pudo crear el enlace de pago.",
           "linkUnknown": "El enlace de pago todavía se está comprobando con Razorpay. Inténtalo de nuevo en un momento.",
-          "createLink": "Crear enlace de pago",
+          "createLink": "Añadir enlace de pago",
           "linkReady": "Enlace de pago listo",
           "linkFailed": "No se pudo crear el enlace de pago"
         },
@@ -12807,7 +12863,7 @@
           }
         },
         "dialogTitle": "Editar pedido",
-        "dialogHelp": "Cambia cantidades, añade o quita artículos. Los precios los fija el servidor. No se guarda nada hasta que confirmes.",
+        "dialogHelp": "Cambia cantidades, añade o quita artículos. Los precios vienen de tu catálogo. No se guarda nada hasta que confirmes.",
         "items": "Artículos",
         "shipped": "{count} ya enviados",
         "added": "nuevo",
@@ -12875,7 +12931,7 @@
       },
       "listing": {
         "tabs": {
-          "orders": "Pedidos",
+          "orders": "Todos los pedidos",
           "returns": "Devoluciones",
           "quotes": "Cotizaciones"
         },
@@ -12922,13 +12978,13 @@
         "pageNext": "Página siguiente",
         "pageNumber": "Página {n}",
         "bulk": {
-          "create": "Crear envíos",
+          "create": "Añadir envíos",
           "labels": "Imprimir etiquetas",
-          "createTitle": "Crear envíos",
+          "createTitle": "Añadir envíos",
           "labelsTitle": "Etiquetas de envío",
           "createBody": "Cada uno de los {count} pedidos recibe un envío con el tamaño de paquete predeterminado, pesado según sus artículos. La empresa de mensajería cobra de tu saldo cuando asigna un número de seguimiento. Los pedidos que ya tienen mensajería se omiten.",
           "labelsBody": "Obtén la etiqueta de envío de cada uno de los {count} pedidos. La etiqueta está lista cuando la mensajería asigna un número de seguimiento.",
-          "createGo": "Crear {count, plural, one {# envío} other {# envíos}}",
+          "createGo": "Añadir {count, plural, one {# envío} other {# envíos}}",
           "labelsGo": "Obtener {count, plural, one {# etiqueta} other {# etiquetas}}",
           "summary": "{ok} de {count} listos.",
           "created": "Envío solicitado",
@@ -12959,7 +13015,7 @@
         },
         "quotes": {
           "empty": "Todavía no se enviaron cotizaciones.",
-          "new": "Nueva cotización",
+          "new": "Añadir cotización",
           "loadError": "No se pudieron cargar las cotizaciones.",
           "colCustomer": "Cliente",
           "colItems": "Artículos",
@@ -12979,7 +13035,8 @@
           "revokeGo": "Revocar cotización",
           "revoked": "Cotización revocada",
           "revokeFailed": "No se pudo revocar la cotización. Inténtalo de nuevo."
-        }
+        },
+        "moreFilters": "Filtros"
       },
       "view": {
         "more": "Más acciones",
@@ -13015,7 +13072,8 @@
           "cancelConfirm": "¿Cancelar esta oferta? El comprador ya no podrá pagar menos en línea.",
           "cancelled": "Oferta cancelada",
           "cancelFailed": "No se pudo cancelar la oferta. Inténtalo de nuevo."
-        }
+        },
+        "notShipped": "Aún no enviado"
       },
       "store": {
         "readOnly": "Este pedido viene de {source}. Cámbialo, envíalo o reembólsalo en {source}.",
@@ -13042,13 +13100,13 @@
       }
     },
     "catalogue": {
-      "title": "Catálogo",
-      "description": "Los productos que vendes con enlaces de tienda y pago. Los precios, impuestos y existencias de aquí son lo que se cobra; el precio y las existencias de cada producto vinculado al catálogo de Meta (mismo SKU) se envían allí en pocos minutos mientras el pago está activado.",
+      "title": "Productos",
+      "description": "Lo que vendes. Los precios y existencias de aquí son lo que los clientes pagan y ven.",
       "tabs": {
         "products": "Productos",
         "categories": "Categorías",
         "inventory": "Inventario",
-        "meta": "Vínculo con el catálogo de Meta",
+        "meta": "Catálogo de Meta",
         "collections": "Colecciones",
         "locations": "Ubicaciones",
         "purchaseOrders": "Órdenes de compra",
@@ -13125,7 +13183,7 @@
         "variants": "{count, plural, one {# variante} other {# variantes}}",
         "noPrice": "Sin precio",
         "madeToOrder": "Bajo pedido",
-        "available": "{count} disponibles",
+        "available": "{count} en stock",
         "range": "{from}–{to} de {total}",
         "previous": "Página anterior",
         "next": "Página siguiente"
@@ -13140,10 +13198,11 @@
         "archived": "Archivada",
         "archive": "Archivar",
         "restore": "Restaurar",
-        "saved": "Categoría guardada"
+        "saved": "Categoría guardada",
+        "loadError": "No se pudieron cargar las categorías."
       },
       "meta": {
-        "description": "Las variantes se vinculan al catálogo de Meta copiado cuando el SKU coincide con el ID de contenido. Importar solo crea borradores; no cambia nada existente ni publica nada hasta que lo revises.",
+        "description": "Los productos se vinculan por SKU. Importar solo añade borradores: lo que ya tienes no cambia y no se publica nada hasta que lo revises.",
         "linked": "Vinculados ({count})",
         "variantsWithout": "Variantes que no están en el catálogo de Meta ({count})",
         "metaWithout": "Productos de Meta que no están en este catálogo ({count})",
@@ -13156,7 +13215,7 @@
         "imported": "{count} borradores creados, {skipped} omitidos"
       },
       "metaSync": {
-        "title": "Sincronización completa del catálogo de Meta",
+        "title": "Enviar productos a Meta",
         "description": "Bodhinox crea y actualiza estos productos en tu catálogo de Meta: nombre, descripción, precio, existencias, imagen, marca y un enlace a la página del producto. Desactivado hasta que lo actives. Nunca se elimina nada en Meta.",
         "enable": "Sincronizar productos con el catálogo de Meta",
         "on": "Activado",
@@ -13203,7 +13262,7 @@
       },
       "editor": {
         "notFound": "Este producto no existe.",
-        "back": "Catálogo",
+        "back": "Todos los productos",
         "reviewed": "Contenido revisado el {date, date, medium}",
         "notReviewed": "Contenido aún sin revisar",
         "publishHint": "Al hacer visible un producto quedas registrado como revisor del nombre, la descripción y la información legal. Necesita al menos una variante con precio.",
@@ -13283,7 +13342,7 @@
       },
       "collections": {
         "description": "Agrupa productos en páginas que los clientes pueden abrir, como Rebajas de verano o Novedades de la semana. Elige los productos a mano o define reglas y deja que la página se llene sola.",
-        "new": "Nueva colección",
+        "new": "Añadir colección",
         "empty": "Aún no hay colecciones.",
         "edit": "Editar",
         "view": "Ver",
@@ -13292,7 +13351,7 @@
         "products": "{count, plural, one {# producto} other {# productos}}",
         "kinds": {
           "manual": "Elegida a mano",
-          "smart": "Inteligente (reglas)"
+          "smart": "Por reglas"
         },
         "dialogHint": "Los clientes solo ven productos publicados que se pueden comprar ahora.",
         "name": "Nombre",
@@ -13357,12 +13416,13 @@
         "previewIncomplete": "Completa las reglas para ver cuántos productos coinciden.",
         "previewLoading": "Contando productos…",
         "previewFailed": "No se pudo cargar el recuento.",
-        "previewCount": "{count, plural, one {# producto coincide} other {# productos coinciden}}"
+        "previewCount": "{count, plural, one {# producto coincide} other {# productos coinciden}}",
+        "loadError": "No se pudieron cargar las colecciones."
       },
       "csv": {
         "export": "Exportar CSV",
         "title": "Importar productos desde CSV",
-        "description": "Una fila por variante. Cada fila se asocia a una variante existente por su SKU; un SKU nuevo se agrega. Ves una simulación antes de guardar nada.",
+        "description": "Una fila por variante, vinculada por su SKU. Verás qué cambiará antes de guardar nada.",
         "file": "Archivo CSV",
         "rules": "Columnas: sku (obligatoria), name, description, category, tags (separadas por |), brand, product_type, status, options (Size=M|Color=Red), price, compare_at_price, stock, track_inventory, weight_grams, image_urls (separadas por |). Una celda vacía deja el valor actual como está. Los productos nuevos se guardan como borrador salvo que la columna status indique otra cosa. Hasta 5 MB y 5.000 filas.",
         "working": "Leyendo el archivo",
@@ -13416,7 +13476,9 @@
           "track_inventory": "Controlar inventario",
           "weight_grams": "Peso (g)",
           "image_urls": "URL de imágenes",
-          "row": "Fila"
+          "row": "Fila",
+          "cost": "Costo",
+          "barcode": "Código de barras"
         },
         "codes": {
           "required": "Obligatorio.",
@@ -13434,7 +13496,11 @@
           "not_found": "No encontrado.",
           "failed": "No se pudo guardar."
         },
-        "import": "Importar CSV"
+        "import": "Importar CSV",
+        "moreColumns": "Además: cost (solo su equipo) y barcode.",
+        "chooseFile": "Elegir archivo",
+        "changeFile": "Elegir otro",
+        "columnsHelp": "Columnas que puede tener el archivo"
       },
       "platform": {
         "open": "Importar desde Shopify / WooCommerce",
@@ -13443,7 +13509,7 @@
         "working": "Cargando",
         "loadFailed": "No se pudieron cargar las conexiones. Cierra esto e inténtalo de nuevo.",
         "notConnected": "Esta tienda aún no está conectada.",
-        "openSettings": "Abrir Ajustes → Integraciones",
+        "openSettings": "Conectar en Ajustes",
         "shopifyScope": "{shop} está conectada, pero se conectó antes de añadir el acceso a productos. Vuelve a conectarla en Ajustes y aprueba el acceso a productos (read_products); luego regresa.",
         "shopifyReady": "Conectada: {shop}. Los productos se leen con el acceso que ya aprobaste.",
         "store": "Tienda",
@@ -13544,7 +13610,7 @@
           "addLink": "Añadir",
           "cover": "Portada",
           "empty": "Aún no hay fotos. Suéltalas aquí o añádelas; la primera es la portada.",
-          "hint": "Hasta 10 fotos. Se suben al añadirlas; arrastra o usa las flechas para ordenarlas. Al guardar se vinculan al producto.",
+          "hint": "Hasta 10 fotos. La primera es la portada.",
           "uploading": "Subiendo foto",
           "moveEarlier": "Mover la foto {n} antes",
           "moveLater": "Mover la foto {n} después",
@@ -13552,7 +13618,10 @@
           "full": "Un producto puede tener como máximo 10 fotos.",
           "imageOnly": "Elige un archivo de imagen.",
           "rejected": "El archivo es demasiado grande o no es una imagen compatible.",
-          "failed": "No se pudo subir la foto. Inténtalo de nuevo."
+          "failed": "No se pudo subir la foto. Inténtalo de nuevo.",
+          "describe": "Describir las fotos",
+          "describeHint": "Unas palabras sobre lo que muestra cada foto. Se leen en voz alta a quien no puede verla.",
+          "describeN": "Qué muestra la foto {n}"
         },
         "options": {
           "add": "Añadir opciones como talla o color",
@@ -13591,7 +13660,9 @@
           "bundle": "Paquete",
           "preorder": "Reserva",
           "stockHistory": "Historial de stock",
-          "searchListing": "Search engine listing"
+          "searchListing": "Search engine listing",
+          "video": "Video",
+          "related": "Productos relacionados"
         },
         "invalid": {
           "sku": "Letras, dígitos, punto, guion o guion bajo (hasta 64).",
@@ -13609,7 +13680,10 @@
           "name": "Escribe un nombre (hasta 200 caracteres).",
           "stock": "Unidades enteras, no menos de lo reservado para pedidos abiertos.",
           "details": "Rellena la etiqueta y el valor, o quita la fila.",
-          "followUp": "Usa de 1 a 365 días y elige una plantilla con idioma."
+          "followUp": "Usa de 1 a 365 días y elige una plantilla con idioma.",
+          "cost": "Escriba un importe.",
+          "barcode": "Use de 4 a 32 letras, números o guiones.",
+          "video": "Escriba el enlace de un archivo MP4 o WebM, o una página de YouTube o Vimeo."
         },
         "name": "Nombre",
         "category": "Categoría",
@@ -13627,8 +13701,8 @@
         "variantImage": "Imagen de esta variante",
         "noVariantImage": "Ninguna",
         "variantImageN": "Imagen {n}",
-        "preorder": "Reserva anticipada",
-        "preorderHint": "Vende esta variante aunque se agoten las existencias. La tienda, el carrito y el pedido muestran \"Se envía antes del\" la fecha de abajo. Las existencias disponibles se reservan como siempre; el resto se promete para esa fecha.",
+        "preorder": "Seguir vendiendo sin existencias",
+        "preorderHint": "La tienda, el carrito y el pedido muestran \"Se envía antes del\" y la fecha de abajo. Las existencias se reservan como siempre; el resto se promete para esa fecha.",
         "preorderShipDate": "Se envía antes del",
         "preorderCap": "Máximo de unidades en reserva abiertas",
         "preorderNoCap": "Sin límite",
@@ -13649,7 +13723,7 @@
         "repurchaseHint": "Opcional. Días tras la entrega para recordar a los clientes que aceptaron ofertas al pagar. Usa la plantilla de recordatorio de recompra de la configuración de la tienda.",
         "publishAt": "Mostrar desde",
         "hideAt": "Ocultar desde",
-        "scheduleHint": "Déjalo vacío si no hay programación. Un producto publicado solo se muestra entre estas horas (en tu zona horaria). No se ejecuta ningún proceso: la tienda comprueba la hora cada vez que alguien la abre.",
+        "scheduleHint": "Déjalo vacío si no hay programación. Un producto publicado solo se muestra entre estas horas, en tu zona horaria.",
         "isDigital": "Esto es una descarga",
         "digitalHint": "No se envía nada y no se pide dirección. Tras el pago, el cliente recibe un mensaje de WhatsApp con un enlace que caduca en 14 días.",
         "digitalFile": "Archivo de la biblioteca multimedia",
@@ -13674,7 +13748,20 @@
         "price": "Precio ({currency})",
         "previewTitle": "Vista previa en el chat",
         "previewName": "Nombre del producto",
-        "previewView": "Ver"
+        "previewView": "Ver",
+        "margin": "Margen {amount} ({percent}%)",
+        "cost": "Costo por unidad",
+        "costHint": "Solo lo ve su equipo.",
+        "barcode": "Código de barras",
+        "setAll": "Poner en todas las variantes",
+        "apply": "Aplicar",
+        "videoUrl": "Enlace del video",
+        "videoHint": "Un archivo MP4 o WebM, o una página de YouTube o Vimeo. Se muestra con las fotos.",
+        "relatedHint": "Se muestran primero bajo este producto, antes de las sugerencias automáticas.",
+        "relatedRemove": "Quitar {name}",
+        "relatedAdd": "Añadir un producto",
+        "relatedSearch": "Buscar por nombre",
+        "relatedNone": "Ningún otro producto coincide."
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
@@ -13702,7 +13789,64 @@
         "onHand": "{count} en existencia",
         "invalidPrice": "Escribe un importe en la moneda de la tienda.",
         "invalidStock": "Escribe unidades enteras.",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "bulkEdit": "Editar precios y etiquetas"
+      },
+      "order": {
+        "drag": "Arrastrar {name}",
+        "up": "Subir {name}",
+        "down": "Bajar {name}",
+        "help": "Para mover un elemento, pulse espacio, use las flechas y vuelva a pulsar espacio. Pulse escape para cancelar.",
+        "picked": "Se ha tomado {name}",
+        "over": "{name} está en la posición {position} de {total}",
+        "dropped": "{name} quedó en la posición {position} de {total}",
+        "cancelled": "Se canceló el movimiento de {name}"
+      },
+      "art": {
+        "picture": "Imagen",
+        "noPicture": "Sin imagen",
+        "choose": "Elegir imagen",
+        "remove": "Quitar imagen",
+        "imageOnly": "Elija un archivo de imagen."
+      },
+      "bulkEdit": {
+        "title": "{count, plural, =1 {Editar 1 producto} other {Editar # productos}}",
+        "description": "Cambian todas las variantes de los productos elegidos. No se guarda nada hasta que aplique la vista previa.",
+        "price": "Precio",
+        "priceModes": {
+          "keep": "Dejar como está",
+          "set": "Fijar en",
+          "raisePercent": "Subir un porcentaje",
+          "lowerPercent": "Bajar un porcentaje",
+          "raiseAmount": "Subir un importe",
+          "lowerAmount": "Bajar un importe"
+        },
+        "percent": "Porcentaje",
+        "amount": "Importe ({currency})",
+        "rounding": "Redondeo",
+        "roundings": {
+          "none": "Sin redondeo",
+          "whole": "A un número entero",
+          "nine": "Subir hasta terminar en 9"
+        },
+        "compareAt": "Precio anterior",
+        "compareModes": {
+          "keep": "Dejar como está",
+          "set": "Fijar en",
+          "old": "Usar el precio anterior a este cambio",
+          "clear": "Quitar"
+        },
+        "addTags": "Añadir etiquetas",
+        "removeTags": "Quitar etiquetas",
+        "tagsHint": "Separe las etiquetas con comas.",
+        "preview": "Vista previa",
+        "summary": "Productos que cambian: {products}. Precios de variantes que cambian: {variants}. Productos sin cambios: {skipped}.",
+        "priceLine": "Precio: de {from} a {to}",
+        "compareLine": "Precio anterior: de {from} a {to}",
+        "more": "{count, plural, =1 {1 línea más sin mostrar} other {# líneas más sin mostrar}}",
+        "cancel": "Cancelar",
+        "apply": "Aplicar cambios",
+        "done": "{count, plural, =1 {1 producto actualizado} other {# productos actualizados}}"
       }
     },
     "inventory": {
@@ -13860,7 +14004,12 @@
         "invalid_domain": "Escribe una dirección web como tienda.tumarca.com, sin ruta.",
         "domain_needs_subdomain": "Usa una dirección con un nombre delante, como tienda.tumarca.com. El dominio solo no se puede conectar.",
         "domain_taken": "Esta dirección web ya está conectada a otra tienda.",
-        "domain_exists": "Tu tienda ya tiene una dirección web. Quítala primero."
+        "domain_exists": "Tu tienda ya tiene una dirección web. Quítala primero.",
+        "other_shop": "Este navegador cambió a otra tienda. No se modificó nada.",
+        "draft_limit": "Puedes guardar hasta 10 borradores. Elimina uno primero.",
+        "preview_link_limit": "Puedes tener hasta 10 enlaces de vista previa. Desactiva uno primero.",
+        "plan_limit": "Puedes programar hasta 10 diseños a la vez. Cancela uno primero.",
+        "plan_overlap": "Hay otro diseño programado para esa hora. Elige otra hora o cancela ese."
       },
       "title": "Ajustes de la tienda",
       "subtitle": "Moneda, impuestos, pago, datos del vendedor, envío y cupones de tu tienda en línea.",
@@ -13892,7 +14041,8 @@
         },
         "discounts": {
           "title": "Descuentos y precios",
-          "help": "Cupones, descuentos automáticos, listas de precios, regalos y fidelidad."
+          "help": "Cupones, descuentos automáticos, listas de precios, regalos y fidelidad.",
+          "all": "Ver todos los descuentos"
         },
         "buyers": {
           "title": "Compradores y cuentas",
@@ -14093,7 +14243,7 @@
           "title": "Campañas de correo",
           "hint": "Envía un correo de texto plano a los clientes que aceptaron recibir correos de marketing. Cada correo lleva tu dirección postal y un enlace para darse de baja, y la baja es definitiva.",
           "notConnected": "El correo no está conectado, así que no se pueden enviar campañas.",
-          "newTitle": "Nueva campaña",
+          "newTitle": "Añadir campaña",
           "name": "Nombre de la campaña",
           "audience": "Audiencia",
           "everyone": "Todos con consentimiento",
@@ -14363,7 +14513,9 @@
       "maxWeight": "Pedido más pesado que se envía (gramos)",
       "freeOver": "Envío gratis desde ({currency})",
       "freeOverHelp": "Importe del pedido tras descuentos. Vacío significa que nunca es gratis.",
-      "codAllowed": "Pago contra entrega permitido aquí"
+      "codAllowed": "Pago contra entrega permitido aquí",
+      "deleteRateTitle": "¿Eliminar {name}?",
+      "deleteRateBody": "Los pedidos ya hechos conservan su coste de envío. Los carritos nuevos ya no usarán esta tarifa."
     },
     "storefrontLink": {
       "title": "Enviar enlace de la tienda",
@@ -14386,7 +14538,7 @@
       "open": "Abrir devolución",
       "chooseItems": "Indica cuántas unidades de cada artículo se devuelven.",
       "notePlaceholder": "Motivo (interno)",
-      "create": "Crear devolución",
+      "create": "Añadir devolución",
       "created": "Devolución abierta",
       "cancel": "Cancelar",
       "none": "Sin devoluciones.",
@@ -14475,8 +14627,8 @@
     },
     "shipments": {
       "title": "Envío por mensajería",
-      "create": "Crear envío",
-      "createConfirm": "Crear envío",
+      "create": "Añadir envío",
+      "createConfirm": "Añadir envío",
       "close": "Cerrar",
       "walletWarning": "Crear el envío asigna un mensajero y cobra de tu saldo de Shiprocket.",
       "confirm": "¿Crear este envío y cobrarlo del saldo de Shiprocket?",
@@ -14534,10 +14686,24 @@
       "parcels": "{count} paquetes",
       "parcel": "Paquete {number}",
       "unknownItem": "Artículo",
-      "createAnother": "Crear otro envío",
+      "createAnother": "Añadir otro envío",
       "pickLines": "Artículos de este paquete",
       "lineLeft": "(quedan {count})",
-      "weightFromItems": "Deja el peso vacío para usar el peso de estos artículos del catálogo."
+      "weightFromItems": "Deja el peso vacío para usar el peso de estos artículos del catálogo.",
+      "failedReasons": {
+        "auth": "El servicio de envíos rechazó el inicio de sesión. No se cobró nada.",
+        "not_connected": "El servicio de envíos no está conectado. No se cobró nada.",
+        "provider_rejected": "El servicio de envíos no aceptó los datos. No se cobró nada.",
+        "awb_refused": "Ningún mensajero cubre esta entrega. No se cobró nada.",
+        "not_serviceable": "Ningún mensajero cubre esta entrega. No se cobró nada.",
+        "insufficient_balance": "El saldo de la cartera de envíos es insuficiente. No se cobró nada.",
+        "address_incomplete": "La dirección de entrega o de recogida está incompleta. No se cobró nada.",
+        "order_not_paid": "El pedido no estaba listo para enviarse. No se cobró nada.",
+        "order_refunded": "El pedido se reembolsó. No se cobró nada.",
+        "refund_in_flight": "Hay un reembolso en curso. No se cobró nada.",
+        "recreate_allowed": "Listo para crearlo de nuevo.",
+        "other": "No se aceptó el envío. No se cobró nada."
+      }
     },
     "evidence": {
       "provider": "Confirmado por el transportista",
@@ -14654,7 +14820,7 @@
       "clear": "Quitar",
       "logo": "Logotipo",
       "banner": "Imagen del banner",
-      "openShop": "Abrir tienda",
+      "openShop": "Ver tienda",
       "checklistTitle": "Configuración de la tienda",
       "checklistProgress": "{done} de {total} hechos",
       "checklist": {
@@ -14676,7 +14842,7 @@
       "published": "Publicada: cualquiera puede abrir la tienda",
       "hidden": "Oculta: solo tú ves esta configuración",
       "copyLink": "Copiar enlace",
-      "shareHint": "Comparte el enlace en WhatsApp, la bio de Instagram, difusiones y flujos, o imprime el código QR.",
+      "shareHint": "Comparte el enlace en WhatsApp, la bio de Instagram, campañas y flujos, o imprime el código QR.",
       "downloadQr": "Descargar código QR",
       "templateTitle": "Plantilla",
       "templateHint": "Elige un diseño listo. Tus productos y ajustes se mantienen al cambiar.",
@@ -14692,7 +14858,9 @@
       "useTemplateColor": "Usar color de la plantilla",
       "font": {
         "heading": "Fuente de títulos",
-        "body": "Fuente del texto"
+        "body": "Fuente del texto",
+        "sub": "Fuente de subtítulos",
+        "accent": "Fuente de acento"
       },
       "templateFont": "Fuente de la plantilla ({font})",
       "fonts": {
@@ -14720,7 +14888,15 @@
       "social": {
         "instagram": "Enlace de Instagram",
         "facebook": "Enlace de Facebook",
-        "youtube": "Enlace de YouTube"
+        "youtube": "Enlace de YouTube",
+        "x": "Enlace de X",
+        "pinterest": "Enlace de Pinterest",
+        "linkedin": "Enlace de LinkedIn",
+        "telegram": "Enlace de Telegram",
+        "tiktok": "Enlace de TikTok",
+        "threads": "Enlace de Threads",
+        "whatsapp": "Enlace del canal de WhatsApp",
+        "link": "Cualquier otro enlace"
       },
       "orderingTitle": "Cómo piden los compradores",
       "orderingHint": "Los compradores navegan libremente. Para pedir, confirman su número de WhatsApp con un código o te envían el carrito por WhatsApp. Ambos abren el pago habitual.",
@@ -14871,10 +15047,57 @@
         "removeTitle": "¿Quitar {address}?",
         "removeBody": "Los enlaces que usan esta dirección dejarán de funcionar. Tu tienda sigue abierta en su dirección /s/.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
-      }
+      },
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "close": "Listo",
+      "currentTheme": "Tema actual",
+      "ownLook": "Plantilla {name}",
+      "status": {
+        "live": "En línea",
+        "hidden": "Oculta",
+        "password": "Contraseña",
+        "coming_soon": "Próximamente"
+      },
+      "statusHint": {
+        "live": "Cualquiera con el enlace puede abrir la tienda.",
+        "hidden": "Los compradores todavía no pueden abrir la tienda.",
+        "password": "Los visitantes necesitan la contraseña.",
+        "coming_soon": "Los visitantes solo ven tu mensaje."
+      },
+      "lastPublished": "Última publicación: {date}",
+      "neverPublished": "El diseño todavía no se ha publicado.",
+      "draftWaiting": "Tienes cambios sin publicar. La imagen los muestra; los compradores siguen viendo la tienda publicada.",
+      "previewLarge": "Vista previa grande",
+      "history": "Historial de versiones",
+      "libraryTitle": "Temas",
+      "libraryHint": "Abre un tema para verlo con tus propios productos. Usarlo solo cambia tu borrador; la tienda en línea sigue igual hasta que publiques.",
+      "themeSaved": "{name} está en tu borrador.",
+      "detailsTitle": "Datos de la tienda",
+      "change": "Cambiar",
+      "view": "Ver",
+      "rows": {
+        "address": "Dirección y enlace",
+        "ordering": "Pedidos",
+        "access": "Quién puede ver la tienda",
+        "redirects": "Redirecciones"
+      },
+      "noAddress": "Sin dirección todavía",
+      "notPublished": "sin publicar",
+      "orderingOff": "Desactivado",
+      "withCode": "Código y chat",
+      "codeOnly": "Código de WhatsApp",
+      "chatOnly": "Chat de WhatsApp",
+      "redirectCount": "{count, plural, =0 {Ninguna} one {# redirección} other {# redirecciones}}",
+      "setAddress": "Añadir dirección",
+      "publishSwitch": "Publicar la tienda",
+      "startTitle": "Empieza con la dirección de tu tienda",
+      "page": "{page} de {pages}",
+      "prev": "Anterior",
+      "next": "Siguiente"
     },
     "storeEditor": {
-      "loadError": "No se pudo cargar el editor de temas.",
+      "loadError": "No se pudo cargar el creador de la tienda.",
       "notReady": "Primero guarda la dirección de tu tienda en Tienda en línea. Después podrás editar el tema aquí.",
       "back": "Tienda en línea",
       "title": "Editor de temas",
@@ -14896,18 +15119,19 @@
       "addItem": "Añadir",
       "linkLabel": "Texto",
       "addLink": "Añadir enlace",
-      "statusUnsaved": "Cambios sin guardar",
-      "statusDraft": "Borrador sin publicar",
+      "statusUnsaved": "Sin guardar",
+      "statusDraft": "Borrador guardado",
       "statusLive": "Igual que la tienda en vivo",
       "discard": "Descartar borrador",
       "saveDraft": "Guardar borrador",
       "publish": "Publicar",
       "tabs": {
         "sections": "Secciones",
-        "theme": "Plantilla y marca",
+        "theme": "Tema",
         "menu": "Menú y pie",
-        "pages": "Páginas",
-        "history": "Historial"
+        "pages": "Páginas y menús",
+        "history": "Historial de versiones",
+        "modules": "Módulos"
       },
       "show": "Mostrar sección",
       "hide": "Ocultar sección",
@@ -14915,8 +15139,8 @@
       "sectionType": "Tipo de sección",
       "addSection": "Añadir sección",
       "pickSection": "Elige una sección para editarla o haz clic en ella en la vista previa.",
-      "switchKeeps": "Al cambiar de plantilla se conservan tus secciones, menús y páginas. Solo cambia el aspecto.",
-      "resetLook": "Usar los colores y fuentes de la plantilla",
+      "switchKeeps": "Cambiar de tema conserva tus secciones, menús y páginas. Solo cambia el aspecto.",
+      "resetLook": "Restablecer el aspecto",
       "menuTitle": "Menú superior",
       "menuHint": "Hasta 8 enlaces. Sin enlaces, el menú muestra Todos los productos.",
       "footerTitle": "Pie de página",
@@ -14942,7 +15166,7 @@
       "saveBeforeRestore": "Guarda o descarta tus cambios antes de recuperar una versión.",
       "device": "Tamaño de vista previa",
       "phone": "Móvil",
-      "desktop": "Escritorio",
+      "desktop": "Computadora",
       "previewOf": "Página a ver",
       "previewNote": "Vista previa de tu borrador. Los enlaces no se abren aquí.",
       "sections": {
@@ -14964,7 +15188,26 @@
         "gallery": "Gallery",
         "signup": "Sign up",
         "best_sellers": "Best sellers",
-        "recently_viewed": "Recently viewed"
+        "recently_viewed": "Recently viewed",
+        "columns": "Columnas",
+        "collage": "Collage",
+        "collection_list": "Lista de colecciones",
+        "featured_product": "Producto destacado",
+        "stats": "Cifras",
+        "marquee": "Texto en movimiento",
+        "before_after": "Antes y después",
+        "lookbook": "Compra desde la imagen",
+        "steps": "Pasos",
+        "contact": "Datos de contacto",
+        "quote": "Cita",
+        "divider": "Separador",
+        "blocks": "Sección en blanco",
+        "shop_reviews": "Reseñas de clientes",
+        "form": "Formulario web",
+        "blog_posts": "Entradas del blog",
+        "quick_order": "Pedido rápido",
+        "content_tabs": "Pestañas",
+        "branches": "Sucursales"
       },
       "fields": {
         "text": "Texto",
@@ -14990,7 +15233,204 @@
         "collection": "Colección",
         "endsAt": "Ends",
         "icon": "Icon",
-        "days": "Sales from the last (days)"
+        "days": "Sales from the last (days)",
+        "button2Label": "Texto del segundo botón",
+        "button2Link": "Enlace del segundo botón",
+        "height": "Altura",
+        "overlay": "Sombra sobre la imagen",
+        "view": "Diseño",
+        "columns": "Productos por fila",
+        "stars": "Estrellas (0 las oculta)",
+        "product": "Producto",
+        "value": "Cifra",
+        "speed": "Velocidad",
+        "before": "Imagen de antes",
+        "after": "Imagen de después",
+        "x": "Desde la izquierda",
+        "y": "Desde arriba",
+        "look": "Mostrar como",
+        "side": "Lado",
+        "code": "Código de descuento",
+        "delay": "Mostrar después de (segundos)",
+        "minAge": "Edad mínima",
+        "alt": "La imagen en palabras",
+        "split": "Columnas",
+        "gap": "Espacio entre bloques",
+        "valign": "Posición en la fila",
+        "box": "Recuadro de la columna",
+        "phone": "Columnas en el teléfono",
+        "size": "Tamaño",
+        "phoneSize": "Tamaño en el teléfono",
+        "textSize": "Tamaño del texto",
+        "phoneAlign": "Alineación en el teléfono",
+        "show": "Mostrar en",
+        "shape": "Forma",
+        "width": "Ancho",
+        "tone": "Estilo del botón",
+        "background": "Imagen detrás de los bloques",
+        "phoneImage": "Imagen en el teléfono",
+        "focus": "Parte que siempre se ve",
+        "textPlace": "Lugar del texto",
+        "play": "Cambiar solo de imagen",
+        "seconds": "Segundos por imagen",
+        "arrows": "Flechas",
+        "categoryLook": "Mostrar como",
+        "perRow": "Por fila en la computadora",
+        "imageShare": "Espacio para la imagen",
+        "px": "Tamaño en píxeles",
+        "phonePx": "Píxeles en el teléfono",
+        "font": "Tipo de letra",
+        "weight": "Grosor",
+        "spacing": "Espacio entre letras",
+        "leading": "Espacio entre líneas",
+        "letterCase": "Mayúsculas",
+        "above": "Espacio arriba",
+        "pad": "Espacio interior",
+        "textColor": "Color del texto",
+        "fill": "Color de fondo",
+        "border": "Borde",
+        "borderColor": "Color del borde",
+        "corners": "Esquinas",
+        "shadow": "Sombra",
+        "hover": "Al pasar el ratón",
+        "enter": "Aparece",
+        "focusX": "Parte visible, desde la izquierda",
+        "focusY": "Parte visible, desde arriba",
+        "buttonSize": "Tamaño del botón",
+        "buttonWide": "Ancho del botón",
+        "buttonIcon": "Icono del botón",
+        "iconPx": "Tamaño del icono",
+        "tall": "Altura del espacio",
+        "thick": "Grosor",
+        "points": "Puntos",
+        "mark": "Signo de cada punto",
+        "folded": "Al principio",
+        "socialLook": "Mostrar como",
+        "top": "Más espacio arriba",
+        "bottom": "Más espacio abajo",
+        "backColor": "Color",
+        "backColor2": "Segundo color",
+        "angle": "Dirección",
+        "backImage": "Imagen",
+        "anchor": "Nombre para enlaces",
+        "labelTone": "Estilo de la etiqueta",
+        "lineColor": "Color de la línea",
+        "pictureShape": "Forma de la imagen",
+        "pictureGap": "Espacio entre imágenes",
+        "note": "Nota en la parte superior",
+        "from": "Mostrar desde",
+        "until": "Mostrar hasta",
+        "circleLook": "Mostrar como",
+        "option": "Nombre de la opción",
+        "color": "Color",
+        "flow": "Posición de los bloques",
+        "flowPhone": "Bloques en el teléfono",
+        "between": "Espacio entre sus bloques",
+        "along": "Lugar a lo largo de la fila o lista",
+        "across": "Lugar a lo ancho",
+        "wrap": "Bloques que no caben",
+        "minTall": "Altura mínima",
+        "hide": "En la tienda",
+        "ownName": "Tu nombre para este bloque",
+        "slideMark": "Lugar entre las diapositivas",
+        "linked": "Enlace con otras páginas",
+        "phoneWidth": "Ancho en el teléfono",
+        "phoneAbove": "Espacio arriba en el teléfono",
+        "phonePad": "Espacio interior en el teléfono",
+        "phoneCorners": "Esquinas en el teléfono",
+        "phoneTextSize": "Tamaño del texto en el teléfono",
+        "payWays": "Formas de pago",
+        "wordsAfter": "Palabras después del nombre",
+        "wordsAbove": "Palabras encima",
+        "wordsInField": "Palabras en el campo de búsqueda",
+        "detail": "Qué mostrar",
+        "picturePlace": "Lugar de la imagen",
+        "when": "Mostrar",
+        "scrollPart": "Parte de la página recorrida (%)",
+        "pages": "En estas páginas",
+        "often": "Cada cuánto",
+        "badge": "Etiqueta",
+        "pay": "Formas de pago",
+        "backVideo": "Video de fondo",
+        "videoPhone": "Mostrar el video en teléfonos",
+        "tab1": "Título de la pestaña 1",
+        "tabText1": "Texto de la pestaña 1",
+        "tab2": "Título de la pestaña 2",
+        "tabText2": "Texto de la pestaña 2",
+        "tab3": "Título de la pestaña 3",
+        "tabText3": "Texto de la pestaña 3",
+        "tab4": "Título de la pestaña 4",
+        "tabText4": "Texto de la pestaña 4",
+        "tab5": "Título de la pestaña 5",
+        "tabText5": "Texto de la pestaña 5",
+        "tab6": "Título de la pestaña 6",
+        "tabText6": "Texto de la pestaña 6",
+        "reviewOrder": "Qué reseñas",
+        "reviewLook": "Mostrar como",
+        "reviewCount": "Cuántas reseñas",
+        "reviewAverage": "Promedio y cantidad",
+        "reviewProduct": "Nombre del producto",
+        "shadeColor": "Color de la sombra",
+        "shadeLook": "Cómo va la sombra",
+        "fit": "Cómo se muestra la imagen",
+        "cover": "Imagen antes de reproducir",
+        "videoWords": "El video en palabras",
+        "videoFit": "Cómo se muestra el video",
+        "loops": "Vuelve a empezar al final",
+        "wordsAt": "Texto de la diapositiva",
+        "slideGap": "Espacio entre diapositivas",
+        "pictureTall": "Altura de la imagen",
+        "toEdge": "Imagen hasta el borde de la pantalla",
+        "popupTitle": "Título en la ventana",
+        "popupText": "Texto en la ventana",
+        "opens": "Se abre como",
+        "foldSign": "Signo junto a la pregunta",
+        "firstOpen": "La primera pregunta abierta",
+        "foldIcon": "Icono antes de la pregunta",
+        "breaks": "Líneas de un título",
+        "ends": "Extremos de la línea",
+        "ownIcon": "Tu propio icono",
+        "way": "Se mueve hacia la",
+        "labelsAt": "Palabras sobre las imágenes",
+        "beforeWords": "Palabra en la primera imagen",
+        "afterWords": "Palabra en la segunda imagen",
+        "slideWay": "La línea se mueve",
+        "barColor": "Color de la línea",
+        "dotColor": "Color de los puntos",
+        "dotInk": "Color de sus números",
+        "arrowsAt": "Flechas en computadoras",
+        "cardGap": "Espacio entre tarjetas",
+        "rowGap": "Espacio entre filas",
+        "moreTop": "Más espacio interior, arriba",
+        "moreRight": "Más espacio interior, derecha",
+        "moreBottom": "Más espacio interior, abajo",
+        "moreLeft": "Más espacio interior, izquierda",
+        "roomLeft": "Más espacio a la izquierda",
+        "roomRight": "Más espacio a la derecha",
+        "buttonPhone": "Ancho del botón en teléfonos",
+        "phoneTall": "Altura en teléfonos",
+        "nameAt": "Lugar de los nombres",
+        "press": "Qué abre el enlace",
+        "onPhones": "Por fila en teléfonos",
+        "photos": "Fotos",
+        "form": "Formulario",
+        "tag": "Solo con esta etiqueta",
+        "label": "Nombre corto",
+        "branchAddress": "Dirección",
+        "branchPhone": "Número de teléfono",
+        "branchHours": "Horario",
+        "tab": "Botón",
+        "slideShade": "Oscurecimiento de esta diapositiva",
+        "arrange": "Disposición",
+        "buyHere": "Comprar en la página",
+        "pinNames": "Nombres en los puntos",
+        "lettering": "Letras",
+        "promoImage": "Imagen de la tarjeta extra",
+        "promoHeading": "Título de la tarjeta extra",
+        "promoText": "Texto de la tarjeta extra",
+        "promoLink": "Enlace de la tarjeta extra",
+        "promoAt": "Posición de la tarjeta extra",
+        "postCount": "Cuántas entradas"
       },
       "choices": {
         "style": {
@@ -15003,7 +15443,8 @@
           "featured": "Orden del catálogo",
           "price_asc": "Precio: de menor a mayor",
           "price_desc": "Precio: de mayor a menor",
-          "name": "Nombre"
+          "name": "Nombre",
+          "newest": "Más recientes primero"
         },
         "imageSide": {
           "left": "Izquierda",
@@ -15011,7 +15452,8 @@
         },
         "align": {
           "left": "Izquierda",
-          "center": "Centro"
+          "center": "Centro",
+          "right": "Derecha"
         },
         "icon": {
           "truck": "Delivery",
@@ -15022,6 +15464,520 @@
           "star": "Top rated",
           "support": "Support",
           "badge": "Genuine"
+        },
+        "height": {
+          "medium": "Media",
+          "small": "Pequeña",
+          "large": "Grande",
+          "screen": "Pantalla completa",
+          "auto": "Según los bloques"
+        },
+        "view": {
+          "grid": "Cuadrícula",
+          "slider": "Carrusel",
+          "phoneSlider": "Carrusel solo en teléfonos"
+        },
+        "columns": {
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "auto": "Como el tema"
+        },
+        "speed": {
+          "normal": "Normal",
+          "slow": "Lenta",
+          "fast": "Rápida"
+        },
+        "look": {
+          "line": "Línea",
+          "space": "Espacio"
+        },
+        "side": {
+          "right": "Derecha",
+          "left": "Izquierda"
+        },
+        "split": {
+          "one": "Una columna",
+          "two": "Dos columnas iguales",
+          "two_left": "Izquierda ancha, derecha estrecha",
+          "two_right": "Izquierda estrecha, derecha ancha",
+          "three": "Tres columnas",
+          "four": "Cuatro columnas",
+          "bit_left": "Izquierda un poco más ancha",
+          "bit_right": "Derecha un poco más ancha",
+          "most_left": "Izquierda mucho más ancha",
+          "most_right": "Derecha mucho más ancha",
+          "middle": "Tres columnas, la del medio ancha",
+          "five": "Cinco columnas",
+          "six": "Seis columnas"
+        },
+        "gap": {
+          "normal": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "valign": {
+          "top": "Arriba",
+          "middle": "Centro",
+          "bottom": "Abajo",
+          "baseline": "Primeras líneas a la misma altura"
+        },
+        "box": {
+          "none": "Ninguno",
+          "card": "Tarjeta",
+          "outline": "Contorno"
+        },
+        "phone": {
+          "stack": "Una debajo de otra",
+          "reverse": "La última primero",
+          "side": "Una al lado de otra"
+        },
+        "size": {
+          "large": "Grande",
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "huge": "Muy grande"
+        },
+        "phoneSize": {
+          "same": "Como en la computadora",
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "large": "Grande",
+          "huge": "Muy grande"
+        },
+        "textSize": {
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "phoneAlign": {
+          "same": "Como en la computadora",
+          "left": "Izquierda",
+          "center": "Centro",
+          "right": "Derecha"
+        },
+        "show": {
+          "all": "Todas las pantallas",
+          "phone": "Solo teléfonos",
+          "desktop": "Solo computadoras"
+        },
+        "shape": {
+          "auto": "Como es",
+          "square": "Cuadrada",
+          "portrait": "Vertical",
+          "wide": "Horizontal",
+          "round": "Círculo",
+          "usual": "Forma habitual"
+        },
+        "tone": {
+          "filled": "Color principal",
+          "accent": "Color de acento",
+          "outline": "Contorno",
+          "plain": "Enlace de texto"
+        },
+        "kind": {
+          "heading": "Título",
+          "text": "Texto",
+          "image": "Imagen",
+          "button": "Botón",
+          "product": "Producto",
+          "video": "Vídeo",
+          "icon": "Icono",
+          "chat": "WhatsApp",
+          "line": "Línea",
+          "list": "Lista",
+          "fold": "Pregunta",
+          "quote": "Opinión",
+          "label": "Etiqueta",
+          "countdown": "Cuenta atrás",
+          "products": "Varios productos",
+          "social": "Redes sociales",
+          "group": "Grupo",
+          "pay": "Formas de pago",
+          "copyright": "Derechos de autor",
+          "details": "Datos de contacto",
+          "hours": "Horario",
+          "search": "Búsqueda",
+          "tabs": "Pestañas",
+          "reviews": "Reseñas de clientes",
+          "popup": "Ventana",
+          "form": "Formulario web"
+        },
+        "focus": {
+          "center": "Centro",
+          "top": "Arriba",
+          "bottom": "Abajo",
+          "left": "Izquierda",
+          "right": "Derecha"
+        },
+        "textPlace": {
+          "auto": "Automático",
+          "top": "Arriba",
+          "middle": "Centro",
+          "bottom": "Abajo"
+        },
+        "play": {
+          "off": "No",
+          "on": "Sí"
+        },
+        "arrows": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "categoryLook": {
+          "theme": "Como el tema",
+          "chips": "Botones pequeños",
+          "tiles": "Mosaicos con imagen",
+          "round": "Imágenes redondas"
+        },
+        "perRow": {
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "auto": "Automático"
+        },
+        "imageShare": {
+          "half": "La mitad",
+          "small": "Menos de la mitad",
+          "large": "Más de la mitad"
+        },
+        "font": {
+          "auto": "Automático",
+          "heading": "La de los títulos",
+          "body": "La del texto",
+          "sub": "La de los subtítulos",
+          "accent": "La de acento"
+        },
+        "weight": {
+          "auto": "Automático",
+          "light": "Fina",
+          "normal": "Normal",
+          "medium": "Algo gruesa",
+          "bold": "Negrita",
+          "black": "Muy gruesa"
+        },
+        "spacing": {
+          "normal": "Normal",
+          "tight": "Ajustado",
+          "wide": "Amplio",
+          "wider": "Muy amplio"
+        },
+        "leading": {
+          "auto": "Automático",
+          "tight": "Ajustado",
+          "normal": "Normal",
+          "loose": "Amplio"
+        },
+        "letterCase": {
+          "auto": "Automático",
+          "upper": "MAYÚSCULAS",
+          "normal": "Como se escribe"
+        },
+        "corners": {
+          "theme": "Como el tema",
+          "none": "Rectas",
+          "small": "Algo redondas",
+          "medium": "Redondas",
+          "large": "Muy redondas",
+          "round": "Del todo redondas"
+        },
+        "shadow": {
+          "none": "Ninguna",
+          "soft": "Suave",
+          "medium": "Media",
+          "strong": "Fuerte"
+        },
+        "hover": {
+          "none": "Nada",
+          "lift": "Se levanta",
+          "grow": "Crece",
+          "fade": "Se aclara un poco"
+        },
+        "enter": {
+          "none": "Sin movimiento",
+          "fade": "Poco a poco",
+          "up": "Desde abajo",
+          "zoom": "Creciendo",
+          "left": "Desde la izquierda",
+          "right": "Desde la derecha"
+        },
+        "buttonSize": {
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "buttonWide": {
+          "auto": "Según el texto",
+          "full": "Toda la columna",
+          "half": "Mitad de la columna"
+        },
+        "buttonIcon": {
+          "none": "Ninguno",
+          "arrow": "Flecha",
+          "bag": "Bolsa de compra",
+          "star": "Estrella"
+        },
+        "mark": {
+          "check": "Visto",
+          "dot": "Punto",
+          "arrow": "Flecha",
+          "star": "Estrella",
+          "number": "Número"
+        },
+        "folded": {
+          "closed": "Cerrada",
+          "open": "Abierta"
+        },
+        "socialLook": {
+          "icons": "Iconos",
+          "names": "Nombres"
+        },
+        "circleLook": {
+          "circle": "Círculo",
+          "square": "Cuadrado",
+          "photo": "Foto pequeña"
+        },
+        "flow": {
+          "down": "Uno debajo de otro",
+          "beside": "Uno al lado de otro"
+        },
+        "flowPhone": {
+          "down": "Uno debajo de otro",
+          "beside": "Uno al lado de otro"
+        },
+        "along": {
+          "start": "Al principio",
+          "middle": "En el centro",
+          "end": "Al final",
+          "spread": "Repartidos"
+        },
+        "across": {
+          "start": "Al principio",
+          "middle": "En el centro",
+          "end": "Al final",
+          "spread": "Todo el espacio"
+        },
+        "wrap": {
+          "yes": "Pasan a la fila siguiente",
+          "no": "Se hacen más estrechos"
+        },
+        "hide": {
+          "no": "Visible",
+          "yes": "Oculto"
+        },
+        "slideMark": {
+          "none": "No se muestra",
+          "dots": "Puntos",
+          "count": "Número, como 2 / 5"
+        },
+        "detail": {
+          "all": "Todo",
+          "phone": "Teléfono",
+          "email": "Correo",
+          "address": "Dirección"
+        },
+        "phoneCorners": {
+          "same": "Como en la computadora",
+          "theme": "Como el tema",
+          "none": "Rectas",
+          "small": "Algo redondas",
+          "medium": "Redondas",
+          "large": "Muy redondas",
+          "round": "Del todo redondas"
+        },
+        "phoneTextSize": {
+          "same": "Como en la computadora",
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "picturePlace": {
+          "top": "Arriba",
+          "left": "A la izquierda",
+          "right": "A la derecha"
+        },
+        "when": {
+          "time": "Después de unos segundos",
+          "scroll": "Después de desplazarse",
+          "leave": "Cuando el comprador se va (computadora)"
+        },
+        "pages": {
+          "all": "Todas las páginas",
+          "home": "Solo en Inicio",
+          "shop": "Productos y listas"
+        },
+        "often": {
+          "once": "Una vez por visitante",
+          "visit": "Una vez por visita",
+          "day": "Una vez al día",
+          "week": "Una vez a la semana"
+        },
+        "videoPhone": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "reviewOrder": {
+          "newest": "Más recientes",
+          "best": "Mejores, con texto"
+        },
+        "reviewLook": {
+          "cards": "Tarjetas",
+          "slider": "Carrusel",
+          "large": "Una, grande"
+        },
+        "reviewAverage": {
+          "yes": "Sí",
+          "no": "No"
+        },
+        "reviewProduct": {
+          "yes": "Sí",
+          "no": "No"
+        },
+        "shadeLook": {
+          "auto": "Automático",
+          "even": "Igual en todas partes",
+          "below": "Fuerte abajo",
+          "above": "Fuerte arriba"
+        },
+        "fit": {
+          "cover": "Llena su lugar",
+          "whole": "Imagen completa"
+        },
+        "videoFit": {
+          "whole": "Video completo",
+          "cover": "Llena su lugar"
+        },
+        "loops": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "wordsAt": {
+          "on": "Sobre la imagen",
+          "below": "Debajo de la imagen"
+        },
+        "pictureTall": {
+          "auto": "Según su forma",
+          "small": "Pequeña",
+          "medium": "Mediana",
+          "large": "Grande",
+          "screen": "Pantalla completa"
+        },
+        "toEdge": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "opens": {
+          "window": "Una ventana en el centro",
+          "side": "Un panel al lado"
+        },
+        "foldSign": {
+          "plus": "Más",
+          "arrow": "Flecha"
+        },
+        "firstOpen": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "foldIcon": {
+          "none": "Sin icono",
+          "truck": "Delivery",
+          "shield": "Secure",
+          "returns": "Returns",
+          "cash": "Cash on delivery",
+          "leaf": "Natural",
+          "star": "Top rated",
+          "support": "Support",
+          "badge": "Genuine"
+        },
+        "breaks": {
+          "auto": "Según quepan",
+          "balance": "De largo parecido"
+        },
+        "ends": {
+          "square": "Rectos",
+          "round": "Redondos"
+        },
+        "way": {
+          "left": "Izquierda",
+          "right": "Derecha"
+        },
+        "labelsAt": {
+          "bottom": "Abajo",
+          "top": "Arriba",
+          "none": "Ninguna",
+          "shown": "Visibles"
+        },
+        "slideWay": {
+          "sideways": "De lado a lado",
+          "updown": "Arriba y abajo"
+        },
+        "arrowsAt": {
+          "sides": "A los lados",
+          "above": "Encima de las tarjetas"
+        },
+        "cardGap": {
+          "usual": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "rowGap": {
+          "usual": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "buttonPhone": {
+          "same": "Como en computadoras",
+          "auto": "Tan ancho como su texto",
+          "full": "Toda la columna"
+        },
+        "nameAt": {
+          "below": "Debajo de la imagen",
+          "on": "Sobre la imagen"
+        },
+        "press": {
+          "button": "El botón",
+          "all": "Todo, también el texto",
+          "picture": "Solo una imagen, sin texto"
+        },
+        "onPhones": {
+          "two": "2",
+          "one": "1"
+        },
+        "photos": {
+          "one": "La primera",
+          "all": "Todas, para deslizar"
+        },
+        "arrange": {
+          "even": "Iguales",
+          "bento": "Tamaños variados"
+        },
+        "buyHere": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "pinNames": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "lettering": {
+          "filled": "Rellenas",
+          "outline": "Contorneadas"
+        },
+        "tab": {
+          "home": "Inicio",
+          "shop": "Categorías",
+          "search": "Buscar",
+          "cart": "Carrito",
+          "account": "Cuenta",
+          "whatsapp": "WhatsApp",
+          "link": "Enlace"
         }
       },
       "items": {
@@ -15030,7 +15986,22 @@
         "faq": "Pregunta {n}",
         "trust_badges": "Badge {n}",
         "logo_strip": "Logo {n}",
-        "gallery": "Picture {n}"
+        "gallery": "Picture {n}",
+        "columns": "Columna {n}",
+        "collage": "Imagen {n}",
+        "collection_list": "Colección {n}",
+        "stats": "Cifra {n}",
+        "marquee": "Texto {n}",
+        "lookbook": "Producto {n}",
+        "steps": "Paso {n}",
+        "promo_bar": "Mensaje {n}",
+        "buy_notes": "Nota {n}",
+        "categories": "Categoría {n}",
+        "color_circles": "Color {n}",
+        "offers": "Código {n}",
+        "content_tabs": "Pestaña {n}",
+        "branches": "Sucursal {n}",
+        "tab_bar": "Botón {n}"
       },
       "collectionPrefix": "Colección",
       "collectionHint": "Si defines ambas, la colección sustituye a la categoría.",
@@ -15046,12 +16017,1495 @@
         "p4": "Gift box",
         "p5": "Snack mix",
         "p6": "Green tea"
+      },
+      "linkRefused": "Elige una página de tu tienda o usa una dirección que empiece por https://",
+      "addBlock": "Añadir bloque",
+      "choosePicture": "Elegir una imagen",
+      "changePicture": "Cambiar",
+      "pictureAddress": "Usar una dirección web",
+      "noProduct": "Ningún producto",
+      "header": "Encabezado",
+      "footer": "Pie de página",
+      "noSections": "Esta página está vacía. Añade una sección para empezar.",
+      "dragSection": "Mover {name}",
+      "backToSections": "Volver a las secciones",
+      "backToList": "Atrás",
+      "closeSettings": "Cerrar ajustes",
+      "searchSections": "Buscar secciones",
+      "noSectionFound": "Ninguna sección coincide. Prueba con otra palabra.",
+      "sectionGroups": {
+        "top": "Banners y ofertas",
+        "products": "Productos",
+        "story": "Imágenes y texto",
+        "trust": "Confianza",
+        "connect": "Contacto y seguimiento",
+        "layout": "Tu propio diseño"
+      },
+      "sectionHints": {
+        "announcement": "Un mensaje breve a lo ancho de la página.",
+        "banner": "Una imagen grande con título y botones.",
+        "slideshow": "Varios banners, uno tras otro.",
+        "categories": "Enlaces a tus categorías de productos.",
+        "featured_collection": "Productos de una colección o categoría.",
+        "product_grid": "Productos de tu catálogo, en el orden que elijas.",
+        "image_text": "Una imagen junto a tu texto.",
+        "testimonials": "Lo que dicen de ti tus clientes.",
+        "faq": "Preguntas que se abren para mostrar la respuesta.",
+        "video": "Un vídeo de YouTube o MP4.",
+        "text": "Un título y un párrafo.",
+        "whatsapp": "Invita al comprador a chatear contigo.",
+        "offer": "Una oferta con cuenta atrás.",
+        "trust_badges": "Iconos pequeños de entrega, devoluciones y más.",
+        "logo_strip": "Una fila de logotipos.",
+        "gallery": "Una cuadrícula de imágenes.",
+        "signup": "Permite a los visitantes pedir tus novedades.",
+        "best_sellers": "Tus productos más vendidos, de forma automática.",
+        "recently_viewed": "Lo que este visitante vio antes.",
+        "columns": "De dos a cuatro tarjetas en paralelo.",
+        "collage": "Una imagen grande con dos pequeñas.",
+        "collection_list": "Tus colecciones como mosaicos con imagen.",
+        "featured_product": "Un producto en grande, con su precio.",
+        "stats": "Cifras de las que te enorgulleces.",
+        "marquee": "Una línea de palabras que se desplaza.",
+        "before_after": "Dos imágenes con un control deslizante.",
+        "lookbook": "Una imagen con productos señalados.",
+        "steps": "Explica algo en orden, paso a paso.",
+        "contact": "Tu teléfono, dirección y horario.",
+        "quote": "Una frase en grande.",
+        "divider": "Una línea o un espacio entre secciones.",
+        "blocks": "Tu propio diseño: columnas con los bloques que quieras.",
+        "shop_reviews": "Las reseñas que escribieron tus compradores, ya puestas.",
+        "form": "Uno de tus formularios publicados, que se rellena en la página.",
+        "blog_posts": "Tus artículos más nuevos, o los de una etiqueta.",
+        "quick_order": "Productos en filas con cantidades, que van juntos al carrito.",
+        "content_tabs": "Texto e imágenes en pestañas, una a la vez.",
+        "branches": "Tus tiendas con dirección, teléfono, horario e indicaciones."
+      },
+      "modulesHint": "Activa o desactiva partes de tu tienda.",
+      "moduleOn": "Mostrar en la tienda",
+      "chatNeedsNumber": "Necesita un número de WhatsApp. Añádelo en Tienda online, Pedidos.",
+      "modules": {
+        "chat_button": {
+          "name": "Botón de chat de WhatsApp",
+          "hint": "Un botón en cada página que abre un chat."
+        },
+        "tab_bar": {
+          "name": "Barra de pestañas en el teléfono",
+          "hint": "Inicio, tienda, búsqueda, carrito y cuenta abajo en el teléfono."
+        },
+        "promo_bar": {
+          "name": "Barra de ofertas",
+          "hint": "Hasta cinco mensajes que se turnan sobre el encabezado."
+        },
+        "welcome_popup": {
+          "name": "Ventana de bienvenida",
+          "hint": "Saluda una vez al visitante nuevo, con un código si quieres."
+        },
+        "buy_notes": {
+          "name": "Notas bajo Añadir al carrito",
+          "hint": "Promesas breves en la página del producto, con iconos."
+        },
+        "size_guide": {
+          "name": "Guía de tallas",
+          "hint": "Un enlace en la página del producto que abre tus tallas."
+        },
+        "share_buttons": {
+          "name": "Botones para compartir",
+          "hint": "Comparte un producto o copia su enlace."
+        },
+        "back_to_top": {
+          "name": "Volver arriba",
+          "hint": "Un botón pequeño en páginas largas."
+        },
+        "age_check": {
+          "name": "Control de edad",
+          "hint": "Pide a los visitantes confirmar su edad primero."
+        },
+        "pincode_check": {
+          "name": "Comprobar entrega",
+          "hint": "El comprador escribe su código postal para ver si entregas allí."
+        },
+        "save_button": {
+          "name": "Guardar para después",
+          "hint": "El comprador guarda un producto y se entera si baja de precio."
+        },
+        "ask_button": {
+          "name": "Preguntar por WhatsApp",
+          "hint": "Abre un chat con el producto ya indicado."
+        },
+        "stock_alert": {
+          "name": "Aviso de reposición",
+          "hint": "En un producto agotado, el comprador pide un aviso por WhatsApp."
+        },
+        "reviews": {
+          "name": "Reseñas de clientes",
+          "hint": "Las reseñas que aprobaste, bajo el producto."
+        },
+        "bought_together": {
+          "name": "Comprados juntos",
+          "hint": "Productos que suelen venderse con este."
+        },
+        "side_cart": {
+          "name": "Carrito lateral",
+          "hint": "El carrito se abre junto a la página y el comprador sigue comprando."
+        },
+        "buy_now": {
+          "name": "Botón Comprar ahora",
+          "hint": "Va directo al pago con este único producto."
+        },
+        "photo_zoom": {
+          "name": "Fotos en grande",
+          "hint": "El comprador pulsa una foto del producto para verla en grande."
+        },
+        "color_circles": {
+          "name": "Círculos de color",
+          "hint": "Los colores se muestran como círculos o fotos pequeñas, no como palabras."
+        },
+        "offers": {
+          "name": "Ofertas",
+          "hint": "Tus descuentos automáticos activos, junto al precio. Añade aquí hasta 3 códigos; los demás cupones nunca se muestran."
+        },
+        "cod": {
+          "name": "Pago contra reembolso",
+          "hint": "Dice si el producto se puede pagar al recibirlo, el cargo y cuánto se ahorra pagando en línea."
+        },
+        "missing_page": {
+          "name": "Página no encontrada",
+          "hint": "Sus propias palabras, imagen y botón para una dirección equivocada. Actívelo para usarlos."
+        },
+        "lock_screen": {
+          "name": "Pantalla de bloqueo",
+          "hint": "Sus propias palabras, imagen y botón mientras la tienda está cerrada o tiene contraseña. Actívelo para usarlos. El botón solo abre direcciones web."
+        }
+      },
+      "pagesPanelHint": "Escribe las páginas de tu tienda y configura los menús.",
+      "groupPages": "Páginas",
+      "groupPolicies": "Políticas",
+      "groupMenus": "Menús",
+      "pageOff": "Aún sin escribir",
+      "pageOnHint": "La página aparece en tu tienda cuando la escribes.",
+      "linkCount": "{count} de {max} enlaces",
+      "footerMenu": "Enlaces del pie",
+      "headerHint": "Logotipo, menú, búsqueda y barra de anuncios.",
+      "footerHint": "Enlaces, datos de contacto y redes sociales.",
+      "announcementTitle": "Barra de anuncios",
+      "announcementHint": "Una línea sobre el encabezado. Déjala vacía para ocultarla.",
+      "socialTitle": "Redes sociales",
+      "liveNow": "En línea ahora",
+      "rail": {
+        "sections": "Secciones",
+        "theme": "Tema",
+        "modules": "Módulos",
+        "pages": "Páginas",
+        "history": "Historial"
+      },
+      "workspaces": "Creador de la tienda",
+      "themeHint": "El aspecto de toda tu tienda.",
+      "changeTheme": "Cambiar tema",
+      "closeGallery": "Volver a la tienda",
+      "themeGroups": {
+        "colors": "Colores",
+        "type": "Fuentes y títulos",
+        "products": "Productos",
+        "banner": "Banner principal",
+        "wholePage": "Página",
+        "buttons": "Botones",
+        "badges": "Etiquetas",
+        "options": "Opciones del producto",
+        "cart": "Carrito",
+        "fields": "Campos y botones pequeños",
+        "windows": "Ventanas y paneles laterales",
+        "small": "Iconos, precios y pestaña",
+        "stars": "Estrellas de las reseñas"
+      },
+      "weakContrast": "El texto se lee mal con estos colores. Elige un texto más oscuro o un fondo más claro.",
+      "resetColors": "Usar los colores del tema",
+      "look": {
+        "header": {
+          "label": "Diseño del encabezado",
+          "centered": "Logotipo al centro",
+          "inline": "Logotipo y menú en fila",
+          "minimal": "Búsqueda primero",
+          "band": "Banda de color"
+        },
+        "footer": {
+          "label": "Diseño del pie",
+          "columns": "Columnas",
+          "centered": "Centrado",
+          "dark": "Banda oscura"
+        },
+        "card": {
+          "label": "Tarjeta de producto",
+          "plain": "Sencilla",
+          "bordered": "Con borde",
+          "overlay": "Texto sobre la imagen",
+          "row": "Imagen al lado"
+        },
+        "product": {
+          "label": "Página del producto",
+          "split": "Imagen junto a los detalles",
+          "stacked": "Imagen grande arriba",
+          "sticky": "Los detalles siguen a la vista",
+          "compact": "Compacta"
+        },
+        "categories": {
+          "label": "Categorías",
+          "chips": "Botones pequeños",
+          "tiles": "Mosaicos con imagen"
+        },
+        "hero": {
+          "label": "Diseño del banner",
+          "split": "Imagen junto al texto",
+          "full": "Imagen detrás del texto",
+          "band": "Banda de color"
+        },
+        "columns": {
+          "label": "Productos por fila"
+        },
+        "image": {
+          "label": "Forma de la imagen",
+          "square": "Cuadrada",
+          "portrait": "Vertical"
+        },
+        "width": {
+          "label": "Ancho de la página",
+          "normal": "Normal",
+          "wide": "Ancho"
+        },
+        "spacing": {
+          "label": "Espacio entre secciones",
+          "normal": "Normal",
+          "tight": "Ajustado",
+          "roomy": "Amplio"
+        },
+        "radius": {
+          "label": "Esquinas",
+          "r0": "Rectas",
+          "r4": "Apenas redondeadas",
+          "r8": "Suaves",
+          "r14": "Redondeadas",
+          "r20": "Muy redondeadas",
+          "r28": "Redondeo máximo"
+        },
+        "buttons": {
+          "label": "Botones",
+          "theme": "Como esquinas",
+          "square": "Rectos",
+          "pill": "Píldora"
+        },
+        "headingSize": {
+          "label": "Tamaño de los títulos",
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "headingCase": {
+          "label": "Letras de los títulos",
+          "normal": "Como se escribe",
+          "upper": "MAYÚSCULAS"
+        },
+        "search": {
+          "label": "Búsqueda",
+          "bar": "Barra",
+          "icon": "Solo icono",
+          "none": "Oculta"
+        },
+        "motion": {
+          "label": "Movimiento",
+          "none": "Ninguno",
+          "fade": "Aparecer"
+        },
+        "headerStick": {
+          "label": "Encabezado al desplazarse",
+          "always": "Se queda arriba",
+          "no": "Se va con la página",
+          "up": "Vuelve al subir"
+        },
+        "headerOver": {
+          "label": "Encabezado sobre la primera sección",
+          "no": "No",
+          "first": "Transparente encima"
+        },
+        "cardHover": {
+          "label": "Tarjeta bajo el ratón",
+          "none": "Nada más",
+          "lift": "La tarjeta se eleva",
+          "zoom": "La foto se acerca",
+          "second": "Segunda foto"
+        }
+      },
+      "pickTitle": "Nada seleccionado",
+      "blocks": "Bloques",
+      "duplicate": "Duplicar",
+      "sectionLook": "Aspecto",
+      "sectionStyle": {
+        "scheme": {
+          "label": "Colores",
+          "page": "Página",
+          "card": "Tarjeta",
+          "primary": "Color principal",
+          "accent": "Color de acento",
+          "dark": "Oscuro"
+        },
+        "space": {
+          "label": "Espacio arriba y abajo",
+          "normal": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "width": {
+          "label": "Ancho",
+          "page": "Como la página",
+          "full": "Completo",
+          "narrow": "Estrecho"
+        },
+        "show": {
+          "label": "Mostrar en",
+          "all": "Todas las pantallas",
+          "phone": "Solo teléfonos",
+          "desktop": "Solo computadoras"
+        },
+        "phoneSpace": {
+          "label": "Espacio en el teléfono",
+          "same": "Como en la computadora",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "normal": "Normal",
+          "large": "Grande"
+        },
+        "motion": {
+          "label": "Cómo aparece",
+          "theme": "Como el tema",
+          "none": "Sin movimiento",
+          "fade": "Aparece",
+          "up": "Sube",
+          "zoom": "Crece",
+          "left": "Desde la izquierda",
+          "right": "Desde la derecha"
+        },
+        "inner": {
+          "label": "Ancho del contenido",
+          "normal": "Normal",
+          "medium": "Más estrecho",
+          "narrow": "Estrecho"
+        },
+        "headings": {
+          "label": "Tamaño de los títulos",
+          "theme": "Como el tema",
+          "small": "Pequeño",
+          "large": "Grande",
+          "huge": "Muy grande"
+        },
+        "minHeight": {
+          "label": "Altura",
+          "auto": "La necesaria",
+          "small": "Pequeña",
+          "medium": "Media",
+          "large": "Grande",
+          "screen": "Pantalla completa"
+        },
+        "back": {
+          "label": "Detrás de la sección",
+          "scheme": "Los colores de arriba",
+          "color": "Un color",
+          "blend": "Dos colores",
+          "picture": "Imagen"
+        },
+        "corners": {
+          "label": "Esquinas",
+          "theme": "Como el tema",
+          "none": "Rectas",
+          "small": "Algo redondas",
+          "medium": "Redondas",
+          "large": "Muy redondas",
+          "round": "Del todo redondas"
+        },
+        "shadow": {
+          "label": "Sombra",
+          "none": "Ninguna",
+          "soft": "Suave",
+          "medium": "Media",
+          "strong": "Fuerte"
+        },
+        "backMove": {
+          "label": "La imagen se mueve",
+          "none": "No",
+          "zoom": "Se acerca despacio"
+        },
+        "backFit": {
+          "label": "Cómo se muestra la imagen",
+          "cover": "Llena la sección",
+          "whole": "Imagen completa"
+        },
+        "backFocus": {
+          "label": "Parte que queda visible",
+          "center": "Centro",
+          "top": "Arriba",
+          "bottom": "Abajo",
+          "left": "Izquierda",
+          "right": "Derecha"
+        },
+        "shadeLook": {
+          "label": "Cómo va la sombra",
+          "even": "Igual en todas partes",
+          "below": "Fuerte abajo",
+          "above": "Fuerte arriba"
+        },
+        "breaks": {
+          "label": "Líneas de los títulos",
+          "auto": "Según quepan",
+          "balance": "De largo parecido"
+        },
+        "titles": {
+          "label": "Lugar del título",
+          "left": "Izquierda",
+          "center": "Centro"
+        },
+        "edgeTop": {
+          "label": "Borde superior",
+          "straight": "Recto",
+          "wave": "Onda",
+          "curve": "Curva",
+          "slant": "Inclinado hacia la derecha",
+          "slant_back": "Inclinado hacia la izquierda"
+        },
+        "edgeBottom": {
+          "label": "Borde inferior",
+          "straight": "Recto",
+          "wave": "Onda",
+          "curve": "Curva",
+          "slant": "Inclinado hacia la derecha",
+          "slant_back": "Inclinado hacia la izquierda"
+        }
+      },
+      "addAbove": "Añadir una sección arriba",
+      "addBelow": "Añadir una sección abajo",
+      "exit": "Volver a Tienda online",
+      "tablet": "Tableta",
+      "edit": "Editar",
+      "preview": "Vista previa",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "more": "Más",
+      "viewStore": "Ver tienda",
+      "saveShort": "Guardar",
+      "leaveTitle": "¿Salir sin guardar?",
+      "leaveBody": "Tus últimos cambios aún no están en el borrador y se perderán.",
+      "leave": "Salir",
+      "discardTitle": "¿Descartar el borrador?",
+      "discardBody": "El creador vuelve a lo que muestra tu tienda publicada. No se puede deshacer.",
+      "tooManyHere": "Esta página puede tener como máximo {max} secciones.",
+      "pageNames": {
+        "home": "Página de inicio",
+        "product": "Página del producto",
+        "catalogue": "Listas de productos",
+        "cart": "Carrito",
+        "search": "Resultados de búsqueda",
+        "account": "Cuenta del cliente",
+        "missing": "Página no encontrada",
+        "track": "Seguimiento del pedido",
+        "about": "Quiénes somos",
+        "contact": "Contacto",
+        "faq": "Preguntas frecuentes",
+        "shipping": "Política de envíos",
+        "refund": "Devoluciones y reembolsos",
+        "privacy": "Política de privacidad",
+        "terms": "Términos del servicio"
+      },
+      "mainPart": {
+        "product": "Detalles del producto",
+        "catalogue": "Productos",
+        "cart": "Carrito y pago",
+        "search": "Resultados de búsqueda",
+        "account": "Inicio de sesión y pedidos",
+        "missing": "Mensaje de página no encontrada",
+        "about": "Texto de la página",
+        "track": "Estado del pedido",
+        "contact": "Texto de la página",
+        "faq": "Texto de la página",
+        "shipping": "Texto de la página",
+        "refund": "Texto de la página",
+        "privacy": "Texto de la página",
+        "terms": "Texto de la página"
+      },
+      "noPageSections": "Añade secciones aquí y arrástralas encima o debajo de esta parte.",
+      "moduleGroups": {
+        "shop": "Toda la tienda",
+        "product": "Página del producto"
+      },
+      "pickColor": "Elegir {name}",
+      "shopColors": "Colores de tu tienda",
+      "paletteColor": "Color de la paleta: {name}",
+      "colorCode": "Código del color",
+      "colorOpacity": "Opacidad",
+      "colorDropper": "Elegir un color de la pantalla",
+      "recentColors": "Últimos usados",
+      "colorSets": "Conjuntos de colores",
+      "swapPicture": "Cambiar imagen",
+      "writer": {
+        "open": "Escribir mi tienda con IA",
+        "title": "Escribir mi tienda",
+        "description": "Cuéntanos sobre tu negocio. Elegimos un tema y escribimos la página de inicio para que la edites.",
+        "idea": "¿Qué vendes y a quién?",
+        "placeholder": "Hacemos vestidos de algodón a mano en Puebla para quienes prefieren ropa sencilla y ligera.",
+        "hint": "Reemplaza las secciones del borrador de inicio. Tu tienda publicada no cambia hasta que publiques. Usa créditos de IA de tu plan.",
+        "write": "Escribir mi tienda",
+        "writing": "Escribiendo…",
+        "cancel": "Cancelar",
+        "done": "Tu borrador está listo. Haz clic en cualquier texto para cambiarlo.",
+        "undo": "Deshacer",
+        "errors": {
+          "ai_not_configured": "Conecta primero un proveedor de IA en los ajustes del agente de IA.",
+          "invalid": "Describe tu negocio en 10 a 600 caracteres.",
+          "limit": "Tu plan no lo incluye o has alcanzado tu límite de IA por ahora.",
+          "generic": "No se pudo escribir tu tienda. Inténtalo de nuevo."
+        },
+        "sectionBuild": "Crear una sección con IA",
+        "sectionChange": "Cambiar el texto con IA",
+        "buildPlaceholder": "Tres pasos para cuidar un sari de seda",
+        "changePlaceholder": "Hazlo más corto y cercano",
+        "sectionHint": "Usa un mensaje de IA. Revisa el texto antes de publicar.",
+        "sectionDone": "Listo. Está en tu borrador.",
+        "sectionWrite": "Escribir",
+        "sectionInvalid": "Di qué quieres en 3 a 400 caracteres.",
+        "sectionFailed": "No se pudo escribir esta sección. Inténtalo de nuevo."
+      },
+      "textTools": "Herramientas de texto",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "bulletList": "Lista",
+      "numberList": "Lista numerada",
+      "done": "Listo",
+      "moreOptions": "Más opciones",
+      "columnN": "Columna {n}",
+      "blocksFull": "Esta sección ya tiene sus {max} bloques.",
+      "dragBlock": "Arrastra para mover este bloque",
+      "copySection": "Copiar sección",
+      "pasteSection": "Pegar sección",
+      "copied": "Sección copiada. Pégala en cualquier página.",
+      "keepSection": "Guardar para reutilizar",
+      "sectionKept": "Guardada. Está en Añadir sección.",
+      "savedFull": "Puedes guardar {max} secciones. Quita una primero.",
+      "productPhotos": "Las fotos, los nombres y los precios vienen de tus productos. Para añadir fotos, abre un producto y ve a Fotos.",
+      "openProducts": "Abrir productos",
+      "hidePanels": "Ocultar los paneles",
+      "showPanels": "Mostrar los paneles",
+      "openSettings": "Ajustes",
+      "managePages": "Añadir o cambiar páginas",
+      "zoom": "Zoom",
+      "zoomFit": "Ajustar al espacio",
+      "resizeList": "Arrastra para dar más o menos espacio a la lista",
+      "resizePanel": "Arrastra para ensanchar o estrechar el panel",
+      "library": {
+        "show": "Qué mostrar",
+        "basic": "Secciones",
+        "ready": "Listas",
+        "saved": "Guardadas",
+        "add": "Añadir {name}",
+        "readyNote": "Imágenes de ejemplo. Pon las tuyas después de añadir una sección.",
+        "empty": "Aún no hay nada guardado",
+        "emptyHint": "Elige una sección de tu página, abre su menú y pulsa Guardar para reutilizar.",
+        "copyCode": "Copiar el código para compartir {name}",
+        "codeCopied": "Código copiado. Envíalo a otra tienda de Bodhinox. Las imágenes, los productos y los enlaces se quedan aquí.",
+        "codeFailed": "No se pudo copiar solo. Copia este código:",
+        "codeClose": "Cerrar",
+        "import": "Importar una sección",
+        "paste": "Pega el código aquí",
+        "pasteHint": "Este código viene de otra tienda de Bodhinox: Añadir sección, Guardadas, Copiar el código.",
+        "bad": "Este código de sección no está completo. Cópialo entero y pégalo de nuevo.",
+        "left": "Las imágenes, los productos y los enlaces no se incluyen. Añade los tuyos.",
+        "cancel": "Cancelar",
+        "importDo": "Importar",
+        "imported": "Importada. Púlsala para añadirla a tu página."
+      },
+      "dropKept": "Quitar {name} de las guardadas",
+      "oneProduct": "Un producto",
+      "searchProducts": "Buscar productos",
+      "loadingProducts": "Cargando productos",
+      "noProductFound": "Ningún producto coincide. Prueba otra palabra.",
+      "productsFailed": "No se pudieron cargar los productos. Inténtalo de nuevo.",
+      "productGone": "Este producto ya no está en la tienda",
+      "groupOwn": "Inicio y tus páginas",
+      "addPage": "Añadir página",
+      "pageHidden": "Oculta",
+      "newPageName": "Mi página",
+      "copyOf": "Copia de {name}",
+      "backToPages": "Volver a páginas",
+      "startersHint": "Elige un comienzo. Puedes cambiar todo.",
+      "starters": {
+        "blank": {
+          "name": "Página en blanco",
+          "hint": "Una sección vacía."
+        },
+        "landing": {
+          "name": "Página de campaña",
+          "hint": "Para un anuncio o un enlace de campaña."
+        },
+        "story": {
+          "name": "Nuestra historia",
+          "hint": "Quiénes sois y cómo trabajáis."
+        },
+        "offer": {
+          "name": "Página de oferta",
+          "hint": "Una cuenta atrás con productos debajo."
+        }
+      },
+      "ownPageHint": "En línea cuando publiques.",
+      "editSections": "Editar secciones",
+      "pageName": "Nombre de la página",
+      "pageAddress": "Dirección",
+      "addressTaken": "Usa minúsculas, números y guiones que no use otra página.",
+      "pageShown": "Mostrar esta página",
+      "addToMenu": "Añadir al menú superior",
+      "removePage": "Quitar página",
+      "removePageTitle": "¿Quitar {name}?",
+      "removePageBody": "Sus secciones y enlaces del menú también se quitan. Deshacer la recupera hasta que salgas del editor.",
+      "restoreTitle": "¿Recuperar la versión {number}?",
+      "restoreBody": "Se reemplazará tu borrador sin publicar.",
+      "search": {
+        "title": "Buscadores y enlaces",
+        "preview": "Cómo se ve en el buscador",
+        "pageTitle": "Título en el buscador",
+        "description": "Descripción en el buscador",
+        "image": "Imagen al compartir",
+        "imageHint": "Se ve al enviar el enlace por WhatsApp o redes.",
+        "noDescription": "Aún sin descripción. El buscador elige palabras de la página.",
+        "homeHint": "Cómo se ve tu tienda en buscadores y al compartir su enlace.",
+        "count": "{count} de {max} letras"
+      },
+      "lookGroups": {
+        "place": "Lugar",
+        "letters": "Letras",
+        "paint": "Colores y borde",
+        "effects": "Efectos",
+        "colors": "Colores y títulos",
+        "back": "Fondo",
+        "space": "Espacio",
+        "edge": "Borde",
+        "page": "En la página"
+      },
+      "kindGroups": {
+        "words": "Texto",
+        "media": "Imágenes y vídeo",
+        "products": "Productos",
+        "buttons": "Botones y chat",
+        "extra": "Otros",
+        "shop": "Tu tienda"
+      },
+      "settingsTabs": {
+        "label": "Qué cambiar",
+        "content": "Contenido",
+        "design": "Diseño"
+      },
+      "pxHint": "Se usa en lugar del tamaño de arriba.",
+      "rename": "Cambiar nombre",
+      "sectionName": "Nombre de esta sección",
+      "copyLook": "Copiar aspecto",
+      "pasteLook": "Pegar aspecto",
+      "lookCopied": "Aspecto copiado. Abre otro elemento y elige Pegar aspecto.",
+      "categoriesHint": "Muestra todas tus categorías. Añade bloques para elegir algunas y ponerles imágenes.",
+      "blocksInList": "Elige un bloque de la lista para cambiar lo que dice.",
+      "socialHint": "Muestra las redes sociales que añadiste en los ajustes del pie.",
+      "sectionGone": "La sección ya no está ({name})",
+      "automatic": "Automático",
+      "backToAuto": "{name}: volver a automático",
+      "pointsHint": "Escribe cada punto en su propia línea.",
+      "anchorHint": "Con un nombre, los menús y botones pueden llevar directo a esta sección.",
+      "moreColumns": "Más columnas",
+      "addLinkUnder": "Añadir enlace debajo",
+      "linksUnder": "Enlaces bajo {name}",
+      "headerOverHint": "Se ve en la página de inicio cuando su primera sección tiene Ancho: Completo y un color o una imagen propios.",
+      "menuNameNeeded": "Pon nombre al enlace del menú que tiene enlaces debajo y guarda de nuevo.",
+      "anchorTooLong": "Un texto que enlaza aquí quedaría demasiado largo. Elige un nombre más corto.",
+      "tooManyLists": "Una página puede tener como máximo {max} listas de productos o reseñas en secciones en blanco. Quita una y guarda de nuevo.",
+      "main": {
+        "hint": "Lo que va junto a las fotos de un producto.",
+        "arrangement": "Disposición",
+        "wholeShop": "La disposición vale para toda la tienda, no solo para este diseño.",
+        "sideHint": "Para computadoras. En el teléfono las fotos van primero.",
+        "order": "Orden",
+        "always": "Siempre visible",
+        "reset": "Volver al orden habitual",
+        "more": "Más en esta página",
+        "on": "Activado",
+        "off": "Desactivado"
+      },
+      "productParts": {
+        "title": "Nombre",
+        "price": "Precio",
+        "options": "Opciones",
+        "size_guide": "Guía de tallas",
+        "stock": "Existencias",
+        "buy": "Botones",
+        "notes": "Notas",
+        "share": "Compartir y preguntar",
+        "pincode": "Comprobar entrega",
+        "save": "Guardar para después",
+        "alert": "Aviso de reposición",
+        "description": "Descripción",
+        "details": "Detalles",
+        "disclosure": "Nota legal",
+        "offers": "Ofertas",
+        "cod": "Pago contra reembolso"
+      },
+      "partHints": {
+        "options": "Solo si el producto tiene opciones.",
+        "below": "Escríbelo abajo, en Más en esta página.",
+        "soldOut": "Solo si el producto está agotado.",
+        "fromProduct": "Viene del propio producto.",
+        "moduleOff": "El interruptor lo activa en toda la tienda."
+      },
+      "designs": {
+        "title": "Diseños de página",
+        "add": "Añadir un diseño de página",
+        "hint": "Otro diseño de la página del producto o de una lista, para algunos productos o categorías.",
+        "forProducts": "Para productos",
+        "forLists": "Para listas de productos",
+        "newProduct": "Diseño de producto",
+        "newList": "Diseño de lista",
+        "unused": "Aún sin usar",
+        "usedBy": "{count, plural, =0 {Aún sin usar} one {Se usa en # lugar} other {Se usa en # lugares}}",
+        "full": "Una tienda puede tener como máximo {max} diseños de página.",
+        "panelHint": "Se muestra en lugar de la página habitual, para lo que elijas aquí.",
+        "pickFor": "Aún sin usar: elige para qué es.",
+        "categories": "Categorías",
+        "products": "Productos",
+        "collections": "Colecciones",
+        "withSubs": "Las subcategorías están incluidas.",
+        "productWins": "Un producto elegido aquí tiene prioridad sobre su categoría.",
+        "takenBy": "El diseño {name} va primero y se usa en su lugar.",
+        "gone": "Ya no está en la tienda",
+        "removeOne": "Quitar {name}",
+        "listFull": "Como máximo {max} aquí.",
+        "addTo": {
+          "categories": "Añadir una categoría",
+          "products": "Añadir un producto",
+          "collections": "Añadir una colección"
+        },
+        "choose": {
+          "categories": "Elige una categoría",
+          "collections": "Elige una colección"
+        },
+        "remove": "Quitar diseño",
+        "removeTitle": "¿Quitar {name}?",
+        "removeBody": "Sus secciones también se quitan, y vuelve a usarse la página habitual. Deshacer lo recupera hasta que salgas del editor."
+      },
+      "sectionAbove": "Mostrar encima de {part}",
+      "sectionBelow": "Mostrar debajo de {part}",
+      "dates": {
+        "title": "Cuándo se muestra",
+        "from": "Mostrar desde",
+        "until": "Mostrar hasta",
+        "hint": "Déjalo vacío para mostrarlo siempre. Los compradores lo ven solo entre estas horas; tú siempre lo ves aquí.",
+        "waiting": "Desde {date}",
+        "ended": "Terminado",
+        "wrong": "El final es anterior al inicio."
+      },
+      "list": {
+        "hint": "Cómo se muestran los productos en una lista, y por qué puede ordenar y filtrar el comprador.",
+        "shared": "Todos los productos, las categorías, las colecciones y la búsqueda comparten estos ajustes.",
+        "designsOwn": "Las páginas con un diseño propio tienen sus propios ajustes.",
+        "ofTheme": "Tema ({n})",
+        "phone": "Por fila en el teléfono",
+        "rowCard": "Las tarjetas con la imagen al lado tienen un número fijo por fila.",
+        "sale": "Etiqueta de oferta",
+        "quick": "Botón para añadir rápido",
+        "quickHint": "Los productos con tallas o colores tienen un botón Elegir opciones.",
+        "cardHint": "El aspecto de la tarjeta vale para toda la tienda.",
+        "filters": "Orden y filtros",
+        "place": "Lugar",
+        "places": {
+          "top": "Arriba",
+          "side": "Al lado"
+        },
+        "placeHint": "Al lado es para computadoras. En el teléfono, los filtros quedan entonces plegados.",
+        "parts": {
+          "sort": "Orden",
+          "price": "Precio",
+          "option": "Opciones",
+          "count": "Número de productos",
+          "stock": "Solo disponibles",
+          "sale": "En oferta",
+          "brand": "Marca",
+          "type": "Tipo de producto",
+          "tag": "Etiqueta",
+          "rating": "Valoración"
+        },
+        "partHint": "Solo en las categorías y en Todos los productos.",
+        "all": "Orden y filtros en Todos los productos",
+        "soldOutLast": "Agotados al final",
+        "showMoreButton": "Añadir un botón \"Ver más\"",
+        "tagHint": "Los compradores verán las etiquetas de tus productos. Déjalo desactivado si las usas como notas propias.",
+        "search": "Búsqueda",
+        "words": "Palabras que significan lo mismo",
+        "wordsHint": "Un grupo por línea, con comas entre las palabras. Al buscar una se encuentran también las otras.",
+        "wordsPlaceholder": "camiseta, playera, polera",
+        "wordsWrong": "Usa hasta {groups} líneas, con hasta {words} palabras cortas en cada una."
+      },
+      "ownColors": {
+        "title": "Colores propios",
+        "add": "Añadir color",
+        "hint": "Los nombres de colores habituales ya se conocen. Añade solo los poco comunes, escritos como en tus productos.",
+        "optionHint": "Déjalo vacío si la opción se llama Color."
+      },
+      "ownDesign": {
+        "groups": {
+          "card": "Tarjeta de producto",
+          "main": "Botón principal",
+          "second": "Segundo botón",
+          "badge": "Etiquetas",
+          "text": "Tamaños del texto",
+          "header": "Encabezado",
+          "options": "Botones de opciones",
+          "circles": "Círculos de color",
+          "fields": "Campos de formulario",
+          "window": "Ventanas",
+          "panel": "Paneles laterales y menús",
+          "pill": "Botones pequeños",
+          "cart": "Carrito",
+          "icons": "Iconos",
+          "prices": "Precios",
+          "tab": "Pestaña del navegador",
+          "photos": "Fotos del producto",
+          "buyBar": "Barra de compra siempre visible",
+          "together": "Productos sugeridos",
+          "stars": "Estrellas",
+          "footer": "Aspecto del pie de página",
+          "news": "Anuncio",
+          "find": "Sugerencias de búsqueda",
+          "summary": "Total en la página del carrito",
+          "viewAll": "Enlace a todos los productos"
+        },
+        "reset": "Restablecer",
+        "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
+        "textHint": "Los tamaños son para computadoras. Los grandes se reducen solos en el teléfono. Una sección con títulos pequeños o grandes sale más pequeña o más grande que esto.",
+        "textMore": "Fuente, mayúsculas y espacio",
+        "levels": {
+          "banner": "Título del banner",
+          "title": "Título de la página",
+          "section": "Título de sección",
+          "small": "Título pequeño",
+          "body": "Texto normal"
+        },
+        "secondHint": "Botones que solo tienen borde.",
+        "checkoutHint": "El botón de pago y los campos del pago conservan su aspecto habitual.",
+        "parts": "Lo que muestra la tarjeta",
+        "rating": "Valoración",
+        "colorsHint": "Se muestran en productos con una opción de color cuyos nombres conoce la tienda, como Rojo.",
+        "buttonHint": "Vale en todas las listas, aunque Botón para añadir rápido diga otra cosa.",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "below": "Debajo del logotipo",
+        "rowBadge": "En las tarjetas con la imagen al lado la etiqueta va escrita debajo del precio, así que solo se pueden cambiar sus letras.",
+        "overHint": "En páginas de producto, listas y otras páginas que empiezan con una sección ancha.",
+        "places": {
+          "top-left": "Arriba, izquierda",
+          "top-right": "Arriba, derecha",
+          "bottom-left": "Abajo, izquierda",
+          "bottom-right": "Abajo, derecha",
+          "under": "Debajo de los productos",
+          "above": "Encima de los productos"
+        },
+        "fields": {
+          "button": "Botón en la tarjeta",
+          "gap": "Espacio entre los textos",
+          "photoPad": "Espacio alrededor de la imagen",
+          "photoCorners": "Esquinas de la imagen",
+          "nameSize": "Tamaño del nombre",
+          "nameWeight": "Grosor del nombre",
+          "priceSize": "Tamaño del precio",
+          "priceColor": "Color del precio",
+          "place": "Lugar en la imagen",
+          "saleFill": "Oferta: color de fondo",
+          "saleText": "Oferta: color del texto",
+          "soldFill": "Agotado: color de fondo",
+          "soldText": "Agotado: color del texto",
+          "logo": "Lugar del logotipo",
+          "menu": "Lugar del menú",
+          "height": "Altura del encabezado",
+          "logoSize": "Tamaño del logotipo",
+          "over": "Transparente también en otras páginas",
+          "chosenFill": "Elegida: color de fondo",
+          "chosenText": "Elegida: color del texto",
+          "chosenBorder": "Elegida: color del borde",
+          "stretch": "Ocupar toda la fila",
+          "size": "Tamaño",
+          "nameCaps": "Nombres de productos en mayúsculas",
+          "pictureCorners": "Esquinas de las imágenes sugeridas",
+          "pictureBorder": "Borde de las imágenes sugeridas",
+          "emptyLink": "El botón del carrito vacío lleva a",
+          "weight": "Líneas de los iconos",
+          "code": "Mostrar el código de la moneda",
+          "picture": "Imagen para la pestaña del navegador",
+          "logoPhone": "Tamaño del logotipo en el teléfono",
+          "lightLogo": "Logotipo claro",
+          "view": "Elegir opciones en una ventana",
+          "percent": "Descuento en porcentaje",
+          "tax": "\"Todos los impuestos incluidos\"",
+          "stars": "Estrellas de las reseñas",
+          "lowStock": "\"Solo quedan N\" desde",
+          "look": "Mostrar las opciones como",
+          "swipe": "Deslizar las fotos en teléfonos",
+          "coupon": "Campo del código de descuento",
+          "wide": "En computadoras",
+          "phoneMenu": "Botón del menú en teléfonos",
+          "tools": "Cuenta, búsqueda y carrito en computadoras",
+          "cartCount": "Cantidad de artículos en el carrito",
+          "menuSize": "Letras del menú",
+          "menuCase": "Menú en mayúsculas",
+          "openSize": "Letras del menú abierto",
+          "rowFill": "Fila del menú: color de fondo",
+          "rowText": "Fila del menú: color del texto",
+          "phoneRow": "Fila de enlaces para deslizar en teléfonos",
+          "phoneLinks": "Enlaces dentro de un enlace en teléfonos",
+          "lineWidth": "Ancho de la línea",
+          "logoHome": "Logotipo en la página de inicio",
+          "toolSize": "Letras de cuenta, búsqueda y carrito",
+          "searchSide": "Lado del icono de búsqueda",
+          "countFill": "Número del carrito: color de fondo",
+          "countText": "Número del carrito: color del texto",
+          "shotShape": "Forma de la imagen del menú",
+          "shotCorners": "Esquinas de la imagen del menú",
+          "seconds": "Segundos por texto",
+          "smallSize": "Tamaño de políticas y formas de pago",
+          "fold": "Plegar las columnas en teléfonos",
+          "title": "Nombre del carrito",
+          "itemCount": "Cantidad de artículos junto al nombre",
+          "lineGap": "Espacio entre los productos",
+          "divide": "Líneas entre los productos en vez de cuadros",
+          "priceFont": "Fuente de los precios",
+          "added": "Al añadir un producto",
+          "inner": "Color de las líneas de dentro",
+          "phone": "Debajo de la foto en teléfonos",
+          "small": "Tamaño de las fotos pequeñas",
+          "low": "Fotos no más altas que la pantalla",
+          "own": "Solo fotos del color elegido",
+          "between": "Espacio entre fotos y detalles",
+          "details": "Ancho de los detalles",
+          "arrow": "Flechas",
+          "arrowBox": "Detrás de las flechas",
+          "label": "Texto del enlace",
+          "swipeWide": "Fotos también en computadoras",
+          "buttonFill": "Color detrás del botón",
+          "buttonText": "Color del texto del botón",
+          "buttonPhone": "Botón en teléfonos",
+          "dots": "Colores en la tarjeta",
+          "across": "Espacio entre productos, a lo ancho",
+          "down": "Espacio entre filas",
+          "around": "Espacio alrededor de la lista",
+          "few": "Pocas unidades sin el número",
+          "oldFirst": "Precio anterior antes del nuevo",
+          "chips": "Filtros elegidos como etiquetas",
+          "fit": "Foto en la tarjeta",
+          "taxLater": "Línea de impuestos junto al precio"
+        },
+        "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
+        "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
+        "overlayHint": "En el teléfono, sobre la imagen solo se ven el nombre y el precio.",
+        "weights": {
+          "thin": "Finas",
+          "bold": "Gruesas"
+        },
+        "optionsHint": "Los botones de talla, peso y demás en la página del producto. Su altura no cambia, para que sea fácil pulsarlos.",
+        "circlesOff": "Activa {name} en Módulos para mostrar los colores como círculos. Después podrás cambiarlos aquí.",
+        "fieldsHint": "Búsqueda, orden y filtros, código postal y código de descuento. Los campos de inicio de sesión, cuenta y pago conservan su aspecto habitual.",
+        "pillHint": "Los botones pequeños de categorías, las sugerencias de búsqueda y el código de descuento de la ventana de bienvenida.",
+        "windowHint": "Las ventanas emergentes, la comprobación de edad y la guía de tallas. La foto a pantalla completa toma los colores.",
+        "panelHint": "El carrito lateral, los filtros de las listas y los menús que se abren desde el encabezado.",
+        "emptyLinkHint": "Sin enlace lleva a la página de inicio.",
+        "codeHint": "Por ejemplo, INR después del precio, en las tarjetas, la página del producto y el carrito.",
+        "tabHint": "Funciona mejor una imagen pequeña y cuadrada. Sin ella se usa el logotipo.",
+        "lightLogoHint": "Se muestra mientras el encabezado es transparente sobre una imagen o un color oscuro.",
+        "viewHint": "El botón abre una ventana con las fotos, las opciones y Añadir al carrito, así el comprador sigue en la lista. Para las tarjetas de toda la tienda.",
+        "looks": {
+          "buttons": "Botones",
+          "list": "Lista desplegable",
+          "main": "Botón principal",
+          "second": "Segundo botón",
+          "outline": "Rellenas, las demás con borde",
+          "single": "Una estrella con el número",
+          "filled": "Rellenas, las demás pálidas"
+        },
+        "lookHint": "Los colores siguen siendo círculos donde estén activados.",
+        "swipeHint": "El comprador desliza las fotos de un producto en su tarjeta. No en las filas de productos que ya se deslizan.",
+        "coupons": {
+          "open": "Abierto",
+          "closed": "Cerrado hasta que se pulsa",
+          "hidden": "Oculto"
+        },
+        "couponHint": "Para la página del carrito. El comprador todavía puede poner un código al pagar.",
+        "toolLooks": {
+          "icons": "Iconos",
+          "words": "Palabras"
+        },
+        "counts": {
+          "number": "Número",
+          "dot": "Punto"
+        },
+        "menuMore": "Menú y teléfonos",
+        "rowHint": "Estos colores son para el menú debajo del logotipo y para la fila de enlaces en teléfonos.",
+        "phoneLinks": {
+          "closed": "Plegados",
+          "first": "El primero abierto",
+          "open": "Todos abiertos"
+        },
+        "lineWidths": {
+          "full": "Toda la pantalla",
+          "page": "Ancho de la página"
+        },
+        "shapes": {
+          "square": "Cuadrada",
+          "tall": "Alta",
+          "wide": "Ancha"
+        },
+        "newsMore": "Colores, letras y tiempo",
+        "secondsHint": "Cuánto dura cada texto de la barra de ofertas. Los compradores pueden pausarla.",
+        "foldHint": "Las columnas con título se pliegan debajo de él. Los compradores pulsan el título para abrirlas.",
+        "footLine": "Línea sobre el pie de página",
+        "sideOnly": "Solo en el carrito lateral",
+        "addedLooks": {
+          "open": "Se abre el carrito lateral",
+          "count": "Solo cambia el número"
+        },
+        "dotLooks": {
+          "circles": "Círculos pequeños",
+          "same": "Como en la página del producto",
+          "photo": "Fotos de los colores"
+        },
+        "buttonMore": "Color y teléfonos",
+        "viewAllHint": "Para todas las secciones que muestran productos. Sin texto propio dice Ver todo.",
+        "chipsHint": "El precio mínimo, el máximo y la opción aparecen encima de los productos. El comprador pulsa uno para quitarlo.",
+        "fewHint": "Dice Quedan pocos. El carrito sigue diciendo cuántos quedan cuando alguien quiere más.",
+        "oldFirstHint": "En las tarjetas y en la página del producto.",
+        "aroundHint": "Para las páginas que muestran listas de productos."
+      },
+      "statusSaving": "Guardando",
+      "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
+      "saveTrouble": "No funcionó en este momento. Tus cambios siguen aquí. Inténtalo de nuevo en un momento.",
+      "conflictNote": "Se guardó un borrador más nuevo en otro lugar, así que aquí dejamos de guardar. No se sobrescribió nada. Puedes abrir el borrador más nuevo, y Deshacer recupera lo que ves ahora.",
+      "openNewer": "Abrir el borrador más nuevo",
+      "saveStopped": "Tus cambios aún no se pudieron guardar. Siguen aquí. Revisa tu conexión a internet.",
+      "tryAgain": "Intentar de nuevo",
+      "foundCopy": "Encontramos cambios que no se guardaron.",
+      "foundCopyNewer": "Encontramos cambios que no se guardaron. El borrador cambió después. Restaurar los pone en su lugar, y Deshacer recupera el borrador.",
+      "restoreCopy": "Restaurar",
+      "discardCopy": "Descartar",
+      "pageFrame": "Encabezado y pie de página",
+      "pageFrameHint": "Sin ellos, tus políticas siguen enlazadas en una línea al final de la página.",
+      "pageFrames": {
+        "all": "Visibles",
+        "logo": "Solo el logo",
+        "none": "Ninguno"
+      },
+      "photoLook": {
+        "show": "Mostrar las fotos",
+        "shows": {
+          "under": "Fotos pequeñas debajo de la grande",
+          "side": "Fotos pequeñas a la izquierda",
+          "none": "Una foto, sin pequeñas",
+          "column": "Todas las fotos, una debajo de otra",
+          "grid": "Todas las fotos, dos por fila",
+          "right": "Fotos pequeñas a la derecha",
+          "dots": "Una foto con puntos"
+        },
+        "hint": "Para computadoras. En el teléfono, el comprador desliza de una foto a otra.",
+        "fit": "Foto en su marco",
+        "fits": {
+          "fill": "Llenar",
+          "whole": "Entera"
+        },
+        "wholeShop": "Las fotos se muestran igual en toda la tienda, no solo en este diseño.",
+        "phones": {
+          "number": "Número",
+          "dots": "Puntos",
+          "next": "Borde de la foto siguiente"
+        },
+        "shares": {
+          "narrow": "Estrecho",
+          "half": "Mitad",
+          "wide": "Ancho"
+        },
+        "signs": {
+          "thin": "Finas",
+          "arrow": "Con línea",
+          "large": "Grandes",
+          "largeArrow": "Grandes con línea"
+        },
+        "boxes": {
+          "circle": "Círculo",
+          "square": "Cuadrado",
+          "none": "Nada"
+        },
+        "ownHint": "Las fotos de otro color se ocultan. Las que no son de ningún color se ven siempre.",
+        "lowHint": "Las fotos grandes se reducen para que la foto entera quepa en la pantalla.",
+        "arrowHint": "Las flechas son para las fotos, los carruseles y la presentación."
+      },
+      "otherShop": "Este navegador cambió a otra tienda, así que aquí dejamos de guardar. No se sobrescribió nada y tus cambios se conservan. Vuelve a esta tienda e inténtalo de nuevo.",
+      "heldNote": "Esta es tu versión de antes del borrador más nuevo. No se guarda sola, así que el borrador más nuevo sigue igual. Pulsa Guardar borrador para poner la tuya en su lugar.",
+      "blockMenu": {
+        "name": "Nombre de este bloque",
+        "hide": "Ocultar",
+        "show": "Mostrar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "pasteAfter": "Pegar después",
+        "copied": "Bloque copiado. Pégalo en cualquier sección en blanco.",
+        "pasteWhere": "Elige primero una sección en blanco o uno de sus bloques y luego pega.",
+        "noPaste": "No cabe aquí. Una sección puede tener como máximo {max} bloques.",
+        "into": "Mover a un grupo",
+        "out": "Sacar del grupo",
+        "wrap": "Poner en un grupo nuevo",
+        "toSection": "Mover a otra sección",
+        "around": "Seleccionar el grupo que lo contiene",
+        "addInside": "Añadir bloque: {name}"
+      },
+      "groupLook": {
+        "inRow": "Lugar en la fila",
+        "side": "Lado de sus bloques",
+        "upDown": "Lugar en vertical",
+        "sameHeight": "Misma altura",
+        "likeGroup": "Como su grupo",
+        "linkOff": "Este enlace no funciona ahora: un bloque del grupo ya es un enlace o un botón. Quita ese bloque para usar este enlace."
+      },
+      "atPrice": {
+        "title": "Junto al precio",
+        "hint": "Para las páginas de producto de toda la tienda.",
+        "percentHint": "Cuando el producto tenía antes un precio más alto.",
+        "taxHint": "Debajo del precio de cada producto.",
+        "starsHint": "Para productos con reseñas. Al pulsarlas se va a las reseñas.",
+        "lowHint": "Se muestra cuando quedan estas unidades o menos. Sin número son 5, y con 0 no se muestra nunca.",
+        "taxLaterHint": "Dice Los impuestos, si los hay, se añaden al pagar. Según los ajustes de tu tienda, los precios no incluyen impuestos."
+      },
+      "blockDrag": {
+        "help": "Para mover este bloque, pulsa Espacio o Intro. Elige un lugar con las flechas y pulsa Espacio o Intro para soltarlo, o Escape para dejarlo donde estaba.",
+        "start": "{name}: listo para mover.",
+        "stays": "{name} se queda donde estaba.",
+        "before": "{name}: antes de {other}.",
+        "after": "{name}: después de {other}.",
+        "end": "{name}: al final ({place}).",
+        "list": "lista",
+        "enters": "Entra en {group}.",
+        "leaves": "Sale de {group}.",
+        "put": "Se ha soltado {name}."
+      },
+      "extraFonts": {
+        "more": "Más fuentes",
+        "sub": "Para títulos pequeños y los nombres de productos en las tarjetas.",
+        "accent": "Para las etiquetas de las tarjetas y la barra de anuncios. También puedes elegirla para títulos y botones."
+      },
+      "buyBar": {
+        "hint": "Una barra con el precio y Añadir al carrito en la parte de abajo de la página de producto. Aparece en tu tienda cuando el botón principal ya no se ve, no en esta vista previa.",
+        "phone": "En teléfonos"
+      },
+      "stars": {
+        "color": "Color de las estrellas",
+        "colorHint": "En toda la tienda, donde haya estrellas.",
+        "count": "Mostrar el número de reseñas",
+        "countHint": "En las tarjetas y en la página de producto.",
+        "weak": "Estas estrellas se ven mal en la página. Elige un color más oscuro o más claro."
+      },
+      "together": {
+        "hint": "Los productos debajo de los detalles del producto. La tienda sugiere hasta 4.",
+        "count": "Cuántos productos",
+        "columns": "Por fila en computadoras",
+        "title": "Título",
+        "titles": {
+          "auto": "Automático",
+          "like": "También te puede gustar",
+          "with": "Va bien con este producto",
+          "more": "Más para ti"
+        }
+      },
+      "linked": {
+        "to": "Enlazar con otra página",
+        "stop": "Dejar de enlazar",
+        "full": "Sin espacio",
+        "also": "También en: {pages}. Los cambios se ven en todas.",
+        "sign": "Enlazada. También en: {pages}",
+        "done": "Esta sección ahora también está en: {page}",
+        "open": "Ver",
+        "tooBig": "No se cambió. La tienda está llena y este cambio cuenta una vez por cada página donde está la sección.",
+        "tooManyLists": "No se cambió. Una página con esta sección tendría más de {max} listas de productos o reseñas."
+      },
+      "phoneLook": {
+        "note": "Los ajustes con esta señal solo cambian el teléfono. Los demás cambian todas las pantallas.",
+        "sign": "Solo en el teléfono",
+        "back": "{name}: volver al valor de la computadora"
+      },
+      "payHint": "Escribe cada forma de pago en su propia línea. Pon solo las que tus compradores pueden usar.",
+      "copyrightHint": "El año y el nombre de tu tienda se añaden solos.",
+      "footerDataHint": "Sale de los datos de contacto en los ajustes del pie.",
+      "menuMore": {
+        "more": "Etiqueta y panel",
+        "badge": "Etiqueta",
+        "badgeHint": "Una palabra corta junto al enlace, como Nuevo u Oferta.",
+        "opens": "Se abre como",
+        "list": "Lista pequeña",
+        "wide": "Panel ancho",
+        "wideHint": "En computadoras el panel se abre bajo el encabezado. En teléfonos se despliega en el menú.",
+        "picture": "Imagen en el panel",
+        "title": "Título",
+        "text": "Texto",
+        "link": "Enlace de la imagen",
+        "foldedHint": "Este encabezado siempre guarda el menú detrás del botón de menú, así que los enlaces y la imagen se despliegan ahí, también en computadoras. Elige otro encabezado para tener el panel ancho."
+      },
+      "shopParts": {
+        "several": "Varios textos que se turnan",
+        "severalHint": "Usa la barra de ofertas. Muestra hasta cinco textos con enlaces en lugar del anuncio.",
+        "popupNever": "Nunca se muestra en el carrito, en el pago ni en la cuenta.",
+        "popupLeave": "Los teléfonos no saben cuándo se va el comprador, así que ahí se muestra después de estos segundos.",
+        "columns": "Columnas de enlaces",
+        "columnsHint": "Hasta 4 columnas, cada una con su título y hasta 8 enlaces.",
+        "addColumn": "Añadir columna",
+        "column": "Columna {n}",
+        "columnTitle": "Título de la columna",
+        "more": "Orden y formas de pago",
+        "payHint": "Una línea pequeña al final del pie de página. Nombra solo las formas que tus compradores pueden usar.",
+        "payExample": "UPI, Visa, Mastercard, pago contra entrega",
+        "order": "Orden de las partes",
+        "orderHint": "Arrastra para cambiar lo que va primero.",
+        "parts": {
+          "about": "Nombre y texto de la tienda",
+          "social": "Redes sociales",
+          "links": "Enlaces del pie",
+          "columns": "Columnas de enlaces",
+          "policies": "Políticas",
+          "contact": "Datos de contacto"
+        }
+      },
+      "check": {
+        "title": "Antes de publicar",
+        "hint": "Conviene revisar esto. Cada línea abre su lugar. Puedes publicar de todos modos.",
+        "clear": "No queda nada por revisar.",
+        "anyway": "Publicar de todos modos",
+        "groups": {
+          "link": "Enlaces que no llevan a ningún lado",
+          "hidden": "Enlaces a algo oculto",
+          "picture": "Imágenes sin descripción",
+          "contrast": "Palabras difíciles de leer",
+          "empty": "Secciones vacías, que los compradores no ven",
+          "missing": "Datos que faltan",
+          "unfinished": "Sin terminar"
+        },
+        "why": {
+          "page": "La página ya no existe o sigue vacía",
+          "section": "La sección ya no existe",
+          "product": "El producto ya no existe",
+          "category": "La categoría ya no existe",
+          "collection": "La colección ya no existe",
+          "hiddenPage": "La página está oculta",
+          "hiddenSection": "La sección está oculta",
+          "hiddenCollection": "La colección no está publicada",
+          "contact": "Sin teléfono, correo ni dirección para los compradores",
+          "shipping": "Sin precios de entrega ni texto tuyo",
+          "terms": "Sin nombre ni dirección del negocio, ni texto tuyo",
+          "palette": "Texto sobre el fondo o sobre las tarjetas",
+          "css": "El CSS propio tiene un error. Los compradores ven lo que había antes",
+          "video": "La dirección del video aún no se puede usar. Los compradores ven lo que había antes",
+          "tabTitle": "Una pestaña tiene texto pero no título, así que los compradores no la ven",
+          "tabWords": "Una pestaña tiene título pero no texto, así que los compradores no la ven",
+          "cssColor": "Colores del CSS propio",
+          "cssOff": "El CSS propio no se usa en esta sección",
+          "someVisitors": "Solo algunos visitantes ven la sección",
+          "popupLabel": "Una ventana tiene contenido pero su botón no tiene texto, así que los compradores no la ven",
+          "popupWords": "Una ventana tiene botón pero está vacía, así que los compradores no la ven",
+          "dates": "La sección termina antes de empezar, así que los compradores nunca la ven",
+          "noForm": "No hay un formulario activo elegido",
+          "noArticle": "No hay artículos publicados que mostrar"
+        }
+      },
+      "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento. El sitio donde está el video puede ver quién visita tu tienda.",
+      "backVideoWrong": "Aún no se usa: hace falta un enlace https a un archivo de video en un sitio público. Un enlace de YouTube no sirve aquí.",
+      "tabsBlock": {
+        "tab": "Pestaña {n}",
+        "add": "Añadir una pestaña",
+        "up": "Subir la pestaña {n}",
+        "down": "Bajar la pestaña {n}",
+        "remove": "Quitar la pestaña {n}",
+        "hint": "Hasta 6 pestañas. En teléfonos se abren una debajo de otra. Una pestaña sin título o sin texto no se muestra."
+      },
+      "ownCss": {
+        "title": "CSS propio",
+        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link. button, picture y link también funcionan con :hover.",
+        "unused": "Aún no se usa. Tu tienda sigue como estaba hasta que esto sea correcto.",
+        "back": "Volver a lo que se usa",
+        "why": {
+          "long": "Es demasiado largo. Puede tener {max} caracteres.",
+          "sign": "Línea {line}: “{word}” no se puede usar aquí.",
+          "open": "Línea {line}: “{word}” no está cerrado.",
+          "form": "Línea {line}: “{word}” no está escrito como “color: red;”.",
+          "at": "Línea {line}: “{word}” no se puede usar. Solo funcionan @media (max-width: 767px) y @media (min-width: 768px).",
+          "selector": "Línea {line}: “{word}” no es un nombre que funcione aquí. Usa section, heading, text, button, picture o link.",
+          "property": "Línea {line}: “{word}” no se puede cambiar aquí.",
+          "value": "Línea {line}: “{word}” no funciona para {of} o es demasiado.",
+          "target": "Línea {line}: “{word}” no se puede usar para {of}."
+        },
+        "off": "No se usa aquí. El CSS no funciona en secciones con productos, precios, búsqueda o suscripción, ni en el carrito o la cuenta.",
+        "remove": "Quitar"
+      },
+      "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar.",
+      "themeFull": "No se guardó. Los ajustes del tema ocupan demasiado. Usa direcciones web más cortas para imágenes y redes sociales, o sube las imágenes a tu tienda.",
+      "shopFull": "No se guardó. La tienda está llena. Quita una sección, una página o una sección guardada que no necesites.",
+      "reviewsHint": "Solo las reseñas que aprobaste. Si cambias cuáles, guarda el borrador para verlas aquí. Sin reseñas, los compradores no ven nada.",
+      "visitors": {
+        "label": "Quién la ve",
+        "all": "Todos",
+        "some": "Solo algunos visitantes",
+        "words": "Palabras de campaña",
+        "wordsHint": "Hasta 3, separadas por comas. Un enlace a tu tienda que termina en ?utm_source=diwali o ?utm_campaign=diwali coincide con la palabra diwali.",
+        "places": {
+          "whatsapp": "Desde WhatsApp",
+          "instagram": "Desde Instagram",
+          "facebook": "Desde Facebook",
+          "google": "Desde Google",
+          "youtube": "Desde YouTube"
+        },
+        "hint": "Hasta que elijas algo, la ven todos. Algunas apps no dicen de dónde viene un visitante, así que un enlace con una palabra de campaña es lo más seguro. Cualquiera puede encontrar el contenido en el código de la página: no lo uses para secretos. Aparece un momento después que la página, así que queda mejor más abajo.",
+        "sign": "Solo la ven algunos visitantes"
+      },
+      "sectionDrag": {
+        "help": "Para mover esto, pulsa Espacio o Intro. Elige un lugar con las flechas y pulsa Espacio o Intro para soltarlo, o Escape para dejarlo donde estaba.",
+        "start": "{name}: listo para mover.",
+        "put": "Se ha soltado {name}."
+      },
+      "sectionMove": {
+        "moveTo": "Mover a la página",
+        "copyTo": "Copiar a la página",
+        "moved": "Movida a {page}",
+        "copied": "Copiada a {page}"
+      },
+      "browse": {
+        "switch": "Navegar por la tienda",
+        "note": "Los enlaces abren su página. Aquí no se puede comprar nada.",
+        "done": "Volver a editar",
+        "noPage": "Ese enlace no abre ninguna página en el editor."
+      },
+      "example": {
+        "product": "Producto mostrado",
+        "usualProduct": "Producto de ejemplo",
+        "list": "Productos mostrados",
+        "usualList": "Lista de ejemplo"
+      },
+      "board": {
+        "title": "Todas las páginas",
+        "close": "Cerrar",
+        "open": "Abrir {name}",
+        "shown": "Visible en la tienda",
+        "earlier": "Mover antes",
+        "later": "Mover después"
+      },
+      "find": {
+        "open": "Buscar",
+        "placeholder": "Páginas, secciones, ajustes, acciones",
+        "results": "Resultados",
+        "nothing": "No se encontró nada",
+        "previewSize": "Tamaño de vista previa: {size}",
+        "check": "Revisar antes de publicar",
+        "add": "Añadir sección: {name}",
+        "groups": {
+          "actions": "Acción",
+          "pages": "Página",
+          "sections": "Sección",
+          "blocks": "Bloque",
+          "settings": "Ajustes"
+        }
+      },
+      "shortcuts": {
+        "title": "Atajos de teclado",
+        "groups": {
+          "general": "En cualquier parte",
+          "selected": "Con algo seleccionado",
+          "typing": "Al escribir en la página"
+        },
+        "rows": {
+          "find": "Buscar",
+          "shortcuts": "Mostrar estos atajos",
+          "undo": "Deshacer",
+          "redo": "Rehacer",
+          "save": "Guardar borrador",
+          "hidePanels": "Ocultar o mostrar los paneles",
+          "copy": "Copiar",
+          "paste": "Pegar, también desde otra pestaña",
+          "duplicate": "Duplicar",
+          "remove": "Eliminar",
+          "stepOut": "Salir de la selección",
+          "menu": "Abrir el menú",
+          "keepWords": "Conservar el texto",
+          "dropWords": "Dejar el texto como estaba",
+          "move": "Coger y soltar en el asa de arrastre; las flechas mueven"
+        }
+      },
+      "designFile": {
+        "export": "Exportar diseño",
+        "import": "Importar diseño",
+        "cannotExport": "Corrige el ajuste que no se puede guardar y luego exporta.",
+        "bad": "Este no es un archivo de diseño completo.",
+        "replaceTitle": "¿Reemplazar tu borrador?",
+        "replaceBody": "El diseño del archivo sustituye tu borrador. La tienda publicada no cambia hasta que publiques, y puedes deshacerlo.",
+        "replace": "Reemplazar",
+        "done": "Diseño importado",
+        "doneWithout": "{count, plural, one {Diseño importado. Se omitió # imagen de otra tienda.} other {Diseño importado. Se omitieron # imágenes de otra tienda.}}"
+      },
+      "noForm": "Sin formulario",
+      "formHint": "Solo aparecen los formularios publicados. Crea uno en Formularios web.",
+      "languages": {
+        "title": "Idiomas",
+        "main": "Idioma de la tienda",
+        "hint": "Para botones, etiquetas y mensajes. Tus textos quedan como los escribiste, y esta vista previa sigue en tu idioma.",
+        "asApp": "Automático",
+        "more": "Los compradores también pueden elegir"
+      },
+      "myColors": {
+        "title": "Tus colores",
+        "hint": "Añade hasta seis. Aparecen donde elijas un color.",
+        "name": "Color {n}",
+        "remove": "Quitar el color {n}",
+        "add": "Añadir color"
+      },
+      "create": {
+        "product": "Crear producto",
+        "collection": "Crear colección",
+        "name": "Nombre",
+        "price": "Precio",
+        "priceIn": "Precio ({currency})",
+        "live": "Mostrar en la tienda ahora",
+        "save": "Crear",
+        "cancel": "Cancelar",
+        "failed": "No funcionó. Inténtalo de nuevo.",
+        "badPrice": "Escribe un precio, como 499.",
+        "draftName": "{name} (borrador)",
+        "savedDraft": "Guardado como borrador. Los compradores lo verán cuando lo publiques."
+      },
+      "aiChange": {
+        "open": "Cambiar con IA",
+        "title": "Cambia tu página",
+        "description": "Di qué debe ser diferente. Verás los cambios en la página antes de que se guarde nada.",
+        "idea": "¿Qué debe cambiar?",
+        "placeholder": "Haz el banner más bajo y añade debajo una línea de ofertas",
+        "hint": "Usa un mensaje de IA. Tu tienda publicada no cambia hasta que publiques.",
+        "write": "Proponer cambios",
+        "writing": "Trabajando…",
+        "failed": "No se pudieron hacer estos cambios. Inténtalo de nuevo o dilo de otra forma.",
+        "unfinished": "Un campo de esta página está sin terminar. Corrígelo primero.",
+        "proposed": "Cambios propuestos",
+        "notSaved": "Aún sin guardar. Tu tienda publicada no ha cambiado.",
+        "keep": "Conservar",
+        "did": {
+          "edit": "{name}: cambiar {fields}",
+          "add": "Añadir {name}",
+          "remove": "Quitar {name}",
+          "move": "Mover {name}",
+          "hide": "Ocultar {name}",
+          "show": "Mostrar {name}",
+          "change": "Cambiar {name}"
+        }
       }
     },
     "reviews": {
       "title": "Reseñas",
       "subtitle": "Las valoraciones que tus clientes dieron por WhatsApp tras la entrega. Publica las que quieras en la página del producto.",
-      "filter": "Filtrar por estado",
+      "filter": "Estado",
       "filters": {
         "all": "Todas",
         "pending": "Pendiente de aprobación",
@@ -15067,14 +17521,26 @@
       "loading": "Cargando reseñas",
       "empty": "Aún no hay reseñas aquí.",
       "noText": "Sin texto, solo una valoración.",
-      "customer": "Cliente",
+      "customer": "Comprador",
       "stars": "{rating} de 5 estrellas",
       "publish": "Publicar",
       "hide": "Ocultar",
       "published": "Reseña publicada.",
       "hidden": "Reseña oculta.",
       "saveError": "No se pudo cambiar la reseña.",
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "actions": "Acciones de la reseña",
+      "search": "Buscar reseñas",
+      "rating": "Estrellas",
+      "product": "Producto",
+      "reply": "Responder",
+      "editReply": "Editar respuesta",
+      "replyLabel": "Su respuesta",
+      "replyHint": "Se muestra a todos bajo esta reseña en su tienda. Déjela vacía para quitarla.",
+      "saveReply": "Guardar respuesta",
+      "replySaved": "Respuesta guardada",
+      "cancel": "Cancelar",
+      "noMatch": "Ninguna reseña coincide."
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -15096,11 +17562,13 @@
       "transferred": "Existencias movidas.",
       "recent": "Movimientos recientes",
       "noTransfers": "Aún no se han movido existencias.",
-      "moved": "{quantity} de {from} a {to}"
+      "moved": "{quantity} de {from} a {to}",
+      "loadError": "No se pudieron cargar las ubicaciones.",
+      "cancel": "Cancelar"
     },
     "purchaseOrders": {
       "help": "Pide existencias a un proveedor y recíbelas en una ubicación cuando lleguen. Al recibirlas se suman a las existencias y se avisa a los clientes que pidieron una alerta de reposición.",
-      "new": "Nueva orden de compra",
+      "new": "Añadir orden de compra",
       "needsCurrency": "Configura la moneda de la tienda en Ajustes de la tienda antes de añadir órdenes de compra.",
       "empty": "Aún no hay órdenes de compra.",
       "colSupplier": "Proveedor",
@@ -15138,7 +17606,9 @@
         "order": "Marcar como pedida",
         "close": "Cerrar",
         "cancel": "Cancelar orden"
-      }
+      },
+      "loadError": "No se pudieron cargar las órdenes de compra.",
+      "receivedOf": "{received} de {ordered} recibidos"
     },
     "priceRules": {
       "active": "Activa",
@@ -15234,7 +17704,9 @@
         "earn": "Ganado en un pedido",
         "earn_reversal": "Retirado tras un reembolso",
         "redeem": "Gastado en un pedido",
-        "redeem_reversal": "Devuelto de un pedido"
+        "redeem_reversal": "Devuelto de un pedido",
+        "referral": "Recompensa por recomendación",
+        "other": "Otro cambio"
       },
       "groupsTitle": "Grupos de clientes",
       "groupsHelp": "Un grupo es una lista de clientes que recibe una lista de precios mayoristas o sus propias reglas de descuento. Solo los administradores crean grupos y cambian quién está en ellos. Las etiquetas de contacto no cambian los precios.",
@@ -15417,7 +17889,7 @@
       "openReceipt": "Abrir recibo",
       "openOrder": "Abrir pedido",
       "receiptPending": "El recibo aparecerá en el pedido en un momento.",
-      "newSale": "Nueva venta",
+      "newSale": "Añadir venta",
       "unpaidTitle": "Pedido creado, pago sin registrar",
       "unpaidBody": "El pedido {ref} está guardado y su stock reservado, pero el pago no se registró.",
       "retryPayment": "Reintentar pago",
@@ -15449,10 +17921,652 @@
         "invalid_cart": "Revisa los productos y las cantidades e inténtalo de nuevo.",
         "forbidden": "No tienes permiso para hacer ventas en mostrador.",
         "generic": "No se pudo completar la venta. Inténtalo de nuevo."
-      }
+      },
+      "noneForSale": "Aún no hay productos publicados con precio. Añade uno primero en Catálogo.",
+      "quantity": "Cantidad de {name}"
     },
     "orderEdit": {
       "balanceLinkDescription": "Saldo del pedido {reference}"
+    },
+    "storeReady": {
+      "names": {
+        "poster": "Cartel con letras grandes",
+        "window": "Foto ancha con texto",
+        "launch": "Cuenta atrás para un lanzamiento",
+        "rack": "Texto junto a una fila de productos",
+        "tiles": "Mosaico de fotos",
+        "stairs": "Fotos escalonadas",
+        "words": "Una gran frase",
+        "ticks": "Foto con lista de puntos",
+        "answers": "Preguntas y respuestas",
+        "voice": "Opinión de un cliente",
+        "meet": "Encuéntranos en internet",
+        "splash": "Imagen grande",
+        "duo": "Texto junto a una imagen",
+        "hello": "Bienvenida a color",
+        "star": "Un producto de cerca",
+        "shelf": "Estante de productos",
+        "ways": "Tres formas de comprar",
+        "maker": "Quiénes somos",
+        "pictures": "Tres imágenes",
+        "letter": "Una carta breve",
+        "film": "Vídeo con texto",
+        "points": "Tres buenas razones",
+        "steps": "Pasos numerados",
+        "before": "Antes de pedir",
+        "chat": "Tarjeta de chat",
+        "follow": "Sigamos en contacto"
+      },
+      "posterLabel": "Te damos la bienvenida",
+      "poster": "Echa un vistazo con calma",
+      "posterText": "Abre cualquier producto para ver todas las fotos y detalles.",
+      "windowLabel": "Nuestra tienda",
+      "window": "Elige algo que vayas a disfrutar",
+      "windowText": "Todo lo que tenemos está a un toque.",
+      "launchLabel": "Muy pronto",
+      "launch": "Algo nuevo está en camino",
+      "launchText": "Deja esta página abierta o vuelve cuando termine el tiempo.",
+      "rack": "Merece una mirada más de cerca",
+      "rackText": "Desliza y abre los que te gusten.",
+      "tiles": "Hecho para usar y disfrutar",
+      "words": "Una tienda pequeña, personas reales y cosas que nos gustan.",
+      "wordsText": "Gracias por tomarte el tiempo de mirar.",
+      "ticks": "Así funciona",
+      "ticksList": "Abre un producto para ver sus fotos\nElige talla, color o cantidad\nAñádelo al carrito\nEscríbenos si tienes una pregunta",
+      "answers": "Bueno saberlo",
+      "answersText": "Las preguntas que más nos hacen. ¿No está la tuya? Escríbenos.",
+      "ask1": "¿Cómo hago un pedido?",
+      "answer1": "Abre un producto, añádelo al carrito y sigue los pasos para pagar.",
+      "ask2": "¿Puedo cambiar mi carrito?",
+      "answer2": "Sí, hasta que hagas el pedido. Abre el carrito para cambiar la cantidad o quitar un artículo.",
+      "ask3": "¿Dónde veo los envíos y las devoluciones?",
+      "answer3": "Los enlaces al final de cada página explican las dos cosas.",
+      "meet": "Ven a saludarnos",
+      "meetText": "Mira en qué estamos trabajando o envíanos un mensaje.",
+      "shopNow": "Comprar ahora",
+      "seeAll": "Ver todos los productos",
+      "haveALook": "Echar un vistazo",
+      "splash": "Encuentra algo que te encante",
+      "splashText": "Mira con calma y elige lo que más te guste.",
+      "duo": "Para tu día a día",
+      "duoText": "Abre cualquier producto para verlo de cerca.",
+      "hello": "¿Primera vez aquí? Te damos la bienvenida",
+      "helloText": "Empieza por nuestros productos o escríbenos si tienes una pregunta.",
+      "star": "Uno que queremos enseñarte",
+      "starText": "Míralo con más detalle. Ábrelo para ver todas las fotos y su información.",
+      "shelf": "Más por descubrir",
+      "way1": "Algo para ti",
+      "way1Text": "Tómate tu tiempo y mira con calma.",
+      "way2": "Algo para regalar",
+      "way2Text": "Encuentra un regalo para alguien especial.",
+      "way3": "Algo para cada día",
+      "way3Text": "Cosas que puedes usar una y otra vez.",
+      "maker": "Un saludo de todo el equipo",
+      "makerText": "Gracias por visitar nuestra tienda. Mira las fotos, abre lo que te guste y escríbenos cuando tengas una pregunta.",
+      "letter": "Gracias por estar aquí",
+      "letterText": "Cada pedido significa mucho para una tienda como la nuestra.",
+      "film": "Míralo por ti mismo",
+      "filmText": "Un vistazo rápido a nuestros productos.",
+      "point1": "Mira de cerca",
+      "point1Text": "Abre un producto para ver sus fotos y detalles.",
+      "point2": "Pregunta antes",
+      "point2Text": "Envíanos un mensaje antes de comprar.",
+      "point3": "Pide fácilmente",
+      "point3Text": "Añade al carrito y sigue los pasos.",
+      "step1": "Elige lo que te guste",
+      "step1Text": "Abre un producto para ver sus fotos, opciones y precio.",
+      "step2": "Revisa tu carrito",
+      "step2Text": "Cambia la cantidad o quita un artículo antes de seguir.",
+      "step3": "Haz tu pedido",
+      "step3Text": "Sigue los pasos de la compra para terminar.",
+      "before": "Antes de pedir",
+      "beforeText": "- Revisa las opciones que elegiste\n- Lee los detalles del producto\n- Mira tu dirección una vez más",
+      "know": "Es bueno saberlo",
+      "knowText": "- Puedes cambiar tu carrito hasta hacer el pedido\n- Los enlaces al final de la página explican el envío y las devoluciones\n- Escríbenos cuando algo no esté claro",
+      "chat": "¿Necesitas ayuda para elegir?",
+      "chatText": "Envíanos un mensaje y pregunta por cualquier producto.",
+      "chatButton": "Enviar un mensaje",
+      "follow": "Sigamos en contacto",
+      "followText": "Recibe nuestras novedades en tu chat.",
+      "followButton": "Suscribirme",
+      "festive": {
+        "title": "Diseños festivos",
+        "button": "Comprar ahora",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Feliz Diwali",
+          "text": "Te deseamos luz y alegría. Mira lo que elegimos para la fiesta.",
+          "shelf": "Para Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Feliz Holi",
+          "text": "Que tu día esté lleno de color. Mira lo que elegimos para la fiesta.",
+          "shelf": "Para Holi"
+        },
+        "eid": {
+          "name": "Eid",
+          "heading": "Eid Mubarak",
+          "text": "Los mejores deseos para ti y tu familia. Mira lo que elegimos para Eid.",
+          "shelf": "Para Eid"
+        },
+        "christmas": {
+          "name": "Navidad",
+          "heading": "Feliz Navidad",
+          "text": "Felices fiestas. Mira lo que elegimos para Navidad.",
+          "shelf": "Para Navidad"
+        },
+        "newYear": {
+          "name": "Año Nuevo",
+          "heading": "Feliz Año Nuevo",
+          "text": "Te deseamos un gran año. Empiézalo echando un vistazo.",
+          "shelf": "Para empezar el año"
+        },
+        "summerSale": {
+          "name": "Rebajas de verano",
+          "heading": "Rebajas de verano",
+          "text": "Mira lo que elegimos para el verano.",
+          "shelf": "Para el verano"
+        }
+      }
+    },
+    "storeThemes": {
+      "themes": {
+        "loom": {
+          "name": "Loom",
+          "description": "Terracota sobre crema, una serif clásica y fotos altas.",
+          "heading": "Ropa con una historia en cada hilo",
+          "text": "Tómate tu tiempo y encuentra la prenda que va contigo.",
+          "storyHeading": "Mira de cerca",
+          "storyText": "Cada tela tiene su propio tacto. Abre un producto para ver el tejido, los colores y los detalles."
+        },
+        "line": {
+          "name": "Line",
+          "description": "Blanco y negro, mayúsculas grandes y una primera imagen a pantalla completa.",
+          "heading": "Menos, pero mejor elegido",
+          "text": "Un armario pequeño de prendas que combinan entre sí.",
+          "storyHeading": "Simple a propósito",
+          "storyText": "Formas sencillas, colores claros y nada que tape las fotos."
+        },
+        "stride": {
+          "name": "Stride",
+          "description": "Una banda de color intenso, texto en movimiento y tarjetas muy juntas.",
+          "heading": "Listo cuando tú lo estés",
+          "text": "Equipo para los días de entrenamiento y los de en medio.",
+          "storyHeading": "Hecho para moverse",
+          "storyText": "Elige tu talla, elige tu color y en marcha."
+        },
+        "petal": {
+          "name": "Petal",
+          "description": "Rosa sobre tono empolvado, una serif ligera y esquinas muy redondas.",
+          "heading": "Un poco de cuidado, cada día",
+          "text": "Belleza para mañanas lentas y noches largas.",
+          "storyHeading": "Un momento para ti",
+          "storyText": "Unos minutos tranquilos pueden cambiar el día. Encuentra algo que te apetezca usar."
+        },
+        "pure": {
+          "name": "Pure",
+          "description": "Blanco frío y azul pálido, una fuente serena y bordes finos.",
+          "heading": "Cuidado de la piel, sin complicaciones",
+          "text": "Nombres claros, fotos claras y nada que adivinar.",
+          "storyHeading": "Conoce lo que usas",
+          "storyText": "Abre cualquier producto para leer sobre él y pregúntanos si algo no queda claro."
+        },
+        "grove": {
+          "name": "Grove",
+          "description": "Verde profundo y miel sobre avena, una serif de libro y mosaicos grandes.",
+          "heading": "De vuelta a lo que crece",
+          "text": "Aceites, hierbas y cuidado diario para toda la casa.",
+          "storyHeading": "Lento y sencillo",
+          "storyText": "Los buenos hábitos empiezan pequeños. Comienza con una cosa y mira cómo encaja en tu día."
+        },
+        "crumb": {
+          "name": "Crumb",
+          "description": "Naranja tostado y amarillo mantequilla, letras amables y la comida primero.",
+          "heading": "Algo rico para comer",
+          "text": "Elige un capricho para hoy, o para alguien que te gusta.",
+          "storyHeading": "Mejor compartido",
+          "storyText": "Pide para la mesa, la oficina o solo para ti."
+        },
+        "basket": {
+          "name": "Basket",
+          "description": "La búsqueda primero, filas ordenadas con un botón más y poco espacio entre ellas.",
+          "heading": "Tu compra semanal en unos toques",
+          "text": "Busca, añade, listo.",
+          "storyHeading": "Cosas de todos los días",
+          "storyText": "Lo que compras una y otra vez, fácil de encontrar."
+        },
+        "clay": {
+          "name": "Clay",
+          "description": "Arena y marrón oscuro, una serif fina y alta y mucho aire.",
+          "heading": "Hecho sin prisa",
+          "text": "Objetos para la mesa, el estante y los rincones tranquilos de casa.",
+          "storyHeading": "Hecho para usarse",
+          "storyText": "Nos gustan las cosas que mejoran con el uso: un cuenco para cada mañana, un jarrón para lo que haya en el jardín."
+        },
+        "nook": {
+          "name": "Nook",
+          "description": "Verde bosque y melocotón, nombres sobre las fotos y esquinas suaves.",
+          "heading": "Haz sitio a lo que te gusta",
+          "text": "Pequeños cambios que hacen tuya una habitación.",
+          "storyHeading": "Un rincón cada vez",
+          "storyText": "No necesitas una casa nueva. Empieza por un estante, una mesa, una luz."
+        },
+        "gilt": {
+          "name": "Gilt",
+          "description": "Esmeralda y oro sobre marfil, mayúsculas pequeñas y una imagen grande.",
+          "heading": "Para los días que recuerdas",
+          "text": "Piezas para llevar, regalar y guardar.",
+          "storyHeading": "Regala algo que dure",
+          "storyText": "¿Buscas un regalo? Cuéntanos para quién es y te ayudamos a mirar."
+        },
+        "volt": {
+          "name": "Volt",
+          "description": "Menta sobre casi negro, títulos técnicos y tarjetas compactas.",
+          "heading": "Buena tecnología, bien explicada",
+          "text": "Compara, elige y pregunta antes de comprar.",
+          "storyHeading": "Míralo bien",
+          "storyText": "Cada producto tiene su página con fotos, opciones y el precio completo."
+        }
+      },
+      "starter": {
+        "shopNow": "Comprar ahora",
+        "categories": "Comprar por categoría",
+        "favourites": "Echa un vistazo a estos",
+        "more": "Más por descubrir",
+        "lookAround": "Date una vuelta",
+        "allProducts": "Todos los productos",
+        "welcome": "Te damos la bienvenida",
+        "askUs": "¿Preguntas? Envíanos un mensaje",
+        "stepsTitle": "Cómo hacer un pedido",
+        "step1": "Elige lo que te guste",
+        "step1Text": "Abre un producto para ver sus fotos, opciones y precio.",
+        "step2": "Revisa tu carrito",
+        "step2Text": "Cambia la cantidad o quita un artículo antes de seguir.",
+        "step3": "Haz tu pedido",
+        "step3Text": "Sigue los pasos del pago para terminar.",
+        "faqTitle": "Conviene saber",
+        "q1": "¿Cómo hago un pedido?",
+        "a1": "Añade lo que te guste al carrito, ábrelo y sigue los pasos.",
+        "q2": "¿Dónde leo sobre envíos y devoluciones?",
+        "a2": "Los enlaces al final de cada página abren las páginas de envío, devoluciones, privacidad y condiciones.",
+        "q3": "¿Puedo preguntar algo antes de comprar?",
+        "a3": "Sí. Envíanos un mensaje y dinos qué producto estás mirando.",
+        "chatHeading": "¿Necesitas ayuda para elegir?",
+        "chatText": "Envíanos un mensaje y pregunta por cualquier producto.",
+        "chatButton": "Enviar un mensaje",
+        "aboutHeading": "Sobre nuestra tienda",
+        "aboutText": "Gracias por pasar por aquí. Mira las fotos, abre cualquier producto para leer más y escríbenos si tienes una pregunta."
+      },
+      "industries": {
+        "all": "Todos",
+        "fashion": "Moda y deporte",
+        "beauty": "Belleza y bienestar",
+        "food": "Comida y supermercado",
+        "home": "Hogar y artesanía",
+        "jewellery": "Joyería",
+        "electronics": "Electrónica"
+      },
+      "filter": "Tipo de tienda",
+      "open": "Vista previa de {name}",
+      "inUse": "En uso",
+      "use": "Usar tema",
+      "cancel": "Cancelar",
+      "device": "Tamaño de la vista previa",
+      "desktop": "Escritorio",
+      "phone": "Teléfono",
+      "previewOf": "Vista previa de {name}",
+      "keepTitle": "Página de inicio",
+      "keepSections": "Conservar mis secciones",
+      "keepSectionsHint": "Solo cambian los colores, las fuentes y el diseño.",
+      "useStarter": "Usar la página de inicio del tema",
+      "useStarterHint": "Sustituye las secciones de tu página de inicio. Tus productos y páginas se quedan.",
+      "samplesNote": "Algunas imágenes son ejemplos. No se añaden a tu tienda.",
+      "draftNote": "Se guarda en tu borrador. Los compradores no ven nada hasta que publiques.",
+      "viewOnly": "Solo los administradores pueden cambiar el tema.",
+      "products": {
+        "serum": "Sérum facial",
+        "cream": "Crema de día",
+        "tote_tan": "Bolso de cuero",
+        "tote_blue": "Bolso urbano",
+        "mug": "Taza de gres",
+        "candle": "Vela aromática",
+        "bowl": "Cuenco de cerámica",
+        "vase": "Jarrón acanalado",
+        "box": "Caja de regalo",
+        "speaker": "Altavoz pequeño",
+        "ring": "Anillo de oro",
+        "bottle": "Botella de acero",
+        "jar": "Miel de flores"
+      },
+      "sampleCategories": {
+        "a": "Para cada día",
+        "b": "Regalos",
+        "c": "Conjuntos",
+        "d": "Cosas pequeñas"
+      }
+    },
+    "filters": {
+      "title": "Filtros",
+      "clear": "Quitar filtros",
+      "remove": "Quitar {name}"
+    },
+    "storeDrafts": {
+      "failed": "No funcionó. Inténtalo de nuevo.",
+      "loadError": "No se pudo cargar.",
+      "loading": "Cargando",
+      "name": "Nombre",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "delete": "Eliminar",
+      "rename": "Cambiar nombre",
+      "duplicate": "Duplicar",
+      "open": "Abrir",
+      "copyOf": "Copia de {name}",
+      "copyFailed": "No se pudo copiar. Copia el enlace a mano.",
+      "moreFor": "Más opciones de {name}",
+      "drafts": "Borradores guardados",
+      "draftsHint": "Guarda otros diseños de tu tienda con un nombre. Tu tienda en vivo no cambia.",
+      "saveAs": "Guardar este borrador con un nombre",
+      "noDrafts": "Aún no hay borradores guardados",
+      "noDraftsBody": "Guarda el diseño en el que trabajas y prueba otro. Puedes volver a abrirlo cuando quieras.",
+      "openTitle": "¿Abrir {name}?",
+      "openBody": "Sustituye al borrador en el que trabajas. Si quieres conservarlo, guárdalo antes con un nombre.",
+      "opened": "{name} está abierto. Revísalo y publícalo.",
+      "replaceWith": "Reemplazar con este borrador",
+      "replaceTitle": "¿Reemplazar {name}?",
+      "replaceBody": "El diseño guardado con este nombre se reemplaza por el borrador en el que trabajas.",
+      "replace": "Reemplazar",
+      "saved": "{name} guardado.",
+      "renamed": "Nombre cambiado a {name}.",
+      "deleteTitle": "¿Eliminar {name}?",
+      "deleteBody": "Se quitan este borrador guardado y sus enlaces de vista previa. Tu tienda en vivo no cambia.",
+      "deleted": "{name} eliminado.",
+      "saveName": "Guardar borrador",
+      "renameName": "Cambiar nombre del borrador",
+      "duplicateName": "Duplicar borrador",
+      "versionName": "Poner nombre a esta versión",
+      "nameVersion": "Poner nombre a {version}",
+      "share": "Compartir vista previa",
+      "shareHint": "Deja que alguien vea un borrador antes de que salga en vivo. No necesita cuenta y no puede hacer pedidos.",
+      "shows": "Qué muestra",
+      "workingDraft": "El borrador en el que trabajo",
+      "showsWorking": "El enlace muestra tu borrador a medida que lo cambias.",
+      "showsNamed": "El enlace muestra este borrador guardado.",
+      "worksFor": "Válido durante",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "forWhom": "Para quién es (opcional)",
+      "forWhomPlaceholder": "Por ejemplo: Fotógrafo",
+      "makeLink": "Crear enlace",
+      "linkMade": "Enlace creado y copiado.",
+      "linkCopied": "Enlace copiado.",
+      "copyLink": "Copiar enlace",
+      "openLink": "Abrir",
+      "endsOn": "Termina el {date}",
+      "unlink": "Desactivar",
+      "unlinkTitle": "¿Desactivar este enlace?",
+      "unlinkBody": "Quien tenga el enlace ya no podrá ver el borrador.",
+      "unlinked": "Enlace desactivado.",
+      "noLinks": "No hay enlaces de vista previa",
+      "noLinksBody": "Aquí aparecen los enlaces que siguen activos.",
+      "plans": "Publicar más tarde",
+      "plansHint": "Publica un diseño a una hora fija, para una fiesta o una oferta, y recupera después tu tienda habitual.",
+      "design": "Diseño",
+      "ownCopy": "El plan guarda su propia copia. Los cambios posteriores del borrador no se incluyen.",
+      "nothingToPublish": "Tu borrador es igual a la tienda en vivo. Cambia algo antes o elige un borrador guardado.",
+      "planName": "Nombre (opcional)",
+      "planNamePlaceholder": "Por ejemplo: Oferta de Diwali",
+      "goLive": "Sale en vivo",
+      "comeBack": "Recuperar después la tienda de antes",
+      "backAt": "Vuelve",
+      "backHint": "Si publicas otra cosa entretanto, esa se mantiene.",
+      "pastTime": "Elige una hora futura.",
+      "backTooSoon": "Elige una hora al menos 10 minutos después de salir en vivo.",
+      "schedule": "Programar",
+      "planned": "Programado para el {date}.",
+      "noPlans": "Nada programado",
+      "noPlansBody": "Aquí aparecen los diseños que programes.",
+      "cancelPlan": "Cancelar",
+      "cancelTitle": "¿Cancelar {name}?",
+      "cancelBody": "No saldrá en vivo. Tu tienda queda como está.",
+      "planCancelled": "Cancelado.",
+      "endNow": "Terminar ahora",
+      "endTitle": "¿Terminar {name} ahora?",
+      "endBody": "La tienda de antes vuelve enseguida.",
+      "planEnded": "Terminado. Tu tienda de antes ha vuelto.",
+      "removePlan": "Quitar",
+      "planRemoved": "Quitado de la lista.",
+      "goesLive": "Sale en vivo el {date}",
+      "fromTo": "De {from} a {to}",
+      "liveUntil": "En vivo hasta el {date}",
+      "keptNewer": "Terminado. Publicaste otra cosa entretanto, así que se mantuvo.",
+      "failedLate": "No publicado: su hora ya había pasado.",
+      "failedPlan": "No publicado: tu plan no incluye la tienda en línea.",
+      "failedDesign": "No publicado: algo del diseño ya no está permitido. Abre el borrador, revísalo y vuelve a programarlo.",
+      "status": {
+        "waiting": "Programado",
+        "live": "En vivo ahora",
+        "done": "Finalizado",
+        "cancelled": "Cancelado",
+        "failed": "No publicado"
+      }
+    },
+    "posts": {
+      "title": "Blog",
+      "add": "Añadir artículo",
+      "search": "Buscar artículos",
+      "statusLabel": "Estado",
+      "status": {
+        "all": "Todos",
+        "published": "Publicado",
+        "scheduled": "Programado",
+        "draft": "Borrador"
+      },
+      "changed": "Modificado {date}",
+      "empty": "Todavía no hay artículos",
+      "emptyHint": "Los artículos aparecen en la página de blog de tu tienda.",
+      "noMatch": "Ningún artículo coincide",
+      "loadError": "No se pudieron cargar los artículos.",
+      "readOnly": "Solo los administradores pueden cambiar los artículos.",
+      "editor": {
+        "editTitle": "Editar artículo",
+        "save": "Guardar",
+        "saved": "Guardado",
+        "view": "Ver",
+        "title": "Título",
+        "picture": "Imagen",
+        "choosePicture": "Elegir imagen",
+        "changePicture": "Cambiar imagen",
+        "removePicture": "Quitar imagen",
+        "pictureAlt": "Descripción de la imagen",
+        "text": "Texto",
+        "excerpt": "Texto corto",
+        "excerptHint": "Se muestra en el blog debajo del título.",
+        "author": "Autor",
+        "tags": "Etiquetas",
+        "tagsHint": "Sepáralas con comas. Hasta {max} etiquetas de {length} caracteres.",
+        "products": "Productos vinculados",
+        "noProducts": "No hay productos vinculados.",
+        "productsFull": "Se pueden vincular hasta {max} productos.",
+        "searchProducts": "Buscar productos",
+        "searching": "Buscando",
+        "noProductFound": "No se encontraron productos.",
+        "productsFailed": "No se pudo buscar productos. Inténtalo de nuevo.",
+        "removeProduct": "Quitar {name}",
+        "visibility": "Visibilidad",
+        "publish": {
+          "draft": "Borrador",
+          "now": "Publicar ya",
+          "live": "Publicado",
+          "at": "Programar"
+        },
+        "publishAt": "Publicar el",
+        "listing": "Ficha en buscadores",
+        "listingHint": "Cómo se ve este artículo en Google y en los enlaces compartidos. Deja un campo vacío para usar el título y el texto corto.",
+        "addressHint": "Minúsculas, números y guiones. Déjalo vacío para usar el título. Si lo cambias, el enlace anterior deja de funcionar.",
+        "delete": "Eliminar artículo",
+        "deleteTitle": "¿Eliminar este artículo?",
+        "deleteBody": "{title} se quitará de tu tienda. No se puede deshacer.",
+        "deleted": "Artículo eliminado",
+        "leaveTitle": "¿Salir sin guardar?",
+        "leaveBody": "Se perderán los cambios de este artículo.",
+        "leave": "Salir",
+        "errors": {
+          "save": "No se pudo guardar el artículo.",
+          "delete": "No se pudo eliminar el artículo.",
+          "conflict": "Otra persona guardó este artículo. Vuelve atrás y ábrelo de nuevo.",
+          "title": "Escribe un título.",
+          "slug": "Esa dirección web ya está en uso o no es válida.",
+          "body": "El texto es demasiado largo.",
+          "image": "Elige una imagen de tu biblioteca.",
+          "productIds": "Un producto vinculado ya no está disponible. Quítalo y guarda de nuevo.",
+          "tags": "Revisa las etiquetas.",
+          "publishAt": "Elige una fecha y hora.",
+          "limit": "Puedes tener hasta 500 artículos. Elimina uno para añadir otro."
+        }
+      }
+    },
+    "discountsPage": {
+      "title": "Descuentos",
+      "new": "Añadir descuento",
+      "loading": "Cargando descuentos",
+      "loadError": "No se pudieron cargar los descuentos.",
+      "needsSetup": "Primero elige la moneda de la tienda.",
+      "openSettings": "Abrir ajustes de la tienda",
+      "search": "Buscar descuentos",
+      "filterType": "Tipo",
+      "filterStatus": "Estado",
+      "allTypes": "Todos los tipos",
+      "allStatuses": "Todos los estados",
+      "types": {
+        "coupon": "Código de descuento",
+        "auto": "Descuento automático",
+        "rule": "Regla de precio",
+        "gift": "Regalo"
+      },
+      "statuses": {
+        "active": "Activo",
+        "scheduled": "Programado",
+        "paused": "En pausa",
+        "ended": "Finalizado",
+        "used_up": "Agotado"
+      },
+      "noMatches": "Nada coincide con estos filtros.",
+      "empty": "Todavía no hay descuentos.",
+      "used": "{count, plural, =0 {Sin usar} one {Usado en # pedido} other {Usado en # pedidos}}",
+      "usedOf": "{count} de {max} usos",
+      "actions": "Acciones de {name}",
+      "edit": "Editar",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "duplicate": "Duplicar",
+      "delete": "Eliminar",
+      "deleteTitle": "¿Eliminar {name}?",
+      "deleteBody": "Ningún pedido lo ha usado. No se puede deshacer.",
+      "keptNote": "Los códigos y los descuentos ya usados en pedidos se pueden pausar, no eliminar.",
+      "percentOff": "{percent}% de descuento",
+      "amountOff": "{amount} de descuento",
+      "freeShipping": "Envío gratis a partir de {amount}",
+      "buyGet": "Compra {buy} y llévate {get} gratis",
+      "freeGift": "Regalo: {name}",
+      "between": "Del {from} al {to}",
+      "from": "Desde el {date}",
+      "until": "Hasta el {date}",
+      "noEnd": "Sin fecha de fin"
+    },
+    "abandoned": {
+      "title": "Carritos abandonados",
+      "loading": "Cargando carritos",
+      "loadError": "No se pudieron cargar los carritos.",
+      "empty": "No hay carritos abandonados.",
+      "emptyBody": "Aquí aparecen los carritos de tus enlaces de tienda que no terminan en pedido.",
+      "unknown": "Cliente desconocido",
+      "recovered": "Recuperado",
+      "gone": "Estos productos ya no están en tu catálogo.",
+      "started": "Iniciado el {date}",
+      "reminder": {
+        "sent": "{count, plural, one {# recordatorio enviado} other {# recordatorios enviados}}",
+        "pending": "Recordatorio pendiente",
+        "skipped": "Recordatorio no enviado",
+        "failed": "El recordatorio falló",
+        "unknown": "Puede que el recordatorio no llegara",
+        "none": "Sin recordatorio"
+      },
+      "openChat": "Abrir chat",
+      "loadMore": "Cargar más"
+    },
+    "shopCustomers": {
+      "title": "Clientes",
+      "loading": "Cargando clientes",
+      "loadError": "No se pudieron cargar los clientes.",
+      "search": "Buscar nombre o número",
+      "sort": "Ordenar por",
+      "sorts": {
+        "recent": "Último pedido",
+        "spent": "Mayor gasto",
+        "orders": "Más pedidos"
+      },
+      "noMatches": "Ningún cliente coincide.",
+      "empty": "Todavía no hay clientes.",
+      "unknown": "Cliente desconocido",
+      "spent": "{amount} pagado",
+      "orders": "{count, plural, one {# pedido} other {# pedidos}}",
+      "average": "{amount} de media",
+      "lastOrder": "Último pedido: {date}",
+      "loadMore": "Cargar más"
+    },
+    "packingSlip": {
+      "action": "Albarán",
+      "withoutPrices": "Sin precios",
+      "withPrices": "Con precios",
+      "title": "Albarán",
+      "order": "Pedido",
+      "date": "Fecha",
+      "shipTo": "Enviar a",
+      "item": "Artículo",
+      "sku": "SKU",
+      "qty": "Cant.",
+      "price": "Precio",
+      "total": "Total",
+      "note": "Nota del comprador"
+    },
+    "shopFiles": {
+      "title": "Archivos",
+      "upload": "Subir",
+      "uploadError": "No se pudo subir {name}.",
+      "search": "Buscar por nombre",
+      "type": "Tipo",
+      "allTypes": "Todos los tipos",
+      "kinds": {
+        "image": "Imágenes",
+        "video": "Vídeos",
+        "audio": "Audio",
+        "document": "Documentos"
+      },
+      "loading": "Cargando",
+      "loadError": "No se pudieron cargar los archivos.",
+      "noMatches": "Ningún archivo coincide.",
+      "empty": "Todavía no hay archivos.",
+      "loadMore": "Cargar más",
+      "usedIn": "Usado en tu tienda",
+      "usesError": "No se pudo comprobar dónde se usa.",
+      "notUsed": "No se usa en tu tienda.",
+      "useKinds": {
+        "design": "Diseño publicado",
+        "draft": "Borrador de diseño",
+        "product": "Producto",
+        "category": "Categoría",
+        "collection": "Colección",
+        "post": "Artículo"
+      },
+      "copyLink": "Copiar enlace",
+      "copied": "Enlace copiado. Solo lo abre tu equipo con sesión iniciada.",
+      "copyError": "No se pudo copiar el enlace.",
+      "delete": "Eliminar",
+      "deleteError": "No se pudo eliminar el archivo.",
+      "deleteTitle": "¿Eliminar este archivo?",
+      "deleteBody": "Saldrá de tu biblioteca. Si mensajes u otras funciones aún lo usan, el archivo se conserva para ellos.",
+      "deleteUsedBody": "Tu tienda usa este archivo. Saldrá de la biblioteca y la tienda seguirá mostrándolo hasta que lo sustituyas allí."
     }
   },
   "Payments": {
@@ -15560,8 +18674,8 @@
     "list": {
       "title": "Pagos",
       "description": "Enlaces de pago enviados desde la bandeja de entrada, desde flujos y para pedidos.",
-      "new": "Nuevo enlace",
-      "statusFilter": "Filtrar por estado",
+      "new": "Añadir enlace",
+      "statusFilter": "Estado",
       "allStatuses": "Todos los estados",
       "empty": "Todavía no hay enlaces de pago.",
       "emptyHelp": "Envía uno desde una conversación o añade un paso de enlace de pago a un flujo.",
@@ -15572,8 +18686,8 @@
       "colSource": "Origen",
       "colActions": "Acciones",
       "sourceFlow": "Flujo",
-      "sourceConversation": "Conversación",
-      "sourceOrder": "Pedido",
+      "sourceConversation": "Abrir chat",
+      "sourceOrder": "Abrir pedido",
       "sourceManual": "Manual",
       "copy": "Copiar enlace",
       "copied": "Enlace copiado.",
@@ -15586,27 +18700,30 @@
       "cancelled": "Enlace cancelado.",
       "actionFailed": "No funcionó. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los enlaces de pago.",
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "noDescription": "Sin descripción"
     },
     "create": {
-      "title": "Nuevo enlace de pago",
+      "title": "Añadir enlace de pago",
       "amount": "Importe",
       "currency": "Moneda",
       "description": "Descripción (se muestra en la página de pago)",
-      "submit": "Crear enlace",
+      "submit": "Añadir enlace",
       "done": "Listo",
       "ready": "El enlace está listo para compartir.",
       "unknownHelp": "Razorpay aún no ha confirmado el enlace. Usa «Comprobar el estado» en la página de Pagos antes de crear otro.",
       "failed": "No se pudo crear el enlace.",
       "copy": "Copiar enlace",
-      "copyFailed": "No se pudo copiar."
+      "copyFailed": "No se pudo copiar.",
+      "cancel": "Cancelar"
     },
     "tabs": {
-      "links": "Enlaces",
-      "payments": "Pagos de clientes",
+      "links": "Enlaces de pago",
+      "payments": "Pagos recibidos",
       "exceptions": "Excepciones",
       "reconciliation": "Conciliación",
-      "payInChat": "En el chat"
+      "payInChat": "En el chat",
+      "view": "Vista de pagos"
     },
     "customer": {
       "loadFailed": "No se pudieron cargar los pagos.",
@@ -16232,7 +19349,7 @@
     "used": "{used} usados",
     "usedOfLimit": "{used} de {limit} usados",
     "meterLabel": "Almacenamiento usado",
-    "libraryCount": "{count, plural, =0 {No hay archivos en la biblioteca} one {# archivo en la biblioteca ({size})} other {# archivos en la biblioteca ({size})}}",
+    "libraryCount": "{count, plural, =0 {Aún no hay archivos} one {# archivo} other {# archivos}}",
     "manage": "Gestionar archivos",
     "manageTitle": "Gestionar la biblioteca de medios",
     "manageDescription": "Los agentes pueden eliminar sus propios archivos; los administradores, cualquiera. Los archivos usados por un mensaje de los últimos {days} días, una plantilla o un flujo solo se quitan de la biblioteca.",
@@ -23908,7 +27025,7 @@
       "placed": "Realizado el {date} · {count, plural, one {# artículo} other {# artículos}}",
       "title": "Pedido {ref}",
       "loadingTitle": "Pedido",
-      "contact": "Contacto",
+      "contact": "Perfil",
       "chat": "Chat",
       "items": "Artículos",
       "noChat": "Este pedido no tiene un chat al que enviar.",
@@ -23947,7 +27064,7 @@
       "export": "Exportar",
       "exported": "{count, plural, one {# pedido exportado} other {# pedidos exportados}}",
       "exportFailed": "No se pudieron exportar los pedidos",
-      "newOrder": "Nuevo pedido",
+      "newOrder": "Añadir pedido",
       "actions": "Acciones",
       "openOrderLabel": "Abrir pedido {ref}",
       "orderActions": "Acciones del pedido {ref}",
@@ -23967,7 +27084,7 @@
         "source": "Origen"
       },
       "new": {
-        "title": "Nuevo pedido",
+        "title": "Añadir pedido",
         "totalHelp": "Los precios salen de tu catálogo. Los impuestos se añaden al crear el pedido.",
         "customer": "Cliente",
         "customerSearch": "Buscar clientes por nombre o teléfono",
@@ -23983,7 +27100,7 @@
         "total": "Total",
         "note": "Nota interna (opcional)",
         "sendLink": "Enviar un enlace de pago al cliente",
-        "create": "Crear pedido",
+        "create": "Añadir pedido",
         "created": "Pedido {ref} creado",
         "needCustomer": "Elige un cliente",
         "needItems": "Añade al menos un producto",
@@ -24032,7 +27149,7 @@
       "expiredCount": "{count} sin pagar a tiempo",
       "paidRate": "Tasa de pago",
       "ofClosed": "de los enlaces cerrados",
-      "otherCurrencies": "También en {list}; las tarjetas muestran una sola moneda.",
+      "otherCurrencies": "También en {list}. Estas cifras muestran una sola moneda.",
       "reminderSent": "Recordatorio enviado al cliente",
       "reminderFailed": "No enviado: {reason}",
       "sentAgain": "Se creó y envió un enlace nuevo",
@@ -25165,7 +28282,18 @@
       "askText": "Hi, I have a question about {product}: {url}",
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
-      "buyBar": "Buy"
+      "buyBar": "Buy",
+      "buyNow": "Comprar ahora",
+      "percentOff": "{percent}% de descuento",
+      "taxIncluded": "Todos los impuestos incluidos",
+      "allInCart": "No se añadió nada: tu carrito ya tiene todas las unidades que puedes comprar.",
+      "noMore": "Es todo lo que tenemos ahora.",
+      "pickOne": "Elegir",
+      "goneOption": "{value}, no disponible",
+      "noMoreAdded": "No se puede añadir más.",
+      "optionMoved": "{name}: ahora {value}.",
+      "taxLater": "Los impuestos, si los hay, se añaden al pagar.",
+      "askTextQty": "Hola, tengo una pregunta sobre {product}, cantidad {quantity}: {url}"
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",
@@ -25338,7 +28466,8 @@
       "average": "{average} de 5",
       "count": "{count, plural, one {# reseña} other {# reseñas}}",
       "customer": "Cliente",
-      "stars": "{rating} de 5 estrellas"
+      "stars": "{rating} de 5 estrellas",
+      "reply": "Respuesta de la tienda"
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",
@@ -25369,7 +28498,11 @@
     "wishlist": {
       "save": "Guardar para después",
       "saved": "Guardado",
-      "hint": "Guardado en este dispositivo. Pasa a tu lista de deseos cuando compres con tu número."
+      "hint": "Guardado en este dispositivo. Pasa a tu lista de deseos cuando compres con tu número.",
+      "title": "Artículos guardados",
+      "view": "Ver artículos guardados",
+      "empty": "Todavía no hay nada guardado en este dispositivo.",
+      "retry": "Intentar de nuevo"
     },
     "linkPage": {
       "title": "Enlaces",
@@ -25398,7 +28531,12 @@
       "title": "Búsqueda",
       "resultsFor": "Resultados para \"{query}\"",
       "prompt": "Escribe el nombre de un producto, una categoría o un SKU.",
-      "noResults": "No se encontraron productos. Prueba con otra palabra."
+      "noResults": "No se encontraron productos. Prueba con otra palabra.",
+      "recent": "Búsquedas recientes",
+      "clearRecent": "Borrar búsquedas recientes",
+      "categories": "Categorías",
+      "collections": "Colecciones",
+      "similar": "Mostrando productos parecidos"
     },
     "consent": {
       "title": "¿Recordar tu enlace de referido?",
@@ -25478,7 +28616,8 @@
     },
     "card": {
       "sale": "{percent}% off",
-      "added": "Added"
+      "added": "Added",
+      "choose": "Elegir opciones"
     },
     "offer": {
       "endsIn": "Ends in",
@@ -25499,7 +28638,199 @@
     "recentlyViewed": "Recently viewed",
     "browseReminder": {
       "text": "¿Te sigue interesando {product}? Puedes encontrarlo aquí:"
-    }
+    },
+    "close": "Cerrar",
+    "collections": "Comprar por colección",
+    "viewProduct": "Ver producto",
+    "openInMaps": "Abrir en Google Maps",
+    "marqueePause": "Pausar el texto en movimiento",
+    "backToTop": "Volver arriba",
+    "sizeGuide": "Guía de tallas",
+    "sample": {
+      "heading": "Tu título",
+      "text": "Escribe aquí un texto corto.",
+      "quote": "Lo que dijo tu cliente.",
+      "name": "Nombre",
+      "value": "100",
+      "question": "Tu pregunta",
+      "answer": "Tu respuesta",
+      "product": "Nombre del producto",
+      "collection": "Colección",
+      "reviews": "Aquí aparecen las reseñas de tus clientes.",
+      "buttonLabel": "Botón",
+      "points": "Primer punto\nSegundo punto\nTercer punto",
+      "label": "Etiqueta",
+      "pay": "Tarjetas\nTransferencia\nPago al recibir",
+      "details": "Añade tu teléfono, correo o dirección en los ajustes del pie.",
+      "hours": "Añade tu horario en los ajustes del pie.",
+      "tab": "Título",
+      "tabText": "Escribe lo que dice esta pestaña.",
+      "review": "Ejemplo. Aquí va una reseña de un comprador tuyo.",
+      "offers": "Aquí van tus descuentos automáticos activos. Ahora no hay ninguno para este producto, así que los compradores no ven nada."
+    },
+    "slider": {
+      "previous": "Productos anteriores",
+      "next": "Más productos",
+      "back": "Anterior",
+      "on": "Siguiente",
+      "pictures": "Imágenes",
+      "brands": "Marcas",
+      "cards": "Tarjetas",
+      "slide": "Diapositiva {n}"
+    },
+    "compare": {
+      "label": "Comparar antes y después",
+      "before": "Antes",
+      "after": "Después"
+    },
+    "promo": {
+      "label": "Novedades de la tienda",
+      "pause": "Pausar",
+      "play": "Reanudar",
+      "next": "Siguiente mensaje",
+      "previous": "Mensaje anterior"
+    },
+    "popup": {
+      "heading": "Te damos la bienvenida",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    },
+    "tabs": {
+      "label": "Navegación de la tienda",
+      "shop": "Tienda",
+      "account": "Cuenta",
+      "whatsapp": "WhatsApp",
+      "link": "Más"
+    },
+    "age": {
+      "heading": "¿Tienes {age} años o más?",
+      "text": "Debes confirmar tu edad para entrar en esta tienda.",
+      "yes": "Sí, tengo {age} años o más",
+      "no": "No",
+      "refused": "Lo sentimos, esta tienda es solo para personas de {age} años o más."
+    },
+    "emptyColumn": "Añade un bloque aquí.",
+    "zoom": {
+      "open": "Abrir la foto {n} de {total} en grande",
+      "photo": "Foto {n} de {total}",
+      "in": "Acercar",
+      "out": "Alejar",
+      "previous": "Foto anterior",
+      "next": "Foto siguiente"
+    },
+    "sideCart": {
+      "retry": "Intentar de nuevo"
+    },
+    "oneItem": {
+      "note": "Solo este artículo. Tu carrito queda como está.",
+      "toCart": "Ir a tu carrito",
+      "gone": "Este artículo ya no está a la venta."
+    },
+    "filterAndSort": "Filtrar y ordenar",
+    "missing": {
+      "title": "Página no encontrada",
+      "text": "Esta página ya no está aquí o la dirección no es correcta."
+    },
+    "together": {
+      "with": "Va bien con este producto",
+      "more": "Más para ti"
+    },
+    "payLabel": "Formas de pago",
+    "backVideo": {
+      "pause": "Pausar el video de fondo",
+      "play": "Reproducir el video de fondo"
+    },
+    "menuRow": "Enlaces del menú",
+    "offers": {
+      "title": "Ofertas",
+      "off": "{value} de descuento en tu pedido",
+      "offOver": "{value} de descuento en pedidos de {min} o más",
+      "free": "Envío gratis",
+      "freeOver": "Envío gratis en pedidos de {min} o más",
+      "buy": "Compra {buy} y llévate {get} gratis",
+      "buyOver": "Compra {buy} y llévate {get} gratis en pedidos de {min} o más",
+      "buySome": "Compra {buy} y llévate {get} gratis, con este y otros productos elegidos",
+      "buySomeOver": "Compra {buy} y llévate {get} gratis, con este y otros productos elegidos, en pedidos de {min} o más",
+      "online": "{value} de descuento si pagas en línea",
+      "onlineOver": "{value} de descuento si pagas en línea, en pedidos de {min} o más",
+      "code": "Código",
+      "byItself": "Se aplica solo al finalizar la compra.",
+      "best": "Se aplica solo al finalizar la compra. Si valen varios descuentos del pedido, recibes el mayor.",
+      "bestOnline": "De los descuentos por pagar en línea, recibes el mayor."
+    },
+    "cod": {
+      "fee": "{amount} más por pago contra reembolso",
+      "feeTax": "{amount} más por pago contra reembolso, más impuestos",
+      "save": "Paga en línea y ahorra {value}",
+      "saveOver": "Paga en línea y ahorra {value} en pedidos de {min} o más",
+      "address": "Se confirma al finalizar la compra con tu dirección."
+    },
+    "fewLeft": "Quedan pocos",
+    "filters": {
+      "remove": "Quitar {name}",
+      "inStock": "Solo disponibles",
+      "onSale": "En oferta",
+      "brand": "Marca",
+      "type": "Tipo",
+      "tag": "Etiqueta",
+      "rating": "Valoración",
+      "stars": "{count, plural, one {# estrella o más} other {# estrellas o más}}",
+      "clear": "Borrar todo",
+      "close": "Cerrar filtros",
+      "show": "{count, plural, one {Ver # producto} other {Ver # productos}}"
+    },
+    "priceWords": {
+      "old": "Precio anterior",
+      "now": "Precio actual"
+    },
+    "popupLink": {
+      "show": "Ver lo que se abre",
+      "hide": "Ocultar lo que se abre"
+    },
+    "preview": {
+      "label": "Vista previa",
+      "bar": "Esta es la vista previa de un borrador. Se puede ver hasta el {until}.",
+      "leave": "Salir de la vista previa",
+      "endedTitle": "Esta vista previa ha terminado",
+      "endedText": "Pide un enlace nuevo a la tienda."
+    },
+    "blog": {
+      "title": "Blog",
+      "empty": "Todavía no hay artículos.",
+      "tagged": "Artículos con la etiqueta {tag}",
+      "all": "Todos los artículos",
+      "by": "Por {author}",
+      "products": "Productos de este artículo",
+      "more": "Más artículos"
+    },
+    "showMore": "Ver más",
+    "showingMore": "Cargando",
+    "resultShown": "{count, plural, one {Se muestra # producto} other {Se muestran # productos}}",
+    "sectionForm": {
+      "preview": "Tu formulario"
+    },
+    "sectionPosts": {
+      "title": "De nuestro blog"
+    },
+    "quickOrder": {
+      "title": "Pedido rápido",
+      "option": "Opción",
+      "quantity": "Cantidad",
+      "added": "{count, plural, one {# artículo añadido.} other {# artículos añadidos.}}",
+      "choose": "Escribe una cantidad en al menos un producto.",
+      "fewer": "Se añadieron menos donde pediste más de lo disponible."
+    },
+    "sectionTabs": {
+      "label": "Secciones",
+      "tab": "Pestaña {n}"
+    },
+    "sectionMarquee": {
+      "picture": "Imagen"
+    },
+    "noCollections": "Todavía no hay colecciones.",
+    "playVideo": "Reproducir video",
+    "watchOnVimeo": "Ver en Vimeo",
+    "language": "Idioma"
   },
   "ShopMarketing": {
     "email": {
@@ -25530,7 +28861,10 @@
     "empty": "No se encontraron contactos.",
     "error": "No se pudieron cargar los contactos.",
     "retry": "Reintentar",
-    "loadMore": "Cargar más"
+    "loadMore": "Cargar más",
+    "change": "Cambiar",
+    "cancel": "Cancelar",
+    "none": "Sin contacto"
   },
   "NeedsReview": {
     "railLabel": "Por revisar",
