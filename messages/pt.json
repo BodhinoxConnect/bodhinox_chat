@@ -20754,6 +20754,7 @@
         "kindChanged": "Agora mostrado como: {kind}. {wanted} não serve: {reason}",
         "groupChanged": "Estes números agora são agrupados por: {group}",
         "splitDropped": "A divisão foi retirada porque não serve para estes números.",
+        "dataChanged": "Mudado para mostrar {kind}. {changes}",
         "cancel": "Cancelar",
         "add": "Adicionar gráfico",
         "save": "Salvar alterações",

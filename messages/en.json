@@ -20754,6 +20754,7 @@
         "kindChanged": "Now shown as: {kind}. {wanted} does not fit: {reason}",
         "groupChanged": "These figures are now grouped by: {group}",
         "splitDropped": "The split was taken away, as it does not fit these figures.",
+        "dataChanged": "Changed to show {kind}. {changes}",
         "cancel": "Cancel",
         "add": "Add chart",
         "save": "Save changes",

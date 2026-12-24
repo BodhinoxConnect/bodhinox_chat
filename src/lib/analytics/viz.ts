@@ -79,7 +79,7 @@ export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
     case 'bars': return sameUnit ? null : 'oneUnit';
     case 'stackedBars':
     // One part is enough: a filter may leave a split with a single one.
-    case 'stacked': return s.split ? (s.columns.every((c) => c.additive) ? null : 'needsParts') : one ? 'needsTwoFigures' : 'needsParts';
+    case 'stacked': return s.split ? (s.columns.every((c) => c.additive) ? null : 'needsParts') : 'needsSplit';
     // Columns for the first figure, lines for the others. Two units get a plot each: a chart never has two scales.
     case 'combo': return s.split || s.columns.length < 2 ? 'needsMoreFigures' : null;
     case 'waterfall': return !one ? 'needsOneFigure' : s.columns[0].additive ? null : 'needsParts';

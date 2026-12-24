@@ -20754,6 +20754,7 @@
         "kindChanged": "지금 표시되는 종류: {kind}. {wanted}: 쓸 수 없음. {reason}",
         "groupChanged": "이제 이 수치를 묶는 기준: {group}",
         "splitDropped": "이 수치에는 나누기를 쓸 수 없어 뺐습니다.",
+        "dataChanged": "{kind} 표시에 맞게 바꿨습니다. {changes}",
         "cancel": "취소",
         "add": "차트 추가",
         "save": "변경 사항 저장",

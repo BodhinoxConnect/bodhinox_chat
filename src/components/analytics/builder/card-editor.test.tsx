@@ -7,8 +7,8 @@ import en from '../../../../messages/en.json';
 import { MEASURE_IDS, type MeasureId } from '@/lib/analytics/explore/catalogue';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { newCard, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
-import { VIZ_KINDS } from '@/lib/analytics/viz';
-import { applyChange, KindRow, sameCard } from './card-editor';
+import { misfit, VIZ_KINDS, type VizKind } from '@/lib/analytics/viz';
+import { applyChange, asKind, KindRow, sameCard } from './card-editor';
 import { EditorFields, goalText, goalValue } from './editor-fields';
 import { clash, findMeasures, MeasurePicker } from './measure-picker';
 import { withWords } from './note-editor';
@@ -206,12 +206,42 @@ describe('form', () => {
 });
 
 describe('chart types', () => {
-  it('keeps the ones that do not fit reachable, with one tab stop on the chosen one', () => {
-    const html = render(<KindRow kind="line" shape={shapeOf(newCard('c'))} onPick={() => {}} />);
+  it('gives every type data it can draw, for every figure, or none at all', () => {
+    for (const measure of MEASURE_IDS) for (const kind of VIZ_KINDS) {
+      const next = asKind(newCard('c', { measures: [measure] }), kind);
+      if (!next) continue;
+      expect([measure, kind, next.kind, misfit(kind, shapeOf(next))]).toEqual([measure, kind, kind, null]);
+      expect(next.measures[0]).toBe(measure);
+    }
+    // New chats over time, the first chart most people make: only a map has no data for it.
+    expect(VIZ_KINDS.filter((kind) => !asKind(newCard('c'), kind))).toEqual(['map']);
+    expect(VIZ_KINDS.filter((kind) => !asKind(newCard('c', { measures: ['sales.revenue'] }), kind))).toEqual([]);
+  });
+
+  it('changes as little of the data as it can', () => {
+    const set = (patch: Partial<DashboardCard>, kind: VizKind) => {
+      const next = asKind(newCard('c', patch), kind);
+      return next && [next.measures, next.group, next.split];
+    };
+    expect(set({}, 'columns')).toEqual([['chats.new'], 'time', null]);
+    expect(set({}, 'pie')).toEqual([['chats.new'], 'channel', null]);
+    expect(set({}, 'stacked')).toEqual([['chats.new'], 'time', 'channel']);
+    expect(set({}, 'combo')).toEqual([['chats.new', 'chats.resolved'], 'time', null]);
+    expect(set({}, 'radar')).toEqual([['chats.new'], 'weekday', null]);
+    expect(set({ measures: ['sales.orders', 'sales.revenue'], group: 'product' }, 'donut')).toEqual([['sales.orders'], 'orderSource', null]);
+    // An average has no parts, so it cannot be a pie.
+    expect(set({ measures: ['chats.firstReply'] }, 'pie')).toBeNull();
+    // The real answer had two groups, one short of a radar.
+    const channels = newCard('c', { group: 'channel', kind: 'bars' });
+    expect(asKind(channels, 'radar', { ...shapeOf(channels), rows: 2 })?.group).toBe('weekday');
+  });
+
+  it('keeps the ones that cannot be shown reachable, with one tab stop on the chosen one', () => {
+    const html = render(<KindRow kind="line" shape={shapeOf(newCard('c'))} canPick={(kind) => kind !== 'map'} onPick={() => {}} />);
     expect(count(html, 'role="radio"')).toBe(VIZ_KINDS.length);
     expect(count(html, 'aria-checked="true"')).toBe(1);
     expect(count(html, 'tabindex="0"')).toBe(1);
-    expect(count(html, 'aria-disabled="true"')).toBeGreaterThan(0);
+    expect(count(html, 'aria-disabled="true"')).toBe(1);
     expect(html).not.toContain(' disabled=""');
   });
 });

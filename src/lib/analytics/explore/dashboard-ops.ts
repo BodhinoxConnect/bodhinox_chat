@@ -3,7 +3,7 @@
 import { bestKind, misfit, VIZ_KINDS, type VizKind, type VizShape } from '@/lib/analytics/viz';
 import { customRangeIssue, SAVED_RANGES } from '@/lib/analytics/saved-report-shape';
 import { CALC_OPS, calcAdds, calcUnit, LINE_KINDS, type Calc } from './calc';
-import { addsUp, CARD_ID, clash, groupsFor, isGroup, isMeasure, isTimeGroup, MAX_FILTER_KEYS, MAX_FILTERS, MAX_MEASURES, MEASURES, splitsFor, type GroupId, type MeasureId } from './catalogue';
+import { addsUp, CARD_ID, clash, groupsFor, isGroup, isMeasure, isTimeGroup, MAX_FILTER_KEYS, MAX_FILTERS, MAX_MEASURES, MEASURE_IDS, MEASURES, SLOT_GROUPS, splitsFor, type GroupId, type MeasureId } from './catalogue';
 import {
   CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, CELL_STYLES, MAX_BOOKMARKS, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, MAX_NOTE, type BoardView, type Bookmark, type CardFilter, type CardSize, type Dashboard,
   type DashboardCard,
@@ -65,6 +65,42 @@ export function fitCard(card: DashboardCard): DashboardCard {
   const next = { ...card, measures, group, split, outlook, target, calc };
   const shape = shapeOf(next);
   return misfit(next.kind, shape) ? { ...next, kind: bestKind(shape) } : next;
+}
+
+export type CardData = Pick<DashboardCard, 'measures' | 'group' | 'split' | 'calc'>;
+
+/**
+ * The card's data, changed as little as possible so that `kind` can draw it: figures are kept before groupings, and
+ * groupings before splits. Null = no choice of data around these figures fits. `shape` is the card's real one, when known.
+ */
+export function dataFor(card: DashboardCard, kind: VizKind, shape: VizShape = shapeOf(card)): CardData | null {
+  const { measures, group, split, calc } = card;
+  if (!misfit(kind, shape)) return { measures, group, split, calc };
+  const [first] = measures;
+  if (!first) return null;
+  // A second figure comes from the same source; one that is alone there is set beside new chats, which every role sees.
+  const second = MEASURE_IDS.find((m) => m !== first && MEASURES[m].source === MEASURES[first].source) ?? 'chats.new';
+  const figures: MeasureId[][] = [measures, ...(measures.length > 2 ? [measures.slice(0, 2)] : []), ...(measures.length > 1 ? measures.map((m) => [m]) : [[first, second]])];
+  for (const list of figures) {
+    const known = groupsFor(list);
+    const slots = known.filter((g) => g === 'weekday' || g === 'hour').reverse();
+    const things = known.filter((g) => !isTimeGroup(g) && !(SLOT_GROUPS as readonly GroupId[]).includes(g));
+    // The days of the week are always seven, so a radar is never short of groups.
+    const order: GroupId[] = [group, ...(kind === 'calendar' ? ['day', 'time'] as const : ['time', 'day'] as const), ...(kind === 'radar' ? [...slots, ...things] : [...things, ...slots])];
+    for (const sum of calc ? [calc, null] : [null]) {
+      if (sum && !(list.includes(sum.a) && list.includes(sum.b))) continue;
+      for (const g of order.filter((o) => known.includes(o))) {
+        const splits = splitsFor(list, g);
+        for (const s of [...(split && splits.includes(split) ? [split] : []), null, ...splits]) {
+          // The data as it is was already refused, by the real answer.
+          if (list === measures && sum === calc && g === group && s === split) continue;
+          const next = { measures: list, group: g, split: s, calc: s ? null : sum };
+          if (!misfit(kind, shapeOf({ ...card, ...next }))) return next;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

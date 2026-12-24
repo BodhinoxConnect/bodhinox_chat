@@ -20754,6 +20754,7 @@
         "kindChanged": "Ahora se muestra como: {kind}. {wanted} no encaja: {reason}",
         "groupChanged": "Estas cifras se agrupan ahora por: {group}",
         "splitDropped": "Se quitó la división porque no encaja con estas cifras.",
+        "dataChanged": "Se cambió para mostrar {kind}. {changes}",
         "cancel": "Cancelar",
         "add": "Añadir gráfico",
         "save": "Guardar cambios",
