@@ -44,6 +44,9 @@ describe('help article parsing', () => {
     expect(flattenMarkdown('> Note: `npm run worker`\n```\ncode\n```')).toBe('Note: npm run worker\ncode');
   });
 
+  it('leaves no tag when taking one out joins the pieces of another', () => {
+    expect(flattenMarkdown('a <<b>x>script> b')).not.toMatch(/<[^>]+>/);
+  });
   it('joins the lines a doc wraps, and keeps list items and fences apart', () => {
     expect(flattenMarkdown('Open **Business\n  context** now.\n- One\n  more\n- Two\n\nNext.')).toBe('Open Business context now.\n- One more\n- Two\n\nNext.');
   });
