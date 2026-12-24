@@ -46,7 +46,8 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if (b.status === 'sending' && b.kind !== 'api') list.push('pause');
     if (b.status === 'paused') list.push('resume');
     if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
-    if ((b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
+    // The campaign page has its own Retry failed card, which counts only what can be retried.
+    if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
     if (opts.inDetail && STARTED.has(b.status)) list.push('createSegment');
     if (b.kind !== 'api') list.push('duplicate');
     // Deleting is an agent write (data contract); a viewer gets no dead menu item.
@@ -55,14 +56,13 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
   return list;
 }
 
-/** The one action the campaign page leads with, by status (none for a finished campaign without failures). */
+/** The one action the campaign page leads with, by status (none for a finished campaign: its card offers Retry failed). */
 export function primaryAction(b: ActionRow, canSend: boolean): BroadcastAction | null {
   if (!canSend) return null;
   if (b.status === 'draft') return 'edit';
   if (b.status === 'scheduled') return 'sendNow';
   if (b.status === 'sending' && b.kind !== 'api') return 'pause';
   if (b.status === 'paused') return 'resume';
-  if ((b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) return 'retryFailed';
   return null;
 }
 

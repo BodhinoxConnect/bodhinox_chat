@@ -579,11 +579,10 @@ export default function BroadcastDetailPage() {
             )}
             {retryableCount > 0 && (
               <Button
-                variant="outline"
+                variant={pendingCount > 0 ? 'outline' : 'default'}
                 size="sm"
                 onClick={() => handleResume('failed')}
                 disabled={resumingScope !== null}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {resumingScope === 'failed' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

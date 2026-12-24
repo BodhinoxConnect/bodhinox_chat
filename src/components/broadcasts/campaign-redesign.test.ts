@@ -42,7 +42,14 @@ describe('campaign actions by status', () => {
     expect(primaryAction(row('scheduled'), true)).toBe('sendNow');
     expect(primaryAction(row('sending'), true)).toBe('pause');
     expect(primaryAction(row('paused'), true)).toBe('resume');
-    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBe('retryFailed');
+  });
+
+  it('leaves Retry failed on the campaign page to its card', () => {
+    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBeNull();
+    expect(availableActions(row('sent', { failed_count: 3 }), { canSend: true, inDetail: true })).toEqual(['createSegment', 'duplicate', 'delete']);
+  });
+
+  it('has nothing to lead with once everything was sent', () => {
     expect(primaryAction(row('sent'), true)).toBeNull();
   });
 });
