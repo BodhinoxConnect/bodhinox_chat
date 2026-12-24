@@ -53,7 +53,44 @@
     "sendNewCode": "Neuen Code senden",
     "ipNotAllowed": "Dieser Arbeitsbereich lässt sich nur von genehmigten IP-Adressen aus öffnen. Verbinden Sie sich über ein genehmigtes Netzwerk oder fragen Sie den Inhaber des Arbeitsbereichs.",
     "whatsappCodeSent": "Wir haben einen 6-stelligen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
-    "codeNotDelivered": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut."
+    "codeNotDelivered": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut.",
+    "scene": {
+      "headline": "Machen Sie aus WhatsApp- und Instagram-Chats Verkäufe",
+      "business": "Blossom Studio",
+      "online": "online",
+      "price": "₹2,499",
+      "offerItem": "Ledertasche",
+      "offer": "Neu: die Ledertasche, ₹2,499",
+      "question": "Die möchte ich kaufen",
+      "answer": "Gute Wahl. Sie ist auf Lager. Zahlen Sie hier, um Ihre Bestellung zu bestätigen.",
+      "pay": "₹2,499 zahlen",
+      "confirmed": "Bestellung bestätigt. Sie kommt am Freitag an.",
+      "leadTitle": "Lead hinzugefügt",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Bestellung aufgegeben",
+      "orderDetail": "Priya, ₹2,499",
+      "processing": "Wird verarbeitet...",
+      "paid": "Zahlung erfolgreich",
+      "likes": "{count} Likes",
+      "commentFirst": "So schön",
+      "comment": "Gibt es die auch in Blau?",
+      "commentReply": "Ja. Ich habe Ihnen die Details geschickt.",
+      "answeredTitle": "Kommentar beantwortet",
+      "answeredDetail": "Von Khaga AI",
+      "directOffer": "Hier ist sie in Blau, ₹2,499",
+      "directReply": "Wunderschön, die nehme ich",
+      "directDetail": "Meera, ₹2,499",
+      "salesTitle": "Umsatz heute",
+      "salesHint": "Letzte 7 Tage",
+      "ask1": "Zahlung per Nachnahme?",
+      "ask2": "Was kostet das?",
+      "ask3": "Wo ist meine Bestellung?",
+      "ask4": "Versand nach Pune?",
+      "ask5": "Termin um 17 Uhr?",
+      "ask6": "Noch in Größe M da?",
+      "pause": "Animation anhalten",
+      "play": "Animation abspielen"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +112,7 @@
     "workspaces": "Workspaces",
     "contacts": "Kontakte",
     "pipelines": "Pipelines",
-    "broadcasts": "Broadcasts",
+    "broadcasts": "Kampagnen",
     "automations": "Automatisierungen",
     "flows": "Flows",
     "aiAgents": "Khaga AI",
@@ -102,7 +139,7 @@
     "products": "Meta-Katalog",
     "payments": "Zahlungen",
     "analytics": "Analysen",
-    "ads": "Anzeigen",
+    "ads": "Khaga Ads Manager",
     "appointments": "Termine",
     "tasks": "Aufgaben",
     "catalogue": "Katalog",
@@ -138,7 +175,7 @@
     "onlineStore": "Onlineshop",
     "reviews": "Bewertungen",
     "shopReports": "Shop-Berichte",
-    "people": "Personen",
+    "people": "Alle Kontakte",
     "segments": "Segmente",
     "customFields": "Benutzerdefinierte Felder",
     "whatsappSync": "WhatsApp-Synchronisierung",
@@ -155,7 +192,13 @@
     "basic": "Einfach",
     "myAutomations": "Meine Automatisierungen",
     "keywords": "Schlüsselwörter",
-    "support": "Support"
+    "support": "Support",
+    "adsBar": "Ads Manager",
+    "more": "Mehr",
+    "leads": "Leads",
+    "allCampaigns": "Alle Kampagnen",
+    "allProducts": "Alle Produkte",
+    "alwaysOn": "Ständig aktive Antworten"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Benachrichtigungen, 1 ungelesen} other {Benachrichtigungen, # ungelesen}}",
@@ -164,7 +207,7 @@
     "notifications": "Benachrichtigungen",
     "contacts": "Kontakte",
     "pipelines": "Pipelines",
-    "broadcasts": "Broadcasts",
+    "broadcasts": "Kampagnen",
     "automations": "Automatisierungen",
     "settings": "Einstellungen",
     "openMenu": "Menü öffnen",
@@ -2581,7 +2624,16 @@
     },
     "groups": {
       "account": "Konto",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "you": "Sie",
+      "billing": "Abrechnung",
+      "inbox": "Posteingang",
+      "channels": "Kanäle",
+      "automation": "Automatisierung",
+      "extensions": "Erweiterungen",
+      "shop": "Shop",
+      "connections": "Verbindungen",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Ihr Profil",
@@ -2812,13 +2864,14 @@
         "inbox": "Posteingang"
       }
     },
-    "unsavedChanges": "Nicht gespeicherte Änderungen"
+    "unsavedChanges": "Nicht gespeicherte Änderungen",
+    "paneBack": "Zurück"
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
     "passwordTooShort": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen.",
     "checkEmailTitle": "Prüfen Sie Ihre E-Mails",
-    "checkEmailDesc": "Wir haben einen Bestätigungslink an <strong>{email}</strong> gesendet. Öffnen Sie Ihren Posteingang und klicken Sie auf den Link, um Ihr Konto zu bestätigen.",
+    "checkEmailDesc": "Wir haben einen Link an <strong>{email}</strong> gesendet. Öffnen Sie ihn, um Ihr Konto zu bestätigen.",
     "backToSignIn": "Zurück zur Anmeldung",
     "titleJoin": "Konto erstellen und beitreten",
     "title": "Konto erstellen",
@@ -2832,7 +2885,7 @@
     "emailLabel": "E-Mail",
     "emailPlaceholder": "sie@beispiel.de",
     "passwordLabel": "Passwort",
-    "passwordPlaceholder": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen.",
+    "passwordPlaceholder": "Passwort wählen",
     "confirmPasswordLabel": "Passwort bestätigen",
     "confirmPasswordPlaceholder": "Passwort wiederholen",
     "creating": "Konto wird erstellt...",
@@ -2848,7 +2901,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Prüfen Sie Ihre E-Mails",
-    "checkEmailDesc": "Wir haben einen Link zum Zurücksetzen des Passworts an <strong>{email}</strong> gesendet. Bitte prüfen Sie Ihren Posteingang.",
+    "checkEmailDesc": "Wir haben einen Link zum Zurücksetzen des Passworts an <strong>{email}</strong> gesendet.",
     "backToSignIn": "Zurück zur Anmeldung",
     "title": "Passwort zurücksetzen",
     "desc": "Geben Sie Ihre E-Mail-Adresse ein, dann senden wir Ihnen einen Link zum Zurücksetzen",
@@ -2861,7 +2914,7 @@
     "title": "Neues Passwort wählen",
     "desc": "Geben Sie ein neues Passwort für Ihr Konto ein.",
     "passwordLabel": "Neues Passwort",
-    "passwordPlaceholder": "Mindestens 8 Zeichen, darunter ein Großbuchstabe, eine Zahl und ein Sonderzeichen.",
+    "passwordPlaceholder": "Passwort wählen",
     "confirmPasswordLabel": "Neues Passwort bestätigen",
     "confirmPasswordPlaceholder": "Neues Passwort wiederholen",
     "submit": "Passwort aktualisieren",
@@ -3047,14 +3100,14 @@
       "orders": "Bestellungen",
       "products": "Produkte",
       "bookings": "Buchungen",
-      "create": "Neu erstellen"
+      "create": "Neu hinzufügen"
     },
     "create": {
-      "contact": "Neuer Kontakt",
-      "order": "Neue Bestellung",
-      "product": "Neues Produkt",
-      "booking": "Neue Buchung",
-      "broadcast": "Neuer Broadcast"
+      "contact": "Kontakt hinzufügen",
+      "order": "Bestellung hinzufügen",
+      "product": "Produkt hinzufügen",
+      "booking": "Buchung hinzufügen",
+      "broadcast": "Kampagne hinzufügen"
     }
   },
   "inboxSettings": {
@@ -4047,5 +4100,14 @@
         "whatsapp_unavailable": "Codes per WhatsApp sind gerade nicht verfügbar. Verwenden Sie eine andere Methode."
       }
     }
+  },
+  "DatePicker": {
+    "choose": "Datum wählen",
+    "today": "Heute",
+    "clear": "Löschen",
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat",
+    "time": "Uhrzeit",
+    "done": "Fertig"
   }
 }

@@ -25,7 +25,7 @@
     "noAccount": "Don't have an account?",
     "createAccount": "Create account",
     "linkExpired": "That link has expired. For a password reset, use “Forgot password?” to request a new one; if you were confirming your email, sign up again.",
-    "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from.",
+    "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified. Just sign in below. For a password reset, request a new link and open it in the same browser you requested it from.",
     "google": {
       "continue": "Continue with Google",
       "or": "or",
@@ -53,7 +53,44 @@
     "sendNewCode": "Send a new code",
     "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner.",
     "whatsappCodeSent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes. You can also use a recovery code.",
-    "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute."
+    "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute.",
+    "scene": {
+      "headline": "Turn WhatsApp and Instagram chats into sales",
+      "business": "Blossom Studio",
+      "online": "online",
+      "price": "₹2,499",
+      "offerItem": "Leather Tote",
+      "offer": "New in: the Leather Tote, ₹2,499",
+      "question": "I want to buy this",
+      "answer": "Great choice! It’s in stock. Pay here to confirm your order.",
+      "pay": "Pay ₹2,499",
+      "confirmed": "Order confirmed. It arrives on Friday.",
+      "leadTitle": "Lead added",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Order placed",
+      "orderDetail": "Priya, ₹2,499",
+      "processing": "Processing...",
+      "paid": "Payment successful",
+      "likes": "{count} likes",
+      "commentFirst": "So pretty!",
+      "comment": "Do you have it in blue?",
+      "commentReply": "Yes! I’ve sent you the details.",
+      "answeredTitle": "Comment answered",
+      "answeredDetail": "By Khaga AI",
+      "directOffer": "Here it is in blue, ₹2,499",
+      "directReply": "Love it, I’ll take it!",
+      "directDetail": "Meera, ₹2,499",
+      "salesTitle": "Sales today",
+      "salesHint": "Last 7 days",
+      "ask1": "COD available?",
+      "ask2": "Price please?",
+      "ask3": "My order status?",
+      "ask4": "Ship to Pune?",
+      "ask5": "Book for 5 pm?",
+      "ask6": "Any size M?",
+      "pause": "Pause animation",
+      "play": "Play animation"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -78,7 +115,7 @@
     "workspaces": "Workspaces",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
-    "broadcasts": "Broadcasts",
+    "broadcasts": "Campaigns",
     "automations": "Automations",
     "flows": "Flows",
     "aiAgents": "Khaga AI",
@@ -105,7 +142,7 @@
     "products": "Meta catalogue",
     "payments": "Payments",
     "analytics": "Analytics",
-    "ads": "Ads",
+    "ads": "Khaga Ads Manager",
     "appointments": "Appointments",
     "tasks": "Tasks",
     "tickets": "Tickets",
@@ -142,7 +179,7 @@
     "onlineStore": "Online store",
     "reviews": "Reviews",
     "shopReports": "Shop reports",
-    "people": "People",
+    "people": "All contacts",
     "segments": "Segments",
     "customFields": "Custom fields",
     "whatsappSync": "WhatsApp sync",
@@ -159,7 +196,13 @@
     "basic": "Basic",
     "myAutomations": "My Automations",
     "keywords": "Keywords",
-    "support": "Support"
+    "support": "Support",
+    "adsBar": "Ads Manager",
+    "more": "More",
+    "leads": "Leads",
+    "allCampaigns": "All campaigns",
+    "allProducts": "All products",
+    "alwaysOn": "Always-on replies"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -168,7 +211,7 @@
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
-    "broadcasts": "Broadcasts",
+    "broadcasts": "Campaigns",
     "automations": "Automations",
     "settings": "Settings",
     "openMenu": "Open menu",
@@ -6591,7 +6634,16 @@
     },
     "groups": {
       "account": "Account",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "you": "You",
+      "billing": "Billing",
+      "inbox": "Inbox",
+      "channels": "Channels",
+      "automation": "Automation",
+      "extensions": "Extensions",
+      "shop": "Shop",
+      "connections": "Connections",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Your profile",
@@ -8324,13 +8376,14 @@
       "save": "Save",
       "saved": "Hours saved",
       "saveFailed": "Could not save the hours"
-    }
+    },
+    "paneBack": "Back"
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
     "passwordTooShort": "At least 8 characters, including one uppercase letter, one number, and one special character.",
     "checkEmailTitle": "Check your email",
-    "checkEmailDesc": "We've sent a confirmation link to <strong>{email}</strong>. Please check your inbox and click the link to verify your account.",
+    "checkEmailDesc": "We've sent a link to <strong>{email}</strong>. Open it to confirm your account.",
     "backToSignIn": "Back to sign in",
     "titleJoin": "Create account & join",
     "title": "Create account",
@@ -8344,7 +8397,7 @@
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "Password",
-    "passwordPlaceholder": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "passwordPlaceholder": "Choose a password",
     "confirmPasswordLabel": "Confirm password",
     "confirmPasswordPlaceholder": "Repeat your password",
     "creating": "Creating account...",
@@ -8360,7 +8413,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",
-    "checkEmailDesc": "We've sent a password reset link to <strong>{email}</strong>. Please check your inbox.",
+    "checkEmailDesc": "We've sent a password reset link to <strong>{email}</strong>.",
     "backToSignIn": "Back to sign in",
     "title": "Reset password",
     "desc": "Enter your email and we'll send you a reset link",
@@ -8373,7 +8426,7 @@
     "title": "Choose a new password",
     "desc": "Enter a new password for your account.",
     "passwordLabel": "New password",
-    "passwordPlaceholder": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "passwordPlaceholder": "Choose a password",
     "confirmPasswordLabel": "Confirm new password",
     "confirmPasswordPlaceholder": "Repeat your new password",
     "submit": "Update password",
@@ -11082,14 +11135,14 @@
       "orders": "Orders",
       "products": "Products",
       "bookings": "Bookings",
-      "create": "Create new"
+      "create": "Add new"
     },
     "create": {
-      "contact": "New contact",
-      "order": "New order",
-      "product": "New product",
-      "booking": "New booking",
-      "broadcast": "New broadcast"
+      "contact": "Add contact",
+      "order": "Add order",
+      "product": "Add product",
+      "booking": "Add booking",
+      "broadcast": "Add campaign"
     }
   },
   "inboxSettings": {
@@ -28589,5 +28642,14 @@
   "ApiKeyAlert": {
     "title": "API key \"{name}\" expires soon",
     "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
+  },
+  "DatePicker": {
+    "choose": "Pick a date",
+    "today": "Today",
+    "clear": "Clear",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "time": "Time",
+    "done": "Done"
   }
 }

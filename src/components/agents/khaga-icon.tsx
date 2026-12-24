@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+
 import { cn } from '@/lib/utils';
 import styles from './khaga-icon.module.css';
 
@@ -31,13 +33,14 @@ export function KhagaIcon({
   className,
   activity = 'idle',
   character,
-}: {
-  className?: string;
-  activity?: 'idle' | 'searching' | 'thinking' | 'typing';
+  ...props
+}: ComponentProps<'svg'> & {
+  /** still: no movement of its own, for buttons and lists (AiSparkles). */
+  activity?: 'idle' | 'searching' | 'thinking' | 'typing' | 'still';
   character?: KhagaCharacter;
 }) {
   return (
-    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false"
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden={props.role ? undefined : true} focusable="false" {...props}
       data-khaga-activity={activity}
       className={cn('h-6 w-6 shrink-0', styles.icon, styles[activity], className)}>
       <g fill="#F28A24" className={styles.petals}>

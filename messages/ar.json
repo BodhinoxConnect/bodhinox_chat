@@ -53,7 +53,44 @@
     "sendNewCode": "إرسال رمز جديد",
     "ipNotAllowed": "لا يمكن فتح مساحة العمل هذه إلا من عناوين IP معتمدة. اتصل من شبكة معتمدة أو تواصل مع مالك مساحة العمل.",
     "whatsappCodeSent": "أرسلنا رمزًا من 6 أرقام إلى واتساب لديك. يعمل لمدة 10 دقائق. يمكنك أيضًا استخدام رمز استرداد.",
-    "codeNotDelivered": "لم يتم تسليم الرمز. استخدم رمز استرداد أو حاول مرة أخرى بعد دقيقة."
+    "codeNotDelivered": "لم يتم تسليم الرمز. استخدم رمز استرداد أو حاول مرة أخرى بعد دقيقة.",
+    "scene": {
+      "headline": "حوّل محادثات WhatsApp وInstagram إلى مبيعات",
+      "business": "Blossom Studio",
+      "online": "متصل",
+      "price": "₹2,499",
+      "offerItem": "حقيبة جلدية",
+      "offer": "وصل حديثًا: الحقيبة الجلدية، ₹2,499",
+      "question": "أريد شراء هذه",
+      "answer": "اختيار رائع. إنها متوفرة. ادفع هنا لتأكيد طلبك.",
+      "pay": "دفع ₹2,499",
+      "confirmed": "تم تأكيد الطلب. سيصل يوم الجمعة.",
+      "leadTitle": "أُضيف عميل محتمل",
+      "leadDetail": "Priya، WhatsApp",
+      "orderTitle": "تم تقديم الطلب",
+      "orderDetail": "Priya، ₹2,499",
+      "processing": "جارٍ المعالجة...",
+      "paid": "تم الدفع بنجاح",
+      "likes": "{count} إعجاب",
+      "commentFirst": "جميلة جدًا",
+      "comment": "هل تتوفر باللون الأزرق؟",
+      "commentReply": "نعم. أرسلت إليك التفاصيل.",
+      "answeredTitle": "تم الرد على التعليق",
+      "answeredDetail": "بواسطة Khaga AI",
+      "directOffer": "ها هي باللون الأزرق، ₹2,499",
+      "directReply": "أعجبتني، سآخذها",
+      "directDetail": "Meera، ₹2,499",
+      "salesTitle": "مبيعات اليوم",
+      "salesHint": "آخر 7 أيام",
+      "ask1": "هل الدفع عند الاستلام متاح؟",
+      "ask2": "كم السعر؟",
+      "ask3": "ما حالة طلبي؟",
+      "ask4": "هل تشحنون إلى Pune؟",
+      "ask5": "حجز الساعة 5 مساءً؟",
+      "ask6": "هل يتوفر مقاس M؟",
+      "pause": "إيقاف الحركة مؤقتًا",
+      "play": "تشغيل الحركة"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +112,7 @@
     "workspaces": "مساحات العمل",
     "contacts": "جهات الاتصال",
     "pipelines": "مسارات المبيعات",
-    "broadcasts": "الرسائل الجماعية",
+    "broadcasts": "الحملات",
     "automations": "الأتمتة",
     "flows": "التدفقات",
     "aiAgents": "Khaga AI",
@@ -102,7 +139,7 @@
     "products": "كتالوج Meta",
     "payments": "المدفوعات",
     "analytics": "التحليلات",
-    "ads": "الإعلانات",
+    "ads": "Khaga Ads Manager",
     "appointments": "المواعيد",
     "tasks": "المهام",
     "catalogue": "الكتالوج",
@@ -138,7 +175,7 @@
     "onlineStore": "المتجر الإلكتروني",
     "reviews": "التقييمات",
     "shopReports": "تقارير المتجر",
-    "people": "الأشخاص",
+    "people": "كل جهات الاتصال",
     "segments": "الشرائح",
     "customFields": "الحقول المخصصة",
     "whatsappSync": "مزامنة WhatsApp",
@@ -155,7 +192,13 @@
     "basic": "أساسي",
     "myAutomations": "عمليات الأتمتة الخاصة بي",
     "keywords": "الكلمات المفتاحية",
-    "support": "الدعم"
+    "support": "الدعم",
+    "adsBar": "Ads Manager",
+    "more": "المزيد",
+    "leads": "العملاء المحتملون",
+    "allCampaigns": "كل الحملات",
+    "allProducts": "كل المنتجات",
+    "alwaysOn": "ردود تعمل دائمًا"
   },
   "Header": {
     "notificationsUnread": "{count, plural, zero {الإشعارات، لا شيء غير مقروء} one {الإشعارات، واحد غير مقروء} two {الإشعارات، اثنان غير مقروءين} few {الإشعارات، # غير مقروءة} many {الإشعارات، # غير مقروء} other {الإشعارات، # غير مقروء}}",
@@ -164,7 +207,7 @@
     "notifications": "الإشعارات",
     "contacts": "جهات الاتصال",
     "pipelines": "مسارات المبيعات",
-    "broadcasts": "الرسائل الجماعية",
+    "broadcasts": "الحملات",
     "automations": "الأتمتة",
     "settings": "الإعدادات",
     "openMenu": "فتح القائمة",
@@ -2580,7 +2623,16 @@
     },
     "groups": {
       "account": "الحساب",
-      "workspace": "مساحة العمل"
+      "workspace": "مساحة العمل",
+      "you": "أنت",
+      "billing": "الفوترة",
+      "inbox": "صندوق الوارد",
+      "channels": "القنوات",
+      "automation": "الأتمتة",
+      "extensions": "الإضافات",
+      "shop": "المتجر",
+      "connections": "الاتصالات",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "ملفك الشخصي",
@@ -2811,13 +2863,14 @@
         "inbox": "صندوق الوارد"
       }
     },
-    "unsavedChanges": "تغييرات غير محفوظة"
+    "unsavedChanges": "تغييرات غير محفوظة",
+    "paneBack": "رجوع"
   },
   "SignupPage": {
     "passwordsMismatch": "كلمتا المرور غير متطابقتين",
     "passwordTooShort": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
     "checkEmailTitle": "تحقق من بريدك الإلكتروني",
-    "checkEmailDesc": "أرسلنا رابط تأكيد إلى <strong>{email}</strong>. تحقق من بريدك الوارد وانقر على الرابط للتحقق من حسابك.",
+    "checkEmailDesc": "أرسلنا رابطًا إلى <strong>{email}</strong>. افتحه لتأكيد حسابك.",
     "backToSignIn": "العودة إلى تسجيل الدخول",
     "titleJoin": "إنشاء حساب والانضمام",
     "title": "إنشاء حساب",
@@ -2831,7 +2884,7 @@
     "emailLabel": "البريد الإلكتروني",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "كلمة المرور",
-    "passwordPlaceholder": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
+    "passwordPlaceholder": "اختر كلمة مرور",
     "confirmPasswordLabel": "تأكيد كلمة المرور",
     "confirmPasswordPlaceholder": "أعد كتابة كلمة المرور",
     "creating": "جارٍ إنشاء الحساب...",
@@ -2847,7 +2900,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "تحقق من بريدك الإلكتروني",
-    "checkEmailDesc": "أرسلنا رابط إعادة تعيين كلمة المرور إلى <strong>{email}</strong>. تحقق من بريدك الوارد.",
+    "checkEmailDesc": "أرسلنا رابط إعادة تعيين كلمة المرور إلى <strong>{email}</strong>.",
     "backToSignIn": "العودة إلى تسجيل الدخول",
     "title": "إعادة تعيين كلمة المرور",
     "desc": "أدخل بريدك الإلكتروني وسنرسل إليك رابط إعادة التعيين",
@@ -2860,7 +2913,7 @@
     "title": "اختر كلمة مرور جديدة",
     "desc": "أدخل كلمة مرور جديدة لحسابك.",
     "passwordLabel": "كلمة المرور الجديدة",
-    "passwordPlaceholder": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
+    "passwordPlaceholder": "اختر كلمة مرور",
     "confirmPasswordLabel": "تأكيد كلمة المرور الجديدة",
     "confirmPasswordPlaceholder": "أعد كتابة كلمة المرور الجديدة",
     "submit": "تحديث كلمة المرور",
@@ -3046,14 +3099,14 @@
       "orders": "الطلبات",
       "products": "المنتجات",
       "bookings": "الحجوزات",
-      "create": "إنشاء جديد"
+      "create": "إضافة جديد"
     },
     "create": {
-      "contact": "جهة اتصال جديدة",
-      "order": "طلب جديد",
-      "product": "منتج جديد",
-      "booking": "حجز جديد",
-      "broadcast": "رسالة جماعية جديدة"
+      "contact": "إضافة جهة اتصال",
+      "order": "إضافة طلب",
+      "product": "إضافة منتج",
+      "booking": "إضافة حجز",
+      "broadcast": "إضافة حملة"
     }
   },
   "inboxSettings": {
@@ -4042,5 +4095,14 @@
         "whatsapp_unavailable": "رموز واتساب غير متاحة الآن. استخدم طريقة أخرى."
       }
     }
+  },
+  "DatePicker": {
+    "choose": "اختر تاريخًا",
+    "today": "اليوم",
+    "clear": "مسح",
+    "previousMonth": "الشهر السابق",
+    "nextMonth": "الشهر التالي",
+    "time": "الوقت",
+    "done": "تم"
   }
 }

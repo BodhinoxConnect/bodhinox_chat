@@ -53,7 +53,44 @@
     "sendNewCode": "发送新代码",
     "ipNotAllowed": "此工作区只能从已批准的 IP 地址打开。请从已批准的网络连接，或联系工作区所有者。",
     "whatsappCodeSent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。您也可以使用恢复代码。",
-    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。"
+    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。",
+    "scene": {
+      "headline": "让 WhatsApp 和 Instagram 对话变成销量",
+      "business": "Blossom Studio",
+      "online": "在线",
+      "price": "₹2,499",
+      "offerItem": "真皮托特包",
+      "offer": "新品上架：真皮托特包，₹2,499",
+      "question": "我想买这个",
+      "answer": "很有眼光！有现货。请在此付款以确认订单。",
+      "pay": "支付 ₹2,499",
+      "confirmed": "订单已确认，周五送达。",
+      "leadTitle": "已添加线索",
+      "leadDetail": "Priya，WhatsApp",
+      "orderTitle": "已下单",
+      "orderDetail": "Priya，₹2,499",
+      "processing": "处理中...",
+      "paid": "付款成功",
+      "likes": "{count} 个赞",
+      "commentFirst": "好漂亮！",
+      "comment": "有蓝色的吗？",
+      "commentReply": "有的！详情已发给您。",
+      "answeredTitle": "已回复评论",
+      "answeredDetail": "来自 Khaga AI",
+      "directOffer": "这是蓝色款，₹2,499",
+      "directReply": "太喜欢了，我要了！",
+      "directDetail": "Meera，₹2,499",
+      "salesTitle": "今日销售额",
+      "salesHint": "最近 7 天",
+      "ask1": "可以货到付款吗？",
+      "ask2": "请问多少钱？",
+      "ask3": "我的订单到哪了？",
+      "ask4": "能寄到 Pune 吗？",
+      "ask5": "能约下午 5 点吗？",
+      "ask6": "还有 M 码吗？",
+      "pause": "暂停动画",
+      "play": "播放动画"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +112,7 @@
     "workspaces": "工作区",
     "contacts": "联系人",
     "pipelines": "销售管道",
-    "broadcasts": "群发",
+    "broadcasts": "营销活动",
     "automations": "自动化",
     "flows": "流程",
     "aiAgents": "Khaga AI",
@@ -102,7 +139,7 @@
     "products": "Meta 商品目录",
     "payments": "付款",
     "analytics": "数据分析",
-    "ads": "广告",
+    "ads": "Khaga Ads Manager",
     "appointments": "预约",
     "tasks": "任务",
     "catalogue": "商品目录",
@@ -138,7 +175,7 @@
     "onlineStore": "网店",
     "reviews": "评价",
     "shopReports": "店铺报告",
-    "people": "人员",
+    "people": "所有联系人",
     "segments": "分群",
     "customFields": "自定义字段",
     "whatsappSync": "WhatsApp 同步",
@@ -155,7 +192,13 @@
     "basic": "基础",
     "myAutomations": "我的自动化",
     "keywords": "关键词",
-    "support": "支持"
+    "support": "支持",
+    "adsBar": "Ads Manager",
+    "more": "更多",
+    "leads": "线索",
+    "allCampaigns": "所有营销活动",
+    "allProducts": "所有商品",
+    "alwaysOn": "常驻自动回复"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -164,7 +207,7 @@
     "notifications": "通知",
     "contacts": "联系人",
     "pipelines": "销售管道",
-    "broadcasts": "群发",
+    "broadcasts": "营销活动",
     "automations": "自动化",
     "settings": "设置",
     "openMenu": "打开菜单",
@@ -2581,7 +2624,16 @@
     },
     "groups": {
       "account": "账户",
-      "workspace": "工作区"
+      "workspace": "工作区",
+      "you": "您",
+      "billing": "账单",
+      "inbox": "收件箱",
+      "channels": "渠道",
+      "automation": "自动化",
+      "extensions": "扩展",
+      "shop": "店铺",
+      "connections": "连接",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "您的个人资料",
@@ -2812,13 +2864,14 @@
         "inbox": "收件箱"
       }
     },
-    "unsavedChanges": "未保存的更改"
+    "unsavedChanges": "未保存的更改",
+    "paneBack": "后退"
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",
     "passwordTooShort": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
     "checkEmailTitle": "请查看您的邮箱",
-    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送确认链接。请查看收件箱并点击链接以验证您的账户。",
+    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送链接。请打开链接以确认您的账户。",
     "backToSignIn": "返回登录",
     "titleJoin": "创建账户并加入",
     "title": "创建账户",
@@ -2832,7 +2885,7 @@
     "emailLabel": "电子邮箱",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "密码",
-    "passwordPlaceholder": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "passwordPlaceholder": "设置密码",
     "confirmPasswordLabel": "确认密码",
     "confirmPasswordPlaceholder": "再次输入密码",
     "creating": "正在创建账户...",
@@ -2848,7 +2901,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "请查看您的邮箱",
-    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送密码重置链接。请查看您的收件箱。",
+    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送密码重置链接。",
     "backToSignIn": "返回登录",
     "title": "重置密码",
     "desc": "输入您的邮箱，我们会向您发送重置链接",
@@ -2861,7 +2914,7 @@
     "title": "设置新密码",
     "desc": "为您的账户输入新密码。",
     "passwordLabel": "新密码",
-    "passwordPlaceholder": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "passwordPlaceholder": "设置密码",
     "confirmPasswordLabel": "确认新密码",
     "confirmPasswordPlaceholder": "再次输入新密码",
     "submit": "更新密码",
@@ -3047,14 +3100,14 @@
       "orders": "订单",
       "products": "商品",
       "bookings": "预订",
-      "create": "新建"
+      "create": "新增"
     },
     "create": {
-      "contact": "新建联系人",
-      "order": "新建订单",
-      "product": "新建商品",
-      "booking": "新预订",
-      "broadcast": "新建群发"
+      "contact": "添加联系人",
+      "order": "添加订单",
+      "product": "添加商品",
+      "booking": "添加预订",
+      "broadcast": "添加营销活动"
     }
   },
   "inboxSettings": {
@@ -4047,5 +4100,14 @@
         "whatsapp_unavailable": "WhatsApp 代码目前不可用。请使用其他方式。"
       }
     }
+  },
+  "DatePicker": {
+    "choose": "选择日期",
+    "today": "今天",
+    "clear": "清除",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "time": "时间",
+    "done": "完成"
   }
 }

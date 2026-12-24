@@ -1,18 +1,20 @@
 'use client';
 
 /**
- * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Automation, Campaigns,
- * AI; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
+ * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Campaigns, Ads, Automation,
+ * Khaga AI; Sell: Leads, Orders, Products, Online store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
  */
 
 import Link from 'next/link';
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { useCan } from '@/hooks/use-can';
 import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
@@ -25,38 +27,42 @@ import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { SupportLauncher } from '@/components/support/support-button';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import {
-  BarChart3,
+  Boxes,
+  ChartPie,
   House,
-  MessageSquare,
   Megaphone,
-  Package,
+  MessageCircle,
+  Send,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Settings,
-  ShoppingBag,
+  ShoppingCart,
+  SquareKanban,
   Store,
-  Users,
-  Workflow,
+  UsersRound,
   X,
+  Zap,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
 
-const SECTION_ICONS: Record<SectionId, typeof MessageSquare> = {
+const SECTION_ICONS: Record<SectionId, typeof House> = {
   home: House,
-  inbox: MessageSquare,
-  contacts: Users,
-  automation: Workflow,
-  campaigns: Megaphone,
-  sales: ShoppingBag,
-  products: Package,
+  inbox: MessageCircle,
+  contacts: UsersRound,
+  automation: Zap,
+  campaigns: Send,
+  ads: Megaphone,
+  sales: SquareKanban,
+  orders: ShoppingCart,
+  products: Boxes,
   store: Store,
   // Drawn with KhagaIcon instead.
-  ai: MessageSquare,
-  analytics: BarChart3,
+  ai: House,
+  analytics: ChartPie,
   settings: Settings,
 };
 
@@ -83,6 +89,29 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
   const settings = sections.find((s) => s.id === 'settings')!;
+
+  // On a short window the list scrolls: a faded edge shows there is more, and the open section is brought into view.
+  const fade = useEdgeFade<HTMLElement>('y');
+  const navRef = useRef<HTMLElement | null>(null);
+  const setNav = useCallback((el: HTMLElement | null) => { navRef.current = el; return fade(el); }, [fade]);
+  const currentId = current?.id;
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const show = () => {
+      const link = nav.querySelector('[aria-current="page"]');
+      if (!link) return;
+      const [a, b] = [link.getBoundingClientRect(), nav.getBoundingClientRect()];
+      // 28px: the height of the fade.
+      if (a.top < b.top + 28) nav.scrollTop += a.top - b.top - 28;
+      else if (a.bottom > b.bottom - 28) nav.scrollTop += a.bottom - b.bottom + 28;
+    };
+    show();
+    // The list gets shorter when the rows below it load, or the window does.
+    const sizes = new ResizeObserver(show);
+    sizes.observe(nav);
+    return () => sizes.disconnect();
+  }, [currentId]);
 
   // Close the drawer when the route changes: the user opened it to navigate.
   useEffect(() => {
@@ -128,6 +157,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
         )}
         aria-label={t('primaryNav')}
         data-support-area="shell.sidebar"
+        data-open={open}
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
           {/* Full logo (dark text in light mode, light text in dark mode); the collapsed rail shows only the mark.
@@ -150,12 +180,13 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 pb-3">
+        <nav ref={setNav} className="edge-fade-y relative flex-1 overflow-y-auto px-3 pb-3">
+          <SlidingPill />
           {/* Group labels are direct <p> children of the nav: the icon rail hides them. */}
           {groups.map((group) => [
             group.labelKey && (
               <p key={`${group.labelKey}-label`} data-nav-group={group.labelKey}
-                className="text-muted-foreground/80 mt-4 mb-1 px-3 text-[11px] font-semibold tracking-[0.02em]">
+                className="text-muted-foreground mt-4 mb-1 px-3 text-xs font-semibold tracking-[0.02em]">
                 {t(group.labelKey)}
               </p>
             ),
@@ -177,7 +208,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
               <Plus className="h-4 w-4" />
               <span className="flex-1">{t('addInstagram')}</span>
               {addChannel.upgrade && (
-                <span data-nav-upgrade="" className="rounded-full bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                <span data-nav-upgrade="" className="rounded-full bg-amber-500/12 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                   {t('upgrade')}
                 </span>
               )}
@@ -241,7 +272,8 @@ function SectionLink({ section, active, unread, attention = false, compact = fal
       >
         {section.id === 'ai'
           ? <KhagaIcon className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
-          : <Icon className={cn('h-[18px] w-[18px]', active && 'text-primary')} />}
+          // The open section's icon is softly filled, like the selected tab on iPhone.
+          : <Icon strokeWidth={1.75} className={cn('size-5', active && 'text-primary fill-primary/25')} />}
         <span className="flex-1">{label}</span>
         {locked && <UpgradePill />}
         {attention && (
@@ -253,7 +285,7 @@ function SectionLink({ section, active, unread, attention = false, compact = fal
           <span
             data-nav-unread={section.unread}
             aria-label={t('unreadConversations', { count: unread })}
-            className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+            className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
           >
             {unread > 99 ? '99+' : unread}
           </span>
