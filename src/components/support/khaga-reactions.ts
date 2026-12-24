@@ -7,6 +7,13 @@
 
 import { useEffect, type RefObject } from "react";
 import { prefersReducedMotion } from "./khaga-flight";
+import { KHAGA_MOODS, type KhagaMood } from "./khaga-sun-3d";
+
+/** His next mood: a random one of the others, never the one he has now. */
+export function nextMood(now: KhagaMood, random: () => number = Math.random): KhagaMood {
+  const others = KHAGA_MOODS.filter((m) => m !== now);
+  return others[Math.min(others.length - 1, Math.floor(random() * others.length))];
+}
 
 /** Within this many px of his centre he starts to lean and tilt toward the pointer. */
 const NEAR = 170;

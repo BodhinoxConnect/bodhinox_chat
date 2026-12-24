@@ -226,3 +226,21 @@ describe("metaErrorPayload", () => {
     });
   });
 });
+
+describe("explainMetaError — WhatsApp calling settings", () => {
+  it.each([138000, 138014, 138015, 138018, 131055, 131044])("explains code %i for calling_settings", (code) => {
+    const x = explainMetaError(metaErr({ code, type: null }), "calling_settings", { phoneNumberId: "1001" });
+    expect(x.step).toBe("calling_settings");
+    expect(x.summary).toContain(`code ${code}`);
+    expect(x.httpStatus).toBe(400);
+  });
+
+  it("names the messaging limit for 138015", () => {
+    expect(explainMetaError(metaErr({ code: 138015, type: null }), "calling_settings").summary).toMatch(/2,000/);
+  });
+
+  it("leaves other steps unchanged for the calling codes", () => {
+    const x = explainMetaError(metaErr({ code: 138015, type: null, message: "Limit" }), "register");
+    expect(x.summary).toMatch(/^Meta returned an error while registering the phone number \(code 138015\): Limit/);
+  });
+});

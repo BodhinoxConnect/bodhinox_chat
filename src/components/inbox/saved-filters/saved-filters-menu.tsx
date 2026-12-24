@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -112,7 +113,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
         {/* The panel's menu style: a small heading, each view with a round bookmark tile (accent and a
             check on the one in use), then Save and Manage with their icons. */}
         <DropdownMenuContent align="start" className="w-60 p-1.5">
-          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-xs font-semibold">
             <Bookmark className="size-3" aria-hidden />
             {t('views')}
           </p>
@@ -178,7 +179,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
                 autoFocus
               />
               <Button type="submit" disabled={!trimmed || saving}>
-                {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                {saving && <Loader2 className="me-1 h-4 w-4 animate-spin" />}
                 {t('save')}
               </Button>
             </form>
@@ -336,7 +337,7 @@ export function SavedFilterChips({
             <span
               key={view.id}
               className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border pr-1 pl-2.5 text-xs transition-colors duration-150',
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border pe-1 ps-2.5 text-xs transition-colors duration-150',
                 on ? 'bg-primary/10 text-primary border-transparent' : 'border-border text-muted-foreground'
               )}
             >
@@ -363,28 +364,11 @@ export function SavedFilterChips({
           );
         })}
       </div>
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('deleteTitle')}</DialogTitle>
-            <DialogDescription>{confirming ? t('deleteBody', { name: confirming.name }) : ''}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirming(null)}>{t('close')}</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                const view = confirming;
-                setConfirming(null);
-                if (view) void store.remove(view);
-              }}
-            >
-              {t('deleteConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)} destructive title={t('deleteTitle')}
+        body={t('deleteBody', { name: confirming?.name ?? '' })} confirmLabel={t('deleteConfirm')}
+        onConfirm={() => {
+          if (confirming) void store.remove(confirming);
+        }} />
     </>
   );
 }

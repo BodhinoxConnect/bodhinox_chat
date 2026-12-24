@@ -1,7 +1,8 @@
 // GET /api/audit-log (admins and owners) — the workspace's audit trail, newest first.
 //   Query: actor (user id), action (exact, or a prefix ending in '.'), from/to (ISO),
+//   ip (one exact address),
 //   cursor (from next_cursor), limit (1-100, default 50).
-//   200 { entries: [{ id, action, actor: { user_id, name } | null, resource_id, metadata, created_at }],
+//   200 { entries: [{ id, action, actor: { user_id, name } | null, resource_id, metadata, created_at, ip }],
 //         next_cursor, actions? (first page only) }; 400 invalid query.
 //   metadata carries identifiers and counts only; never secrets or message content.
 

@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Label } from '@/components/ui/label';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -141,10 +142,10 @@ export function BookingPagesPanel({ config, canEdit }: { config: AppointmentConf
   const current = editing && editing !== 'new' ? pages?.find((p) => p.id === editing) ?? null : null;
 
   return (
-    <div className="space-y-3">
+    <div data-support-area="appointments.settings.booking-pages" className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold tracking-tight">{t('pages.title')}</h2>
-        {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => edit('new')}>{t('pages.add')}</Button>}
+        {canEdit && <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" size="sm" onClick={() => edit('new')}>{t('pages.add')}</Button>}
       </div>
       {pages && pages.length === 0 && <EmptyState icon={Link2} title={t('pages.empty')} />}
       {!!pages?.length && (
@@ -175,27 +176,27 @@ export function BookingPagesPanel({ config, canEdit }: { config: AppointmentConf
       <Sheet open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <SheetContent size="md" className="overflow-y-auto">
           <SheetHeader className="pr-12"><SheetTitle>{current ? current.title : t('pages.add')}</SheetTitle></SheetHeader>
-          <div className="grid gap-3 px-4 pb-4 text-sm sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="page-title">{t('pages.titleLabel')}</Label>
-              <Input id="page-title" maxLength={120} value={draft.title} onChange={(e) => set('title')(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="page-slug">{t('pages.slug')}</Label>
-              <Input id="page-slug" maxLength={48} value={draft.slug} onChange={(e) => set('slug')(e.target.value.toLowerCase())} />
-              <p className="text-[11px] text-muted-foreground">{t('pages.slugHelp')}</p>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="page-location">{t('pages.location')}</Label>
-              <OptionSelect id="page-location" value={draft.locationId} onValueChange={set('locationId')}
-                options={[{ value: '', label: t('schedule.all') }, ...config.locations.filter((l) => !l.archived_at).map((l) => ({ value: l.id, label: l.name }))]} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="page-number">{t('pages.number')}</Label>
-              <OptionSelect id="page-number" value={draft.numberId} onValueChange={set('numberId')}
-                options={[{ value: '', label: t('pages.defaultNumber') }, ...numbers.filter((n) => !n.removed).map((n) => ({ value: n.id, label: n.display_name || n.phone_number_id }))]} />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
+          <div className="space-y-4 px-4 pb-4 text-sm">
+            <FormRows>
+              <FormRow label={t('pages.titleLabel')} htmlFor="page-title">
+                <Input id="page-title" maxLength={120} className="w-56 max-w-full" value={draft.title} onChange={(e) => set('title')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('pages.slug')} help={t('pages.slugHelp')} htmlFor="page-slug">
+                <Input id="page-slug" maxLength={48} className="w-56 max-w-full" value={draft.slug} onChange={(e) => set('slug')(e.target.value.toLowerCase())} />
+              </FormRow>
+              <FormRow label={t('pages.location')} htmlFor="page-location">
+                <OptionSelect fit id="page-location" value={draft.locationId} onValueChange={set('locationId')}
+                  options={[{ value: '', label: t('schedule.all') }, ...config.locations.filter((l) => !l.archived_at).map((l) => ({ value: l.id, label: l.name }))]} />
+              </FormRow>
+              <FormRow label={t('pages.number')} htmlFor="page-number">
+                <OptionSelect fit id="page-number" value={draft.numberId} onValueChange={set('numberId')}
+                  options={[{ value: '', label: t('pages.defaultNumber') }, ...numbers.filter((n) => !n.removed).map((n) => ({ value: n.id, label: n.display_name || n.phone_number_id }))]} />
+              </FormRow>
+              <FormRow label={t('pages.active')}>
+                <Switch checked={draft.active} onCheckedChange={(v) => set('active')(v)} aria-label={t('pages.active')} />
+              </FormRow>
+            </FormRows>
+            <div className="space-y-2">
               <Label>{t('pages.services')}</Label>
               <div className="flex flex-wrap gap-3">
                 {services.map((s) => (
@@ -207,12 +208,9 @@ export function BookingPagesPanel({ config, canEdit }: { config: AppointmentConf
                 ))}
               </div>
             </div>
-            <label className="flex min-h-11 items-center gap-2">
-              <Switch checked={draft.active} onCheckedChange={(v) => set('active')(v)} aria-label={t('pages.active')} /> {t('pages.active')}
-            </label>
           </div>
           <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
-            <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t('sheet.close')}</Button>
+            <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t('create.cancel')}</Button>
             <Button type="button" disabled={busy || !draft.title.trim() || draft.serviceIds.length === 0} onClick={() => void save()}>{t('sheet.save')}</Button>
           </SheetFooter>
         </SheetContent>

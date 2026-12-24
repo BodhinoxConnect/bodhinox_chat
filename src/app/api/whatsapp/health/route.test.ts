@@ -42,7 +42,7 @@ beforeEach(() => {
   h.getCurrentAccount.mockResolvedValue({ ...ctx, role: 'agent' });
   h.getNumberConfig.mockResolvedValue(config);
   h.health.mockResolvedValue({ display_phone_number: '+1 555', quality_rating: 'GREEN', whatsapp_business_manager_messaging_limit: 'TIER_1K' });
-  h.sync.mockResolvedValue({ status: 'synced', snapshot: { quality_rating: 'RED', messaging_limit_tier: 'TIER_1K', name_status: null, code_verification_status: null }, changes: [{ kind: 'quality_drop' }], notified: 2 });
+  h.sync.mockResolvedValue({ status: 'synced', snapshot: { quality_rating: 'RED', messaging_limit_tier: 'TIER_1K', name_status: null, code_verification_status: null, payment_method_status: 'missing', business_verification_status: 'VERIFIED', account_review_status: 'APPROVED' }, changes: [{ kind: 'quality_drop' }], notified: 2 });
 });
 
 it('GET reports the requested number to any member, never the token', async () => {

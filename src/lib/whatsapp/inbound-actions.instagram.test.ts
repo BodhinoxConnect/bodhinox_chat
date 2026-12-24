@@ -4,16 +4,18 @@
 // away steps decide their own switches and windows (their modules are tested
 // separately); here: the order, the hand-offs between steps, Instagram-only
 // webhooks with Instagram ids, and no customer content in logs.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
-  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), webhook: vi.fn(),
-  routeStaff: vi.fn(), autoLabel: vi.fn(),
+  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), webhook: vi.fn(),
+  routeStaff: vi.fn(), autoLabel: vi.fn(), transcribe: vi.fn(), followUp: vi.fn(),
   stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null, instagram_opted_out_at: null as string | null },
   consent: [] as Record<string, unknown>[],
   igConsent: vi.fn(),
+  allConsent: vi.fn(),
+  waSettings: vi.fn(),
   flowSend: vi.fn(),
   startFlow: vi.fn(),
   settings: null as null | Record<string, unknown>,
@@ -33,9 +35,11 @@ vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: s
 // channel-consent.integration.test.ts). The workspace has no own keywords here.
 vi.mock('@/lib/contacts/channel-consent', async (original) => {
   const actual = await original<typeof import('@/lib/contacts/channel-consent')>();
-  return { ...actual, applyInstagramConsent: h.igConsent,
+  return { ...actual, applyInstagramConsent: h.igConsent, applyConsentAllChannels: h.allConsent,
     workerConsentSettings: async () => ({ ...actual.DEFAULT_CONSENT_SETTINGS, ...(h.settings ?? {}) }) };
 });
+vi.mock('@/lib/contacts/consent-settings', async (original) => ({
+  ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
 vi.mock('@/lib/flows/channel-send', () => ({ flowSend: h.flowSend }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: vi.fn() }));
@@ -44,8 +48,10 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow, startFlow
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
 vi.mock('@/lib/ai/route-to-staff', () => ({ routeSensitiveInbound: h.routeStaff }));
 vi.mock('@/lib/ai/auto-label', () => ({ enqueueAutoLabelForInbound: h.autoLabel }));
+vi.mock('@/lib/ai/transcribe/enqueue', () => ({ enqueueTranscriptionForInbound: h.transcribe, enqueueVoiceFollowUp: h.followUp }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async (_account: string, feature: string) => feature !== 'instagram' || h.instagramPlan }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('@/lib/appointments/inbound', () => ({ handleBookingCode: vi.fn() }));
@@ -96,6 +102,20 @@ describe('Instagram inbound pipeline', () => {
     expect(h.away).toHaveBeenCalledWith({ accountId: ID, userId: ID, conversationId: ID, contactId: ID, messageId: ID });
     // A typed message lets a parked menu reserve it for the AI, as on WhatsApp.
     expect(h.resume).toHaveBeenCalledWith(expect.objectContaining({ channel: 'instagram', reserveMenuTextForAi: true }));
+  });
+
+  it('tells the opted-in team once on both routes, never for STOP or a blocked contact (v1.1-l)', async () => {
+    await processInboundActions(message());
+    expect(h.alerts.mock.calls).toEqual([[{ accountId: ID, conversationId: ID, contactId: ID, messageId: ID, isFirstInboundMessage: false }]]);
+    expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(h.alerts.mock.invocationCallOrder[0]);
+    expect(h.alerts.mock.invocationCallOrder[0]).toBeLessThan(h.away.mock.invocationCallOrder[0]);
+    h.instagramPlan = false;
+    await processInboundActions(message());
+    expect(h.alerts).toHaveBeenCalledTimes(2);
+    await processInboundActions(message({ contentText: 'STOP' }));
+    h.contact = { blocked_at: '2026-11-01T00:00:00Z', instagram_opted_out_at: null };
+    await processInboundActions(message());
+    expect(h.alerts).toHaveBeenCalledTimes(2);
   });
 
   it('lets the AI wait for the rest of a burst: its job then owns the away message, also on a replay', async () => {
@@ -241,5 +261,80 @@ describe('Instagram inbound pipeline', () => {
     await expect(processInboundActions(message({ contentText: 'start' }))).resolves.not.toThrow();
     expect(h.igConsent).toHaveBeenCalledWith(ID, ID, 'opted_in');
     expect(h.stages.get('consent_reply:opt_in')).toBe('skipped');
+  });
+
+  // v1.1-h: STOP and START on every channel.
+  describe('with the all-channels setting', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    it.each([true, false])('changes every channel only when the workspace chose it: %s', async (all) => {
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+      h.waSettings.mockResolvedValue({ all_channels: all });
+      await processInboundActions(message({ contentText: 'STOP' }));
+      h.instagramPlan = false;
+      await processInboundActions(message({ contentText: 'START' }));
+      expect((all ? h.allConsent : h.igConsent).mock.calls.map((call) => call[2])).toEqual(['opted_out', 'opted_in']);
+      if (all) expect(h.allConsent).toHaveBeenCalledWith(ID, ID, 'opted_out', 'instagram');
+      expect(all ? h.igConsent : h.allConsent).not.toHaveBeenCalled();
+    });
+    it('is never read with the switch off, nor for an ordinary message', async () => {
+      h.waSettings.mockResolvedValue({ all_channels: true });
+      await processInboundActions(message({ contentText: 'STOP' }));
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+      await processInboundActions(message({ contentText: 'hello' }));
+      expect(h.waSettings).not.toHaveBeenCalled();
+      expect(h.igConsent).toHaveBeenCalledWith(ID, ID, 'opted_out');
+    });
+  });
+});
+
+describe('voice notes (v1.5-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const voice = () => message({ contentType: 'audio', contentText: null });
+
+  it('queues an Instagram voice note once while the switch is on, never for text or a blocked contact', async () => {
+    vi.stubEnv('AI_ENABLED', '');
+    await processInboundActions(voice());
+    expect(h.calls).not.toContain('ai_transcribe');
+    vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true');
+    await processInboundActions(message());
+    h.contact.blocked_at = '2026-01-01T00:00:00Z';
+    await processInboundActions(voice());
+    expect(h.transcribe).not.toHaveBeenCalled();
+    h.contact.blocked_at = null;
+    await processInboundActions(voice());
+    await processInboundActions(voice());
+    expect(h.transcribe).toHaveBeenCalledExactlyOnceWith(ID, ID);
+  });
+});
+
+describe('bots answer voice notes (v1.5-b)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const voice = () => message({ contentType: 'audio', contentText: null });
+
+  it('hands an unanswered Instagram voice note to its follow-up; without one, or with the switch off, it stays unreadable', async () => {
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true');
+    h.followUp.mockResolvedValue(true);
+    await processInboundActions(voice());
+    expect(h.followUp).toHaveBeenCalledExactlyOnceWith({ accountId: ID, conversationId: ID, messageId: ID, inboundMessageId: 'mid.in-1', configOwnerUserId: ID, requireHandoffOnUnavailable: false });
+    expect(h.lifecycle).toHaveBeenLastCalledWith(expect.objectContaining({ aiTurn: 'transcribing' }));
+    expect(h.calls).not.toContain('away_message');
+    expect(h.calls).not.toContain('ai_media_skip');
+    h.stages.clear(); h.calls = [];
+    h.followUp.mockResolvedValue(false);
+    await processInboundActions(voice());
+    expect(h.calls).toEqual(expect.arrayContaining(['voice_followup', 'ai_media_skip', 'away_message']));
+    expect(h.lifecycle.mock.lastCall![0]).not.toHaveProperty('aiTurn');
+    h.stages.clear(); h.calls = [];
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '');
+    await processInboundActions(voice());
+    expect(h.calls).not.toContain('voice_followup');
+    expect(h.calls).toEqual(expect.arrayContaining(['ai_media_skip', 'away_message']));
+  });
+
+  it('queues nothing when a flow took the audio', async () => {
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true');
+    h.flow.mockResolvedValue({ consumed: true });
+    await processInboundActions(voice());
+    expect(h.followUp).not.toHaveBeenCalled();
   });
 });

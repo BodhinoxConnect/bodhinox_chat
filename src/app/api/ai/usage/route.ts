@@ -14,7 +14,8 @@ const t = getT('Api')
  *
  * Credits used of the plan (plus packs), tokens used of the cap, and the month
  * by feature (replies, helpers, knowledge indexing), by day and by model, plus
- * which key the AI runs on. Admin-only, matching the `ai_usage_log` SELECT
+ * which key the AI runs on, and when credits and tokens run out at this pace
+ * (runs_out_at, null when there is nothing to warn about). Admin-only, matching the `ai_usage_log` SELECT
  * policy. Credits and tokens only: what a call cost in money is platform-only
  * (the app role cannot read those columns), so it is never in this response.
  */

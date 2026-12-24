@@ -79,6 +79,34 @@ export interface ResolvedTemplate {
 }
 
 /**
+ * The row a send uses among the stored copies of one template name: the exact
+ * language, then the same base language; with no language asked for, the
+ * historical default, then the bare form Meta's sync produces, then whatever
+ * exists. Pure.
+ */
+export function pickTemplateRow<T extends { language?: string | null }>(
+  copies: readonly T[],
+  requestedLanguage?: string | null
+): T | undefined {
+  // Sorted here rather than with `.order()` so the only query-builder
+  // surface resolveTemplateRow depends on is select + eq — the same shape
+  // the callers' existing fakes implement.
+  const rows = [...copies].sort((a, b) => (a.language ?? '').localeCompare(b.language ?? ''));
+  if (requestedLanguage) {
+    const wanted = requestedLanguage.toLowerCase();
+    const exact = rows.find((r) => r.language?.toLowerCase() === wanted);
+    if (exact) return exact;
+    const wantedBase = baseLanguage(requestedLanguage);
+    return rows.find((r) => r.language && baseLanguage(r.language) === wantedBase);
+  }
+  return (
+    rows.find((r) => r.language === 'en_US') ??
+    rows.find((r) => r.language === 'en') ??
+    rows[0]
+  );
+}
+
+/**
  * Look up the `message_templates` row for a send, tolerant of the
  * `en` / `en_US` split.
  *
@@ -100,38 +128,14 @@ export async function resolveTemplateRow(
     .eq('account_id', accountId)
     .eq('name', templateName);
 
-  // Sorted here rather than with `.order()` so the only query-builder
-  // surface this helper depends on is select + eq — the same shape the
-  // callers' existing fakes implement.
-  const rows = ((Array.isArray(data) ? data : []) as { language?: string }[])
-    .slice()
-    .sort((a, b) => (a.language ?? '').localeCompare(b.language ?? ''));
+  const rows = (Array.isArray(data) ? data : []) as { language?: string }[];
   const fallbackLanguage = requestedLanguage || 'en_US';
 
   if (rows.length === 0) {
     return { row: null, malformed: false, language: fallbackLanguage };
   }
 
-  const pick = (): { language?: string } | undefined => {
-    if (requestedLanguage) {
-      const wanted = requestedLanguage.toLowerCase();
-      const exact = rows.find((r) => r.language?.toLowerCase() === wanted);
-      if (exact) return exact;
-      const wantedBase = baseLanguage(requestedLanguage);
-      return rows.find(
-        (r) => r.language && baseLanguage(r.language) === wantedBase
-      );
-    }
-    // No language asked for: prefer the historical default, then the
-    // bare form Meta's sync produces, then whatever exists.
-    return (
-      rows.find((r) => r.language === 'en_US') ??
-      rows.find((r) => r.language === 'en') ??
-      rows[0]
-    );
-  };
-
-  const chosen = pick();
+  const chosen = pickTemplateRow(rows, requestedLanguage);
   if (!chosen) {
     // Rows exist but none in the requested language — the caller pinned
     // a translation this account hasn't synced. Send it anyway; Meta is

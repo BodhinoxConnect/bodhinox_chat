@@ -10,6 +10,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { handleApiStartFlowJob } from '@/lib/api/v1/start-flow';
+import { persistInstagramWebhook } from '@/lib/instagram/webhook';
+import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
+import { withJobScope } from '@/lib/jobs/scope';
 import { POST as sendMessage } from '@/app/api/v1/conversations/[id]/messages/route';
 import { POST as startFlow } from '@/app/api/v1/contacts/[id]/flows/route';
 import { GET as getContact, PATCH as patchContact } from '@/app/api/v1/contacts/[id]/route';
@@ -98,6 +102,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
   });
 
   it('a repeated Idempotency-Key sends once and answers the same message; reusing it for other text is refused', async () => {
+    vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     const mid = `mid.api.${randomUUID()}`;
     const fetcher = vi.fn(async () => json(200, { recipient_id: `971${seed}`, message_id: mid }));
     vi.stubGlobal('fetch', fetcher);
@@ -110,6 +115,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     expect(a).toMatchObject({ provider_message_id: mid, channel: 'instagram', conversation_id: conversation });
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(await count("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND message_id=$2 AND status='sent'", [conversation, mid])).toBe(1);
+    // Marked as an API send for the message log (v1.3-n), and the marker is not sent to Instagram.
+    const viaApi = "SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND message_id=$2 AND interactive_payload->>'sent_via'='api'";
+    expect(await count(viaApi, [conversation, mid])).toBe(1);
+    expect(JSON.stringify(fetcher.mock.calls)).not.toContain('sent_via');
+    // Instagram's echo of this send arrives later: the row and its marker stay.
+    const echo = { object: 'instagram', entry: [{ id: `83${seed}`, time: Date.now(), messaging: [{ sender: { id: `83${seed}` }, recipient: { id: `971${seed}` },
+      timestamp: Date.now(), message: { mid, text: 'Your order shipped', is_echo: true } }] }] };
+    const receiptId = await persistInstagramWebhook(JSON.stringify(echo), echo);
+    await processInstagramWebhookJob({ receiptId });
+    await owner.query("DELETE FROM jobs WHERE type='instagram.webhook' AND payload->>'receiptId'=$1", [receiptId]);
+    await owner.query('DELETE FROM webhook_receipts WHERE id=$1', [receiptId]);
+    expect(await count(viaApi, [conversation, mid])).toBe(1);
     expect(await count("SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2 AND status='accepted'",
       [account, `${account}:api_msg:%`])).toBeGreaterThanOrEqual(1);
     const other = await sendMessage(request('POST', `/api/v1/conversations/${conversation}/messages`, { text: 'Something else' }, idem), params(conversation));
@@ -132,6 +149,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     expect(await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account])).toBe(intents);
   });
 
+  it('v1.2-w3: a website chat is 409 channel_not_supported; no intent, no message, nothing sent', async () => {
+    const fetcher = vi.fn(async () => json(200, { message_id: 'never' }));
+    vi.stubGlobal('fetch', fetcher);
+    const widget = (await owner.query('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3) RETURNING id',
+      [account, 'API test', `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`])).rows[0].id as string;
+    const visitor = (await owner.query('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
+      [account, user, `+14193${seed.slice(-6)}`, 'Visitor'])).rows[0].id as string;
+    const chat = (await owner.query(`INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4) RETURNING id`,
+      [account, user, visitor, widget])).rows[0].id as string;
+    const intents = await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account]);
+    const response = await sendMessage(request('POST', `/api/v1/conversations/${chat}/messages`, { text: 'Hi' },
+      { 'idempotency-key': randomUUID() }), params(chat));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('channel_not_supported');
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await count('SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1', [chat])).toBe(0);
+    expect(await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account])).toBe(intents);
+  });
+
   it('starting a flow is queued once per Idempotency-Key before the 202', async () => {
     const idem = { 'idempotency-key': `lead-${randomUUID()}` };
     const first = await startFlow(request('POST', `/api/v1/contacts/${contact}/flows`, { flow_id: flow }, idem), params(contact));
@@ -147,6 +183,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     const paused = await startFlow(request('POST', `/api/v1/contacts/${contact}/flows`, { flow_id: otherFlow }), params(contact));
     expect(paused.status).toBe(409);
     expect(await count("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='api.start_flow' AND payload->>'flowId'=$2", [account, otherFlow])).toBe(0);
+  });
+
+  it('a start job that runs again never starts a second run, while the first is going or once it is over', async () => {
+    const flowId = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,status,entry_node_id,channel_scope)
+      VALUES($1,$2,'S5 once','keyword','active','start','whatsapp') RETURNING id`, [account, user])).rows[0].id as string;
+    await owner.query(`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config)
+      VALUES($1,$2,'start','start','{"next_node_key":"end"}'),($1,$2,'end','end','{}')`, [account, flowId]);
+    const person = (await owner.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Crash') RETURNING id",
+      [account, user, `+14195${seed.slice(-6)}`])).rows[0].id as string;
+    const chat = (await owner.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id', [account, user, person])).rows[0].id as string;
+    const runs = () => count('SELECT count(*)::int AS n FROM flow_runs WHERE account_id=$1 AND flow_id=$2', [account, flowId]);
+    const job = (request: string) => withJobScope({ accountId: account, role: 'owner' }, () =>
+      handleApiStartFlowJob(account, { contactId: person, conversationId: chat, flowId, request, fingerprint: 'x' }));
+    const request1 = 'a'.repeat(40);
+    await job(request1);
+    expect(await runs()).toBe(1);
+    // As after a crash before the job was marked done: the run still going, then over.
+    for (const status of ['active', 'completed', 'failed']) {
+      await owner.query('UPDATE flow_runs SET status=$2 WHERE flow_id=$1', [flowId, status]);
+      await job(request1);
+      expect(await runs(), status).toBe(1);
+    }
+    // Another request is a new start.
+    await job('b'.repeat(40));
+    expect(await runs()).toBe(2);
   });
 
   it('reads and writes custom fields by name; an ambiguous or unknown name writes nothing', async () => {

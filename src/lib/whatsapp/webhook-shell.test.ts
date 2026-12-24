@@ -53,4 +53,15 @@ describe('processedWebhookShell', () => {
       object: undefined, stripped: true, entry: [{ id: undefined, changes: [] }, { id: undefined, changes: [] }],
     });
   });
+
+  it('drops the session (SDP) and caller details of a processed calls change', () => {
+    const calls = { object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'calls', value: {
+      metadata: { phone_number_id: '106540352242922' }, contacts: [{ wa_id: '919812345678', profile: { name: 'Priya' } }],
+      calls: [{ id: 'wacid.A', from: '919812345678', event: 'connect', timestamp: '1801000000', session: { sdp_type: 'offer', sdp: 'v=0 o=- 1 2 IN IP4 10.0.0.1' } }],
+    } }] }] };
+    const stored = JSON.stringify(processedWebhookShell(calls));
+    for (const secret of ['session', 'sdp', 'v=0', '10.0.0.1', 'Priya', '919812345678']) expect(stored).not.toContain(secret);
+    expect(stored).toContain('"field":"calls"');
+  });
 });
+

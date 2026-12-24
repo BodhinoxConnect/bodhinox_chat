@@ -8,14 +8,10 @@
 import type { ShopPolicyFacts } from '@/lib/commerce/public-shop';
 import type { PolicySlug, ShopContent, ShopPageSlug } from '@/lib/commerce/shop-sections';
 import { formatMoney } from '@/lib/format/money';
+import { RichText } from './rich-text';
 import { FaqList } from './shop-sections';
 import type { ShopT } from './shop-link';
-
-const heading = { fontFamily: 'var(--shop-font-heading)' } as const;
-
-function Paragraphs({ text }: { text: string }) {
-  return <>{text.split(/\n{2,}/).map((p, i) => <p key={i} className="whitespace-pre-line">{p}</p>)}</>;
-}
+import css from './shop.module.css';
 
 /** The generated text of a policy page, as paragraphs. */
 export function policyParagraphs(slug: PolicySlug, facts: ShopPolicyFacts, shopName: string, t: ShopT, locale: string): string[] {
@@ -45,25 +41,25 @@ export function policyParagraphs(slug: PolicySlug, facts: ShopPolicyFacts, shopN
   }
 }
 
-export function ShopPageView({ slug, content, facts, shopName, t, locale, contactDetails }: {
-  slug: ShopPageSlug; content: ShopContent; facts: ShopPolicyFacts; shopName: string; t: ShopT; locale: string; contactDetails: boolean;
+export function ShopPageView({ slug, base, content, facts, shopName, t, locale, contactDetails }: {
+  base: string; slug: ShopPageSlug; content: ShopContent; facts: ShopPolicyFacts; shopName: string; t: ShopT; locale: string; contactDetails: boolean;
 }) {
   const title = slug === 'about' ? content.pages.about.title : slug === 'contact' ? content.pages.contact.title
     : slug === 'faq' ? content.pages.faq.title : null;
   const contact = content.footer.contact;
   return (
-    <article className="mx-auto flex max-w-3xl flex-col gap-4 leading-relaxed">
-      <h1 className="text-2xl font-semibold @2xl:text-3xl" style={heading}>{title ?? t(`pages.${slug}`)}</h1>
+    <article className="mx-auto flex w-full max-w-3xl flex-col gap-4 leading-relaxed">
+      <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{title ?? t(`pages.${slug}`)}</h1>
       {slug === 'about' && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
           {content.pages.about.image && <img src={content.pages.about.image} alt="" className="aspect-[16/9] w-full rounded-[var(--shop-radius)] object-cover" />}
-          {content.pages.about.body && <Paragraphs text={content.pages.about.body} />}
+          {content.pages.about.body && <RichText text={content.pages.about.body} base={base} />}
         </>
       )}
       {slug === 'contact' && (
         <>
-          {content.pages.contact.body && <Paragraphs text={content.pages.contact.body} />}
+          {content.pages.contact.body && <RichText text={content.pages.contact.body} base={base} />}
           {contactDetails && (
             <dl className="grid gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:grid-cols-2">
               {contact.phone && <div><dt className="text-sm opacity-70">{t('contactPhone')}</dt><dd><a className="underline" href={`tel:${contact.phone.replace(/[^+0-9]/g, '')}`}>{contact.phone}</a></dd></div>}
@@ -74,11 +70,11 @@ export function ShopPageView({ slug, content, facts, shopName, t, locale, contac
           )}
         </>
       )}
-      {slug === 'faq' && <FaqList items={content.pages.faq.items} />}
+      {slug === 'faq' && <FaqList items={content.pages.faq.items} base={base} />}
       {(slug === 'shipping' || slug === 'refund' || slug === 'privacy' || slug === 'terms') && (
         <>
           {policyParagraphs(slug, facts, shopName, t, locale).map((p, i) => <p key={i}>{p}</p>)}
-          {content.policies[slug] && <Paragraphs text={content.policies[slug]!} />}
+          {content.policies[slug] && <RichText text={content.policies[slug]!} base={base} />}
           {(facts.legalName || facts.address) && (
             <p className="text-sm opacity-70">
               {facts.legalName && <>{t('policy.seller', { name: facts.legalName })}<br /></>}

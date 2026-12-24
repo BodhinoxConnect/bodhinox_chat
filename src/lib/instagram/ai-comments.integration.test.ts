@@ -58,7 +58,7 @@ const answer = (over: Record<string, unknown> = {}) => m.generate.mockResolvedVa
 });
 
 /** A comment event of workspace A; `over` sets columns the candidate query filters on. */
-async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status?: string; blocked?: boolean; ageHours?: number } = {}): Promise<string> {
+async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status?: string; blocked?: boolean; ageHours?: number; parent?: string } = {}): Promise<string> {
   const from = digits();
   if (over.blocked) {
     const contact = (await owner.query<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name,blocked_at) VALUES($1,$2,'','Blocked',now()) RETURNING id",
@@ -71,9 +71,9 @@ async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status
       VALUES($1,$2,'F','ig_comment','{"post_scope":"any"}','instagram') RETURNING id`, [accountA, adminUser])).rows[0].id;
     runId = (await owner.query<{ id: string }>("INSERT INTO flow_runs(account_id,flow_id,user_id,status) VALUES($1,$2,$3,'active') RETURNING id", [accountA, flow, adminUser])).rows[0].id;
   }
-  return (await owner.query<{ id: string }>(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,flow_run_id,public_reply_id,private_reply_status,received_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() - make_interval(hours => $9)) RETURNING id`,
-  [accountA, igA, digits(), digits(), from, runId, over.publicReply ?? null, over.status ?? 'none', over.ageHours ?? 0])).rows[0].id;
+  return (await owner.query<{ id: string }>(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,flow_run_id,public_reply_id,private_reply_status,received_at,parent_comment_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() - make_interval(hours => $9), $10) RETURNING id`,
+  [accountA, igA, digits(), digits(), from, runId, over.publicReply ?? null, over.status ?? 'none', over.ageHours ?? 0, over.parent ?? null])).rows[0].id;
 }
 
 const queue = async (eventId: string) => (await owner.query<{ id: string; status: string; auto_approved: boolean; public_reply_id: string | null; reply_text: string; error_code: string | null; decided_by: string | null }>(
@@ -180,6 +180,94 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       for (const id of owned) expect(await queue(id)).toBeUndefined();
     });
 
+    it('skips a reply under a comment while the switch and the account setting are on (igp-a)', async () => {
+      const event = await seedEvent({ status: 'no_rule', parent: digits() });
+      try {
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'true');
+        await runAiCommentJob(accountA);
+        expect(m.getComment).not.toHaveBeenCalled();
+        expect(await queue(event)).toBeUndefined();
+        // The account's own setting off: drafted.
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=false WHERE id=$1', [igA]);
+        expect((await runAiCommentJob(accountA)).drafted).toBe(1);
+        // The switch off: drafted, whatever the setting says.
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=true WHERE id=$1', [igA]);
+        await seedEvent({ status: 'no_rule', parent: digits() });
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+        expect((await runAiCommentJob(accountA)).drafted).toBe(1);
+      } finally {
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=true WHERE id=$1', [igA]);
+      }
+    });
+
+    it('hides a comment the model calls spam when the account asks for it, once, and never reads a hidden one (igp-e)', async () => {
+      const actions = async () => (await owner.query<{ id: string; action: string; source: string; reason: string; requested_by: string | null }>(
+        'SELECT id, action, source, reason, requested_by FROM instagram_comment_actions WHERE account_id=$1', [accountA])).rows;
+      answer({ intent: 'spam', sentiment: 'neutral', reply: '' });
+      vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', 'true');
+      try {
+        // The account's setting off, then the deployment switch off: only skipped, as before.
+        for (const [setting, flag] of [[false, 'true'], [true, '']] as const) {
+          await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=$2 WHERE id=$1', [igA, setting]);
+          vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', flag);
+          const event = await seedEvent();
+          expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+          expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+          expect(await actions()).toEqual([]);
+        }
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', 'true');
+        const event = await seedEvent();
+        expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+        expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+        const [row, ...more] = await actions();
+        expect(more).toEqual([]);
+        expect(row).toMatchObject({ action: 'hide', source: 'auto', reason: 'ai_spam', requested_by: null });
+        expect((await owner.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='instagram.comment_action'", [accountA])).rows)
+          .toEqual([{ payload: { accountId: accountA, actionId: row.id } }]);
+
+        // Hidden by a rule: not a candidate, even with the switch off again.
+        const hidden = await seedEvent();
+        await owner.query(`INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,source,reason)
+          SELECT account_id, instagram_account_id, media_id, comment_id, 'hide', 'auto', 'link' FROM instagram_comment_events WHERE id=$1`, [hidden]);
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        m.getComment.mockClear();
+        await runAiCommentJob(accountA);
+        expect(m.getComment).not.toHaveBeenCalled();
+        expect(await queue(hidden)).toBeUndefined();
+      } finally {
+        vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', '');
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=false WHERE id=$1', [igA]);
+      }
+    });
+
+    it('never hides the account\'s own comment, nor anything when own comments cannot be told apart (igp-e)', async () => {
+      const hides = async () => (await owner.query("SELECT 1 FROM instagram_comment_actions WHERE account_id=$1 AND reason='ai_spam'", [accountA])).rowCount;
+      answer({ intent: 'spam', sentiment: 'neutral', reply: '' });
+      vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', 'true');
+      vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', 'true');
+      await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=true WHERE id=$1', [igA]);
+      const before = await hides();
+      const run = async (username: string) => {
+        m.getComment.mockResolvedValue({ id: '1', text: 'See our site', hidden: false, username, mediaId: '1', timestamp: null });
+        const event = await seedEvent();
+        expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+        expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+      };
+      try {
+        await run('AIcomments');
+        expect(await hides()).toBe(before);
+        await owner.query("UPDATE instagram_accounts SET username=NULL, connection_kind='facebook_page', facebook_page_id='123' WHERE id=$1", [igA]);
+        await run('somebody');
+        expect(await hides()).toBe(before);
+      } finally {
+        vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', '');
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        await owner.query("UPDATE instagram_accounts SET auto_hide_ai_spam=false, username='aicomments', connection_kind=DEFAULT, facebook_page_id=NULL WHERE id=$1", [igA]);
+      }
+    });
+
     it('records an unavailable comment as skipped (expired with a code), so it is not read again', async () => {
       m.getComment.mockResolvedValue({ id: '1', text: 'x', hidden: true, username: null, mediaId: null, timestamp: null });
       const event = await seedEvent();
@@ -230,6 +318,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       // A second run never posts again.
       await runAiCommentJob(accountA);
       expect(m.replyToComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('over the account’s hourly limit an approved reply ends as capped without an intent; 1 in N never applies (igp-b)', async () => {
+      vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+      await owner.query('UPDATE instagram_comment_events SET public_reply_at=NULL WHERE account_id=$1', [accountA]);
+      await owner.query('UPDATE instagram_accounts SET public_reply_hourly_limit=1, public_reply_every_n=100 WHERE id=$1', [igA]);
+      try {
+        const approve = async () => {
+          const event = await seedEvent();
+          await runAiCommentJob(accountA);
+          await decideAiComment(actor('admin'), (await queue(event)).id, { decision: 'approve' });
+          return { event, summary: await runAiCommentJob(accountA) };
+        };
+        expect((await approve()).summary.posted).toBe(1);
+        const second = await approve();
+        expect(second.summary).toMatchObject({ posted: 0, failed: 1 });
+        expect(await queue(second.event)).toMatchObject({ status: 'failed', error_code: 'capped', public_reply_id: null });
+        await runAiCommentJob(accountA);
+        expect(m.replyToComment).toHaveBeenCalledTimes(1);
+        expect((await owner.query('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [accountA])).rows[0].n).toBe(1);
+      } finally {
+        vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET public_reply_hourly_limit=NULL, public_reply_every_n=NULL WHERE id=$1', [igA]);
+      }
     });
 
     it('refuses a second decision, an agent, another workspace, and a rejected draft is never posted', async () => {

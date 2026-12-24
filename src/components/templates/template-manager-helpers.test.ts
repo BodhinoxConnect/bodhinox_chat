@@ -223,6 +223,7 @@ describe('templatePayloadFromForm', () => {
       footer_text: 'Thanks',
       buttons: [{ type: 'QUICK_REPLY', text: 'OK' }],
       sample_values: { body: ['Ana'] },
+      message_send_ttl_seconds: null,
     });
   });
 
@@ -245,6 +246,7 @@ describe('templatePayloadFromForm', () => {
         code_expiration_minutes: 10,
         button_text: 'Copy',
       },
+      message_send_ttl_seconds: null,
     });
   });
 
@@ -433,5 +435,22 @@ describe('templateFormChanged', () => {
     expect(templateFormChanged(opened, { ...opened })).toBe(false);
     expect(templateFormChanged(opened, { ...opened, body_text: 'Hi' })).toBe(true);
     expect(templateFormChanged(opened, { ...opened, buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }] })).toBe(true);
+  });
+});
+
+describe('delivery time limit in the form', () => {
+  const stored = { name: 'order_ready', category: 'Utility', body_text: 'Ready', message_send_ttl_seconds: 300 } as Partial<MessageTemplate>;
+  it('is read from the row, sent back, and counts as a change', () => {
+    const form = formFromTemplate(stored);
+    expect(form.ttl_seconds).toBe(300);
+    expect(templatePayloadFromForm(form).message_send_ttl_seconds).toBe(300);
+    expect(templateFormChanged(form, { ...form, ttl_seconds: null })).toBe(true);
+    const auth = { ...withTemplateKind(emptyTemplateForm(), 'authentication'), ttl_seconds: 60 };
+    expect(templatePayloadFromForm(auth).message_send_ttl_seconds).toBe(60);
+  });
+  it('is dropped with the kind and never sent for a marketing template', () => {
+    expect(withTemplateKind(formFromTemplate(stored), 'authentication').ttl_seconds).toBeNull();
+    const marketing = formFromTemplate({ ...stored, category: 'Marketing', message_send_ttl_seconds: 86_400 });
+    expect(templatePayloadFromForm(marketing).message_send_ttl_seconds).toBeNull();
   });
 });

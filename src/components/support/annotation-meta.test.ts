@@ -1,69 +1,103 @@
-// Khaga Support annotations: an element is named by its control name only (aria-label, title,
-// placeholder, alt, or the text of a button, link, heading or label), never by other page text, and
-// what is attached to a support message is bounded and carries no query string.
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildReport, describeElement, loadAnnotations, storageKey, toSupportAnnotations, type Annotation } from './annotation-meta';
+// Khaga Support page notes (plan §4, R3): an element is { tag, role, label }; the label comes only
+// from aria-label, title or heading text, never from inside a customer-content region, so a note on
+// an inbox or contact row carries no contact name and no message preview.
+import { describe, expect, it } from 'vitest';
+import { buildReport, describeElement, elementChip, isRedacted, isTextFree, notePath } from './annotation-meta';
 
-function el(tagName: string, attrs: Record<string, string> = {}, text = ''): Element {
-  return { tagName, textContent: text, getAttribute: (name: string) => attrs[name] ?? null } as unknown as Element;
+type Fake = { tagName: string; textContent: string; parentElement: Fake | null; getAttribute: (n: string) => string | null };
+
+/** A fake element chain: el('BUTTON', {...}, 'text', parent). */
+function el(tagName: string, attrs: Record<string, string> = {}, text = '', parent: Fake | null = null): Fake {
+  return { tagName, textContent: text, parentElement: parent, getAttribute: (n) => attrs[n] ?? null };
 }
 
-const a = (over: Partial<Annotation> = {}): Annotation => ({
-  id: '1', path: '/inbox', selector: 'main > button', element: 'button “Send”', note: 'Nothing happens', createdAt: '2026-12-06T00:00:00.000Z', ...over,
-});
-
-afterEach(() => vi.unstubAllGlobals());
+const NAME = 'Priya Sharma';
+const PREVIEW = 'Hi, my order #4411 has not arrived, call me on +91 98765 43210';
 
 describe('describeElement', () => {
-  it('names controls by their accessible name', () => {
-    expect(describeElement(el('BUTTON', {}, '  Send   reply '))).toBe('button “Send reply”');
-    expect(describeElement(el('A', { 'aria-label': 'Open settings' }, 'ignored'))).toBe('link “Open settings”');
-    expect(describeElement(el('INPUT', { placeholder: 'Search contacts' }))).toBe('text field “Search contacts”');
-    expect(describeElement(el('H2', {}, 'Recent orders'))).toBe('heading “Recent orders”');
-    expect(describeElement(el('DIV', { role: 'tab' }, 'Messages'))).toBe('tab “Messages”');
-    expect(describeElement(el('IMG', { alt: 'Logo' }))).toBe('image “Logo”');
+  it('names controls by aria-label or title, and headings by their text', () => {
+    expect(describeElement(el('BUTTON', { 'aria-label': 'Send reply' }, 'ignored'))).toEqual({ tag: 'button', role: null, label: 'Send reply' });
+    expect(describeElement(el('A', { title: '  Open   settings ' }))).toEqual({ tag: 'a', role: null, label: 'Open settings' });
+    expect(describeElement(el('H2', {}, 'Recent orders'))).toEqual({ tag: 'h2', role: null, label: 'Recent orders' });
+    expect(describeElement(el('DIV', { role: 'heading' }, 'Billing'))).toEqual({ tag: 'div', role: 'heading', label: 'Billing' });
+    expect(describeElement(el('DIV', { role: 'Tab Presentation' }, 'Messages'))).toEqual({ tag: 'div', role: 'tab', label: null });
   });
 
-  it('never uses the text of an ordinary element, such as a customer message', () => {
-    expect(describeElement(el('DIV', {}, 'Hi, my card is 4111 1111 1111 1111'))).toBe('div');
-    expect(describeElement(el('P', {}, 'Customer phone +91 98765 43210'))).toBe('p');
-    expect(describeElement(el('SPAN', { 'data-slot': 'chat-bubble' }, 'private text'))).toBe('chat bubble');
-    // A text field's typed value is never read either; only its placeholder.
-    expect(describeElement(el('TEXTAREA', { value: 'secret draft' }))).toBe('text field');
+  it('never reads the text of a button, a link or an ordinary element', () => {
+    expect(describeElement(el('BUTTON', {}, 'Send reply'))).toEqual({ tag: 'button', role: null, label: null });
+    expect(describeElement(el('DIV', {}, 'Hi, my card is 4111 1111 1111 1111')).label).toBeNull();
+    expect(describeElement(el('TEXTAREA', { value: 'secret draft', placeholder: 'Reply' })).label).toBeNull();
   });
 
-  it('shortens long names', () => {
-    const name = describeElement(el('BUTTON', {}, 'x'.repeat(100)));
-    expect(name.length).toBeLessThan(80);
-    expect(name).toContain('…');
+  it('an inbox row carries no contact name or preview (R3)', () => {
+    const list = el('DIV', { 'data-support-redact': '' });
+    const item = el('DIV', { 'data-slot': 'conversation-item' }, `${NAME} ${PREVIEW}`, list);
+    const row = el('BUTTON', { 'aria-label': `Open conversation with ${NAME}`, title: PREVIEW }, `${NAME} ${PREVIEW}`, item);
+    const name = el('H3', {}, NAME, row);
+    for (const target of [list, item, row, name]) {
+      const d = describeElement(target);
+      expect(d.label).toBeNull();
+      expect(JSON.stringify(d)).not.toContain('Priya');
+      expect(JSON.stringify(d)).not.toContain('4411');
+    }
+  });
+
+  it('a contact row carries no name even without the redact mark (rows, list items and tables are text-free)', () => {
+    const table = el('TABLE', { role: 'table' });
+    const tr = el('TR', {}, NAME, table);
+    const td = el('TD', {}, NAME, tr);
+    const heading = el('H4', {}, NAME, td);
+    expect(describeElement(heading).label).toBeNull();
+    const li = el('LI', {}, NAME);
+    expect(describeElement(el('H3', {}, NAME, li)).label).toBeNull();
+    const log = el('DIV', { role: 'log' });
+    expect(describeElement(el('H5', {}, PREVIEW, log)).label).toBeNull();
+  });
+
+  it('a contact detail panel marked data-support-redact drops even aria-labels and titles', () => {
+    const panel = el('ASIDE', { 'data-support-redact': '', 'aria-label': 'Contact details' });
+    expect(describeElement(el('BUTTON', { 'aria-label': `Call ${NAME}` }, '', panel))).toEqual({ tag: 'button', role: null, label: null });
+    expect(describeElement(el('SPAN', { title: NAME }, NAME, el('DIV', {}, '', panel))).label).toBeNull();
+  });
+
+  it('keeps tag and role to safe identifiers and labels short', () => {
+    expect(describeElement(el('MY_WIDGET')).tag).toBe('element');
+    expect(describeElement(el('DIV', { role: 'button"><script' })).role).toBeNull();
+    const long = describeElement(el('BUTTON', { 'aria-label': 'x'.repeat(300) }));
+    expect(long.label!.length).toBeLessThanOrEqual(120);
+    expect(long.label).toContain('…');
   });
 });
 
-describe('attaching and reporting', () => {
-  it('attaches path, control name, note and CSS path only, bounded and without a query string', () => {
-    const [attached] = toSupportAnnotations([a({ path: '/inbox?contact=5#x', note: `  ${'n'.repeat(1200)} `, element: 'e'.repeat(200) })]);
-    expect(Object.keys(attached).sort()).toEqual(['element', 'note', 'path', 'selector']);
-    expect(attached.path).toBe('/inbox');
-    expect(attached.note).toHaveLength(1000);
-    expect(attached.element).toHaveLength(120);
+describe('regions', () => {
+  it('finds the redact mark on the element or any ancestor', () => {
+    const root = el('MAIN', { 'data-support-redact': '' });
+    expect(isRedacted(el('SPAN', {}, '', el('DIV', {}, '', root)))).toBe(true);
+    expect(isRedacted(el('SPAN'))).toBe(false);
+    expect(isTextFree(el('SPAN', {}, '', el('DIV', { role: 'row' })))).toBe(true);
+    expect(isTextFree(el('SPAN', {}, '', el('DIV', { role: 'region' })))).toBe(false);
+  });
+});
+
+describe('paths, chips and the report', () => {
+  it('saves the path without a query string or hash', () => {
+    expect(notePath('/inbox?contact=5#x')).toBe('/inbox');
+    expect(notePath('/contacts/abc')).toBe('/contacts/abc');
   });
 
-  it('builds a plain-text report', () => {
-    const report = buildReport([a(), a({ id: '2', note: 'Line one\nLine two' })], 'Report',
-      { now: new Date('2026-12-06T10:00:00.000Z'), width: 1280, height: 800, userAgent: 'UA' });
+  it('shows the element as a monospace chip', () => {
+    expect(elementChip({ tag: 'button', role: null, label: 'Send' })).toBe('<button/>');
+  });
+
+  it('builds a plain-text report with the chip and safe label only', () => {
+    const report = buildReport([
+      { path: '/inbox', element: { tag: 'button', role: null, label: 'Send' }, note: 'Nothing happens', selector: 'main > button' },
+      { path: '/contacts', element: { tag: 'tr', role: null, label: null }, note: 'Line one\nLine two', selector: 'tbody > tr' },
+    ], 'Report', { now: new Date('2026-12-06T10:00:00.000Z'), width: 1280, height: 800 });
     expect(report).toBe([
-      'Report', '2026-12-06T10:00:00.000Z · 1280×800 · UA', '',
-      '1. /inbox — button “Send”', '   Nothing happens', '   (main > button)', '',
-      '2. /inbox — button “Send”', '   Line one\n   Line two', '   (main > button)', '',
+      'Report', '2026-12-06T10:00:00.000Z · 1280×800', '',
+      '1. /inbox — <button/> “Send”', '   Nothing happens', '   (main > button)', '',
+      '2. /contacts — <tr/>', '   Line one\n   Line two', '   (tbody > tr)', '',
     ].join('\n'));
-  });
-
-  it('keeps notes per workspace and member, and drops malformed stored ones', () => {
-    expect(storageKey('acc', 'usr')).toBe('bodhinox:khaga-support:acc:usr');
-    const stored = JSON.stringify([a(), { id: 2 }, null, a({ id: '3' })]);
-    vi.stubGlobal('window', { localStorage: { getItem: () => stored } });
-    expect(loadAnnotations('k').map((x) => x.id)).toEqual(['1', '3']);
-    vi.stubGlobal('window', { localStorage: { getItem: () => '{not json' } });
-    expect(loadAnnotations('k')).toEqual([]);
   });
 });

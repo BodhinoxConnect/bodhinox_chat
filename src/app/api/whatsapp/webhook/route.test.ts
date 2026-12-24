@@ -282,6 +282,7 @@ vi.mock('@/lib/repositories/routing', () => ({
     async () => '11111111-1111-4111-8111-111111111111'
   ),
   resolveWabaAccount: vi.fn(async () => '11111111-1111-4111-8111-111111111111'),
+  recordUnroutableWebhook: vi.fn(async () => {}),
 }));
 vi.mock('@/lib/storage/server', () => ({
   createServerStorageFacade: () => ({
@@ -311,7 +312,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   // The real constants (catalog batch size and so on) reach this test through the public shop's "ORDER <CODE>" hook.
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
-  META_API_VERSION: 'v21.0',
+  META_API_VERSION: 'v27.0',
   getMediaUrl: vi.fn(),
   downloadMedia: vi.fn(),
 }));
@@ -1015,8 +1016,10 @@ describe('inbound webhook: business-scoped user IDs (#519)', () => {
     expect(h.state.contactUpdates[0]).toMatchObject({ phone: '16505551234' });
   });
 
-  it('drops a delivery that carries neither key rather than inventing a contact', async () => {
+  it('records a delivery that carries neither key as unroutable rather than inventing a contact', async () => {
     mockFindExistingContact.mockResolvedValue(null);
+    const { recordUnroutableWebhook } = await import('@/lib/repositories/routing');
+    vi.mocked(recordUnroutableWebhook).mockClear();
 
     await runWebhook(
       {
@@ -1032,6 +1035,10 @@ describe('inbound webhook: business-scoped user IDs (#519)', () => {
     expect(h.state.upsertCalls).toHaveLength(0);
     expect(h.dispatchInboundToFlows).not.toHaveBeenCalled();
     expect(h.runAutomationsForTrigger).not.toHaveBeenCalled();
+    // Counted for the platform console with ids and an enum only, never the text or name.
+    expect(recordUnroutableWebhook).toHaveBeenCalledTimes(1);
+    expect(recordUnroutableWebhook).toHaveBeenCalledWith(expect.objectContaining({ field: 'messages', event: 'MESSAGE_NO_SENDER', reason: 'unhandled' }));
+    expect(JSON.stringify(vi.mocked(recordUnroutableWebhook).mock.calls)).not.toMatch(/who am i|Nobody|ANON/);
     // The durable receipt HTTP contract is tested separately; processing an
     // unusable identity performs no domain side effects and does not throw.
   });

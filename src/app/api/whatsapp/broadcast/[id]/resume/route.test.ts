@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
@@ -13,8 +13,11 @@ const h = vi.hoisted(() => ({
   permissionDenied: false,
   permissionChecks: [] as unknown[][],
   recipients: [] as Record<string, unknown>[],
+  templates: [] as Record<string, unknown>[],
   unpaused: [] as unknown[][],
   steps: [] as string[],
+  releases: [] as unknown[][],
+  release: { outcome: { released: [], refused: [], held: [], holdReason: null }, templateStatus: null } as Record<string, unknown>,
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -25,17 +28,24 @@ vi.mock('@/lib/auth/account', () => ({
     db: {
       from(table: string) {
         const filters: Record<string, unknown> = {};
+        const excluded: Record<string, unknown> = {};
         let update: Record<string, unknown> | null = null;
         const source = () => table === 'broadcasts' ? (h.broadcast ? [h.broadcast] : []) : table === 'whatsapp_config' ? h.numbers
-          : table === 'broadcast_recipients' ? h.recipients : [];
+          : table === 'broadcast_recipients' ? h.recipients : table === 'message_templates' ? h.templates : [];
+        // The RETRYABLE_RECIPIENT_FILTER `.or()`: rows Meta refused for good (131049, 131026) are not counted.
+        let finalExcluded = false;
         const rows = () => source().filter((r) => Object.entries(filters).every(([k, v]) =>
-          k === 'account_id' || (Array.isArray(v) ? v.includes(r[k]) : v === null ? r[k] == null : r[k] === v)));
+          k === 'account_id' || (Array.isArray(v) ? v.includes(r[k]) : v === null ? r[k] == null : r[k] === v))
+          && Object.entries(excluded).every(([k, v]) => r[k] !== v)
+          && !(finalExcluded && (r.error_code === 131049 || r.error_code === 131026)));
         const b: Record<string, unknown> = {
           select: () => b,
           update: (row: Record<string, unknown>) => { update = row; return b; },
           eq: (field: string, value: unknown) => { filters[field] = value; return b; },
           in: (field: string, value: unknown[]) => { filters[field] = value; return b; },
           is: (field: string, value: unknown) => { filters[field] = value; return b; },
+          neq: (field: string, value: unknown) => { excluded[field] = value; return b; },
+          or: (expr: string) => { finalExcluded = expr.includes('error_code.neq.131049'); return b; },
           single: async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: 'none' } }),
           maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
           then: (resolve: (r: { data: unknown[]; count: number; error: null }) => unknown) => {
@@ -57,8 +67,16 @@ vi.mock('@/lib/auth/permissions', () => ({
   },
 }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => { h.enqueued.push(args); h.steps.push('enqueue'); return 'job-1'; } }));
+// The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
+const ab = vi.hoisted(() => ({ unavailable: false, lost: null as string | null }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
+}));
+
+vi.mock('@/lib/broadcasts/awaiting-template', () => ({
+  releaseAwaitingCampaignNow: async (...args: unknown[]) => { h.releases.push(args); return h.release; },
 }));
 
 import { POST } from './route';
@@ -75,7 +93,7 @@ const connected = { id: A, phone_number_id: '1000', access_token: 'enc', status:
 const disconnected = { ...connected, access_token: '', status: 'disconnected', is_default: false };
 
 describe('POST /api/whatsapp/broadcast/[id]/resume for a held campaign', () => {
-  beforeEach(() => { h.enqueued = []; h.numbers = [connected]; h.permissionDenied = false; h.permissionChecks = []; h.recipients = []; });
+  beforeEach(() => { h.enqueued = []; h.numbers = [connected]; h.permissionDenied = false; h.permissionChecks = []; h.recipients = []; h.templates = []; });
 
   it('requires campaigns.send for the caller and queues nothing when it is turned off', async () => {
     h.broadcast = { id: 'b-1', status: 'sending', scheduled_at: null, whatsapp_config_id: A };
@@ -144,6 +162,7 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for a held campaign', () => {
 describe('POST /api/whatsapp/broadcast/[id]/resume confirmation count (audit findings 11, 12, 15)', () => {
   beforeEach(() => {
     h.enqueued = []; h.numbers = [connected]; h.permissionDenied = false; h.permissionChecks = [];
+    h.templates = [];
     h.broadcast = { id: 'b-1', status: 'sent', scheduled_at: null, whatsapp_config_id: A };
   });
   const row = (status: string, extra: Record<string, unknown> = {}) =>
@@ -184,6 +203,45 @@ describe('POST /api/whatsapp/broadcast/[id]/resume confirmation count (audit fin
   it('answers 0 when nothing is in scope', async () => {
     h.recipients = [row('sent')];
     expect(await (await resume('failed')).json()).toMatchObject({ resuming: 0, remaining: 0 });
+  });
+
+  it("leaves Meta's final refusals for a person (131049, 131026) out of Retry failed", async () => {
+    h.recipients = [row('failed'), row('failed', { error_code: 131049 }), row('failed', { error_code: 131026 }), row('failed', { error_code: 131048 })];
+    expect(await (await resume('failed')).json()).toMatchObject({ resuming: 2, remaining: 0 });
+  });
+
+  it('refuses to resume while Meta has the template paused, disabled or rejected, and queues nothing', async () => {
+    h.broadcast = { ...(h.broadcast ?? {}), template_name: 'promo', template_language: 'en_US' };
+    for (const status of ['PAUSED', 'DISABLED', 'REJECTED']) {
+      h.templates = [{ id: 't-1', user_id: 'u-1', account_id: 'acct', name: 'promo', language: 'en_US', body_text: 'Hi', status }];
+      h.recipients = [row('failed')];
+      const res = await resume('failed');
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'template_unavailable' });
+    }
+    // An A/B campaign is refused for its version B too.
+    h.templates[0].status = 'APPROVED';
+    ab.unavailable = true;
+    expect((await resume('failed')).status).toBe(409);
+    expect(h.enqueued).toEqual([]);
+    ab.unavailable = false;
+    expect((await resume('failed')).status).toBe(202);
+  });
+
+  it('leaves out the failed people of a lost A/B version whose template is paused, and says so when nobody else is left', async () => {
+    h.broadcast = { id: 'b-1', status: 'sending', scheduled_at: null, whatsapp_config_id: A };
+    h.enqueued = [];
+    const failed = (variant_id: string) => ({ broadcast_id: 'b-1', status: 'failed', outcome_uncertain_at: null, variant_id });
+    h.recipients = [failed('lost'), failed('lost'), failed('won')];
+    ab.lost = 'lost';
+    try {
+      expect(await (await resume('failed')).json()).toMatchObject({ resuming: 1, remaining: 0 });
+      h.enqueued = [];
+      h.recipients = [failed('lost')];
+      const refused = await resume('failed');
+      expect([refused.status, (await refused.json()).code]).toEqual([409, 'template_unavailable']);
+      expect(h.enqueued).toEqual([]);
+    } finally { ab.lost = null; }
   });
 });
 
@@ -229,5 +287,68 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for paused and Instagram camp
     }), { params: Promise.resolve({ id: 'b-1' }) });
     expect(res.status).toBe(202);
     expect(h.enqueued[0][1]).toEqual({ broadcastId: 'b-1', scope: 'pending' });
+  });
+});
+
+// Not behind TEMPLATE_APPROVAL_AUTOSEND_ENABLED: it is unset in this file, and the guards still hold.
+describe('POST resume for a campaign set up on a template in review', () => {
+  const one = [{ id: 'b-1', name: 'C', userId: 'u-1' }];
+  const result = (templateStatus: string | null, outcome: Record<string, unknown> = {}) =>
+    ({ templateStatus, outcome: { released: [], refused: [], held: [], holdReason: null, ...outcome } });
+  beforeEach(() => {
+    h.enqueued = []; h.unpaused = []; h.releases = []; h.numbers = [connected]; h.permissionDenied = false; h.templates = [];
+    h.recipients = [{ id: 'r-1', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }, { id: 'r-2', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }];
+    h.broadcast = { id: 'b-1', status: 'paused', pause_reason: 'awaiting_template', scheduled_at: null, whatsapp_config_id: A };
+  });
+  afterEach(() => {
+    // Whatever the answer, the generic resume path is never reached.
+    expect(h.unpaused).toEqual([]);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it.each([
+    ['template_pending', result('PENDING')],
+    ['template_missing', result(null)],
+    ['template_changed', result('APPROVED', { refused: one })],
+    ['campaign_held', result('APPROVED', { held: one, holdReason: 'number' })],
+    ['conflict', result('APPROVED')],
+  ])('answers 409 %s', async (code, release) => {
+    h.release = release;
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code });
+    expect(h.releases).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
+  });
+
+  it('promises an automatic start only with the approval switch on', async () => {
+    h.release = result('PENDING');
+    expect((await (await resume()).json()).error).toContain('Press Resume again once it is approved');
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    expect((await (await resume()).json()).error).toContain('sends by itself once it is approved');
+    vi.unstubAllEnvs();
+  });
+
+  it('answers 202 with the waiting recipients once the release started it', async () => {
+    h.release = result('APPROVED', { released: one });
+    const res = await resume();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ success: true, queued: true, resuming: 2, remaining: 0 });
+  });
+
+  it('never starts a campaign whose template Meta changed', async () => {
+    h.broadcast = { ...h.broadcast, pause_reason: 'template_changed' };
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'template_changed' });
+    expect(h.releases).toEqual([]);
+  });
+
+  it('keeps the permission check and answers an unknown campaign with 404', async () => {
+    h.permissionDenied = true;
+    expect((await resume()).status).toBe(403);
+    h.permissionDenied = false;
+    h.broadcast = null;
+    expect((await resume()).status).toBe(404);
+    expect(h.releases).toEqual([]);
   });
 });

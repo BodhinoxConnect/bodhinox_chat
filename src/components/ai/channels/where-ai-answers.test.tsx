@@ -18,7 +18,7 @@ const render = (node: React.ReactNode) => renderToStaticMarkup(
 const noop = () => {};
 const view = (over: Partial<AiChannelsView> = {}): AiChannelsView => ({
   can_edit: true, ai_active: true, configured: true, plan_ai: true, instagram_available: true,
-  channel_on: { whatsapp: true, instagram: true },
+  channel_on: { whatsapp: true, instagram: true }, webchat: { available: false, on: false },
   agents: [
     { id: 'a1', name: 'Assistant', enabled: true, is_default: true, channels: ['whatsapp', 'instagram'] },
     { id: 'a2', name: 'Sales agent', enabled: true, is_default: false, channels: ['whatsapp'] },
@@ -57,9 +57,9 @@ describe('Where the AI answers (Channels tab)', () => {
 
   it('says what to do when nothing is set up, and disables every switch', () => {
     const html = render(<WhereAiAnswersList view={view({ configured: false })} onSave={noop} onOpenSetup={noop} />);
-    expect(html).toContain('Not set up: add a model in Setup first.');
-    expect(html).toContain('Open Setup');
-    expect(html).toContain('Not set up: add a model in Setup');
+    expect(html).toContain('Not set up: add a model in Settings › AI setup first.');
+    expect(html).toContain('Open setup');
+    expect(html).toContain('Not set up: add a model in Settings › AI setup');
     expect(switches(html).every((s) => s.includes('disabled'))).toBe(true);
   });
 
@@ -102,7 +102,7 @@ describe('AI master switch line', () => {
 
   it('cannot be switched on before setup, and offers Setup to an admin', () => {
     const html = render(<AiMasterSwitch view={view({ configured: false })} onChange={noop} onOpenSetup={noop} />);
-    expect(html).toContain('Open Setup');
+    expect(html).toContain('Open setup');
     expect(switches(html)[0]).toContain('disabled');
   });
 });

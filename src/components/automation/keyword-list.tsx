@@ -5,10 +5,11 @@
  * both channels, in one table. Each row says how the word is matched, where it is listened for
  * (a DM, a comment, a story reply, a Live comment), the channel, the automation it starts and
  * whether that automation is live. A word that starts two live automations on the same channel
- * is flagged, so one message does not set off both. "New keyword" makes a flow that starts on
+ * is flagged, so one message does not set off both. "Add keyword" makes a flow that starts on
  * the word and opens it. Reads the same APIs as the Automation list; they enforce role and tenancy.
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -121,13 +122,13 @@ export function KeywordList() {
   );
 
   return (
-    // The Inbox shell, as My Automations: a rail (desktop), a slim bar with the list's search, then soft rows.
-    <div className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="keywords-page">
+    // The Inbox shell, as Automations: a rail (desktop), a slim bar with the list's search, then soft rows.
+    <div data-support-area="automation.keywords" className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="keywords-page">
       <h1 className="sr-only">{t('title')}</h1>
       <div className="flex min-h-0 flex-1">
-        {!empty && <AutomationRail entries={railEntries} />}
+        {!empty && <div data-support-area="automation.keywords.rail" className="contents"><AutomationRail entries={railEntries} /></div>}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
+          <div data-tuck="" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-4 py-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
               {!empty && (
                 <>
@@ -229,7 +230,7 @@ export function KeywordList() {
   );
 }
 
-/** A filter pill, outlined like My Automations' (phones and tablets; the rail has these on desktop). */
+/** A filter pill, outlined like Automations' (phones and tablets; the rail has these on desktop). */
 function Chip({ active, onClick, label, warn = false }: { active: boolean; onClick: () => void; label: string; warn?: boolean }) {
   return (
     <button type="button" aria-pressed={active} onClick={onClick}
@@ -241,7 +242,7 @@ function Chip({ active, onClick, label, warn = false }: { active: boolean; onCli
   );
 }
 
-/** "New keyword": the word, how it matches and the channel; makes a flow that starts on it. */
+/** "Add keyword": the word, how it matches and the channel; makes a flow that starts on it. */
 function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
   open: boolean;
   channels: Channel[];
@@ -297,9 +298,9 @@ function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
             <div role="radiogroup" aria-labelledby="new-keyword-match" className="grid grid-cols-2 gap-1 rounded-xl bg-muted/50 p-1">
               {MATCH_CHOICES.map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={match === m} onClick={() => setMatch(m)}
-                  className={cn('flex h-9 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
+                  className={cn('flex min-h-9 min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
                     match === m ? 'bg-card font-semibold text-foreground shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground')}>
-                  <span className="min-w-0 flex-1 truncate">{t(`match.${m}`)}</span>
+                  <span className="min-w-0 flex-1 leading-tight">{t(`match.${m}`)}</span>
                   {match === m && <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
                 </button>
               ))}
@@ -308,7 +309,8 @@ function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
           {channels.length > 1 && (
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-semibold text-foreground">{t('channel')}</span>
-              <div role="radiogroup" aria-label={t('channel')} className="inline-flex w-fit gap-0.5 rounded-xl bg-muted p-[3px]">
+              <div role="radiogroup" aria-label={t('channel')} className="relative inline-flex w-fit gap-0.5 rounded-xl bg-muted p-[3px]">
+                <SlidingPill />
                 {channels.map((c) => (
                   <button key={c} type="button" role="radio" aria-checked={channel === c} onClick={() => setChannel(c)}
                     className={cn('inline-flex h-[30px] items-center gap-2 rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary',

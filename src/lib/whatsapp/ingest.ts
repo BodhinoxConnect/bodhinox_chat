@@ -1,5 +1,5 @@
 import { getWorkerPrisma } from "@/lib/db/prisma";
-import { withTenant } from "@/lib/db/tenant";
+import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
 import { NotDispatchedError, UncertainDispatchError } from "@/lib/jobs/dispatch";
 import { LONG_RETRY_ATTEMPTS } from "@/lib/jobs/retry";
 import { conversationLaneKey } from "@/lib/jobs/lanes";
@@ -12,6 +12,11 @@ import { notifyAssignedMessage } from "@/lib/notifications/emit";
 import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferralSummary } from "@/lib/meta-ads/referrals";
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
+import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
+import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
+import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
+import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
+import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
 
 export interface IngestInboundInput {
   accountId: string; userId: string; contactId: string; conversationId: string;
@@ -51,6 +56,8 @@ export interface MessageActionsPayload {
    * Absent on jobs queued before it existed and on messages without a referral.
    */
   adReferral?: AdReferralSummary;
+  /** spam-a: the chat was in Spam when this message arrived, so "Not spam" before the job runs does not replay it. */
+  spam?: true;
 }
 export interface StatusActionsPayload {
   kind: "status"; messageId: string; accountId: string; conversationId: string;
@@ -58,86 +65,124 @@ export interface StatusActionsPayload {
 }
 export type InboundActionsPayload = MessageActionsPayload | StatusActionsPayload;
 
+export type IngestInboundResult = { messageId: string; inserted: boolean; isFirstInboundMessage: boolean };
+
 /** Message identity, unread state and follow-up work commit together. */
-export async function ingestInboundMessage(input: IngestInboundInput): Promise<{ messageId: string; inserted: boolean; isFirstInboundMessage: boolean }> {
-  const result = await withTenant({ accountId: input.accountId, userId: input.userId, role: "owner" }, async tx => {
-    const conversation = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM conversations
-      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
-    if (!conversation.length) throw new Error("Inbound conversation is unavailable");
-    const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
-      WHERE account_id=${input.accountId}::uuid AND conversation_id=${input.conversationId}::uuid AND sender_type='customer') AS is_first`;
-    if (input.formReply) {
-      // The response row commits with the message, so a redelivery stores neither twice.
-      const recorded = await recordFormResponse(tx, { accountId: input.accountId, contactId: input.contactId,
-        conversationId: input.conversationId, messageId: input.metaMessageId, ...input.formReply });
-      const form: InboundFormPayload = { form_id: recorded.formId, form_name: recorded.formName, answers: input.formReply.answers,
-        trusted: recorded.trusted, flow_run_id: recorded.flowRunId, node_key: recorded.nodeKey };
-      input = { ...input, contentText: formSummaryText(recorded.formName, recorded.definition, input.formReply.answers),
-        interactivePayload: { form } };
-    }
-    let order: OrderMessagePayload | null = null;
-    if (input.order) {
-      order = { order_id: randomUUID(), ...(await withProductNames(tx, input.accountId, input.order)) };
-      input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
-    }
-    const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
-      content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
-      VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'customer',${input.contentType},${input.contentText},
-        ${input.mediaUrl},${input.mediaType},${input.metaMessageId},'delivered',${input.createdAt},${input.replyToMessageId}::uuid,${input.interactiveReplyId},
-        ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb)
-      ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id`;
-    if (!inserted.length) {
-      const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM messages WHERE account_id=${input.accountId}::uuid
-        AND conversation_id=${input.conversationId}::uuid AND message_id=${input.metaMessageId}`;
-      if (!existing.length) throw new Error("Inbound message identity could not be resolved");
-      return { messageId: existing[0].id, inserted: false, isFirstInboundMessage: false };
-    }
-    if (order) await recordWhatsAppOrder(tx, { accountId: input.accountId, orderId: order.order_id, metaMessageId: input.metaMessageId,
-      contactId: input.contactId, conversationId: input.conversationId, whatsappConfigId: input.whatsappConfigId ?? null, order });
-    // Pure DB work under a savepoint; never throws, so a bad referral cannot drop the message.
-    // A redelivery returned above, and ON CONFLICT makes the insert idempotent as well.
-    const referralId = input.referral ? await recordReferralTx(tx, { accountId: input.accountId, contactId: input.contactId,
-      conversationId: input.conversationId, messageId: inserted[0].id, waMessageId: input.metaMessageId,
-      whatsappConfigId: input.whatsappConfigId ?? null, referral: input.referral }) : null;
-    if (input.formReply) {
-      // A no-op unless Meta ads, CAPI and automatic lead events are on. The WhatsApp message id is the submission's key.
-      await queueConversionEventTx(tx, { accountId: input.accountId, eventName: "LeadSubmitted", source: "form",
-        sourceId: input.metaMessageId, contactId: input.contactId });
-    }
-    const payload: MessageActionsPayload = {
-      kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
-      contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
-      contentType: input.contentType, contentText: input.contentText, interactiveReplyId: input.interactiveReplyId,
-      ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
-      ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
-      ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),
-      ...(referralId && input.referral ? { adReferral: toAdReferralSummary(referralId, input.referral) } : {}),
-      wasContactCreated: input.wasContactCreated, wasConversationCreated: input.wasConversationCreated,
-      isFirstInboundMessage: first[0].is_first,
-    };
-    await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
-      last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
-      status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
-      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
-    // Sequences set to "Exit when replied" stop with the message (WhatsApp and Instagram both land here).
-    await exitSequencesFor(tx, { accountId: input.accountId, contactId: input.contactId, reason: "replied", at: input.createdAt });
-    // Keyed by conversation: the worker runs one conversation's actions one at a time, oldest first.
-    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
-      VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
-      ON CONFLICT(dedupe_key) DO NOTHING`;
-    // The assignee's "new message" alert commits with the message (debounced per conversation).
-    await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
-      contactId: input.contactId, messageId: inserted[0].id });
-    return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
-  }, getWorkerPrisma());
+export async function ingestInboundMessage(input: IngestInboundInput): Promise<IngestInboundResult> {
+  const result = await withTenant({ accountId: input.accountId, userId: input.userId, role: "owner" },
+    tx => ingestInboundMessageTx(tx, input), getWorkerPrisma());
   // order.created is recorded in the event feed by the orders trigger, in the order's own
   // transaction, and delivered by the events.dispatch job (src/lib/events/dispatch.ts).
   return result;
 }
 
+/**
+ * The body of ingestInboundMessage, on a caller's tenant transaction (worker client, owner role), so
+ * a channel that creates its contact and conversation first (website chat) commits all of it at once.
+ */
+export async function ingestInboundMessageTx(tx: TenantTransaction, input: IngestInboundInput): Promise<IngestInboundResult> {
+  const conversation = await tx.$queryRaw<{ id: string; channel: string; spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }[]>`SELECT
+    id,channel,spam_at,spam_cleared_at,assigned_agent_id FROM conversations
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
+  if (!conversation.length) throw new Error("Inbound conversation is unavailable");
+  const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
+    WHERE account_id=${input.accountId}::uuid AND conversation_id=${input.conversationId}::uuid AND sender_type='customer') AS is_first`;
+  if (input.formReply) {
+    // The response row commits with the message, so a redelivery stores neither twice.
+    const recorded = await recordFormResponse(tx, { accountId: input.accountId, contactId: input.contactId,
+      conversationId: input.conversationId, messageId: input.metaMessageId, ...input.formReply });
+    const form: InboundFormPayload = { form_id: recorded.formId, form_name: recorded.formName, answers: input.formReply.answers,
+      trusted: recorded.trusted, flow_run_id: recorded.flowRunId, node_key: recorded.nodeKey };
+    input = { ...input, contentText: formSummaryText(recorded.formName, recorded.definition, input.formReply.answers),
+      interactivePayload: { form } };
+  }
+  let order: OrderMessagePayload | null = null;
+  if (input.order) {
+    order = { order_id: randomUUID(), ...(await withProductNames(tx, input.accountId, input.order)) };
+    input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
+  }
+  const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
+    content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
+    VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'customer',${input.contentType},${input.contentText},
+      ${input.mediaUrl},${input.mediaType},${input.metaMessageId},'delivered',${input.createdAt},${input.replyToMessageId}::uuid,${input.interactiveReplyId},
+      ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb)
+    ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id`;
+  if (!inserted.length) {
+    const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM messages WHERE account_id=${input.accountId}::uuid
+      AND conversation_id=${input.conversationId}::uuid AND message_id=${input.metaMessageId}`;
+    if (!existing.length) throw new Error("Inbound message identity could not be resolved");
+    return { messageId: existing[0].id, inserted: false, isFirstInboundMessage: false };
+  }
+  if (order) await recordWhatsAppOrder(tx, { accountId: input.accountId, orderId: order.order_id, metaMessageId: input.metaMessageId,
+    contactId: input.contactId, conversationId: input.conversationId, whatsappConfigId: input.whatsappConfigId ?? null, order });
+  // Pure DB work under a savepoint; never throws, so a bad referral cannot drop the message.
+  // A redelivery returned above, and ON CONFLICT makes the insert idempotent as well.
+  const referralId = input.referral ? await recordReferralTx(tx, { accountId: input.accountId, contactId: input.contactId,
+    conversationId: input.conversationId, messageId: inserted[0].id, waMessageId: input.metaMessageId,
+    whatsappConfigId: input.whatsappConfigId ?? null, referral: input.referral }) : null;
+  if (input.formReply) {
+    // A no-op unless Meta ads, CAPI and automatic lead events are on. The WhatsApp message id is the submission's key.
+    await queueConversionEventTx(tx, { accountId: input.accountId, eventName: "LeadSubmitted", source: "form",
+      sourceId: input.metaMessageId, contactId: input.contactId });
+  }
+  // spam-a (WhatsApp only): the chat is in Spam already, or this message breaks one of the workspace's rules.
+  const spamOn = spamProtectionEnabled() && conversation[0].channel === "whatsapp";
+  const spamRule = spamOn ? await spamRuleFor(tx, input, conversation[0]) : null;
+  const spam = spamOn && (conversation[0].spam_at !== null || spamRule !== null);
+  const payload: MessageActionsPayload = {
+    kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
+    contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
+    contentType: input.contentType, contentText: input.contentText, interactiveReplyId: input.interactiveReplyId,
+    ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
+    ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
+    ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),
+    ...(referralId && input.referral ? { adReferral: toAdReferralSummary(referralId, input.referral) } : {}),
+    wasContactCreated: input.wasContactCreated, wasConversationCreated: input.wasConversationCreated,
+    isFirstInboundMessage: first[0].is_first,
+    ...(spam ? { spam: true as const } : {}),
+  };
+  // A spam chat keeps the message but asks for nobody: no unread count, a closed one stays closed, no alert below.
+  if (spam) await tx.$executeRaw`UPDATE conversations SET unread_count=0,
+    last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
+    spam_at=COALESCE(spam_at,NOW()),spam_reason=COALESCE(spam_reason,${spamRule}),updated_at=NOW()
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  else await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
+    last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
+    status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  // Sequences set to "Exit when replied" stop with the message (WhatsApp and Instagram both land here).
+  await exitSequencesFor(tx, { accountId: input.accountId, contactId: input.contactId, reason: "replied", at: input.createdAt });
+  // Keyed by conversation: the worker runs one conversation's actions one at a time, oldest first.
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
+    VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+  // The assignee's "new message" alert commits with the message (debounced per conversation).
+  if (!spam) await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
+    contactId: input.contactId, messageId: inserted[0].id });
+  return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
+}
+
+/**
+ * The spam rule a new message breaks, or null (spam-a). Only text a person typed, in the last day (an imported history
+ * never counts), in a chat nobody has: never one a person took out of Spam, and never a button, form, cart or ad reply.
+ */
+async function spamRuleFor(tx: TenantTransaction, input: IngestInboundInput,
+  chat: { spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }): Promise<SpamRule | null> {
+  if (chat.spam_at || chat.spam_cleared_at || chat.assigned_agent_id) return null;
+  if (!input.contentText || input.interactiveReplyId || input.templateQuickReply || input.formReply || input.order || input.referral) return null;
+  if (Date.now() - input.createdAt.getTime() > 86_400_000) return null;
+  const { detectSpamTx } = await import("@/lib/inbox/spam/detect");
+  return detectSpamTx(tx, { accountId: input.accountId, contactId: input.contactId,
+    conversationId: input.conversationId, text: input.contentText });
+}
+
 export interface ProviderStatus {
   id: string; status: string; timestamp: string;
   errors?: Array<{ code: number; title: string; error_data?: { details?: string } }>;
+  /** Meta's pricing object (per-message pricing): `{ billable, pricing_model, type, category }`. */
+  pricing?: MetaStatusPricing;
+  /** Meta sets type 'payment' on WhatsApp Pay status entries (captured, pending, failed). */
+  type?: string;
 }
 
 /** A callback can beat the sender's local commit; the durable receipt must retry. */
@@ -160,6 +205,9 @@ export const STATUS_PERSISTENCE_GRACE_MS = 20_000;
 
 /** Predicates are evaluated on the locked current row, so reordered concurrent events cannot regress status. */
 export async function applyProviderStatus(accountId: string, event: ProviderStatus, now: Date = new Date()): Promise<void> {
+  // A payment status (WhatsApp Pay) is a payment event about the order_details
+  // message, not its delivery: its 'failed' must never mark the bubble failed.
+  if (event.type === 'payment') return;
   if (!["sent", "delivered", "read", "failed"].includes(event.status)) return;
   const when = new Date(Number(event.timestamp) * 1000);
   if (!Number.isFinite(when.getTime())) throw new Error("Invalid provider status timestamp");
@@ -184,6 +232,13 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         read_at=CASE WHEN ${event.status}='read' THEN COALESCE(read_at,${when}) ELSE read_at END
         WHERE account_id=${accountId}::uuid AND message_id=${event.id}`;
     }
+    // Meta's pricing for the message, from the first status that shows it reached the customer
+    // (delivered, or read when that arrived first); a later status never overwrites it.
+    const pricing = event.status === "delivered" || event.status === "read" ? statusPricing(event.pricing) : null;
+    if (pricing) {
+      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}
+        WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND pricing_category IS NULL`;
+    }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${event.status},
       error_code=CASE WHEN ${event.status}='failed' THEN ${failure?.code ?? null} ELSE error_code END,
       error_title=CASE WHEN ${event.status}='failed' THEN ${failure?.title ?? null} ELSE error_title END,
@@ -193,21 +248,40 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         (${event.status}<>'failed' AND array_position(ARRAY['sending','sent','delivered','read'],${event.status})
           > array_position(ARRAY['sending','sent','delivered','read'],status)))
       RETURNING id,conversation_id`;
-    await tx.$executeRaw`UPDATE broadcast_recipients SET status=${event.status},
+    const recipients = await tx.$queryRaw<{ id: string }[]>`UPDATE broadcast_recipients SET status=${event.status},
       sent_at=CASE WHEN ${event.status}='sent' THEN ${when} ELSE sent_at END,
       delivered_at=CASE WHEN ${event.status}='delivered' THEN ${when} ELSE delivered_at END,
       read_at=CASE WHEN ${event.status}='read' THEN ${when} ELSE read_at END,
-      error_message=CASE WHEN ${event.status}='failed' THEN ${failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END
+      error_message=CASE WHEN ${event.status}='failed' THEN ${failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END,
+      error_code=CASE WHEN ${event.status}='failed' THEN ${Number.isSafeInteger(failure?.code) ? failure!.code : null}::int ELSE error_code END
       WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND
         ((${event.status}='failed' AND status IN ('pending','sent')) OR
         (${event.status}<>'failed' AND array_position(ARRAY['pending','sent','delivered','read','replied'],${event.status})
-          > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))`;
+          > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))
+      RETURNING id::text AS id`;
+    // Meta accepted a campaign message and then refused it for the spam limit or a payment problem: the
+    // campaigns it affects pause in this transaction, so the rest of their audience is not burnt.
+    const halt = event.status === "failed" ? haltReasonForCode(failure?.code) : null;
+    if (halt) {
+      const owners = await tx.$queryRaw<{ broadcast_id: string }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id
+        FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id}`;
+      for (const { broadcast_id } of owners) await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt });
+    }
     for (const row of updated) {
       const payload: StatusActionsPayload = { kind: "status", messageId: row.id, accountId,
         conversationId: row.conversation_id, metaMessageId: event.id, status: event.status };
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
         VALUES('inbound.actions',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`status:${row.id}:${event.status}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(row.conversation_id)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
+    // The campaign's failure tag (v1.3-p) follows the recipient in this transaction; last, so its short lock
+    // wait covers nothing else.
+    if (campaignFailureTagEnabled()) {
+      // A reply handled before this status already moved the row to replied, so the update above changed nothing.
+      const reached = recipients.length || (event.status !== "delivered" && event.status !== "read") ? recipients
+        : await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM broadcast_recipients
+            WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND status='replied'`;
+      await syncFailedTag(tx, accountId, reached.map((r) => r.id), event.status);
     }
   }, getWorkerPrisma());
 }

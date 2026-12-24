@@ -8,6 +8,7 @@ import type { AiConfig } from './types'
 import { InstagramError } from '@/lib/instagram/errors'
 
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }));
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 vi.mock('@/lib/billing/entitlements', async (original) => ({
   ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
@@ -52,6 +53,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: vi.fn(),
   conversationNumberDisconnected: h.conversationNumberDisconnected,
+  conversationNumberOnPhoneApp: vi.fn().mockResolvedValue(false),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: h.sendTypingIndicator }))
 vi.mock('./instagram-send', () => ({
@@ -79,7 +81,12 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { AI_AUTO_REPLY_BURST_JOB, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, recordUnreadableInbound } from './auto-reply'
+// The workspace's own holding message (resolveHoldingMessage) is what goes to the customer.
+const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will reply here soon.' }))
+vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
+const AI_HOLDING_MESSAGE = holding.text
+
+import { AI_AUTO_REPLY_BURST_JOB, dispatchInboundToAiReply, handleAutoReplyBurstJob, recordUnreadableInbound } from './auto-reply'
 import { INSTAGRAM_REPLY_RULE } from './agent-profile'
 
 const ARGS = { accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', configOwnerUserId: 'user-1', inboundMessageId: 'mid.in-1', routingChecked: true }

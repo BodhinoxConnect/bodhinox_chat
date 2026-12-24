@@ -1,17 +1,35 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
 
+import enMessages from '../../messages/en.json';
+import { coverage, HI_KEEP_ENGLISH, keysUnder, leaves, PART1_HI } from '@/lib/i18n/coverage';
+import { mergeMessages } from '@/lib/i18n/fallback';
+import { APP_LOCALES } from '@/lib/i18n/locales';
+
 // Locale dictionaries are hand-maintained. English is the source of
-// truth (src/i18n/request.ts falls back to en.json only when a whole
-// locale file is missing — there is no per-key fallback), so a key
-// that lands in en.json and not in a translation renders as a raw
-// keypath for users on that locale. This guards the parity.
+// truth. The core languages are loaded as they are (src/i18n/request.ts
+// merges English into the extra ones only), so a key that lands in en.json
+// and not in es, ko or pt renders as a raw keypath for users on that locale.
+// This guards the parity. Three groups:
+//   core (es, ko, pt)        every English key, strictly
+//   complete extra (hi)      every English key outside HI_KEEP_ENGLISH, and none
+//                            inside it: a pull request that adds an English key
+//                            adds its Hindi text too
+//   partial extra (the rest) may miss keys, which show in English; only a floor
+//                            on the daily screens
+// No language may add a key or change the placeholders.
 
 const MESSAGES_DIR = join(process.cwd(), 'messages');
 const SOURCE_LOCALE = 'en';
 const TRANSLATED_LOCALES = ['ko', 'pt', 'es'];
+/** Extra languages that are complete: they fail on a missing key as the core ones do, except for text that stays in English. */
+const STRICT_EXTRA_LOCALES = ['hi'];
+const PARTIAL_LOCALES = readdirSync(MESSAGES_DIR)
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => file.slice(0, -'.json'.length))
+  .filter((locale) => !(APP_LOCALES as readonly string[]).includes(locale));
 
 type Catalogue = Record<string, unknown>;
 
@@ -32,6 +50,10 @@ function loadLeaves(locale: string): Map<string, string> {
   };
   walk(loadCatalogue(locale), '');
   return out;
+}
+
+function missingOutsideKeepEnglish(en: Catalogue, translated: Catalogue): string[] {
+  return coverage(en, translated, Object.keys(en), HI_KEEP_ENGLISH).flatMap((part) => part.missing);
 }
 
 function loadKeys(locale: string): Set<string> {
@@ -263,10 +285,43 @@ describe('message catalogue parity', () => {
     expect(missing, `${locale}.json is missing these keys`).toEqual([]);
   });
 
-  it.each(TRANSLATED_LOCALES)('%s.json has no orphaned keys', (locale) => {
+  it.each([...TRANSLATED_LOCALES, ...PARTIAL_LOCALES])('%s.json has no orphaned keys', (locale) => {
     const translated = loadKeys(locale);
     const orphaned = [...translated].filter((k) => !source.has(k)).sort();
     expect(orphaned, `${locale}.json has keys absent from en.json`).toEqual([]);
+  });
+
+  it.each(PARTIAL_LOCALES)('%s.json holds non-empty strings only', (locale) => {
+    const bad: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (node && typeof node === 'object' && !Array.isArray(node)) for (const [k, v] of Object.entries(node)) walk(v, `${path}.${k}`);
+      else if (typeof node !== 'string' || !node) bad.push(path);
+    };
+    walk(loadCatalogue(locale), locale);
+    expect(bad).toEqual([]);
+  });
+
+  it.each(STRICT_EXTRA_LOCALES)('%s.json covers every en.json key outside HI_KEEP_ENGLISH', (locale) => {
+    expect(PARTIAL_LOCALES).toContain(locale);
+    expect(
+      missingOutsideKeepEnglish(loadCatalogue(SOURCE_LOCALE), loadCatalogue(locale)),
+      `${locale}.json is missing these keys: translate them, or add a text that customers receive to HI_KEEP_ENGLISH`,
+    ).toEqual([]);
+  });
+
+  it('the strict rule reports a new English key, and not one that stays in English', () => {
+    const en = { Inbox: { title: 'Inbox', added: 'New' }, AiHolding: { default: 'One moment' } };
+    expect(missingOutsideKeepEnglish(en, { Inbox: { title: 'इनबॉक्स' } })).toEqual(['Inbox.added']);
+    expect(missingOutsideKeepEnglish(en, { Inbox: { title: 'इनबॉक्स', added: 'नया' } })).toEqual([]);
+  });
+
+  // A floor, not 100%: batches that add English keys to these screens need not add the partial languages.
+  // `npm run i18n:coverage -- <locale> --check` is the exact check.
+  it.each(['de', 'fr', 'zh', 'ar'])('%s.json covers at least 95%% of the daily screens', (locale) => {
+    expect(PARTIAL_LOCALES).toContain(locale);
+    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue(locale), PART1_HI);
+    const sum = (key: 'done' | 'total') => parts.reduce((n, part) => n + part[key], 0);
+    expect(sum('done') / sum('total')).toBeGreaterThanOrEqual(0.95);
   });
 });
 
@@ -287,7 +342,7 @@ describe('message placeholder parity', () => {
     expect(withArgs.length).toBeGreaterThan(100);
   });
 
-  it.each(TRANSLATED_LOCALES)(
+  it.each([...TRANSLATED_LOCALES, ...PARTIAL_LOCALES])(
     '%s.json keeps every {argument}, plural branch and <tag> of en.json',
     (locale) => {
       const translated = loadLeaves(locale);
@@ -326,4 +381,45 @@ describe('message placeholder parity', () => {
       expect(mismatches, `${locale}.json placeholder mismatches`).toEqual([]);
     },
   );
+});
+
+describe('Arabic', () => {
+  it('ar.json leaves text that is sent to customers or saved alone', () => {
+    expect(keysUnder(loadCatalogue('ar'), HI_KEEP_ENGLISH)).toEqual([]);
+  });
+});
+
+describe('Hindi and text that customers receive', () => {
+  const en = loadCatalogue(SOURCE_LOCALE);
+  const hi = loadCatalogue('hi');
+
+  it('hi.json leaves text that is sent to customers or saved alone', () => {
+    expect(keysUnder(hi, HI_KEEP_ENGLISH)).toEqual([]);
+  });
+
+  // An English copy in hi.json looks untranslated to a reviewer, who would then translate a text customers receive.
+  it('hi.json holds no English sentence: it is translated, or left out through HI_KEEP_ENGLISH', () => {
+    const allowed = ['AiStudio.editor.keywordsPlaceholder', 'WebchatWidget.poweredBy'];
+    const source = leaves(en);
+    const copies = [...leaves(hi)].filter(([key, value]) => typeof value === 'string' && value === source.get(key)
+      && value.replace(/\{[^}]*\}/g, '').split(/\s+/).filter((word) => /[a-z]{2}/.test(word)).length > 3);
+    expect(copies.map(([key]) => key).filter((key) => !allowed.includes(key))).toEqual([]);
+  });
+
+  it('a Hindi screen still hands customers the English defaults', () => {
+    const merged = mergeMessages(en, hi) as typeof enMessages;
+    const defaults = (m: typeof enMessages) => [
+      m.Interactive.defaultListButton, m.Flows.editorState.defaultYes, m.Flows.editorState.defaultListButton,
+      m.Flows.builder.appointment.noSlots, m.AiHolding.default, m.AgentSetup.business.types.healthcare,
+      m.StarterAutomations, m.Flows.builder.appointment.staffAny, m.AiStudio.editor.sentence.name,
+      m.Commerce.documents.print.taxInvoice, m.Commerce.documents.print.gstin, m.Commerce.documents.print.total,
+      m.Commerce.storefrontLink.defaultMessage, m.Calls.permission.defaultBody, m.Calls.recording.settings.noticeDefault,
+      m.Webchat.settings.form.consentDefault, m.ShopMarketing.orderEmail.subject, m.OrderNotices.dispatched,
+      m.Validation.forms.defaults, m.Api.formsEndpoint, m.Inbox.sendPaymentLink.defaultMessage,
+      m.SettingsRedesign.consentKeywords.suggestedOptOut, m.SettingsRedesign.consentKeywords.suggestedOptIn,
+    ];
+    expect(defaults(merged)).toEqual(defaults(enMessages));
+    // The suggested agent name carries its own role word, so the translated role labels cannot reach it.
+    expect(createTranslator({ locale: 'hi', messages: merged, namespace: 'AiStudio' })('editor.sentence.name', { role: 'sales' })).toBe('Sales assistant');
+  });
 });

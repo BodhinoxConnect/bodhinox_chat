@@ -1,0 +1,130 @@
+/**
+ * Meta refusals that change how a campaign goes on, beyond the throttling codes broadcast-core retries.
+ *
+ * Halt the campaign (recipients not yet sent stay pending; Resume continues them, and the refused
+ * recipient's intent is 'failed', so Meta's definitive refusal is retried, never an uncertain send):
+ *   131048  spam rate limit on the number: every campaign sending from that number pauses.
+ *   131042  payment problem on the WhatsApp Business Account: every campaign sending from a number of
+ *           that WABA pauses, and the numbers show the problem in Settings for a day (PAYMENT_ISSUE).
+ *   132015, 132016 and a template stored as PAUSED, DISABLED or REJECTED: the campaign pauses.
+ *
+ * Final for the recipient (failed with a clear reason, left out of "Retry failed", campaign goes on):
+ *   131049  Meta chose not to deliver: its marketing message limit for this person.
+ *   131026  the number cannot receive WhatsApp messages (not on WhatsApp, or an old app).
+ *
+ * The same codes reach us synchronously (deliverBroadcast) or later in a failed status webhook
+ * (ingest.applyProviderStatus); both paths call haltCampaigns inside a tenant transaction.
+ * Stored alert text is fixed English plus member-chosen names; nothing about recipients or messages.
+ */
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { versionStillNeeded } from '@/lib/broadcasts/ab-variants';
+import { createNotification } from '@/lib/inbox/notify';
+import { workspaceAdmins } from '@/lib/notifications/emit';
+import { MetaApiError } from './meta-api';
+import { haltReasonForCode, PAYMENT_ISSUE_EVENT, type CampaignHaltReason } from './send-refusal-codes';
+
+export * from './send-refusal-codes';
+
+/** A send error that halts the campaign, or null. */
+export function haltReasonFor(error: unknown): CampaignHaltReason | null {
+  return error instanceof MetaApiError ? haltReasonForCode(error.code) : null;
+}
+
+function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: string): { title: string; body: string } {
+  const campaigns = names.length === 1 ? `"${names[0]}"` : `${names.length} campaigns`;
+  const pending = 'The people not sent to yet stay pending; Resume sends to them.';
+  if (reason === 'spam_limit')
+    return {
+      title: 'Campaign paused: Meta spam rate limit',
+      body: `Meta stopped messages from ${numberLabel} because too many recent messages were not engaged with (code 131048). ` +
+        `${campaigns} paused. ${pending} Wait for the number's quality to recover, or send to fewer people per day.`,
+    };
+  if (reason === 'payment_issue')
+    return {
+      title: 'Campaigns paused: WhatsApp payment problem',
+      body: 'Meta refused messages because of a payment problem on your WhatsApp Business Account (code 131042). ' +
+        'Meta bills you directly: fix the payment method in WhatsApp Manager, Payment settings. ' +
+        (names.length ? `${campaigns} paused. ${pending}` : 'Campaigns from this account pause until it is fixed.'),
+    };
+  return {
+    title: 'Campaign paused: template unavailable',
+    body: `The template of ${campaigns} is paused, disabled or rejected by Meta. ${pending} ` +
+      'Wait for Meta to reactivate it, or duplicate the campaign with an approved template.',
+  };
+}
+
+export interface HaltTarget {
+  /** The campaign that was refused (always paused when still sending). */
+  broadcastId?: string;
+  reason: CampaignHaltReason;
+  /** template_unavailable: every sending campaign using this template pauses. */
+  templateName?: string;
+  templateLanguage?: string | null;
+}
+
+/**
+ * Pause the campaigns a refusal affects (only those still 'sending'), audit each, mark the WABA's
+ * numbers for a payment problem, and alert owners and admins once per pause. Runs in the caller's
+ * tenant transaction. Returns the ids of the campaigns it paused.
+ */
+export async function haltCampaigns(tx: TenantTransaction, accountId: string, target: HaltTarget): Promise<string[]> {
+  const { reason } = target;
+  const broadcastId = target.broadcastId ?? null;
+  // The sending number of the refused campaign (spam limit and payment problem are per number / per WABA).
+  const [origin] = broadcastId
+    ? await tx.$queryRaw<{ whatsapp_config_id: string | null; waba_id: string | null; display_name: string | null }[]>`
+        SELECT b.whatsapp_config_id::text AS whatsapp_config_id, w.waba_id, w.display_name FROM broadcasts b
+        LEFT JOIN whatsapp_config w ON w.account_id=b.account_id AND w.id=b.whatsapp_config_id
+        WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid`
+    : [];
+  let numberIds: string[] = [];
+  if (reason === 'spam_limit' && origin?.whatsapp_config_id) numberIds = [origin.whatsapp_config_id];
+  if (reason === 'payment_issue' && origin?.waba_id) {
+    numberIds = (await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM whatsapp_config WHERE account_id=${accountId}::uuid AND waba_id=${origin.waba_id}`).map((row) => row.id);
+  } else if (reason === 'payment_issue' && origin?.whatsapp_config_id) numberIds = [origin.whatsapp_config_id];
+  const template = reason === 'template_unavailable' && target.templateName ? target.templateName : null;
+
+  const paused = await tx.$queryRaw<{ id: string; name: string | null; paused_at: Date }[]>`
+    UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=${reason}, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND status='sending' AND (
+      id=${broadcastId}::uuid
+      OR whatsapp_config_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(numberIds)}::jsonb))
+      OR (${template}::text IS NOT NULL AND channel='whatsapp' AND template_name=${template}
+        AND template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text)
+      -- An A/B campaign that (still) sends the template as one of its versions.
+      OR (${template}::text IS NOT NULL AND EXISTS (SELECT 1 FROM broadcast_variants v
+        WHERE v.account_id=broadcasts.account_id AND v.broadcast_id=broadcasts.id AND v.template_name=${template}
+          AND v.template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text AND ${versionStillNeeded})))
+    RETURNING id::text AS id, name, paused_at`;
+  for (const row of paused)
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${accountId}::uuid,NULL,'campaigns.paused_by_meta',${row.id},${JSON.stringify({ broadcast_id: row.id, reason })}::jsonb)`;
+
+  // Settings shows the payment problem on each number of the WABA for a day; a refusal after that marks
+  // it again (and alerts again). Never written over an issue Meta itself reported that is still live.
+  let flagged = 0;
+  if (reason === 'payment_issue' && numberIds.length)
+    flagged = await tx.$executeRaw`UPDATE whatsapp_config SET meta_account_event=${PAYMENT_ISSUE_EVENT}, meta_account_detail=NULL,
+        meta_account_event_at=now(), meta_account_until=now() + interval '24 hours'
+      WHERE account_id=${accountId}::uuid
+        AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(numberIds)}::jsonb))
+        AND (meta_account_event IS NULL OR (meta_account_until IS NOT NULL AND meta_account_until <= now()))`;
+
+  if (!paused.length && !flagged) return [];
+  const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
+    origin?.display_name?.trim() || 'your WhatsApp number');
+  const first = paused[0];
+  await createNotification(tx, {
+    accountId,
+    userIds: await workspaceAdmins(tx, accountId),
+    event: reason === 'template_unavailable' ? 'template_rejected' : 'number_quality',
+    title,
+    body,
+    link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
+    // One alert per real transition: a pause happens once per campaign until it is resumed.
+    dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
+    whatsappConfigId: reason === 'template_unavailable' ? null : origin?.whatsapp_config_id ?? null,
+  });
+  return paused.map((row) => row.id);
+}

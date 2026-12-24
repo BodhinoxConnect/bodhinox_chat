@@ -41,7 +41,7 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
 export async function pauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='paused', paused_at=now(), updated_at=now()
+      UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='sending' AND kind<>'api'
       RETURNING id`;
     if (!rows.length) {
@@ -55,13 +55,15 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 
 /**
  * Put a paused campaign back to 'sending' so the next dispatch pass may run.
- * False when it is not paused. The caller queues the pass.
+ * False when it is not paused, or when it was set up on a template in review (v1.3-b): that one starts only
+ * through its release (awaiting-template). The caller queues the pass.
  */
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
+        AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
     if (!rows.length) return false;
     await audit(tx, scope, 'campaigns.resumed', broadcastId);
@@ -96,7 +98,7 @@ export interface CancelRemainingResult {
  * "Cancel remaining": stop a sending or paused dashboard campaign for good.
  * One transaction: the campaign row is locked and moved to 'cancelled' (the
  * dispatcher reads that before every recipient and broadcastDispatchable
- * refuses it, so no later pass sends), then every pending recipient without an
+ * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
  * reconciliation; nothing clears an intent here. Returns null when the
@@ -106,7 +108,7 @@ export interface CancelRemainingResult {
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='cancelled', paused_at=NULL, updated_at=now()
+      UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND kind<>'api'
       RETURNING id`;
     if (!rows.length) {
@@ -125,7 +127,7 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
     const held = JSON.stringify(open.map((row) => row.recipient_id).filter((id) => UUID.test(id)));
     const cancelled = await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='cancelled', error_message=NULL
-      WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
+      WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')
         AND id NOT IN (SELECT value::uuid FROM jsonb_array_elements_text(${held}::jsonb))`;
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM broadcast_recipients

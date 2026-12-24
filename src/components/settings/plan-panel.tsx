@@ -1,69 +1,58 @@
 'use client';
 
-// Settings → Plan & usage: the workspace plan, its features and how much
-// of each limit is used. Read-only; plans change through billing (the hint
-// points there only while platform billing is configured).
+// Settings → Plan & usage, under the Your plan card (BillingSection view="plan"): the
+// usage of the plan's limits, then what the plan includes, by group. Read-only; the plan changes from the Your plan card.
 
-import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { authFetch } from '@/lib/auth/client';
 import { FEATURE_GROUPS } from '@/lib/billing/entitlements-catalogue';
 import { usePlanState } from '@/lib/billing/client';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
-import { SettingsPanelHead } from './settings-panel-head';
 import { UsageMeters } from './billing/usage-meters';
-import { SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsAdvanced, SettingsGroup, SettingsLoading } from './settings-row';
 
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
   const groups = useTranslations('Plan.groups');
   const tp = useTranslations('Plan');
   const { plan, reload } = usePlanState();
-  const [billingConfigured, setBillingConfigured] = useState(false);
 
-  useEffect(() => {
-    let live = true;
-    authFetch('/api/billing/prices', { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ configured?: unknown }>) : null))
-      .then((body) => { if (live) setBillingConfigured(body?.configured === true); })
-      .catch(() => { if (live) setBillingConfigured(false); });
-    return () => { live = false; };
-  }, []);
+  if (plan === undefined) return <SettingsLoading rows={4} />;
+  if (plan === null) return <InlineError message={t('loadFailed')} onRetry={reload} />;
 
   return (
-    <section className="max-w-3xl animate-in fade-in-50 space-y-4 duration-200">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
-      {plan === undefined ? (
-        <PageLoading rows={4} />
-      ) : plan === null ? (
-        <InlineError message={t('loadFailed')} onRetry={reload} />
-      ) : (
-        <>
-          <p className="text-sm font-semibold text-foreground" data-testid="plan-name">{t('current', { plan: plan.planName })}</p>
+    <div className="animate-in fade-in-50 space-y-8 duration-200">
+      <UsageMeters plan={plan} />
+      <SettingsAdvanced title={t('includedTitle')}>
+      <SettingsGroup testId="plan-features">
+        <div className={`${SETTINGS_ROW_HAIRLINE} gap-x-8 px-4 pt-5 sm:columns-2 xl:columns-3`}>
           {FEATURE_GROUPS.map((group) => (
-            <SettingsGroup key={group.id} title={groups(group.id)}>
-              {group.features.map((feature) => (
-                <GroupedListRow
-                  key={feature}
-                  leading={plan.features[feature] ? <Check className="size-4 text-emerald-500" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
-                  title={<span className={plan.features[feature] ? 'text-foreground' : 'text-muted-foreground'}>
-                    {t(`features.${feature}`)}
-                    {/* The check or cross is decorative; say it in words for screen readers. */}
-                    <span className="sr-only">, {tp(plan.features[feature] ? 'included' : 'notIncluded')}</span>
-                  </span>}
-                  subtitle={plan.overridden?.features.includes(feature) ? t('adjusted') : undefined}
-                />
-              ))}
-            </SettingsGroup>
+            <div key={group.id} className="break-inside-avoid pb-6">
+              <p className="text-sm font-semibold text-foreground">{groups(group.id)}</p>
+              <ul className="mt-2.5 space-y-2.5">
+                {group.features.filter((feature) => feature in plan.features).map((feature) => {
+                  const on = plan.features[feature];
+                  return (
+                    <li key={feature} className={`flex items-start gap-2.5 text-sm ${on ? 'text-foreground' : 'text-muted-foreground'}`}>
+                      <span aria-hidden className={`mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full ${on ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted'}`}>
+                        {on ? <Check className="size-3" strokeWidth={3} /> : <X className="size-3" />}
+                      </span>
+                      <span>
+                        {t(`features.${feature}`)}
+                        {/* The check or cross is decorative; say it in words for screen readers. */}
+                        <span className="sr-only">, {tp(on ? 'included' : 'notIncluded')}</span>
+                        {plan.overridden?.features.includes(feature) && <span className="block text-xs text-muted-foreground">{t('adjusted')}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           ))}
-          <UsageMeters plan={plan} />
-          <p className="text-xs text-muted-foreground" data-testid="plan-upgrade-hint">{t(billingConfigured ? 'upgradeHintBilling' : 'upgradeHint')}</p>
-        </>
-      )}
-    </section>
+        </div>
+      </SettingsGroup>
+      </SettingsAdvanced>
+    </div>
   );
 }

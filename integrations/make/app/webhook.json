@@ -1,0 +1,212 @@
+{
+  "name": "events",
+  "label": "Bodhinox Connect events",
+  "type": "web",
+  "connection": "bodhinox-connect",
+  "parameters": [
+    {
+      "name": "event",
+      "type": "select",
+      "label": "Event",
+      "required": true,
+      "options": [
+        {
+          "label": "Message received",
+          "value": "message.received",
+          "nested": [
+            {
+              "name": "channels",
+              "type": "select",
+              "multiple": true,
+              "label": "Channels",
+              "default": [
+                "whatsapp"
+              ],
+              "help": "Which conversations start the scenario.",
+              "options": [
+                {
+                  "label": "WhatsApp",
+                  "value": "whatsapp"
+                },
+                {
+                  "label": "Instagram",
+                  "value": "instagram"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Conversation created",
+          "value": "conversation.created",
+          "nested": [
+            {
+              "name": "channels",
+              "type": "select",
+              "multiple": true,
+              "label": "Channels",
+              "default": [
+                "whatsapp"
+              ],
+              "help": "Which conversations start the scenario.",
+              "options": [
+                {
+                  "label": "WhatsApp",
+                  "value": "whatsapp"
+                },
+                {
+                  "label": "Instagram",
+                  "value": "instagram"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Conversation assigned",
+          "value": "conversation.assigned",
+          "nested": [
+            {
+              "name": "channels",
+              "type": "select",
+              "multiple": true,
+              "label": "Channels",
+              "default": [
+                "whatsapp"
+              ],
+              "help": "Which conversations start the scenario.",
+              "options": [
+                {
+                  "label": "WhatsApp",
+                  "value": "whatsapp"
+                },
+                {
+                  "label": "Instagram",
+                  "value": "instagram"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Conversation closed",
+          "value": "conversation.closed",
+          "nested": [
+            {
+              "name": "channels",
+              "type": "select",
+              "multiple": true,
+              "label": "Channels",
+              "default": [
+                "whatsapp"
+              ],
+              "help": "Which conversations start the scenario.",
+              "options": [
+                {
+                  "label": "WhatsApp",
+                  "value": "whatsapp"
+                },
+                {
+                  "label": "Instagram",
+                  "value": "instagram"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Contact created",
+          "value": "contact.created"
+        },
+        {
+          "label": "Tag added to contact",
+          "value": "contact.tag_added"
+        },
+        {
+          "label": "Deal created",
+          "value": "deal.created"
+        },
+        {
+          "label": "Order created",
+          "value": "order.created"
+        },
+        {
+          "label": "Order paid",
+          "value": "order.paid"
+        },
+        {
+          "label": "Payment link paid",
+          "value": "payment_link.paid"
+        },
+        {
+          "label": "Appointment booked",
+          "value": "appointment.booked"
+        },
+        {
+          "label": "Flow completed",
+          "value": "flow.completed",
+          "nested": [
+            {
+              "name": "channels",
+              "type": "select",
+              "multiple": true,
+              "label": "Channels",
+              "default": [
+                "whatsapp"
+              ],
+              "help": "Which conversations start the scenario.",
+              "options": [
+                {
+                  "label": "WhatsApp",
+                  "value": "whatsapp"
+                },
+                {
+                  "label": "Instagram",
+                  "value": "instagram"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Form submitted",
+          "value": "form.submitted"
+        },
+        {
+          "label": "Broadcast completed",
+          "value": "broadcast.completed"
+        }
+      ]
+    }
+  ],
+  "communication": {
+    "output": "{{body}}"
+  },
+  "attach": {
+    "url": "/webhooks",
+    "method": "POST",
+    "body": {
+      "url": "{{webhook.url}}",
+      "events": [
+        "{{parameters.event}}"
+      ],
+      "channels": "{{if(length(parameters.channels) > 0, parameters.channels, undefined)}}"
+    },
+    "response": {
+      "data": {
+        "id": "{{body.data.id}}",
+        "secret": "{{body.data.secret}}"
+      }
+    },
+    "log": {
+      "sanitize": [
+        "request.headers.authorization",
+        "response.body.data.secret"
+      ]
+    }
+  },
+  "detach": {
+    "url": "/webhooks/{{webhook.id}}",
+    "method": "DELETE"
+  }
+}

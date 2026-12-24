@@ -22,6 +22,8 @@ const tenant = vi.hoisted(() => ({
   sql: [] as string[],
   params: [] as unknown[][],
   fail: false,
+  /** Rows the 410 switch-off changes: 0 when the endpoint's URL was changed meanwhile. */
+  switched: 1,
   recipients: [] as { user_id: string; in_app: boolean; email: boolean }[],
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker-prisma' }));
@@ -44,10 +46,18 @@ vi.mock('@/lib/db/tenant', () => ({
       },
       $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
         record(strings, ...values);
-        return 2;
+        return strings.join('?').includes("disabled_reason='receiver_gone'") ? tenant.switched : 2;
       },
     });
   },
+}));
+
+const stored = vi.hoisted(() => ({
+  store: vi.fn<(...args: unknown[]) => Promise<void>>(), load: vi.fn<(...args: unknown[]) => Promise<string | null>>(),
+  remove: vi.fn<(...args: unknown[]) => Promise<void>>(), release: vi.fn<(...args: unknown[]) => Promise<void>>(),
+}));
+vi.mock('@/lib/webhooks/failed-payloads', () => ({
+  storeFailedPayload: stored.store, loadFailedPayload: stored.load, deleteFailedPayload: stored.remove, releaseResendClaim: stored.release,
 }));
 
 import {
@@ -123,6 +133,7 @@ beforeEach(() => {
   tenant.sql = [];
   tenant.params = [];
   tenant.fail = false;
+  tenant.switched = 1;
   tenant.recipients = [];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -269,11 +280,155 @@ describe('deliverQueuedWebhook', () => {
     errors.mockRestore();
   });
 
+  describe('HTTP 410', () => {
+    const gone = (calls: Calls, disabled: boolean) => deliverQueuedWebhook(
+      makeDb([{ id: 'g', url: 'https://g.test/hook', secret: 's' }], calls, disabled), '22222222-2222-4222-8222-222222222222',
+      { endpointId: 'g', event: 'message.received', payload: '{}' });
+    beforeEach(() => { sf.fetch.mockResolvedValue({ ok: true, status: 410, contentType: '', body: '' }); });
+
+    it('switches the endpoint off at once, says why, sends one notice and is not retried', async () => {
+      tenant.recipients = [{ user_id: '33333333-3333-4333-8333-333333333333', in_app: true, email: false }];
+      const calls = emptyCalls();
+      await expect(gone(calls, false)).resolves.toBeUndefined();
+      expect(calls.rpcs).toHaveLength(1);
+      expect(calls.rpcs[0].args).toMatchObject({ p_http_status: 410, p_delivered: false, p_min_failures: MIN_FAILURES_BEFORE_DISABLE, p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES });
+      const marks = tenant.sql.filter((sql) => sql.includes("disabled_reason='receiver_gone'"));
+      expect(marks).toHaveLength(1);
+      expect(marks[0]).toContain('AND url=?');
+      const notices = tenant.sql.flatMap((sql, i) => (sql.includes('INSERT INTO notifications(') ? [tenant.params[i].map(String)] : []));
+      expect(notices).toHaveLength(1);
+      expect(notices[0].some((v) => v.includes('no longer wants these events'))).toBe(true);
+    });
+
+    it('is an ordinary, retried failure when the endpoint no longer has that URL', async () => {
+      tenant.switched = 0;
+      await expect(gone(emptyCalls(), false)).rejects.toThrow('Webhook delivery failed');
+      expect(tenant.sql.some((sql) => sql.includes('INSERT INTO notifications('))).toBe(false);
+    });
+
+    it('is retried when switching it off fails, and logs no URL', async () => {
+      tenant.fail = true;
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await expect(gone(emptyCalls(), false)).rejects.toThrow('Webhook delivery failed');
+      expect(errors.mock.calls.flat().join(' ')).not.toContain('g.test');
+      errors.mockRestore();
+    });
+
+    it.each([404, 429, 500])('a %i keeps the 15 failures over 24 hours and is retried', async (status) => {
+      sf.fetch.mockResolvedValue({ ok: true, status, contentType: '', body: '' });
+      const calls = emptyCalls();
+      await expect(gone(calls, false)).rejects.toThrow('Webhook delivery failed');
+      expect(calls.rpcs[0].args).toMatchObject({ p_min_failures: MIN_FAILURES_BEFORE_DISABLE, p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES });
+    });
+  });
+
   it('skips an endpoint that is no longer active without sending or logging', async () => {
     const calls = emptyCalls();
     await deliverQueuedWebhook(makeDb([], calls), 'acct-1', { endpointId: 'z', event: 'message.received', payload: '{}' });
     expect(sf.fetch).not.toHaveBeenCalled();
     expect(calls.rpcs).toHaveLength(0);
+  });
+});
+
+describe('failed payloads and Resend (v1.3-o)', () => {
+  const PAYLOAD = JSON.stringify({ id: DELIVERY_ID, data: { text: 'नमस्ते' } });
+  const endpoint = [{ id: 'a', url: 'https://a.test/hook', secret: 's1' }];
+  const first = { endpointId: 'a', event: 'message.received', payload: PAYLOAD };
+  const resend = { endpointId: 'a', event: 'message.received', failedPayloadId: 'row-1' };
+  const run = (job: Record<string, unknown>, last: boolean, rows: Row[] = endpoint, calls = emptyCalls()) =>
+    deliverQueuedWebhook(makeDb(rows, calls), 'acct-1', job, last ? 10 : 1, last);
+  const status = (code: number) => sf.fetch.mockResolvedValue({ ok: true, status: code, contentType: '', body: '' });
+  beforeEach(() => {
+    vi.stubEnv('API_LOGS_ENABLED', 'true');
+    for (const fn of [stored.store, stored.remove, stored.release]) fn.mockReset().mockResolvedValue(undefined);
+    stored.load.mockReset().mockResolvedValue(PAYLOAD);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps the payload only after the last attempt failed', async () => {
+    status(500);
+    await expect(run(first, false)).rejects.toThrow('Webhook delivery failed');
+    expect(stored.store).not.toHaveBeenCalled();
+    await expect(run(first, true)).rejects.toThrow('Webhook delivery failed');
+    expect(stored.store.mock.calls).toEqual([['acct-1', 'a', DELIVERY_ID, 'message.received', PAYLOAD]]);
+    status(200);
+    await run(first, true);
+    expect(stored.store).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing when the receiver unsubscribed with a 410, but does when its URL had been changed', async () => {
+    status(410);
+    await run(first, true);
+    expect(stored.store).not.toHaveBeenCalled();
+    tenant.switched = 0;
+    await expect(run(first, true)).rejects.toThrow('Webhook delivery failed');
+    expect(stored.store).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reports the delivery failure when the payload cannot be kept', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    status(500);
+    stored.store.mockRejectedValue(new Error(PAYLOAD));
+    await expect(run(first, true)).rejects.toThrow('Webhook delivery failed');
+    expect(errors.mock.calls).toEqual([['[webhooks] stored payload update failed for', 'a']]);
+    errors.mockRestore();
+  });
+
+  it('resends the same bytes and event id with a fresh signature, through the same address check, then forgets them', async () => {
+    status(200);
+    const calls = emptyCalls();
+    await run(resend, false, endpoint, calls);
+    expect(stored.load).toHaveBeenCalledWith('acct-1', 'row-1');
+    expect(isDeliverableUrl).toHaveBeenLastCalledWith('https://a.test/hook');
+    const [, opts] = sf.fetch.mock.calls[0];
+    expect(opts.body).toBe(PAYLOAD);
+    expect(Math.abs(Number(/^t=(\d+),/.exec(opts.headers['X-Wacrm-Signature'])![1]) - Date.now() / 1000)).toBeLessThan(5);
+    expect(calls.rpcs[0].args).toMatchObject({ p_delivery_id: DELIVERY_ID, p_delivered: true });
+    expect(stored.remove.mock.calls).toEqual([['acct-1', 'row-1']]);
+    expect(stored.release).not.toHaveBeenCalled();
+  });
+
+  it('frees the Resend button only once the resend has finally failed', async () => {
+    status(500);
+    await expect(run(resend, false)).rejects.toThrow();
+    expect(stored.release).not.toHaveBeenCalled();
+    await expect(run(resend, true)).rejects.toThrow();
+    expect(stored.release.mock.calls).toEqual([['acct-1', 'row-1']]);
+    expect(stored.store).not.toHaveBeenCalled();
+    expect(stored.remove).not.toHaveBeenCalled();
+  });
+
+  it('frees it when the last attempt ends in any other error, and not before', async () => {
+    stored.load.mockRejectedValue(new Error('database unavailable'));
+    await expect(run(resend, false)).rejects.toThrow('database unavailable');
+    expect(stored.release).not.toHaveBeenCalled();
+    await expect(run(resend, true)).rejects.toThrow('database unavailable');
+    expect(stored.release.mock.calls).toEqual([['acct-1', 'row-1']]);
+  });
+
+  it('frees it when the endpoint is off or answers 410', async () => {
+    await run(resend, false, []);
+    expect(sf.fetch).not.toHaveBeenCalled();
+    expect(stored.release).toHaveBeenCalledTimes(1);
+    status(410);
+    await run(resend, false);
+    expect(stored.release).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing when the stored payload is gone or the switch was turned off', async () => {
+    stored.load.mockResolvedValue(null);
+    await run(resend, false);
+    expect(stored.release).toHaveBeenCalledTimes(1);
+    vi.stubEnv('API_LOGS_ENABLED', '');
+    stored.load.mockClear();
+    await run(resend, false);
+    expect(stored.load).not.toHaveBeenCalled();
+    expect(stored.release).toHaveBeenCalledTimes(2);
+    expect(sf.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a job with neither a payload nor a stored one', async () => {
+    await expect(run({ endpointId: 'a', event: 'message.received' }, false)).rejects.toThrow('Invalid delivery job');
   });
 });
 
@@ -334,6 +489,19 @@ describe('dispatchWebhookEvent', () => {
       data: { x: 1 },
     });
     expect(JSON.parse(jobs[1][1].payload as string).id).toBe(payload.id);
+  });
+  it('keeps the body byte for byte: the same keys in the same order, channel only on channel events', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-16T10:00:00.000Z') });
+    try {
+      const db = makeDb([{ id: 'a', url: 'https://a.test', secret: 's1' }], emptyCalls());
+      await dispatchWebhookEvent(db, 'acct-1', 'message.received', { x: 1 });
+      await dispatchWebhookEvent(db, 'acct-1', 'order.paid', { y: 2 });
+      const [first, second] = vi.mocked(enqueueJob).mock.calls.map((call) => call[1].payload as string);
+      expect(first).toBe(`{"id":"${JSON.parse(first).id}","event":"message.received","occurred_at":"2026-12-16T10:00:00.000Z","account_id":"acct-1","channel":"whatsapp","data":{"x":1}}`);
+      expect(second).toBe(`{"id":"${JSON.parse(second).id}","event":"order.paid","occurred_at":"2026-12-16T10:00:00.000Z","account_id":"acct-1","data":{"y":2}}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('propagates queue persistence failure so durable processing can retry', async () => {
     vi.mocked(enqueueJob).mockRejectedValueOnce(new Error('Queue unavailable'));

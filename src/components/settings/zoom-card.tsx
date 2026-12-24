@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, Unplug, Video } from "lucide-react";
+import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -130,10 +130,9 @@ export function ZoomCard() {
 
   return (
     <SettingsGroup
-      title={<span className="inline-flex items-center gap-2"><Video className="size-4" aria-hidden="true" /> {t("title")}</span>}
       footer={t("description")}
       action={state?.available && state.status !== "active" && canEdit ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
           {state.status === "token_invalid" ? t("reconnect") : t("connect")}
         </Button>
@@ -145,7 +144,7 @@ export function ZoomCard() {
       {state && (
         <>
           <GroupedListRow
-            title={t("title")}
+            title={t("statusRow")}
             subtitle={!state.available ? t("unavailableHelp")
               : state.status === "token_invalid" ? t("reconnectHelp")
               : state.connected_at && stored ? t("connectedOn", { date: formatWith(state.connected_at, { dateStyle: "medium" }) })

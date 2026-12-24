@@ -14,7 +14,10 @@
 //      fallback when no flow takes the comment). Otherwise a comment rule
 //      matches and queues instagram.private_reply as before. Either path queues
 //      one job per comment (dedupe igpr:<event id>) and sends at most one
-//      private reply (intent ig_private_reply:<comment id>);
+//      private reply (intent ig_private_reply:<comment id>). igp-a: a reply under
+//      another comment is stored with its parent_comment_id and, when the account
+//      ignores replies (switch on), takes none of these paths. igp-e: nor does one that the
+//      account's rules hide (a link, a blocked word), which queues the hide instead;
 //   3b. Stage 3: a comment on the account's Instagram Live (the live_comments
 //      field, sent only while live) is recorded the same way and offered to
 //      the live ig_live_comment flows only (a person's first matching comment
@@ -25,6 +28,12 @@
 //      ig_ref and ad_click flows from it) and its ref is saved on the
 //      contact's Instagram identity (last_ref); a referral that arrives alone,
 //      with no message, only updates an identity that already exists;
+//   3d. v2.4-a: "Run on recent comments" (comment-catchup.ts) records an older comment through the same
+//      recordComment (recordCatchupComment): the same unique row, sender lock, repeat rule, blocked check and
+//      igpr job, offered to the one automation the admin chose only (no legacy rule, no auto-hide). The row
+//      keeps the comment's own Meta time as commented_at (the 7-day private-reply window is measured from it;
+//      received_at stays the insertion time) and names the run (catchup_run_id). A comment the webhook stored
+//      while nothing took it (no_rule) is claimed instead. A comment that automation does not take is left as it was;
 //   4. counts every other event type as "unsupported" on the account.
 // Identity (CRM-02): a sender is found ONLY by (instagram_account_id, IGSID). A
 // new IGSID always gets a new phone-less contact; no phone, name, username,
@@ -42,9 +51,11 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
-import { instagramConfig, missingScopes } from './config';
+import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
+import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
+import { isOwnComment, ownCommentsKnown } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
@@ -54,6 +65,7 @@ import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
+import { captionCodeBinding } from './caption-codes';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -93,6 +105,12 @@ export interface ParsedComment {
   text: string;
   /** A comment on a Live broadcast (the live_comments field, Stage 3); `mediaId` is then the broadcast's media id. */
   live?: boolean;
+  /** The comment this one replies to (Meta's parent_id); null for a top-level comment, or when Meta does not say. */
+  parentCommentId: string | null;
+  /** The commenter's username, in memory only (isOwnComment): never stored, queued or logged. */
+  fromUsername?: string;
+  /** v2.4-c: Meta's media.ad_id when the comment was on an ad (digits only). Stored, never logged. */
+  adId?: string;
 }
 
 const obj = (value: unknown): Record<string, unknown> | null =>
@@ -124,6 +142,14 @@ const ATTACHMENT_TYPES: Record<string, IgContentType> = {
 
 /** Attachment types that mean "shared one of the account's posts to their story" (needs live capture). */
 const SHARE_TO_STORY_TYPES = new Set(['story_share', 'share_to_story']);
+
+/**
+ * v2.4-b: attachment types that mean "shared a post or reel into the DM". Meta: ig_post
+ * {ig_post_media_id, title, url}, ig_reel / reel {reel_video_id?, title, url}; the legacy share
+ * type is deprecated after 1 Feb 2026, and transition payloads carried both (share plus ig_post)
+ * in one message. Needs live capture; only the engine acts on it, behind IG_SHARE_TRIGGER_ENABLED.
+ */
+const SHARED_POST_TYPES = new Set(['ig_post', 'ig_reel', 'reel', 'share']);
 
 function referralOf(value: unknown): Record<string, string> | null {
   const r = obj(value);
@@ -172,10 +198,13 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
       ig: withExtra({ quick_reply: true }) }];
   const attachments = Array.isArray(message.attachments) ? message.attachments.slice(0, MAX_ATTACHMENTS) : [];
   if (attachments.length) {
+    // Only the first shared post of a message is marked, so a transition [share, ig_post] pair starts one run.
+    let sharedMarked = false;
     return attachments.map((raw, index) => {
       const a = obj(raw);
       const type = typeof a?.type === 'string' ? a.type : '';
-      const url = httpsUrl(obj(a?.payload)?.url);
+      const payload = obj(a?.payload);
+      const url = httpsUrl(payload?.url);
       const mapped = ATTACHMENT_TYPES[type];
       const messageId = index === 0 ? baseMid : `${baseMid}#${index}`;
       const caption = index === 0 ? text : null;
@@ -190,6 +219,19 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
       if (type === 'story_mention')
         return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
           ig: withExtra({ story_mention: true, ...(url ? { url } : {}) }) };
+      // A shared post or reel: stores the url and the shared_post marker only, never the title or media id.
+      if (SHARED_POST_TYPES.has(type)) {
+        // Switched off, a share without an https url stays 'unsupported' exactly as before v2.4-b.
+        const mediaId = instagramSharedPostTriggerEnabled() ? igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id) : null;
+        if (url || mediaId) {
+          const first = !sharedMarked;
+          sharedMarked = true;
+          return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
+            ig: withExtra({ ...(url ? { url } : {}), ...(first ? { shared_post: true } : {}) }) };
+        }
+        // Logged by type only: never the title, url or caption.
+        console.warn('[instagram] shared post without media', { type });
+      }
       if (!mapped || !url)
         return { messageId, contentType: 'unsupported' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
           ig: withExtra({ type: /^[a-z_]{1,32}$/.test(type) ? type : 'unknown' }) };
@@ -262,12 +304,18 @@ export function parseCommentChange(raw: unknown): ParsedComment | 'unsupported' 
   const value = obj(change.value);
   const commentId = igId(value?.id);
   if (!value || !commentId) return null;
+  const fromUsername = str(obj(value.from)?.username, 64);
+  // v2.4-c: Meta adds media.ad_id (with ad_title and original_media_id, never kept) to a comment on an ad.
+  const adId = igId(obj(value.media)?.ad_id);
   return {
     commentId,
     mediaId: igId(obj(value.media)?.id),
     fromIgsid: igId(obj(value.from)?.id),
     text: typeof value.text === 'string' ? value.text.slice(0, MAX_TEXT) : '',
     ...(change.field === 'live_comments' ? { live: true } : {}),
+    parentCommentId: igId(value.parent_id),
+    ...(fromUsername ? { fromUsername } : {}),
+    ...(adId ? { adId } : {}),
   };
 }
 
@@ -284,9 +332,16 @@ export function matchCommentRule(rules: readonly CommentRule[], comment: { media
 
 // ---------------------------------------------------------------- job
 
-interface Owner { accountId: string; instagramAccountId: string }
-/** `automate`: the plan includes Instagram. Without it inbound is still stored and routed, but no comment reply is queued. */
-interface AccountState { scopes: string[]; auditUserId: string | null; automate: boolean }
+export interface Owner { accountId: string; instagramAccountId: string }
+/**
+ * `automate`: the plan includes Instagram. Without it inbound is still stored and routed, but no comment reply is queued.
+ * `ignoreThreadReplies` (igp-a): the switch and the account's setting are on.
+ * `autoHide` (igp-e): the account's rules, or null when none applies (switch off, no rule set, or the plan lacks Instagram).
+ */
+interface AccountState {
+  scopes: string[]; auditUserId: string | null; automate: boolean; username: string | null; ignoreThreadReplies: boolean;
+  autoHide: AutoHideSettings | null;
+}
 
 async function markReceipt(receiptId: string, status: string): Promise<void> {
   await getWorkerPrisma().$executeRaw`UPDATE webhook_receipts SET status=${status}
@@ -362,17 +417,22 @@ const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T
 
 async function processEntry(owner: Owner, accountIgId: string, entry: Record<string, unknown>,
   assertLease: () => void): Promise<{ unsupported: number }> {
+  const threadReplySwitch = instagramIgnoreThreadRepliesEnabled();
   const state = await tenant(owner.accountId, async (tx): Promise<AccountState> => {
     // A plan without Instagram never drops inbound: messages and comments are stored and routed;
     // inbound.actions and recordComment skip automation, AI and outbound replies.
     const automate = (await getEntitlements(tx, owner.accountId)).features.instagram === true;
-    const [row] = await tx.$queryRaw<{ scopes: string[] | null; connected_by_user_id: string | null; owner_user_id: string | null }[]>`
-      SELECT a.scopes, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
+    const [row] = await tx.$queryRaw<{ scopes: string[] | null; connected_by_user_id: string | null; owner_user_id: string | null;
+      username: string | null; ignore_thread_replies: boolean; auto_hide_links: boolean; auto_hide_words: string[]; connection_kind: string | null }[]>`
+      SELECT a.scopes, a.username, a.ignore_thread_replies, a.auto_hide_links, a.auto_hide_words, a.connection_kind, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
       FROM instagram_accounts a JOIN accounts acc ON acc.id=a.account_id
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate };
+    const autoHide = automate && row && ownCommentsKnown(row.connection_kind, row.username) && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
+      ? { links: row.auto_hide_links, words: row.auto_hide_words } : null;
+    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate,
+      username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide };
   });
   if (!state.auditUserId) throw new Error('Instagram audit user could not be resolved');
   let unsupported = 0;
@@ -399,8 +459,10 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
       continue;
     }
     // The account's own comments (replies made in the Instagram app) never trigger a private reply.
-    if (comment.fromIgsid === accountIgId) continue;
-    await recordComment(owner, comment, state.automate);
+    if (isOwnComment(comment, accountIgId, state.username, threadReplySwitch)) continue;
+    // With igp-a off an own comment named by another id gets this far: it is never hidden (our own replies may carry links).
+    const autoHide = isOwnComment(comment, accountIgId, state.username, true) ? null : state.autoHide;
+    await recordComment(owner, comment, state.automate, state.ignoreThreadReplies, autoHide);
   }
   return { unsupported };
 }
@@ -418,9 +480,16 @@ async function resolveThread(owner: Owner, auditUserId: string, igsid: string): 
   return tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, igsid);
     let contactCreated = false;
-    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string }[]>`
-      SELECT id::text AS id, contact_id::text AS contact_id FROM contact_channel_identities
+    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string; nameless?: boolean }[]>`
+      SELECT id::text AS id, contact_id::text AS contact_id, (username IS NULL AND display_name IS NULL) AS nameless
+      FROM contact_channel_identities
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND external_id=${igsid}`;
+    if (identity?.nameless) {
+      // Meta refused the first profile read (or it failed): ask again on a later message, at most once a day.
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${INSTAGRAM_PROFILE_FETCH_JOB},${owner.accountId}::uuid,${JSON.stringify({ accountId: owner.accountId, identityId: identity.id })}::jsonb,
+          ${`igprofile:${identity.id}:${new Date().toISOString().slice(0, 10)}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
     if (!identity) {
       // A new IGSID always gets its own phone-less contact (CRM-02: never matched to an existing one).
       const [contact] = await tx.$queryRaw<{ id: string }[]>`
@@ -613,9 +682,13 @@ export interface CommentFlowOffer { choices: CommentFlowChoice[]; ruleSkipped: b
  * flow of this workspace only. A person's repeat comment on a post (this
  * account's comment events are the record) starts only flows whose trigger is
  * set to every matching comment (comment_frequency 'every_comment').
+ * igp-a: an earlier thread reply that was ignored (status 'none', whatever the setting is now) never makes this comment
+ * a repeat. While `ignoreReplies` is on, neither does one that started nothing before; one that was answered or queued
+ * always does, so nobody gets a second DM when the setting changes.
+ * igp-e: a comment that was hidden automatically started nothing, so it never makes this comment a repeat either.
  */
 async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
-  person: string): Promise<CommentFlowOffer> {
+  person: string, ignoreReplies: boolean, catchup = false): Promise<CommentFlowOffer> {
   const flows = await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], person);
   if (!flows.length) return { choices: [], ruleSkipped: false };
   // A person's repeat comment on a post starts only the flows set to every matching comment.
@@ -623,9 +696,17 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
   let repeatTaken = false;
   if (comment.mediaId) {
     const [earlier] = await tx.$queryRaw<{ found: boolean; flow_taken: boolean }[]>`SELECT
-      EXISTS(SELECT 1 FROM instagram_comment_events
+      EXISTS(SELECT 1 FROM instagram_comment_events e
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
-          AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid) AS found,
+          AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
+          AND (parent_comment_id IS NULL OR flow_run_id IS NOT NULL
+            OR NOT (private_reply_status='none' OR (${ignoreReplies}::boolean AND private_reply_status='no_rule')))
+          -- v2.4-a: for a catch-up, only a comment something took is earlier: comments stored before the automation
+          -- existed (no_rule) are what the run catches up, oldest first, so they never make each other repeats.
+          AND (NOT ${catchup}::boolean OR flow_run_id IS NOT NULL OR catchup_run_id IS NOT NULL
+            OR private_reply_status NOT IN ('no_rule','none'))
+          AND NOT (private_reply_status='none' AND EXISTS(SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id
+            AND x.instagram_account_id=e.instagram_account_id AND x.comment_id=e.comment_id AND x.source='auto'))) AS found,
       EXISTS(SELECT 1 FROM instagram_comment_events
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
@@ -633,7 +714,8 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     repeat = earlier?.found === true;
     repeatTaken = earlier?.flow_taken === true;
   }
-  const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text };
+  const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text,
+    adId: comment.adId ?? null, adCommentsEnabled: igAdCommentsEnabled() };
   const candidates: Array<CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }> = [];
   for (const flow of flows) {
     // Stage 5: each of the flow's ig_comment triggers (primary or extra); the best match speaks for the flow.
@@ -647,9 +729,13 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
         const [first] = await tx.$queryRaw<{ media_id: string | null }[]>`SELECT vars->>'ig_media_id' AS media_id
           FROM flow_runs WHERE account_id=${owner.accountId}::uuid AND flow_id=${flow.id}::uuid
             AND started_at >= ${new Date(config.next_after)} AND vars->>'ig_media_id' IS NOT NULL
+            AND vars->>'ig_ad_id' IS NULL
           ORDER BY started_at, id LIMIT 1`;
         resolvedNext = first?.media_id ?? null;
       }
+      // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
+      if (config.post_scope === 'caption_code') resolvedNext = igCaptionCodeEnabled() && typeof config.caption_code === 'string'
+        ? await captionCodeBinding(tx, owner.accountId, flow.id, config.caption_code, owner.instagramAccountId) : null;
       const match = commentMatchesTrigger(config, facts, resolvedNext);
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
       best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };
@@ -700,50 +786,123 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * runs exactly as before, except that a person a flow already answered on this
  * post gets no rule DM for a later comment there. The sender lock serialises
  * two comments by the same person, so only one of them is their first on a post.
+ * `ignoreReplies` (igp-a): a reply under another comment is stored and starts nothing. It keeps the status 'none' (every
+ * other comment leaves this function with another one), which still tells it apart once the setting is off.
+ * `autoHide` (igp-e): a comment its rules match is hidden, starts nothing and keeps the status 'none'. Not on a Live (Meta's
+ * hide is not confirmed there), not without a post id (the action needs one) and not while an admin's action on it is
+ * still queued: those go on as usual.
  */
-async function recordComment(owner: Owner, comment: ParsedComment, automate = true): Promise<void> {
-  await tenant(owner.accountId, async (tx) => {
+async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false,
+  autoHide: AutoHideSettings | null = null, catchup?: CatchupTarget): Promise<RecordOutcome> {
+  const ignored = ignoreReplies && comment.parentCommentId !== null;
+  const active = automate && !ignored;
+  return tenant(owner.accountId, async (tx): Promise<RecordOutcome> => {
     if (comment.fromIgsid) await lockInstagramSender(tx, owner.instagramAccountId, comment.fromIgsid);
-    const [event] = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid)
-      VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid})
+    const [event] = catchup
+      ? await recordCatchupEvent(tx, owner, comment, catchup)
+      : await tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id,ad_id)
+      VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId},${comment.adId ?? null})
       ON CONFLICT DO NOTHING RETURNING id::text AS id`;
-    if (!event) return;
+    if (!event) return 'exists';
     // Unified Login names a commenter by an id that differs from their DM IGSID; a
     // private reply taught us the IGSID once (adoptCommenterIgsid), so this
     // comment carries it and every identity lookup below uses it.
     const known = comment.fromIgsid ? await knownDmIgsid(tx, owner, comment.fromIgsid) : null;
     if (known) await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${known}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
+    const hideReason = autoHide && !comment.live && comment.mediaId ? autoHideReason(comment.text, autoHide) : null;
+    // Not queued (an admin's action on this comment is still waiting): it goes on as any other comment.
+    if (hideReason && await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason })) return 'other';
     const person = known ?? comment.fromIgsid;
     // Legacy comment rules are for posts: a Live comment never matches one. A plan without
     // Instagram stores the comment and queues no private reply (no rule, no flow).
-    const rules = comment.live || !automate ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
+    const rules = comment.live || !active || catchup ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND active
       ORDER BY created_at, id LIMIT 200`;
     // A comment without a sender id cannot get a private reply.
     const noFlows: CommentFlowOffer = { choices: [], ruleSkipped: false };
-    const offer = !comment.fromIgsid || !automate ? noFlows
+    const offer = !comment.fromIgsid || !active ? noFlows
       : comment.live ? await liveCommentFlowChoices(tx, owner, comment, event.id, person!)
-        : await commentFlowChoices(tx, owner, comment, event.id, person!);
+        : await commentFlowChoices(tx, owner, comment, event.id, person!, ignoreReplies, Boolean(catchup));
     // A flow already answered this person on this post: the rule never adds a second DM.
     const rule = comment.fromIgsid && !offer.ruleSkipped ? matchCommentRule(rules, comment) : null;
-    const flows = offer.choices;
+    // Catch-up: only the automation the admin chose, and only where the post is already known to fit.
+    const flows = catchup ? offer.choices.filter((c) => c.flowId === catchup.flowId && !c.check) : offer.choices;
+    // Not taken: the transaction rolls back, so no row is left and the comment stays free for live automations.
+    if (catchup && !flows.length) throw new CatchupNotTaken();
     const wanted = Boolean(rule) || flows.length > 0;
     // A contact the business blocked gets no automated DM (the private reply job checks again at send time).
     const blocked = wanted ? await senderBlocked(tx, owner, person!) : false;
     await tx.$executeRaw`UPDATE instagram_comment_events SET rule_id=${flows.length ? null : rule?.id ?? null}::uuid,
-      private_reply_status=${wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
+      private_reply_status=${ignored ? 'none' : wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
-    if (!wanted || blocked) return;
+    if (!wanted || blocked) return blocked ? 'blocked' : 'other';
     // Ids only: the comment text never leaves this transaction.
     const payload = flows.length
       ? { accountId: owner.accountId, eventId: event.id, flows, fallbackRuleId: rule?.id ?? null }
       : { accountId: owner.accountId, eventId: event.id };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       VALUES(${INSTAGRAM_PRIVATE_REPLY_JOB},${owner.accountId}::uuid,${JSON.stringify(payload)}::jsonb,
-        ${`igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+        ${catchup ? catchupJobKey(event.id, catchup.runId) : `igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    return 'queued';
   });
+}
+
+/**
+ * v2.4-a: a catch-up comment's private reply job. Its own key, because a claimed no_rule comment may already have a
+ * finished igpr:<event id> job (kept 30 days) that would swallow the insert and leave the comment queued for good.
+ * The DM itself stays once per comment (dispatchOnce ig_private_reply:<comment_id>); the run's queued_count reads this key.
+ */
+export const catchupJobKey = (eventId: string, runId: string): string => `igpr:${eventId}:catchup:${runId}`;
+
+/** v2.4-a: what a catch-up run asks of recordComment (comment-catchup.ts). `commentedAt`: the comment's Meta time. */
+export interface CatchupTarget { flowId: string; runId: string; commentedAt: Date }
+
+/**
+ * v2.4-a: the event a catch-up run answers, under the sender lock. A comment never stored is inserted (received_at now,
+ * commented_at its Meta time, so the owner's DM queue keeps insertion order while the 7-day window counts from the
+ * comment). A comment the webhook stored while nothing took it (no_rule: no flow run, no rule, no run, no private-reply
+ * intent) is claimed for the run, keeping its received_at. Anything else was handled: no row. The UPDATE locks the row,
+ * so a second run or job retry finds it claimed; a CatchupNotTaken later rolls the claim back.
+ */
+async function recordCatchupEvent(tx: TenantTransaction, owner: Owner, comment: ParsedComment, catchup: CatchupTarget): Promise<{ id: string }[]> {
+  const inserted = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id,commented_at,catchup_run_id)
+    VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId},
+      ${catchup.commentedAt}::timestamptz,${catchup.runId}::uuid)
+    ON CONFLICT DO NOTHING RETURNING id::text AS id`;
+  if (inserted.length) return inserted;
+  return tx.$queryRaw<{ id: string }[]>`
+    UPDATE instagram_comment_events e SET catchup_run_id=${catchup.runId}::uuid, commented_at=COALESCE(e.commented_at, ${catchup.commentedAt}::timestamptz)
+    WHERE e.account_id=${owner.accountId}::uuid AND e.instagram_account_id=${owner.instagramAccountId}::uuid AND e.comment_id=${comment.commentId}
+      AND e.private_reply_status='no_rule' AND e.flow_run_id IS NULL AND e.rule_id IS NULL AND e.catchup_run_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
+        AND o.idempotency_key=${`${owner.accountId}:ig_private_reply:`} || e.comment_id)
+    RETURNING e.id::text AS id`;
+}
+/**
+ * 'exists': already recorded (a live webhook or an earlier run); 'queued': its private reply job is queued;
+ * 'blocked': a blocked contact; 'not_taken' (catch-up only): the chosen automation does not take it, nothing kept;
+ * 'other': recorded, nothing queued (hidden automatically, no rule or flow).
+ */
+export type RecordOutcome = 'exists' | 'queued' | 'blocked' | 'not_taken' | 'other';
+
+class CatchupNotTaken extends Error {
+  constructor() { super('catch-up comment not taken'); this.name = 'CatchupNotTaken'; }
+}
+
+/**
+ * v2.4-a: records one older comment for a catch-up run through the live path (recordComment), offered to the run's
+ * automation only. Ids only: the comment text is matched in memory and never stored or logged.
+ */
+export async function recordCatchupComment(owner: Owner, comment: ParsedComment, catchup: CatchupTarget): Promise<RecordOutcome> {
+  try {
+    return await recordComment(owner, { ...comment, live: false }, true, false, null, catchup);
+  } catch (error) {
+    if (error instanceof CatchupNotTaken) return 'not_taken';
+    throw error;
+  }
 }
 
 /**

@@ -561,7 +561,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Shiprocket shipments on Pos
     expect(await one(`SELECT kind, status FROM shipment_exceptions WHERE shipment_id=$1`, [shipmentId])).toEqual({ kind: 'pickup_failed', status: 'open' });
 
     await expect(mod.retryPickup(asAgent, order)).rejects.toMatchObject({ status: 403 });
+    // Another workspace is refused while the pickup is retryable, by order and by shipment, and nothing is called.
     calls.length = 0;
+    await expect(mod.retryPickup(asB, order)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(mod.retryPickup(asB, order, shipmentId)).rejects.toMatchObject({ code: 'not_found' });
+    expect(calls).toEqual([]);
+    expect((await shipmentOf(order)).last_error_code).toBe('pickup_failed');
     routes['/courier/generate/pickup'] = [json({ message: 'still down' }, 500)];
     await expect(mod.retryPickup(asAdmin, order)).rejects.toMatchObject({ code: 'provider_unreachable' });
     expect((await shipmentOf(order)).last_error_code).toBe('pickup_failed');

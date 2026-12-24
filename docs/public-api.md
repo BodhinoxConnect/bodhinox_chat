@@ -50,6 +50,10 @@ it. Grant the minimum.
 | `conversations:read` | List and read conversations              |
 | `broadcasts:send`    | Launch broadcast campaigns               |
 | `webhooks:manage`    | Register and manage outbound webhooks    |
+| `calls:read`         | Read WhatsApp calls and call permissions |
+| `calls:write`        | Ask a contact for permission to call     |
+| `templates:read`     | List template names and their status     |
+| `flows:read`         | List flows and their status              |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -77,6 +81,20 @@ may be reworded.
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
 | 500    | `internal`     | Server error                                     |
+
+## Request ids and the request log
+
+While the installation has `API_LOGS_ENABLED=true`, every response
+carries an `X-Request-Id` header. It is always made by the server (one
+you send is ignored); quote it when you ask for support.
+
+Admins then see the past 30 days of calls in **Settings → API keys**, at
+most the newest 100,000 per workspace: time, key, method, route template
+(`/api/v1/contacts/:id`, never the real id), status, duration and request
+id. Request and response content, query strings, IP addresses and phone
+numbers are not stored. A call with an unknown key gets the header but no
+log entry, repeated `429` answers to one key are logged about once a
+minute, and in a busy moment some calls may be left out of the log.
 
 ## Rate limits
 
@@ -216,6 +234,69 @@ Both also carry `custom_fields`, an object keyed by custom field name.
 and a key may also be the field's id. An unknown or ambiguous key is a
 `400` and nothing is written.
 
+### `POST` / `DELETE /api/v1/contacts/{id}/tags`
+
+Add or remove tags by name and keep the contact's other tags. Scope:
+`contacts:write`. Body for both: `{ "tags": ["VIP", "Lead"] }`, 1 to 50
+names of at most 100 characters, matched whatever the case.
+
+- `POST` creates a missing tag. Each tag that is really added starts the
+  tag's rules and flows and sends `contact.tag_added`, as in the app.
+- `DELETE` ignores a name the contact does not carry.
+
+Both answer `200` with the contact. `404` for a contact outside your
+account; `400` for an unusable list, and then nothing is written.
+
+### `POST /api/v1/contacts/lookup`
+
+Find a contact by phone number. Scope: `contacts:read`. Body:
+`{ "phone": "+14155550123" }` (leading `+` and country code required). It
+is a `POST` so the number stays out of URLs and access logs. Answers `200`
+with the contact as `GET /api/v1/contacts/{id}` returns it, or `404` when
+there is none. It never creates a contact.
+
+### `GET /api/v1/tags` and `GET /api/v1/custom-fields`
+
+The workspace's tags and contact custom fields. Scope: `contacts:read`.
+[Paginated](#pagination), newest first. Archived tags are left out.
+
+```jsonc
+// tags
+{ "id": "…", "name": "VIP", "color": "#3b82f6", "category": null, "created_at": "…" }
+// custom-fields; options is null unless the field has choices
+{ "id": "…", "name": "City", "type": "text", "options": null, "created_at": "…" }
+```
+
+### `GET /api/v1/flows`
+
+The workspace's flows, without their steps. Scope: `flows:read`.
+[Paginated](#pagination). Optional `?status=` (`draft`, `active` or
+`paused`); only an active flow can be started. Archived flows are left out.
+
+```json
+{ "id": "…", "name": "Welcome", "status": "active", "channel_scope": "whatsapp", "trigger_type": "keyword", "created_at": "…", "updated_at": "…" }
+```
+
+### `GET /api/v1/templates`
+
+The workspace's message templates: name, language, category and status,
+never the text. Scope: `templates:read`. [Paginated](#pagination).
+Optional `?status=`, for example `APPROVED` (the only ones that can be
+sent). With several WhatsApp accounts the same name can appear twice.
+
+```json
+{ "id": "…", "name": "order_update", "language": "en_US", "category": "Utility", "status": "APPROVED", "created_at": "…" }
+```
+
+### `GET /api/v1/numbers`
+
+The workspace's WhatsApp numbers. Scope: `messages:send` or
+`messages:read`. [Paginated](#pagination). Never a token or Meta's ids.
+
+```json
+{ "id": "…", "display_phone_number": "15550100000", "display_name": "Example Store", "status": "connected", "is_default": true, "quality_rating": "GREEN", "created_at": "…" }
+```
+
 ### `POST /api/v1/contacts/{id}/flows`
 
 Start an active flow for a contact. Scope: `messages:send` (the flow
@@ -227,7 +308,9 @@ send, and a contact who unsubscribed from Instagram automation gets
 nothing there).
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
-repeated request with the same key queues once. Errors: `404` for a
+repeated request with the same key queues once. A key is used up for
+good: sent again later, even after the flow has ended, it starts nothing
+new, so use a new key for each start you want. Errors: `404` for a
 contact or flow outside your account, `409 flow_not_active` (draft,
 paused or archived), `409 no_conversation`, `409 idempotency_mismatch`
 (the same key with another contact or flow).
@@ -254,6 +337,13 @@ Paginated. Each message includes its `direction` (`inbound` /
 `outbound`), `status` (delivery state), `whatsapp_message_id`, and
 `content_*`. The conversation is verified to belong to your account
 first (`404` otherwise).
+
+Where deleted-message handling is turned on, each message also has
+`deleted_by_customer_at` and `deleted_in_phone_app_at` (a time, or
+`null`). A deleted message keeps its `content_type`, but its
+`content_text` and `media_url` are `null`. When it was the newest message of
+its conversation, the conversation's `last_message_text` is `null` until the
+next message.
 
 ### `POST /api/v1/conversations/{id}/messages`
 
@@ -316,6 +406,79 @@ Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
 
+### `GET /api/v1/calls`
+
+List WhatsApp calls, newest first. Scope: `calls:read`. Paginated (see
+below). Optional filters: `direction` (`inbound` or `outbound`),
+`status` (`ringing`, `dialing`, `accepted`, `completed`, `missed`,
+`rejected`, `failed`, `unknown`), `contact_id`, `conversation_id`, and
+`from` / `to` (ISO 8601, on `started_at`). An unusable filter is a `400`.
+
+```json
+{ "data": [ { "id": "…", "direction": "inbound", "status": "completed", "number_id": "…",
+  "contact_id": "…", "conversation_id": "…", "answered_by_user_id": "…",
+  "started_at": "2026-12-16T10:00:00.000Z", "answered_at": "2026-12-16T10:00:06.000Z",
+  "ended_at": "2026-12-16T10:02:06.000Z", "duration_seconds": 120, "has_recording": false } ],
+  "meta": { "next_cursor": null } }
+```
+
+`answered_by_user_id` is the member who answered or placed the call. It stays the same when
+a teammate joins the call or it is handed over to them; a call sent to a teammate
+while ringing shows whoever answered.
+
+Items never carry a phone number: use `contact_id` with
+`GET /api/v1/contacts/{id}`. `has_recording` says a recording can be
+played in the app; the audio is not available through an API key. There
+is no endpoint that starts, answers or ends a call.
+
+All `/api/v1/calls` endpoints answer `404` while calling is not turned on
+for the installation.
+
+### `GET /api/v1/calls/{id}`
+
+Read one call, the same item. Scope: `calls:read`. `404` if it belongs
+to another account.
+
+### `GET /api/v1/calls/permissions`
+
+List who may be called on which number, latest change first. Scope:
+`calls:read`. Paginated. Optional filters: `contact_id`, `status`
+(`none`, `pending`, `granted`, `declined`, `expired`).
+
+```json
+{ "data": [ { "id": "…", "contact_id": "…", "number_id": "…", "status": "granted", "is_permanent": false,
+  "expires_at": "2026-12-23T10:00:00.000Z", "last_request_at": "…", "last_reply_at": "…", "updated_at": "…" } ],
+  "meta": { "next_cursor": null } }
+```
+
+### `POST /api/v1/calls/permissions/request`
+
+Ask the contact of a WhatsApp conversation for permission to call.
+Scope: `calls:write`. Body: `{ "conversation_id": "…", "body": "…" }`;
+`body` (optional, up to 1024 characters) is the text shown with the
+request while the 24-hour window is open. Outside the window the
+number's approved permission template is sent instead.
+
+The `Idempotency-Key` header is **required** (`400
+idempotency_key_required` without it). A repeated request answers with
+the first outcome, a refusal included, and the customer is asked once;
+to try again later, send a new key.
+
+```json
+{ "data": { "event_id": "…", "message_id": "…", "conversation_id": "…", "via": "freeform" } }
+```
+
+Refusals: `404 not_found`; `409 calling_off`, `contact_blocked`,
+`contact_opted_out`, `already_granted`, `limit_24h` (one request in 24
+hours), `limit_7d` (two in 7 days) or `window_closed`; `400 no_address`;
+`403 demo_workspace`, `workspace_manual_blocked` or `workspace_blocked`;
+`422 refused` (WhatsApp refused it); `409 idempotency_mismatch` (the key
+was used for another request); and `delivery_uncertain` (`502`, then
+`409` on a repeat): the contact may have been asked, so check the
+conversation. It is never sent again automatically. `503 not_sent` means
+the request failed on our side before WhatsApp was asked: the contact was
+not asked, and the same key can be tried again.
+
 ## Pagination
 
 Every list endpoint pages the same way. Request a page size with
@@ -349,6 +512,52 @@ things happen in your account.
 | `broadcast.completed`     | A broadcast has no recipient left pending (`sent`/`failed`)  |
 | `template.status_updated` | Meta approved, rejected or paused a message template        |
 | `flow.completed`          | A chatbot flow run finished, with the answers it collected   |
+| `call.ringing`            | A WhatsApp call started: an inbound call rings, or a call you placed is dialing (see `direction`) |
+| `call.answered`           | A WhatsApp call was answered                                 |
+| `call.ended`              | A WhatsApp call ended, was declined or failed (see `status`) |
+| `call.missed`             | A WhatsApp call was missed (no `call.ended` follows)         |
+| `call.permission_updated` | A contact's permission to be called changed                  |
+| `call.recording_ready`    | The recording of a call can be played in the app             |
+| `call.transcript_ready`   | The text of a recorded call can be read in the app           |
+| `contact.created`         | A contact was created                                        |
+| `contact.updated`         | A contact's name, phone, email or company changed            |
+| `contact.tag_added`       | A tag was added to a contact                                 |
+| `contact.tag_removed`     | A tag was removed from a contact                             |
+| `conversation.assigned`   | A conversation was assigned to a team member                 |
+| `conversation.closed`     | A conversation was closed                                    |
+| `deal.created`            | A deal was created                                           |
+
+The `call.*` events need calling to be turned on for the installation,
+and go to endpoints that receive WhatsApp events. Each of the first four
+is sent at most once per call. `call.answered` can be missing when
+WhatsApp reports out of order: `answered_at` on `call.ended` tells.
+`status: "unknown"` on `call.ended` means the call is closed but its
+outcome was not confirmed; if WhatsApp reports the result later, no second
+`call.ended` is sent, so read the final status and duration from
+`GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
+event; `expires_at` carries the time.
+
+The last seven events (contacts, tags, assignment, closing, new deals)
+need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
+subscribing to one answers `400`. Good to know:
+
+- `contact.updated` is sent at most once per contact every 10 seconds,
+  with the contact as it is when the 10 seconds end. Several changes
+  within 10 seconds can send a second event for the next 10 seconds with
+  the same contact data. Changes to custom
+  fields, tags, city, owner or opt-out do not send it.
+- Contact imports, bulk actions, contacts uploaded with a campaign and
+  contact merges send none of these events, and neither does bulk
+  assigning or closing several conversations at once.
+- Other automatic work sends one event per contact or conversation, so
+  expect bursts: conversations closed by the idle auto-resolve setting,
+  contacts from Meta lead forms or a connected store, and rules or flows
+  that run for many contacts.
+- Contacts from every channel send `contact.*` events, also those from
+  Instagram or website chat, whatever channels the endpoint opted into.
+- Deleting a whole tag or a whole contact sends no `contact.tag_removed`.
+- Nothing is sent when the contact, conversation or deal is deleted
+  before the event goes out.
 
 ### Managing endpoints
 
@@ -360,15 +569,16 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 - `GET /api/v1/webhooks/{id}` — read one.
 - `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, `channels`, or `is_active` (re-enabling clears the failure counter).
 - `DELETE /api/v1/webhooks/{id}` — remove one.
+- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing and new-deal events while they cannot be subscribed to.
 
 **Channels.** Each endpoint lists the channels whose events it receives:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
 created before Instagram), `["instagram"]`, or both. Conversation events
 (`message.received`, `message.status_updated`, `conversation.created`,
-`flow.completed`) go only to endpoints that opted into the conversation's
+`flow.completed`, `conversation.assigned`, `conversation.closed`) go only to endpoints that opted into the conversation's
 channel, so an existing endpoint never receives an Instagram event.
 `broadcast.completed` and `template.status_updated` are WhatsApp events.
-Order, payment-link and appointment events are workspace events and go to
+Order, payment-link, appointment, `contact.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
 
 ```bash
@@ -419,6 +629,28 @@ absent on workspace events.
 // flow.completed — vars holds the answers the flow collected
 { "flow_run_id": "…", "flow_id": "…", "contact_id": "…", "conversation_id": "…",
   "vars": { "name": "Alice" }, "end_reason": "end_node" }
+// call.ringing, call.answered, call.ended, call.missed: ids only, never a phone number
+{ "call_id": "…", "direction": "inbound", "status": "completed", "number_id": "…", "contact_id": "…", "conversation_id": "…",
+  "answered_by_user_id": "…", "started_at": "…", "answered_at": "…", "ended_at": "…", "duration_seconds": 120, "occurred_at": "…" }
+// call.permission_updated: source (user_action, automatic or sync) says where a granted or declined status came from; null for any other status
+{ "permission_id": "…", "number_id": "…", "contact_id": "…", "status": "granted", "is_permanent": false,
+  "expires_at": "…", "source": "user_action", "occurred_at": "…" }
+// call.recording_ready: never a link to the audio
+{ "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
+// call.transcript_ready: never the text; language is null when the provider does not name one
+{ "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "language": "en", "occurred_at": "…" }
+// contact.created, contact.updated: the contact as GET /api/v1/contacts/{id} returns it
+{ "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
+  "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }
+// contact.tag_added, contact.tag_removed: tag.name is null when the tag no longer exists
+{ "contact_id": "…", "tag": { "id": "…", "name": "VIP" }, "contact": { /* as above */ } }
+// conversation.assigned
+{ "conversation_id": "…", "contact_id": "…", "assigned_to_user_id": "…", "status": "open" }
+// conversation.closed
+{ "conversation_id": "…", "contact_id": "…", "assigned_to_user_id": "…", "closed_at": "…" }
+// deal.created
+{ "deal_id": "…", "pipeline_id": "…", "stage_id": "…", "stage_name": "New", "contact_id": "…", "conversation_id": null,
+  "title": "Website order", "value": 1200.5, "currency": "INR", "status": "open", "assigned_to_user_id": null, "created_at": "…" }
 ```
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.
@@ -446,25 +678,114 @@ covers messages wacrm stores (inbox + API sends), not broadcast-only
 sends, and — because providers re-send and re-order status callbacks —
 the same status may arrive more than once or out of order; **dedupe on
 `id` and don't assume ordering**. A failed delivery is retried with
-backoff (10 attempts over about 13 minutes). Each failed attempt
+backoff (10 attempts over about 15 hours). Each failed attempt
 increments `failure_count` and any success resets it. The endpoint is
 auto-disabled (`is_active: false`, with `disabled_at` and
 `disabled_reason: "sustained_failure"`) only after at least 15 failed
 attempts in a row spanning 24 hours; workspace owners and admins are
 notified (in-app, or by email digest if they opt in) and see a delivery log in Settings. Re-enable it with
 `PATCH` (which resets the counter and clears the reason). Events that
-exhaust their retries are not replayed, so reconcile with the read
+exhaust their retries are not replayed automatically, so reconcile with the read
 endpoints when it matters.
+
+**Sending a failed event again.** While the installation has
+`API_LOGS_ENABLED=true`, the payload of a delivery whose last attempt
+failed is kept, encrypted, for 7 days (the newest 200 per endpoint,
+payloads up to 256,000 characters). So is one still being retried when a
+day of failures switches its endpoint off. An admin can press **Resend** on it
+in the endpoint's delivery log. The receiver gets the same body with the
+same `id` and a fresh signature, so keep deduping on `id`; it is tried up
+to 5 times over about 26 minutes. One click queues one delivery, and the
+endpoint must be switched on. A stored payload is never shown or
+downloadable, and erasing any contact removes all of the workspace's
+stored payloads. Settings also shows how many recent deliveries got
+through (from the same log: newest 100 attempts, 30 days); one that is
+still being retried counts as not delivered.
+
+**Unsubscribing with 410.** An endpoint that answers `410 Gone` is
+switched off at once, after that one attempt: `is_active: false` with
+`disabled_reason: "receiver_gone"`. The delivery is not retried, events
+still waiting for it are dropped, and owners and admins are notified. No
+other status does this, and a 410 from a `url` you replaced during that
+request does not either. Re-enable it the same way.
 
 **Target restrictions (SSRF).** The `url` must be `https://` and must
 resolve to a public address — requests to `localhost`, private/RFC1918
 ranges, link-local (incl. cloud metadata `169.254.169.254`), and similar
 internal targets are refused at delivery time.
 
+## Incoming webhook links
+
+For tools that can send a webhook but cannot call the API with a key (form tools, Zapier, Pabbly, Make, n8n).
+An admin makes a link in **Settings > Integrations > Incoming webhook links**; its address is shown once and is the
+only credential. Needs `INCOMING_HOOKS_ENABLED=true` on the installation; without it, every address answers 404.
+
+```bash
+curl -X POST "https://<your-host>/api/hooks/in/bhk_..." \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: lead-1042" \
+  -d '{"lead":{"phone":"+919876543210","name":"Asha"},"whatsapp_opt_in":"yes"}'
+```
+
+The body is a JSON object or an HTML form body (`application/x-www-form-urlencoded`), at most 64 KB. The link's
+settings name the field for each value with dots between levels (`lead.phone`, `items.0.name`). A phone number is
+required: with `+` and country code, or without one when the link has a default country code.
+
+| Status | Meaning |
+| --- | --- |
+| 202 | Accepted: `{"received":true,"id":"..."}`. The work runs a moment later; its result is in the link's log. A repeat answers `{"received":true,"duplicate":true}`. |
+| 400 | `invalid_body` (not a JSON object) or `invalid_idempotency_key` |
+| 404 | Unknown or turned-off link |
+| 413 | Body over 64 KB |
+| 415 | Another content type |
+| 422 | `phone_missing`: no usable phone number in the mapped field |
+| 429 | Over 300 posts a minute, or over the link's hourly limit; see `Retry-After` |
+| 503 | Not stored; post again |
+
+**Repeats.** Posts with the same `Idempotency-Key`, or the same value in the link's duplicate-check field, count once
+for as long as the receipt is kept (30 days). Without either, every post counts, so set one if your tool retries. A
+post that ended as failed or skipped in the link's log before any message was tried (a deleted template, a
+disconnected number, a full plan) can be posted again with the same key once that is fixed: it is taken again and
+answers with its `id`. Once a message was tried, also when WhatsApp refused it, a repeat does nothing.
+
+**Consent.** A marketing template is sent only when the mapped consent field says yes or the contact opted in before.
+A yes adds an opt-in; it never undoes an opt-out, and nothing is sent to a contact who opted out or is blocked.
+
+**What is kept.** The posted body is never stored. The mapped values are kept until the post is handled (up to 7 days
+when a send needs review, so **Send again** works for 7 days only); the log keeps the status, reason, time and contact for 30 days, longer only while a send still needs review.
+
+**Keep the address secret.** Anyone who has it can post. If it leaks, make a new address: the old one stops at once.
+
+In Zapier, Pabbly, Make or n8n use the step that sends a POST request to a URL, with JSON or form data (the steps'
+names differ between tools and were not checked against their documentation).
+
+## Building an automation-tool integration
+
+What a Zapier, Make or n8n style app needs, in order:
+
+1. **Check the key** with `GET /api/v1/me`. Ask for a key with only the
+   scopes your actions use.
+2. **Fill the dropdowns** from `/tags`, `/custom-fields`,
+   `/flows?status=active`, `/templates?status=APPROVED` and `/numbers`.
+   Follow `meta.next_cursor` until it is `null`.
+3. **Subscribe** when a user turns a trigger on: `POST /api/v1/webhooks`
+   with your URL and one event. Keep the `id` and the `secret`.
+4. **Show a sample** while the user sets the trigger up:
+   `GET /api/v1/webhooks/samples/{event}` (the delivery is under `data`).
+5. **Verify** each delivery's signature and dedupe on its `id`.
+6. **Unsubscribe** with `DELETE /api/v1/webhooks/{id}`. If your side has
+   already forgotten the subscription, answer `410` and it is switched off.
+7. **Find before you write:** `POST /contacts/lookup`, then
+   `POST /contacts/{id}/tags`, `PATCH /contacts/{id}` or
+   `POST /contacts/{id}/flows` (send an `Idempotency-Key` there).
+
+## Ready-made apps
+
+Packages for Zapier, Make and n8n that do all of the above are in `integrations/`; they are not published yet. Their
+state, a partner pack for other tools and guides for Pabbly Connect, viaSocket, Integrately and Zoho Flow are in
+[docs/integrations/automation-tools.md](integrations/automation-tools.md).
+
 ## Roadmap
 
-The public API now covers messaging, contacts, conversations,
-broadcasts, and outbound webhooks — the full scope of
-[#245](https://github.com/ArnasDon/wacrm/issues/245). Future ideas
-(deals/pipelines, templates, flows, a delivery queue for webhooks) are
-not yet scheduled.
+Deals and pipelines, and creating tags, custom fields, templates or flows,
+are not in the public API and not scheduled.

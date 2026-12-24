@@ -28,10 +28,26 @@ vi.mock('./settle', () => ({
 vi.mock('./links', () => ({ selectLink: async () => null }));
 vi.mock('./ledger', async (orig) => ({ ...(await orig<typeof import('./ledger')>()), auditTx: async () => undefined }));
 
-import { resolvePaymentException } from './exceptions';
+import { allowedResolutions, resolvePaymentException } from './exceptions';
 
 const ctx = { accountId: '00000000-0000-4000-8000-000000000001', userId: '00000000-0000-4000-8000-000000000009', role: 'admin' as const };
 const EXC = '00000000-0000-4000-8000-000000000003';
+
+describe('allowedResolutions', () => {
+  it('offers a PayU payment the refund recorded outside the app, and Razorpay the in-app refund only', () => {
+    for (const kind of ['amount_mismatch', 'currency_mismatch', 'duplicate_payment', 'payment_on_closed_order', 'late_payment_slot_lost'] as const) {
+      expect(allowedResolutions(kind, 'payu')).toEqual(['refunded_outside']);
+      expect(allowedResolutions(kind, 'razorpay')).toEqual(['refunded']);
+      expect(allowedResolutions(kind)).toEqual(['refunded']);
+    }
+    expect(allowedResolutions('late_payment_no_stock', 'payu')).toEqual(['refunded_outside', 'restocked']);
+    expect(allowedResolutions('refund_failed', 'payu')).toEqual(['dismissed']);
+  });
+
+  it('refuses refunded_outside for a payment that is not PayU', async () => {
+    await expect(resolvePaymentException(ctx, EXC, 'refunded_outside')).rejects.toMatchObject({ code: 'invalid_resolution' });
+  });
+});
 
 describe('resolvePaymentException restocked (C5/C8)', () => {
   beforeEach(() => { h.inflight = 0; h.credit.mockClear(); h.sql = []; });

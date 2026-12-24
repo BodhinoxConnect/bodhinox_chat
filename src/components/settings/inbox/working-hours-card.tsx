@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -29,9 +29,11 @@ import {
   type TimeRange,
   type Weekday,
 } from "@/lib/inbox/working-hours";
+import { useSettingsDraft } from "../settings-draft";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
 import { TimeZonePicker } from "../time-zone-picker";
+import { TimePicker } from "@/components/ui/date-picker";
 
 const MAX_AWAY = 1024;
 const DEFAULT_RANGE: TimeRange = { start: "09:00", end: "18:00" };
@@ -57,6 +59,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const tDay = useTranslations("Weekdays");
   const [settings, setSettings] = useState<WorkspaceInboxSettings>({ ...DEFAULT_INBOX_SETTINGS, instagram_away_message_enabled: false, ...DEFAULT_INBOX_BEHAVIOUR });
   // The Instagram away switch shows only when the workspace uses Instagram (or it is already on).
+  const [stored, setStored] = useState<WorkspaceInboxSettings | null>(null);
   const { data: channels } = useWorkspaceChannels();
   const showInstagram = Boolean(channels?.channels.instagram.enabled) || settings.instagram_away_message_enabled;
   const hasAwayText = Boolean(settings.away_message?.trim());
@@ -65,6 +68,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The day whose hours editor is open under its row (one at a time).
+  const [openDay, setOpenDay] = useState<Weekday | null>(null);
   const { setTimeZone: followTimeZone } = useWorkspaceTime();
   const editable = canEdit && !loadFailed && !saving;
 
@@ -74,6 +79,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((json: { settings: WorkspaceInboxSettings }) => {
         if (!live) return;
+        setStored(json.settings);
         setSettings(json.settings);
         setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
         setSla(fromLimit(json.settings.sla_first_response_minutes));
@@ -103,6 +109,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : t("saveFailed"));
+      setStored(json.settings);
       setSettings(json.settings);
       followTimeZone(json.settings.timezone);
       setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
@@ -115,9 +122,23 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     }
   };
 
+  // Saved from the page's Save bar: the hours, the away message and the two limits are one record.
+  useSettingsDraft("inbox:hours", {
+    dirty: canEdit && stored !== null && (JSON.stringify(settings) !== JSON.stringify(stored)
+      || autoResolve !== fromLimit(stored.auto_resolve_after_hours) || sla !== fromLimit(stored.sla_first_response_minutes)),
+    saving,
+    save,
+    discard: () => {
+      if (!stored) return;
+      setSettings(stored);
+      setAutoResolve(fromLimit(stored.auto_resolve_after_hours));
+      setSla(fromLimit(stored.sla_first_response_minutes));
+    },
+  });
+
   if (loading || loadFailed)
     return (
-      <SettingsGroup title={t("title")} footer={t("description")}>
+      <SettingsGroup>
         {loading ? (
           <SettingsBlock><PageLoading rows={3} /></SettingsBlock>
         ) : (
@@ -127,8 +148,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     );
 
   return (
-    <div className="space-y-6" data-testid="working-hours">
-      <SettingsGroup title={t("title")} footer={t("description")}>
+    <div className="space-y-8" data-testid="working-hours">
+      <SettingsGroup footer={t("hoursHint")}>
         <SettingsRow label={t("timezone")} htmlFor="inbox-timezone">
           {/* The workspace time zone (one value, also in Settings > Workspace). */}
           <TimeZonePicker
@@ -138,13 +159,15 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             onChange={(timezone) => setSettings({ ...settings, timezone })}
           />
         </SettingsRow>
-      </SettingsGroup>
-
-      <SettingsGroup title={t("hours")} footer={t("hoursHint")}>
         {WEEKDAYS.map((day) => {
           const ranges = settings.working_hours[day] ?? [];
+          const isOpen = canEdit && openDay === day;
+          const editorId = `working-hours-${day}`;
+          // One line per day: "09:30–13:00, 14:00–18:30", or Closed.
+          const summary = ranges.length === 0 ? t("closed") : ranges.map((r) => `${r.start}–${r.end}`).join(", ");
           return (
-            <div key={day} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start`}>
+            <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
               <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground">
                 <Switch
                   checked={ranges.length > 0}
@@ -154,27 +177,26 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                 />
                 {tDay(day)}
               </label>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                {ranges.length === 0 && <p className="py-1 text-xs text-muted-foreground">{t("closed")}</p>}
+              <p className="min-w-0 flex-1 text-end text-sm text-muted-foreground tabular-nums">{summary}</p>
+              {canEdit && (
+                <div className="shrink-0">
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8"
+                    aria-expanded={isOpen} aria-controls={editorId} disabled={!editable}
+                    aria-label={isOpen ? undefined : t("editDay", { day: tDay(day) })}
+                    onClick={() => setOpenDay(isOpen ? null : day)}>
+                    {isOpen ? t("done") : t("edit")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {isOpen && (
+            <div id={editorId} className="px-4 pb-3">
+              <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
                 {ranges.map((range, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
-                    <Input
-                      type="time"
-                      aria-label={t("opensAt", { day: tDay(day) })}
-                      value={range.start}
-                      disabled={!editable}
-                      onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: e.target.value } : r)))}
-                      className="bg-muted w-32"
-                    />
+                    <TimePicker label={t("opensAt", { day: tDay(day) })} value={range.start} onChange={(v) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: v } : r)))} disabled={!editable} className="min-w-0 flex-1 sm:w-32 sm:flex-none" />
                     <span className="text-xs text-muted-foreground">{t("to")}</span>
-                    <Input
-                      type="time"
-                      aria-label={t("closesAt", { day: tDay(day) })}
-                      value={range.end === "24:00" ? "23:59" : range.end}
-                      disabled={!editable}
-                      onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: e.target.value === "23:59" ? "24:00" : e.target.value } : r)))}
-                      className="bg-muted w-32"
-                    />
+                    <TimePicker label={t("closesAt", { day: tDay(day) })} value={range.end === "24:00" ? "23:59" : range.end} onChange={(v) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: v === "23:59" ? "24:00" : v } : r)))} disabled={!editable} className="min-w-0 flex-1 sm:w-32 sm:flex-none" />
                     {editable && (
                       <Button type="button" variant="ghost" size="icon" className="size-11 text-destructive sm:size-9" aria-label={t("removeRange")}
                         onClick={() => setDay(day, ranges.filter((_, j) => j !== i))}>
@@ -183,13 +205,15 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                     )}
                   </div>
                 ))}
-                {editable && ranges.length > 0 && ranges.length < MAX_RANGES_PER_DAY && ranges[ranges.length - 1].end < "23:59" && (
+                {editable && ranges.length < MAX_RANGES_PER_DAY && (ranges.length === 0 || ranges[ranges.length - 1].end < "23:59") && (
                   <Button type="button" variant="ghost" size="sm" className="min-h-11 text-primary sm:min-h-8"
-                    onClick={() => setDay(day, [...ranges, { start: ranges[ranges.length - 1].end, end: "24:00" }])}>
+                    onClick={() => setDay(day, ranges.length === 0 ? [DEFAULT_RANGE] : [...ranges, { start: ranges[ranges.length - 1].end, end: "24:00" }])}>
                     <Plus className="size-3.5" /> {t("addRange")}
                   </Button>
                 )}
               </div>
+            </div>
+            )}
             </div>
           );
         })}
@@ -248,14 +272,6 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             onChange={(e) => setAutoResolve(e.target.value)} className="bg-muted" />
         </SettingsRow>
       </SettingsGroup>
-
-      {canEdit && (
-        <div className="flex justify-end">
-          <Button type="button" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
-            {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

@@ -2,7 +2,8 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { FileText, Hand, Languages, Loader2, Sparkles, Undo2 } from "lucide-react";
+import { FileText, Hand, Languages, Loader2, Undo2 } from "lucide-react";
+import { AiSparkles } from "@/components/ui/ai-sparkles";
 import { cn } from "@/lib/utils";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import {
@@ -35,9 +36,14 @@ export interface AiAccountStatus {
   autoReplyOn: boolean;
   /** The Instagram inbox switch (Stage 2, ai_configs.instagram_auto_reply_enabled). */
   instagramAutoReplyOn: boolean;
+  /**
+   * v1.5-i: the website chat switch (ai_configs.webchat_auto_reply_enabled), null when the server did not send it
+   * (WEBCHAT_AI_ENABLED off): a web chat thread then shows what it showed before. The widget's own switch is not shown.
+   */
+  webchatAutoReplyOn: boolean | null;
 }
 const statusCache = new Map<string, AiAccountStatus>();
-const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false };
+const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null };
 
 /**
  * AI auto-reply is "live" on a channel only when the assistant is configured,
@@ -46,12 +52,14 @@ const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false }
 export function aiAccountStatus(config: unknown): AiAccountStatus {
   const j = (config ?? {}) as Record<string, unknown>;
   const live = j.configured === true && j.is_active === true;
-  return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true };
+  return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true,
+    webchatAutoReplyOn: 'webchat_auto_reply_enabled' in j ? live && j.webchat_auto_reply_enabled === true : null };
 }
 
 /** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
 export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
-  return channel === "instagram" ? status.instagramAutoReplyOn : status.autoReplyOn;
+  if (channel === "instagram") return status.instagramAutoReplyOn;
+  return channel === "webchat" && status.webchatAutoReplyOn !== null ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
 
 async function fetchAiAccountStatus(accountId: string): Promise<AiAccountStatus> {
@@ -186,7 +194,7 @@ export function AiThreadBanner({
   if (!autoReplyOn) return null;
 
   if (variant === "chip") {
-    const mood: KhagaMood = paused ? "paused" : assignedAgentId ? "owned" : "on";
+    const mood = khagaMood(paused, assignedAgentId);
     return (
       <KhagaChip
         key={conversationId}
@@ -257,9 +265,9 @@ function Banner({
       <div
         data-ai-banner={tone}
         className={cn(
-          "flex h-9 items-center gap-2 rounded-full border py-1 pr-1 pl-1 text-xs",
+          "flex h-9 items-center gap-2 rounded-full border py-1 pe-1 ps-1 text-xs",
           tone === "primary"
-            ? "border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent"
+            ? "border-primary/20 bg-gradient-to-r rtl:bg-gradient-to-l from-primary/10 via-primary/5 to-transparent"
             : "border-border bg-muted/50",
         )}
       >
@@ -273,7 +281,7 @@ function Banner({
           <KhagaIcon className="size-4" />
           <span
             className={cn(
-              "border-background absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
+              "border-background absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
               tone === "primary" ? "bg-emerald-500" : "bg-muted-foreground/60",
             )}
           />
@@ -284,7 +292,16 @@ function Banner({
   );
 }
 
-type KhagaMood = "on" | "paused" | "owned";
+export type KhagaMood = "on" | "paused" | "owned";
+
+/**
+ * Khaga's state on a thread: paused while `ai_autoreply_disabled` is set (a person took over,
+ * the model handed off, or a reply was sent from the Instagram app, which the webhook turns
+ * into the same flag), owned while a person is assigned, otherwise replying.
+ */
+export function khagaMood(paused: boolean, assignedAgentId: string | null | undefined): KhagaMood {
+  return paused ? "paused" : assignedAgentId ? "owned" : "on";
+}
 type SummaryState = { kind: "idle" } | { kind: "loading" } | { kind: "done"; text: string; next: string | null } | { kind: "error" };
 
 /**
@@ -360,7 +377,7 @@ function KhagaChip({
     : summary.kind === "done" ? summary.text
     : line;
   const helpers = [
-    tools?.suggestReply && { key: "suggest", icon: Sparkles, label: t("suggest"), run: tools.suggestReply, keepOpen: false },
+    tools?.suggestReply && { key: "suggest", icon: AiSparkles, label: t("suggest"), run: tools.suggestReply, keepOpen: false },
     canSummarize && { key: "catchUp", icon: FileText, label: t("catchUp"), run: () => void catchUp(), keepOpen: true },
     tools?.translateIncoming && { key: "translate", icon: Languages, label: t("translate"), run: tools.translateIncoming, keepOpen: false },
   ].filter(Boolean) as { key: string; icon: typeof Hand; label: string; run: () => void; keepOpen: boolean }[];
@@ -391,13 +408,13 @@ function KhagaChip({
             : "bg-border",
         )}
       >
-        <span className={cn("flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
+        <span className={cn("flex h-full items-center gap-1.5 rounded-full ps-1 pe-1 transition-colors @min-[25rem]:pe-2.5", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
           <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-white shadow-sm dark:bg-orange-500/15" : "bg-muted")}>
             <KhagaIcon activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
             <span
               aria-hidden
               className={cn(
-                "border-card absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
+                "border-card absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
                 on ? "bg-emerald-500" : mood === "paused" ? "bg-amber-400" : "bg-muted-foreground/50",
               )}
             >
@@ -406,7 +423,7 @@ function KhagaChip({
           </span>
           <span
             className={cn(
-              "text-xs font-semibold whitespace-nowrap",
+              "hidden text-xs font-semibold whitespace-nowrap @min-[25rem]:inline",
               on ? "text-orange-800 dark:text-orange-200" : "text-muted-foreground",
             )}
           >
@@ -441,9 +458,9 @@ function KhagaChip({
             <span
               data-khaga-says
               aria-live="polite"
-              className="bg-muted/70 text-foreground mt-2 block max-h-40 overflow-y-auto rounded-2xl rounded-tl-sm px-3 py-2 text-xs leading-snug whitespace-pre-wrap"
+              className="bg-muted/70 text-foreground mt-2 block max-h-40 overflow-y-auto rounded-2xl rounded-ss-sm px-3 py-2 text-xs leading-snug whitespace-pre-wrap"
             >
-              {summary.kind === "loading" && <Loader2 className="text-muted-foreground mr-1.5 inline size-3 animate-spin align-[-2px]" />}
+              {summary.kind === "loading" && <Loader2 className="text-muted-foreground me-1.5 inline size-3 animate-spin align-[-2px]" />}
               {summary.kind === "done" ? <span className="khaga-reveal block">{bubble}</span> : bubble}
               {summary.kind === "done" && summary.next && (
                 <span className="text-muted-foreground mt-1.5 block">{t("nextStep", { step: summary.next })}</span>
@@ -467,7 +484,7 @@ function KhagaChip({
         </DropdownMenuGroup>
         {helpers.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuItem data-khaga-action={on ? "takeOver" : "handBack"} onClick={onToggle} disabled={busy} className="min-h-8 gap-2 font-medium">
-          {on ? <Hand className="size-4" /> : <Undo2 className="size-4" />}
+          {on ? <Hand className="size-4" /> : <Undo2 className="size-4 rtl:-scale-x-100" />}
           {on ? t("takeOver") : t("handBack")}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -497,7 +514,7 @@ function BannerButton({
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin" />
       ) : (
-        <Icon className="h-3 w-3" />
+        <Icon className={cn("h-3 w-3", Icon === Undo2 && "rtl:-scale-x-100")} />
       )}
       {children}
     </button>

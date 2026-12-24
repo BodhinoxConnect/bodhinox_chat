@@ -5,3 +5,18 @@ export class BotRepliesPausedError extends Error {
     this.name = 'BotRepliesPausedError'
   }
 }
+
+/**
+ * v1.1-i: the contact opted out and the workspace's opt-out strength stops this automated send (contacts/send-suppression).
+ * Raised before any provider call. A kind of paused bot, so the AI and flow handlers already end quietly.
+ */
+export class ConsentSuppressedError extends BotRepliesPausedError {
+  constructor() {
+    super()
+    this.message = 'Contact opted out'
+    this.name = 'ConsentSuppressedError'
+  }
+}
+
+/** By name, so a test or bundle with a second copy of the class still matches. */
+export const isConsentSuppressed = (error: unknown): boolean => error instanceof Error && error.name === 'ConsentSuppressedError'

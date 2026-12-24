@@ -67,7 +67,7 @@ describe("validateFlowForActivation — flow-level", () => {
       issues.some(
         (i) =>
           i.field === "entry_node_id" &&
-          i.message.includes('"ghost"'),
+          i.message.includes("first step no longer exists"),
       ),
     ).toBe(true);
   });
@@ -78,7 +78,7 @@ describe("validateFlowForActivation — flow-level", () => {
       [],
     );
     expect(
-      issues.some((i) => i.message.includes("at least one node")),
+      issues.some((i) => i.message.includes("at least one step")),
     ).toBe(true);
   });
 
@@ -156,6 +156,21 @@ describe("validateFlowForActivation — trigger", () => {
           i.message.includes("blank"),
       ),
     ).toBe(true);
+  });
+
+  it("warns, never blocks, on an order source no order event carries yet", () => {
+    const run = (trigger_type: string, trigger_config: Record<string, unknown>) =>
+      validateFlowForActivation({ ...validFlow, trigger_type: trigger_type as never, trigger_config }, validNodes);
+    const shopify = run("order_created", { source: "shopify" });
+    const sourceIssues = shopify.filter((i) => i.field === "trigger_config.source");
+    expect(sourceIssues).toHaveLength(1);
+    expect(sourceIssues[0]).toMatchObject({ severity: "warning", scope: "trigger" });
+    expect(shopify.filter((i) => i.severity === "error")).toEqual([]);
+    expect(run("order_paid", { source: "woocommerce" }).filter((i) => i.field === "trigger_config.source"))
+      .toEqual([expect.objectContaining({ severity: "warning" })]);
+    expect(run("order_created", { source: "storefront" })).toEqual([]);
+    expect(run("order_created", {})).toEqual([]);
+    expect(run("appointment_booked", {})).toEqual([]);
   });
 
   it("first_inbound_message trigger needs no config", () => {
@@ -301,7 +316,7 @@ describe("validateFlowForActivation — nodes", () => {
       issues.some(
         (i) =>
           i.field === "buttons.0.next_node_key" &&
-          i.message.includes("ghost"),
+          i.message.includes("no longer exists"),
       ),
     ).toBe(true);
   });
@@ -414,7 +429,7 @@ describe("validateFlowForActivation — nodes", () => {
         (i) =>
           i.node_key === "orphan" &&
           i.severity === "warning" &&
-          i.message.includes("unreachable"),
+          i.message.includes("Nothing leads to this step"),
       ),
     ).toBe(true);
   });
@@ -496,7 +511,7 @@ describe("validateFlowForActivation — send_media", () => {
         (i) =>
           i.node_key === "m" &&
           i.field === "next_node_key" &&
-          i.message.includes("ghost"),
+          i.message.includes("no longer exists"),
       ),
     ).toBe(true);
   });
@@ -655,7 +670,7 @@ describe("validateFlowForActivation — conversion_event", () => {
     expect(fields({ event_name: "Refund", next_node_key: "ho" })).toEqual(["event_name"]);
     expect(fields({ event_name: "AddToCart", value_var: "order total", currency: "INR", next_node_key: "ho" })).toEqual(["value_var"]);
     expect(fields({ event_name: "AddToCart", value_var: "total", currency: "inr", next_node_key: "ho" })).toEqual(["currency"]);
-    expect(fields({ event_name: "AddToCart" })).toEqual(["next_node_key"]);
+    expect(fields({ event_name: "AddToCart" })).toEqual([]);
     expect(fields({ event_name: "AddToCart", next_node_key: "gone" })).toEqual(["next_node_key"]);
   });
 
@@ -765,5 +780,20 @@ describe("channel scope (Phase 11)", () => {
   it("finds no channel issue on any current step or trigger in a WhatsApp flow", () => {
     expect(channelScopeIssues("whatsapp", "template_reply", validNodes)).toEqual([]);
     expect(channelScopeIssues("whatsapp", "order_received", validNodes)).toEqual([]);
+  });
+});
+
+describe("v2.4-i: extra wordings of send_message", () => {
+  const nodesWith = (alt_texts: unknown) => [
+    { node_key: "start", node_type: "start", config: { next_node_key: "say" } },
+    { node_key: "say", node_type: "send_message", config: { text: "Hi", alt_texts, next_node_key: "ho" } },
+    { node_key: "ho", node_type: "handoff", config: {} },
+  ];
+  const errs = (alt_texts: unknown) => validateFlowForActivation(validFlow, nodesWith(alt_texts)).filter((i) => i.severity === "error");
+  it("refuses an empty wording", () => {
+    expect(errs(["Hello", ""])).toContainEqual(expect.objectContaining({ node_key: "say", field: "alt_texts.1" }));
+  });
+  it("accepts valid wordings", () => {
+    expect(errs(["Hello", "Hey there {{vars.name}}"])).toEqual([]);
   });
 });

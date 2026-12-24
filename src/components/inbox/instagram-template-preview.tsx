@@ -81,7 +81,7 @@ export function IgCardsPreview({ cards, className }: { cards: IgCardView[]; clas
 export function IgButtonsPreview({ text, buttons, className }: { text: string; buttons: { title: string; link: boolean }[]; className?: string }) {
   return (
     <div className={cn('bg-card text-foreground ring-border w-full max-w-[260px] overflow-hidden rounded-xl shadow-sm ring-1', className)}>
-      <p className="px-3 py-2 text-[13px] break-words whitespace-pre-wrap">{text}</p>
+      <p className="customer-text px-3 py-2 text-[13px] break-words whitespace-pre-wrap">{text}</p>
       {buttons.map((b, i) => (
         <ButtonRow key={i} {...b} />
       ))}

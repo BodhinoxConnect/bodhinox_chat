@@ -105,6 +105,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics daily rollup on P
     expect(usage.rows).toEqual([{ provider: 'anthropic', model: 'claude-haiku-5-5', calls: 1, p: 1000000 }]);
   });
 
+  it('takes a store order cancelled later out of its stored day, and nothing else of that day', async () => {
+    const paid = (account: string, source: string) => q(`INSERT INTO orders(id,account_id,source,external_id,currency,subtotal_minor,total_minor,status,paid_at,amount_paid_minor)
+      VALUES(gen_random_uuid(),$1,$2,$2,'INR',7000,7000,'paid','2026-10-10T05:00:00Z',7000)`, [account, source]);
+    for (const source of ['shopify', 'woocommerce', 'manual']) await paid(A, source);
+    try {
+      await rollupDays(A, '2026-10-09', '2026-10-11');
+      expect((await daily(A)).rows[1]).toMatchObject({ paid_orders: 4, revenue_minor: { INR: 71000 } });
+      await q("UPDATE orders SET status='cancelled' WHERE account_id=$1 AND external_id IS NOT NULL", [A]);
+      await q("UPDATE analytics_daily SET messages_in=42 WHERE account_id=$1 AND day='2026-10-10'", [A]);
+      // A later window, as on a later night: the stored day loses both store orders, keeps our own cancelled one (as before).
+      await rollupDays(A, '2026-10-11', '2026-10-11');
+      expect((await daily(A)).rows[1]).toMatchObject({ messages_in: 42, paid_orders: 2, revenue_minor: { INR: 57000 } });
+    } finally {
+      await q('DELETE FROM orders WHERE account_id=$1 AND external_id IS NOT NULL', [A]);
+      await rollupDays(A, '2026-10-09', '2026-10-11');
+    }
+    expect((await daily(A)).rows[1]).toMatchObject({ messages_in: 3, paid_orders: 1, revenue_minor: { INR: 50000 } });
+  });
+
   it('writes only the rolled workspace and keeps each workspace to its own rows', async () => {
     expect((await daily(B)).rows).toEqual([]);
     await rollupDays(B, DAY, DAY);

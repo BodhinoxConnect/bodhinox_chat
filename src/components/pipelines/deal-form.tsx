@@ -10,15 +10,19 @@
  * reopen stay one click; delete asks first.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
+import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
-import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
+import type { ContactOption } from "@/lib/contacts/contact-search";
+import { ContactField } from "@/components/contacts/contact-field";
 import type {
   Conversation,
   Deal,
@@ -50,10 +54,9 @@ import {
   Loader2,
   Plus,
   User,
-  Handshake,
   CalendarDays,
 } from "lucide-react";
-import { MonthCalendar } from "@/components/inbox/month-calendar";
+import { isoDay, MonthCalendar } from "@/components/inbox/month-calendar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -101,9 +104,8 @@ interface DealNote {
 /** Matches the database check on deals.lost_reason. */
 const LOST_REASON_MAX = 200;
 
-const triggerClass = "min-h-11 w-full rounded-xl border-transparent bg-muted/60 text-[13px] sm:min-h-9";
-/** Apple-style: a small uppercase label over a soft filled field. */
-const labelClass = "text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase";
+/** A group's name over its soft filled field. */
+const labelClass = "px-1 text-[13px] font-semibold text-foreground";
 const inputClass = "h-9 rounded-xl border-transparent bg-muted/60 text-[13px] text-foreground";
 /** A settings row (iOS style): the label on the left, its control on the right. */
 const rowClass = "flex min-h-11 items-center justify-between gap-3 px-3 py-1";
@@ -129,17 +131,14 @@ export function DealForm({
   const t = useTranslations("Pipelines.form");
   const ts = useTranslations("Sales.deal");
   const format = useFormatter();
-  // The close date picks from an inline month calendar under its row (no browser date box).
-  const [closeOpen, setCloseOpen] = useState(false);
-  const pickClose = (day: string) => {
-    setExpectedCloseDate(day);
-    setCloseOpen(false);
-    if (editing) void saveField("expected_close_date", day);
-  };
   const db = createClient();
   const { accountId, defaultCurrency, user } = useAuth();
   const canWrite = useCan("send-messages");
   const isAdmin = useCan("edit-settings");
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  // The open tasks listed here; the card's badge is refreshed on close only, so unsaved fields are never reset.
+  const openTasks = useRef<number | null>(null);
+  const countTasks = useCallback((count: number | null) => { openTasks.current = count; }, []);
 
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
@@ -150,9 +149,6 @@ export function DealForm({
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
   const [notes, setNotes] = useState("");
 
-  // The picker shows up to 20 contacts matching the search (name or phone), never the whole list.
-  const [contactSearch, setContactSearch] = useState("");
-  const [contactOptions, setContactOptions] = useState<ContactOption[]>([]);
   const [contact, setContact] = useState<ContactOption | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [linkedConversation, setLinkedConversation] =
@@ -181,7 +177,6 @@ export function DealForm({
     setSavedField(null);
     setNoteDraft("");
     setNoteError("");
-    setContactSearch("");
     if (deal) {
       setTitle(deal.title);
       setValue(String(deal.value ?? ""));
@@ -234,21 +229,6 @@ export function DealForm({
     };
   }, [open, db]);
 
-  // Contact search waits 300ms after typing.
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      searchContacts(contactSearch)
-        .then((rows) => { if (live) setContactOptions(rows); })
-        .catch(() => { if (live) toast.error(ts("contactSearchFailed")); });
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [open, contactSearch, ts]);
-
   // The chosen contact, which may not be among the search results.
   useEffect(() => {
     if (!open || !contactId) {
@@ -271,10 +251,10 @@ export function DealForm({
     };
   }, [open, contactId, contact?.id, db, deal, defaultContact]);
 
-  const chooseContact = (id: string) => {
-    setContactId(id);
-    setContact(contactOptions.find((c) => c.id === id) ?? null);
-    if (deal) void saveField("contact_id", id);
+  const chooseContact = (next: ContactOption) => {
+    setContactId(next.id);
+    setContact(next);
+    if (deal && next.id !== deal.contact_id) void saveField("contact_id", next.id);
   };
 
   const loadNotes = useCallback(async (dealId: string) => {
@@ -457,18 +437,23 @@ export function DealForm({
 
   const readOnly = !canWrite;
 
+  function handleOpenChange(next: boolean) {
+    // The list stops at LEAD_TASKS_LIMIT, the card's count does not.
+    const tasksChanged = !next && !!deal && openTasks.current !== null && openTasks.current !== Math.min(deal.open_tasks ?? 0, LEAD_TASKS_LIMIT);
+    openTasks.current = null;
+    onOpenChange(next);
+    if (tasksChanged) onSaved();
+  }
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
         size="lg"
         className="bg-popover border-border text-popover-foreground w-full p-0"
       >
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="flex h-full min-h-0 flex-col" data-support-area="sales.deal-form">
           <SheetHeader className="flex-row items-center gap-3 border-b border-border/50 p-4 pr-12">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400" aria-hidden>
-              <Handshake className="size-[18px]" />
-            </span>
             <div className="min-w-0 space-y-0.5">
               <SheetTitle className="text-[15px] font-semibold text-popover-foreground">
                 {deal ? t("editDeal") : t("newDeal")}
@@ -500,7 +485,7 @@ export function DealForm({
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => editing && deal && title.trim() !== deal.title && void saveField("title", title)}
                 placeholder={t("titlePlaceholder")}
-                className="w-full bg-transparent text-[18px] leading-7 font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60"
+                className="w-full bg-transparent text-[20px] leading-7 font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60"
               />
               <div className="flex items-center gap-2">
                 <Label htmlFor="deal-value" className="sr-only">{t("value")}</Label>
@@ -532,6 +517,24 @@ export function DealForm({
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="deal-contact" className={labelClass}>{t("contact")}</Label>
+              <ContactField id="deal-contact" value={contact} onChange={chooseContact} readOnly={readOnly}>
+                {contact && (
+                  <>
+                    {linkedConversation && (
+                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                        <MessageSquare aria-hidden /> {ts("chatButton")}
+                      </Link>
+                    )}
+                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <User aria-hidden /> {ts("profileButton")}
+                    </Link>
+                  </>
+                )}
+              </ContactField>
             </div>
 
             {/* Where it stands, as settings rows: the label on the left, its value on the right. */}
@@ -595,106 +598,24 @@ export function DealForm({
                   </SelectContent>
                 </Select>
               </div>
-              <div>
+              <CloseDateField
+                label={t("expectedCloseDate")}
+                clearLabel={ts("clearDate")}
+                value={expectedCloseDate}
+                readOnly={readOnly}
+                onChange={(day) => { setExpectedCloseDate(day); if (editing) void saveField("expected_close_date", day); }}
+              />
+              {deal && canWrite && (
                 <div className={rowClass}>
-                  <Label htmlFor="deal-close" className={rowLabel}>{t("expectedCloseDate")}</Label>
-                  <div className="flex min-w-0 items-center gap-0.5">
-                    <button
-                      id="deal-close"
-                      type="button"
-                      disabled={readOnly}
-                      aria-expanded={closeOpen}
-                      onClick={() => setCloseOpen((o) => !o)}
-                      className={cn(
-                        "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors hover:bg-card disabled:pointer-events-none",
-                        closeOpen ? "bg-card text-primary" : expectedCloseDate ? "text-foreground" : "text-muted-foreground"
-                      )}
-                    >
-                      <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-                      <span className="truncate">
-                        {expectedCloseDate
-                          ? format.dateTime(new Date(`${expectedCloseDate}T00:00:00`), { day: "numeric", month: "short", year: "numeric" })
-                          : "—"}
-                      </span>
-                    </button>
-                    {expectedCloseDate && !readOnly && (
-                      <button type="button" aria-label={ts("clearDate")}
-                        onClick={() => { setExpectedCloseDate(""); setCloseOpen(false); if (editing) void saveField("expected_close_date", ""); }}
-                        className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground">
-                        <X className="size-3.5" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {closeOpen && (
-                  <MonthCalendar className="mx-1 mb-2 bg-card" value={expectedCloseDate || new Date().toISOString().slice(0, 10)} onChange={pickClose} />
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-1">
-              <Label htmlFor="deal-contact" className={labelClass}>{t("contact")}</Label>
-              {!readOnly && (
-                <Input
-                  type="search"
-                  value={contactSearch}
-                  onChange={(e) => setContactSearch(e.target.value)}
-                  placeholder={ts("contactSearchPlaceholder")}
-                  aria-label={ts("contactSearchPlaceholder")}
-                  maxLength={80}
-                  className={inputClass}
-                />
-              )}
-              <Select
-                value={contactId || NONE}
-                disabled={readOnly}
-                onValueChange={(v) => chooseContact(!v || v === NONE ? "" : v)}
-              >
-                <SelectTrigger id="deal-contact" className={triggerClass}>
-                  <SelectValue>
-                    {(v: string) => {
-                      const c = contactOptions.find((x) => x.id === v) ?? (contact?.id === v ? contact : null);
-                      if (!c) return t("selectContact");
-                      return c.name && c.phone ? `${c.name} · ${c.phone}` : c.name || c.phone;
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>{t("selectContact")}</SelectItem>
-                  {contact && !contactOptions.some((c) => c.id === contact.id) && (
-                    <SelectItem value={contact.id}>{contact.name || contact.phone}</SelectItem>
-                  )}
-                  {contactOptions.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name && c.phone ? `${c.name} · ${c.phone}` : c.name || c.phone}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {contact && (
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-muted/60 p-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/12 text-sm font-semibold text-primary" aria-hidden>
-                    {(contact.name || contact.phone || "?").charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{contact.name || contact.phone}</p>
-                    {contact.phone && <p className="truncate text-xs text-muted-foreground">{contact.phone}</p>}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm", className: "rounded-full bg-card" })}>
-                      <User className="h-3.5 w-3.5" /> {ts("contactButton")}
-                    </Link>
-                    {linkedConversation && (
-                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm", className: "rounded-full bg-card" })}>
-                        <MessageSquare className="h-3.5 w-3.5" /> {ts("chatButton")}
-                      </Link>
-                    )}
-                  </div>
+                  <span className={rowLabel}>{ts("paymentLink")}</span>
+                  <Button type="button" size="sm" variant="ghost" className="text-primary" onClick={() => setLinkOpen(true)}>
+                    <Link2 aria-hidden /> {ts("createLink")}
+                  </Button>
                 </div>
               )}
             </div>
 
-            <div className="grid gap-1">
+            <div className="grid gap-1.5">
               <Label htmlFor="deal-summary" className={labelClass}>{ts("summary")}</Label>
               <Textarea
                 id="deal-summary"
@@ -710,12 +631,10 @@ export function DealForm({
             {deal && (
               <section className="space-y-2" aria-labelledby="deal-team-notes">
                 <h3 id="deal-team-notes" className={labelClass}>{ts("teamNotes")}</h3>
-                {teamNotes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{ts("noNotes")}</p>
-                ) : (
+                {teamNotes.length > 0 && (
                   <ul className="space-y-2">
                     {teamNotes.map((n) => (
-                      <li key={n.id} className="relative rounded-xl bg-amber-500/10 py-2 pr-9 pl-3 text-sm">
+                      <li key={n.id} className="relative rounded-xl bg-muted/60 py-2 pr-9 pl-3 text-sm">
                         <p className="whitespace-pre-wrap break-words">{n.body}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">
                           {n.author_name || ts("teamMember")} · {format.dateTime(new Date(n.created_at), { dateStyle: "medium", timeStyle: "short" })}
@@ -744,16 +663,20 @@ export function DealForm({
                       className={inputClass}
                     />
                     {noteError && <p className="text-xs font-medium text-destructive">{noteError}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="outline" disabled={noteBusy} onClick={() => void addNote()}>
+                    <div className="flex justify-end">
+                      <Button type="button" size="sm" variant="outline" disabled={noteBusy || !noteDraft.trim()} onClick={() => void addNote()}>
                         {noteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} {ts("addNote")}
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setLinkOpen(true)}>
-                        <Link2 className="h-3.5 w-3.5" /> {ts("paymentLink")}
                       </Button>
                     </div>
                   </div>
                 )}
+              </section>
+            )}
+
+            {deal && tasksOn && (
+              <section className="space-y-2" aria-labelledby="deal-tasks">
+                <h3 id="deal-tasks" className={labelClass}>{t("tasks")}</h3>
+                <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canWrite} onCount={countTasks} />
               </section>
             )}
           </div>
@@ -778,7 +701,7 @@ export function DealForm({
                   </Button>
                 )}
                 {canWrite && status !== "won" && (
-                  <Button type="button" className="rounded-full bg-emerald-600 text-white hover:bg-emerald-600/90" disabled={!!statusAction} onClick={() => void handleStatusChange("won")}>
+                  <Button type="button" className="rounded-full" disabled={!!statusAction} onClick={() => void handleStatusChange("won")}>
                     {statusAction === "won" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {ts("markWon")}
                   </Button>
                 )}
@@ -839,5 +762,64 @@ export function DealForm({
         />
       )}
     </Sheet>
+  );
+}
+
+/**
+ * The expected close date as a settings row: the day (or a dash) opens an inline month calendar under
+ * the row (no browser date box); picking a day closes it. The clear button sends "".
+ */
+export function CloseDateField({ label, clearLabel, value, readOnly, onChange, defaultOpen = false }: {
+  label: string;
+  clearLabel: string;
+  /** YYYY-MM-DD, or "" for none: a calendar day, shown in UTC so no time zone moves it. */
+  value: string;
+  readOnly: boolean;
+  onChange: (day: string) => void;
+  defaultOpen?: boolean;
+}) {
+  const format = useFormatter();
+  const [open, setOpen] = useState(defaultOpen && !readOnly);
+  return (
+    <div>
+      <div className={rowClass}>
+        <Label htmlFor="deal-close" className={rowLabel}>{label}</Label>
+        <div className="flex min-w-0 items-center gap-0.5">
+          <button
+            id="deal-close"
+            type="button"
+            disabled={readOnly}
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className={cn(
+              "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors hover:bg-card disabled:pointer-events-none",
+              open ? "bg-card text-primary" : value ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {value ? format.dateTime(new Date(`${value}T12:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"}
+            </span>
+          </button>
+          {value && !readOnly && (
+            <button
+              type="button"
+              aria-label={clearLabel}
+              onClick={() => { setOpen(false); onChange(""); }}
+              className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <MonthCalendar
+          className="mx-1 mb-2 bg-card"
+          value={value || isoDay(new Date())}
+          onChange={(day) => { setOpen(false); onChange(day); }}
+        />
+      )}
+    </div>
   );
 }

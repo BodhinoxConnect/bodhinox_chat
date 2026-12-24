@@ -45,7 +45,7 @@ export function isPauseChoice(minutes: unknown): minutes is number | null {
   return (PAUSE_MINUTES_CHOICES as readonly unknown[]).includes(minutes);
 }
 
-export { pauseActive, pauseEndsAt, type PauseRow } from './pause-state';
+export { pauseActive, pauseEndsAt, phoneAppPause, type PauseRow } from './pause-state';
 
 /** Marks the transaction as a 5D pause writer, so conversations_pause_reset keeps its until and author. */
 export async function markExplicitPause(tx: TenantTransaction): Promise<void> {

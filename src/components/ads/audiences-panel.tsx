@@ -4,16 +4,20 @@
 // a contact segment uploaded to Meta (hashed) and re-uploaded every 6 hours; a
 // lookalike reaches people like those in a customer list. Every member sees
 // the list; admins create, sync, re-check and remove (the audience itself stays
-// in the Meta ad account). Ads use them from the Create ad dialog.
+// in the Meta ad account). Ads use them from the Create ad dialog, which a ready
+// one can also open with itself already included.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Loader2, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
-import { LoadingRows } from '@/components/ads/ads-ui';
+import { Camera, ExternalLink, Globe, Loader2, Megaphone, RefreshCw, ThumbsUp, Trash2, UserSearch, Users, type LucideIcon } from 'lucide-react';
+import { AdsIcon, AdsList, AdsRow, LoadingRows, type RowAction } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -29,6 +33,15 @@ import { formatNumber } from './ads-shared';
 const POLL_MS = 5_000;
 const MAX_POLLS = 60;
 
+// The row's icon: by kind, and for rule audiences by where the people come from.
+const ICONS: Record<'customer_list' | 'lookalike' | 'page' | 'instagram' | 'pixel', LucideIcon> = {
+  customer_list: Users,
+  lookalike: UserSearch,
+  page: ThumbsUp,
+  instagram: Camera,
+  pixel: Globe,
+};
+
 async function post(body: Record<string, unknown>): Promise<{ audience?: AudienceDto }> {
   const res = await authFetch('/api/meta-ads/audiences', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -39,22 +52,34 @@ async function post(body: Record<string, unknown>): Promise<{ audience?: Audienc
   return payload;
 }
 
-export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
+export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, onAddingChange, onCreateAd }: {
   canManage: boolean; accounts: LinkedAdAccount[]; refreshKey?: number;
+  adding: boolean; onAddingChange: (open: boolean) => void;
+  /** Left out when this member cannot add ads. */
+  onCreateAd?: (audience: { id: string; adAccountId: string }) => void;
 }) {
   const t = useTranslations('Ads.audiences');
+  const tAds = useTranslations('Ads');
+  const confirm = useConfirm();
   const { formatWith } = useWorkspaceTime();
   const [audiences, setAudiences] = useState<AudienceDto[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [creating, setCreating] = useState<{ kind: 'customer_list' } | { kind: 'lookalike'; origin: AudienceDto } | null>(null);
+  const [lookalikeOf, setLookalikeOf] = useState<AudienceDto | null>(null);
+  const canAdd = canManage && accounts.length > 0;
+  const creating = lookalikeOf ? { kind: 'lookalike' as const, origin: lookalikeOf }
+    : adding && canAdd ? { kind: 'customer_list' as const } : null;
+  const closeDialog = () => { setLookalikeOf(null); onAddingChange(false); };
 
+  // A list already on screen stays when a refresh fails.
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await authFetch('/api/meta-ads/audiences', { cache: 'no-store' });
-      if (res.ok) setAudiences(((await res.json()) as { audiences: AudienceDto[] }).audiences);
-      else setAudiences((list) => list ?? []);
+      if (!res.ok) throw new Error();
+      setAudiences(((await res.json()) as { audiences: AudienceDto[] }).audiences);
     } catch {
-      setAudiences((list) => list ?? []);
+      setFailed(true);
     }
   }, []);
   useEffect(() => { void load(); }, [load, refreshKey]);
@@ -86,113 +111,145 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
       ? t('sizeRange', { lower: formatNumber(a.matchedLower ?? 0), upper: formatNumber(a.matchedUpper) })
       : formatNumber(a.matchedLower ?? a.matchedUpper ?? 0);
   const accountName = (id: string) => accounts.find((a) => a.adAccountId === id)?.name ?? id;
+  const remove = async (a: AudienceDto) => {
+    if (await confirm({ title: t('removeTitle', { name: a.name }), body: t('removeBody'), confirmLabel: t('removeAction'), destructive: true })) {
+      await act(a, { action: 'remove' });
+    }
+  };
+
+  const source = (a: AudienceDto) => a.kind === 'customer_list'
+    ? t('fromSegment', { segment: a.segmentName ?? t('segmentDeleted') })
+    : a.kind === 'lookalike' ? t('lookalikeOf', { percent: a.lookalikePercent ?? 1, country: a.lookalikeCountry ?? '' })
+    : t(`ruleOf.${a.ruleSource ?? 'page'}`, { days: a.retentionDays ?? 30 });
+  const history = (a: AudienceDto) => [
+    a.kind === 'customer_list' && a.uploadedCount !== null ? t('uploaded', { count: formatNumber(a.uploadedCount) }) : null,
+    a.lastSyncedAt ? t('synced', { at: formatWith(a.lastSyncedAt, { month: 'short', day: 'numeric' }) }) : null,
+  ].filter(Boolean).join(' · ');
+
+  const chip = (a: AudienceDto) => a.status === 'ready' ? undefined : (
+    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
+      a.status === 'failed' ? 'bg-destructive/10 text-destructive'
+        : a.status === 'unknown' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+        : 'bg-muted text-muted-foreground')}>
+      {a.status === 'queued' && <Loader2 className="me-1 inline size-3 animate-spin" />}
+      {t(`status.${a.status}`)}
+    </span>
+  );
+
+  const problem = (a: AudienceDto) => {
+    if (a.status === 'failed' && a.lastErrorCode) {
+      return (
+        <p className="text-destructive">
+          {a.lastErrorCode === 'terms_not_accepted' ? (
+            <>
+              {t('errors.terms_not_accepted')}{' '}
+              <a href={`https://business.facebook.com/ads/manage/customaudiences/tos/?act=${encodeURIComponent(a.adAccountId)}`}
+                target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
+                {t('acceptTerms')} <ExternalLink className="size-3" />
+              </a>
+            </>
+          ) : t.has(`errors.${a.lastErrorCode}`) ? t(`errors.${a.lastErrorCode}`) : t('errors.generic', { code: a.lastErrorCode })}
+        </p>
+      );
+    }
+    if (a.status === 'ready' && a.lastErrorCode === 'empty_segment') {
+      return <p className="text-amber-700 dark:text-amber-300">{t('errors.empty_segment')}</p>;
+    }
+    return undefined;
+  };
+
+  const menu = (a: AudienceDto): RowAction[] => {
+    const list: RowAction[] = [];
+    const disabled = busy === a.id;
+    if (onCreateAd && a.status === 'ready') {
+      list.push({ label: tAds('links.adWithAudience'), icon: <Megaphone className="size-4" aria-hidden />, onSelect: () => onCreateAd({ id: a.id, adAccountId: a.adAccountId }) });
+    }
+    if (a.kind === 'customer_list') {
+      list.push({ label: t('autoSync'), checked: a.autoSync, disabled, onSelect: () => void act(a, { action: 'auto_sync', autoSync: !a.autoSync }) });
+      if (a.metaAudienceId && (a.status === 'ready' || a.status === 'failed')) {
+        list.push({ label: t('syncNow'), icon: <RefreshCw className="size-4" aria-hidden />, disabled, onSelect: () => void act(a, { action: 'sync' }) });
+      }
+      if (a.status === 'ready') list.push({ label: t('makeLookalike'), icon: <Users className="size-4" aria-hidden />, onSelect: () => setLookalikeOf(a) });
+    }
+    if (a.status !== 'unknown') list.push({ label: t('removeAction'), icon: <Trash2 className="size-4" aria-hidden />, destructive: true, disabled, onSelect: () => void remove(a) });
+    return list;
+  };
+
+  const row = (a: AudienceDto) => {
+    const matched = size(a);
+    const past = history(a);
+    const from = source(a);
+    // A rule audience is often named after its source; do not say it twice.
+    const line = [from === a.name ? null : from, accounts.length > 1 ? accountName(a.adAccountId) : null].filter(Boolean).join(' · ');
+    const icon = ICONS[a.kind === 'customer_list' || a.kind === 'lookalike' ? a.kind : a.ruleSource ?? 'page'];
+    return (
+      <AdsRow
+        key={a.id}
+        leading={<AdsIcon icon={icon} />}
+        name={a.name}
+        badge={chip(a)}
+        detail={line || past ? (
+          <>
+            {line && <p>{line}</p>}
+            {past && <p>{past}</p>}
+          </>
+        ) : undefined}
+        note={problem(a)}
+        value={matched === '—' ? undefined : (
+          <span className="flex flex-wrap items-baseline gap-x-1.5 sm:flex-col sm:items-end sm:gap-x-0">
+            <span className="text-[15px] font-semibold text-foreground">{matched}</span>
+            <span className="text-xs">{t('matched')}</span>
+          </span>
+        )}
+        action={canManage && a.status === 'unknown' ? (
+          // An unclear outcome keeps both ways out in sight.
+          <>
+            <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy === a.id} onClick={() => void remove(a)}>{t('removeAction')}</Button>
+          </>
+        ) : undefined}
+        actions={canManage ? menu(a) : undefined}
+        actionsLabel={tAds('actionsFor', { name: a.name })}
+      />
+    );
+  };
+
+  // The same cases problem() explains, plus an unclear outcome.
+  const needsPerson = (a: AudienceDto) => a.status === 'failed' || a.status === 'unknown'
+    || (a.status === 'ready' && a.lastErrorCode === 'empty_segment');
+  const attention = audiences?.filter(needsPerson) ?? [];
+  const rest = audiences?.filter((a) => !needsPerson(a)) ?? [];
+  const unknownHelp = audiences?.some((a) => a.status === 'unknown') && <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>;
 
   return (
-    <section aria-labelledby="audiences-title" className="space-y-3" data-testid="ads-audiences">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="audiences-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
-          <p className="text-xs text-muted-foreground">{t('description')}</p>
-        </div>
-        {canManage && accounts.length > 0 && (
-          <Button type="button" size="sm" onClick={() => setCreating({ kind: 'customer_list' })} data-testid="new-audience">
-            <Plus className="size-4" /> {t('new')}
-          </Button>
-        )}
-      </div>
+    <section data-support-area="ads.audiences" aria-label={t('title')} className="space-y-3" data-testid="ads-audiences">
+      <p className="text-sm text-muted-foreground">{t('description')}</p>
 
       {audiences === null ? (
-        <LoadingRows rows={3} />
+        failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : <LoadingRows rows={3} />
       ) : audiences.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center">
-          <Users className="mx-auto size-6 text-muted-foreground" aria-hidden />
-          <p className="mt-2 text-sm font-medium text-foreground">{t('emptyTitle')}</p>
-          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{t('emptyBody')}</p>
+        <div className="rounded-group border border-separator bg-grouped-surface">
+          <EmptyState icon={Users} title={t('emptyTitle')} body={t('emptyBody')}
+            action={canAdd ? <Button type="button" size="sm" variant="outline" onClick={() => onAddingChange(true)}>{t('new')}</Button> : undefined} />
         </div>
+      ) : attention.length === 0 ? (
+        <AdsList>{rest.map(row)}</AdsList>
       ) : (
-        <ul className="divide-y divide-border/70 rounded-xl border border-border bg-card">
-          {audiences.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 basis-60">
-                <p className="truncate text-sm font-medium text-foreground">{a.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {a.kind === 'customer_list'
-                    ? t('fromSegment', { segment: a.segmentName ?? t('segmentDeleted') })
-                    : a.kind === 'lookalike' ? t('lookalikeOf', { percent: a.lookalikePercent ?? 1, country: a.lookalikeCountry ?? '' })
-                    : t(`ruleOf.${a.ruleSource ?? 'page'}`, { days: a.retentionDays ?? 30 })}
-                  {accounts.length > 1 && ` · ${accountName(a.adAccountId)}`}
-                </p>
-              </div>
-              <div className="text-right text-xs text-muted-foreground">
-                <p><span className="font-medium text-foreground">{size(a)}</span> {t('matched')}</p>
-                {a.kind === 'customer_list' && a.uploadedCount !== null && <p>{t('uploaded', { count: formatNumber(a.uploadedCount) })}</p>}
-                {a.lastSyncedAt && <p>{t('synced', { at: formatWith(a.lastSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
-              </div>
-              <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
-                a.status === 'ready' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : a.status === 'failed' ? 'bg-destructive/10 text-destructive'
-                  : a.status === 'unknown' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                  : 'bg-muted text-muted-foreground')}>
-                {a.status === 'queued' && <Loader2 className="mr-1 inline size-3 animate-spin" />}
-                {t(`status.${a.status}`)}
-              </span>
-              {canManage && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {a.kind === 'customer_list' && (
-                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Switch checked={a.autoSync} disabled={busy === a.id} aria-label={t('autoSync')}
-                        onCheckedChange={(next) => void act(a, { action: 'auto_sync', autoSync: next })} />
-                      {t('autoSync')}
-                    </label>
-                  )}
-                  {a.kind === 'customer_list' && a.metaAudienceId && (a.status === 'ready' || a.status === 'failed') && (
-                    <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'sync' })}>
-                      <RefreshCw className="size-3.5" /> {t('syncNow')}
-                    </Button>
-                  )}
-                  {a.kind === 'customer_list' && a.status === 'ready' && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => setCreating({ kind: 'lookalike', origin: a })}>
-                      {t('makeLookalike')}
-                    </Button>
-                  )}
-                  {a.status === 'unknown' && (
-                    <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
-                  )}
-                  <Button type="button" size="icon" variant="ghost" disabled={busy === a.id} aria-label={t('remove', { name: a.name })}
-                    onClick={() => void act(a, { action: 'remove' })}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              )}
-              {a.status === 'failed' && a.lastErrorCode && (
-                <p className="basis-full text-xs text-destructive">
-                  {a.lastErrorCode === 'terms_not_accepted' ? (
-                    <>
-                      {t('errors.terms_not_accepted')}{' '}
-                      <a href={`https://business.facebook.com/ads/manage/customaudiences/tos/?act=${encodeURIComponent(a.adAccountId)}`}
-                        target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
-                        {t('acceptTerms')} <ExternalLink className="size-3" />
-                      </a>
-                    </>
-                  ) : t.has(`errors.${a.lastErrorCode}`) ? t(`errors.${a.lastErrorCode}`) : t('errors.generic', { code: a.lastErrorCode })}
-                </p>
-              )}
-              {a.status === 'ready' && a.lastErrorCode === 'empty_segment' && (
-                <p className="basis-full text-xs text-amber-700 dark:text-amber-300">{t('errors.empty_segment')}</p>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <AdsList title={t('needsAttention')}>{attention.map(row)}</AdsList>
+          {unknownHelp}
+          {rest.length > 0 && <div className="pt-3"><AdsList title={t('others')}>{rest.map(row)}</AdsList></div>}
+        </>
       )}
-      {audiences?.some((a) => a.status === 'unknown') && <p className="text-xs text-muted-foreground">{t('unknownHelp')}</p>}
       <p className="text-xs text-muted-foreground">{t('privacy')}</p>
 
       {creating && (
         <NewAudienceDialog
+          key={creating.kind}
           creating={creating}
           accounts={accounts}
-          onClose={() => setCreating(null)}
-          onCreated={(audience) => { setAudiences((list) => [audience, ...(list ?? [])]); setCreating(null); }}
+          onClose={closeDialog}
+          onCreated={(audience) => { setAudiences((list) => [audience, ...(list ?? [])]); closeDialog(); }}
         />
       )}
     </section>
@@ -207,9 +264,12 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
   onClose: () => void;
   onCreated: (audience: AudienceDto) => void;
 }) {
+  const tAds = useTranslations('Ads');
   const t = useTranslations('Ads.audiences');
   const lookalike = creating.kind === 'lookalike' ? creating.origin : null;
   const [segments, setSegments] = useState<SegmentSummary[] | null>(null);
+  const [segmentsFailed, setSegmentsFailed] = useState(false);
+  const [segmentsTry, setSegmentsTry] = useState(0);
   const [segmentId, setSegmentId] = useState('');
   const [adAccountId, setAdAccountId] = useState(lookalike?.adAccountId ?? accounts.find((a) => a.isPrimary)?.adAccountId ?? accounts[0]?.adAccountId ?? '');
   const [name, setName] = useState(lookalike ? t('lookalikeName', { name: lookalike.name, percent: 1 }) : '');
@@ -225,8 +285,8 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
 
   useEffect(() => {
     if (lookalike) return;
-    fetchSegments().then(setSegments).catch(() => setSegments([]));
-  }, [lookalike]);
+    fetchSegments().then(setSegments).catch(() => setSegmentsFailed(true));
+  }, [lookalike, segmentsTry]);
 
   const valid = name.trim().length > 0 && !!adAccountId
     && (lookalike ? true : source === 'contacts' ? !!segmentId : source === 'pixel' ? /^\d{1,32}$/.test(pixelId.trim()) : true);
@@ -254,12 +314,13 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
 
   return (
     <Sheet open onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-      <SheetContent size="md" className="w-full overflow-y-auto" data-testid="new-audience-dialog">
-        <SheetHeader>
-          <SheetTitle>{lookalike ? t('newLookalikeTitle') : source === 'contacts' ? t('newTitle') : t('newRuleTitle')}</SheetTitle>
+      <SheetContent size="md" className="w-full gap-0 p-0" data-testid="new-audience-dialog">
+        <SheetHeader className="pe-12">
+          <SheetTitle>{lookalike ? t('newLookalikeTitle') : t('new')}</SheetTitle>
           <SheetDescription>{lookalike ? t('newLookalikeDescription', { name: lookalike.name }) : source === 'contacts' ? t('newDescription') : t('newRuleDescription')}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-4 px-4">
+        {/* Only this part scrolls, so the buttons are always in sight. */}
+        <div className="slim-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-1 [@media(max-height:720px)]:space-y-3">
           {!lookalike && (
             <div data-testid="audience-source">
               <ChoiceList label={t('source')}>
@@ -289,7 +350,8 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
           {!lookalike && source === 'contacts' && (
             <div className="space-y-1">
               <Label htmlFor="audience-segment">{t('segment')}</Label>
-              {segments === null ? <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              {segmentsFailed ? <InlineError className="py-3" message={tAds('loadFailed')} onRetry={() => { setSegmentsFailed(false); setSegmentsTry((n) => n + 1); }} />
+                : segments === null ? <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 : segments.length === 0 ? <p className="text-xs text-muted-foreground">{t('noSegments')}</p>
                 : (
                   <OptionSelect id="audience-segment" value={segmentId} placeholder={t('chooseSegment')}
@@ -299,17 +361,19 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
               <p className="text-xs text-muted-foreground">{t('segmentHelp')}</p>
             </div>
           )}
-          <div className="space-y-1">
-            <Label htmlFor="audience-name">{t('name')}</Label>
-            <Input id="audience-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
-          </div>
-          {!lookalike && accounts.length > 1 && (
-            <div className="space-y-1">
-              <Label htmlFor="audience-account">{t('adAccount')}</Label>
-              <OptionSelect id="audience-account" value={adAccountId} onValueChange={setAdAccountId}
-                options={accounts.map((a) => ({ value: a.adAccountId, label: a.name ?? a.adAccountId }))} />
+          <div className={cn('grid gap-4', !lookalike && accounts.length > 1 && 'sm:grid-cols-2')}>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="audience-name">{t('name')}</Label>
+              <Input id="audience-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
             </div>
-          )}
+            {!lookalike && accounts.length > 1 && (
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="audience-account">{t('adAccount')}</Label>
+                <OptionSelect id="audience-account" value={adAccountId} onValueChange={setAdAccountId}
+                  options={accounts.map((a) => ({ value: a.adAccountId, label: a.name ?? a.adAccountId }))} />
+              </div>
+            )}
+          </div>
           {lookalike ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">

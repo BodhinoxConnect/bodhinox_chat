@@ -1,5 +1,5 @@
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: 'user-1', accountId: 'acct-1', role: callerRole, sessionId: 'session-1' }) }));
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ---------------------------------------------------------------------------
 // Regression coverage for GHSA-m4fx-g6pr-hrw8 (WACRM-002 / WACRM-003), the
@@ -29,6 +29,8 @@ const TEMPLATE = {
 /** Set to model a workspace with several numbers (listed, not `.single()`). */
 let numbers: Record<string, unknown>[] | null = null
 let templateWaba: string | null = null
+/** Extra columns on the stored template. */
+let stored: Record<string, unknown> = {}
 
 /** Local writes the route managed to land. */
 const templateUpdates: Record<string, unknown>[] = []
@@ -46,7 +48,7 @@ function makeDbMock() {
         case 'accounts':
           return { data: { id: 'acct-1', name: 'Acme' }, error: null }
         case 'message_templates':
-          return { data: { ...TEMPLATE, waba_id: templateWaba }, error: null }
+          return { data: { ...TEMPLATE, waba_id: templateWaba, ...stored }, error: null }
         case 'whatsapp_config':
           return {
             data: {
@@ -296,3 +298,76 @@ describe('template edit and delete — numbers in two WABAs', () => {
   })
 })
 
+describe('delivery time limit on an edit (TEMPLATE_TTL_ENABLED)', () => {
+  const edit = (body: Record<string, unknown>) => PATCH(
+    new Request('http://localhost/api/whatsapp/templates/' + TEMPLATE.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'order_update', category: 'Utility', language: 'en_US', body_text: 'Your order is ready.', ...body }),
+    }),
+    { params },
+  )
+  const AUTH = { category: 'Authentication', template_kind: 'authentication', body_text: '', auth_options: { otp_type: 'COPY_CODE' } }
+  const sent = () => (meta.editMessageTemplate.mock.calls as unknown as [{ messageSendTtlSeconds?: number }][])[0][0].messageSendTtlSeconds
+  beforeEach(() => { vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true'); stored = { category: 'Utility', message_send_ttl_seconds: null } })
+  afterEach(() => { vi.unstubAllEnvs(); stored = {} })
+
+  it('sends and stores a new limit', async () => {
+    expect((await edit({ message_send_ttl_seconds: 300 })).status).toBe(200)
+    expect(sent()).toBe(300)
+    expect(templateUpdates[0].message_send_ttl_seconds).toBe(300)
+  })
+
+  it('sends the default explicitly when a stored limit is cleared', async () => {
+    stored = { category: 'Utility', message_send_ttl_seconds: 300 }
+    await edit({ message_send_ttl_seconds: null })
+    expect(sent()).toBe(-1)
+    expect(templateUpdates[0].message_send_ttl_seconds).toBe(-1)
+  })
+
+  it('does the same for an authentication template, with its own default', async () => {
+    stored = { category: 'Authentication', template_kind: 'authentication', message_send_ttl_seconds: 60 }
+    await edit({ ...AUTH, message_send_ttl_seconds: null })
+    expect(sent()).toBe(600)
+    expect(templateUpdates[0].message_send_ttl_seconds).toBe(600)
+  })
+
+  it('leaves a stored limit alone when the body does not name it, or the template is marketing', async () => {
+    stored = { category: 'Utility', message_send_ttl_seconds: 300 }
+    await edit({})
+    stored = { category: 'Marketing', message_send_ttl_seconds: 86_400 }
+    await edit({ category: 'Marketing', message_send_ttl_seconds: null })
+    expect(meta.editMessageTemplate).toHaveBeenCalledTimes(2)
+    for (const [args] of meta.editMessageTemplate.mock.calls as unknown as [{ messageSendTtlSeconds?: number }][]) expect(args.messageSendTtlSeconds).toBeUndefined()
+    for (const update of templateUpdates) expect(update).not.toHaveProperty('message_send_ttl_seconds')
+  })
+
+  it.each([
+    [{ category: 'Utility', message_send_ttl_seconds: 300 }, {}],
+    // Read back from Meta, outside what the app offers for the category.
+    [{ category: 'Utility', message_send_ttl_seconds: 2_592_000 }, {}],
+    [{ category: 'Utility', message_send_ttl_seconds: null }, {}],
+    [{ category: 'Marketing', message_send_ttl_seconds: 86_400 }, { category: 'Marketing' }],
+  ])('neither checks, sends nor writes an unchanged limit: %j', async (row, body) => {
+    stored = row
+    expect((await edit({ ...body, message_send_ttl_seconds: row.message_send_ttl_seconds })).status).toBe(200)
+    expect(sent()).toBeUndefined()
+    expect(templateUpdates[0]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+
+  it('refuses a limit out of range, or on a template that is marketing at Meta, before Meta', async () => {
+    expect((await edit({ message_send_ttl_seconds: 43_201 })).status).toBe(400)
+    stored = { category: 'Marketing', message_send_ttl_seconds: null }
+    expect((await edit({ message_send_ttl_seconds: 300 })).status).toBe(400)
+    expect(meta.editMessageTemplate).not.toHaveBeenCalled()
+    expect(templateUpdates).toHaveLength(0)
+  })
+
+  it('ignores it with the switch off', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    stored = { category: 'Utility', message_send_ttl_seconds: 300 }
+    expect((await edit({ message_send_ttl_seconds: 'x' })).status).toBe(200)
+    expect(sent()).toBeUndefined()
+    expect(templateUpdates[0]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+})

@@ -4,6 +4,8 @@
 // Every request goes through authFetch, which adds the session and the
 // mutation-origin (CSRF) headers. Errors come back as codes, never input text.
 
+import type { BulkEditResult } from "@/lib/commerce/catalogue/bulk-edit";
+import type { BulkCompareRule, BulkPriceRule } from "@/lib/commerce/catalogue/bulk-price-rules";
 import { authFetch } from "@/lib/auth/client";
 import type {
   MetaLinkReport, ProductStatus, ShopCategory, ShopProduct, ShopProductSummary, StockFilter,
@@ -74,7 +76,8 @@ export async function fetchShopProduct(id: string): Promise<ApiResult<ShopProduc
 
 export type ProductBody = Partial<Pick<ShopProduct, "name" | "description" | "disclosure" | "category_id" | "follow_up_template"
   | "follow_up_template_language" | "follow_up_after_days" | "repurchase_after_days" | "cod_available" | "tags" | "brand" | "product_type" | "details"
-  | "publish_at" | "hide_at" | "is_digital" | "digital_media_id" | "digital_url" | "is_bundle" | "slug" | "seo_title" | "seo_description" | "seo_image_id">> & { version?: number; images?: ({ url: string } | { media_id: string })[] };
+  | "publish_at" | "hide_at" | "is_digital" | "digital_media_id" | "digital_url" | "is_bundle" | "slug" | "seo_title" | "seo_description" | "seo_image_id"
+  | "video_url" | "related_ids">> & { version?: number; images?: Array<({ url: string } | { media_id: string }) & { alt?: string | null }> };
 
 /** One row of the options matrix as the product form saves it (blank SKU = generated on the server). */
 export interface VariantRowBody extends Omit<VariantBody, "archived" | "position" | "image_id"> {
@@ -132,6 +135,9 @@ export interface VariantBody {
   option_values?: Record<string, string>;
   price_minor?: number | null;
   compare_at_minor?: number | null;
+  /** Staff only. */
+  cost_minor?: number | null;
+  barcode?: string | null;
   tax_rate_bps?: number | null;
   hsn_code?: string | null;
   track_inventory?: boolean;
@@ -154,14 +160,21 @@ export async function fetchCategories(): Promise<ApiResult<ShopCategory[]>> {
   return result(await get("/api/commerce/shop/categories"), (j) => (j.categories as ShopCategory[]) ?? []);
 }
 
-export async function saveCategory(id: string | null, body: { name?: string; parent_id?: string | null; position?: number; archived?: boolean }):
+export interface ListingArtBody { image?: string | null; seo_title?: string | null; seo_description?: string | null }
+
+/** The order categories (one level's ids) or collections are listed in (admins). */
+export async function saveOrder(kind: "categories" | "collections", ids: string[]): Promise<ApiResult<true>> {
+  return result(await send(`/api/commerce/shop/${kind}/order`, "PUT", { ids }), () => true as const);
+}
+
+export async function saveCategory(id: string | null, body: ListingArtBody & { name?: string; parent_id?: string | null; position?: number; archived?: boolean; description?: string | null }):
   Promise<ApiResult<ShopCategory>> {
   const res = id ? await send(`/api/commerce/shop/categories/${encodeURIComponent(id)}`, "PATCH", body)
     : await send("/api/commerce/shop/categories", "POST", body);
   return result(res, (j) => j.category as ShopCategory);
 }
 
-export interface CollectionBody {
+export interface CollectionBody extends ListingArtBody {
   title?: string;
   slug?: string;
   description?: string | null;
@@ -272,6 +285,21 @@ export async function sendNewArrivals(body: {
   name: string; templateId: string; productIds: string[]; audience: Record<string, unknown>; bodyValues?: string[];
 }): Promise<ApiResult<{ id: string }>> {
   return result(await send("/api/commerce/new-arrivals", "POST", body), (j) => ({ id: String(j.id) }));
+}
+
+// ------------------------------------------------------------ price, compare-at price and tags of many products
+
+export interface BulkEditBody {
+  ids: string[];
+  price?: BulkPriceRule;
+  compare_at?: BulkCompareRule;
+  tags_add?: string[];
+  tags_remove?: string[];
+  preview: boolean;
+}
+
+export async function bulkEditProducts(body: BulkEditBody): Promise<ApiResult<BulkEditResult>> {
+  return result(await send("/api/commerce/shop/products/bulk-edit", "POST", body), (j) => j as unknown as BulkEditResult);
 }
 
 // ------------------------------------------------------------ product CSV import and export

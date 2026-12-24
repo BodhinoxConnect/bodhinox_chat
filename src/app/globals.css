@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 @import "./shadcn.css";
 @import "./studio.css";
+@import "./pill-and-ai.css";
+@import "./motion.css";
+@import "./analytics.css";
+@import "./mobile.css";
 
 @custom-variant dark (&:is(.dark *, [data-mode="dark"] *));
 
@@ -114,8 +118,8 @@
   --text-subhead--line-height: 1.125rem;
   --text-footnote: 0.75rem;
   --text-footnote--line-height: 1rem;
-  --text-caption: 0.6875rem;
-  --text-caption--line-height: 0.8125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
   --radius-control: 10px;
   --radius-group: 14px;
   --radius-sheet: 20px;
@@ -153,45 +157,91 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Its own rule: --font-devanagari exists only on a Hindi page, and an undefined var() would void the whole stack. */
+:root:lang(hi) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-devanagari), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Chinese uses the device's own font: no web font is loaded for it. */
+:root:lang(zh) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* "Inter" by name first: --font-inter ends in a fallback based on Arial, which would draw the Arabic itself.
+   Arabic letters join, so extra letter spacing would break words apart. */
+:root:lang(ar) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", var(--font-arabic), var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(ar) * { letter-spacing: 0 !important; }
+
+/* Right-to-left pages: phone numbers, emails, links, numbers and code still read left to right. */
+[dir="rtl"] input:is([type="tel"], [type="email"], [type="url"], [type="number"]) { direction: ltr; text-align: right; }
+/* Text people typed (messages, notes, previews): each paragraph takes its own direction, as in WhatsApp. Nothing
+   changes on left-to-right pages. */
+[dir="rtl"] .customer-text { unicode-bidi: plaintext; }
+[dir="rtl"] :is(code, pre, kbd, .font-mono) { direction: ltr; unicode-bidi: isolate; }
+
 /* ---- MODE: neutral surfaces ---- */
 
+/* iPhone-style true black: a pure black frame and page, boxes in Apple's dark grey (#1c1c1e), menus a step
+   lighter (#2c2c2e), edged with a faint light hairline so they stand off the black. */
 html[data-mode="dark"] {
-  --background: #0f0f10;
+  --background: #000000;
   --foreground: #f5f5f7;
   --card: #1c1c1e;
-  --card-2: #232326;
+  --card-2: #232325;
   --card-foreground: #f5f5f7;
-  --popover: #232326;
+  --popover: #2c2c2e;
   --popover-foreground: #f5f5f7;
-  --secondary: #2c2c2f;
+  --secondary: #2c2c2e;
   --secondary-foreground: #f5f5f7;
-  --muted: #2a2a2d;
-  --muted-foreground: #a1a1a8;
-  --accent: #2c2c2f;
+  --muted: #232325;
+  --muted-foreground: #98989f;
+  --accent: #2c2c2e;
   --accent-foreground: #f5f5f7;
   --destructive: #ff6961;
-  --border: #2f2f33;
-  --input: #3a3a3e;
+  --border: #2c2c2e;
+  --input: #3a3a3c;
   --chart-2: #64d2ff;
   --chart-3: #30d158;
   --chart-4: #ffd60a;
   --chart-5: #bf5af2;
+  /* Channels in charts keep one colour in every accent theme. */
+  --viz-whatsapp: #26a84a;
+  --viz-instagram: #bf5af2;
+  /* Parts of a custom chart, in this order (checked for colour blindness next to each other, light and dark). */
+  --viz-1: #3a94ff;
+  --viz-2: #d97a0f;
+  --viz-3: #1fa3b0;
+  --viz-4: #ea4c7d;
+  --viz-5: #bf5af2;
+  --viz-6: #a8862c;
+  --viz-7: #7d7aff;
+  --viz-8: #26a84a;
   --radius: 0.75rem;
-  --sidebar: #0f0f10;
+  --sidebar: #000000;
   --sidebar-foreground: #f5f5f7;
-  --sidebar-accent: #232326;
+  --sidebar-accent: #1c1c1e;
   --sidebar-accent-foreground: #f5f5f7;
-  --sidebar-border: #2f2f33;
+  --sidebar-border: #2c2c2e;
   --studio-glass: #1c1c1ef0;
   --studio-shadow: 0 1px 2px #0006, 0 8px 24px #0005;
-  --separator: #54545899;
+  --separator: #545458a6;
   --grouped-background: var(--background);
   --grouped-surface: var(--card);
+  /* The frame around the content sheet, the sheet itself, and the soft layered shadow of a raised box. */
+  --shell-bg: #000000;
+  --panel-bg: #000000;
+  --depth: 0 0 0 .5px #ffffff12, 0 1px 2px #0000004d, 0 6px 16px #00000038;
+  --depth-hover: 0 0 0 .5px #ffffff1a, 0 2px 4px #00000059, 0 10px 28px #00000047;
 }
 
 :root,
 html[data-mode="light"] {
-  --background: #f5f5f7;
+  /* Coloured small text, one shade deeper than Tailwind's, so it reads on white and on its own tint. */
+  --color-amber-600: #b34700; --color-orange-600: #b94700; --color-emerald-600: #007a45; --color-green-600: #007f30; --color-sky-600: #006da8; --color-red-600: #d0000e;
+  --color-amber-700: #a34000; --color-emerald-700: #006b3f; --color-teal-700: #00655e;
+  --background: #ffffff;
   --foreground: #1d1d1f;
   --card: #ffffff;
   --card-2: #f5f5f7;
@@ -201,27 +251,57 @@ html[data-mode="light"] {
   --secondary: #f2f2f4;
   --secondary-foreground: #1d1d1f;
   --muted: #f2f2f4;
-  --muted-foreground: #6e6e73;
+  --muted-foreground: #606065;
   --accent: #ececef;
   --accent-foreground: #1d1d1f;
   --destructive: #d70015;
-  --border: #e3e3e8;
+  --border: #e5e5ea;
   --input: #d2d2d7;
   --chart-2: #5ac8fa;
   --chart-3: #34c759;
   --chart-4: #ff9f0a;
   --chart-5: #af52de;
+  --viz-whatsapp: #1e9e4a;
+  --viz-instagram: #af52de;
+  --viz-1: #007aff;
+  --viz-2: #d97400;
+  --viz-3: #0a8f9c;
+  --viz-4: #d6336c;
+  --viz-5: #af52de;
+  --viz-6: #8a6d1b;
+  --viz-7: #5856d6;
+  --viz-8: #1e9e4a;
   --radius: 0.75rem;
-  --sidebar: #f5f5f7;
+  --sidebar: #ffffff;
   --sidebar-foreground: #1d1d1f;
-  --sidebar-accent: #ffffff;
+  --sidebar-accent: #f5f5f7;
   --sidebar-accent-foreground: #1d1d1f;
-  --sidebar-border: #e3e3e8;
+  --sidebar-border: #e5e5ea;
   --studio-glass: #fffffff0;
   --studio-shadow: 0 1px 2px #0000000a, 0 8px 24px #0000000f;
   --separator: #3c3c432e;
   --grouped-background: var(--background);
   --grouped-surface: var(--card);
+  /* All white, the light twin of the true-black dark mode: a white frame and page, white boxes drawn by a thin
+     grey edge and a very soft shadow. */
+  --shell-bg: #ffffff;
+  --panel-bg: #ffffff;
+  --depth: 0 0 0 .5px #0000001f, 0 1px 2px #0000000a, 0 4px 14px #0000000a;
+  --depth-hover: 0 0 0 .5px #00000026, 0 2px 4px #0000000d, 0 10px 28px #00000014;
+}
+
+/* macOS System Settings icon tiles: Apple's system colours behind a white symbol. */
+:root {
+  --tile-blue: #0a84ff;
+  --tile-gray: #8e8e93;
+  --tile-red: #ff3b30;
+  --tile-orange: #ff9500;
+  --tile-green: #34c759;
+  --tile-purple: #af52de;
+  --tile-pink: #ff2d55;
+  --tile-indigo: #5e5ce6;
+  --tile-teal: #30b0c7;
+  --tile-brown: #a2845e;
 }
 
 :root,
@@ -352,13 +432,158 @@ html[data-theme="rose"] {
   html {
     @apply font-sans;
   }
+  /* No single word left alone on the last line. */
+  p { text-wrap: pretty; }
 }
 
 /* Public shop (store plan Phase 8, batch 7): a visible keyboard focus ring in the shop's own text color (it always contrasts with the page). */
+/* The whole shop by name, for what counts with its width and not with that of a column in it (product-card.tsx). */
+.shop-a11y { container-name: shop; }
 .shop-a11y :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--shop-text);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
   .shop-a11y *, .shop-a11y *::before, .shop-a11y *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+/* While the product page's buy bar shows, the end of the footer can be scrolled above it (the same widths as .floats in shop.module.css). */
+@media (max-width: 47.99rem) {
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .shop-a11y > [data-part='footer'] { padding-bottom: var(--shop-buy-bar, 4rem); }
+}
+@media (min-width: 48rem) {
+  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .shop-a11y > [data-part='footer'] { padding-bottom: var(--shop-buy-bar, 4rem); }
+}
+
+/*
+ * Settings in the macOS System Settings (Tahoe) look, scoped to the Settings page so other pages keep theirs:
+ * groups are soft grey boxes with no outline, and fields and pop-up buttons are crisp white controls with a faint
+ * shadow until focused.
+ */
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) {
+  border-color: transparent;
+  border-radius: 14px;
+  background-color: var(--card);
+  box-shadow: var(--depth);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  border-color: transparent;
+  border-radius: 8px;
+  background-color: var(--card);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):disabled {
+  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+  box-shadow: none;
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"])[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+/* Bordered buttons inside a group: Apple's grey push buttons ("Details…"), a soft fill with no outline. */
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"] {
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-color: transparent;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+/* The pane's toolbar stays at the top while the pane scrolls under it. Solid, so text scrolling under it never shows
+   through behind the title. */
+.settings-toolbar {
+  background-color: var(--page-surface, var(--background));
+}
+/* From lg the Settings side list and pane fill the window edge to edge and the pane scrolls on its own, as in Contacts
+   and Ads. On phones the page scrolls (mobile.css). The page's [data-wide] keeps studio.css from centring it. */
+@media (width >= 64rem) {
+  .studio-main:has(> .settings-page) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+  .studio-main > .settings-page { flex: 1; min-height: 0; margin: 0; }
+  /* A pane whose first part is not the title bar keeps clear of the top. */
+  .settings-pane:not(:has(.settings-toolbar)) { padding-top: 1.25rem; }
+}
+/* An off switch keeps a visible grey track on the grey group boxes. */
+/* Settings icons are grey (blue only marks what is selected), also in the Khaga AI parts it shares. */
+.settings-mac [data-slot="app-icon"] {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent) !important;
+  color: var(--muted-foreground);
+}
+/* On a phone a row's name wraps instead of being cut. */
+@media (max-width: 639px) {
+  .settings-mac [data-slot="grouped-row"] .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.settings-mac [data-slot="switch"][data-unchecked] {
+  background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+/*
+ * Settings motion, Apple's way (HIG Motion): brief, precise, never in the way, softer for a mouse than for touch.
+ * Everything here stops for people who ask their system for reduced motion.
+ */
+@keyframes settings-pane-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes settings-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+/* A new pane fades up into place, like switching panes in System Settings. */
+/* Like macOS, the toolbar (arrows and title) stays put; only the pane under it fades up. So the fade goes on everything
+   after the toolbar, not on the toolbar itself. A pane with no toolbar fades whole. */
+.settings-pane:not(:has(.settings-toolbar)),
+.settings-pane .settings-toolbar ~ *,
+.settings-pane :has(.settings-toolbar) ~ * {
+  animation: settings-pane-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* The search results drop in from the field. */
+.settings-pop {
+  transform-origin: top center;
+  animation: settings-pop-in 160ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* Fields: the focus ring grows in rather than snapping on. */
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  transition: box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+/*
+ * Switches, Liquid Glass style: pressing stretches the knob into a pill, letting go springs it across with a small
+ * overshoot, and the track colour cross-fades.
+ */
+.settings-mac [data-slot="switch"] {
+  transition: background-color 220ms ease;
+}
+.settings-mac [data-slot="switch-thumb"] {
+  transition: translate 380ms var(--spring-bouncy), width 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.settings-mac [data-slot="switch"]:active:not([data-disabled]) [data-slot="switch-thumb"] {
+  width: 1.25rem;
+}
+.settings-mac [data-slot="switch"][data-checked]:active:not([data-disabled]) [data-slot="switch-thumb"] {
+  translate: 0.75rem 0;
+}
+.settings-mac [data-slot="switch"][data-checked]:active:not([data-disabled]):dir(rtl) [data-slot="switch-thumb"] {
+  translate: -0.75rem 0;
+}
+/* Buttons in Settings sink slightly while pressed and spring back. */
+.settings-mac [data-slot="button"] {
+  transition: transform 220ms var(--spring-bouncy), background-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+}
+.settings-mac [data-slot="button"]:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-pane:not(:has(.settings-toolbar)),
+  .settings-pane .settings-toolbar ~ *,
+  .settings-pane :has(.settings-toolbar) ~ *,
+  .settings-pop { animation: none; }
+  .settings-mac [data-slot="switch"],
+  .settings-mac [data-slot="switch-thumb"],
+  .settings-mac [data-slot="button"],
+  .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) { transition: none; }
+  .settings-mac [data-slot="button"]:active:not(:disabled) { transform: none; }
 }

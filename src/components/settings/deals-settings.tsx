@@ -1,25 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Coins, Loader2 } from "lucide-react";
 
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CURRENCIES } from "@/lib/currency";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTranslations } from "next-intl";
-import { SettingsPanelHead } from "./settings-panel-head";
-import { SettingsGroup, SettingsRow } from "./settings-row";
+import { useSettingsDraft } from "./settings-draft";
+import { SettingsRow } from "./settings-row";
 
 function currencyLabel(code: string): string {
   const c = CURRENCIES.find((x) => x.code === code);
-  return c ? `${c.code} — ${c.label}` : code;
+  return c ? `${c.code} · ${c.label}` : code;
 }
 
 /**
- * Deals settings — account-wide default currency.
+ * Settings › General, the default currency row, saved with the page's Save bar.
  *
  * One currency per account (issue #218): the chosen code seeds new
  * deals and formats every aggregated total. Existing deals keep their
@@ -27,7 +25,7 @@ function currencyLabel(code: string): string {
  * the `accounts_update` RLS policy (017) already restricts that to
  * admins+, so non-admins see a disabled, read-only control.
  */
-export function DealsSettings() {
+export function CurrencyRow() {
   const db = createClient();
   const {
     accountId,
@@ -37,24 +35,18 @@ export function DealsSettings() {
     refreshProfile,
   } = useAuth();
 
-  const [selected, setSelected] = useState(defaultCurrency);
+  // Only a choice that is not saved yet; without one the row follows the account's currency.
+  const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const t = useTranslations("Settings.deals");
+  const selected = picked ?? defaultCurrency;
 
-  // Keep the select in sync once the profile (and its account default)
-  // resolves, and after a save round-trips through refreshProfile.
-  useEffect(() => {
-    setSelected(defaultCurrency);
-  }, [defaultCurrency]);
-
-  const dirty = selected !== defaultCurrency;
-
-  async function handleSave() {
-    if (!accountId || !dirty) return;
+  async function save() {
+    if (!accountId || !picked) return;
     setSaving(true);
     const { error } = await db
       .from("accounts")
-      .update({ default_currency: selected })
+      .update({ default_currency: picked })
       .eq("id", accountId);
     if (error) {
       toast.error(t("saveFailed"));
@@ -64,51 +56,37 @@ export function DealsSettings() {
     // Pull the new value back into the auth context so the deal form
     // and every total pick it up without a full reload.
     await refreshProfile();
+    setPicked(null);
     setSaving(false);
     toast.success(t("saveSuccess"));
   }
 
+  useSettingsDraft("workspace:currency", { dirty: selected !== defaultCurrency, saving, save, discard: () => setPicked(null) });
+
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
-      <SettingsPanelHead
-        title={t("title")}
-        description={t("description")}
-      />
-      <SettingsGroup
-        title={<><Coins className="size-4 text-primary" />{t("defaultCurrency")}</>}
-        footer={canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}
-        action={canEditSettings ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={handleSave} disabled={saving || !dirty}>
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {t("saving")}
-              </>
-            ) : (
-              t("save")
-            )}
-          </Button>
-        ) : undefined}
+    <div id="currency" className="scroll-mt-20" data-support-area="settings.deals">
+      <SettingsRow
+        label={t("defaultCurrency")}
+        htmlFor="deals-currency"
+        hint={<span id="deals-currency-hint">{canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}</span>}
       >
-        <SettingsRow label={t("currencyLabel")} htmlFor="deals-currency">
-          <Select
-            value={selected}
-            onValueChange={(v) => { if (v) setSelected(String(v)); }}
-            disabled={!canEditSettings || profileLoading}
-          >
-            <SelectTrigger id="deals-currency" className="min-h-11 w-full sm:min-h-9">
-              <SelectValue>{(v: string) => currencyLabel(v)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {CURRENCIES.map((c) => (
-                <SelectItem key={c.code} value={c.code}>
-                  {c.code} — {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingsRow>
-      </SettingsGroup>
-    </section>
+        <Select
+          value={selected}
+          onValueChange={(v) => { if (v) setPicked(String(v)); }}
+          disabled={!canEditSettings || profileLoading || saving}
+        >
+          <SelectTrigger id="deals-currency" aria-describedby="deals-currency-hint" className="min-h-11 w-full sm:min-h-9">
+            <SelectValue>{(v: string) => currencyLabel(v)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {CURRENCIES.map((c) => (
+              <SelectItem key={c.code} value={c.code}>
+                {c.code} · {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+    </div>
   );
 }

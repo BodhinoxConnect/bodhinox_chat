@@ -471,6 +471,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 price rules, 
     const row = await orderRow(orderId);
     expect(row).toMatchObject({ status: 'paid', amount_paid_minor: '27000', store_credit_minor: '27000', total_minor: '27000' });
     expect(row.paid_at).not.toBeNull();
+    // A credit-paid order with a non-zero total still reads as paid with credit, never as a free order.
+    expect(await one(`SELECT count(*) FILTER (WHERE kind='paid_with_credit')::int AS credit, count(*) FILTER (WHERE kind='free_order')::int AS free
+      FROM order_events WHERE order_id=$1`, [orderId])).toEqual({ credit: 1, free: 0 });
     await expectOrderMatchesQuote(orderId, s.quote);
     expect(await credit(creditPayer)).toBe(73_000);
     // No payment link and no hold to expire; the sale is committed.

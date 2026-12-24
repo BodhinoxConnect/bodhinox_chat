@@ -9,6 +9,7 @@
  * through the category and all-products pages.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { postSitemapEntries } from './public-posts';
 import { loadPublicShopWithContent, withPublicShopData } from './public-shop';
 import { categoryPath, productPath } from './shop-paths';
 import { POLICY_SLUGS } from './shop-sections';
@@ -25,6 +26,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
   const pages = loaded.shop.pages;
   const entries: SitemapEntry[] = [{ path: base }, { path: `${base}/all` }];
   for (const slug of ['about', 'contact', 'faq'] as const) if (pages[slug]) entries.push({ path: `${base}/pages/${slug}` });
+  for (const page of loaded.content.customPages ?? []) if (!page.hidden) entries.push({ path: `${base}/pages/${page.slug}` });
   for (const slug of POLICY_SLUGS) entries.push({ path: `${base}/pages/${slug}` });
 
   const categories = await tx.$queryRaw<{ id: string; slug: string | null; updated_at: Date }[]>`
@@ -39,6 +41,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
   const collections = await tx.$queryRaw<{ slug: string; updated_at: Date }[]>`
     SELECT slug, updated_at FROM shop_collections WHERE account_id=${accountId}::uuid AND published
     ORDER BY title, id LIMIT ${SITEMAP_GROUP_LIMIT}`;
+  if (collections.length) entries.push({ path: `${base}/collections` });
   for (const c of collections) entries.push({ path: `${base}/collections/${c.slug}`, lastModified: c.updated_at.toISOString() });
 
   const products = await tx.$queryRaw<{ id: string; slug: string | null; updated_at: Date }[]>`
@@ -47,6 +50,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
       AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL)
     ORDER BY p.updated_at DESC, p.id LIMIT ${SITEMAP_PRODUCT_LIMIT}`;
   for (const p of products) entries.push({ path: productPath(handle, p), lastModified: p.updated_at.toISOString() });
+  entries.push(...(await postSitemapEntries(tx, accountId, handle)));
   return entries;
 }
 
@@ -58,8 +62,8 @@ export async function loadShopSitemap(handle: string): Promise<SitemapEntry[] | 
 
 const xmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-/** A urlset document; `origin` makes every path absolute (sitemaps need full addresses). */
-export function sitemapXml(entries: readonly SitemapEntry[], origin: string): string {
-  const urls = entries.map((e) => `<url><loc>${xmlEscape(`${origin}${e.path}`)}</loc>${e.lastModified ? `<lastmod>${xmlEscape(e.lastModified)}</lastmod>` : ''}</url>`);
+/** A urlset document; `link` makes every path absolute (sitemaps need full addresses; shopLinker). */
+export function sitemapXml(entries: readonly SitemapEntry[], link: (path: string) => string): string {
+  const urls = entries.map((e) => `<url><loc>${xmlEscape(link(e.path))}</loc>${e.lastModified ? `<lastmod>${xmlEscape(e.lastModified)}</lastmod>` : ''}</url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }

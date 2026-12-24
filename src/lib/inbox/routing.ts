@@ -2,7 +2,9 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
+import { notSpamSql } from './spam/config';
 import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
+import { webchatEnabled } from '@/lib/webchat/config';
 
 /**
  * Routing rules (routing_rules): when a customer message leaves a conversation
@@ -33,7 +35,7 @@ export * from './routing-contract';
 
 export type RoutingErrorCode =
   | 'invalid_name' | 'invalid_conditions' | 'invalid_assignee' | 'invalid_reassign' | 'invalid_order'
-  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'limit' | 'not_found' | 'invalid_capacity';
+  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'limit' | 'not_found' | 'invalid_capacity';
 
 export class RoutingRuleError extends Error {
   constructor(readonly code: RoutingErrorCode, readonly status: 400 | 404 | 409 = 400) {
@@ -57,10 +59,15 @@ export function normalizeKeywordText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-export function parseConditions(value: unknown): RoutingConditions | null {
+/**
+ * allowWebchat: writes pass webchatEnabled() so 'webchat' is refused while the switch is off; reads of
+ * stored rules pass true so a rule saved while it was on keeps its channel after a rollback (otherwise
+ * it would list as 'Any channel' and a re-save would turn it into a catch-all).
+ */
+export function parseConditions(value: unknown, allowWebchat = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
-  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'within_working_hours']);
+  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours']);
   if (Object.keys(value).some((key) => !allowed.has(key))) return null;
   const out: RoutingConditions = {};
   if (value.tags_any !== undefined) {
@@ -84,8 +91,13 @@ export function parseConditions(value: unknown): RoutingConditions | null {
     out.whatsapp_config_id = value.whatsapp_config_id.toLowerCase();
   }
   if (value.channel !== undefined && value.channel !== null) {
-    if (value.channel !== 'whatsapp' && value.channel !== 'instagram') return null;
+    // 'webchat' only when the caller allows it (writes: only while website chat is switched on, v1.2-w2).
+    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && allowWebchat)) return null;
     out.channel = value.channel;
+  }
+  if (value.web_widget_id !== undefined && value.web_widget_id !== null) {
+    if (!allowWebchat || out.channel !== 'webchat' || !isUuid(value.web_widget_id)) return null;
+    out.web_widget_id = value.web_widget_id.toLowerCase();
   }
   if (value.within_working_hours !== undefined && value.within_working_hours !== null) {
     if (typeof value.within_working_hours !== 'boolean') return null;
@@ -110,7 +122,7 @@ export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions);
+  const conditions = parseConditions(body.conditions, webchatEnabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -123,7 +135,7 @@ export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
 
 /** Rule rows read from the database: anything malformed matches nothing. */
 export function readRule(row: { conditions: unknown; assign_to: unknown }): { conditions: RoutingConditions; assignTo: AssignTo } | null {
-  const conditions = parseConditions(row.conditions);
+  const conditions = parseConditions(row.conditions, true);
   const assignTo = parseAssignTo(row.assign_to);
   return conditions && assignTo ? { conditions, assignTo } : null;
 }
@@ -137,9 +149,11 @@ export interface RoutingContext {
    * matches no rule with a channel condition, so a conversation is never
    * routed by a guess at its channel.
    */
-  channel?: 'whatsapp' | 'instagram';
+  channel?: 'whatsapp' | 'instagram' | 'webchat';
   /** The Instagram account of an Instagram conversation: per-channel team access skips members without it. */
   instagramAccountId?: string | null;
+  /** The website widget of a web chat (v1.2-w7). */
+  webWidgetId?: string | null;
   withinWorkingHours: boolean;
 }
 
@@ -157,6 +171,7 @@ export function ruleMatches(conditions: RoutingConditions, context: RoutingConte
   }
   if (conditions.whatsapp_config_id && conditions.whatsapp_config_id !== context.whatsappConfigId?.toLowerCase()) return false;
   if (conditions.channel && conditions.channel !== context.channel) return false;
+  if (conditions.web_widget_id && conditions.web_widget_id !== context.webWidgetId?.toLowerCase()) return false;
   if (conditions.within_working_hours !== undefined && conditions.within_working_hours !== context.withinWorkingHours) return false;
   return true;
 }
@@ -209,6 +224,31 @@ export async function eligibleMembers(tx: TenantTransaction, accountId: string, 
   return new Set(rows.map((row) => row.user_id.toLowerCase()));
 }
 
+/**
+ * `members` without those who switched themselves to Away (member_presence.manual_away,
+ * owner decision D2). Automatic picks only (rules, reassignment, round robin): a person
+ * assigning a chat by hand may still give it to an away member.
+ */
+export async function withoutAway(tx: TenantTransaction, accountId: string, members: ReadonlySet<string>): Promise<Set<string>> {
+  if (!members.size) return new Set();
+  const away = await tx.$queryRaw<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM member_presence
+    WHERE account_id=${accountId}::uuid AND user_id=ANY(${[...members]}::uuid[]) AND manual_away`;
+  const skip = new Set(away.map((row) => row.user_id.toLowerCase()));
+  return new Set([...members].filter((id) => !skip.has(id)));
+}
+
+/**
+ * The target with a team resolved to its members, and those who may take this conversation now: an owner, admin or
+ * agent with access to its channel, not Away and under their max_open_conversations.
+ */
+export async function eligibleForAssignTo(tx: TenantTransaction, accountId: string, target: AssignTo,
+  conversation: ConversationChannelRef): Promise<{ assignTo: AssignTo; eligible: Set<string> }> {
+  const assignTo = await resolveAssignTo(tx, accountId, target);
+  const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+    await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), conversation)));
+  return { assignTo, eligible };
+}
+
 // ---------------------------------------------------------------- admin CRUD
 
 type RuleRow = {
@@ -222,7 +262,7 @@ function toRule(row: RuleRow): RoutingRule {
     name: row.name,
     position: row.position,
     enabled: row.enabled,
-    conditions: parseConditions(row.conditions) ?? {},
+    conditions: parseConditions(row.conditions, true) ?? {},
     assign_to: parseAssignTo(row.assign_to) ?? { mode: 'round_robin', user_ids: [] },
     reassign_after_minutes: row.reassign_after_minutes,
     created_at: row.created_at.toISOString(),
@@ -235,7 +275,7 @@ async function selectRules(tx: TenantTransaction, accountId: string): Promise<Ru
     FROM routing_rules WHERE account_id=${accountId}::uuid ORDER BY position,created_at,id`;
 }
 
-/** Tags, numbers and members a rule names must belong to this workspace. */
+/** Tags, numbers, widgets and members a rule names must belong to this workspace. */
 async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput): Promise<void> {
   const tags = input.conditions.tags_any ?? [];
   if (tags.length) {
@@ -247,6 +287,11 @@ async function assertReferences(tx: TenantTransaction, accountId: string, input:
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM whatsapp_config
       WHERE account_id=${accountId}::uuid AND id=${input.conditions.whatsapp_config_id}::uuid`;
     if (!found.length) throw new RoutingRuleError('unknown_number');
+  }
+  if (input.conditions.web_widget_id) {
+    const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM web_widgets
+      WHERE account_id=${accountId}::uuid AND id=${input.conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
+    if (!found.length) throw new RoutingRuleError('unknown_widget');
   }
   if (input.assign_to.mode === 'team') {
     if (!(await teamExists(tx, accountId, input.assign_to.team_id))) throw new RoutingRuleError('unknown_team');
@@ -366,7 +411,7 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
   const rows = await tx.$queryRaw<{ user_id: string; open: number; max: number | null }[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations AS max,
       CASE WHEN m.max_open_conversations IS NULL THEN 0 ELSE (SELECT count(*)::int FROM conversations c
-        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed') END AS open
+        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed' ${notSpamSql('c')}) END AS open
     FROM account_memberships m
     WHERE m.account_id=${accountId}::uuid AND m.user_id=ANY(${ids}::uuid[])`;
   const room = new Set(rows.filter((row) => hasCapacity(row.open, row.max)).map((row) => row.user_id.toLowerCase()));
@@ -427,10 +472,8 @@ export async function pickRoutingRule(
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
-    const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    // An agent at their max_open_conversations, or limited to other channels, is skipped; if none is left the rule falls through.
-    const eligible = await withinCapacity(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context)));
+    // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
+    const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context));
     const assignee = pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;
@@ -506,7 +549,7 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${new Date(job.assignedAt)}) AS answered
       FROM conversations c
-      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid FOR UPDATE OF c`;
+      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid ${notSpamSql('c')} FOR UPDATE OF c`;
     const row = conversation[0];
     if (!row || row.status === 'closed' || row.answered || row.reopened_count !== job.cycle
       || row.assigned_agent_id?.toLowerCase() !== job.assignee) return 'stale';
@@ -519,8 +562,9 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     // Rules hand conversations on only while the workspace assigns by rules.
     if ((await readAssignMode(tx, accountId)) !== 'rules') return 'rule_off';
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    const eligible = await withinCapacity(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row));
+    // A member who switched to Away is not handed the chat (D2).
+    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row)));
     const next = nextReassignee(assignTo, eligible, job.assignee);
     if (!next) return 'no_member';
     const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${next}::uuid
@@ -562,7 +606,7 @@ export async function getMemberCapacity(tenant: TenantContext, userId: string): 
   const rows = await withTenant(tenant, (tx) => tx.$queryRaw<MemberCapacity[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations,
       (SELECT count(*)::int FROM conversations c WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id
-        AND c.status <> 'closed') AS open_conversations
+        AND c.status <> 'closed' ${notSpamSql('c')}) AS open_conversations
     FROM account_memberships m WHERE m.account_id=${tenant.accountId}::uuid AND m.user_id=${userId}::uuid`);
   if (!rows[0]) throw new RoutingRuleError('not_found', 404);
   return rows[0];

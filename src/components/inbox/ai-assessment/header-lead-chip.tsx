@@ -1,44 +1,41 @@
 'use client';
 
 // Khaga's lead temperature in the chat header ("Hot · 82"): the stored
-// assessment's score, read with the same advisory GET as the contact panel.
+// assessment's score, from the same shared read as the contact panel
+// (assessment-store.ts), so opening a chat fetches it once (risk R8). New
+// customer messages re-read it at most once a minute, not on every message.
 // Nothing without a score, for viewers, or when assessments are off.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
-import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
 import { cn } from '@/lib/utils';
 import { leadTemperature, TEMPERATURE_STYLE } from '@/components/contacts/lead-score-cell';
+import { readAssessment, useAssessmentRead, type AssessmentRead } from './assessment-store';
 
+/** The longest the chip shows a read before a new customer message re-reads it. */
+export const CHIP_MAX_AGE_MS = 60_000;
+
+/** The chip's score and intent, or null when it shows nothing (a health topic is never scored for sales). */
+export function chipReading(read: AssessmentRead | undefined): { score: number; intent: string | null } | null {
+  if (read?.kind !== 'ok') return null;
+  const a = read.assessment;
+  if (!a || a.qualification?.route_to_staff === true || typeof a.lead_score !== 'number') return null;
+  return { score: a.lead_score, intent: typeof a.intent === 'string' ? a.intent : null };
+}
+
+/** `refreshToken`: changes when a customer message arrives (not on the team's own sends). */
 export function HeaderLeadChip({ conversationId, refreshToken }: { conversationId: string; refreshToken?: string | number }) {
   const t = useTranslations('AiAssessment');
   const canUse = useCan('send-messages');
-  const [read, setRead] = useState<{ conversationId: string; score: number | null; intent: string | null } | null>(null);
+  const read = useAssessmentRead(canUse ? conversationId : null);
 
   useEffect(() => {
-    if (!canUse) return;
-    let cancelled = false;
-    authFetch(`/api/ai/assess/conversation/${encodeURIComponent(conversationId)}`)
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const body = (await res.json().catch(() => null)) as { assessment?: { lead_score?: unknown; intent?: unknown; qualification?: { route_to_staff?: unknown } } | null } | null;
-        const a = body?.assessment;
-        // A health topic is never scored for sales.
-        if (!a || a.qualification?.route_to_staff === true || typeof a.lead_score !== 'number') return { score: null, intent: null };
-        return { score: a.lead_score, intent: typeof a.intent === 'string' ? a.intent : null };
-      })
-      .then((value) => {
-        if (!cancelled && value) setRead({ conversationId, ...value });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+    if (canUse) void readAssessment(conversationId, CHIP_MAX_AGE_MS);
   }, [conversationId, canUse, refreshToken]);
 
-  const current = read?.conversationId === conversationId ? read : null;
-  if (!current || current.score === null) return null;
+  const current = canUse ? chipReading(read) : null;
+  if (!current) return null;
   const temperature = leadTemperature(current.score);
   const style = TEMPERATURE_STYLE[temperature];
   const Icon = style.icon;

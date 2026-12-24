@@ -1,30 +1,43 @@
 "use client";
 
-// Khaga Support's open state, shared by the sidebar's Support row (support-button.tsx)
-// and the panel itself (khaga-support.tsx). annotating is set while the member pins notes.
-// The panel publishes the unread reply count and the pinned note count so the button can show a dot.
+// Khaga Support's shared state, used by the sidebar's Support row (support-button.tsx) and the
+// panel (khaga-support.tsx). enabled stays null until the first /api/support call answers: the row
+// only shows once the server says Khaga Support is on for this workspace (KHAGA_SUPPORT_ENABLED).
+// The panel publishes the unread reply count and the saved page-note count for the row's badge.
+// thread asks the panel to open one conversation (a support_update notification links to
+// ?support=<conversation id>; SupportLinkOpener in khaga-support.tsx reads it). tick asks the panel to
+// read the unread count again (refreshSupport: the /support page marked a thread seen).
 
 import { useSyncExternalStore } from "react";
 
 export interface SupportState {
+  enabled: boolean | null;
   open: boolean;
   unread: number;
-  notes: number;
+  drafts: number;
   annotating: boolean;
+  thread: string | null;
+  tick: number;
 }
 
-const INITIAL: SupportState = { open: false, unread: 0, notes: 0, annotating: false };
+const INITIAL: SupportState = { enabled: null, open: false, unread: 0, drafts: 0, annotating: false, thread: null, tick: 0 };
 let state: SupportState = INITIAL;
 const listeners = new Set<() => void>();
 
 export function setSupport(patch: Partial<SupportState>) {
   const next = { ...state, ...patch };
-  if (next.open === state.open && next.unread === state.unread && next.notes === state.notes && next.annotating === state.annotating) return;
+  if ((Object.keys(next) as (keyof SupportState)[]).every((k) => next[k] === state[k])) return;
   state = next;
   listeners.forEach((fn) => fn());
 }
 
 export const toggleSupport = () => setSupport({ open: !state.open });
+
+/** Opens the panel on one conversation (from a support_update notification). */
+export const openSupportThread = (id: string) => setSupport({ open: true, thread: id });
+
+/** Reads the Support row's unread count again (after the /support page marked a thread seen). */
+export const refreshSupport = () => setSupport({ tick: state.tick + 1 });
 
 function subscribe(fn: () => void) {
   listeners.add(fn);

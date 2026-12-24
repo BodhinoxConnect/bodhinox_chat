@@ -32,9 +32,12 @@ import type { DataClient } from '@/lib/data/types';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { findActiveKeyByHash, keyAccountState, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
+import { noteApiCaller } from '@/lib/api/request-log';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { ipAllowedForApiKey } from './ip-allowlist';
+import { requestIp } from './request-ip';
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -94,6 +97,7 @@ export async function requireApiKey(
     // key ever existed.
     throw unauthorized();
   }
+  noteApiCaller(request, { keyId: row.id, accountId: row.account_id });
   // One transaction for the workspace checks (creator limits and the plan), read once per request.
   const state = await keyAccountState(row.account_id, row.created_by);
   // A key whose creator is now limited to some channels would act past that
@@ -107,6 +111,11 @@ export async function requireApiKey(
   const limit = await checkRateLimit(`apikey:${row.id}`, RATE_LIMITS.publicApi);
   if (!limit.success) {
     throw rateLimited(limit);
+  }
+
+  // v1.4-s: the workspace's allowed addresses, when its owner applied them to API keys too.
+  if (!(await ipAllowedForApiKey(row.account_id, requestIp(request)))) {
+    throw forbidden('This API key cannot be used from this IP address');
   }
 
   if (scope && !hasScope(row.scopes, scope)) {

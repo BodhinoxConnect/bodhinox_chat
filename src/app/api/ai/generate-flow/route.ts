@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
-import { FLOW_GOAL_MAX, generateFlowDraft, insertDraftFlow } from '@/lib/ai/flow-generator'
+import { FLOW_FOLLOW_UP_MAX, FLOW_FOLLOW_UPS_MAX, FLOW_GOAL_MAX, generateFlowDraft, insertDraftFlow, parseFollowUps, parseGeneratorChannel } from '@/lib/ai/flow-generator'
+import { aiFlowGeneratorInstagramEnabled, generatorChannelsFor, instagramBlockReason } from '@/lib/ai/flow-generator-channels'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -12,15 +13,28 @@ const t = getT('Api')
 /**
  * POST /api/ai/generate-flow  (agent+, the same role that creates flows)
  *
- * Body: { goal: string }
+ * Body: { goal: string, channel?: 'whatsapp' | 'instagram', follow_ups?: string[] } (absent channel = WhatsApp)
+ *
+ * "Start with AI chat" (row 8): `follow_ups` are the changes the person asked
+ * for after the goal, oldest first (up to 5, each up to 500 characters). The
+ * server keeps no chat state: each turn sends the goal and every change so
+ * far, and drafts a NEW flow (earlier drafts stay as they are).
  * Returns 201 { flow, issues } — a new DRAFT flow (never activated) built
- * from the goal, plus any activation issues left after one corrective
+ * from the goal, using only the steps and triggers that channel offers, plus any activation issues left after one corrective
  * retry so the builder can point at them. Each request is billed as one AI
  * message (its retry included). The goal, prompt and model output are never logged.
+ *
+ * channel 'instagram' needs AI_FLOW_GENERATOR_INSTAGRAM_ENABLED (and Instagram
+ * configured): off answers 503 { code: 'instagram_generator_off' }; a workspace
+ * with Instagram off answers 409 { code: 'channel_off' }. Both are answered
+ * before the AI config is read, any model call or any billing hold.
+ *
+ * GET /api/ai/generate-flow  (any member): { channels: Channel[] }, the channels
+ * this workspace may generate for (always WhatsApp; Instagram when allowed).
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId } = await requireRole('agent')
+    const { db, accountId, userId, role } = await requireRole('agent')
 
     const userLimit = await checkRateLimit(`ai-generate-flow:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)
@@ -34,6 +48,29 @@ export async function POST(request: Request) {
     }
     if (goal.length > FLOW_GOAL_MAX) {
       return NextResponse.json({ error: t('aiAssist.goalTooLong', { max: FLOW_GOAL_MAX }), code: 'goal_too_long' }, { status: 400 })
+    }
+    const followUps = parseFollowUps(body.follow_ups)
+    if (!followUps) {
+      return NextResponse.json({ error: t('aiAssist.followUpsInvalid', { max: FLOW_FOLLOW_UPS_MAX, chars: FLOW_FOLLOW_UP_MAX }), code: 'invalid_follow_ups' }, { status: 400 })
+    }
+    const channel = parseGeneratorChannel(body.channel)
+    if (!channel) {
+      return NextResponse.json({ error: getT('Flows.channelSection')('anyNotAllowed'), code: 'invalid_channel' }, { status: 400 })
+    }
+
+    if (channel === 'instagram') {
+      const unavailable = () => getT('Channels')('errors.platform_off', { channel: getT('Channels')('names.instagram') })
+      if (!aiFlowGeneratorInstagramEnabled()) {
+        return NextResponse.json({ error: unavailable(), code: 'instagram_generator_off' }, { status: 503 })
+      }
+      if (!(await generatorChannelsFor({ accountId, userId, role })).includes('instagram')) {
+        const name = getT('Channels')('names.instagram')
+        const reason = await instagramBlockReason({ accountId, userId, role })
+        const error = reason === 'plan'
+          ? getT('Channels')('errors.plan_required', { channel: name })
+          : getT('Channels')('errors.channel_turned_off', { channel: name })
+        return NextResponse.json({ error, code: 'channel_off' }, { status: 409 })
+      }
     }
 
     const config = await loadAiConfig(db, accountId, { requireActive: false }).catch(() => {
@@ -52,7 +89,8 @@ export async function POST(request: Request) {
     const { flow, issues } = await generateFlowDraft({
       config,
       goal,
-      context: { tags },
+      followUps,
+      context: { tags, channel },
       hooks: meter.hooks,
     }).catch(async (error: unknown) => {
       await meter.finish(error)
@@ -66,6 +104,16 @@ export async function POST(request: Request) {
     if (err instanceof AiError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
     }
+    return toErrorResponse(err)
+  }
+}
+
+export async function GET() {
+  try {
+    const { accountId, userId, role } = await getCurrentAccount()
+    const channels = await generatorChannelsFor({ accountId, userId, role })
+    return NextResponse.json({ channels }, { headers: { 'Cache-Control': 'private, no-store' } })
+  } catch (err) {
     return toErrorResponse(err)
   }
 }

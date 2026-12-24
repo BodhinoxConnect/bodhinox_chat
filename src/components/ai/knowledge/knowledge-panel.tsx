@@ -2,9 +2,9 @@
 
 // Knowledge sources for the AI agents (AI page, Knowledge tab; also the setup
 // wizard's knowledge step): an optional "Ask the knowledge base" box, type
-// chips (All, Websites, Documents, Q&A) with a search, and a table of sources
-// with their status and sync progress, size, last update, an "In replies"
-// switch and a row menu (view content, edit a Q&A or text source, copy the
+// chips (All, Websites, Documents, Q&A) with a search, and one grouped list per
+// type: each source with its sync progress or problem, size, last update, an
+// "In replies" switch and a row menu (view content, edit a Q&A or text source, copy the
 // address, sync again, who may see it, delete). Sources are added in a dialog
 // (website, sitemap, upload, Q&A or text). Admins change sources; the
 // 'ai.knowledge' permission also decides who may change access (server-checked).
@@ -12,14 +12,13 @@
 // all" is a repair action under the toolbar's More menu (admins).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   BookOpen, Copy, Eye, FileText, Globe, HelpCircle, Loader2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Users,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -29,6 +28,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { AppIcon } from '../kit/app-icon';
+import { GROUP_SURFACE, ROW_HAIRLINE } from '../kit/page-kit';
 import { AskBox } from './ask-box';
 import { SourceDetailDialog, SourceDialog, type SourceDialogState } from './source-dialogs';
 import {
@@ -56,9 +57,10 @@ export interface KnowledgePanelProps {
 }
 
 const POLL_MS = 5_000;
-const GROUP_ICON = { website: Globe, document: FileText, qa: HelpCircle } as const;
-// Wide: source | type | status | size | updated | in replies | actions. Medium: type and updated hidden. Phones: two rows.
-const ROW = 'grid items-center gap-x-3.5 gap-y-2.5 px-4 py-3 grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:"name_acts""status_use"] md:[grid-template-areas:none] md:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_88px_70px_76px] xl:grid-cols-[minmax(0,2.2fr)_96px_minmax(140px,1.1fr)_92px_116px_70px_76px]';
+const GROUP_ICON = {
+  website: { icon: Globe, tone: 'blue' }, document: { icon: FileText, tone: 'orange' }, qa: { icon: HelpCircle, tone: 'green' },
+} as const;
+const GROUPS = SOURCE_GROUPS.filter((g) => g !== 'all');
 
 export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, canAsk = false, addRequest = null }: KnowledgePanelProps) {
   const t = useTranslations('AiStudio.knowledge');
@@ -66,6 +68,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
   const tk = useTranslations('AiKnowledgeSources');
   const ta = useTranslations('AiKnowledgeAccess');
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
   const [sources, setSources] = useState<KnowledgeSourceView[]>([]);
   const [loading, setLoading] = useState(true);
   const [group, setGroup] = useState<SourceGroup>('all');
@@ -204,41 +207,115 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
   };
 
   const size = (s: KnowledgeSourceView) => {
-    if (!s.pages_indexed) return '—';
+    if (!s.pages_indexed) return null;
     if (isCrawled(s.kind)) return t('size.pages', { count: s.pages_indexed });
     if (s.qa || s.kind === 'learning') return t('size.answers', { count: s.pages_indexed });
     return t('size.documents', { count: s.pages_indexed });
   };
 
+  const updated = (s: KnowledgeSourceView) =>
+    (s.last_crawled_at ? t('detail.updated', { when: format.relativeTime(new Date(s.last_crawled_at), now) }) : t('never'));
+
+  /** What needs saying about a source: it is syncing, it failed, it is off, or only part of it was read. Nothing while all is well. */
   const status = (s: KnowledgeSourceView) => {
     const progress = syncProgress(s);
     const reason = sourceReason(s.error);
     if (isRunning(s)) {
       return (
-        <div className="flex min-w-0 flex-col items-start gap-1.5">
-          <Badge variant="secondary" className="rounded-full">
-            <Loader2 className="animate-spin" aria-hidden />{t(`status.${s.status}`)}{progress !== null && <b className="font-semibold tabular-nums">{progress}%</b>}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-footnote text-muted-foreground">
+          <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" aria-hidden />{t(`status.${s.status}`)}</span>
           {progress !== null && (
-            <div className="h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
-              aria-label={t('progressLabel', { title: s.title })}>
-              <i className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} />
-            </div>
+            <>
+              <span className="h-1 w-28 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+                aria-label={t('progressLabel', { title: s.title })}>
+                <i className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} />
+              </span>
+              <span className="tabular-nums">{progress}%</span>
+            </>
           )}
         </div>
       );
     }
+    if (s.status === 'ready' && !reason) return null;
+    const failed = s.status === 'failed';
     return (
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        <Badge variant={s.status === 'failed' ? 'destructive' : s.status === 'ready' ? 'secondary' : 'outline'} className="rounded-full">{t(`status.${s.status}`)}</Badge>
-        {reason && <small className={cn('text-xs', s.status === 'failed' ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300')}>{tk(`reasons.${reason}`)}</small>}
-        {reason === 'storage_limit' && <Link href="/settings?tab=plan" className="text-xs font-medium text-primary underline-offset-4 hover:underline">{tk('upgradeForStorage')}</Link>}
+      <div className="text-footnote text-muted-foreground">
+        <span className={cn('font-medium', failed ? 'text-destructive' : reason && 'text-amber-700 dark:text-amber-300')}>
+          {s.status === 'ready' ? null : <>{t(`status.${s.status}`)}{reason ? '. ' : null}</>}
+          {reason && !failed ? tk(`reasons.${reason}`) : null}
+        </span>
+        {reason && failed ? tk(`reasons.${reason}`) : null}
+        {reason === 'storage_limit' && <>{' '}<Link href="/settings?tab=plan" className="relative z-10 font-medium text-primary underline-offset-4 hover:underline">{tk('upgradeForStorage')}</Link></>}
+        {failed && canEdit && (
+          <>{' '}<button type="button" disabled={pending === s.id} aria-label={t('syncAgainLabel', { title: s.title })} onClick={() => void recrawl(s)}
+            className="relative z-10 rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">{t('menu.tryAgain')}</button></>
+        )}
       </div>
     );
   };
 
+  const row = (s: KnowledgeSourceView) => {
+    const running = isRunning(s);
+    const busy = pending === s.id;
+    const count = size(s);
+    return (
+      <li key={s.id} className={cn(ROW_HAIRLINE, 'flex items-center gap-3 py-2.5 ps-4 pe-1 transition-colors sm:pe-2 duration-150 not-first:before:start-14 hover:bg-muted/50')}>
+        <AppIcon {...GROUP_ICON[sourceGroup(s)]} className="max-sm:self-start" />
+        <div className="min-w-0 flex-1">
+          {/* The whole row opens the source; the switch and menu sit above this layer. */}
+          <button type="button" onClick={() => setViewing(s)}
+            className="block w-full text-start outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+            <strong className="line-clamp-2 text-body font-medium break-words sm:line-clamp-1">{s.title}</strong>
+            <small className="flex min-w-0 items-center gap-1.5 text-footnote text-muted-foreground">
+              <span className="truncate">{s.url ?? t(`kind.${kindKey(s)}`)}</span>
+              {s.min_role === 'admin' && <span className="flex shrink-0 items-center gap-1"><Lock className="size-3" aria-hidden />{ta('roles.admin')}</span>}
+            </small>
+          </button>
+          {status(s)}
+          {!running && <span className="block text-footnote text-muted-foreground md:hidden">{updated(s)}</span>}
+        </div>
+        <span className="hidden shrink-0 text-end text-footnote text-muted-foreground tabular-nums md:block">
+          {!running && <span className="block">{updated(s)}</span>}
+          {count && <span className="block">{count}</span>}
+        </span>
+        <span className="relative z-10 flex w-14 shrink-0 justify-center sm:w-20">
+          <Switch checked={s.customer_facing} disabled={!canManageAccess || busy || s.min_role === 'admin'}
+            aria-label={t('useInReplies', { title: s.title })}
+            onCheckedChange={(v: boolean) => void changeAccess(s, { customer_facing: v }, t(v ? 'toasts.inReplies' : 'toasts.teamOnly', { title: s.title }))} />
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={t('more', { title: s.title })}
+            className="relative z-10 -ms-3 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none data-[popup-open]:bg-muted sm:ms-0 sm:size-8">
+            <MoreHorizontal className="size-4" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setViewing(s)}><Eye className="size-4" />{t('menu.view')}</DropdownMenuItem>
+            {canEdit && s.kind === 'text' && (
+              <DropdownMenuItem onClick={() => void openEdit(s)}><Pencil className="size-4" />{s.qa ? t('menu.editAnswer') : t('menu.editText')}</DropdownMenuItem>
+            )}
+            {s.url && <DropdownMenuItem onClick={() => void copy(s)}><Copy className="size-4" />{t('menu.copy')}</DropdownMenuItem>}
+            {canEdit && !running && (
+              <DropdownMenuItem disabled={busy} onClick={() => void recrawl(s)}><RefreshCw className="size-4" />{s.status === 'failed' ? t('menu.tryAgain') : t('menu.syncAgain')}</DropdownMenuItem>
+            )}
+            {canManageAccess && (
+              s.min_role === 'admin'
+                ? <DropdownMenuItem onClick={() => void changeAccess(s, { min_role: 'agent' }, ta('saved'))}><Users className="size-4" />{t('menu.showAgents')}</DropdownMenuItem>
+                : <DropdownMenuItem onClick={() => void changeAccess(s, { min_role: 'admin' }, ta('saved'))}><Lock className="size-4" />{t('menu.adminsOnly')}</DropdownMenuItem>
+            )}
+            {canEdit && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(s)}><Trash2 className="size-4" />{t('menu.delete')}</DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    );
+  };
+
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-5">
       {canAsk && <AskBox canWrite={canEdit} onWriteAnswer={(q) => setDialog({ kind: 'add', preset: q })} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,15 +327,15 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
         />
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <label className="relative flex min-h-11 min-w-0 flex-1 items-center sm:w-56 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
+            <Search className="pointer-events-none absolute start-3 size-4 text-muted-foreground" aria-hidden />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')}
-              className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
+              className="h-11 w-full rounded-control bg-foreground/[0.06] ps-9 pe-3 text-body outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-9" />
           </label>
           {canEdit && <Button type="button" variant="outline" className="min-h-11 shrink-0 sm:min-h-9" onClick={() => setDialog({ kind: 'add' })}><Plus aria-hidden />{t('addShort')}</Button>}
           {canEdit && sources.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger aria-label={t('moreActions')} disabled={reindexing}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground sm:size-9 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground sm:size-9 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
                 {reindexing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <MoreHorizontal className="size-4" aria-hidden />}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -288,79 +365,19 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
           action={<Button type="button" variant="outline" onClick={() => { setGroup('all'); setQuery(''); }}>{t('clearFilters')}</Button>}
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card" role="table" aria-label={t('tableLabel')}>
-          <div role="row" className={cn(ROW, 'hidden bg-muted py-2 text-xs font-semibold text-muted-foreground md:grid')}>
-            <span role="columnheader">{t('cols.source')}</span>
-            <span role="columnheader" className="hidden xl:block">{t('cols.type')}</span>
-            <span role="columnheader">{t('cols.status')}</span>
-            <span role="columnheader">{t('cols.size')}</span>
-            <span role="columnheader" className="hidden xl:block">{t('cols.updated')}</span>
-            <span role="columnheader" title={t('cols.inRepliesHint')}>{t('cols.inReplies')}</span>
-            <span role="columnheader" className="sr-only">{t('cols.actions')}</span>
-          </div>
-          {list.map((s) => {
-            const Icon = GROUP_ICON[sourceGroup(s)];
-            const running = isRunning(s);
-            const busy = pending === s.id;
+        <div className="space-y-6">
+          {GROUPS.map((g) => {
+            const rows = list.filter((s) => sourceGroup(s) === g);
+            if (rows.length === 0) return null;
             return (
-              <div key={s.id} role="row" className={cn(ROW, 'border-t border-border transition-colors duration-150 hover:bg-muted/50 [&:nth-child(2)]:border-t-0')}>
-                <div role="cell" className="flex min-w-0 items-center gap-3 [grid-area:name] md:[grid-area:auto]">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-primary-soft text-primary"><Icon className="size-4" aria-hidden /></span>
-                  <button type="button" className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-md" onClick={() => setViewing(s)}>
-                    <strong className="block truncate text-sm font-semibold">{s.title}</strong>
-                    <small className="block truncate text-xs text-muted-foreground">
-                      {s.url ?? t(`kind.${kindKey(s)}`)}{s.min_role === 'admin' ? ` · ${ta('roles.admin')}` : ''}
-                    </small>
-                  </button>
+              <section key={g} aria-labelledby={`knowledge-${g}`} className="space-y-1.5">
+                <div className="flex items-end gap-3 ps-4 pe-1 text-footnote sm:pe-2 font-medium text-muted-foreground">
+                  <h3 id={`knowledge-${g}`} className="min-w-0 flex-1 truncate">{t(`types.${g}`)}</h3>
+                  <span className="-mx-3 w-20 shrink-0 text-center sm:mx-0" title={t('cols.inRepliesHint')}>{t('cols.inReplies')}</span>
+                  <span className="-ms-3 w-11 shrink-0 sm:ms-0 sm:w-8" />
                 </div>
-                <span role="cell" className="hidden xl:block"><Badge variant="outline" className="rounded-full">{t(`kind.${kindKey(s)}`)}</Badge></span>
-                <div role="cell" className="min-w-0 [grid-area:status] md:[grid-area:auto]">{status(s)}</div>
-                <span role="cell" className="hidden text-[13px] whitespace-nowrap text-muted-foreground tabular-nums md:block">{size(s)}</span>
-                <span role="cell" className="hidden text-[13px] whitespace-nowrap text-muted-foreground xl:block">
-                  {s.last_crawled_at ? format.relativeTime(new Date(s.last_crawled_at)) : t('never')}
-                </span>
-                <span role="cell" className="flex items-center gap-2 justify-self-end text-xs text-muted-foreground [grid-area:use] md:justify-self-start md:[grid-area:auto]">
-                  <span className="md:sr-only">{t('cols.inReplies')}</span>
-                  <Switch checked={s.customer_facing} disabled={!canManageAccess || busy || s.min_role === 'admin'}
-                    aria-label={t('useInReplies', { title: s.title })}
-                    onCheckedChange={(v: boolean) => void changeAccess(s, { customer_facing: v }, t(v ? 'toasts.inReplies' : 'toasts.teamOnly', { title: s.title }))} />
-                </span>
-                <span role="cell" className="flex items-center justify-end gap-0.5 [grid-area:acts] md:[grid-area:auto]">
-                  {canEdit && (
-                    <Button type="button" variant="ghost" size="icon-sm" disabled={running || busy} aria-label={t('syncAgainLabel', { title: s.title })}
-                      title={s.status === 'failed' ? t('menu.tryAgain') : t('menu.syncAgain')} onClick={() => void recrawl(s)}>
-                      <RefreshCw aria-hidden />
-                    </Button>
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger aria-label={t('more', { title: s.title })}
-                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-8 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
-                      <MoreHorizontal className="size-4" aria-hidden />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setViewing(s)}><Eye className="size-4" />{t('menu.view')}</DropdownMenuItem>
-                      {canEdit && s.kind === 'text' && (
-                        <DropdownMenuItem onClick={() => void openEdit(s)}><Pencil className="size-4" />{s.qa ? t('menu.editAnswer') : t('menu.editText')}</DropdownMenuItem>
-                      )}
-                      {s.url && <DropdownMenuItem onClick={() => void copy(s)}><Copy className="size-4" />{t('menu.copy')}</DropdownMenuItem>}
-                      {canEdit && !running && (
-                        <DropdownMenuItem onClick={() => void recrawl(s)}><RefreshCw className="size-4" />{s.status === 'failed' ? t('menu.tryAgain') : t('menu.syncAgain')}</DropdownMenuItem>
-                      )}
-                      {canManageAccess && (
-                        s.min_role === 'admin'
-                          ? <DropdownMenuItem onClick={() => void changeAccess(s, { min_role: 'agent' }, ta('saved'))}><Users className="size-4" />{t('menu.showAgents')}</DropdownMenuItem>
-                          : <DropdownMenuItem onClick={() => void changeAccess(s, { min_role: 'admin' }, ta('saved'))}><Lock className="size-4" />{t('menu.adminsOnly')}</DropdownMenuItem>
-                      )}
-                      {canEdit && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(s)}><Trash2 className="size-4" />{t('menu.delete')}</DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </span>
-              </div>
+                <ul className={cn(GROUP_SURFACE, 'overflow-hidden')}>{rows.map(row)}</ul>
+              </section>
             );
           })}
         </div>

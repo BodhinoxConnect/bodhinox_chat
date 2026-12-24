@@ -11,7 +11,7 @@ updates:
     # A zero limit does not disable Dependabot security alerts/updates.
     open-pull-requests-limit: 0
     reviewers:
-      - UDAY368
+      - bodhinoxtech
     labels:
       - dependencies
     groups:
@@ -49,7 +49,7 @@ updates:
       day: monday
     open-pull-requests-limit: 0
     reviewers:
-      - UDAY368
+      - bodhinoxtech
     labels:
       - dependencies
       - github-actions

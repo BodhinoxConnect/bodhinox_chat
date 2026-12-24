@@ -14,12 +14,16 @@ import './globals.css';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_MODE, DEFAULT_THEME } from '@/lib/themes';
 import { errorDigest } from '@/components/error-state';
+import { reportClientError } from '@/lib/ops/client-error';
 
 type Strings = Record<'errorTitle' | 'errorDesc' | 'tryAgain' | 'reload', string> & { reference?: string };
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   const [text, setText] = useState<Strings | null>(null);
   const digest = errorDigest(error);
+
+  // Off unless NEXT_PUBLIC_ERROR_TRACKING_ENABLED=true; never the message (src/lib/ops/client-error.ts).
+  useEffect(() => { reportClientError(error, 'global'); }, [error]);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +50,8 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   }, [digest]);
 
   return (
-    <html lang={process.env.NEXT_PUBLIC_APP_LOCALE || 'en'} data-theme={DEFAULT_THEME} data-mode={DEFAULT_MODE}>
+    // Always left to right: this page speaks the deployment language, one of the four core ones.
+    <html lang={process.env.NEXT_PUBLIC_APP_LOCALE || 'en'} dir="ltr" data-theme={DEFAULT_THEME} data-mode={DEFAULT_MODE}>
       <body className="bg-background text-foreground min-h-screen font-sans antialiased">
         <main className="flex min-h-screen items-center justify-center px-4">
           <div className="border-border bg-card flex w-full max-w-md flex-col items-center gap-3 rounded-xl border p-6 text-center">

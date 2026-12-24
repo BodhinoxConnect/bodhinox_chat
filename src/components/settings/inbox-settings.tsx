@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import {
@@ -9,45 +10,56 @@ import {
   REPLY_TARGET_MIN,
   REPLY_TARGET_MAX,
 } from '@/lib/settings/reply-target';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
+import { useSettingsDraft } from './settings-draft';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
-
-/** The Inbox page's jump links, in page order (ids are the settings search's anchors). */
-export const INBOX_JUMPS = [
-  { id: 'working-hours', key: 'hours' },
-  { id: 'away-message', key: 'away' },
-  { id: 'reply-target', key: 'replyTime' },
-  { id: 'routing', key: 'routing' },
-  { id: 'assignment', key: 'assignment' },
-] as const;
+import { WorkingHoursCard } from './inbox/working-hours-card';
+import { AssignmentModeCard } from './inbox/assignment-mode-card';
+import { RoutingRulesCard } from './inbox/routing-rules-card';
+import { VisibilityCard } from './inbox/visibility-card';
+import { AutomationPauseCard } from './inbox/automation-pause-card';
+import { HandoffReminderCard } from './inbox/handoff-reminder-card';
+import { ReadReceiptsCard } from './inbox/read-receipts-card';
+import { SpamProtectionCard } from './inbox/spam-protection-card';
 
 /**
- * Settings › Inbox heading: the title, then one row of links to the page's
- * parts (hours, away reply, reply time, routing, assignment).
+ * Settings › Working hours: the hours and time zone with the away reply (one save), then the
+ * reply-time alert. Ids are the settings search's anchors (settings-index.ts).
  */
-export function InboxPanelHead() {
+export function InboxHoursPanel() {
   const t = useTranslations('inboxSettings');
+  const { canEditSettings } = useAuth();
   return (
-    <div>
-      <SettingsPanelHead title={t('title')} description={t('pageDescription')} className="mb-3" />
-      <nav aria-label={t('jump.label')} className="flex flex-wrap gap-1.5">
-        {INBOX_JUMPS.map(({ id, key }) => (
-          <a key={id} href={`#${id}`}
-            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:min-h-8"
-            onClick={(e) => {
-              const target = document.getElementById(id);
-              if (!target) return;
-              e.preventDefault();
-              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}>
-            {t(`jump.${key}`)}
-          </a>
-        ))}
-      </nav>
+    <div className="space-y-8" data-support-area="settings.inbox">
+      <SettingsPanelHead title={t('hoursTitle')} description={t('hoursDescription')} />
+      <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
+      <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
+    </div>
+  );
+}
+
+/**
+ * Settings › Chat assignment: automatic assignment, routing rules, what agents can see and the
+ * automation pause after an agent replies. Ids are the settings search's anchors.
+ */
+export function InboxAssignmentPanel() {
+  const t = useTranslations('inboxSettings');
+  const { canEditSettings } = useAuth();
+  return (
+    <div className="space-y-8" data-support-area="settings.inbox">
+      <SettingsPanelHead title={t('assignmentTitle')} description={t('assignmentDescription')} />
+      <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
+      <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
+      <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
+      <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
+      {/* v1.3-q: renders nothing (its own #read-receipts wrapper included) while READ_RECEIPTS_ENABLED is off. */}
+      <ReadReceiptsCard canEdit={canEditSettings} />
+      {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
+      {canEditSettings && <SpamProtectionCard />}
     </div>
   );
 }
@@ -60,8 +72,6 @@ export function InboxSettings() {
   const [saved, setSaved] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
-  const [success, setSuccess] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -70,8 +80,6 @@ export function InboxSettings() {
     async function load() {
       setLoading(true);
       setSaved(null);
-      setError(false);
-      setSuccess(false);
       try {
         const response = await authFetch('/api/account/inbox', {
           cache: 'no-store',
@@ -84,7 +92,7 @@ export function InboxSettings() {
           setValue(String(data.reply_target_minutes));
         }
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        // `saved` stays null: the card shows the error with Try again.
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -95,10 +103,12 @@ export function InboxSettings() {
 
   const parsed = parseReplyTarget(value);
   async function save() {
-    if (!canEditSettings || parsed === null || saving) return;
+    if (!canEditSettings || saving) return;
+    if (parsed === null) {
+      toast.error(t('invalid'));
+      return;
+    }
     setSaving(true);
-    setError(false);
-    setSuccess(false);
     try {
       const response = await authFetch('/api/account/inbox', {
         method: 'PATCH',
@@ -109,31 +119,26 @@ export function InboxSettings() {
       const data = await response.json();
       setSaved(data.reply_target_minutes);
       setValue(String(data.reply_target_minutes));
-      setSuccess(true);
+      toast.success(t('saved'));
     } catch {
-      setError(true);
+      toast.error(t('error'));
     } finally {
       setSaving(false);
     }
   }
 
+  useSettingsDraft('inbox:reply-target', {
+    dirty: canEditSettings && saved !== null && value !== String(saved),
+    saving, save, discard: () => setValue(String(saved ?? '')),
+  });
+
   const ready = !(loading || profileLoading) && saved !== null;
 
   return (
-    <section className="max-w-2xl">
+    <section>
       <SettingsGroup
         title={t('targetTitle')}
         footer={ready && !canEditSettings ? t('readOnly') : t('description')}
-        action={ready && canEditSettings ? (
-          <Button
-            size="sm"
-            className="min-h-11 sm:min-h-8"
-            disabled={saving || parsed === null || parsed === saved}
-            onClick={() => void save()}
-          >
-            {t(saving ? 'saving' : 'save')}
-          </Button>
-        ) : undefined}
       >
         {loading || profileLoading ? (
           <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3')} role="status" aria-label={t('loading')}>
@@ -144,11 +149,6 @@ export function InboxSettings() {
           <InlineError message={t('error')} onRetry={() => setRetry((v) => v + 1)} />
         ) : (
           <>
-            {error && (
-              <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3')}>
-                <p role="alert" className="text-destructive text-sm">{t('error')}</p>
-              </div>
-            )}
             <SettingsRow
               label={t('label')}
               htmlFor="reply-target"
@@ -165,17 +165,9 @@ export function InboxSettings() {
                 disabled={!canEditSettings || saving}
                 aria-describedby="reply-target-help"
                 aria-invalid={parsed === null}
-                onChange={(event) => {
-                  setValue(event.target.value);
-                  setSuccess(false);
-                }}
+                onChange={(event) => setValue(event.target.value)}
               />
             </SettingsRow>
-            {success && (
-              <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3')}>
-                <p role="status" className="text-primary text-sm">{t('saved')}</p>
-              </div>
-            )}
           </>
         )}
       </SettingsGroup>

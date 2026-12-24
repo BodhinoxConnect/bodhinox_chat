@@ -203,6 +203,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('scheduled and large campaig
     }
   });
 
+  it('refuses to create, start or reschedule a campaign while Meta has its template paused, and changes nothing', async () => {
+    const at = inMinutes(10);
+    const { id } = await createCampaign(a, campaign(at));
+    await owner.query("UPDATE message_templates SET status='PAUSED' WHERE id=$1", [templateId]);
+    try {
+      await expect(startScheduledNow(a, id)).rejects.toMatchObject({ status: 409, code: 'template_unavailable' });
+      await expect(rescheduleBroadcast(a, id, inMinutes(60))).rejects.toMatchObject({ status: 409, code: 'template_unavailable' });
+      expect((await row(id)).scheduled_at.toISOString()).toBe(new Date(at).toISOString());
+      await expect(createCampaign(a, campaign(inMinutes(10)))).rejects.toThrow(/paused in Meta/);
+    } finally {
+      await owner.query("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [templateId]);
+    }
+  });
+
   it('refuses to reschedule once the dispatch job has started', async () => {
     const { id } = await createCampaign(a, campaign(inMinutes(10)));
     await owner.query("UPDATE jobs SET status='running' WHERE dedupe_key=$1", [`broadcast:${id}:initial`]);

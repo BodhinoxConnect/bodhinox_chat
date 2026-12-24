@@ -143,5 +143,11 @@ describe('reading a guided setup flow back into the form', () => {
     expect(wizardAnswersFromFlow(flow, edit('link', { track_clicks: false }))).toBeNull();
     expect(wizardAnswersFromFlow(flow, edit('reminder', { extra: 1 }))).toBeNull();
     expect(wizardAnswersFromFlow(flow, nodes.filter((n) => n.node_key !== 'reminder'))).toBeNull();
+    // igp-c: a public reply kept as a backup has no box in the form.
+    expect(wizardAnswersFromFlow({ ...flow, trigger_config: { ...flow.trigger_config, public_reply_when: 'dm_refused' } }, nodes)).toBeNull();
+    // v2.4-d: a caption-code trigger opens in the builder.
+    expect(wizardAnswersFromFlow({ ...flow, trigger_config: { ...flow.trigger_config, post_scope: 'caption_code' } }, nodes)).toBeNull();
+    expect(wizardAnswersFromFlow({ ...flow, trigger_config: { ...flow.trigger_config, post_scope: 'caption_code', caption_code: 'bx4k2p',
+      code_after: '2026-12-19T00:00:00Z' } }, nodes)).toBeNull();
   });
 });

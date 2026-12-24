@@ -26,13 +26,13 @@ export const ROLE_META: Record<
     icon: Crown,
     label: 'owner',
     variant: 'owner',
-    className: 'border-transparent bg-primary/10 text-primary',
+    className: 'border-transparent bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary',
   },
   admin: {
     icon: Shield,
     label: 'admin',
     variant: 'admin',
-    className: 'border-transparent bg-primary/10 text-primary',
+    className: 'border-transparent bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary',
   },
   agent: {
     icon: UserCog,

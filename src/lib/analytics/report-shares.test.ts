@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   calls: [] as { sql: string; values: unknown[] }[],
@@ -22,7 +22,7 @@ vi.mock('@/lib/db/tenant', () => ({
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => tx, getPrisma: () => tx }));
 
 import { shareRolesFor } from './report-kinds';
-import { createShare, listShares, openShare, revokeShare, shareRoleAllowed, sharePath, shareUrl } from './report-shares';
+import { createShare, listShares, openShare, peekShare, revokeShare, shareRoleAllowed, sharePath, shareUrl } from './report-shares';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const U = '22222222-2222-4222-8222-222222222222';
@@ -126,5 +126,46 @@ describe('open (any member, live session)', () => {
     expect(h.calls).toEqual([]);
     await expect(openShare(admin, S)).rejects.toMatchObject({ code: 'not_found', status: 404 });
     expect(h.calls.some((c) => c.sql.includes('audit_logs'))).toBe(false);
+  });
+});
+
+describe('call summary shares (v2.0-f)', () => {
+  const callRow = { run_id: R, object_key: `${A}/reports/${R}.csv`, kind: 'call_summary', format: 'csv',
+    params: { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' } };
+  const peekRow = { kind: 'call_summary', format: 'csv', expires_at: at };
+  beforeEach(() => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    h.respond = (sql) => {
+      if (sql.includes('crm_open_report_share')) return [callRow];
+      if (sql.includes('crm_peek_report_share')) return [peekRow];
+      if (sql.includes('FROM report_runs')) return [{ kind: 'call_summary', status: 'ready', live: true }];
+      return [];
+    };
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is shared with admins only: the file holds every number', async () => {
+    expect(shareRolesFor('call_summary')).toEqual(['admin']);
+    await expect(createShare(admin, R, { minRole: 'viewer', expiresInHours: 24 })).rejects.toMatchObject({ code: 'role_too_low' });
+    await expect(createShare(admin, R, { minRole: 'agent', expiresInHours: 24 })).rejects.toMatchObject({ code: 'role_too_low' });
+  });
+
+  it('opens and peeks for an admin, and is not_found for an agent or viewer whatever the share says', async () => {
+    expect(await openShare(admin, S)).toMatchObject({ format: 'csv' });
+    expect(await peekShare(admin, S)).toMatchObject({ kind: 'call_summary' });
+    for (const role of ['agent', 'viewer'] as const) {
+      h.calls = [];
+      await expect(openShare({ ...admin, role }, S)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+      await expect(peekShare({ ...admin, role }, S)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+      expect(h.calls.some((c) => c.sql.includes('audit_logs'))).toBe(false);
+    }
+  });
+
+  it('neither shares nor opens while calling is switched off', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    await expect(createShare(admin, R, { minRole: 'admin', expiresInHours: 24 })).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    await expect(openShare(admin, S)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    await expect(peekShare(admin, S)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    expect(h.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
   });
 });

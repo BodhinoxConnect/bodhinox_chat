@@ -10,6 +10,7 @@ const INBOUND = [
   'src/app/api/meta/instagram-webhook/route.ts',
   'src/app/api/meta/page-webhook/route.ts',
   'src/app/api/payments/razorpay/webhook/[accountId]/route.ts',
+  'src/app/api/payments/payu/webhook/[accountId]/route.ts',
   'src/app/api/billing/webhook/route.ts',
   'src/lib/whatsapp/inbound-actions.ts',
   'src/lib/contacts/consent.ts',

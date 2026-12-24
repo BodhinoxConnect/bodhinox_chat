@@ -18,13 +18,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, CalendarClock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
+import { ChevronLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
+import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
+import { formatTtl } from '@/components/templates/template-ttl-note';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
+import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
@@ -34,9 +38,18 @@ import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { createClient } from '@/lib/data/client';
+import { Checkbox } from '@/components/ui/checkbox';
+import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { DeliveryOptionsCard } from './preview/campaign-preview';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
+
+type FailedTagChoice = { tagId: string; onlyNotOnWhatsapp?: boolean };
 
 interface Step4Props {
   name: string;
@@ -54,6 +67,13 @@ interface Step4Props {
   headerMediaUrl?: string;
   /** Location, offer end and coupon code chosen in step 3. */
   sendExtras?: CampaignSendExtras;
+  /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
+  versionB?: { template: MessageTemplate; variables: Record<string, VariableMapping>; headerMediaUrl?: string; sendExtras?: CampaignSendExtras };
+  /** Hold back a share for the better version (v1.4-m); null = off. Only with versionB. */
+  holdout?: AbHoldoutChoice | null;
+  onHoldoutChange?: (holdout: AbHoldoutChoice | null) => void;
+  /** Both versions track link clicks, so clicks can pick the winner. */
+  clicksTracked?: boolean;
   onSaveDraft?: () => void;
   /** Lifted to the wizard so a saved draft keeps them: send later, its time (datetime-local), the number. */
   later: boolean;
@@ -65,6 +85,9 @@ interface Step4Props {
   /** Quiet hours (minutes after midnight, workspace time zone); null = any time. */
   sendWindow: { start: number; end: number } | null;
   onSendWindowChange: (window: { start: number; end: number } | null) => void;
+  /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
+  failedTag?: FailedTagChoice | null;
+  onFailedTagChange?: (choice: FailedTagChoice | null) => void;
   onBack: () => void;
   isProcessing: boolean;
 }
@@ -78,8 +101,12 @@ export function Step4ScheduleSend({
   variables,
   headerMediaUrl,
   sendExtras,
+  versionB,
+  holdout = null,
+  onHoldoutChange,
+  clicksTracked = false,
   onSaveDraft,
-  later,
+  later: chosenLater,
   onLaterChange: setLater,
   scheduleAt,
   onScheduleAtChange: setScheduleAt,
@@ -87,13 +114,17 @@ export function Step4ScheduleSend({
   onFromNumberChange: setFromNumberId,
   sendWindow,
   onSendWindowChange,
+  failedTag = null,
+  onFailedTagChange,
   onBack,
   isProcessing,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
+  const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
   // A template is approved per WhatsApp Business Account, so only numbers in
   // the template's WABA (or with no WABA on file) can send it.
@@ -104,6 +135,22 @@ export function Step4ScheduleSend({
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
+  // The tag for contacts whose message fails (v1.3-p), hidden until its build switch is on.
+  const showFailedTag = campaignFailureTagPublicEnabled() && !!onFailedTagChange;
+  const [tags, setTags] = useState<{ id: string; name: string; archived_at?: string | null }[]>([]);
+  useEffect(() => {
+    if (!showFailedTag) return;
+    let live = true;
+    createClient().from('tags').select('*').order('name').then(({ data }) => { if (live) setTags(data ?? []); });
+    return () => { live = false; };
+  }, [showFailedTag]);
+  const failedTagOptions = tags.filter((tag) => !tag.archived_at);
+  const failedTagName = showFailedTag && failedTag ? failedTagOptions.find((tag) => tag.id === failedTag.tagId)?.name : undefined;
+  // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
+  const awaiting = template.status === 'PENDING';
+  const later = chosenLater && !awaiting;
+  const SendIcon = awaiting ? Clock : later ? CalendarClock : Send;
+  const sendLabel = awaiting ? t('scheduleSend.sendWhenApproved') : later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow');
   const canSchedule = planAllows(usePlan(), 'campaign_scheduling');
   // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
   // depends on it (the app-wide one if that read fails).
@@ -134,23 +181,26 @@ export function Step4ScheduleSend({
     try { localStorage.setItem(TEST_NUMBERS_KEY, phones.join(', ')); } catch { /* not remembered */ }
     setTesting(true);
     try {
-      const res = await authFetch('/api/broadcasts/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateId: template.id, phones, variables, headerMediaUrl: headerMediaUrl?.trim() || undefined,
-          ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
-          ...(sendExtras && Object.keys(sendExtras).length ? { sendExtras } : {}),
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(payload.error || t('scheduleSend.testFailed'));
-        return;
-      }
-      for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
-        if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
-        else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+      // An A/B test sends both messages, A then B.
+      for (const message of [{ template, variables, headerMediaUrl, sendExtras }, ...(versionB ? [versionB] : [])]) {
+        const res = await authFetch('/api/broadcasts/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            templateId: message.template.id, phones, variables: message.variables, headerMediaUrl: message.headerMediaUrl?.trim() || undefined,
+            ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
+            ...(message.sendExtras && Object.keys(message.sendExtras).length ? { sendExtras: message.sendExtras } : {}),
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(payload.error || t('scheduleSend.testFailed'));
+          return;
+        }
+        for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
+          if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
+          else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+        }
       }
     } catch {
       toast.error(t('scheduleSend.testFailed'));
@@ -162,18 +212,26 @@ export function Step4ScheduleSend({
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [reachState, setReachState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [reachAttempt, setReachAttempt] = useState(0);
+  // The sending number's daily limit and what it used in the last 24 hours (null: unknown or unlimited).
+  const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
 
   useEffect(() => {
     let live = true;
-    campaignReach(audience)
+    campaignReach(audience, fromNumberId)
       .then((reach) => {
         if (!live) return;
         setEstimatedReach(reach.count);
+        setDailyLimit(reach.dailyLimit ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
     return () => { live = false; };
-  }, [audience, reachAttempt]);
+  }, [audience, fromNumberId, reachAttempt]);
+  // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
+  const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
+  const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
+
+  const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
   const audienceLabel =
     audience.type === 'all'
@@ -189,8 +247,12 @@ export function Step4ScheduleSend({
               : t('scheduleSend.audienceField');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.schedule" className="space-y-6">
       <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
+
+      {awaiting && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">{t('scheduleSend.awaitingNote')}</p>
+      )}
 
       {/* Broadcast Name */}
       <div>
@@ -228,12 +290,13 @@ export function Step4ScheduleSend({
       )}
 
       {/* Summary Card */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
-            <p className="text-foreground">{template.name}</p>
+            <p className="text-foreground">{versionB ? `${tAb('versionLabel', { label: 'A' })}: ${template.name}` : template.name}</p>
+            {versionB && <p className="text-foreground">{`${tAb('versionLabel', { label: 'B' })}: ${versionB.template.name}`}</p>}
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.audience')}</p>
@@ -264,6 +327,12 @@ export function Step4ScheduleSend({
             <p className="text-xs text-muted-foreground">{t('scheduleSend.language')}</p>
             <p className="text-foreground">{template.language ?? 'en_US'}</p>
           </div>
+          {templateTtlUiEnabled() && template.message_send_ttl_seconds != null && (
+            <div>
+              <p className="text-xs text-muted-foreground">{tt('ttl.label')}</p>
+              <p className="text-foreground">{formatTtl(template.message_send_ttl_seconds, tt)}</p>
+            </div>
+          )}
           {sendFromLabel && (
             <div>
               <p className="text-xs text-muted-foreground">{tn('picker.sendFrom')}</p>
@@ -271,11 +340,30 @@ export function Step4ScheduleSend({
             </div>
           )}
         </div>
+        {heldBack && (
+          <p className="text-xs text-muted-foreground">{tAb('holdout.summary', { held: heldBack.held.toLocaleString(), hours: heldBack.hours })}</p>
+        )}
+        {versionB && !heldBack && reachState === 'ready' && estimatedReach < 2 * AB_MIN_RECIPIENTS && (
+          <p className="text-xs text-muted-foreground">{tAb('smallAudience', { count: 2 * AB_MIN_RECIPIENTS })}</p>
+        )}
         <CampaignCostEstimate templateId={template.id} audience={audience} />
+        {overDailyLimit && dailyLimit && (
+          <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
+            {t('scheduleSend.dailyLimitWarning', {
+              reach: estimatedReach.toLocaleString(),
+              room: (roomToday ?? 0).toLocaleString(),
+              limit: dailyLimit.perDay.toLocaleString(),
+            })}
+          </p>
+        )}
       </div>
 
+      {versionB && onHoldoutChange && (
+        <AbHoldoutFields value={holdout} onChange={onHoldoutChange} clicksTracked={clicksTracked} people={reachState === 'ready' ? estimatedReach : null} />
+      )}
+
       {/* Test send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+      <div className="rounded-xl border border-border p-4 space-y-2">
         <div className="flex items-center gap-1">
           <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
           <InfoHint text={t('scheduleSend.testHint')} />
@@ -288,15 +376,19 @@ export function Step4ScheduleSend({
             placeholder="+919876543210, +14155550123"
             className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
           />
-          <Button variant="outline" onClick={sendTest} disabled={testing || !testNumbers.trim() || isProcessing}>
+          <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
             {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
             {t('scheduleSend.sendTest')}
           </Button>
         </div>
+        {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
       </div>
 
+      {/* P4 UI preview: A/B test, automatic retry, Marketing Messages Lite, SMS backup. */}
+      <DeliveryOptionsCard />
+
       {/* When to send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
@@ -305,7 +397,7 @@ export function Step4ScheduleSend({
             onValueChange={(when) => setLater(when === 'later')}
             options={[
               { value: 'now', label: t('scheduleSend.whenNow') },
-              { value: 'later', label: t('scheduleSend.whenLater'), disabled: !canSchedule },
+              { value: 'later', label: t('scheduleSend.whenLater'), disabled: !canSchedule || awaiting },
             ]}
           />
           {!canSchedule && <UpgradeBadge />}
@@ -313,14 +405,7 @@ export function Step4ScheduleSend({
         {later && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="datetime-local"
-                aria-label={t('scheduleSend.scheduleAt')}
-                aria-describedby="broadcast-schedule-zone"
-                value={scheduleAt}
-                onChange={(e) => setScheduleAt(e.target.value)}
-                className="w-60 border-border bg-muted text-foreground"
-              />
+              <DatePicker time label={t('scheduleSend.scheduleAt')} value={scheduleAt} onChange={(v) => setScheduleAt(v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
                 {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
@@ -335,7 +420,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Quiet hours: sends outside the window wait until it opens. */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
           <span className="flex items-center gap-1">
             {tc('quietHours')}
@@ -348,27 +433,46 @@ export function Step4ScheduleSend({
         </label>
         {sendWindow && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <Input
-              type="time"
-              aria-label={tc('windowFrom')}
-              value={formatClock(sendWindow.start)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowFrom')} value={formatClock(sendWindow.start)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <Input
-              type="time"
-              aria-label={tc('windowUntil')}
-              value={formatClock(sendWindow.end)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowUntil')} value={formatClock(sendWindow.end)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }} className="w-32" />
             <p className="w-full text-xs text-muted-foreground">
               {sendWindow.start === sendWindow.end ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? 'UTC' })}
             </p>
           </div>
         )}
       </div>
+      {showFailedTag && onFailedTagChange && (
+        <div className="rounded-xl border border-border p-4 space-y-3">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+            <span className="flex items-center gap-1">
+              {tc('failedTag')}
+              <InfoHint text={tc('failedTagHint')} />
+            </span>
+            <Switch checked={failedTag !== null} onCheckedChange={(on) => onFailedTagChange(on ? { tagId: '' } : null)} />
+          </label>
+          {failedTag && (
+            <div className="space-y-3 text-sm text-foreground">
+              <OptionSelect
+                aria-label={tc('failedTagPick')}
+                placeholder={tc('failedTagPick')}
+                value={failedTagOptions.some((tag) => tag.id === failedTag.tagId) ? failedTag.tagId : ''}
+                onValueChange={(tagId) => onFailedTagChange({ ...failedTag, tagId })}
+                className="h-11"
+                options={[{ value: '', label: tc('failedTagPick') }, ...failedTagOptions.map((tag) => ({ value: tag.id, label: tag.name }))]}
+              />
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <Checkbox
+                  checked={failedTag.onlyNotOnWhatsapp === true}
+                  onCheckedChange={(on) => onFailedTagChange({ ...failedTag, onlyNotOnWhatsapp: on === true })}
+                />
+                {tc('failedTagOnlyInvalid')}
+              </label>
+              <p className="text-xs text-muted-foreground">{tc('failedTagAutomationNote')}</p>
+            </div>
+          )}
+        </div>
+      )}
       {/* Creating the campaign: the server answers once it is queued; sent counts show on the campaign page. */}
       {isProcessing && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -384,12 +488,12 @@ export function Step4ScheduleSend({
           disabled={isProcessing}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
 
         <div className="flex items-center gap-2">
-          {onSaveDraft && (
+          {onSaveDraft && !awaiting && (
             <Button
               variant="outline"
               onClick={onSaveDraft}
@@ -405,25 +509,31 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end)}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName)}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
           >
-            {later ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            {later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow')}
+            <SendIcon className="h-4 w-4" />
+            {sendLabel}
           </DialogTrigger>
           <DialogContent className="border-border bg-popover sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="text-popover-foreground">{t('scheduleSend.confirmTitle')}</DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {t.rich('scheduleSend.confirmDesc', {
+                {awaiting ? t('scheduleSend.confirmAwaiting', { count: estimatedReach }) : t.rich('scheduleSend.confirmDesc', {
                   count: estimatedReach,
                   template: template.name,
                   b: (chunks) => (
                     <span className="font-medium text-popover-foreground">{chunks}</span>
                   ),
                 })}
+                {versionB && !holdout && <span className="mt-2 block">{tAb('confirm', { a: template.name, b: versionB.template.name })}</span>}
+                {versionB && heldBack && (
+                  <span className="mt-2 block">
+                    {tAb('holdout.confirm', { held: heldBack.held.toLocaleString(), a: template.name, b: versionB.template.name, hours: heldBack.hours })}
+                  </span>
+                )}
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}
@@ -431,6 +541,9 @@ export function Step4ScheduleSend({
                   <span className="mt-2 block">
                     {tc('confirmWindow', { from: formatClock(sendWindow.start), until: formatClock(sendWindow.end), zone: timeZone ?? 'UTC' })}
                   </span>
+                )}
+                {failedTagName && (
+                  <span className="mt-2 block">{tc('confirmFailedTag', { name: failedTagName })}</span>
                 )}
                 {scheduledDate && (
                   <span className="mt-2 block">
@@ -456,8 +569,8 @@ export function Step4ScheduleSend({
                 }}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                {later ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-                {later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow')}
+                <SendIcon className="h-4 w-4" />
+                {sendLabel}
               </Button>
             </DialogFooter>
           </DialogContent>

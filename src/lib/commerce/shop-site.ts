@@ -9,8 +9,12 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
+import { shopBaseUrlTx } from './shop-base-url';
+import { shopBrandingSettingTx, type ShopBrandingSetting } from './shop-branding';
+import { shopCustomDomainEnabled } from './shop-domain-config';
+import { forgetShopDomain } from './shop-domain-lookup';
 import {
-  isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
+  checkThemeSize, isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 import { isUuid, onlinePaymentReady, StoreError } from './store-settings';
@@ -41,6 +45,8 @@ export interface ShopSiteView {
   otpTemplates: Array<{ id: string; name: string; language: string | null; wabaId: string | null }>;
   /** Store Batch 6: the shop's own caps it has reached (each a cheap count with LIMIT cap+1), shown as a notice to the seller. */
   limits: ShopLimitHit[];
+  /** v1.4-g: the "Remove Bodhinox branding" setting. Absent while SHOP_WHITE_LABEL_ENABLED is off. */
+  branding?: ShopBrandingSetting;
 }
 
 /** A cap of the public shop that this shop has passed: what it is and the number. */
@@ -67,8 +73,6 @@ interface Row {
   whatsapp_phone: string | null; otp_template_id: string | null; version: number;
 }
 
-const shopUrl = (handle: string) => `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`;
-
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, published, template, theme, whatsapp_config_id::text AS whatsapp_config_id,
     whatsapp_phone, otp_template_id::text AS otp_template_id, version FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`,
@@ -81,13 +85,13 @@ async function siteOf(tx: TenantTransaction, accountId: string): Promise<ShopSit
   if (row) return {
     saved: true, handle: row.handle, published: row.published, template: isShopTemplateId(row.template) ? row.template : 'wellness',
     theme: readThemeSettings(row.theme), whatsappConfigId: row.whatsapp_config_id, whatsappPhone: row.whatsapp_phone,
-    otpTemplateId: row.otp_template_id, version: row.version, url: shopUrl(row.handle),
+    otpTemplateId: row.otp_template_id, version: row.version, url: await shopBaseUrlTx(tx, accountId, row.handle),
   };
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
   const handle = suggestHandle(account?.name ?? '');
   return {
     saved: false, handle, published: false, template: 'wellness', theme: readThemeSettings({}), whatsappConfigId: null,
-    whatsappPhone: null, otpTemplateId: null, version: 0, url: shopUrl(handle),
+    whatsappPhone: null, otpTemplateId: null, version: 0, url: `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`,
   };
 }
 
@@ -126,11 +130,13 @@ export async function getShopSite(ctx: TenantContext): Promise<ShopSiteView> {
       SELECT id::text AS id, name, language, waba_id FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND template_kind='authentication' AND upper(coalesce(status,''))='APPROVED'
       ORDER BY name, language LIMIT 100`;
+    const branding = await shopBrandingSettingTx(tx, ctx.accountId);
     return {
       site, checklist: await checklistOf(tx, ctx.accountId, site),
       numbers: numbers.map((n) => ({ id: n.id, name: n.display_name, wabaId: n.waba_id, connected: n.status !== 'disconnected' })),
       otpTemplates: templates.map((t) => ({ id: t.id, name: t.name, language: t.language, wabaId: t.waba_id })),
       limits: await limitsOf(tx, ctx.accountId),
+      ...(branding ? { branding } : {}),
     };
   });
 }
@@ -159,6 +165,7 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
   let theme: ShopThemeSettings | undefined;
   try {
     theme = b.theme === undefined ? undefined : parseThemeSettings(b.theme);
+    if (theme) checkThemeSize(theme);
   } catch (error) {
     if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: `theme.${error.field}` });
     throw error;
@@ -183,10 +190,16 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
 
 /** Save (admins). Version-checked: expectedVersion 0 creates the shop. */
 export async function saveShopSite(ctx: TenantContext & { userId: string }, input: ShopSiteInput): Promise<ShopSiteView> {
+  // v1.4-f: the shop's own address and its handle until now, to forget after the save.
+  let address: { hostname: string | null; handle: string | null } | null = null;
   try {
     await withTenant(ctx, async (tx) => {
       await requireFeature(tx, ctx.accountId, 'storefront');
       const current = await loadRow(tx, ctx.accountId, true);
+      if (shopCustomDomainEnabled()) {
+        const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${ctx.accountId}::uuid AND status='active'`;
+        address = { hostname: row?.hostname ?? null, handle: current?.handle ?? null };
+      }
       if ((current?.version ?? 0) !== input.expectedVersion) throw new StoreError('conflict');
       let wabaId: string | null = null;
       if (input.whatsappConfigId) {
@@ -228,5 +241,13 @@ export async function saveShopSite(ctx: TenantContext & { userId: string }, inpu
     if (isUniqueViolation(error)) throw new StoreError('handle_taken', { field: 'handle' });
     throw error;
   }
+  forgetAddress(address, input.handle);
   return getShopSite(ctx);
+}
+
+/** A saved handle or published state changes what an address opens: this process asks again at once, the others within 60 seconds. */
+function forgetAddress(before: { hostname: string | null; handle: string | null } | null, handle: string): void {
+  if (!before) return;
+  forgetShopDomain(before.hostname, before.handle);
+  forgetShopDomain(null, handle);
 }

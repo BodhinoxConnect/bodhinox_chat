@@ -10,8 +10,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, Loader2, Maximize2 } from "lucide-react";
-import { useFormatter, useNow, useTranslations } from "next-intl";
+import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { InlineError } from "@/components/ui/inline-error";
+import { useNow, useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -19,6 +21,7 @@ import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Notification } from "@/types";
 import { cn } from "@/lib/utils";
+import { stripBidi } from "@/lib/ui/bidi";
 import { FILTERS, TYPE_ICON, TYPE_TONE, dayOf, matchesFilter, notificationHref, type Filter } from "./notification-meta";
 
 /**
@@ -36,7 +39,7 @@ export function NotificationFilters({ notifications, value, onChange, className 
   const unread = notifications.filter((n) => !n.read_at).length;
   const shown = FILTERS.filter((f) => f === "all" || f === "unread" || f === value || notifications.some((n) => matchesFilter(n, f)));
   return (
-    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 rounded-[10px] p-0.5", className)}>
+    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 overflow-x-auto rounded-full p-0.5 [scrollbar-width:none]", className)} data-support-area="notifications.filters">
       {shown.map((f) => (
         <button
           key={f}
@@ -45,13 +48,13 @@ export function NotificationFilters({ notifications, value, onChange, className 
           onClick={() => onChange(f)}
           title={t(`filter.${f}`)}
           className={cn(
-            "relative inline-flex h-7 min-w-0 flex-auto items-center justify-center rounded-lg px-1.5 text-[12px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
+            "relative inline-flex h-7 min-w-fit flex-auto items-center justify-center rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
             value === f ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
           )}
         >
           <span className="truncate">{t(`filter.${f}`)}</span>
           {f === "unread" && unread > 0 && (
-            <span role="img" aria-label={t("unreadCount", { count: unread })} className="bg-primary ml-1 size-1.5 shrink-0 rounded-full" />
+            <span role="img" aria-label={t("unreadCount", { count: unread })} className="bg-primary ms-1 size-1.5 shrink-0 rounded-full" />
           )}
         </button>
       ))}
@@ -130,7 +133,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
       >
         <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="bg-primary text-primary-foreground ring-card absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
+          <span className="bg-primary text-primary-foreground ring-card absolute -top-0.5 -end-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ring-2">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -139,6 +142,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
         align="end"
         sideOffset={8}
         data-notifications-panel=""
+        data-support-area="notifications.bell-panel"
         className="w-[min(380px,calc(100vw-16px))] gap-0 overflow-hidden rounded-2xl p-0 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.28),0_4px_12px_-4px_rgb(0_0_0/0.12)] ring-black/[0.06] dark:ring-white/10"
       >
         <div className="flex items-center gap-1 px-4 pt-3.5 pb-2">
@@ -153,23 +157,14 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
           >
             {markingAll ? <Loader2 className="size-4 animate-spin" /> : <CheckCheck className="size-4" />}
           </button>
-          <Link
-            href="/notifications"
-            onClick={() => setOpen(false)}
-            aria-label={t("expand")}
-            title={t("expand")}
-            className="text-muted-foreground hover:bg-muted hover:text-foreground grid size-8 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <Maximize2 className="size-4" />
-          </Link>
         </div>
 
         {items && items.length > 0 && <NotificationFilters notifications={items} value={filter} onChange={setFilter} className="mx-3 mb-2.5" />}
 
-        <div className="max-h-[min(460px,calc(100dvh-140px))] overflow-y-auto px-2 pb-2 slim-scroll">
+        <div className="max-h-[min(460px,calc(100dvh-140px))] overflow-y-auto px-2 pb-2 slim-scroll" data-support-redact="">
           {items === null ? (
             failed ? (
-              <p className="text-muted-foreground px-2 py-10 text-center text-[13px]">{t("loadFailed")}</p>
+              <InlineError message={t("loadFailed")} onRetry={() => { setFailed(false); void load(); }} />
             ) : (
               <div className="grid place-items-center py-10"><Loader2 className="text-muted-foreground size-5 animate-spin" /></div>
             )
@@ -183,7 +178,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
           ) : (
             groups.map((group) => (
               <section key={group.day} aria-label={t(group.day)} className="pt-1">
-                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h3>
+                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold">{t(group.day)}</h3>
                 <ul className="space-y-1">
                   {group.items.map((n) => {
                     const Icon = TYPE_ICON[n.type] ?? Bell;
@@ -195,7 +190,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           onClick={() => void openOne(n)}
                           data-unread={unread ? "true" : undefined}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-start transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                             unread ? "bg-muted/70 hover:bg-muted" : "hover:bg-muted/60"
                           )}
                         >
@@ -204,14 +199,14 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
-                              <span className={cn("line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{n.title}</span>
-                              <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                              <span className={cn("customer-text line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{n.title}</span>
+                              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                                 {group.day === "earlier"
                                   ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" })
                                   : format.relativeTime(new Date(n.created_at), { now, style: "narrow" })}
                               </span>
                             </span>
-                            {n.body && <span className="text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{n.body}</span>}
+                            {n.body && <span className="customer-text text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{stripBidi(n.body)}</span>}
                           </span>
                           {unread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
                         </button>

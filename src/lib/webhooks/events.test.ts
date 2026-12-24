@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { CALL_EVENT_TYPES } from '@/lib/events/types';
 import {
+  CALL_WEBHOOK_EVENTS,
+  CRM_WEBHOOK_EVENTS,
+  WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
   WEBHOOK_EVENT_SCOPE,
@@ -7,6 +11,7 @@ import {
   isWebhookEvent,
   normalizeEvents,
   normalizeWebhookChannels,
+  webhookCrmEventsEnabled,
 } from './events';
 
 describe('isWebhookEvent', () => {
@@ -14,6 +19,47 @@ describe('isWebhookEvent', () => {
     for (const e of WEBHOOK_EVENTS) expect(isWebhookEvent(e)).toBe(true);
     expect(isWebhookEvent('message.deleted')).toBe(false);
     expect(isWebhookEvent(42)).toBe(false);
+  });
+});
+
+describe('whatsapp_pay.paid', () => {
+  it('is a known event about the workspace, not a channel', () => {
+    expect(isWebhookEvent('whatsapp_pay.paid')).toBe(true);
+    expect(WEBHOOK_EVENT_SCOPE['whatsapp_pay.paid']).toBe('workspace');
+  });
+});
+
+describe('call events (v2.0-g)', () => {
+  it('are WhatsApp events an endpoint can subscribe to', () => {
+    expect(CALL_WEBHOOK_EVENTS).toEqual([
+      'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready', 'call.transcript_ready',
+    ]);
+    expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
+    for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');
+  });
+});
+
+describe('CRM events (v1.2-c)', () => {
+  it('are known events with a scope: chats follow their channel, the rest is about the workspace', () => {
+    expect(CRM_WEBHOOK_EVENTS).toEqual(['contact.created', 'contact.updated', 'contact.tag_added', 'contact.tag_removed',
+      'conversation.assigned', 'conversation.closed', 'deal.created']);
+    for (const event of CRM_WEBHOOK_EVENTS) {
+      expect(isWebhookEvent(event)).toBe(true);
+      expect(WEBHOOK_EVENT_SCOPE[event]).toBe(event.startsWith('conversation.') ? 'conversation' : 'workspace');
+    }
+  });
+  it('can be subscribed to only when allowed; older events are unaffected', () => {
+    for (const event of CRM_WEBHOOK_EVENTS) {
+      expect(normalizeEvents([event])).toBeNull();
+      expect(normalizeEvents(['message.received', event], { crmEvents: false })).toBeNull();
+      expect(normalizeEvents(['message.received', event], { crmEvents: true })).toEqual(['message.received', event]);
+    }
+    expect(normalizeEvents(['deal.stage_changed', 'conversation.created'])).toEqual(['deal.stage_changed', 'conversation.created']);
+  });
+  it('are on for exactly "true"', () => {
+    const on = (value?: string) => webhookCrmEventsEnabled({ WEBHOOK_CRM_EVENTS_ENABLED: value } as unknown as NodeJS.ProcessEnv);
+    expect([on('true'), on(' true ')]).toEqual([true, true]);
+    for (const value of [undefined, '', 'TRUE', '1', 'false']) expect(on(value)).toBe(false);
   });
 });
 
@@ -63,5 +109,19 @@ describe('webhook channels (Stage 2)', () => {
     expect(WEBHOOK_EVENT_SCOPE['broadcast.completed']).toBe('whatsapp');
     expect(WEBHOOK_EVENT_SCOPE['template.status_updated']).toBe('whatsapp');
     expect(WEBHOOK_EVENT_SCOPE['order.paid']).toBe('workspace');
+  });
+});
+
+describe('website chat webhook channel (v1.2-w2)', () => {
+  it('accepts webchat only when allowed, in canonical order', () => {
+    expect(normalizeWebhookChannels(['webchat'])).toBeNull();
+    expect(normalizeWebhookChannels(['whatsapp', 'webchat'])).toBeNull();
+    expect(normalizeWebhookChannels(['webchat'], true)).toEqual(['webchat']);
+    expect(normalizeWebhookChannels(['webchat', 'instagram', 'whatsapp'], true)).toEqual(['whatsapp', 'instagram', 'webchat']);
+    expect(normalizeWebhookChannels(['sms'], true)).toBeNull();
+  });
+  it('reads a stored webchat back and keeps the selectable list at two', () => {
+    expect(endpointChannels(['whatsapp', 'webchat'])).toEqual(['whatsapp', 'webchat']);
+    expect(WEBHOOK_CHANNELS).toEqual(['whatsapp', 'instagram']);
   });
 });

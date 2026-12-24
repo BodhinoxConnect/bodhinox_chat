@@ -1,4 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { notFound } from "next/navigation";
+import { getLocale } from "next-intl/server";
+import { PushDeviceClaim } from "@/components/notifications/push-device-claim";
+import { PwaClient } from "@/components/pwa/pwa-client";
+import { foreignPageHost } from "@/lib/commerce/shop-page-host";
+import { pushPreviewEnabled } from "@/lib/notifications/push-preview";
+import { pwaInstallEnabled, pwaMetadata, pwaViewport } from "@/lib/pwa/config";
 import { DashboardShell } from "./dashboard-shell";
 
 // Server layout whose only job is to declare "do not index" metadata
@@ -6,7 +13,7 @@ import { DashboardShell } from "./dashboard-shell";
 // crawler-level and middleware redirects unauthenticated visitors, so
 // this is belt-and-suspenders — but SEO-critical if a URL ever leaks
 // via a link shared externally.
-export const metadata: Metadata = {
+const metadata: Metadata = {
   robots: {
     index: false,
     follow: false,
@@ -19,10 +26,29 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardLayout({
+// The installable app (v1.1-j) is offered only inside the signed-in app; both add nothing while
+// PWA_INSTALL_ENABLED is off.
+export async function generateMetadata(): Promise<Metadata> {
+  if (!pwaInstallEnabled()) return metadata;
+  return { ...metadata, ...pwaMetadata(true, await getLocale()) };
+}
+
+export function generateViewport(): Viewport {
+  return pwaViewport(pwaInstallEnabled());
+}
+
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell>{children}</DashboardShell>;
+  // v1.4-f: the proxy answers 404 for the app on a shop's own address, but paths ending in .png and the like skip it.
+  if ((await foreignPageHost()) !== null) notFound();
+  return (
+    <>
+      <DashboardShell>{children}</DashboardShell>
+      <PwaClient enabled={pwaInstallEnabled()} />
+      {pushPreviewEnabled() && <PushDeviceClaim />}
+    </>
+  );
 }

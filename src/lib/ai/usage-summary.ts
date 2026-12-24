@@ -9,7 +9,7 @@ import { getEntitlements } from '@/lib/billing/entitlements'
 import { aiCreditLimitQuarters, aiCreditState } from '@/lib/billing/limits'
 import { BILLING_TIME_ZONE } from '@/lib/billing/usage'
 import { quartersToCredits } from './credits'
-import { readBudgetView } from './budget-view'
+import { creditRunway, readBudgetView } from './budget-view'
 
 export interface UsageGroup {
   /** Calendar day, YYYY-MM-DD, in the billing time zone. */
@@ -39,10 +39,10 @@ export type UsageKey = 'platform' | 'workspace' | 'none'
 export interface UsageSummary {
   period: { start: string; resets_at: string }
   key: UsageKey
-  /** AI credits in whole credits (one decimal). plan/limit null: unlimited. */
-  credits: { used: number; plan: number | null; packs: number; limit: number | null }
+  /** AI credits in whole credits (one decimal). plan/limit null: unlimited. runs_out_at: see creditRunway. */
+  credits: { used: number; plan: number | null; packs: number; limit: number | null; runs_out_at: string | null }
   /** AI tokens (knowledge embeddings excluded). cap: the workspace's own cap; limit: the lower of cap and plan. */
-  tokens: { used: number; cap: number | null; plan_limit: number | null; limit: number | null }
+  tokens: { used: number; cap: number | null; plan_limit: number | null; limit: number | null; runs_out_at: string | null }
   by_feature: Record<UsageFeature, { calls: number; tokens: number }>
   daily: { date: string; tokens: number; knowledge_tokens: number; calls: number }[]
   by_model: { provider: string; model: string; calls: number; tokens: number }[]
@@ -130,21 +130,24 @@ export function foldUsage(groups: readonly UsageGroup[], dayKeys: readonly strin
 
 /** The month's summary for the Usage view. Inside withTenant as an admin. */
 export async function readUsageSummary(tx: TenantTransaction, accountId: string, now: Date = new Date()): Promise<UsageSummary> {
-  const budget = await readBudgetView(tx, accountId)
+  const budget = await readBudgetView(tx, accountId, now)
   const planCredits = (await getEntitlements(tx, accountId)).limits.ai_messages
   const state = await aiCreditState(tx, accountId)
   const start = await billingMonthStart(tx)
   const groups = await aiUsageGroups(tx, accountId, start, BILLING_TIME_ZONE)
+  const used = quartersToCredits(state.usedQuarters)
+  const limit = planCredits === null ? null : quartersToCredits(aiCreditLimitQuarters(planCredits, state))
   return {
     period: { start: start.toISOString(), resets_at: budget.resets_at },
     key: await currentKey(tx, accountId),
     credits: {
-      used: quartersToCredits(state.usedQuarters),
+      used,
       plan: planCredits,
       packs: quartersToCredits(state.packQuarters),
-      limit: planCredits === null ? null : quartersToCredits(aiCreditLimitQuarters(planCredits, state)),
+      limit,
+      runs_out_at: creditRunway({ used, limit, firstUsedAt: budget.first_used_at, resetsAt: budget.resets_at, now }),
     },
-    tokens: { used: budget.used, cap: budget.cap, plan_limit: budget.plan_limit, limit: budget.limit },
+    tokens: { used: budget.used, cap: budget.cap, plan_limit: budget.plan_limit, limit: budget.limit, runs_out_at: budget.runs_out_at },
     ...foldUsage(groups, monthDayKeys(start, now)),
   }
 }

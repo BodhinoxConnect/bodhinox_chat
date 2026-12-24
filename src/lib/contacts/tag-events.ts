@@ -7,9 +7,11 @@ import {
 } from '@/lib/automations/engine';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { addContactTagIfAbsent } from './tag-write';
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
+import { isWebchat } from '@/lib/webchat/channel-guard';
 
 export { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
 
@@ -36,9 +38,10 @@ export interface AddContactTagResult {
  * scoped to the account), WhatsApp when it names none or the row is a
  * pre-Phase 11 one. Never throws, like the dispatch it feeds (the tag is
  * already written): a failed lookup falls back to WhatsApp, and the engine
- * then refuses the event if the conversation is on another channel.
+ * then refuses the event if the conversation is on another channel. Null for a
+ * website chat (v1.2-w2), which runs no automations: the caller skips the dispatch.
  */
-async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Channel> {
+async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Channel | null> {
   const conversationId = input.context?.conversation_id;
   if (!conversationId) return 'whatsapp';
   try {
@@ -49,7 +52,9 @@ async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Ch
       .eq('id', conversationId)
       .maybeSingle();
     if (error) throw error;
-    return (data as { channel?: string | null } | null)?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+    const channel = (data as { channel?: string | null } | null)?.channel;
+    if (isWebchat(channel)) return null;
+    return channel === 'instagram' ? 'instagram' : 'whatsapp';
   } catch {
     // Ids only: never the error text, which can carry query values.
     console.error('[automations] tag event channel lookup failed', { accountId: input.accountId, conversationId });
@@ -71,6 +76,21 @@ export async function addContactTagAndDispatch(
   });
 
   if (!added) return { added: false, dispatched: false, reason: 'duplicate' };
+  // A web request (contacts page, public API) has no job scope, and the rule and flow
+  // engines' by-id writes are refused without one. A job keeps the scope it runs in.
+  return withJobScope(currentJobScope() ?? { accountId: input.accountId, role: 'owner' }, () => dispatchTagAdded(input));
+}
+
+/**
+ * tag_added for a tag row the caller already wrote in its own transaction (the campaign failure tag): the same
+ * automations, flows and sequence exits as addContactTagAndDispatch, without the write. The caller makes sure
+ * it runs once per new row.
+ */
+export function dispatchTagAddedEvent(input: AddContactTagAndDispatchInput): Promise<AddContactTagResult> {
+  return withJobScope(currentJobScope() ?? { accountId: input.accountId, role: 'owner' }, () => dispatchTagAdded(input));
+}
+
+async function dispatchTagAdded(input: AddContactTagAndDispatchInput): Promise<AddContactTagResult> {
   await exitTaggedSequences(input);
 
   const depth = getTagChainDepth(input.context);
@@ -84,9 +104,11 @@ export async function addContactTagAndDispatch(
     return { added: true, dispatched: false, reason: 'max_depth' };
   }
 
-  await runAutomationsForTrigger({
+  const channel = input.channel ?? await tagEventChannel(input);
+  // A tag added on a website chat is written, but no automation runs there (v1.2-w2).
+  if (channel) await runAutomationsForTrigger({
     accountId: input.accountId,
-    channel: input.channel ?? await tagEventChannel(input),
+    channel,
     triggerType: 'tag_added',
     contactId: input.contactId,
     context: {
@@ -115,12 +137,15 @@ async function startTagFlow(input: AddContactTagAndDispatchInput, chainDepth: nu
   try {
     // Loaded on use: the flow engine imports this module (its tag steps write through it).
     const { startTagAddedFlows } = await import('@/lib/flows/engine');
+    const origin = input.context?.vars?._contact_event_id;
     await startTagAddedFlows({
       accountId: input.accountId,
       contactId: input.contactId,
       conversationId,
       tagId: input.tagId,
       chainDepth,
+      // P3 row 10a loop guard: a run started by a contact event passes its event id on.
+      ...(typeof origin === 'string' ? { contactEventId: origin } : {}),
     });
   } catch {
     console.error('[flows] tag_added start failed', { accountId: input.accountId, contactId: input.contactId, tagId: input.tagId });

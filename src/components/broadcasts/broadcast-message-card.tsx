@@ -1,18 +1,19 @@
 'use client';
 
-// The Message card of a campaign report (Campaigns redesign): the message as
-// the customer saw it, as a chat bubble, with the campaign's values filled in.
-// WhatsApp campaigns render their template (header, body, footer, buttons);
-// Instagram campaigns render their text. Read-only.
+// A campaign's message as the customer sees it: a phone, WhatsApp's with the
+// template (header, body, footer, buttons) or Instagram's with the text, the
+// campaign's values filled in. Read-only.
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { useAuth } from '@/hooks/use-auth';
+import type { AbVersionResult } from '@/lib/broadcasts/ab-results';
 import type { Broadcast, MessageTemplate } from '@/types';
 import { createClient } from '@/lib/data/client';
-import { TemplatePreview } from '@/components/templates/template-preview';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import type { TemplateDraftInput } from '@/components/templates/types';
-import { PhoneFrame, TextBubble } from './broadcast-display';
+import { cn } from '@/lib/utils';
+import { InstagramPhonePreview } from './instagram-phone-preview';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 
 type Mapping = { type?: string; value?: string };
@@ -37,12 +38,23 @@ export function bodySamples(variables: Record<string, unknown> | undefined, labe
   return Array.from(out, (v) => v ?? '');
 }
 
-export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
+/** `versions`: the messages of an A/B campaign, shown one at a time; without them the campaign's own template. */
+export function BroadcastMessageCard({ broadcast, versions, className }: {
+  broadcast: Broadcast;
+  className?: string;
+  versions?: Pick<AbVersionResult, 'id' | 'label' | 'template_name' | 'template_language' | 'template_variables'>[];
+}) {
   const t = useTranslations('Campaigns.message');
-  const { account } = useAuth();
+  const tAb = useTranslations('Campaigns.abTest');
   const instagram = broadcast.channel === 'instagram';
-  const [template, setTemplate] = useState<MessageTemplate | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'missing'>(instagram ? 'ready' : 'loading');
+  const [versionId, setVersionId] = useState<string | null>(null);
+  const version = versions?.find((v) => v.id === versionId) ?? versions?.[0];
+  const { template_name: name, template_language: language, template_variables: variables } = version ?? broadcast;
+  // The row read for one template; another version's template shows as loading until its own row arrives.
+  const key = `${name}:${language}`;
+  const [loaded, setLoaded] = useState<{ key: string; template: MessageTemplate | null } | null>(null);
+  const current = loaded?.key === key ? loaded : null;
+  const template = current?.template;
 
   useEffect(() => {
     if (instagram) return;
@@ -50,43 +62,39 @@ export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
     createClient()
       .from('message_templates')
       .select('*')
-      .eq('name', broadcast.template_name)
-      .eq('language', broadcast.template_language)
+      .eq('name', name)
+      .eq('language', language)
       .limit(1)
       .then(({ data }: { data: MessageTemplate[] | null }) => {
-        if (cancelled) return;
-        const row = data?.[0] ?? null;
-        setTemplate(row);
-        setState(row ? 'ready' : 'missing');
-      }, () => { if (!cancelled) setState('missing'); });
+        if (!cancelled) setLoaded({ key, template: data?.[0] ?? null });
+      }, () => { if (!cancelled) setLoaded({ key, template: null }); });
     return () => { cancelled = true; };
-  }, [instagram, broadcast.template_name, broadcast.template_language]);
+  }, [instagram, name, language, key]);
 
-  const samples = bodySamples(broadcast.template_variables, { customField: t('customField') });
+  const samples = bodySamples(variables, { customField: t('customField') });
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-message-title">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 id="campaign-message-title" className="text-base font-semibold text-foreground">{t('title')}</h3>
-        <small className="truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : broadcast.template_name}</small>
-      </div>
-      {instagram ? (
-        <PhoneFrame who={account?.name || t('yourBusiness')}>
-          <TextBubble text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
-        </PhoneFrame>
-      ) : state === 'loading' ? (
-        <div className="h-40 animate-pulse rounded-xl bg-muted" aria-label={t('loading')} />
-      ) : template ? (
-        <TemplatePreview
-          template={{
-            ...(template as unknown as TemplateDraftInput),
-            language: template.language ?? broadcast.template_language,
-            sample_values: { ...(template.sample_values ?? {}), body: samples.length ? samples : template.sample_values?.body },
-          }}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('templateMissing')}</p>
+    <section data-support-area="campaigns.broadcast-detail.message" className={cn('flex min-w-0 flex-col items-center gap-3', className)} aria-labelledby="campaign-message-title">
+      <h2 id="campaign-message-title" className="sr-only">{t('title')}</h2>
+      {versions && version && (
+        <SegmentedControl size="sm" aria-label={tAb('version')} value={version.id} onValueChange={setVersionId}
+          options={versions.map((v) => ({ value: v.id, label: tAb('versionLabel', { label: v.label }) }))} />
       )}
+      {instagram ? (
+        <InstagramPhonePreview text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
+      ) : (
+        <TemplatePhonePreview
+          empty={current
+            ? <p className="m-auto px-4 text-center text-xs text-muted-foreground">{t('templateMissing')}</p>
+            : <div className="mt-auto h-32 w-4/5 animate-pulse rounded-xl bg-foreground/10" aria-label={t('loading')} />}
+          template={template ? {
+            ...(template as unknown as TemplateDraftInput),
+            language: template.language ?? language,
+            sample_values: { ...(template.sample_values ?? {}), body: samples.length ? samples : template.sample_values?.body },
+          } : null}
+        />
+      )}
+      <small className="max-w-full truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : name}</small>
     </section>
   );
 }

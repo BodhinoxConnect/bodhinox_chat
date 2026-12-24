@@ -24,6 +24,7 @@ import { FLOW_STEP_LIMITS, type SendWindow, type SmartDelayUnit } from "@/lib/fl
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
 import { useCustomFields } from "./use-pickers";
+import { DatePicker, TimePicker } from "@/components/ui/date-picker";
 
 type Patch = (patch: Record<string, unknown>) => void;
 const label = "mb-1 block text-xs text-muted-foreground";
@@ -49,8 +50,8 @@ export function delayWithinLimit(cfg: Record<string, unknown>): boolean {
 }
 
 /**
- * Whether the wait can pass 23 hours, so an Instagram send after it may find
- * the messaging window closed: a long duration, a field-driven one, any date,
+ * Whether the wait can pass 23 hours, so a send after it may find the
+ * messaging window closed (Instagram sends nothing, WhatsApp only a template): a long duration, a field-driven one, any date,
  * or a send window that can hold the run over.
  */
 export function mayOutlastWindow(cfg: Record<string, unknown>): boolean {
@@ -75,11 +76,13 @@ export function fromLocalInput(value: string, timeZone: string): string | undefi
   return fromZonedInput(value, timeZone)?.toISOString();
 }
 
-export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
+export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, whatsapp = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   instagram: boolean;
+  /** A WhatsApp flow: a send after a long wait needs an approved template. */
+  whatsapp?: boolean;
 }) {
   const t = useTranslations("Flows.nodes.smartDelay");
   const tf = useTranslations("Flows.builder.form");
@@ -136,7 +139,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
               </SelectContent>
             </Select>
           </div>
-          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-500">{t("max")}</p>}
+          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("max")}</p>}
         </div>
       ) : (
         <div className="space-y-2">
@@ -159,7 +162,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
           ) : (
             <div>
               <label htmlFor={id("date")} className={label}>{t("specificDate")}</label>
-              <Input id={id("date")} type="datetime-local" value={toLocalInput(cfg.date, dateZone)} onChange={(e) => onUpdateConfig({ date: fromLocalInput(e.target.value, dateZone) })} className="bg-muted" />
+              <DatePicker id={id("date")} time label={t("specificDate")} value={toLocalInput(cfg.date, dateZone)} onChange={(v) => onUpdateConfig({ date: fromLocalInput(v, dateZone) })} variant="field" />
               <p className={help}>{isValidTimeZone(cfg.timezone) ? dateZone : tZone("inZone", { zone: timeZoneShortLabel(dateZone) })}</p>
             </div>
           )}
@@ -178,11 +181,11 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor={id("from")} className={label}>{t("from")}</label>
-                <Input id={id("from")} type="time" value={sendWindow.from} onChange={(e) => onUpdateConfig({ send_window: { ...sendWindow, from: e.target.value } })} className="bg-muted" />
+                <TimePicker id={id("from")} label={t("from")} value={sendWindow.from} onChange={(v) => onUpdateConfig({ send_window: { ...sendWindow, from: v } })} variant="field" />
               </div>
               <div>
                 <label htmlFor={id("to")} className={label}>{t("to")}</label>
-                <Input id={id("to")} type="time" value={sendWindow.to} onChange={(e) => onUpdateConfig({ send_window: { ...sendWindow, to: e.target.value } })} className="bg-muted" />
+                <TimePicker id={id("to")} label={t("to")} value={sendWindow.to} onChange={(v) => onUpdateConfig({ send_window: { ...sendWindow, to: v } })} variant="field" />
               </div>
             </div>
             <fieldset>
@@ -217,6 +220,9 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
 
       {instagram && mayOutlastWindow(cfg) && (
         <p role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>
+      )}
+      {whatsapp && mayOutlastWindow(cfg) && (
+        <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">{t("whatsappWarning")}</p>
       )}
       <NextNodeRow value={typeof cfg.next_node_key === "string" ? cfg.next_node_key : ""} allNodes={allNodes} currentKey={node.node_key}
         onChange={(v) => onUpdateConfig({ next_node_key: v })} label={tf("thenAdvanceTo")} />

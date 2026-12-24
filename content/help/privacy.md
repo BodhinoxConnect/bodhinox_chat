@@ -1,6 +1,6 @@
 # Privacy, data and your account
 
-Open **Settings → Privacy & access** for everything on this page.
+Open **Settings → Privacy & access** for exports, support access and deleting your account. Leaving or deleting a workspace is in **Settings → General**.
 
 ## Export your workspace data
 
@@ -10,6 +10,10 @@ Owners and admins can export the workspace's own data: contacts, notes, custom f
 - The file is prepared in the background. Download it from the same page; the download link works for 7 days, then the file is removed.
 - Passwords, access tokens, keys, encrypted values and other credentials are never included.
 - Only one export can be in progress at a time. Every request and download is recorded in the audit log.
+
+## Audit log and IP addresses
+
+**Settings → Audit log** shows owners and admins who did what, including every sign-in, sign-out and password reset, with the IP address it came from. Type a complete address in **IP address** to see only its entries. IP addresses are removed after 180 days; the entries stay. Only people who sign in are recorded this way, never your customers.
 
 ## Support access
 

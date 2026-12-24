@@ -7,14 +7,14 @@ import { withTenant } from '@/lib/db/tenant';
 import { createAdminClient } from '@/lib/data/admin';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 
-const reply = vi.hoisted(() => ({ result: { ok: false, error: 'timeout' } as Record<string, unknown> }));
+const reply = vi.hoisted(() => ({ result: { ok: false, error: 'timeout' } as Record<string, unknown>, during: null as null | (() => Promise<unknown>) }));
 vi.mock('@/lib/webhooks/ssrf', async (original) => ({
   ...(await original<typeof import('@/lib/webhooks/ssrf')>()),
   isDeliverableUrl: async () => true,
 }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({
   ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()),
-  safeFetch: async () => reply.result,
+  safeFetch: async () => { await reply.during?.(); return reply.result; },
 }));
 
 const databases = fixtureDatabaseUrls();
@@ -29,6 +29,7 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
   }, 60000);
   beforeEach(async () => {
     reply.result = { ok: false, error: 'timeout' };
+    reply.during = null;
     await fixtureOwnerPool().query(
       `UPDATE webhook_endpoints SET is_active=true, failure_count=0, failing_since=NULL, disabled_at=NULL, disabled_reason=NULL
        WHERE id = ANY($1::uuid[])`, [[pair.a.webhookEndpointId, pair.b.webhookEndpointId]]);
@@ -88,6 +89,45 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
     expect(await endpoint(a.webhookEndpointId)).toMatchObject({ failing: false, disabled: false });
   }, 60000);
 
+  it('switches off at once on HTTP 410, says the receiver is gone, notifies once and stops the rest of the queue', async () => {
+    const { a, b } = pair;
+    await fixtureOwnerPool().query('UPDATE webhook_endpoints e SET url=(SELECT url FROM webhook_endpoints WHERE id=$1) WHERE e.id=$2', [a.webhookEndpointId, b.webhookEndpointId]);
+    const bBefore = await endpoint(b.webhookEndpointId);
+    reply.result = { ok: true, status: 410 };
+    // Not thrown: the job is done, not retried.
+    await attempt(1);
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: false, failure_count: 1, disabled: true, disabled_reason: 'receiver_gone' });
+    const log = async () => (await fixtureOwnerPool().query('SELECT outcome, http_status, error FROM webhook_deliveries WHERE endpoint_id=$1', [a.webhookEndpointId])).rows;
+    expect(await log()).toEqual([{ outcome: 'failed', http_status: 410, error: 'http_status' }]);
+    const notices = async () => (await fixtureOwnerPool().query(
+      "SELECT user_id::text AS user_id, body FROM notifications WHERE account_id=$1 AND type='webhook_disabled'", [a.accountId])).rows;
+    expect((await notices()).map((n) => n.user_id).sort()).toEqual([a.users.owner.userId, a.users.admin.userId].sort());
+    expect((await notices())[0].body).toContain('no longer wants these events');
+    // A second queued job: no request (nothing new in the log) and no second notice.
+    await attempt(2);
+    expect(await log()).toHaveLength(1);
+    expect(await notices()).toHaveLength(2);
+    expect(await endpoint(b.webhookEndpointId)).toEqual(bBefore);
+    const { updateWebhook } = await import('./manage');
+    expect(await updateWebhook(createAdminClient({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }),
+      a.accountId, a.webhookEndpointId, { is_active: true })).toMatchObject({ is_active: true, disabled_at: null, disabled_reason: null });
+  }, 60000);
+
+  it('keeps an endpoint on when its URL was changed while the old one answered 410', async () => {
+    const { a } = pair;
+    const { updateWebhook } = await import('./manage');
+    reply.result = { ok: true, status: 410 };
+    reply.during = () => updateWebhook(createAdminClient({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }),
+      a.accountId, a.webhookEndpointId, { url: 'https://new-receiver.example.test/hook' });
+    await expect(attempt(1)).rejects.toThrow('Webhook delivery failed');
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: true, failure_count: 1, disabled: false, disabled_reason: null });
+    expect((await fixtureOwnerPool().query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='webhook_disabled'", [a.accountId])).rows[0].n).toBe(0);
+    // The new URL answers 410 itself: switched off.
+    reply.during = null;
+    await attempt(2);
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: false, disabled_reason: 'receiver_gone' });
+  }, 60000);
+
   it('trims the log to the newest 100 attempts per endpoint and drops attempts older than 30 days', async () => {
     const { a } = pair;
     await fixtureOwnerPool().query(
@@ -102,6 +142,41 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
     const rows = (await fixtureOwnerPool().query(
       "SELECT count(*)::int AS n, min(created_at) > now() - interval '30 days' AS fresh FROM webhook_deliveries WHERE endpoint_id=$1", [a.webhookEndpointId])).rows[0];
     expect(rows).toEqual({ n: 100, fresh: true });
+  }, 60000);
+
+  it('counts distinct deliveries per endpoint, and offers Resend on the newest failed attempt only while the switch is on (v1.3-o)', async () => {
+    const { a, b } = pair;
+    const { listWebhookDeliveries, webhookDeliveryStats } = await import('./manage');
+    const { claimResendAndQueue } = await import('./failed-payloads');
+    const send = async (delivery: string, n: number, last = false) => {
+      const { deliverQueuedWebhook } = await import('./deliver');
+      return deliverQueuedWebhook(createAdminClient({ accountId: a.accountId, role: 'owner' }), a.accountId,
+        { endpointId: a.webhookEndpointId, event: 'message.received', payload: JSON.stringify({ id: delivery }) }, n, last);
+    };
+    vi.stubEnv('API_LOGS_ENABLED', 'true');
+    try {
+      for (let n = 1; n <= 3; n++) await expect(send('retried', n)).rejects.toThrow();
+      reply.result = { ok: true, status: 200 };
+      await send('retried', 4);
+      expect(await webhookDeliveryStats(a.users.admin.context)).toEqual({ [a.webhookEndpointId]: { delivered: 1, total: 1 } });
+      reply.result = { ok: false, error: 'timeout' };
+      await expect(send('lost', 9)).rejects.toThrow();
+      await expect(send('lost', 10, true)).rejects.toThrow();
+      expect(await webhookDeliveryStats(a.users.admin.context)).toEqual({ [a.webhookEndpointId]: { delivered: 1, total: 2 } });
+      expect(await webhookDeliveryStats(a.users.agent.context)).toEqual({});
+      expect(await webhookDeliveryStats(b.users.admin.context)).toEqual({});
+
+      const states = async () => (await listWebhookDeliveries(a.users.admin.context, a.webhookEndpointId))!.map((r) => [r.delivery_id, r.attempt, r.resend]);
+      expect((await states()).slice(0, 3)).toEqual([['lost', 10, 'available'], ['lost', 9, null], ['retried', 4, null]]);
+      expect(await claimResendAndQueue(a.accountId, a.webhookEndpointId, 'lost')).toBe('queued');
+      expect((await states())[0]).toEqual(['lost', 10, 'queued']);
+      vi.stubEnv('API_LOGS_ENABLED', '');
+      for (const row of (await listWebhookDeliveries(a.users.admin.context, a.webhookEndpointId))!) expect(row).not.toHaveProperty('resend');
+    } finally {
+      vi.unstubAllEnvs();
+      await fixtureOwnerPool().query("DELETE FROM jobs WHERE type='webhook.delivery' AND tenant_id=$1", [a.accountId]);
+      await fixtureOwnerPool().query('DELETE FROM webhook_failed_payloads WHERE account_id=$1', [a.accountId]);
+    }
   }, 60000);
 
   it('lets only admins and owners of the workspace read the log', async () => {

@@ -23,8 +23,8 @@ test.describe('settings save bar', () => {
     await field.pressSequentially(name);
     const slug = await page.locator('#workspace-slug').inputValue();
     expect(slug).toMatch(/^bloom-boutique-/);
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 
     const saved = await withDb(async (db) => (await db.query('SELECT name, slug FROM accounts WHERE id=$1', [workspace.accountId])).rows[0] as { name: string; slug: string });
     expect(saved).toEqual({ name, slug });
@@ -78,7 +78,7 @@ test.describe('connect choosers', () => {
     });
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByTestId('instagram-page-check')).toContainText("If DMs don't arrive, reconnect with your Facebook Page.");
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect with Facebook Page', exact: true })).toHaveCount(0);
@@ -104,12 +104,12 @@ test.describe('connect choosers', () => {
     await stubInstagram(page);
     await login(page, fixtures().users.agent);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Connect/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toHaveCount(0);
   });
 
-  test('an admin opens the WhatsApp chooser; API details open the manual form', async ({ page }) => {
+  test('an admin opens the WhatsApp chooser; there is no pasted API-details option', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=whatsapp');
     await page.getByRole('button', { name: 'Connect WhatsApp' }).click();
@@ -117,10 +117,9 @@ test.describe('connect choosers', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('A number on the WhatsApp Business app')).toBeVisible();
     await expect(dialog.getByText('Not supported yet. Use another number for now.')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: /I already have API details/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /I already have API details/ })).toHaveCount(0);
     await shoot(page, 'whatsapp-chooser');
-    await dialog.getByRole('button', { name: /I already have API details/ }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByText('Add a number', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel(/access token/i)).toHaveCount(0);
   });
 });

@@ -80,7 +80,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
 
   const shown = events ? (showAll ? events : events.slice(0, COLLAPSED)) : [];
   return (
-    <details className={className} aria-labelledby={`handling-${conversationId}`}>
+    <details className={className} aria-labelledby={`handling-${conversationId}`} data-support-area="inbox.contact-sidebar.handling-history">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={History} tone="slate" />
         <h3 id={`handling-${conversationId}`}>{t("title")}</h3>
@@ -105,7 +105,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
               const today = at.toDateString() === new Date().toDateString();
               return (
                 <li key={event.id} className="relative flex gap-2.5 pb-3" data-handling={event.kind}>
-                  {i < shown.length - 1 && <span aria-hidden className="bg-border absolute top-7 bottom-0.5 left-[11.5px] w-px" />}
+                  {i < shown.length - 1 && <span aria-hidden className="bg-border absolute top-7 bottom-0.5 start-[11.5px] w-px" />}
                   <span aria-hidden className={cn("relative grid size-6 shrink-0 place-items-center rounded-full", TONE[event.kind])}>
                     <Icon className="size-3.5" />
                   </span>

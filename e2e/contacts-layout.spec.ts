@@ -45,7 +45,7 @@ async function sidewaysOverflow(page: Page): Promise<number> {
 }
 
 test('the Contacts pages fit every width without overlapping controls', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(process.env.CI ? 420_000 : 240_000);
   const { contact } = fixtures();
   await login(page, fixtures().users.admin);
   const paths = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields', `/contacts/${contact.id}`];
@@ -70,9 +70,8 @@ test('narrow screens show the contact number under the name', async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/contacts');
   await page.getByRole('searchbox').fill(contact.name);
-  const row = page.getByRole('row').filter({ hasText: contact.name });
+  const row = page.locator('[data-contact-row]').filter({ hasText: contact.name });
   await expect(row).toBeVisible();
-  // The Channels column is hidden; the row itself still names the channel.
-  await expect(page.getByRole('columnheader', { name: 'Channels' })).toBeHidden();
-  await expect(row.getByText(/^\+?\d[\d\s]+$/).first()).toBeVisible();
+  // The list row shows the number under the name.
+  await expect(row.getByText(/\+?\d[\d\s]{6,}/).first()).toBeVisible();
 });

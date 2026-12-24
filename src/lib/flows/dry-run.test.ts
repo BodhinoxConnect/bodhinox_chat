@@ -33,11 +33,11 @@ function graph(nodes: BuilderNode[], entry = 'start'): DryRunGraph {
 
 describe('parseDryRunRequest', () => {
   it('accepts the documented body and defaults to the draft', () => {
-    expect(parseDryRunRequest({})).toEqual({ source: 'draft', contactId: undefined, inputs: [], apiPorts: {} });
+    expect(parseDryRunRequest({})).toEqual({ source: 'draft', contactId: undefined, inputs: [], apiPorts: {}, failNodes: [] });
     expect(parseDryRunRequest({ source: UUID, contact_id: UUID, inputs: [{ option_id: 'yes' }, { option_id: 'text', text: 'hi' }],
       api_ports: { call_crm: 'route:0', other: 'fallback' } })).toEqual({
       source: { versionId: UUID }, contactId: UUID, inputs: [{ option_id: 'yes' }, { option_id: 'text', text: 'hi' }],
-      apiPorts: { call_crm: 'route:0', other: 'fallback' },
+      apiPorts: { call_crm: 'route:0', other: 'fallback' }, failNodes: [],
     });
     expect(parseDryRunRequest({ source: 'published' })?.source).toBe('published');
   });

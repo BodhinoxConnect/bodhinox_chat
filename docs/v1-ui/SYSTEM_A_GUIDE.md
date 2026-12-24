@@ -1,6 +1,6 @@
 # V1 UI change — System A runbook (for Claude on System A)
 
-You are Claude Code on **System A**. Bring the V1 redesign into `main` **phase by phase: P1, then P2, then P3**.
+You are Claude Code on **System A**. Bring the V1 redesign into `main` **phase by phase: P1, P2, P3, then P4** (P4: read `docs/v1-ui/P4-HANDOFF.md` first).
 In each phase you first **read the UI**, then build **everything it needs together**: database, migrations,
 backend, tests and the UI itself. A phase is finished only when all of it is merged. Then start the next phase.
 
@@ -17,6 +17,7 @@ and `git show origin/V1_UI_Change_P3:docs/v1-ui/HANDOFF.md`.
 | P1 | `origin/V1_UI_Change_P1` | Shell + UI kit, Inbox, Contacts, Home, Campaigns/Templates, Ads/Commerce, Settings/AI, demo data | `git diff origin/main origin/V1_UI_Change_P1` (while P1 is in progress) |
 | P2 | `origin/V1_UI_Change_P2` | Khaga Support messenger + console Support inbox | `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2` |
 | P3 | `origin/V1_UI_Change_P3` | ManyChat-style Automation section + flow builder | `git diff origin/V1_UI_Change_P2 origin/V1_UI_Change_P3` |
+| P4 | `origin/V1_UI_Change_P4` | Whole-app redesign, Khaga Ads Manager, Settings, Analytics, store builder | `git diff f7902dc80 origin/V1_UI_Change_P4` |
 
 The P2 and P3 diffs stay valid even after P1 is in main, so System B does not need to rebuild anything.
 

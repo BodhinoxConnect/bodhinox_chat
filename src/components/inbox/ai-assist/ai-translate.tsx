@@ -4,7 +4,8 @@
 // Translation). On request only: the customer's latest messages shown in the
 // team language (staff only), and the member's draft rewritten in the
 // customer's language, put back into the box for the member to check and send.
-// POST /api/ai/assist/translate; availability from GET on the same route.
+// POST /api/ai/assist/translate; availability from GET on the same route, which
+// also says what Polish offers (ai-rewrite.tsx), so the composer asks once.
 // Nothing is sent or stored here.
 
 import { useCallback, useEffect, useState } from "react";
@@ -14,12 +15,15 @@ import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { NO_REWRITE, parseOffer, type RewriteOffer } from "./ai-rewrite";
 import { reasonKey } from "./use-ai-assist";
 
 export interface TranslateState {
   /** Translation is on for the workspace and this member may use it. */
   available: boolean;
   language: string | null;
+  /** What Polish offers this member (nothing while its switch is off). */
+  rewrite: RewriteOffer;
   busy: boolean;
   incoming: { text: string; language: string | null } | null;
   translateIncoming: () => Promise<void>;
@@ -32,7 +36,7 @@ export function useAiTranslate(conversationId: string, enabled: boolean): Transl
   const t = useTranslations("AiStudio.translate");
   const tf = useTranslations("AiFallback");
   const ta = useTranslations("AiAssist");
-  const [availability, setAvailability] = useState<{ ok: boolean; language: string | null } | null>(null);
+  const [availability, setAvailability] = useState<{ ok: boolean; language: string | null; rewrite: RewriteOffer } | null>(null);
   const [busy, setBusy] = useState(false);
   const [incoming, setIncoming] = useState<{ id: string; text: string; language: string | null } | null>(null);
 
@@ -42,7 +46,7 @@ export function useAiTranslate(conversationId: string, enabled: boolean): Transl
     authFetch("/api/ai/assist/translate", { cache: "no-store" })
       .then(async (res) => (res.ok ? res.json() : null))
       .catch(() => null)
-      .then((data) => { if (!cancelled) setAvailability({ ok: data?.ok === true, language: typeof data?.language === "string" ? data.language : null }); });
+      .then((data) => { if (!cancelled) setAvailability({ ok: data?.ok === true, language: typeof data?.language === "string" ? data.language : null, rewrite: parseOffer(data?.rewrite) }); });
     return () => { cancelled = true; };
   }, [enabled]);
 
@@ -83,6 +87,7 @@ export function useAiTranslate(conversationId: string, enabled: boolean): Transl
   return {
     available: enabled && availability?.ok === true,
     language: availability?.language ?? null,
+    rewrite: (enabled && availability?.rewrite) || NO_REWRITE,
     busy,
     // A translation belongs to the conversation it was made for.
     incoming: incoming && incoming.id === conversationId ? { text: incoming.text, language: incoming.language } : null,
@@ -128,7 +133,7 @@ export function TranslationPanel({ state }: { state: TranslateState }) {
       <Languages className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-muted-foreground">{language ? t("panelTitle", { language: tl(language) }) : t("panelTitleAny")}</p>
-        <p className="whitespace-pre-wrap break-words">{state.incoming.text}</p>
+        <p className="customer-text whitespace-pre-wrap break-words">{state.incoming.text}</p>
       </div>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={state.clear}><X aria-hidden /></Button>
     </div>

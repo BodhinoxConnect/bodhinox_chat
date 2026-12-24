@@ -18,6 +18,8 @@ export interface ParsedContactRow {
   optedOut?: string;
   /** The raw 'Blocked at' cell (our export's column), when present. */
   blocked?: string;
+  /** v1.1-i: the raw SMS consent cell (yes / no), when a column was matched to it. */
+  smsConsent?: string;
   /** Every cell by lower-cased header, for campaign variable mapping. */
   cells: Record<string, string>;
 }
@@ -75,6 +77,7 @@ export const HEADER_ALIASES = {
   tags: ['tags', 'tag', 'labels', 'label'],
   optedOut: ['optedoutat', 'optedout', 'optout', 'unsubscribed', 'unsubscribedat'],
   blocked: ['blockedat', 'blocked'],
+  smsConsent: ['smsconsent', 'smsoptin', 'smsoptedin', 'smssubscribed'],
 } as const;
 
 const NO = new Set(['', 'no', 'n', 'false', '0', 'off']);

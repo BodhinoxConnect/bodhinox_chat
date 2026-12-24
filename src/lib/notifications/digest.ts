@@ -18,6 +18,9 @@
  * mentions through). Nothing is scheduled while SMTP or the app URL is
  * not configured. Addresses, titles and provider errors are never logged.
  * Each email is in the member's language (their own, else the workspace's).
+ *
+ * Urgent entries marked `instant` (v1.3-a) belong to instant-email.ts for their first ten minutes; what it
+ * did not send by then (quiet hours, hourly cap, SMTP down) goes out here like any other entry.
  */
 import { authEmailTransport } from '@/lib/auth/email';
 import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
@@ -25,6 +28,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { INSTANT_FRESH_MS } from './alert-settings';
 import { emailDigestAvailable } from './preferences';
 import { isQuietFor } from './quiet-hours';
 
@@ -107,7 +111,7 @@ function line(value: string, max: number): string {
  * Group claimed entries into one email per member (pure). Entries that should
  * not be sent are left out; members with nothing left get no email.
  */
-export function buildDigestEmails(entries: DigestEntry[], options: { origin: string; now: Date }): DigestEmail[] {
+export function buildDigestEmails(entries: DigestEntry[], options: { origin: string; now: Date; kind?: 'digest' | 'instant' }): DigestEmail[] {
   const origin = new URL(options.origin).origin;
   const byUser = new Map<string, DigestEntry[]>();
   for (const entry of entries) {
@@ -121,11 +125,12 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   for (const [userId, list] of byUser) {
     const to = list[0].address?.trim() ?? '';
     if (!ADDRESS.test(to)) continue;
-    const t = getLocaleT(staffEmailLocale(list[0].language, list[0].workspace_language), 'AuthEmails.digest');
+    const t = getLocaleT(staffEmailLocale(list[0].language, list[0].workspace_language), options.kind === 'instant' ? 'AuthEmails.instant' : 'AuthEmails.digest');
     list.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     const shown = list.slice(-DIGEST_MAX_ITEMS);
+    const titleOf = (entry: DigestEntry) => line(entry.mask_phones ? maskPhonesInText(entry.title) : entry.title, 200);
     const lines = shown.map((entry) => {
-      const title = `- ${line(entry.mask_phones ? maskPhonesInText(entry.title) : entry.title, 200)}`;
+      const title = `- ${titleOf(entry)}`;
       return entry.link ? `${title}\n  ${new URL(entry.link, origin).toString()}` : title;
     });
     const more = list.length - shown.length;
@@ -134,7 +139,7 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
       userId,
       to,
       entryIds: list.map((entry) => entry.id),
-      subject: t('subject', { count: total }),
+      subject: t('subject', { count: total, title: titleOf(shown[0]) }),
       text: [
         t('intro', { count: total }),
         '',
@@ -189,7 +194,9 @@ export async function sendNotificationDigest(
   const entries = await withTenant(tenant, async (tx) => {
     const locked = await tx.$queryRaw<(DigestEntry & QuietColumns)[]>`
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.title, q.link, q.created_at,
-        pr.email AS address, (n.read_at IS NOT NULL) AS read, COALESCE(p.email, false) AS wants_email,
+        pr.email AS address, (n.read_at IS NOT NULL) AS read,
+        -- An instant entry was checked (or forced) when it was created; a former member gets nothing from it.
+        (COALESCE(p.email, false) OR (q.instant AND m.user_id IS NOT NULL)) AS wants_email,
         COALESCE(m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers, true) AS mask_phones,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
         mp.language, a.default_language AS workspace_language
@@ -201,6 +208,7 @@ export async function sendNotificationDigest(
       LEFT JOIN member_preferences mp ON mp.account_id=q.account_id AND mp.user_id=q.user_id
       LEFT JOIN profiles pr ON pr.user_id=q.user_id
       WHERE q.account_id=${accountId}::uuid AND q.sent_at IS NULL
+        AND NOT (q.instant AND q.created_at > ${new Date(now.getTime() - INSTANT_FRESH_MS)})
       ORDER BY q.created_at, q.id
       LIMIT ${DIGEST_CLAIM_LIMIT}
       FOR UPDATE OF q SKIP LOCKED`;

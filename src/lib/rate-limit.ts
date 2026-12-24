@@ -204,6 +204,11 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
+  crmRefreshUser: { limit: 30, windowMs: 60_000 },
+  crmRefreshAccount: { limit: 120, windowMs: 60_000 },
+  /** v2.1-k: opening a chat by phone number (/inbox/open), per member. */
+  inboxOpen: { limit: 60, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
@@ -245,13 +250,63 @@ export const RATE_LIMITS = {
   opsHealth: { limit: 30, windowMs: 60_000 },
   /** Khaga Support reads (the messenger polls about every 8 seconds while open), per member. */
   supportRead: { limit: 120, windowMs: 60_000 },
-  /** Khaga Support writes (messages, hand-offs, seen markers), per member. */
+  /** Khaga Support writes (messages, hand-offs, seen markers, page notes, ratings), per member. */
   supportWrite: { limit: 30, windowMs: 60_000 },
+  /** Khaga Support file and screenshot uploads (each up to 10 MB, re-encoded), per member. */
+  supportUpload: { limit: 30, windowMs: 600_000 },
+  /** Khaga Support test case checks (the Send box checks as the tester types), per member. */
+  supportTestCase: { limit: 30, windowMs: 60_000 },
   /** Khaga answers on the platform's own AI key, per member and per workspace. Past them the
    *  member still gets the matching help articles and the "Talk to a person" button. */
   khagaUser: { limit: 30, windowMs: 3_600_000 },
   khagaAccount: { limit: 150, windowMs: 3_600_000 },
+  /** Website chat public visitor API (v1.2-w2, src/lib/webchat/limits.ts). GET routes and the
+   *  per-IP burst count per process (no database write per poll); POST routes share the count. */
+  webchatIpBurst: { limit: 300, windowMs: 60_000 },
+  webchatConfigIp: { limit: 120, windowMs: 60_000 },
+  webchatSessionIp: { limit: 30, windowMs: 60_000 },
+  webchatNewVisitorIp: { limit: 120, windowMs: 3_600_000 },
+  webchatNewVisitorWidget: { limit: 5_000, windowMs: 3_600_000 },
+  webchatSessionVisitor: { limit: 30, windowMs: 3_600_000 },
+  webchatMessageVisitor: { limit: 20, windowMs: 60_000 },
+  webchatMessageVisitorDay: { limit: 300, windowMs: 86_400_000 },
+  webchatMessageIp: { limit: 120, windowMs: 60_000 },
+  webchatMessageWidget: { limit: 1_200, windowMs: 60_000 },
+  webchatPollVisitor: { limit: 60, windowMs: 60_000 },
+  webchatPollIp: { limit: 600, windowMs: 60_000 },
+  /** v1.2-w3: signed file links (per process) and visitor uploads (shared). */
+  webchatMediaIp: { limit: 240, windowMs: 60_000 },
+  webchatUploadIp: { limit: 10, windowMs: 60_000 },
+  webchatUploadVisitor: { limit: 5, windowMs: 60_000 },
+  webchatUploadVisitorDay: { limit: 20, windowMs: 86_400_000 },
+  webchatUploadWidget: { limit: 50, windowMs: 3_600_000 },
+  webchatUploadWidgetDay: { limit: 100, windowMs: 86_400_000 },
+  /** v1.2-w5: the visitor details form (shared). */
+  webchatDetailsIp: { limit: 20, windowMs: 60_000 },
+  webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
+  webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
+  /** v1.5-i: AI replies in website chat (shared): per visitor chat per hour, per widget per minute; the daily cap is the widget's own. */
+  webchatAiVisitor: { limit: 20, windowMs: 3_600_000 },
+  webchatAiWidget: { limit: 60, windowMs: 60_000 },
+  /**
+   * v1.4-n: the status page's subscribe form (shared). Ip: every request of a caller. CallerHour and CallerDay: its requests that
+   * may send an email. Then per inbox (mailboxKey) and over everyone.
+   */
+  statusSubscribeIp: { limit: 30, windowMs: 600_000 },
+  statusSubscribeCallerHour: { limit: 5, windowMs: 3_600_000 },
+  statusSubscribeCallerDay: { limit: 10, windowMs: 86_400_000 },
+  statusSubscribeEmail: { limit: 3, windowMs: 86_400_000 },
+  statusSubscribeAll: { limit: 300, windowMs: 3_600_000 },
 } as const;
+
+/**
+ * Client IP for per-IP limits: the rightmost x-forwarded-for hop (Railway's edge appends the address
+ * it saw; entries to its left are client-supplied and ignored), else x-real-ip, else 'unknown'.
+ */
+export function clientIpOf(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
+  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
+}
 
 /** Test-only helper. Clears the in-memory state so unit tests don't
  *  leak buckets across files. Not wired up in production code. */

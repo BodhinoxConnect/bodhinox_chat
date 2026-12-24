@@ -3,22 +3,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import { Camera, CircleAlert, Mail, SlidersHorizontal, Trash2, Upload, UserRound } from 'lucide-react';
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { EmailCodeButton } from './email-code-button';
+import { SettingsBlock, SettingsGroup, SettingsRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
-import { useSettingsDraft } from './settings-draft';
-import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
+import { AccentColorRow } from './appearance-panel';
+import { CopyValue } from './numbers/number-summary-card';
+import { SettingsHero } from './settings-hero';
+import { MyChatLinks } from './my-chat-links';
+import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
+import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
+import { useMfaState } from './privacy/step-up';
+import { saveLocale, saveRegion, syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -32,11 +43,17 @@ const ALLOWED_MIME = new Set([
 // The server performs the authoritative validation and verified email change.
 /** The language menu's "use the workspace language" choice (null). */
 const INHERIT = '__workspace__';
+/** The round camera button on the photo (a 44px target on touch). */
+const CAMERA =
+  'absolute -end-1 -bottom-1 grid size-7 place-items-center rounded-full border-2 border-grouped-surface bg-foreground text-background transition-opacity outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:size-11';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, accountRole } = useAuth();
+  const tRoles = useTranslations('Settings.roles');
+  // The two-step code row shows only when two-step verification is on (as on Privacy & access).
+  const mfa = useMfaState();
   const db = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,6 +76,13 @@ export function ProfileForm() {
   const [language, setLanguage] = useState<AppLocale | null>(null);
   const [savedLanguage, setSavedLanguage] = useState<AppLocale | null>(null);
   const [workspaceLanguage, setWorkspaceLanguage] = useState<AppLocale | null>(null);
+  const [available, setAvailable] = useState<readonly AppLocale[]>(APP_LOCALES);
+  // The member's own region format (null follows the workspace's); no list while it is switched off.
+  const [region, setRegion] = useState<RegionFormat | null>(null);
+  const [savedRegion, setSavedRegion] = useState<RegionFormat | null>(null);
+  const [workspaceRegion, setWorkspaceRegion] = useState<RegionFormat | null>(null);
+  const [regions, setRegions] = useState<readonly RegionFormat[]>([]);
+  const reloadWhenSaved = useReloadWhenSaved();
   useEffect(() => {
     let live = true;
     void syncLocale().then((state) => {
@@ -66,6 +90,11 @@ export function ProfileForm() {
       setLanguage(state.language);
       setSavedLanguage(state.language);
       setWorkspaceLanguage(state.workspace_language);
+      setAvailable(state.available ?? APP_LOCALES);
+      setRegion(state.region_format ?? null);
+      setSavedRegion(state.region_format ?? null);
+      setWorkspaceRegion(state.workspace_region_format ?? null);
+      setRegions(state.regions ?? []);
     });
     return () => { live = false; };
   }, []);
@@ -92,7 +121,7 @@ export function ProfileForm() {
       email.trim().toLowerCase() !== (profile.email ?? '').toLowerCase() ||
       pendingAvatar !== null ||
       removeAvatar);
-  const dirty = profileDirty || language !== savedLanguage;
+  const dirty = profileDirty || language !== savedLanguage || region !== savedRegion;
 
   const currentAvatar =
     previewUrl ?? (!removeAvatar ? (profile?.avatar_url ?? null) : null);
@@ -139,10 +168,21 @@ export function ProfileForm() {
       try {
         const state = await saveLocale(language);
         setSavedLanguage(state.language);
-        if (!profileDirty) toast.success(t('profileSaved'));
+        if (!profileDirty && region === savedRegion) toast.success(t('profileSaved'));
         if (state.effective !== shownLocale) router.refresh();
       } catch {
         toast.error(tProfile('languageFailed'));
+        return false;
+      }
+    }
+    if (region !== savedRegion) {
+      try {
+        const state = await saveRegion(region);
+        setSavedRegion(state.region_format);
+        if (!profileDirty) toast.success(t('profileSaved'));
+        if (state.region_changed) reloadWhenSaved();
+      } catch {
+        toast.error(tProfile('regionFormatFailed'));
         return false;
       }
     }
@@ -258,7 +298,8 @@ export function ProfileForm() {
     setCurrentPassword('');
     setMfaCode('');
     setLanguage(savedLanguage);
-  }, [profile, previewUrl, savedLanguage]);
+    setRegion(savedRegion);
+  }, [profile, previewUrl, savedLanguage, savedRegion]);
 
   // The page's Unsaved changes bar saves and discards this form.
   useSettingsDraft('profile', { dirty, saving, save: () => onSubmit(), discard });
@@ -269,55 +310,65 @@ export function ProfileForm() {
   const inheritLabel = workspaceLanguage
     ? tProfile('languageWorkspace', { language: tLang(workspaceLanguage) })
     : tProfile('languageDefault');
+  const inheritRegionLabel = workspaceRegion
+    ? tProfile('regionFormatWorkspace', { region: regionLabel(workspaceRegion, shownLocale) })
+    : tProfile('regionFormatDefault');
+  const shownRegion = region ?? workspaceRegion;
 
   return (
-    <section className="animate-in fade-in-50 max-w-2xl duration-200">
+    <section data-support-area="settings.profile" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
-      <form onSubmit={onSubmit} className="space-y-8">
-        {/* Photo: one action (change), removing it sits in the group's more menu. */}
-        <SettingsGroup>
-          <div className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-4 px-4 py-3`}>
-            <Avatar size="lg" className="size-14 shrink-0">
+      <form onSubmit={onSubmit} className="space-y-4">
+        {/* Who you are: the photo with its camera button, name, workspace role and join date. */}
+        <SettingsHero
+          testId="profile-card"
+          title={fullName || profile?.email || '—'}
+          media={
+            <>
+              <Avatar size="lg" className="size-16 data-[size=lg]:size-16">
+                {currentAvatar ? (
+                  <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
+                ) : null}
+                <AvatarFallback className="bg-primary text-xl font-semibold text-primary-foreground">
+                  {initial}
+                </AvatarFallback>
+              </Avatar>
               {currentAvatar ? (
-                <AvatarImage
-                  src={currentAvatar}
-                  alt={fullName || t('avatarAlt')}
-                />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-base">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">{fullName || profile?.email || '—'}</p>
-              <p className="text-muted-foreground text-xs">{t('photoHint')}</p>
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="hidden"
-              onChange={onPickFile}
-            />
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={saving}
-              >
-                <Upload className="size-4" />
-                <span className="hidden sm:inline">{currentAvatar ? t('changePhoto') : t('uploadPhoto')}</span>
-                <span className="sr-only sm:hidden">{currentAvatar ? t('changePhoto') : t('uploadPhoto')}</span>
-              </Button>
-              <SettingsMoreMenu
-                actions={[{ label: t('remove'), icon: Trash2, destructive: true, disabled: saving, hidden: !currentAvatar, onSelect: onRemoveAvatar }]}
+                <DropdownMenu>
+                  <DropdownMenuTrigger type="button" disabled={saving} aria-label={t('changePhoto')} className={CAMERA}>
+                    <Camera className="size-4" aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-auto min-w-52">
+                    <DropdownMenuItem className="min-h-11" onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="size-4" />{t('changePhoto')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11" variant="destructive" onClick={onRemoveAvatar}>
+                      <Trash2 className="size-4" />{t('remove')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <button type="button" disabled={saving} aria-label={t('uploadPhoto')} aria-describedby="profile-photo-hint" onClick={() => fileInputRef.current?.click()} className={CAMERA}>
+                  <Camera className="size-4" aria-hidden />
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={onPickFile}
               />
-            </div>
-          </div>
-        </SettingsGroup>
+            </>
+          }
+          meta={<p id="profile-photo-hint" className="text-xs">{t('photoHint')}</p>}
+          facts={[
+            ...(accountRole ? [{ label: t('role'), value: tRoles(accountRole) }] : []),
+            { label: t('joined'), value: joined },
+          ]}
+        />
 
-        <SettingsGroup>
+        <SettingsGroup icon={UserRound} title={t('accountDetails')}>
           <SettingsRow label={t('displayName')} htmlFor="profile-full-name">
             <Input
               id="profile-full-name"
@@ -344,16 +395,14 @@ export function ProfileForm() {
               <p className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                 <Mail className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  Check {pendingEmail} for a confirmation link. Your current
-                  email stays active until confirmation. Confirming signs out
-                  every device.
+                  {t('emailPending', { email: pendingEmail })}
                 </span>
               </p>
             </SettingsBlock>
           )}
           {emailChanged && (
             <>
-              <SettingsRow label="Current password" htmlFor="email-current-password">
+              <SettingsRow label={t('currentPassword')} htmlFor="email-current-password">
                 <PasswordInput
                   id="email-current-password"
                   autoComplete="current-password"
@@ -363,43 +412,65 @@ export function ProfileForm() {
                   required
                 />
               </SettingsRow>
-              <SettingsRow label="Authenticator or recovery code (if enabled)" htmlFor="email-mfa-code">
-                <Input
-                  id="email-mfa-code"
-                  autoComplete="one-time-code"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                  disabled={saving}
-                />
-              </SettingsRow>
+              {mfa?.enabled ? (
+                <SettingsRow label={t('twoStepCode')} hint={t('twoStepCodeHint')} htmlFor="email-mfa-code">
+                  <Input
+                    id="email-mfa-code"
+                    autoComplete="one-time-code"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    disabled={saving}
+                  />
+                  <EmailCodeButton />
+                </SettingsRow>
+              ) : null}
             </>
           )}
+          <SettingsRow label={t('userId')}>
+            <div className="flex min-h-9 items-center text-sm">{user?.id ? <CopyValue value={user.id} label={t('userId')} /> : '—'}</div>
+          </SettingsRow>
         </SettingsGroup>
 
-        {/* Interface language: the member's own, else the workspace default. */}
-        <SettingsGroup footer={tProfile('languageHint')}>
-          <SettingsRow label={tProfile('language')} htmlFor="profile-language">
+        <MyChatLinks />
+
+        <SettingsGroup icon={SlidersHorizontal} title={t('preferences')}>
+          <SettingsRow label={tProfile('language')} hint={<span id="profile-language-hint">{tProfile('languageHint')}</span>} htmlFor="profile-language">
             <Select
               value={language ?? INHERIT}
               disabled={saving}
               onValueChange={(v) => setLanguage((!v || v === INHERIT ? null : v) as AppLocale | null)}
             >
-              <SelectTrigger id="profile-language" className="min-h-11 w-full sm:min-h-9">
+              <SelectTrigger id="profile-language" aria-describedby="profile-language-hint" className="min-h-11 w-full sm:min-h-9">
                 <SelectValue>{(v: string) => (v === INHERIT ? inheritLabel : tLang(v as AppLocale))}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
-                {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                {available.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
               </SelectContent>
             </Select>
           </SettingsRow>
-        </SettingsGroup>
-
-        {/* Read-only account details. */}
-        <SettingsGroup title={t('accountDetails')}>
-          <GroupedListRow title={t('role')} trailing={<span className="font-mono">{profile?.role ?? 'user'}</span>} />
-          <GroupedListRow title={t('joined')} trailing={joined} />
-          <SettingsSwitchRow title={t('userId')} description={<span className="font-mono break-all">{user?.id ?? '—'}</span>} control={null} />
+          {regions.length > 0 && (
+            <SettingsRow label={tProfile('regionFormat')} htmlFor="profile-region">
+              <div className="space-y-1.5">
+                <Select
+                  value={region ?? INHERIT}
+                  disabled={saving}
+                  onValueChange={(v) => setRegion((!v || v === INHERIT ? null : v) as RegionFormat | null)}
+                >
+                  <SelectTrigger id="profile-region" className="min-h-11 w-full sm:min-h-9">
+                    <SelectValue>{(v: string) => (v === INHERIT ? inheritRegionLabel : regionLabel(v as RegionFormat, shownLocale))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={INHERIT}>{inheritRegionLabel}</SelectItem>
+                    {regions.map((tag) => <SelectItem key={tag} value={tag}>{regionLabel(tag, shownLocale)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {shownRegion && <p className="text-xs text-muted-foreground">{regionExample(shownRegion)}</p>}
+              </div>
+            </SettingsRow>
+          )}
+          {/* Applies at once and is saved to this device; not part of the Unsaved changes bar. */}
+          <AccentColorRow />
         </SettingsGroup>
 
         {!profile && (

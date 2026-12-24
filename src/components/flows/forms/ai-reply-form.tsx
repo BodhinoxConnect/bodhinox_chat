@@ -67,9 +67,8 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
           onCheckedChange={(checked) => onUpdateConfig({ use_knowledge: checked })}
         />
       </div>
-      {/* The two numbers and their help notes as one group, with room before the next label. */}
-      <div className="space-y-1.5">
-      <div className="grid grid-cols-2 gap-2">
+      {/* Each number keeps its own help note under it. */}
+      <div className="grid grid-cols-2 items-start gap-2">
         <div>
           <label htmlFor={id("turns")} className={label}>{t("aiReplyMaxTurns")}</label>
           <Input
@@ -87,6 +86,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
             }}
             className="bg-muted"
           />
+          <p className={help}>{t("aiReplyTurnsHelp", { max: AI_REPLY_LIMITS.maxTurns })}</p>
         </div>
         <div>
           <label htmlFor={id("threshold")} className={label}>{t("aiReplyThreshold")}</label>
@@ -102,10 +102,8 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
             onChange={(e) => onUpdateConfig({ confidence_threshold: numberOrUndefined(e.target.value, (n) => Math.min(1, Math.max(0, n))) })}
             className="bg-muted"
           />
+          <p className={help}>{t("aiReplyThresholdHelp")}</p>
         </div>
-      </div>
-      <p className={help}>{t("aiReplyTurnsHelp", { max: AI_REPLY_LIMITS.maxTurns })}</p>
-      <p className={help}>{t("aiReplyThresholdHelp")}</p>
       </div>
       <div className="pt-1">
         <label htmlFor={id("var")} className={label}>{t("aiReplyVarKey")}</label>

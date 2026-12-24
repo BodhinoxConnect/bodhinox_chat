@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { DataClient } from '@/lib/data/types'
 import { buildConversationContext, STORY_REPLY_PREFIX } from './context'
+
+const h = vi.hoisted(() => ({ ready: vi.fn() }))
+vi.mock('./voice-transcripts', () => ({ readyTranscripts: h.ready }))
 
 /** Minimal fake matching the query chain in buildConversationContext:
  *  from().select().eq().eq().order().limit() → { data, error }. */
@@ -9,6 +12,7 @@ function fakeDb(rows: unknown[]): DataClient {
     from: () => chain,
     select: () => chain,
     eq: () => chain,
+    is: () => chain,
     order: () => chain,
     limit: () => Promise.resolve({ data: rows, error: null }),
   }
@@ -103,4 +107,45 @@ it('reads a typed Instagram story reply and leaves out emoji reactions and share
     { sender_type: 'agent', content_type: 'story_reply', content_text: 'internal', interactive_payload: null },
   ]), 'conv-1')
   expect(out).toEqual([{ role: 'user', content: `${STORY_REPLY_PREFIX}Is this still in stock?` }])
+})
+
+describe('voice notes (v1.5-b)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute))
+  const rows = [
+    { id: 'b', created_at: at(5), sender_type: 'bot', content_type: 'text', content_text: 'bot reply' },
+    { id: 'claimed', created_at: at(4), sender_type: 'customer', content_type: 'audio', content_text: null },
+    { id: 't', created_at: at(3), sender_type: 'customer', content_type: 'text', content_text: 'typed' },
+    { id: 'pending', created_at: at(2), sender_type: 'customer', content_type: 'audio', content_text: null },
+    { id: 'ready', created_at: at(1), sender_type: 'customer', content_type: 'audio', content_text: null },
+  ]
+  beforeEach(() => { h.ready.mockReset().mockResolvedValue(new Map([['ready', { text: 'x'.repeat(5000), claimedAt: null }], ['claimed', { text: 'spoken', claimedAt: at(6) }]])) })
+
+  it('asks for nothing and hides them without the option', async () => {
+    expect(await buildConversationContext(fakeDb([...rows]), 'conv-1')).toEqual([{ role: 'user', content: 'typed' }, { role: 'assistant', content: 'bot reply' }])
+    expect(h.ready).not.toHaveBeenCalled()
+  })
+  it('shows a ready note as labelled text, bounded, and a note given to the AI after the reply it did not get', async () => {
+    const out = await buildConversationContext(fakeDb([...rows]), 'conv-1', undefined, { voiceAccountId: 'acct', claimedOnly: true })
+    expect(h.ready).toHaveBeenCalledWith('acct', ['ready', 'pending', 'claimed'])
+    expect(out.map((m) => [m.role, m.content.slice(0, 16)])).toEqual([['user', '[Voice note] xxx'], ['user', 'typed'], ['assistant', 'bot reply'], ['user', '[Voice note] spo']])
+    expect(out[0].content).toHaveLength(4000)
+  })
+  it('leaves an unclaimed note after the last text to its own follow-up', async () => {
+    h.ready.mockResolvedValue(new Map([['claimed', { text: 'spoken', claimedAt: null }]]))
+    const contents = async (claimedOnly: boolean) => (await buildConversationContext(fakeDb([...rows]), 'conv-1', undefined, { voiceAccountId: 'acct', claimedOnly })).map((m) => m.content)
+    expect(await contents(true)).toEqual(['typed', 'bot reply'])
+    expect(await contents(false)).toEqual(['typed', '[Voice note] spoken', 'bot reply'])
+  })
+})
+
+it("keeps the AI's own answer that went out as a caption, and no other picture or file", async () => {
+  const rows = [
+    { sender_type: 'customer', content_type: 'image', content_text: 'look' },
+    { sender_type: 'agent', content_type: 'document', content_text: 'team.pdf', ai_generated: false },
+    { sender_type: 'bot', content_type: 'image', content_text: 'from a flow', ai_generated: false },
+    { sender_type: 'bot', content_type: 'document', content_text: 'Here is our brochure.', ai_generated: true },
+    { sender_type: 'bot', content_type: 'image', content_text: 'This is the kurta.', ai_generated: true },
+  ]
+  expect(await buildConversationContext(fakeDb(rows), 'conv-1')).toEqual([
+    { role: 'assistant', content: 'This is the kurta.' }, { role: 'assistant', content: 'Here is our brochure.' }])
 })

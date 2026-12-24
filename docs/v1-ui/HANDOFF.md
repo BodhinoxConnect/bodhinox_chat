@@ -3,12 +3,13 @@
 > **How to work:** follow `docs/v1-ui/SYSTEM_A_GUIDE.md` (phase by phase: read the UI, gap report, then DB + backend + tests + UI per module).
 > This file is reference data only: what each branch holds, the backend each screen needs, migrations and known broken tests.
 
-These three branches are **reference snapshots, never merged as they are**.
+These four branches are **reference snapshots, never merged as they are**.
 
 | Branch | Parent | Adds | Lands in main as |
 |---|---|---|---|
 | `V1_UI_Change_P1` | `origin/main` (fc82896c) | Shell, Inbox, Contacts, Home, Campaigns/Templates, Ads, Settings, AI pages, UI kit, demo data, delivery times | Module PRs (Inbox first) |
 | `V1_UI_Change_P2` | P1 | Khaga Support messenger and the console Support inbox (UI **and** its backend) | One Khaga PR |
+| `V1_UI_Change_P4` | P3 and main (`f7902dc80`) | The whole app redesigned, Khaga Ads Manager, Settings, Analytics, and the store builder with its server work. **Read `P4-HANDOFF.md`** | Module PRs |
 | `V1_UI_Change_P3` | P2 | Automation section and flow builder (ManyChat style), Instagram Guided setup, a Khaga Support launcher follow-up; frontend only | Automation PRs |
 
 Each branch builds on the one before it, so `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2` shows exactly

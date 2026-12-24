@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildQuery } from '@/lib/data/builder';
 import type { QuerySpec, Row } from '@/lib/data/types';
 
@@ -124,7 +124,7 @@ function db() {
       }),
   };
 }
-import { PUT, DELETE } from './route';
+import { GET, PUT, DELETE } from './route';
 const context = { params: Promise.resolve({ id: 'flow-a' }) };
 beforeEach(() => {
   h.accountId = 'account-a';
@@ -161,6 +161,17 @@ it('retains the request client when updating the graph and deleting the flow', a
   );
   expect(h.flows).toEqual([]);
 });
+it('tells the builder the Failed path is on, and adds nothing while it is off (v1.3-f)', async () => {
+  const load = async () => (await GET(new Request('http://localhost/api/flows/flow-a'), { params: Promise.resolve({ id: 'flow-a' }) })).json();
+  expect(await load()).not.toHaveProperty('send_failure_path');
+  vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+  try {
+    expect(await load()).toMatchObject({ send_failure_path: true });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('rejects a foreign account before any flow or node mutation', async () => {
   h.accountId = 'account-b';
   expect(
@@ -481,5 +492,31 @@ describe('Stage 5 (5B): CSRF, test usernames, extra triggers and the autosave co
     ];
     for (const canvas_notes of bad) expect((await put({ canvas_notes })).status).toBe(400);
     expect(h.writes).toEqual([]);
+  });
+});
+
+// P3 row 10a: a draft switches to a Rules-into-Flows trigger only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
+describe('Rules-into-Flows triggers behind their flag', () => {
+  const save = (body: unknown) => PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify(body) }), context);
+  const draft = (trigger_type: string) => [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type,
+    trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('refuses the switch with the flag off before a write, and keeps a flow already on one editable', async () => {
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', '');
+    h.flows = draft('manual');
+    const refused = await save({ trigger_type: 'tag_removed', trigger_config: {} });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).code).toBe('trigger_not_enabled');
+    expect(h.writes).toEqual([]);
+    // Stored while the flag was on: a rename does not touch the trigger and goes through.
+    h.flows = draft('contact_date');
+    expect((await save({ name: 'Renamed' })).status).toBe(200);
+  });
+
+  it('allows the switch with the flag on', async () => {
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
+    h.flows = draft('manual');
+    expect((await save({ trigger_type: 'field_changed', trigger_config: { field: 'email' } })).status).toBe(200);
   });
 });

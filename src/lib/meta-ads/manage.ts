@@ -147,7 +147,7 @@ export async function handleAdObjectsSyncJob(accountId: string): Promise<void> {
     for (const ad of newlyRejected) {
       await notifyAdsAlert(tx, accountId, {
         title: `Meta rejected the ad "${(ad.name ?? ad.id).slice(0, 120)}"`,
-        body: ad.reviewFeedback ? `Meta's reason: ${ad.reviewFeedback}` : 'Open Ads → Campaigns to see why, then fix it in Ads Manager.',
+        body: ad.reviewFeedback ? `Meta's reason: ${ad.reviewFeedback}` : 'Open Khaga Ads Manager → Campaigns to see why, then fix it in Meta Ads Manager.',
         dedupeKey: `ad-rejected:${ad.id}:${new Date().toISOString().slice(0, 10)}`,
       });
     }

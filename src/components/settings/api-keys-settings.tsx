@@ -18,27 +18,29 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Ban, Copy, KeyRound, Loader2, Plus } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import {
   API_SCOPES,
+  CALL_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { InfoHint } from '@/components/ui/info-hint';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
+import { ApiRequestLog } from './api-request-log';
 
 interface ApiKey {
   id: string;
@@ -65,6 +67,7 @@ export function ApiKeysSettings() {
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [logsEnabled, setLogsEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -77,8 +80,9 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[] };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean };
       setKeys(data.keys);
+      setLogsEnabled(data.api_logs_enabled === true);
     } catch (err) {
       console.error('[ApiKeysSettings] load error:', err);
       toast.error(t('networkError'));
@@ -119,32 +123,35 @@ export function ApiKeysSettings() {
 
   if (loading) {
     return (
-      <PageLoading rows={3} />
+      <SettingsLoading rows={3} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={
-          t.rich('description', {
-            apiCode: (chunks: React.ReactNode) => <code className="text-xs">{chunks}</code>,
-            headerCode: (chunks: React.ReactNode) => <code className="text-xs">{chunks}</code>
-          })
-        }
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              {t('newApiKey')}
-            </Button>
-          </RequireRole>
-        }
+  // A card on the API & webhooks page: its title, with the description behind an info button, and one Add button.
+  const groupTitle = (
+    <>
+      <span role="heading" aria-level={3}>{t('title')}</span>
+      <InfoHint
+        text={t.markup('description', { apiCode: (chunks) => chunks, headerCode: (chunks) => chunks })}
+        className="-my-1.5"
       />
+    </>
+  );
+  const addKey = (
+    <RequireRole min="admin">
+      <Button onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" />
+        {t('newApiKey')}
+      </Button>
+    </RequireRole>
+  );
 
+  return (
+    <section className="animate-in fade-in-50 space-y-10 duration-200" data-support-area="settings.api.keys">
       {keys.length === 0 ? (
         <SettingsGroup
+          title={groupTitle}
+          action={addKey}
           footer={canEditSettings
             ? t.rich('createOneHint', {
                 bold: (chunks: React.ReactNode) => (
@@ -156,7 +163,7 @@ export function ApiKeysSettings() {
           <EmptyState icon={KeyRound} title={t('noApiKeys')} />
         </SettingsGroup>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={groupTitle} action={addKey}>
             <ul>
               {keys.map((k) => {
                 const status = keyStatus(k);
@@ -178,12 +185,12 @@ export function ApiKeysSettings() {
                           {k.name}
                         </span>
                         {status === 'revoked' && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('revoked')}
                           </Badge>
                         )}
                         {status === 'expired' && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('expired')}
                           </Badge>
                         )}
@@ -200,7 +207,7 @@ export function ApiKeysSettings() {
                           k.scopes.map((s) => (
                             <Badge
                               key={s}
-                              className="border-border bg-muted text-muted-foreground text-[10px]"
+                              className="border-border bg-muted text-muted-foreground text-xs"
                             >
                               {s}
                             </Badge>
@@ -221,20 +228,15 @@ export function ApiKeysSettings() {
 
                     {status === 'active' && (
                       <RequireRole min="admin">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRevoke(k)}
-                          disabled={revoking === k.id}
-                          className="self-start text-destructive hover:bg-destructive/10 hover:text-destructive sm:self-auto"
-                        >
-                          {revoking === k.id ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="size-4" />
-                          )}
-                          {t('revoke')}
-                        </Button>
+                        {/* Revoke sits in the row's more menu, like the webhook rows below. */}
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          {revoking === k.id && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+                          <SettingsMoreMenu
+                            actions={[
+                              { label: t('revoke'), icon: Ban, destructive: true, disabled: revoking === k.id, onSelect: () => void handleRevoke(k) },
+                            ]}
+                          />
+                        </div>
                       </RequireRole>
                     )}
                   </li>
@@ -244,6 +246,8 @@ export function ApiKeysSettings() {
         </SettingsGroup>
       )}
 
+      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />}
+
       <CreateKeyDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -251,6 +255,11 @@ export function ApiKeysSettings() {
       />
     </section>
   );
+}
+
+/** The scopes a new key can be given here: the calling ones only while calling is on. */
+export function apiScopeOptions(): ApiScope[] {
+  return API_SCOPES.filter((scope) => callingPublicEnabled() || !CALL_SCOPES.includes(scope));
 }
 
 // ------------------------------------------------------------
@@ -360,7 +369,7 @@ function CreateKeyDialog({
               </div>
             </div>
 
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 onClick={() => {
                   reset();
@@ -369,7 +378,7 @@ function CreateKeyDialog({
               >
                 {t('done')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         ) : (
           <>
@@ -399,7 +408,7 @@ function CreateKeyDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {API_SCOPES.map((scope) => (
+                  {apiScopeOptions().map((scope) => (
                     <label
                       key={scope}
                       className="flex cursor-pointer items-start gap-2.5"
@@ -425,21 +434,20 @@ function CreateKeyDialog({
                 <p className="text-muted-foreground text-xs">
                   {t.rich('scopesHint', {
                     code: (chunks: React.ReactNode) => (
-                      <code className="text-[11px]">{chunks}</code>
+                      <code className="text-xs">{chunks}</code>
                     ),
                   })}
                 </p>
               </div>
             </div>
 
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={() => {
                   reset();
                   onOpenChange(false);
                 }}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -453,7 +461,7 @@ function CreateKeyDialog({
                   t('createKey')
                 )}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

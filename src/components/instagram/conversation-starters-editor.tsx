@@ -144,7 +144,7 @@ export function ConversationStartersEditor({ accountId, flows, canEdit }: {
       {!view.managed && <p className="text-muted-foreground text-xs">{t('replacesExisting')}</p>}
       {flows.length === 0 && <p className="text-muted-foreground text-sm">{t('noFlows')}</p>}
       {rows.length > 0 && <GroupedList>{rows.map((row, index) => (
-        <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_1fr_auto] sm:items-start">
           <div className="space-y-1">
             <Label htmlFor={`ig-starter-q-${accountId}-${index}`}>{t('question')}</Label>
             <Input id={`ig-starter-q-${accountId}-${index}`} value={row.question} maxLength={MAX_CHARS * 2}
@@ -165,7 +165,7 @@ export function ConversationStartersEditor({ accountId, flows, canEdit }: {
               <p className="text-destructive text-xs">{t('flowMissing')}</p>
             )}
           </div>
-          <Button type="button" variant="ghost" size="icon" className="text-destructive size-11 justify-self-end" aria-label={t('remove')}
+          <Button type="button" variant="ghost" size="icon" className="text-destructive size-11 justify-self-end sm:mt-3.5" aria-label={t('remove')}
             onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>
             <Trash2 className="size-4" />
           </Button>

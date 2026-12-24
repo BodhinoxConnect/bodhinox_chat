@@ -13,6 +13,10 @@
   --inbox-muted: var(--muted);
   --inbox-note: #fff6d6;
   --inbox-note-fg: #5c4a00;
+  /* Apple Messages: a white chat with light grey received bubbles; in dark mode a near-black chat with
+     mid-grey bubbles, so a bubble always stands clear of the chat behind it. */
+  --inbox-thread-bg: var(--card);
+  --inbox-in-bubble: #e9e9eb;
   background: var(--card);
   color: var(--foreground);
 }
@@ -20,6 +24,23 @@
 html[data-mode='dark'] .studio-inbox {
   --inbox-note: #3a3210;
   --inbox-note-fg: #f3dc8a;
+  --inbox-thread-bg: var(--background);
+  --inbox-in-bubble: #262628;
+  --inbox-muted: #262628;
+}
+
+/* The open chat (header, messages, reply box) on the chat colour. */
+.studio-inbox .studio-thread,
+.studio-inbox .studio-thread-header,
+.studio-inbox .studio-messages,
+.studio-inbox .studio-composer {
+  background: var(--inbox-thread-bg);
+}
+
+/* Received bubbles on Messages' grey. */
+.studio-inbox .studio-message:not(.studio-message-outgoing),
+.studio-inbox .ig-message:not(.ig-message-outgoing) {
+  background: var(--inbox-in-bubble);
 }
 
 .studio-inbox .studio-conversation-list {
@@ -55,11 +76,6 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-conversation:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-
-.studio-inbox .studio-thread,
-.studio-inbox .studio-messages {
-  background: var(--card);
 }
 
 .studio-inbox .studio-thread {
@@ -142,7 +158,10 @@ html[data-mode='dark'] .studio-inbox {
   color: var(--inbox-note-fg);
 }
 
+/* The reply box: a clear rounded field on the chat, like the Messages text field. */
 .studio-inbox .studio-composer-box {
+  background: var(--inbox-thread-bg);
+  border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
   transition: border-color 150ms var(--studio-ease, ease), box-shadow 150ms var(--studio-ease, ease);
 }
 
@@ -163,13 +182,17 @@ html[data-mode='dark'] .studio-inbox {
 
 .studio-inbox .studio-sec-summary::after {
   content: '';
-  margin-left: auto;
+  margin-inline-start: auto;
   width: 7px;
   height: 7px;
   border-right: 1.7px solid var(--muted-foreground);
   border-bottom: 1.7px solid var(--muted-foreground);
   transform: rotate(-45deg);
   transition: transform 150ms var(--studio-ease, ease);
+}
+
+[dir="rtl"] .studio-inbox details:not([open]) > .studio-sec-summary::after {
+  transform: rotate(135deg);
 }
 
 .studio-inbox details[open] > .studio-sec-summary::after {

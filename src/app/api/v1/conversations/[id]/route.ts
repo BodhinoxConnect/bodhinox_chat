@@ -3,6 +3,7 @@
 // (scope: conversations:read). Account-scoped: a foreign id → 404.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -12,7 +13,7 @@ import {
 import { serializeConversation } from '@/lib/api/v1/conversations';
 import type { Conversation } from '@/types';
 
-export async function GET(
+export const GET = withApiLog('/api/v1/conversations/:id', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -37,4 +38,4 @@ export async function GET(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

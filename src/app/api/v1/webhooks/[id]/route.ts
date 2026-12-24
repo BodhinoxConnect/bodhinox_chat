@@ -7,6 +7,7 @@
 // secret is never returned here — it's shown once at creation only.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -15,7 +16,7 @@ import {
 } from '@/lib/webhooks/endpoints';
 import { deleteWebhook, updateWebhook, WebhookInputError } from '@/lib/webhooks/manage';
 
-export async function GET(
+export const GET = withApiLog('/api/v1/webhooks/:id', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -40,9 +41,9 @@ export async function GET(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function PATCH(
+export const PATCH = withApiLog('/api/v1/webhooks/:id', async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -55,9 +56,9 @@ export async function PATCH(
     if (err instanceof WebhookInputError) return fail('bad_request', err.message, 400);
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function DELETE(
+export const DELETE = withApiLog('/api/v1/webhooks/:id', async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -70,4 +71,4 @@ export async function DELETE(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

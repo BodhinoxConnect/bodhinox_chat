@@ -14,7 +14,7 @@ export const ORDER_STATUSES = [
   'new', 'confirmed', 'awaiting_payment', 'payment_review', 'paid', 'partially_shipped', 'dispatched', 'fulfilled', 'expired', 'cancelled',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-export const ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront'] as const;
+export const ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront', 'ai'] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 export const REFUND_STATES = ['none', 'partial', 'full'] as const;
 export type RefundState = (typeof REFUND_STATES)[number];

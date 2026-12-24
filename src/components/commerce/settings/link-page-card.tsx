@@ -4,8 +4,9 @@
  * Commerce → Settings → Marketing → Link page (store plan Phase 8, batch 6): the shop's link-in-bio page at /s/<handle>/links. A short
  * bio, up to 12 links (plain http or https addresses, in the order shown) and up to 6 featured products. Admins edit; agents read.
  * The page follows the shop's theme and its password or coming-soon lock.
+ * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -18,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/link-page-limits";
 import type { LinkPageView } from "@/lib/commerce/link-page";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 
 export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Commerce.settings.marketing.linkPage");
@@ -26,15 +28,20 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/link-page", { cache: "no-store" });
+    if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page);
+    return res;
+  }, []));
   useEffect(() => {
-    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => { if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page); }).catch(() => undefined);
     authFetch("/api/commerce/shop/products?status=published&limit=100", { cache: "no-store" })
       .then(async (res) => { if (res.ok) setProducts(((await res.json()) as { products: { id: string; name: string }[] }).products); }).catch(() => undefined);
   }, []);
-  if (!page) return null;
+  if (!page) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const set = (patch: Partial<LinkPageView>) => setPage({ ...page, ...patch });
   const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));
+  const maxLinks = page.max_links ?? LINK_PAGE_LIMITS.links;
 
   const save = async () => {
     setBusy(true);
@@ -67,6 +74,7 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
         </div>
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("links")}</h3>
+          {page.max_links !== undefined && <p className="text-xs text-muted-foreground">{t("linksMax", { max: maxLinks })}</p>}
           {page.links.map((l, i) => (
             <div key={i} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
               <Input aria-label={t("linkLabel")} maxLength={LINK_PAGE_LIMITS.label} disabled={!canEdit} value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} />
@@ -76,7 +84,7 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
             </div>
           ))}
           {canEdit && (
-            <Button type="button" variant="outline" size="sm" disabled={page.links.length >= LINK_PAGE_LIMITS.links}
+            <Button type="button" variant="outline" size="sm" disabled={page.links.length >= maxLinks}
               onClick={() => set({ links: [...page.links, { label: "", url: "" }] })}><Plus className="size-4" />{t("addLink")}</Button>
           )}
           {!linksOk && <p className="text-xs text-red-700">{t("linkInvalid")}</p>}

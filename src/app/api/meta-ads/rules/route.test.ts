@@ -27,11 +27,13 @@ vi.mock('@/lib/meta-ads/rules', async (original) => ({
 vi.mock('@/lib/meta-ads/create', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/create')>()),
   searchAdTargeting: async (...args: unknown[]) => { h.calls.push(['search', args[1], args[2]]); return [{ id: '600' }]; },
+  estimateAdReach: async (...args: unknown[]) => { h.calls.push(['reach', (args[1] as { adAccountId: string }).adAccountId]); return { low: 1, high: 2 }; },
 }));
 
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { GET, POST } from './route';
 import { GET as SEARCH } from '../targeting/route';
+import { POST as REACH } from '../reach/route';
 
 const post = (body: unknown) => POST(new Request('http://x/api/meta-ads/rules', { method: 'POST', body: JSON.stringify(body) }));
 const ID = '33333333-3333-4333-8333-333333333333';
@@ -78,4 +80,22 @@ it('targeting search takes a known type and a short query', async () => {
   const res = await SEARCH(new Request('http://x/api/meta-ads/targeting?type=place&q=Mumbai'));
   expect(await res.json()).toEqual({ options: [{ id: '600' }] });
   expect(h.calls).toEqual([['search', 'place', 'Mumbai']]);
+});
+
+it('sizes an audience for a signed-in admin with a valid Origin, and refuses the rest before any call', async () => {
+  const reach = (body: string) => REACH(new Request('http://x/api/meta-ads/reach', { method: 'POST', body }));
+  const who = JSON.stringify({ adAccountId: '555', countries: ['IN'] });
+  h.enabled = false;
+  expect((await reach(who)).status).toBe(503);
+  h.enabled = true;
+  h.mutationOk = false;
+  expect((await reach(who)).status).toBe(401);
+  h.mutationOk = true;
+  expect((await reach('{')).status).toBe(400);
+  expect((await reach(JSON.stringify({ adAccountId: '555' }))).status).toBe(400);
+  expect(h.calls).toEqual([]);
+  const res = await reach(who);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ estimate: { low: 1, high: 2 } });
+  expect(h.calls).toEqual([['reach', '555']]);
 });

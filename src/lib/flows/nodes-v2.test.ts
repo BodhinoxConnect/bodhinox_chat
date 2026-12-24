@@ -239,8 +239,9 @@ describe("Set attribute", () => {
     ]);
     await dispatch(text("hi"));
     expect(h.writeField.mock.calls).toEqual([
-      [expect.anything(), "acct-1", "ct-1", "company", "Acme"],
-      [expect.anything(), "acct-1", "ct-1", "custom:cf-1", "VIP"],
+      // P3 row 10a: no originating contact event on a chat run, so no loop-guard option.
+      [expect.anything(), "acct-1", "ct-1", "company", "Acme", {}],
+      [expect.anything(), "acct-1", "ct-1", "custom:cf-1", "VIP", {}],
     ]);
   });
 });

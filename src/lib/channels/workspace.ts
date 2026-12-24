@@ -14,7 +14,12 @@
 import { Prisma } from '@prisma/client';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { instagramEnabled } from '@/lib/instagram/config';
+import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
+import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
+import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { webchatEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
 
@@ -42,6 +47,26 @@ export interface WorkspaceChannels {
   enabled: Channel[];
   /** Any workspace_channels row exists (the onboarding picker shows only while false and nothing is connected). */
   chosen: boolean;
+  /**
+   * V1.2 website chat: present only while WEBCHAT_ENABLED is on (so the body is unchanged while it is off).
+   * Not a Channel: it has no section, rows or connection of its own yet; the Settings tab reads it.
+   */
+  webchat?: {
+    available: boolean;
+    unavailableReason: 'plan' | null;
+    /** v1.2-w3: the workspace has (or had) a widget, so web chats are listed in the All view. */
+    inUse: boolean;
+  };
+  /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
+  tasks?: true;
+  /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
+  automationHealth?: true;
+  /** v2.1-h: present only while a CRM is switched on here; the chat panel and the contact page then ask for CRM details. */
+  crm?: true;
+  /** v2.4-j: present only while HIDE_MESSAGE_ENABLED is on; the thread then offers hide and unhide. */
+  hideMessages?: true;
+  /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
+  commentCatchup?: true;
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -53,6 +78,8 @@ export interface ChannelFacts {
   instagramPlatform: boolean;
   /** The plan includes the 'instagram' feature. */
   instagramPlan: boolean;
+  /** The plan includes the 'web_chat' feature (V1.2 website chat). */
+  webchatPlan?: boolean;
 }
 
 function unavailableReason(channel: Channel, facts: ChannelFacts): ChannelUnavailableReason | null {
@@ -116,7 +143,9 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND status <> 'disconnected'`);
   const instagramPlatform = instagramEnabled(env);
-  const instagramPlan = (await getEntitlements(tx, accountId)).features.instagram === true;
+  const entitlements = await getEntitlements(tx, accountId);
+  const instagramPlan = entitlements.features.instagram === true;
+  const webchatPlan = entitlements.features.web_chat === true;
   const explicit: Partial<Record<Channel, boolean>> = {};
   for (const row of rows) if (isChannel(row.channel)) explicit[row.channel] = row.enabled;
   return {
@@ -127,12 +156,23 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     },
     instagramPlatform,
     instagramPlan,
+    webchatPlan,
   };
 }
 
 /** The workspace's effective channel state. Any member may read it. */
-export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string): Promise<WorkspaceChannels> {
-  return effectiveChannels(await readChannelFacts(tx, accountId));
+export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string,
+  env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
+  const facts = await readChannelFacts(tx, accountId, env);
+  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
+    ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
+  if (!webchatEnabled(env)) return state;
+  const available = facts.webchatPlan === true;
+  // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.
+  const [widgets] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
+    SELECT 1 FROM web_widgets WHERE account_id=${accountId}::uuid) AS in_use`);
+  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan', inUse: widgets?.in_use === true } };
 }
 
 export type ChannelSettingsErrorCode = 'invalid_request' | 'channel_connected' | 'last_channel' | 'plan_required' | 'platform_off';

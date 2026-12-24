@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { conversationCsv, exportFileName, EXPORT_MESSAGE_LIMIT } from './conversation-actions';
 
 const row = (over: Partial<Parameters<typeof conversationCsv>[0][number]> = {}) => ({
@@ -32,6 +32,22 @@ describe('conversationCsv', () => {
     const csv = conversationCsv([row({ content_text: 'Call +91 98765 43210' })], { mask: true, truncated: true, timeZone: 'Asia/Kolkata' });
     expect(csv).not.toContain('98765 43210');
     expect(csv).toContain(String(EXPORT_MESSAGE_LIMIT));
+  });
+});
+
+describe('conversationCsv deleted column (v1.1-r)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const options = { mask: false, truncated: false, timeZone: 'Asia/Kolkata' };
+  it('is there while the switch is on, or when a message is marked', () => {
+    const deleted = row({ content_text: null, deleted_by_customer_at: new Date() });
+    expect(conversationCsv([row()], options)).not.toContain('Deleted');
+    const lines = conversationCsv([row(), deleted, row({ sender_type: 'agent', content_text: null, deleted_in_phone_app_at: new Date() })], options).split('\r\n');
+    expect(lines[0]).toMatch(/"Status","Deleted"$/);
+    expect(lines[1]).toMatch(/"read",""$/);
+    expect(lines[2]).toMatch(/"text","","","read","by customer"$/);
+    expect(lines[3]).toMatch(/"in WhatsApp Business app"$/);
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', 'true');
+    expect(conversationCsv([row()], options)).toContain('"Deleted"');
   });
 });
 

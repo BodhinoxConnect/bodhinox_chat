@@ -113,7 +113,7 @@ describe('new home sections', () => {
   });
 
   it('holds best sellers and recently viewed numbers to their ranges', () => {
-    expect(parseSection({ id: 'bes001', type: 'best_sellers', settings: {} }, 's').settings).toEqual({ title: null, days: 30, limit: 4 });
+    expect(parseSection({ id: 'bes001', type: 'best_sellers', settings: {} }, 's').settings).toEqual({ title: null, days: 30, limit: 4, view: 'grid', columns: 'auto' });
     expect(parseSection({ id: 'bes001', type: 'best_sellers', settings: { days: 365, limit: 12 } }, 's').settings.days).toBe(365);
     for (const [key, value] of [['days', 6], ['days', 366], ['limit', 13], ['limit', 1], ['limit', 2.5], ['days', '30']] as const) {
       expect(() => parseSection({ id: 'bes001', type: 'best_sellers', settings: { [key]: value } }, 's')).toThrow(new ShopThemeError(`s.settings.${key}`));

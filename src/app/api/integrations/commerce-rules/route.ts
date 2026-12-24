@@ -17,6 +17,7 @@ import {
   listCommerceRules,
   parseCommerceRuleInput,
   saveCommerceRule,
+  stopRemindersOfRule,
 } from '@/lib/integrations/commerce-rules';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -42,6 +43,7 @@ export async function PUT(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const input = parseCommerceRuleInput(await request.json().catch(() => null));
     const rule = await withTenant(tenantOf(ctx), (tx) => saveCommerceRule(tx, ctx.accountId, input));
+    if (!input.enabled) await stopRemindersOfRule(ctx.accountId, input.source, input.event);
     return NextResponse.json({ rule }, { headers: noStore });
   } catch (err) {
     if (err instanceof CommerceRuleInputError) return bad(err.code);
@@ -58,6 +60,8 @@ export async function DELETE(request: Request) {
     if (!isCommerceSource(source)) return bad('source_invalid');
     if (!isCommerceEvent(event)) return bad('event_invalid');
     const deleted = await withTenant(tenantOf(ctx), (tx) => deleteCommerceRule(tx, ctx.accountId, source, event));
+    // Also when it was already gone: a repeated request finishes an interrupted one.
+    await stopRemindersOfRule(ctx.accountId, source, event);
     return deleted ? NextResponse.json({ deleted: true }) : NextResponse.json({ error: 'Not found' }, { status: 404 });
   } catch (err) {
     return toErrorResponse(err);

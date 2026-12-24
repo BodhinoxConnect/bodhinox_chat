@@ -1,8 +1,9 @@
 'use client';
 import { authFetch } from "@/lib/auth/client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import {
   Plus,
   Trash2,
@@ -13,10 +14,16 @@ import {
   RotateCcw,
   Copy,
   History,
-  Search,
   BookOpen,
-  Sparkles,
+  Clock,
   Send,
+  BarChart3,
+  MoreHorizontal,
+  Check,
+  Pause,
+  PencilLine,
+  X,
+  type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
@@ -24,32 +31,41 @@ import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Input } from '@/components/ui/input';
-import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Badge } from '@/components/ui/badge';
+import { GroupedList } from '@/components/ui/grouped-list';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { PILL_TONES, PillTabs, SearchField, type PillTone } from '@/components/broadcasts/campaign-ui';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
-import { CampaignHeader } from '@/components/broadcasts/campaign-ui';
-import { TemplatePreview } from '@/components/templates/template-preview';
+import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from '@/components/ui/dialog';
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
-import { NumberSelect, pickableNumbers } from '@/components/settings/numbers/number-select';
+import { NO_NUMBER, numberOptionLabel, numberSelectOptions, pickableNumbers } from '@/components/settings/numbers/number-select';
+import { FilterChips, FilterOptions, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { TemplateEditorDialog } from '@/components/templates/template-editor-dialog';
 import { TemplateTimeline } from '@/components/templates/template-timeline';
-import { TemplateAnalyticsAction } from '@/components/analytics/templates/template-analytics-dialog';
+import { TemplateAnalyticsDialog } from '@/components/analytics/templates/template-analytics-dialog';
 import { TemplateLibraryDialog } from '@/components/templates/template-library-dialog';
 import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
 import type { TemplateDraftInput } from '@/components/templates/types';
@@ -68,17 +84,15 @@ import {
   type TemplateTab,
 } from '@/components/templates/template-manager-helpers';
 
-const categoryColors: Record<string, string> = {
-  Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
-  Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
-  Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
-};
-
-const healthClasses: Record<TemplateHealth, string> = {
-  green: 'bg-emerald-600/15 text-emerald-500 border-emerald-600/30',
-  yellow: 'bg-yellow-600/15 text-yellow-500 border-yellow-600/30',
-  red: 'bg-red-600/15 text-red-500 border-red-600/30',
-  unknown: 'bg-muted text-muted-foreground border-border',
+/** Each template's icon says where it stands; its words come from templateStatusConfig. */
+const STATUS_LOOK: Record<string, { icon: LucideIcon; tone: PillTone }> = {
+  DRAFT: { icon: PencilLine, tone: 'neutral' },
+  APPROVED: { icon: Check, tone: 'ok' },
+  PENDING: { icon: Clock, tone: 'warn' },
+  PAUSED: { icon: Pause, tone: 'warn' },
+  REJECTED: { icon: X, tone: 'bad' },
+  DISABLED: { icon: X, tone: 'bad' },
+  IN_APPEAL: { icon: Clock, tone: 'accent' },
 };
 
 const healthDot: Record<TemplateHealth, string> = {
@@ -94,15 +108,34 @@ interface EditorState {
   initial: TemplateFormData;
   editingId: string | null;
   draftId: string | null;
+  /** The submitted template's status; absent for new templates and drafts. */
+  editingStatus?: MessageTemplate['status'];
 }
 
-/** The Campaigns header on the Templates tab; the Settings panel header elsewhere. */
-function HeaderFor({ variant, title, description, action }: {
-  variant: 'settings' | 'campaigns'; title: string; description: string; action?: React.ReactNode;
+/**
+ * The shared page header on the Campaigns > Templates tab, the Settings panel header elsewhere.
+ * Both have one filled button (Add template) and a "..." menu for everything else.
+ */
+function HeaderFor({ variant, title, description, action, more, children }: {
+  variant: 'settings' | 'campaigns'; title: string; description?: string; action?: React.ReactNode; more?: PageHeaderAction[];
+  /** Campaigns only: the search and filters, on the title's row. */
+  children?: React.ReactNode;
 }) {
-  return variant === 'campaigns'
-    ? <CampaignHeader title={title} description={description} actions={action} />
-    : <SettingsPanelHead title={title} description={description} action={action} />;
+  if (variant === 'campaigns') {
+    return <PageHeader className="mb-0!" titleInBar title={title} primaryAction={action} moreActions={more}>{children}</PageHeader>;
+  }
+  return (
+    <SettingsPanelHead
+      title={title}
+      description={description}
+      action={action || more?.length ? (
+        <div className="flex items-center gap-2">
+          {more?.length ? <MoreMenu actions={more} /> : null}
+          {action}
+        </div>
+      ) : undefined}
+    />
+  );
 }
 
 /** Categories a template list can be narrowed to (Meta's ids, stored as-is). */
@@ -136,6 +169,10 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const [tab, setTab] = useState<TemplateTab>('all');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
+  // The template on the phone beside the list; where there is no room for it, a tap opens it in a sheet.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -146,6 +183,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const [templateToDelete, setTemplateToDelete] =
     useState<MessageTemplate | null>(null);
   const [historyFor, setHistoryFor] = useState<MessageTemplate | null>(null);
+  const [analyticsFor, setAnalyticsFor] = useState<MessageTemplate | null>(null);
+  const tAnalytics = useTranslations('Analytics.templates');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiKey, setAiKey] = useState(0);
@@ -227,6 +266,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       initial: formFromTemplate(template),
       editingId: local ? null : template.id,
       draftId: local ? template.id : null,
+      editingStatus: local ? undefined : template.status,
     });
   }
 
@@ -337,6 +377,43 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     drafts: t('tabs.drafts'),
     paused: t('tabs.paused'),
   };
+  // Category and (with two or more numbers) the number sit in the Filters panel; each pick shows as a chip.
+  const defaultNumberId = pickable.find((n) => n.is_default)?.id ?? null;
+  const pickedRow = pickable.find((n) => n.id === numberId);
+  const filterChips: FilterChip[] = [
+    category !== 'all' && { key: 'category', label: categoryLabel(category), clear: () => setCategory('all') },
+    pickable.length > 1 && pickedNumber !== undefined && pickedNumber !== defaultNumberId && {
+      key: 'number',
+      label: numberId === null ? tn('picker.allNumbers') : pickedRow ? numberOptionLabel(pickedRow, (key, values) => tn(key, values)) : tn('picker.disconnectedNumber'),
+      clear: () => setPickedNumber(undefined),
+    },
+  ].filter((c): c is FilterChip => !!c);
+  const clearFilters = () => { setCategory('all'); setPickedNumber(undefined); };
+  const searchTools = (
+    <div className="flex min-w-0 grow items-center gap-2 sm:max-w-sm">
+          <SearchField ariaLabel={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} value={query} onChange={setQuery}
+            className="min-w-0 flex-1 pointer-coarse:h-11" />
+          <FiltersPanel count={filterChips.length} onClear={clearFilters}>
+            <FilterOptions label={tc('templates.category')} value={category} onChange={(v) => setCategory(v as CategoryFilter)}
+              options={CATEGORIES.map((c) => ({ value: c, label: c === 'all' ? tc('templates.allCategories') : categoryLabel(c) }))} />
+            {pickable.length > 1 && (
+              <FilterOptions label={tn('picker.inboxFilter')} value={numberId ?? NO_NUMBER} onChange={(v) => setPickedNumber(v === NO_NUMBER ? null : v)}
+                options={numberSelectOptions(pickable, numberId, tn('picker.allNumbers'), tn)} />
+            )}
+          </FiltersPanel>
+        </div>
+  );
+  // On the Campaigns tab the search sits in the page's header row.
+  const toolbar = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PillTabs aria-label={t('tabsLabel')} value={tab} onValueChange={setTab}
+          options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] || undefined }))} />
+        {variant === 'settings' && searchTools}
+      </div>
+      <FilterChips chips={filterChips} onClearAll={clearFilters} />
+    </div>
+  );
   const healthLabel: Record<TemplateHealth, string> = {
     green: t('health.green'),
     yellow: t('health.yellow'),
@@ -349,57 +426,195 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     authentication: t('kinds.authentication'),
     limited_time_offer: t('kinds.limited_time_offer'),
   };
-  const rowAction =
-    'text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2';
+
+  /** What a row, its menu and the phone's panel all need to know about one template. */
+  const facts = (template: MessageTemplate) => {
+    const statusKey = template.status || 'DRAFT';
+    const local = isLocalDraft(template);
+    return {
+      statusKey,
+      local,
+      status: (templateStatusConfig[statusKey] ?? { label: statusKey }).label,
+      look: STATUS_LOOK[statusKey] ?? STATUS_LOOK.DRAFT,
+      health: templateHealth(template.quality_score),
+      issue: template.rejection_reason || template.submission_error,
+      canResend: canEdit && !local && (templateTabOf(template.status) === 'rejected' || statusKey === 'PAUSED'),
+      about: [
+        categoryLabel(template.category),
+        template.template_kind && template.template_kind !== 'standard' && template.template_kind !== template.category.toLowerCase() ? kindLabel[template.template_kind] : null,
+        template.language?.toUpperCase(),
+      ].filter(Boolean).join(' · '),
+    };
+  };
+
+  /** One "..." per row instead of a row of small buttons. */
+  const rowMenu = (template: MessageTemplate) => {
+    const { local, statusKey, canResend } = facts(template);
+    const busy = duplicatingId === template.id || deletingId === template.id;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={tc('actions.moreFor', { name: template.name })}
+              disabled={busy}
+            />
+          }
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {canEdit && (local || statusKey === 'APPROVED') && (
+            <DropdownMenuItem onClick={() => openRow(template)} title={t('editTitle')}>
+              <Pencil />
+              {t('edit')}
+            </DropdownMenuItem>
+          )}
+          {canResend && (
+            <DropdownMenuItem onClick={() => openRow(template)} title={t('resubmitTitle')}>
+              <RotateCcw />
+              {t('resubmit')}
+            </DropdownMenuItem>
+          )}
+          {canEdit && (
+            <DropdownMenuItem onClick={() => void handleDuplicate(template)} disabled={duplicatingId !== null}>
+              <Copy />
+              {t('duplicate')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => setHistoryFor(template)}>
+            <History />
+            {t('history')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAnalyticsFor(template)}>
+            <BarChart3 />
+            {tAnalytics('action')}
+          </DropdownMenuItem>
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setTemplateToDelete(template)}
+                disabled={deletingId === template.id}
+                title={template.meta_template_id ? t('deleteMetaLocallyTitle') : t('deleteLocallyTitle')}
+              >
+                <Trash2 />
+                {t('delete')}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
+  /** The one thing to do next with a template. */
+  const mainAction = (template: MessageTemplate) => {
+    const { local, statusKey, canResend } = facts(template);
+    if (canSend && statusKey === 'APPROVED') {
+      return (
+        <Button render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+          <Send />
+          {tc('templates.use')}
+        </Button>
+      );
+    }
+    if (canSend && statusKey === 'PENDING' && templateApprovalAutosendPublicEnabled()) {
+      return (
+        <Button variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+          <Clock />
+          {tc('templates.sendWhenApproved')}
+        </Button>
+      );
+    }
+    if (canEdit && local) {
+      return (
+        <Button variant="outline" onClick={() => { setSheetOpen(false); openRow(template); }}>
+          <Pencil />
+          {t('editDraft')}
+        </Button>
+      );
+    }
+    if (canResend) {
+      return (
+        <Button variant="outline" onClick={() => { setSheetOpen(false); openRow(template); }} title={t('resubmitTitle')}>
+          <RotateCcw />
+          {t('resubmit')}
+        </Button>
+      );
+    }
+    return null;
+  };
+
+  /** The template on a phone, why Meta refused it if it did, and what to do next. */
+  const detail = (template: MessageTemplate, inSheet = false) => {
+    const { issue, health, local } = facts(template);
+    return (
+      <>
+        <TemplatePhonePreview
+          template={{ ...(template as unknown as TemplateDraftInput), language: template.language ?? 'en_US' }}
+          // On a short screen the phone gets narrower with its height, so it keeps a phone's shape.
+          className={inSheet ? 'max-w-[clamp(228px,calc(47.8dvh-110px),280px)]' : undefined}
+        />
+        <div className="flex justify-center empty:hidden">{mainAction(template)}</div>
+        {!local && (
+          <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground" title={t('qualityScoreTitle')}>
+            <span aria-hidden className={cn('size-1.5 rounded-full', healthDot[health])} />
+            {t('health.label', { level: healthLabel[health] })}
+          </p>
+        )}
+        {issue && (
+          <p className="flex items-start gap-1.5 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            <AlertCircle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span className="sr-only">{t('issueLabel')}: </span>
+              {issue}
+            </span>
+          </p>
+        )}
+      </>
+    );
+  };
+
+  const picked = visible.find((tpl) => tpl.id === pickedId) ?? visible[0];
 
   return (
-    <section className="animate-in fade-in-50 space-y-4 duration-200">
+    <section data-support-area="campaigns.templates" className="animate-in fade-in-50 flex flex-col gap-6 duration-200">
       <HeaderFor
         variant={variant}
         title={variant === 'campaigns' ? tSection('templates') : t('title')}
-        description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
+        description={t('description')}
         action={
           canEdit ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={handleSyncFromMeta}
-                disabled={syncing}
-                title={t('syncTitle')}
-              >
-                <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} />
-                {syncing ? t('syncing') : t('syncFromMeta')}
-              </Button>
-              <Button variant="outline" onClick={() => setLibraryOpen(true)}>
-                <BookOpen className="size-4" />
-                {t('fromLibrary')}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setAiKey((k) => k + 1);
-                  setAiOpen(true);
-                }}
-              >
-                <Sparkles className="size-4" />
-                {t('writeWithAi')}
-              </Button>
-              <Button onClick={openCreate}>
-                <Plus className="size-4" />
-                {t('newTemplate')}
-              </Button>
-            </div>
+            <Button onClick={openCreate}>
+              <Plus className="size-4" />
+              {t('newTemplate')}
+            </Button>
           ) : undefined
         }
-      />
-
-      {pickable.length > 1 && (
-        <div className="flex flex-col gap-1.5 text-xs font-medium sm:max-w-xs">
-          <label htmlFor="template-number">{tn('picker.inboxFilter')}</label>
-          <NumberSelect id="template-number" numbers={pickable} value={numberId} onChange={setPickedNumber}
-            emptyLabel={tn('picker.allNumbers')} />
-        </div>
-      )}
+        more={canEdit ? [
+          {
+            label: syncing ? t('syncing') : t('syncFromMeta'),
+            icon: RefreshCw,
+            onSelect: () => void handleSyncFromMeta(),
+            disabled: syncing,
+          },
+          { label: t('fromLibrary'), icon: BookOpen, onSelect: () => setLibraryOpen(true) },
+          {
+            label: t('writeWithAi'),
+            icon: AiSparkles,
+            onSelect: () => {
+              setAiKey((k) => k + 1);
+              setAiOpen(true);
+            },
+          },
+        ] : undefined}
+      >
+        {!loadFailed && (onNumber.length > 0 || pickable.length > 1) ? searchTools : null}
+      </HeaderFor>
 
       {loadFailed ? (
         <InlineError
@@ -407,6 +622,9 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           onRetry={() => { setLoading(true); void fetchTemplates(); }}
         />
       ) : onNumber.length === 0 ? (
+        <>
+        {/* Another number may have templates: keep the number filter reachable. */}
+        {pickable.length > 1 && toolbar}
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-muted-foreground text-sm">{t('noTemplates')}</p>
@@ -414,60 +632,17 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
               {t('createFirst')}
             </p>
             {canEdit && (
-              <Button className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
+              <Button variant="outline" className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
                 <BookOpen className="size-4" />
                 {t('browseLibrary')}
               </Button>
             )}
           </CardContent>
         </Card>
+        </>
       ) : (
         <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('tabsLabel')}>
-              {TEMPLATE_TABS.map((key) => (
-                <Button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  size="sm"
-                  variant={tab === key ? 'default' : 'outline'}
-                  onClick={() => setTab(key)}
-                  className="h-8 text-xs"
-                >
-                  {tabLabel[key]}
-                  <span
-                    className={cn(
-                      'ml-1 rounded-full px-1.5 text-[10px] tabular-nums',
-                      tab === key ? 'bg-primary-foreground/20' : 'bg-muted',
-                    )}
-                  >
-                    {counts[key]}
-                  </span>
-                </Button>
-              ))}
-            </div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <SegmentedControl<CategoryFilter>
-              aria-label={tc('templates.category')}
-              value={category}
-              onValueChange={setCategory}
-              options={CATEGORIES.map((c) => ({ value: c, label: c === 'all' ? tc('templates.allCategories') : categoryLabel(c) }))}
-            />
-            <div className="relative sm:w-64">
-              <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                aria-label={t('searchPlaceholder')}
-                placeholder={t('searchPlaceholder')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="pl-8 bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-            </div>
-          </div>
+          {toolbar}
 
           {visible.length === 0 ? (
             <Card>
@@ -479,177 +654,73 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3">
-              {visible.map((template) => {
-                const statusKey = template.status || 'DRAFT';
-                const status = templateStatusConfig[statusKey] ?? {
-                  label: statusKey,
-                  classes: '',
-                };
-                const health = templateHealth(template.quality_score);
-                const issue = template.rejection_reason || template.submission_error;
-                const local = isLocalDraft(template);
-                const rowTab = templateTabOf(template.status);
-                const rowActions = (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5">
-                        {canEdit && !local && statusKey === 'APPROVED' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openRow(template)}
-                            title={t('editTitle')}
-                            aria-label={t('editLabel')}
-                            className={rowAction}
-                          >
-                            <Pencil className="size-3.5" />
-                            {t('edit')}
-                          </Button>
-                        )}
-                        {canEdit && !local && (rowTab === 'rejected' || statusKey === 'PAUSED') && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openRow(template)}
-                            title={t('resubmitTitle')}
-                            aria-label={t('resubmitLabel')}
-                            className={rowAction}
-                          >
-                            <RotateCcw className="size-3.5" />
-                            {t('resubmit')}
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setHistoryFor(template)}
-                          title={t('history')}
-                          aria-label={t('historyAria', { name: template.name })}
-                          className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 w-8"
+            <div className="@container">
+              <div className="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-[minmax(0,1fr)_280px] @5xl:gap-9">
+                <GroupedList>
+                  <ul>
+                    {visible.map((template) => {
+                      const { status, look, about, health, issue } = facts(template);
+                      const StatusIcon = look.icon;
+                      const current = template.id === picked?.id;
+                      return (
+                        <li
+                          key={template.id}
+                          className={cn(
+                            'before:bg-separator relative flex items-center gap-3 px-4 py-3 transition-colors duration-150 before:absolute before:start-16 before:end-0 before:top-0 before:h-px first:before:hidden',
+                            current ? '@3xl:bg-primary/[0.07] dark:@3xl:bg-primary/15' : 'hover:bg-foreground/[0.04]',
+                          )}
                         >
-                          <History className="size-4" />
-                        </Button>
-                        <TemplateAnalyticsAction template={template} />
-                        {canEdit && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => void handleDuplicate(template)}
-                            disabled={duplicatingId !== null}
-                            title={t('duplicate')}
-                            aria-label={t('duplicateAria', { name: template.name })}
-                            className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 w-8"
-                          >
-                            {duplicatingId === template.id ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Copy className="size-4" />
-                            )}
-                          </Button>
-                        )}
-                        {canEdit && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setTemplateToDelete(template)}
-                            disabled={deletingId === template.id}
-                            aria-label={
-                              template.meta_template_id
-                                ? t('deleteMetaLocallyAria')
-                                : t('deleteLocallyAria')
-                            }
-                            title={
-                              template.meta_template_id
-                                ? t('deleteMetaLocallyTitle')
-                                : t('deleteLocallyTitle')
-                            }
-                            className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
-                          >
-                            {deletingId === template.id ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-4" />
-                            )}
-                          </Button>
-                        )}
-                      </div>
-                );
-                return (
-                  <Card key={template.id} className="transition-shadow duration-150 hover:shadow-md">
-                    <CardContent className="flex h-full flex-col gap-3 pt-4">
-                      <h3 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h3>
-                      <div className="space-y-2 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge
-                            className={`text-xs border ${categoryColors[template.category] || ''}`}
-                          >
-                            {categoryLabel(template.category)}
-                          </Badge>
-                          <Badge className={`text-xs border ${status.classes}`}>
-                            {status.label}
-                          </Badge>
-                          {template.template_kind && template.template_kind !== 'standard' && (
-                            <Badge variant="outline" className="text-xs">
-                              {kindLabel[template.template_kind]}
-                            </Badge>
-                          )}
-                          {template.language && (
-                            <span className="text-xs text-muted-foreground uppercase">
-                              {template.language}
-                            </span>
-                          )}
-                          {!local && (
-                            <Badge
-                              className={`text-[10px] border gap-1 ${healthClasses[health]}`}
-                              title={t('qualityScoreTitle')}
+                          <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-full', PILL_TONES[look.tone])}>
+                            <StatusIcon className="size-4" />
+                          </span>
+                          <div className="flex min-w-0 flex-1 flex-col leading-snug">
+                            {/* The whole row picks the template (after:inset-0); the menu sits above it. */}
+                            <button
+                              type="button"
+                              aria-current={current || undefined}
+                              onClick={() => {
+                                setPickedId(template.id);
+                                if (!detailRef.current?.getClientRects().length) setSheetOpen(true);
+                              }}
+                              className="text-start text-[15px] font-medium text-foreground outline-none [overflow-wrap:anywhere] max-sm:truncate max-sm:text-[17px] after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                             >
-                              <span
-                                aria-hidden
-                                className={`size-1.5 rounded-full ${healthDot[health]}`}
-                              />
-                              {t('health.label', { level: healthLabel[health] })}
-                            </Badge>
-                          )}
-                        </div>
-                        {/* The template as the customer sees it: header, body, footer and buttons in a chat bubble. */}
-                        <div className="max-h-72 overflow-hidden [&_p.whitespace-pre-wrap]:line-clamp-6">
-                          <TemplatePreview
-                            template={{ ...(template as unknown as TemplateDraftInput), language: template.language ?? 'en_US' }}
-                          />
-                        </div>
-                        {issue && (
-                          // Clamped to two lines; the full text is on hover.
-                          <div
-                            className="flex items-start gap-1.5 text-xs text-red-400 bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5"
-                            title={issue}
-                          >
-                            <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-                            <span className="line-clamp-2">
-                              <span className="sr-only">{t('issueLabel')}: </span>
-                              {issue}
-                            </span>
+                              {/* A long name breaks after an underscore, not inside a word. */}
+                              {template.name.split('_').map((part, i) => <Fragment key={i}>{i > 0 && <>_<wbr /></>}{part}</Fragment>)}
+                            </button>
+                            <span className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:text-[15px]">{[status, about].join(' · ')}</span>
+                            {issue && <span className="mt-0.5 truncate text-[13px] text-red-700 max-sm:text-[15px] dark:text-red-400" title={issue}>{issue}</span>}
                           </div>
-                        )}
-                      </div>
-                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
-                        {rowActions}
-                        {statusKey === 'APPROVED' && canSend ? (
-                          <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
-                            <Send />
-                            {tc('templates.use')}
-                          </Button>
-                        ) : canEdit && local ? (
-                          <Button size="sm" variant="outline" onClick={() => openRow(template)}>
-                            <Pencil />
-                            {t('editDraft')}
-                          </Button>
-                        ) : null}
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+                          {health !== 'unknown' && (
+                            <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground sm:inline-flex" title={t('qualityScoreTitle')}>
+                              <span aria-hidden className={cn('size-1.5 rounded-full', healthDot[health])} />
+                              {t('health.label', { level: healthLabel[health] })}
+                            </span>
+                          )}
+                          <span className="relative z-1 shrink-0">{rowMenu(template)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </GroupedList>
+                {picked && (
+                  <aside ref={detailRef} aria-label={picked.name} className="sticky -top-5 hidden flex-col gap-4 @3xl:flex">
+                    {detail(picked)}
+                  </aside>
+                )}
+              </div>
+              {picked && (
+                <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+                  <SheetContent side="bottom">
+                    <SheetHeader>
+                      <SheetTitle className="pe-8 [overflow-wrap:anywhere]">{picked.name}</SheetTitle>
+                      <SheetDescription>{[facts(picked).status, facts(picked).about].join(' · ')}</SheetDescription>
+                    </SheetHeader>
+                    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4">
+                      {detail(picked, true)}
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              )}
             </div>
           )}
         </>
@@ -663,6 +734,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           initial={editor.initial}
           editingId={editor.editingId}
           draftId={editor.draftId}
+          editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
           onRefresh={fetchTemplates}
         />
@@ -681,6 +753,16 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         defaultLanguage={defaultLanguage}
         onUse={openPrefilled}
       />
+
+      {analyticsFor && (
+        <TemplateAnalyticsDialog
+          template={analyticsFor}
+          open
+          onOpenChange={(open) => {
+            if (!open) setAnalyticsFor(null);
+          }}
+        />
+      )}
 
       <Dialog
         open={historyFor !== null}
@@ -702,47 +784,19 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       {/* Confirm-delete dialog. Surfacing the meta_template_id case
           separately so users understand a real Meta delete is happening,
           not just a local cleanup. */}
-      <Dialog
+      <ConfirmDialog
         open={templateToDelete !== null}
         onOpenChange={(open) => {
           if (!open) setTemplateToDelete(null);
         }}
-      >
-        <DialogContent className="bg-popover border-border sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">{t('deleteDialogTitle')}</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              {templateToDelete?.meta_template_id
-                ? t('deleteMetaDesc', { name: templateToDelete.name })
-                : t('deleteLocalDesc', { name: templateToDelete?.name || '' })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button
-              variant="outline"
-              onClick={() => setTemplateToDelete(null)}
-              disabled={deletingId !== null}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              onClick={confirmDelete}
-              disabled={deletingId !== null}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              {deletingId !== null ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('deleting')}
-                </>
-              ) : (
-                t('delete')
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title={t('deleteDialogTitle')}
+        body={templateToDelete?.meta_template_id
+          ? t('deleteMetaDesc', { name: templateToDelete.name })
+          : t('deleteLocalDesc', { name: templateToDelete?.name || '' })}
+        confirmLabel={t('delete')}
+        destructive
+        onConfirm={confirmDelete}
+      />
     </section>
   );
 }

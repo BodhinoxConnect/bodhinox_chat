@@ -1,15 +1,17 @@
 /**
  * The buyer's order tracking page body (store plan Phase 5): code, status,
- * timeline, items, totals, courier. Server-rendered; the data
- * (loadOrderTracking) holds no phone number, street address or internal id.
+ * timeline, items, totals, courier. Drawn by the server for buyers and by the
+ * builder's canvas with a sample order; the data (loadOrderTracking) holds no
+ * phone number, street address or internal id.
  */
-import { getTranslations } from 'next-intl/server';
+import { useTranslations } from 'next-intl';
 import { Check, Circle, X } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';
 import type { OrderTrackingView } from '@/lib/commerce/order-tracking';
+import css from './shop.module.css';
 
-export async function OrderTracking({ view, locale, timeZone }: { view: OrderTrackingView; locale: string; timeZone: string }) {
-  const t = await getTranslations('ShopPublic');
+export function OrderTracking({ view, locale, timeZone }: { view: OrderTrackingView; locale: string; timeZone: string }) {
+  const t = useTranslations('ShopPublic');
   const money = (minor: number | null) => {
     if (minor === null) return '';
     return formatMoney(minor, view.currency, { locale });
@@ -24,7 +26,7 @@ export async function OrderTracking({ view, locale, timeZone }: { view: OrderTra
     <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
       <header>
         <p className="text-xs uppercase tracking-wide opacity-60">{t('track.order', { code: view.reference })}</p>
-        <h1 className="mt-1 text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t(`track.steps.${current}`)}</h1>
+        <h1 className={`mt-1 text-2xl font-semibold ${css.heading}`}>{t(`track.steps.${current}`)}</h1>
         <p className="mt-1 text-sm opacity-70">{t('track.placedOn', { date: when(view.placedAt) })}</p>
       </header>
 

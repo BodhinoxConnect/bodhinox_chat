@@ -30,6 +30,8 @@ import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
 import { choose, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
 import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
+import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -52,6 +54,8 @@ export interface DryRunRequest {
   inputs: DryRunInput[];
   /** api_request node_key → the port the dry run takes ("route:<i>" or "fallback"). */
   apiPorts: Record<string, string>;
+  /** Steps whose send the dry run treats as refused (v1.3-f); ignored while the Failed path is switched off. */
+  failNodes: string[];
 }
 
 /** Parses the POST body; null when it is not a valid dry-run request. */
@@ -92,7 +96,10 @@ export function parseDryRunRequest(body: unknown): DryRunRequest | null {
       apiPorts[key] = port;
     }
   }
-  return { source, contactId, inputs, apiPorts };
+
+  const failNodes = raw.fail_nodes ?? [];
+  if (!Array.isArray(failNodes) || failNodes.length > 100 || !failNodes.every((key): key is string => typeof key === 'string' && NODE_KEY.test(key))) return null;
+  return { source, contactId, inputs, apiPorts, failNodes };
 }
 
 // ============================================================
@@ -310,11 +317,12 @@ export interface SimulateContext {
 }
 
 /** Walks the graph through the inputs. Pure: no I/O. */
-export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 'inputs' | 'apiPorts'>, ctx: SimulateContext): DryRunResult {
+export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 'inputs' | 'apiPorts'> & { failNodes?: readonly string[] }, ctx: SimulateContext): DryRunResult {
   const options: PreviewOptions = {
     interpolate: (text, vars) => dryRunInterpolate(text, vars, ctx.workspace, ctx.contact),
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
     condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now),
+    ...(flowSendFailurePathEnabled() ? { sendFails: (nodeKey: string) => request.failNodes?.includes(nodeKey) === true } : {}),
   };
   let state = startPreview(graph.nodes, graph.flow.entry_node_id, options);
   let applied = 0;
@@ -339,7 +347,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps },
+    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() },
   );
   return {
     trace: state.messages,

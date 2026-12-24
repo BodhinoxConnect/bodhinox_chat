@@ -9,11 +9,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Braces, Loader2, Lock, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Lock, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -23,7 +22,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceAttribute } from '@/lib/workspace/attributes';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 export function WorkspaceAttributesSettings() {
   const t = useTranslations('Settings.workspaceAttributes');
@@ -93,9 +92,15 @@ export function WorkspaceAttributesSettings() {
   }
 
   return (
-    <SettingsGroup title={<><Braces className="size-4 text-primary" />
-          {t('title')}
-          {!allowed && <UpgradeBadge />}</>} footer={t('description', { example: '{{workspace.support_email}}' })}>
+    <SettingsGroup title={<>{t('title')}
+          {!allowed && <UpgradeBadge />}</>}
+      action={allowed && !loading ? (
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>
+          <Plus className="size-4" aria-hidden />
+          {t('add')}
+        </Button>
+      ) : undefined}
+      footer={t('description', { example: '{{workspace.support_email}}' })}>
       {loading ? (
         <div className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')} aria-busy="true">
           <div className="h-5 w-2/3 animate-pulse rounded bg-muted" />
@@ -112,18 +117,15 @@ export function WorkspaceAttributesSettings() {
                 <span className="inline-flex items-center gap-1"><Lock className="size-3" />{t('hidden')}</span>
               ) : a.value}
             </span>
-            <Button variant="ghost" size="icon" className="size-11 shrink-0 text-destructive sm:size-9" disabled={busy} onClick={() => remove(a.key)} aria-label={t('deleteAria', { key: a.key })}>
-              <Trash2 className="size-4" />
-            </Button>
+            <SettingsMoreMenu
+              label={a.key}
+              className="shrink-0"
+              actions={[
+                { label: t('delete'), icon: Trash2, destructive: true, disabled: busy, onSelect: () => void remove(a.key) },
+              ]}
+            />
           </li>
         ))}</ul>
-      )}
-      {allowed && !loading && (
-        <GroupedListRow
-          leading={<Plus className="size-4 text-primary" aria-hidden />}
-          title={<span className="text-primary">{t('add')}</span>}
-          onClick={() => setAdding(true)}
-        />
       )}
       <Sheet open={adding} onOpenChange={setAdding}>
         <SheetContent size="sm" className="w-full gap-4 overflow-y-auto p-4">
@@ -131,7 +133,7 @@ export function WorkspaceAttributesSettings() {
             <SheetTitle>{t('add')}</SheetTitle>
             <SheetDescription>{t('secretHint')}</SheetDescription>
           </SheetHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <form className="flex flex-1 flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="workspace-attribute-key">{t('keyLabel')}</Label>
               <Input id="workspace-attribute-key" placeholder={t('keyPlaceholder')} value={key} maxLength={40}
@@ -146,10 +148,12 @@ export function WorkspaceAttributesSettings() {
               {t('secretLabel')}
               <Switch checked={secret} onCheckedChange={(checked) => setSecret(checked === true)} />
             </label>
-            <Button type="submit" className="min-h-11 w-full" disabled={busy || !key.trim() || !value || !allowed}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {t('save')}
-            </Button>
+            <SettingsSheetFooter cancel>
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={busy || !key.trim() || !value || !allowed}>
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                {t('save')}
+              </Button>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

@@ -17,10 +17,11 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, Loader2, MessageCircle, Sparkles } from 'lucide-react';
+import { Copy, Loader2, MessageCircle } from 'lucide-react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SettingsSheetFooter } from './settings-row';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -179,7 +180,6 @@ export function InviteMemberDialog({
           <>
             <SheetHeader className="p-0 pr-8">
               <SheetTitle className="flex items-center gap-2 text-popover-foreground">
-                <Sparkles className="size-4 text-primary" />
                 {t('inviteCreated')}
               </SheetTitle>
               <SheetDescription className="text-muted-foreground">
@@ -242,14 +242,14 @@ export function InviteMemberDialog({
               </a>
             </div>
 
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 onClick={() => onOpenChange(false)}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {t('done')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         ) : (
           <>
@@ -307,6 +307,7 @@ export function InviteMemberDialog({
                 </Label>
                 <Input
                   placeholder={t('labelPlaceholder')}
+                  aria-label={t('labelTitle')}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   maxLength={MAX_LABEL_LEN}
@@ -318,11 +319,10 @@ export function InviteMemberDialog({
               </div>
             </div>
 
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -340,7 +340,7 @@ export function InviteMemberDialog({
                   t('generateLink')
                 )}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

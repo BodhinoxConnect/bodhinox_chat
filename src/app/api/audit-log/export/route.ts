@@ -1,5 +1,5 @@
 // GET /api/audit-log/export (admins and owners) — the workspace's audit trail as CSV.
-//   Query: q, category, actor, action, from, to (as GET /api/audit-log; cursor and limit are ignored).
+//   Query: q, category, actor, action, ip, from, to (as GET /api/audit-log; cursor and limit are ignored).
 //   200 text/csv attachment, newest first, at most AUDIT_EXPORT_MAX rows (X-Truncated: 1 when more matched);
 //   400 invalid query. Same fixed projection as the viewer; the export is itself audited.
 
@@ -19,8 +19,8 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     params.delete('cursor');
     params.delete('limit');
-    const { q, category, actor, action, from, to } = parseAuditQuery(params);
-    const result = await exportAuditLogCsv(tenantOf(ctx), { q, category, actor, action, from, to });
+    const { q, category, actor, action, ip, from, to } = parseAuditQuery(params);
+    const result = await exportAuditLogCsv(tenantOf(ctx), { q, category, actor, action, ip, from, to });
     const day = new Date().toISOString().slice(0, 10);
     return new Response(result.csv, {
       headers: {

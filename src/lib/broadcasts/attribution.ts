@@ -12,6 +12,7 @@
  * One bounded query for any number of campaigns (the list page asks for its visible page at once).
  * It reads only rows of the caller's account: run it inside withTenant.
  */
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
 export const ATTRIBUTION_WINDOW_DAYS = 7;
@@ -25,16 +26,16 @@ export interface CampaignSales {
   revenue: { currency: string; minor: number }[];
 }
 
-export async function campaignSales(tx: TenantTransaction, accountId: string, broadcastIds: readonly string[]): Promise<Record<string, CampaignSales>> {
-  const ids = [...new Set(broadcastIds)].slice(0, MAX_SALES_CAMPAIGNS);
-  const out: Record<string, CampaignSales> = Object.fromEntries(ids.map((id) => [id, { orders: 0, revenue: [] }]));
-  if (!ids.length) return out;
+/**
+ * `WITH … attributed` : one row per order of these campaigns (broadcast_id, variant_id of the recipient row that won
+ * the last touch, currency, net). The one place the rule above is written.
+ */
+function attributedOrders(accountId: string, ids: readonly string[]): Prisma.Sql {
   const statuses = [...ATTRIBUTED_ORDER_STATUSES];
   // Candidates: paid orders whose contact received one of these campaigns in the window before the order.
   // Each candidate then goes to the latest campaign of any kind the contact received in its window, so a
   // later campaign outside the requested page still takes the order away from these.
-  const rows = await tx.$queryRaw<{ broadcast_id: string; currency: string; orders: number; minor: bigint }[]>`
-    WITH candidates AS (
+  return Prisma.sql`WITH candidates AS (
       SELECT DISTINCT o.id, o.contact_id, o.created_at, o.currency,
         greatest(COALESCE(o.total_minor, o.subtotal_minor, 0) - o.amount_refunded_minor, 0) AS net
       FROM broadcast_recipients r
@@ -43,19 +44,46 @@ export async function campaignSales(tx: TenantTransaction, accountId: string, br
         AND COALESCE(r.delivered_at, r.read_at) > o.created_at - make_interval(days => ${ATTRIBUTION_WINDOW_DAYS})
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id = ANY(${ids}::uuid[]) AND r.contact_id IS NOT NULL
         AND o.status = ANY(${statuses}::text[])
-    )
-    SELECT w.broadcast_id::text AS broadcast_id, c.currency, count(*)::int AS orders, sum(c.net)::bigint AS minor
-    FROM candidates c
-    CROSS JOIN LATERAL (
-      SELECT r.broadcast_id FROM broadcast_recipients r
-      WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.contact_id
-        AND COALESCE(r.delivered_at, r.read_at) <= c.created_at
-        AND COALESCE(r.delivered_at, r.read_at) > c.created_at - make_interval(days => ${ATTRIBUTION_WINDOW_DAYS})
-      ORDER BY COALESCE(r.delivered_at, r.read_at) DESC, r.id DESC LIMIT 1
-    ) w
-    WHERE w.broadcast_id = ANY(${ids}::uuid[])
-    GROUP BY w.broadcast_id, c.currency
-    ORDER BY w.broadcast_id, minor DESC, c.currency`;
+    ), attributed AS (
+      SELECT w.broadcast_id, w.variant_id, c.currency, c.net
+      FROM candidates c
+      CROSS JOIN LATERAL (
+        SELECT r.broadcast_id, r.variant_id FROM broadcast_recipients r
+        WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.contact_id
+          AND COALESCE(r.delivered_at, r.read_at) <= c.created_at
+          AND COALESCE(r.delivered_at, r.read_at) > c.created_at - make_interval(days => ${ATTRIBUTION_WINDOW_DAYS})
+        ORDER BY COALESCE(r.delivered_at, r.read_at) DESC, r.id DESC LIMIT 1
+      ) w
+      WHERE w.broadcast_id = ANY(${ids}::uuid[])
+    )`;
+}
+
+/** An A/B campaign's sales per version id; versions without orders are absent. Adds up to campaignSales. */
+export async function campaignSalesByVersion(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<Record<string, CampaignSales>> {
+  const rows = await tx.$queryRaw<{ variant_id: string; currency: string; orders: number; minor: bigint }[]>`
+    ${attributedOrders(accountId, [broadcastId])}
+    SELECT variant_id::text AS variant_id, currency, count(*)::int AS orders, sum(net)::bigint AS minor
+    FROM attributed WHERE variant_id IS NOT NULL
+    GROUP BY variant_id, currency ORDER BY variant_id, minor DESC, currency`;
+  const out: Record<string, CampaignSales> = {};
+  for (const row of rows) {
+    const sales = (out[row.variant_id] ??= { orders: 0, revenue: [] });
+    sales.orders += row.orders;
+    sales.revenue.push({ currency: row.currency, minor: Number(row.minor) });
+  }
+  return out;
+}
+
+export async function campaignSales(tx: TenantTransaction, accountId: string, broadcastIds: readonly string[]): Promise<Record<string, CampaignSales>> {
+  const ids = [...new Set(broadcastIds)].slice(0, MAX_SALES_CAMPAIGNS);
+  const out: Record<string, CampaignSales> = Object.fromEntries(ids.map((id) => [id, { orders: 0, revenue: [] }]));
+  if (!ids.length) return out;
+  const rows = await tx.$queryRaw<{ broadcast_id: string; currency: string; orders: number; minor: bigint }[]>`
+    ${attributedOrders(accountId, ids)}
+    SELECT broadcast_id::text AS broadcast_id, currency, count(*)::int AS orders, sum(net)::bigint AS minor
+    FROM attributed
+    GROUP BY attributed.broadcast_id, currency
+    ORDER BY attributed.broadcast_id, minor DESC, currency`;
   for (const row of rows) {
     const sales = out[row.broadcast_id];
     if (!sales) continue;

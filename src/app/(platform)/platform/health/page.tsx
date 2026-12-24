@@ -5,7 +5,9 @@
 // unprocessed webhook receipts), plus recent failed jobs, each requeueable
 // with a reason (audited; a job with an uncertain send outcome is refused) or
 // dismissable (an audited acknowledgement; the job is never changed, and
-// dismissed failures are hidden unless "Show dismissed" is on). A headline says
+// dismissed failures are hidden unless "Show dismissed" is on), and WhatsApp
+// webhook entries no workspace or number took (Meta ids and event names, counted;
+// never message content). A headline says
 // whether anything needs a look; job type names sit behind "Show technical details".
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
@@ -89,7 +91,7 @@ function PlatformHealthPageContent() {
   const openFailures = data ? data.failedJobs.filter((job) => !job.dismissal).length : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.health">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!data && !failed && (
@@ -205,6 +207,96 @@ function PlatformHealthPageContent() {
                 <ul className="rounded-group border-border bg-card divide-border divide-y border">
                   {data.failedJobs.map((job) => <FailedJobRow key={`${job.id}:${job.failedAt}`} job={job} label={jobLabel(job.type)} details={details} onDone={load} />)}
                 </ul>
+              </>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="health-unroutable" data-testid="health-unroutable">
+            <h2 id="health-unroutable" className="text-title-3 text-foreground flex items-center gap-2">{t('unroutable.title')}<Count value={data.unroutableWebhooks.length} pill /></h2>
+            {data.unroutableWebhooks.length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
+              <>
+                <p className="text-footnote text-muted-foreground -mt-1">{t('unroutable.hint')}</p>
+                <ConsoleTable label={t('unroutable.title')}>
+                  <thead>
+                    <tr>
+                      <Th>{t('unroutable.columns.field')}</Th>
+                      <Th hide="md">{t('unroutable.columns.event')}</Th>
+                      <Th>{t('unroutable.columns.reason')}</Th>
+                      <Th hide="xl">{t('unroutable.columns.entry')}</Th>
+                      <Th hide="2xl">{t('unroutable.columns.phoneNumber')}</Th>
+                      <Th align="right">{t('unroutable.columns.hits')}</Th>
+                      <Th hide="lg">{t('unroutable.columns.lastSeen')}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.unroutableWebhooks.map((row) => {
+                      const items: DetailItem[] = [
+                        [t('unroutable.columns.event'), row.event || '-', 'md'],
+                        [t('unroutable.columns.lastSeen'), <ConsoleDate key="l" value={row.lastSeenAt} relative />, 'lg'],
+                        [t('unroutable.columns.entry'), row.entryId || '-', 'xl'],
+                        [t('unroutable.columns.phoneNumber'), row.phoneNumberId || '-', '2xl'],
+                      ];
+                      return (
+                      <Fragment key={`${row.field}:${row.entryId}:${row.phoneNumberId}:${row.event}:${row.reason}`}>
+                      <Tr joined={widestHide(items)}>
+                        <Td className="text-foreground font-mono text-xs">{row.field}</Td>
+                        <Td hide="md" className="font-mono text-xs">{row.event || '-'}</Td>
+                        <Td><StatusPill tone={row.reason === 'unhandled' ? 'neutral' : 'amber'}>{t(`unroutable.reasons.${row.reason}`)}</StatusPill></Td>
+                        <Td hide="xl" className="font-mono text-xs">{row.entryId || '-'}</Td>
+                        <Td hide="2xl" className="font-mono text-xs">{row.phoneNumberId || '-'}</Td>
+                        <Td align="right" className="text-foreground font-semibold">{row.hits}</Td>
+                        <Td hide="lg" className="text-muted-foreground"><ConsoleDate value={row.lastSeenAt} relative /></Td>
+                      </Tr>
+                      <DetailsRow colSpan={7} items={items} />
+                      </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </ConsoleTable>
+              </>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="health-slow" data-testid="health-slow">
+            <h2 id="health-slow" className="text-title-3 text-foreground flex items-center gap-2">{t('slow.title')}</h2>
+            {(data.slowQueries ?? []).length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
+              <>
+                <p className="text-footnote text-muted-foreground -mt-1">{t('slow.hint')}</p>
+                <ConsoleTable label={t('slow.title')}>
+                  <thead>
+                    <tr>
+                      <Th>{t('slow.columns.query')}</Th>
+                      <Th hide="md">{t('slow.columns.role')}</Th>
+                      <Th align="right">{t('slow.columns.hits')}</Th>
+                      <Th align="right" hide="md">{t('slow.columns.average')}</Th>
+                      <Th align="right">{t('slow.columns.slowest')}</Th>
+                      <Th hide="lg">{t('slow.columns.lastSeen')}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.slowQueries.map((row) => {
+                      const average = Math.round(row.totalMs / Math.max(1, row.hits));
+                      const items: DetailItem[] = [
+                        [t('slow.columns.role'), row.dbRole, 'md'],
+                        [t('slow.columns.average'), String(average), 'md'],
+                        [t('slow.columns.lastSeen'), <ConsoleDate key="l" value={row.lastSeenAt} relative />, 'lg'],
+                      ];
+                      return (
+                      <Fragment key={row.fingerprint}>
+                      <Tr joined={widestHide(items)}>
+                        <Td className="text-foreground font-mono text-xs break-all">{row.shape}</Td>
+                        <Td hide="md" className="font-mono text-xs">{row.dbRole}</Td>
+                        <Td align="right" className="text-foreground font-semibold">{row.hits}</Td>
+                        <Td align="right" hide="md">{average}</Td>
+                        <Td align="right" className="text-foreground">{row.maxMs}</Td>
+                        <Td hide="lg" className="text-muted-foreground"><ConsoleDate value={row.lastSeenAt} relative /></Td>
+                      </Tr>
+                      <DetailsRow colSpan={6} items={items} />
+                      </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </ConsoleTable>
               </>
             )}
           </section>

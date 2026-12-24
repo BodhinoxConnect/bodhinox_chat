@@ -8,6 +8,8 @@
 // endpoint's response vocabulary.
 // ============================================================
 
+import { DELETED_PREVIEW, isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import type { Conversation, Message } from '@/types';
 
 export interface ApiConversation {
@@ -44,6 +46,9 @@ export interface ApiMessage {
   reply_to_message_id: string | null;
   interactive_reply_id: string | null;
   created_at: string;
+  /** v1.1-r: present while WHATSAPP_MESSAGE_DELETE_ENABLED is on, and on every message already marked deleted. */
+  deleted_by_customer_at?: string | null;
+  deleted_in_phone_app_at?: string | null;
 }
 
 /**
@@ -57,7 +62,8 @@ export function serializeConversation(conv: Conversation): ApiConversation {
     contact_id: conv.contact_id,
     status: conv.status,
     assigned_agent_id: conv.assigned_agent_id ?? null,
-    last_message_text: conv.last_message_text ?? null,
+    // v1.1-r: the newest message was deleted; the stored marker is for the inbox only.
+    last_message_text: conv.last_message_text === DELETED_PREVIEW || conv.last_message_text === HIDDEN_PREVIEW ? null : conv.last_message_text ?? null,
     last_message_at: conv.last_message_at ?? null,
     unread_count: conv.unread_count ?? 0,
     created_at: conv.created_at,
@@ -96,5 +102,8 @@ export function serializeMessage(m: Message): ApiMessage {
     reply_to_message_id: m.reply_to_message_id ?? null,
     interactive_reply_id: m.interactive_reply_id ?? null,
     created_at: m.created_at,
+    ...(messageDeleteEnabled() || isDeletedMessage(m)
+      ? { deleted_by_customer_at: m.deleted_by_customer_at ?? null, deleted_in_phone_app_at: m.deleted_in_phone_app_at ?? null }
+      : {}),
   };
 }

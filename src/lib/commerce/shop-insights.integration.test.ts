@@ -37,7 +37,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { addRedirect, listRedirects, parseRedirectInput, removeRedirect, resolveShopRedirect } from './shop-redirects';
 import { LIVE_MAX_HITS_PER_MINUTE, LIVE_MAX_PAGES_PER_MINUTE, REDIRECT_LIMIT } from './shop-insights-rules';
 import { loadLiveView, purgeLiveHitsTx, recordShopHit } from './shop-live';
-import { salesReport, stockValueReport, taxReport } from './shop-reports';
+import { salesByDay, salesReport, stockValueReport, taxReport } from './shop-reports';
 import { searchShop, searchSuggestions } from './shop-search';
 import { StoreError } from './store-settings';
 
@@ -176,6 +176,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 7: shop
       expect(rose.units).toBe(4);
       expect(r.byProduct.map((p) => p.name).sort()).toEqual(['Rose Oil', 'Soap Bar']);
       expect(r.productsTruncated).toBe(false);
+    });
+
+    it('leaves out a Shopify or WooCommerce order cancelled in the store, and keeps our own cancelled orders', async () => {
+      const cancelled = async (source: string, refunded = 0) => {
+        const id = await paidOrder({ source, subtotal: 5000, refunded, daysAgo: 1, lines: [{ variant: ids.v1, qty: 1, unit: 5000, rate: 0, tax: 0, name: 'Rose Oil' }] });
+        await q('UPDATE orders SET status=$2 WHERE id=$1', [id, 'cancelled']);
+        return id;
+      };
+      const read = () => withTenant(asAdmin, (tx) => salesReport(tx, A, range()));
+      const before = await read();
+      const made = [await cancelled('shopify'), await cancelled('woocommerce')];
+      try {
+        expect(await read()).toEqual(before);
+        made.push(await cancelled('storefront', 2000));
+        const net = (rows: { netMinor: number }[]) => rows.reduce((n, r) => n + r.netMinor, 0);
+        const after = await read();
+        expect([net(after.byDay), net(after.byChannel), net(after.byProduct)])
+          .toEqual([net(before.byDay) + 3000, net(before.byChannel) + 3000, net(before.byProduct) + 3000]);
+      } finally {
+        await q('DELETE FROM orders WHERE id=ANY($1::uuid[])', [made]);
+      }
+    });
+
+    it('gives the same by-day rows on their own, and the route adds the previous period', async () => {
+      const [byDay, report] = await withTenant(asAdmin, async (tx) => [await salesByDay(tx, A, range()), await salesReport(tx, A, range())] as const);
+      expect(byDay).toEqual(report.byDay);
+      const made = [
+        await paidOrder({ source: 'storefront', subtotal: 1234, daysAgo: 40, lines: [{ variant: ids.v1, qty: 1, unit: 1234, rate: 0, tax: 0, name: 'Rose Oil' }] }),
+        await paidOrder({ account: B, source: 'storefront', subtotal: 4321, daysAgo: 40, lines: [{ variant: ids.vForeign, qty: 1, unit: 4321, rate: 0, tax: 0, name: 'Rose Foreign' }] }),
+      ];
+      try {
+        as('admin');
+        const { status, body } = await json(call(salesRoute, '/api/analytics/shop-sales?preset=30d'));
+        expect(status).toBe(200);
+        expect(body!.previousRange).toMatchObject({ preset: 'custom', days: 30 });
+        expect(body!.previousByDay).toEqual([{ day: expect.any(String), currency: 'INR', orders: 1, netMinor: 1234 }]);
+        as('agent');
+        expect((await call(salesRoute, '/api/analytics/shop-sales?preset=30d')).status).toBe(403);
+      } finally {
+        await q('DELETE FROM orders WHERE id=ANY($1::uuid[])', [made]);
+      }
     });
 
     it('leaves out unpaid orders and another workspace', async () => {

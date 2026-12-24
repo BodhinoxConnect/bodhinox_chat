@@ -16,6 +16,8 @@ export type InboxFilter =
   | 'reminders'
   /** Conversations whose latest agent or bot message failed (GET /api/inbox/failed). */
   | 'failed'
+  /** spam-a: WhatsApp chats marked as spam, by a person or a rule; in no other view. Empty while the switch is off. */
+  | 'spam'
   | `label-${string}`;
 const FILTERS: InboxFilter[] = [
   'all',
@@ -34,6 +36,7 @@ const FILTERS: InboxFilter[] = [
   'favourites',
   'reminders',
   'failed',
+  'spam',
 ];
 /** Open, as the UI shows it: 'open', plus legacy rows stored as 'pending'. */
 export function isOpenStatus(status: string | null | undefined): boolean {
@@ -71,11 +74,13 @@ export interface FolderContext {
   labelsByConversation?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Conversations whose latest agent or bot message failed, for 'failed'. */
   failedIds?: ReadonlySet<string>;
+  /** spam-a: the switch is on (the list reports features.spam). Off, a chat's spam_at means nothing. */
+  spamOn?: boolean;
 }
 type QueueConversation = Pick<
   Conversation,
   'status' | 'unread_count' | 'assigned_agent_id' | 'last_customer_message_at'
-> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null };
+> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null };
 export function matchesInboxFilter(
   c: QueueConversation,
   filter: InboxFilter,
@@ -84,6 +89,8 @@ export function matchesInboxFilter(
   teamMemberIds?: ReadonlySet<string>,
   folders?: FolderContext
 ): boolean {
+  if (filter === 'spam') return !!folders?.spamOn && !!c.spam_at;
+  if (folders?.spamOn && c.spam_at) return false;
   if (filter === 'mine')
     return c.status !== 'closed' && !!folders?.userId && c.assigned_agent_id === folders.userId;
   if (filter === 'favourites') return !!c.id && !!folders?.favouriteIds?.has(c.id);
@@ -133,12 +140,16 @@ export interface AgentFilter {
 // the rows of the pages it loaded.
 
 export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
-export type ListSession = 'all' | 'active' | 'expired';
-export type ListChannel = 'whatsapp' | 'instagram';
+/** 'current': the open windows, newest message first ('active' puts the window that closes next first). */
+export type ListSession = 'all' | 'active' | 'current' | 'expired';
+/** A channel with an inbox page of its own. */
+export type ListScopeChannel = 'whatsapp' | 'instagram';
+/** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
+export type ListChannel = ListScopeChannel | 'webchat';
 
 export interface InboxListQuery {
   /** The inbox page: one channel, or 'all' (the All view). */
-  scope: 'all' | ListChannel;
+  scope: 'all' | ListScopeChannel;
   /** The view or folder (the `?filter=` URL value). */
   filter: InboxFilter;
   /** The All view's channel tab; null for every channel. */
@@ -162,8 +173,9 @@ export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
+const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
-const SESSIONS: readonly string[] = ['all', 'active', 'expired'];
+const SESSIONS: readonly string[] = ['all', 'active', 'current', 'expired'];
 
 /** The query as URL parameters (defaults left out, so equal queries give equal strings). */
 export function listQueryParams(query: InboxListQuery): URLSearchParams {
@@ -187,9 +199,11 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
 
 /**
  * The query from URL parameters. Lenient like parseInboxFilter: an unknown or
- * malformed value is left at its default, never passed on.
+ * malformed value is left at its default, never passed on. `channel=webchat` is kept only when the
+ * caller passes `webchat: webchatEnabled()` (v1.2-w3); `scope` is never 'webchat'.
  */
-export function parseListQuery(params: URLSearchParams): InboxListQuery {
+export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean }): InboxListQuery {
+  const channels = opts?.webchat ? CHANNELS_WITH_WEBCHAT : CHANNELS;
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
     value !== null && allowed.includes(value) ? (value as T) : fallback;
   const number = params.get('number');
@@ -199,7 +213,7 @@ export function parseListQuery(params: URLSearchParams): InboxListQuery {
   return {
     scope: pick(params.get('scope'), CHANNELS, 'all'),
     filter: parseInboxFilter(params.get('filter')),
-    channel: CHANNELS.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
+    channel: channels.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
     numberId: number === 'none' ? 'none' : number && LIST_UUID.test(number) ? number.toLowerCase() : null,
     instagramAccountId: igAccount === 'none' ? 'none' : igAccount && LIST_UUID.test(igAccount) ? igAccount.toLowerCase() : null,
     agent: agent && LIST_UUID.test(agent)

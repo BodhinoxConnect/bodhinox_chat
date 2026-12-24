@@ -82,11 +82,13 @@ export interface GuidedSetupRequest {
  * The guided setup sheet, opened over My Automations: `request.wizard` starts a new setup, `request.editId`
  * reads a flow's answers back (falling back to the flow builder when the form can't show it). Each request
  * opens once, even the same setup again. `onClose(changed)` clears the request; `changed` means a new draft
- * was saved and the list should reload.
+ * was saved and the list should reload. `onCreated` runs for a new setup's draft before the builder opens
+ * (My Automations files it in the picked folder).
  */
-export function GuidedSetupSheet({ request, onClose }: {
+export function GuidedSetupSheet({ request, onClose, onCreated }: {
   request: GuidedSetupRequest | null;
   onClose: (changed: boolean) => void;
+  onCreated?: (flowId: string) => Promise<void>;
 }) {
   const requested = request?.wizard ?? null;
   const editId = request?.editId ?? null;
@@ -207,6 +209,7 @@ export function GuidedSetupSheet({ request, onClose }: {
         close(true);
         return;
       }
+      await onCreated?.(json.flow.id);
       setWizard(null);
       toast.success(t('created'));
       router.push(channelPath('instagram', 'flows', json.flow.id));
@@ -221,7 +224,7 @@ export function GuidedSetupSheet({ request, onClose }: {
 
   return (
     <Sheet open={wizard !== null} onOpenChange={(open) => { if (!open && !creating) close(); }}>
-      <SheetContent side="right" size="2xl" className="gap-0 p-0">
+      <SheetContent data-support-area="automation.guided-setup" side="right" size="2xl" className="gap-0 p-0">
         {active && (
           <form
             className="flex min-h-0 flex-1 flex-col"
@@ -631,7 +634,7 @@ const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('
 
 /** A live Android-phone preview of what the setup sends: the post, the comment thread and the DMs. */
 const WIZARD_PHONE_W = 304;
-const WIZARD_PHONE_H = 632;
+const WIZARD_PHONE_H = 636;
 
 /** The phone's scale beside the form: the scrolling area's height less its padding, up to a little over life size. */
 function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {
@@ -797,7 +800,7 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
   }
 
   return (
-    <aside ref={asideRef} aria-label={t('title')} className="space-y-2">
+    <aside data-support-area="automation.guided-setup.preview" ref={asideRef} aria-label={t('title')} className="space-y-2">
       {/* Stacked under the form on narrower screens, the tabs stay right above the phone. */}
       <div className="lg:hidden"><WizardPreviewTabs wizard={wizard} tab={tab} onTab={onTab} /></div>
       {/* Beside the form (1024px and wider) the phone is sized to the window's height, so all of it shows from the top. */}

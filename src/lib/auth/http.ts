@@ -13,13 +13,19 @@ import {
   randomToken,
 } from './csrf';
 import {
+  clearDeviceLinkCookie,
   clearSessionCookies,
   clearVerifyCookie,
   cookieNames,
+  deviceLinkCookieName,
   readCookie,
   setAccessCookie,
+  setDeviceCookie,
+  setRecoveryCookie,
   setSessionCookies,
 } from './cookies';
+import { loginDeviceAlertsEnabled } from './device-alerts-config';
+import { approveDevice, blockDevice, DEVICE_TOKEN, DeviceApprovalRequiredError, deviceLinkStatus, signInClient } from './device-trust';
 import {
   assertMutation,
   requireSession,
@@ -27,13 +33,21 @@ import {
 } from './session';
 import {
   disableMfa,
+  enrollEmailMfa,
   enrollMfa,
-  getMfaStatus,
+  enrollWhatsAppMfa,
+  getMfaInfo,
   hasOwnPassword,
+  MfaRequiredError,
+  sendEmailCodeForSession,
   stepUpMfa,
   verifyMfaEnrollment,
+  type CodeSendNote,
 } from './mfa';
+import { mfaTeamEnforcementEnabled } from './mfa-config';
+import { mfaPolicyFor } from './mfa-policy';
 import { deleteMyAccount } from './account-deletion';
+import { requestIp, requestIpKey } from './request-ip';
 import {
   enforceAuthRateLimit,
   isRecoveryTokenValid,
@@ -71,25 +85,32 @@ export const AUTH_IP_LIMITS: Record<string, { action: string; maximum: number; w
   signup: { action: 'signup-ip', maximum: 10, windowSeconds: 3600 },
   'reset-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
   'verify-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
+  'device-approve': { action: 'device-link-ip', maximum: 30, windowSeconds: 900 },
+  'device-block': { action: 'device-link-ip', maximum: 30, windowSeconds: 900 },
 };
-/**
- * Rightmost x-forwarded-for hop (appended by the edge; client-sent hops to its left are ignored),
- * the same rule as the public booking and shop APIs' clientIp.
- */
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
 async function enforceIpLimit(request: Request, action: string): Promise<void> {
   const limit = AUTH_IP_LIMITS[action];
-  if (limit) await enforceAuthRateLimit(limit.action, clientIp(request), limit.maximum, limit.windowSeconds);
+  if (limit) await enforceAuthRateLimit(limit.action, requestIpKey(request), limit.maximum, limit.windowSeconds);
 }
 export function authError(error: unknown): NextResponse {
-  if (error instanceof AuthError)
-    return json(
-      { error: { message: error.message, code: error.code } },
+  if (error instanceof AuthError) {
+    const response = json(
+      {
+        error: {
+          message: error.message,
+          code: error.code,
+          // v1.4-q and v1.4-r: the second step is a code by email or on WhatsApp, and whether one is on its way.
+          ...(error instanceof MfaRequiredError && (error.method === 'email' || error.method === 'whatsapp')
+            ? { method: error.method, sent: error.sent === true, ...(error.limited ? { limited: true } : {}) }
+            : {}),
+        },
+      },
       error.status
     );
+    // The same browser is recognised once the emailed link approved it.
+    if (error instanceof DeviceApprovalRequiredError) setDeviceCookie(response, error.deviceToken);
+    return response;
+  }
   if (error instanceof z.ZodError || error instanceof SyntaxError)
     return json(
       { error: { message: 'Invalid request', code: 'invalid_input' } },
@@ -151,7 +172,7 @@ export function assertTokenClient(request: Request): void {
     );
   }
 }
-function tokenResponse(issued: IssuedSession): NextResponse {
+function tokenResponse(issued: IssuedSession & { deviceToken?: string; enrollmentOnly?: boolean }): NextResponse {
   return json({
     access_token: issued.accessToken,
     refresh_token: issued.refreshToken,
@@ -159,6 +180,8 @@ function tokenResponse(issued: IssuedSession): NextResponse {
     token_type: 'Bearer',
     expires_in: 900,
     refresh_expires_at: issued.expiresAt.toISOString(),
+    ...(issued.deviceToken ? { device_token: issued.deviceToken } : {}),
+    ...(issued.enrollmentOnly ? { enrollment_required: true } : {}),
   });
 }
 export async function handleAuthGet(
@@ -193,10 +216,18 @@ export async function handleAuthGet(
       const token = readCookie(request, cookieNames().verify);
       return json({ valid: !!token && (await isVerifyTokenValid(token)) });
     }
+    if (action === 'device-link' && loginDeviceAlertsEnabled()) {
+      const token = readCookie(request, deviceLinkCookieName());
+      return json(token && DEVICE_TOKEN.test(token) ? await deviceLinkStatus(token) : { valid: false });
+    }
     if (action === 'session') {
       const context = await resolveEnrollmentSession(request);
       if (!context) return json({ session: null }, 401);
-      const mfaRequired = false; // MFA is optional; kept in the response for older clients.
+      // v1.4-q: this session may only set up two-step login, which the workspace requires.
+      const mfaRequired = context.enrollmentOnly === true;
+      const mfaDueAt = mfaTeamEnforcementEnabled()
+        ? (await mfaPolicyFor(getAuthPrisma(), context.userId, context.accountId)).dueAt
+        : null;
       // Only while TERMS_VERSION is set: whether this user still has to accept it (a non-blocking banner).
       const terms = currentTermsVersion();
       const termsPending = terms
@@ -213,6 +244,7 @@ export async function handleAuthGet(
           accountId: context.accountId,
           role: context.role,
           mfaRequired,
+          ...(mfaDueAt ? { mfaDueAt: mfaDueAt.toISOString() } : {}),
           ...(terms ? { termsVersion: terms, termsPending } : {}),
           ...(demo ? { demo: true } : {}),
         },
@@ -222,7 +254,7 @@ export async function handleAuthGet(
       const context = await resolveEnrollmentSession(request);
       if (!context) throw new UnauthorizedError();
       return json({
-        enabled: await getMfaStatus(context),
+        ...(await getMfaInfo(context)),
         passwordSet: await hasOwnPassword(context),
       });
     }
@@ -236,6 +268,9 @@ export async function handleAuthPost(
   action: string
 ): Promise<NextResponse> {
   try {
+    const ip = requestIp(request); // For the audit log; null when unknown.
+    const deviceAction = action === 'device-approve' || action === 'device-block';
+    if (deviceAction && !loginDeviceAlertsEnabled()) return json({ error: { message: 'Not found' } }, 404);
     if (action === 'token-login' || action === 'token-refresh') {
       assertTokenClient(request);
       await enforceAuthRateLimit(`global-${action}`, 'application', 1000, 900);
@@ -249,12 +284,22 @@ export async function handleAuthPost(
             password,
             mfaCode: code,
             accountId: z.string().uuid().optional(),
+            // A token client has no cookies: it keeps the device_token it was given and sends it back.
+            ...(loginDeviceAlertsEnabled() ? { deviceToken: z.string().regex(DEVICE_TOKEN).optional() } : {}),
           })
           .strict()
           .parse(input);
-        return tokenResponse(
-          await login(parsed, { userAgent: request.headers.get('user-agent') })
-        );
+        const { deviceToken, ...credentials } = parsed as typeof parsed & { deviceToken?: string };
+        const client = signInClient(request);
+        try {
+          return tokenResponse(
+            await login(credentials, { userAgent: request.headers.get('user-agent'), ip,
+              ...(client ? { client: { ...client, deviceToken: deviceToken ?? null } } : {}) })
+          );
+        } catch (error) {
+          if (!(error instanceof DeviceApprovalRequiredError)) throw error;
+          return json({ error: { message: error.message, code: error.code }, device_token: error.deviceToken }, error.status);
+        }
       }
       const parsed = z
         .object({
@@ -283,7 +328,7 @@ export async function handleAuthPost(
         'reset',
         'verify-email',
         'refresh',
-      ].includes(action)
+      ].includes(action) || deviceAction
     ) {
       assertPreauthCsrf(request);
       if (action !== 'refresh')
@@ -313,11 +358,30 @@ export async function handleAuthPost(
           .strict()
           .parse(input);
         const response = json({ ok: true });
+        const client = signInClient(request);
         // Record the device at sign-in, as Google sign-in does.
-        setSessionCookies(
-          response,
-          await login(parsed, { userAgent: request.headers.get('user-agent') })
-        );
+        const issued = await login(parsed, { userAgent: request.headers.get('user-agent'), ip, ...(client ? { client } : {}) });
+        setSessionCookies(response, issued);
+        if (issued.deviceToken) setDeviceCookie(response, issued.deviceToken);
+        return response;
+      }
+      if (deviceAction) {
+        z.object({}).strict().parse(input);
+        const token = readCookie(request, deviceLinkCookieName());
+        if (!token || !DEVICE_TOKEN.test(token))
+          throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
+        await enforceAuthRateLimit('device-link', hashToken(token));
+        if (action === 'device-approve') {
+          await approveDevice(token, ip);
+          const response = json({ ok: true });
+          clearDeviceLinkCookie(response);
+          return response;
+        }
+        const resetToken = await blockDevice(token, ip);
+        const response = json({ ok: true, next: '/reset-password' });
+        clearSessionCookies(response);
+        clearDeviceLinkCookie(response);
+        setRecoveryCookie(response, resetToken);
         return response;
       }
       if (action === 'signup') {
@@ -358,7 +422,7 @@ export async function handleAuthPost(
           throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
         // Each guess costs a password check; cap them per link like reset links.
         await enforceAuthRateLimit('verify-token', hashToken(token));
-        await verifyEmailToken(token, parsed.password);
+        await verifyEmailToken(token, parsed.password, ip);
         const response = json({ ok: true });
         clearVerifyCookie(response);
         return response;
@@ -371,7 +435,7 @@ export async function handleAuthPost(
       if (!token)
         throw new UnauthorizedError('Request a new password reset link');
       await enforceAuthRateLimit('reset-token', hashToken(token));
-      await resetPassword(token, parsed.password, parsed.mfaCode);
+      await resetPassword(token, parsed.password, parsed.mfaCode, ip);
       const response = json({ ok: true });
       clearSessionCookies(response);
       return response;
@@ -386,7 +450,7 @@ export async function handleAuthPost(
     if (!context) throw new UnauthorizedError();
     await assertMutation(request, context);
     if (action === 'logout' || action === 'logout-all') {
-      await revokeSessions(context, action === 'logout-all');
+      await revokeSessions(context, action === 'logout-all', ip);
       const response = json({ ok: true });
       clearSessionCookies(response);
       return response;
@@ -414,7 +478,7 @@ export async function handleAuthPost(
       if (parsed.clientMode) assertTokenClient(request);
       else if (request.headers.has('authorization'))
         throw new AuthError('Declare token client mode', 400);
-      const switched = await switchTenant(context, parsed.accountId);
+      const switched = await switchTenant(context, parsed.accountId, ip);
       if (parsed.clientMode)
         return json({
           access_token: switched.accessToken,
@@ -493,11 +557,24 @@ export async function handleAuthPost(
       await enforceAuthRateLimit('mfa', context.userId);
       if (action === 'mfa-enroll') {
         const parsed = z
-          .object({ currentPassword: password.optional() })
+          .object({
+            currentPassword: password.optional(),
+            method: z.enum(['totp', 'email', 'whatsapp']).optional(),
+          })
           .strict()
           .parse(input);
+        if (parsed.method === 'email')
+          return json(await enrollEmailMfa(context, parsed.currentPassword));
+        if (parsed.method === 'whatsapp')
+          return json(await enrollWhatsAppMfa(context, parsed.currentPassword));
         // Without a password of its own, a recent Google sign-in on this session confirms it.
         return json(await enrollMfa(context, parsed.currentPassword));
+      }
+      if (action === 'mfa-email-send') {
+        // Since v1.4-r "send me my code", by email or on WhatsApp.
+        const { target } = z.object({ target: z.literal('new-number').optional() }).strict().parse(input);
+        const note: CodeSendNote = {};
+        return json({ ok: true, sent: await sendEmailCodeForSession(context, target, note), ...note });
       }
       if (action === 'mfa-verify') {
         const parsed = z
@@ -505,7 +582,7 @@ export async function handleAuthPost(
           .strict()
           .parse(input);
         return json({
-          recoveryCodes: await verifyMfaEnrollment(context, parsed.code),
+          recoveryCodes: await verifyMfaEnrollment(context, parsed.code, ip),
         });
       }
       if (action === 'mfa-step-up') {

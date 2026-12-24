@@ -7,7 +7,11 @@
 // off or not available. Rules are admin-only on the server; members see the
 // accounts and a read-only note. Connection and health stay in Settings.
 // Apple's way (b7): one large title with "New comment flow" top right, a
-// segmented control for Flows / AI replies, and grouped lists.
+// segmented control for Flows / AI replies, and grouped lists. Admins also get
+// Moderate (igp-d: reply to, hide or delete comments by hand) while
+// INSTAGRAM_COMMENT_MODERATION_ENABLED is on. Each account's section starts with
+// its automation settings while INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED (igp-a) or
+// INSTAGRAM_OWNER_LIMITS_ENABLED (igp-b) is on.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -19,6 +23,11 @@ import { InstagramCommentAccounts, type InstagramStatus } from '@/components/ins
 import { instagramCall } from '@/components/instagram/comment-rules-editor';
 import { createInstagramFlow, useInstagramFlows } from '@/components/instagram/use-instagram-flows';
 import { AiCommentsPanel } from '@/components/instagram/ai-comments-panel';
+// P4 UI preview: the Tools view and the AI FAQ writer (sample data, nothing saved).
+import { CommentToolsPreview } from '@/components/instagram/preview/comment-tools-preview';
+import { DmRulesPreview } from '@/components/instagram/preview/dm-rules-preview';
+import { FaqWriterPreview } from '@/components/instagram/preview/faq-writer-preview';
+import { canModerateComments, CommentModerationPanel } from '@/components/instagram/comment-moderation-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -34,15 +43,19 @@ import { channelPath } from '@/lib/channels/routes';
 export default function InstagramCommentsPage() {
   const t = useTranslations('Instagram.comments');
   const tAi = useTranslations('Instagram.aiComments');
+  const tMod = useTranslations('Instagram.moderation');
   const tRules = useTranslations('Settings.instagram.commentRules');
   const tSettings = useTranslations('Settings.instagram');
   const tStatus = useTranslations('Instagram.defaultReply');
+  const tPreview = useTranslations('P4Preview.instagram');
   const router = useRouter();
   const { accountId } = useAuth();
   const canEdit = useCan('edit-settings');
   const canCreateFlow = useCan('send-messages');
-  const [view, setView] = useState<'flows' | 'ai'>('flows');
+  const [picked, setView] = useState<'flows' | 'ai' | 'tools' | 'moderate'>('flows');
   const [status, setStatus] = useState<InstagramStatus | null>(null);
+  const canModerate = canModerateComments(status, canEdit);
+  const view = picked === 'moderate' && !canModerate ? 'flows' : picked;
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const { flows, failed: flowsFailed, reload: reloadFlows } = useInstagramFlows();
@@ -90,19 +103,20 @@ export default function InstagramCommentsPage() {
   );
 
   return (
-    <div>
+    <div data-support-area="instagram.comments">
       <PageHeader
         title={t('title')}
         subtitle={t('description')}
         primaryAction={view === 'flows' && canCreateFlow ? newFlowButton : undefined}
       >
         <SegmentedControl aria-label={t('title')} value={view} onValueChange={setView}
-          options={[{ value: 'flows', label: t('title') }, { value: 'ai', label: tAi('tab') }]} />
+          options={[{ value: 'flows', label: t('title') }, { value: 'ai', label: tAi('tab') }, { value: 'tools', label: tPreview('toolsTab') },
+            ...(canModerate ? [{ value: 'moderate' as const, label: tMod('tab') }] : [])]} />
       </PageHeader>
 
       {view === 'flows' ? (
         <div className="space-y-8">
-          <section className="space-y-2" aria-labelledby="ig-comment-flows">
+          <section data-support-area="instagram.comments.flows" className="space-y-2" aria-labelledby="ig-comment-flows">
             <h2 id="ig-comment-flows" className="text-foreground px-1 text-base font-semibold">{t('flowsTitle')}</h2>
             {flowsFailed && <InlineError message={tSettings('loadFailed')} onRetry={() => void reloadFlows()} />}
             {!commentFlows && !flowsFailed && <PageLoading rows={3} />}
@@ -123,7 +137,7 @@ export default function InstagramCommentsPage() {
             )}
           </section>
 
-          <section className="space-y-4" aria-labelledby="ig-comment-rules">
+          <section data-support-area="instagram.comments.rules" className="space-y-4" aria-labelledby="ig-comment-rules">
             <div className="px-1">
               <h2 id="ig-comment-rules" className="text-foreground text-base font-semibold">{tRules('title')}</h2>
               <p className="text-muted-foreground mt-1 text-sm">{tRules('help')}</p>
@@ -131,8 +145,18 @@ export default function InstagramCommentsPage() {
             <InstagramCommentAccounts status={status} failed={failed} canEdit={canEdit} onRetry={() => void load()} />
           </section>
         </div>
+      ) : view === 'moderate' ? (
+        <CommentModerationPanel accounts={status?.enabled ? status.accounts.filter((a) => a.status !== 'disconnected') : []} />
+      ) : view === 'ai' ? (
+        <div className="space-y-8">
+          <AiCommentsPanel />
+          <FaqWriterPreview />
+        </div>
       ) : (
-        <AiCommentsPanel />
+        <div className="space-y-8">
+          <CommentToolsPreview />
+          <DmRulesPreview />
+        </div>
       )}
     </div>
   );

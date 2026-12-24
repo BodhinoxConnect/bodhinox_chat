@@ -4,11 +4,12 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { currentJobId } from './lease';
+import { intentVariantFor } from './intent-variant';
 export class UncertainDispatchError extends Error { constructor() { super('Provider outcome needs reconciliation before another send'); this.name = 'UncertainDispatchError'; } }
 /**
- * Thrown by a checkpointed stage that failed before it could have sent or queued anything (a pure
- * read failed). The stage's checkpoint is released and the job retries normally, instead of the
- * failure being treated as an uncertain dispatch. Never throw it after a send may have happened.
+ * Thrown by a checkpointed stage or a dispatchOnce send that failed before it could have sent or queued
+ * anything (a pure read failed). A stage's checkpoint is released and the job retries normally; an intent is
+ * 'failed', which retryRejected may claim again. Never throw it after a send may have happened.
  */
 export class NotDispatchedError extends Error { constructor(message: string) { super(message); this.name = 'NotDispatchedError'; } }
 
@@ -16,13 +17,15 @@ export class NotDispatchedError extends Error { constructor(message: string) { s
  * Errors that are always raised before any provider call: a number or
  * conversation the send cannot use (NoNumberError, including an Instagram
  * conversation on a WhatsApp path) and an Instagram request refused by its
- * local input checks. Nothing reached the provider, so the intent is 'failed'
+ * local input checks, and a staging send to a recipient not on STAGING_ALLOWED_RECIPIENTS
+ * (StagingSendRefusedError, APP_ENV=staging only), an opted-out contact (ConsentSuppressedError, v1.1-i), and a send that says so itself (NotDispatchedError). Nothing reached the provider, so the intent is 'failed'
  * (never retried automatically; a later attempt without retryRejected still
  * reports it as uncertain) rather than 'unknown'.
  */
-function refusedBeforeProvider(error: unknown): boolean {
+export function refusedBeforeProvider(error: unknown): boolean {
   // By name: importing lib/instagram/graph here would pull the Graph clients into every sender's module graph.
-  return error instanceof NoNumberError || (error instanceof Error && error.name === 'InstagramGraphInputError');
+  return error instanceof NoNumberError || error instanceof NotDispatchedError
+    || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));
 }
 
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */
@@ -34,9 +37,11 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   const idempotencyKey = `${accountId}:${key}`;
   // The claiming job, so the "needs review" list can queue it again after an admin's "send again".
   const jobId = currentJobId() ?? null;
+  // v2.4-i: the DM wording a flow step chose for exactly this key (null for every other send); a reclaim keeps the first.
+  const variant = intentVariantFor(key);
   const claim = await withTenant(context, tx => tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid)
-    ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id
+    INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,variant_index) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid,${variant}::smallint)
+    ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id,variant_index=COALESCE(outbound_intents.variant_index,EXCLUDED.variant_index)
       WHERE outbound_intents.status='failed' AND ${options.retryRejected === true}
     RETURNING id`, getWorkerPrisma());
   if (!claim.length) {

@@ -17,8 +17,11 @@ export default defineConfig({
   // seeded fixtures are shared across specs.
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  timeout: 60_000,
-  expect: { timeout: 15_000 },
+  // CI runs on 2-core machines (private repository), where a page's first compile can take
+  // most of a minute; a longer limit keeps cold compiles from failing a test.
+  timeout: process.env.CI ? 240_000 : 60_000,
+  // The same machines also compile the inbox's many API routes on first use for longer than 30 s.
+  expect: { timeout: process.env.CI ? 60_000 : 15_000 },
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: path.join(E2E_RUN_DIR, 'report') }]]
@@ -27,7 +30,11 @@ export default defineConfig({
   globalTeardown: './e2e/global-teardown.ts',
   use: {
     baseURL,
-    trace: 'retain-on-failure',
+    // Requests of a page under a service worker can slip past page.route, so the installable app's worker
+    // (scripts/e2e-server.cjs turns it on) runs only in e2e/pwa.spec.ts.
+    serviceWorkers: 'block',
+    // Recording every test costs CPU the CI machines lack, so there only a failed test's retry is recorded.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

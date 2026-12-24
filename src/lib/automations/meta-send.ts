@@ -1,6 +1,9 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { markMessageRoute, sendTemplateRouted } from '@/lib/whatsapp/marketing-route'
+import { sendTextMessage, type MetaSendResult } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { assertTemplateSendable, TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params'
@@ -31,6 +34,7 @@ import {
 } from '@/lib/whatsapp/template-body'
 import { databaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing'
 
 const t = getT('LibErrors')
 
@@ -63,6 +67,10 @@ interface SendTextArgs {
    * taking over the conversation does not hold it back (INB-02).
    */
   serviceMessage?: true
+  /** A message about an order: it still goes to a chat in Spam, and waits only for an agent's pause. Never for marketing. */
+  orderNotice?: true
+  /** The caller's last check, directly before the provider call (v1.5-g, the AI sales follow-up). */
+  beforeSend?: () => Promise<void>
 }
 
 interface SendTemplateArgs {
@@ -77,8 +85,15 @@ interface SendTemplateArgs {
   messageParams?: SendTimeParams
   /** Automations send body values only; refuse templates that need more. */
   bodyValuesOnly?: boolean
-  /** See SendTextArgs.serviceMessage. */
+  /** See SendTextArgs. */
   serviceMessage?: true
+  orderNotice?: true
+  /** An AI reply (v1.5-d): marks the stored message as the AI's. */
+  aiGenerated?: boolean
+  /** The caller's last check, directly before the provider call (after the pacing wait). */
+  beforeSend?: () => Promise<void>
+  /** Called once Meta has accepted the message, before it is saved locally. */
+  onSent?: () => void
 }
 
 export async function engineSendText(args: SendTextArgs): Promise<{ whatsapp_message_id: string }> {
@@ -97,6 +112,8 @@ interface SendInteractiveArgs {
   conversationId: string
   contactId: string
   payload: InteractiveMessagePayload
+  /** Buttons only: see flows/meta-send.ts. */
+  orderNotice?: true
 }
 
 /**
@@ -123,6 +140,7 @@ export async function engineSendInteractive(
       footerText: payload.footer,
       buttons: payload.buttons,
       ...(payload.media ? { media: payload.media } : {}),
+      ...(args.orderNotice ? { orderNotice: true } : {}),
     })
   }
   return engineSendInteractiveList({
@@ -142,11 +160,14 @@ type SendInput =
 
 /**
  * Bot sends stop while an agent has taken over; service messages skip only
- * that pause. Both still refuse a suspended workspace.
+ * that pause. Both still refuse a suspended workspace. A template, service or
+ * not, is also refused when the workspace's opt-out covers utility messages (v1.1-i).
  */
 async function assertMaySend(input: SendInput): Promise<void> {
   if (input.serviceMessage) await assertOutboundAllowed(input.accountId)
-  else await assertBotRepliesEnabled(input.accountId, input.conversationId)
+  else await assertBotRepliesEnabled(input.accountId, input.conversationId, input.orderNotice)
+  if (input.kind === 'template' && await automatedConsentRefusal(input.accountId, { contactId: input.contactId }, 'utility'))
+    throw new ConsentSuppressedError()
 }
 
 async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: string }> {
@@ -234,10 +255,14 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       ? await resolveTemplateMediaParams(input.accountId, templateRow, input.messageParams)
       : undefined
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (phone: string): Promise<MetaSendResult> => {
     await assertMaySend(input)
     if (input.kind === 'template') {
-      const r = await sendTemplateMessage({
+      // A business-initiated template from a rule or flow can run for a whole audience: it shares the
+      // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
+      await paceBulkSend(input.accountId, config.phone_number_id)
+      await input.beforeSend?.()
+      return sendTemplateRouted({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -246,16 +271,16 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         params: input.params,
         template: templateRow ?? undefined,
         messageParams,
-      })
-      return r.messageId
+      }, { accountId: input.accountId, category: templateRow?.category })
     }
-    const r = await sendTextMessage({
+    // Same last check for text, once per phone-variant attempt (v1.5-g sales follow-up stand-down).
+    await input.beforeSend?.()
+    return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
       text: input.text,
     })
-    return r.messageId
   }
 
   // Same phone-variant retry as /api/whatsapp/send — Meta sandbox and
@@ -264,10 +289,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
+  let route: MetaSendResult['route']
   let lastError: unknown = null
   for (const v of variants) {
     try {
-      waMessageId = await attempt(v)
+      const sent = await attempt(v)
+      waMessageId = sent.messageId
+      route = sent.route
       workingPhone = v
       lastError = null
       break
@@ -278,6 +306,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     }
   }
   if (lastError) throw lastError
+  if (input.kind === 'template') input.onSent?.()
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -308,12 +337,14 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         : null,
     message_id: waMessageId,
     status: 'sent',
+    ...(input.kind === 'template' && input.aiGenerated ? { ai_generated: true } : {}),
   })
   if (msgErr) {
     // Meta already has the message; record the DB error but don't pretend
     // the send failed. The engine wraps this in a log line.
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
   }
+  if (route) await markMessageRoute(input.accountId, waMessageId)
 
   await db
     .from('conversations')

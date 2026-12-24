@@ -31,6 +31,8 @@ interface ContactOption {
   id: string;
   name: string | null;
   phone: string | null;
+  wa_user_id?: string | null;
+  wa_username?: string | null;
   blocked_at: string | null;
 }
 
@@ -57,9 +59,58 @@ function initialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 }
 
+/** v2.1-k: a search that is a whole phone number (8 to 15 digits, spaces, dashes and a leading + allowed): its digits, else null. */
+export function contactPhoneTerm(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, "");
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+}
+
 /** A contact search term made safe for an ilike pattern. */
 export function contactSearchTerm(raw: string): string {
   return raw.trim().replace(/[%_,()\\]/g, "").slice(0, 80);
+}
+
+/**
+ * The contact filter for a search: the name, as always, and for a whole number also the exact stored number (v2.1-k), never a part of it.
+ * The number is an OR beside the name, so names with digits are still found; for a member whose numbers are masked the server compiles
+ * that comparison to FALSE (repositories/query.ts), so they get exactly the name search they had before.
+ */
+export function applyContactSearch<Q extends { ilike(field: string, pattern: string): Q; or(expression: string): Q }>(q: Q, raw: string): Q {
+  const term = contactSearchTerm(raw);
+  if (!term) return q;
+  const phone = contactPhoneTerm(raw);
+  return phone ? q.or(`name.ilike.*${term}*,phone_normalized.eq.${phone}`) : q.ilike("name", `%${term}%`);
+}
+
+/** The search row of New message, with the optional notice above it (v2.1-k). */
+export function NewMessageSearchField({ search, searching, notice, onChange }: {
+  search: string; searching: boolean; notice?: string; onChange: (value: string) => void;
+}) {
+  const t = useTranslations("Inbox.newMessage");
+  return (
+    <>
+      {notice && <p className="text-muted-foreground border-border border-b px-4 py-2.5 text-[13px]">{notice}</p>}
+      <div className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
+        {searching ? (
+          <Loader2 className="text-primary size-5 shrink-0 animate-spin" aria-hidden />
+        ) : (
+          <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
+        )}
+        <input
+          type="search"
+          value={search}
+          autoFocus
+          placeholder={t("searchPlaceholder")}
+          aria-label={t("contact")}
+          onChange={(event) => onChange(event.target.value)}
+          className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none! [&::-webkit-search-cancel-button]:hidden"
+        />
+        <kbd className="border-border text-muted-foreground hidden shrink-0 rounded-md border px-1.5 py-0.5 font-sans text-[11px] sm:inline">Esc</kbd>
+      </div>
+    </>
+  );
 }
 
 export function NewMessageDialog({
@@ -67,6 +118,8 @@ export function NewMessageDialog({
   onOpenChange,
   channels,
   onOpen,
+  initialSearch,
+  notice,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -74,6 +127,10 @@ export function NewMessageDialog({
   channels: ConversationChannel[];
   /** Open (and list) this conversation. */
   onOpen: (conversation: Conversation) => void;
+  /** v2.1-k: fills the search when the dialog opens (an /inbox/open link with no chat yet). */
+  initialSearch?: string;
+  /** v2.1-k: a muted line above the search field. */
+  notice?: string;
 }) {
   const t = useTranslations("Inbox.newMessage");
   const tc = useTranslations("Inbox.channel");
@@ -88,7 +145,7 @@ export function NewMessageDialog({
   // A limited member always names the number, since the workspace default may not be theirs.
   const fromNumber = sendable.length > 1 || limited ? (chosenNumber ?? defaultNumberId) : null;
   const fromWaba = fromNumber ? (sendable.find((n) => n.id === fromNumber)?.waba_id ?? null) : undefined;
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [searching, setSearching] = useState(false);
   const [contactId, setContactId] = useState("");
@@ -99,13 +156,18 @@ export function NewMessageDialog({
   const activeChannel = channels.includes(channel) ? channel : (channels[0] ?? "whatsapp");
 
   useEffect(() => {
+    if (open && initialSearch) setSearch(initialSearch);
+  }, [open, initialSearch]);
+
+  useEffect(() => {
     if (!open) return;
     let live = true;
-    const term = contactSearchTerm(search);
     const timer = setTimeout(() => {
       setSearching(true);
-      let q = createClient().from("contacts").select("id,name,phone,blocked_at").order("name").limit(20);
-      if (term) q = q.ilike("name", `%${term}%`);
+      const q = applyContactSearch(
+        createClient().from("contacts").select("id,name,phone,wa_user_id,wa_username,blocked_at").order("name").limit(20),
+        search,
+      );
       void q.then(({ data }) => {
         if (!live) return;
         setContacts(((data ?? []) as ContactOption[]).filter((c) => !c.blocked_at));
@@ -151,7 +213,7 @@ export function NewMessageDialog({
       setError(t("chooseContact"));
       return;
     }
-    if (activeChannel === "whatsapp" && !picked.phone) {
+    if (activeChannel === "whatsapp" && !picked.phone && !picked.wa_user_id) {
       setError(t("noNumber", { name: picked.name || t("thisContact") }));
       return;
     }
@@ -202,7 +264,7 @@ export function NewMessageDialog({
         return;
       }
       const created = await findConversation(picked.id, "whatsapp");
-      toast.success(t("started", { name: picked.name || picked.phone || "" }));
+      toast.success(t("started", { name: picked.name || whatsappLabel(picked) }));
       close(false);
       if (created) onOpen(created);
     } catch {
@@ -212,11 +274,14 @@ export function NewMessageDialog({
     }
   };
 
+  // A contact who withholds their number (WhatsApp username): @username, never the opaque BSUID.
+  const whatsappLabel = (c: ContactOption) => c.phone || (c.wa_username ? `@${c.wa_username}` : t("whatsappUser"));
+
   const hint = !picked
     ? t("hintPick")
     : activeChannel === "whatsapp"
-      ? picked.phone
-        ? t("hintWhatsapp", { to: picked.phone })
+      ? picked.phone || picked.wa_user_id
+        ? t("hintWhatsapp", { to: whatsappLabel(picked) })
         : ""
       : t("hintInstagram");
 
@@ -227,6 +292,7 @@ export function NewMessageDialog({
         <DialogContent
           showCloseButton={false}
           className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
+          data-support-area="inbox.new-message"
         >
           <DialogTitle className="sr-only">{t("title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("description")}</DialogDescription>
@@ -237,26 +303,10 @@ export function NewMessageDialog({
               void start();
             }}
           >
-            <div className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
-              {searching ? (
-                <Loader2 className="text-primary size-5 shrink-0 animate-spin" aria-hidden />
-              ) : (
-                <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
-              )}
-              <input
-                type="search"
-                value={search}
-                autoFocus
-                placeholder={t("searchPlaceholder")}
-                aria-label={t("contact")}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setError("");
-                }}
-                className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none! [&::-webkit-search-cancel-button]:hidden"
-              />
-              <kbd className="border-border text-muted-foreground hidden shrink-0 rounded-md border px-1.5 py-0.5 font-sans text-[11px] sm:inline">Esc</kbd>
-            </div>
+            <NewMessageSearchField search={search} searching={searching} notice={notice} onChange={(value) => {
+              setSearch(value);
+              setError("");
+            }} />
 
             {(channels.length > 1 || (activeChannel === "whatsapp" && sendable.length > 1)) && (
               <div className="border-border flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2.5">
@@ -315,7 +365,7 @@ export function NewMessageDialog({
               ) : (
                 contacts.map((c) => {
                   const selected = c.id === contactId;
-                  const name = c.name || c.phone || t("unnamed");
+                  const name = c.name || (c.phone || c.wa_user_id ? whatsappLabel(c) : t("unnamed"));
                   return (
                     <button
                       key={c.id}
@@ -325,11 +375,11 @@ export function NewMessageDialog({
                       onClick={() => {
                         setContactId(c.id);
                         setError("");
-                        if (!c.phone && channels.includes("instagram")) setChannel("instagram");
+                        if (!c.phone && !c.wa_user_id && channels.includes("instagram")) setChannel("instagram");
                       }}
                       onDoubleClick={() => void start()}
                       className={cn(
-                        "flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-2",
+                        "flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors duration-150 focus-visible:outline-2",
                         selected ? "bg-primary/10" : "hover:bg-muted"
                       )}
                     >

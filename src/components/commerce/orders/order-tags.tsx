@@ -48,8 +48,8 @@ export function OrderTags({ orderId, tags, canEdit, onSaved }: {
   }
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-      <Label htmlFor="order-tag">{t("label")}</Label>
+    <div className="space-y-2">
+      <Label htmlFor="order-tag" className="sr-only">{t("label")}</Label>
       {tags.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (

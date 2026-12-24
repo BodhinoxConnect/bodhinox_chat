@@ -24,6 +24,7 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { apiLogsEnabled } from '@/lib/api/logs-config';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { normalizeScopes } from '@/lib/api-keys/scopes';
@@ -66,7 +67,8 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ keys: data ?? [] });
+    // v1.3-o: Settings shows the request log only when the server says it is on.
+    return NextResponse.json({ keys: data ?? [], ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}) });
   } catch (err) {
     return toErrorResponse(err);
   }

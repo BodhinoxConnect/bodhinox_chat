@@ -1,11 +1,14 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { BellOff, CheckCircle2, ChevronDown, CircleDashed, Loader2, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
+import type { ConsentEvent } from '@/lib/contacts/consent-events';
 import { consentView, type ConsentStatus } from '@/lib/contacts/consent-view';
 import type { Contact } from '@/types';
 import { cn } from '@/lib/utils';
@@ -153,7 +156,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
   // since-when line, and the state on the right as the menu for changing it. Recording an
   // opt-in still asks for confirmation below.
   return (
-    <section aria-labelledby="consent-title" data-consent-section={view.status}>
+    <section aria-labelledby="consent-title" data-consent-section={view.status} data-support-area="inbox.contact-sidebar.consent">
       <div className="flex min-h-9 min-w-0 items-center gap-2">
         <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TILE[view.status])}>
           <Icon className="size-3.5" />
@@ -162,7 +165,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
           <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="text-[13px] leading-[18px] font-semibold outline-none" title={t(`hint.${view.status}`)}>
             {t('title')}
           </h3>
-          <p className="text-muted-foreground truncate text-[11px] leading-4" title={caption}>{caption}</p>
+          <p className="text-muted-foreground text-[11px] leading-4">{caption}</p>
         </div>
         {canEdit && !confirming ? (
           <DropdownMenu>
@@ -172,7 +175,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
               aria-label={`${t('title')}: ${t(LABEL[view.status])}`}
               className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
             >
-              <ConsentChip contact={contact} className="h-6 pr-1.5" trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
+              <ConsentChip contact={contact} className="h-6 pe-1.5" trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
             </DropdownMenuTrigger>
             {menuItems}
           </DropdownMenu>
@@ -181,7 +184,75 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
         )}
       </div>
       {confirmBox}
+      <ConsentHistory key={`${contact.id}:${contact.opted_out_at ?? ''}:${contact.opted_in_at ?? ''}`} contactId={contact.id} />
     </section>
+  );
+}
+
+/**
+ * v1.1-i: every recorded change of the contact's consent on all channels, closed until asked for (GET
+ * /api/contacts/[id]/consent/events). Nothing while CONSENT_STATUS_V2_ENABLED is off. Give it a key that changes
+ * with the contact's consent, so a change shows.
+ */
+export function ConsentHistory({ contactId }: { contactId: string }) {
+  const t = useTranslations('Inbox.consent.events');
+  const enabled = useConsentV2();
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [events, setEvents] = useState<ConsentEvent[] | null>(null);
+  const [gone, setGone] = useState(false);
+  if (!enabled || gone) return null;
+
+  const toggle = async () => {
+    setOpen(!open);
+    if (open || events) return;
+    try {
+      const res = await authFetch(`/api/contacts/${encodeURIComponent(contactId)}/consent/events`, { cache: 'no-store' });
+      if (res.status === 404) return setGone(true);
+      if (!res.ok) throw new Error('history');
+      setEvents(((await res.json()) as { events: ConsentEvent[] }).events);
+    } catch {
+      setOpen(false);
+      toast.error(t('loadFailed'));
+    }
+  };
+
+  return (
+    <div className="mt-1.5">
+      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => void toggle()}
+        className="text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center gap-1 rounded-md text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        <ChevronDown className={cn('size-3 transition-transform', !open && '-rotate-90')} aria-hidden />
+        {t('title')}
+      </button>
+      <div id={listId} hidden={!open}>
+        {open && !events && <Loader2 className="text-muted-foreground size-3.5 animate-spin" aria-hidden />}
+        {events && <ConsentEventList events={events} />}
+      </div>
+    </div>
+  );
+}
+
+export function ConsentEventList({ events }: { events: ConsentEvent[] }) {
+  const t = useTranslations('Inbox.consent.events');
+  const format = useFormatter();
+  if (events.length === 0) return <p className="text-muted-foreground text-xs">{t('empty')}</p>;
+  return (
+    <ul className="divide-border divide-y">
+      {events.map((event) => (
+        <li key={event.id} className="flex items-start gap-2 py-1.5 text-xs">
+          <div className="min-w-0 flex-1">
+            <p className="text-foreground">{t(`channel.${event.channel}`)} · {t(`kind.${event.kind}`)}</p>
+            <p className="text-muted-foreground">
+              {format.dateTime(new Date(event.created_at), { dateStyle: 'medium', timeStyle: 'short' })} · {t(`source.${event.source}`)}
+              {event.policy_version && <> · {t('policyVersion', { version: event.policy_version })}</>}
+            </p>
+          </div>
+          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[event.state === 'unknown' ? 'none' : event.state])}>
+            {t(`state.${event.state}`)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -15,8 +15,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
+import { OptionSelect } from "@/components/ui/option-select";
 import { minorToDecimalString } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
 import { OFFLINE_METHODS, recordOfflinePayment, type OfflineMethod } from "./customer-payments-api";
@@ -70,26 +70,19 @@ export function OfflinePaymentDialog({ orderId, currency, dueMinor, open, onOpen
           <SheetDescription>{t("description", { amount: formatMoney(Math.max(dueMinor, 0), currency, { locale }) })}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-        <div className="space-y-3">
-          <div>
-            <Label htmlFor="offline-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount", { currency })}</Label>
-            <Input id="offline-amount" inputMode="decimal" value={amount} maxLength={20} onChange={(e) => setAmount(e.target.value)} />
-          </div>
-          <div>
-            <Label className="mb-1 block text-xs text-muted-foreground">{t("method")}</Label>
-            <Select value={method} items={OFFLINE_METHODS.map((m) => ({ value: m, label: t(`methods.${m}`) }))} onValueChange={(v) => v && setMethod(v as OfflineMethod)}>
-              <SelectTrigger className="w-full" aria-label={t("method")}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {OFFLINE_METHODS.map((m) => <SelectItem key={m} value={m}>{t(`methods.${m}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="offline-reference" className="mb-1 block text-xs text-muted-foreground">{t("reference")}</Label>
-            <Input id="offline-reference" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} />
-          </div>
-          <p className="text-xs text-muted-foreground">{t("help")}</p>
-        </div>
+          <FormRows>
+            <FormRow label={t("amount", { currency })} htmlFor="offline-amount">
+              <Input id="offline-amount" inputMode="decimal" value={amount} maxLength={20} className="w-40 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => setAmount(e.target.value)} />
+            </FormRow>
+            <FormRow label={t("method")}>
+              <OptionSelect fit aria-label={t("method")} value={method} onValueChange={(v) => setMethod(v as OfflineMethod)}
+                options={OFFLINE_METHODS.map((m) => ({ value: m, label: t(`methods.${m}`) }))} />
+            </FormRow>
+            <FormRow label={t("reference")} htmlFor="offline-reference">
+              <Input id="offline-reference" value={reference} maxLength={100} className="w-52 max-w-full border-transparent bg-card" onChange={(e) => setReference(e.target.value)} />
+            </FormRow>
+          </FormRows>
+          <p className="px-1 text-xs text-muted-foreground">{t("help")}</p>
         </div>
         <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>

@@ -7,10 +7,10 @@ const queue = vi.hoisted(() => ({
   claims: 0,
 }));
 vi.mock('./queue', () => ({
-  // Lanes as in claimJob: 'bulk' takes only campaign passes here, 'timers' flow timers, 'inbound' the rest, 'all' any.
+  // Lanes as in claimJob: 'bulk' takes only campaign passes and CRM jobs here, 'timers' flow timers, 'inbound' the rest, 'all' any.
   claimJob: vi.fn(async (lane: string = 'all') => {
     queue.claims += 1;
-    const laneOf = (type: string) => (type === 'broadcast.dispatch' ? 'bulk' : type === 'flow.timer' ? 'timers' : 'inbound');
+    const laneOf = (type: string) => (type === 'broadcast.dispatch' || type === 'crm.sync' ? 'bulk' : type === 'flow.timer' ? 'timers' : 'inbound');
     const index = queue.pending.findIndex((j) => lane === 'all' || laneOf(j.type) === lane);
     return index < 0 ? null : queue.pending.splice(index, 1)[0];
   }),
@@ -20,8 +20,14 @@ vi.mock('./queue', () => ({
 }));
 vi.mock('./handlers', () => ({ handleJob: vi.fn(), scheduleWork: vi.fn() }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => { throw new Error('no database in unit tests'); } }));
+vi.mock('@/lib/ops/error-report', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ops/error-report')>();
+  return { ...actual, reportError: vi.fn(actual.reportError) };
+});
 
 import { runningByLane, runWorkerLoop, workerDrainMs } from './worker-loop';
+import { initErrorReporting, reportError, resetErrorReportingForTests } from '@/lib/ops/error-report';
+import { hashAccountId } from '@/lib/ops/error-scrub';
 import { workerLanes } from './lanes';
 
 const job = (id: string, type = 'automation.resume'): Job =>
@@ -131,6 +137,17 @@ describe('[audit-10/37] concurrent job slots', () => {
     expect(withLaneLock).toHaveBeenCalledWith('conversation:c1', expect.any(Function));
   });
 
+  it('runs a keyed CRM job without the lock, which would pin an uncounted connection per bulk slot', async () => {
+    const { withLaneLock } = await import('./queue');
+    vi.mocked(withLaneLock).mockClear();
+    queue.pending = [{ ...job('crm', 'crm.sync'), lane_key: 'crm:c1' }];
+    const controller = new AbortController();
+    await runWorkerLoop({ signal: controller.signal, heartbeat: false, scheduleWork: null, idleMs: 5, lanes: ['bulk'], handleJob: async () => { controller.abort(); } });
+    expect(withLaneLock).toHaveBeenCalledTimes(1);
+    expect(withLaneLock).toHaveBeenCalledWith(null, expect.any(Function));
+    expect(queue.finished.map((f) => f.id)).toContain('crm');
+  });
+
   it('backs off polling while idle and polls at once again after a job', async () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 300);
@@ -188,5 +205,77 @@ describe('[audit-10/37] concurrent job slots', () => {
     const controller = new AbortController();
     await expect(runWorkerLoop({ signal: controller.signal, heartbeat: false, scheduleWork: null, idleMs: 5, lanes: LANES, handleJob: async () => {} }))
       .rejects.toThrow('database down');
+  });
+});
+
+describe('[v1.1-b] error reports from the worker loop', () => {
+  const TENANT = '11111111-2222-4333-8444-555555555555';
+  const failing = (error: Error, attempts: number, maxAttempts = 5): Job =>
+    ({ ...job('j1', 'broadcast.dispatch'), tenant_id: TENANT, attempts, max_attempts: maxAttempts, payload: { phone: '+919876543210', text: 'customer text' } });
+  const runOnce = async (j: Job, error: Error) => {
+    queue.pending = [j];
+    const controller = new AbortController();
+    await runWorkerLoop({ signal: controller.signal, heartbeat: false, lanes: ['all'], scheduleWork: null, idleMs: 5,
+      handleJob: async () => { controller.abort(); throw error; } });
+  };
+  const named = (name: string) => Object.assign(new Error('Customer +919876543210 said hello'), { name });
+
+  it('a failure with retries left is not reported; the final failure is reported once with job type and account', async () => {
+    await runOnce(failing(new Error('boom'), 1), new Error('boom'));
+    expect(reportError).not.toHaveBeenCalled();
+    const error = new Error('final boom');
+    await runOnce(failing(error, 5), error);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(reportError).toHaveBeenCalledWith(error, { source: 'worker', jobType: 'broadcast.dispatch', accountId: TENANT, final: true });
+    expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
+  });
+
+  it('a LaneBusyError is never reported; an UncertainDispatchError is reported and still finishes as before', async () => {
+    await runOnce(failing(named('LaneBusyError'), 5), named('LaneBusyError'));
+    expect(reportError).not.toHaveBeenCalled();
+    const uncertain = named('UncertainDispatchError');
+    await runOnce(failing(uncertain, 1), uncertain);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
+  });
+
+  it('a scheduling failure is reported with job type schedule', async () => {
+    const controller = new AbortController();
+    const scheduleWork = vi.fn(async () => { controller.abort(); throw new Error('scheduling down'); });
+    await runWorkerLoop({ signal: controller.signal, heartbeat: false, lanes: ['all'], scheduleWork, idleMs: 5, handleJob: vi.fn() });
+    expect(reportError).toHaveBeenCalledWith(expect.any(Error), { source: 'worker', jobType: 'schedule' });
+  });
+
+  it('switch off: the loop logs exactly what it logged before and nothing is sent', async () => {
+    resetErrorReportingForTests();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await runOnce(failing(new Error('final'), 5), new Error('final'));
+    expect(errors.mock.calls).toEqual([['[worker] job failed', { id: 'j1', type: 'broadcast.dispatch', category: 'Error' }]]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    errors.mockRestore(); fetchSpy.mockRestore();
+  });
+
+  it('switch on: the captured event carries job_type, final and a hashed account tag, and no payload or message', async () => {
+    resetErrorReportingForTests();
+    const events: unknown[] = [];
+    const sdk = { init: vi.fn(), captureEvent: vi.fn((event: unknown) => { events.push(event); return 'id'; }), flush: vi.fn(async () => true) };
+    const before = { monitor: process.listeners('uncaughtExceptionMonitor'), rejection: process.listeners('unhandledRejection') };
+    await initErrorReporting('web', { env: { ERROR_TRACKING_ENABLED: 'true', ERROR_TRACKING_DSN: 'https://key@errors.example.com/1' },
+      createSink: async () => sdk as never });
+    try {
+      await runOnce(failing(new Error('Customer +919876543210 said hello'), 5), new Error('Customer +919876543210 said hello'));
+      expect(events).toHaveLength(1);
+      const text = JSON.stringify(events[0]);
+      expect(events[0]).toMatchObject({ tags: { source: 'worker', job_type: 'broadcast.dispatch', final: 'true', account: hashAccountId(TENANT) } });
+      expect(text).not.toContain(TENANT);
+      expect(text).not.toContain('9876543210');
+      expect(text).not.toContain('customer text');
+      expect(text).not.toContain('said hello');
+    } finally {
+      for (const l of process.listeners('uncaughtExceptionMonitor')) if (!before.monitor.includes(l)) process.off('uncaughtExceptionMonitor', l);
+      for (const l of process.listeners('unhandledRejection')) if (!before.rejection.includes(l)) process.off('unhandledRejection', l);
+      resetErrorReportingForTests();
+    }
   });
 });

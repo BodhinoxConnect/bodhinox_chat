@@ -7,7 +7,7 @@
  * are sent as mentions. Ctrl/Cmd+Enter saves.
  */
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -73,6 +73,16 @@ export function NotesComposer({
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? body.length);
 
+  /** Where the caret goes once a picked mention's text is in the textarea. */
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null || !ref.current) return;
+    pendingCaret.current = null;
+    ref.current.focus();
+    ref.current.setSelectionRange(at, at);
+  }, [body]);
+
   const pick = (member: MentionMember) => {
     if (!mention) return;
     const next = insertMention(body, mention.start, caret, member.name);
@@ -80,10 +90,10 @@ export function NotesComposer({
     setCaret(next.caret);
     setPicked((prev) => new Map(prev).set(member.id, member.name));
     setHighlight(0);
-    requestAnimationFrame(() => {
-      ref.current?.focus();
-      ref.current?.setSelectionRange(next.caret, next.caret);
-    });
+    // Put the caret after the mention in the same commit as the new text (layout effect below),
+    // never a frame later: on a busy page a deferred move lands after the next keystrokes and
+    // scatters what the user typed after the mention.
+    pendingCaret.current = next.caret;
   };
 
   const save = async () => {
@@ -145,7 +155,7 @@ export function NotesComposer({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
-        className="max-h-48 resize-none"
+        className="customer-text max-h-48 resize-none"
         onChange={(event) => {
           setBody(event.target.value);
           setCaret(event.target.selectionStart ?? event.target.value.length);
@@ -161,7 +171,7 @@ export function NotesComposer({
           id={listId}
           role="listbox"
           aria-label={t("mentionList")}
-          className="absolute bottom-full left-0 z-20 mb-1 max-h-56 w-full max-w-xs overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+          className="absolute bottom-full start-0 z-20 mb-1 max-h-56 w-full max-w-xs overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md"
         >
           {suggestions.map((member, index) => (
             <li

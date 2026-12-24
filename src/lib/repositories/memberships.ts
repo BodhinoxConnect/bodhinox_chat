@@ -1,7 +1,10 @@
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { ContractError } from '@/lib/data/contracts';
 import type { AccountRole } from '@/lib/auth/roles';
+import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { forgetCachedSessions } from '@/lib/auth/session-cache';
+import { unapprovedDevice } from '@/lib/auth/device-trust';
+import { applyPolicyToMovedSession } from '@/lib/auth/mfa-policy';
 import type {
   QueryResult,
   Row,
@@ -42,7 +45,9 @@ export async function leaveAccount(context: {
   accountId: string;
   sessionId: string;
 }): Promise<{ nextAccountId: string }> {
+  const ip = await currentRequestIp();
   return getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     const memberships = await tx.$queryRawUnsafe<Row[]>(
       'SELECT role FROM account_memberships WHERE user_id=$1::uuid AND account_id=$2::uuid FOR UPDATE',
       context.userId,
@@ -60,6 +65,9 @@ export async function leaveAccount(context: {
     const next = others[0]?.account_id as string | undefined;
     if (!next)
       throw new ContractError('This is your only workspace; delete your account instead', 'last_workspace', 409);
+    // The session moves there, so "Approve new devices" applies as it does to a switch (v1.4-p).
+    if (await unapprovedDevice(tx, context.sessionId, next))
+      throw new ContractError('Your next workspace approves new devices. Switch to it first, then leave this one.', 'device_approval_required', 403);
     await tx.$executeRawUnsafe(
       'DELETE FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid',
       context.accountId,
@@ -82,6 +90,7 @@ export async function leaveAccount(context: {
       context.accountId
     );
     if (moved !== 1) throw new ContractError('Authentication required', '42501', 401);
+    await applyPolicyToMovedSession(tx, context.sessionId, context.userId, next);
     await tx.$executeRawUnsafe(
       'INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata) VALUES($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)',
       context.accountId,
@@ -110,7 +119,9 @@ export async function executeMembershipRpc(
     return { data: await peekInvitation(args.p_token_hash), error: null };
   if (!context.userId)
     throw new ContractError('Authenticated identity required', '42501', 401);
+  const ip = await currentRequestIp();
   const data = await getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     if (name === 'redeem_invitation') {
       validateInviteHash(args.p_token_hash);
       const invites = await tx.$queryRawUnsafe<Row[]>(

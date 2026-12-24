@@ -12,11 +12,15 @@ import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
+import { cn } from '@/lib/utils';
 import type { Slot } from '@/lib/appointments/types';
 import { SlotSelector } from './slot-selector';
 import { apiRequest, useFailureText, type AppointmentConfig } from './shared';
+
+/** A menu at the end of a grouped row: no box of its own. */
+const rowSelect = cn(groupedControl, 'min-h-9 w-auto min-w-0 gap-1.5 text-end leading-5 whitespace-normal *:data-[slot=select-value]:block *:data-[slot=select-value]:text-end *:data-[slot=select-value]:line-clamp-none data-[size=default]:h-auto pointer-coarse:min-h-11 pointer-coarse:data-[size=default]:h-auto pe-1 text-[15px] text-muted-foreground');
 
 /** Locations offering a service, and whether it is pooled there (pure; tested). */
 export function offeringChoices(config: Pick<AppointmentConfig, 'offerings' | 'locations' | 'staff'>, serviceId: string) {
@@ -94,48 +98,50 @@ export function NewAppointmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) reset(); onOpenChange(v); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>{t('create.title')}</DialogTitle></DialogHeader>
-        <div className="space-y-3 text-sm">
-          <div className="space-y-1">
-            <Label htmlFor="appt-contact">{t('create.contact')}</Label>
-            <ContactPicker id="appt-contact" value={contact} onChange={setContact} placeholder={t('create.contactSearch')} disabled={busy} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
-              <Label htmlFor="appt-service">{t('create.service')}</Label>
-              <OptionSelect id="appt-service" value={serviceId}
+      {/* With the contact already chosen, start at the service: focusing the contact opens its search. */}
+      <DialogContent initialFocus={() => (contact ? document.getElementById('appt-service') : null) ?? true} className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-xl">
+        <DialogHeader className="px-4 pt-4 pb-3 pe-12"><DialogTitle className="text-[17px] font-semibold">{t('create.title')}</DialogTitle></DialogHeader>
+        {/* The minimum height leaves room for the customer search results, which open over the rows. */}
+        <div className="slim-scroll min-h-[min(24rem,55vh)] flex-1 space-y-6 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-5">
+          <GroupedList className="*:data-[slot=grouped-list-group]:overflow-visible">
+            <GroupedListField stacked htmlFor="appt-contact" label={t('create.contact')}>
+              <div className="-mx-2 [&_input]:border-transparent! [&_input]:bg-transparent!">
+                <ContactPicker id="appt-contact" value={contact} onChange={setContact} placeholder={t('create.contactSearch')} disabled={busy} />
+              </div>
+            </GroupedListField>
+          </GroupedList>
+          <GroupedList footer={preferred ? ts('requestedTime', {
+            when: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+              .format(new Date(`${preferred.date}T${preferred.time}:00Z`)),
+          }) : services.length === 0 ? t('create.noServices') : undefined}>
+            <GroupedListField htmlFor="appt-service" label={t('create.service')}>
+              <OptionSelect id="appt-service" value={serviceId} disabled={services.length === 0} className={rowSelect}
                 onValueChange={(v) => { setServiceId(v); setLocationId(''); setStaffId(''); setSlot(null); }}
-                options={[{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: s.name }))]} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="appt-location">{t('create.location')}</Label>
-              <OptionSelect id="appt-location" value={locationId} disabled={!serviceId}
+                options={[{ value: '', label: t('create.choose') }, ...services.map((s) => ({ value: s.id, label: s.name }))]} />
+            </GroupedListField>
+            <GroupedListField htmlFor="appt-location" label={t('create.location')}>
+              <OptionSelect id="appt-location" value={locationId} disabled={!serviceId} className={rowSelect}
                 onValueChange={(v) => { setLocationId(v); setStaffId(''); setSlot(null); }}
-                options={[{ value: '', label: '—' }, ...choices.locations.map((l) => ({ value: l.id, label: l.name }))]} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="appt-staff">{t('create.practitioner')}</Label>
-              <OptionSelect id="appt-staff" value={staffId} disabled={!locationId || staffHere.length === 0}
+                options={[{ value: '', label: t('create.choose') }, ...choices.locations.map((l) => ({ value: l.id, label: l.name }))]} />
+            </GroupedListField>
+            <GroupedListField htmlFor="appt-staff" label={t('create.practitioner')}>
+              <OptionSelect id="appt-staff" value={staffId} disabled={!locationId || staffHere.length === 0} className={rowSelect}
                 onValueChange={(v) => { setStaffId(v); setSlot(null); }}
                 options={[{ value: '', label: staffHere.length ? t('schedule.anyStaff') : t('schedule.pool') }, ...staffHere.map((s) => ({ value: s.id, label: s.display_name }))]} />
-            </div>
-          </div>
-          {preferred && (
-            <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-              {ts('requestedTime', {
-                when: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
-                  .format(new Date(`${preferred.date}T${preferred.time}:00Z`)),
-              })}
-            </p>
-          )}
+            </GroupedListField>
+          </GroupedList>
           {serviceId && locationId && (
-            <SlotSelector key={`${serviceId}|${locationId}|${staffId}`} query={{ serviceId, locationId, staffId }} value={slot} onChange={setSlot}
-              disabled={busy} preferred={preferred} />
+            <GroupedList>
+              <div className="min-w-0 px-4 py-3">
+                <SlotSelector key={`${serviceId}|${locationId}|${staffId}`} query={{ serviceId, locationId, staffId }} value={slot} onChange={setSlot}
+                  disabled={busy} preferred={preferred} />
+              </div>
+            </GroupedList>
           )}
         </div>
-        <DialogFooter>
-          <Button type="button" disabled={busy || !slot || !contactId} onClick={() => void book()}>{t('create.book')}</Button>
+        <DialogFooter className="mx-0 mb-0 flex-row justify-end border-t-0">
+          <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>{t('create.cancel')}</DialogClose>
+          <Button type="button" disabled={busy || !slot || !contactId} onClick={() => void book()}>{t('create.title')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

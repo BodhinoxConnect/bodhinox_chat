@@ -112,7 +112,7 @@ function PricesContent() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.ai.prices">
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={canEdit} />
       {error ? <ConsoleError message={t('loadFailed')} onRetry={retry} error={error} /> : null}
       {!data && !error && <CardSkeleton count={2} />}

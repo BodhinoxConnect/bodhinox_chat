@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { offersRfm, segmentFields, spendToMinor } from './segment-builder-dialog';
+
+describe('segment builder fields', () => {
+  it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
+    expect(segmentFields(false)).not.toContain('consent');
+    expect(segmentFields(true)).toContain('consent');
+    expect(segmentFields(true).filter((f) => f !== 'consent')).toEqual(segmentFields(false));
+  });
+  it('offer "Chat link" only while the v1.3-j build switch is on, or for a segment that has it', () => {
+    expect(segmentFields(true)).not.toContain('chat_link');
+    expect(segmentFields(true, true).filter((f) => f !== 'chat_link')).toEqual(segmentFields(true));
+    expect(segmentFields(true, true)).toContain('chat_link');
+  });
+  it('offer "Best customers" only when the v1.4-i groups are on, or for a segment that has it', () => {
+    expect(segmentFields(false, false)).not.toContain('shop_rfm');
+    expect(segmentFields(false, false, false)).not.toContain('shop_rfm');
+    expect(segmentFields(false, false, true)).toEqual([...segmentFields(false, false), 'shop_rfm']);
+    const using = { filter: { conditions: [{ field: 'shop_rfm' as const, op: 'in_any' as const, groups: ['lost' as const] }] } };
+    const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
+    expect([offersRfm(false, null), offersRfm(false, other), offersRfm(false, using), offersRfm(true, null)]).toEqual([false, false, true, true]);
+  });
+  it("save shop spend in the shop currency's smallest unit", () => {
+    expect(['1250.50', '19.99', '1000', '', '-5'].map((v) => spendToMinor(v, 'INR'))).toEqual([125050, 1999, 100000, 0, 0]);
+    expect([spendToMinor('5000', 'JPY'), spendToMinor('1.234', 'KWD')]).toEqual([5000, 1234]);
+  });
+});

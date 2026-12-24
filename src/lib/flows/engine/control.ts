@@ -1,5 +1,6 @@
 // Flow engine, control group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { conversionValue, isConversionEventName } from "../conversion-node";
@@ -8,6 +9,7 @@ import { isCurrencyCode } from "@/lib/commerce/money";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { flowAiTurnStarted, runFlowAiReply } from "@/lib/ai/flow-reply";
+import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPauseEndsAt } from "@/lib/ai/phone-app";
 import { AI_REPLY_LIMITS, aiReplyMaxTurns } from "../ai-reply-node";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
@@ -22,11 +24,14 @@ import { runChannel } from "../channel-send";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { workspaceValuesFor } from "@/lib/workspace/attributes";
 import { type AiReplyNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound, type SmartDelayNodeConfig } from "../types";
+import { timerKey, type TimerKind } from "../timer-key";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { closureForActiveRun, nodeTimeout } from "./helpers";
 import { type AdminClient, loadFlow, loadRunGraph, logEvent, storedInstagramUsername } from "./run";
 import { errorDetail, withoutAppointmentState } from "./commerce";
 import { advanceFromNodeKey, claimReplyTransition, closeActiveRun, lostReplyRace, mergeWaitingRunVars } from "../engine";
 import { startFlowById } from "./start";
+import { handleFailedRun } from "./failure";
 
 /**
  * Tiny `{{vars.foo}}` (and `{{workspace.key}}`) interpolation. Used by send_message + collect_input
@@ -137,6 +142,14 @@ export async function aiReplyTurn(
     await endRun(db, run.id, "failed", reason);
     return { next: null, ended: true };
   }
+  if (outcome.kind === "unavailable" && outcome.reason === "phone_app_reply") {
+    // v1.1-c: the owner answered this chat from the phone app. The step keeps
+    // waiting (the caller schedules the reply timeout) instead of leaving by its
+    // hand-over port; the next customer message after the pause ends is answered.
+    // A reply timeout that falls inside the pause is moved past it (handleFlowTimer).
+    await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
+    return { next: null };
+  }
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
     ? { reason: outcome.reason, score: outcome.score, turn: answerNumber, citations: outcome.citations }
     : { reason: outcome.reason, turn: answerNumber });
@@ -196,7 +209,9 @@ export async function continueAiReplyNode(
 /**
  * Ends a run that is still active. A run an agent paused or the sweep timed
  * out meanwhile keeps that ending (and emits no flow.completed). Returns
- * whether this call ended the run.
+ * whether this call ended the run. A run this call ends 'failed' is handed to
+ * the team with one holding message and alerts admins (handleFailedRun, once
+ * per run: only the caller that moved it off 'active' gets here; never throws).
  */
 export async function endRun(
   db: AdminClient,
@@ -214,7 +229,7 @@ export async function endRun(
     })
     .eq("id", runId)
     .eq("status", "active")
-    .select("id,account_id,flow_id,contact_id,conversation_id,vars,user_id");
+    .select("id,account_id,flow_id,contact_id,conversation_id,vars,user_id,run_kind");
   if (error) throw new Error("Flow run end failed");
   const row = (data as Record<string, unknown>[] | null)?.[0];
   if (!row) return false;
@@ -222,6 +237,7 @@ export async function endRun(
   // cancelled (opted out, window closed, stopped), failed, handed off, timed out
   // or ended because its own Actions step paused automations.
   if (status === "completed" && reason !== "automations_paused") await startQueuedFlows(row);
+  if (status === "failed") await handleFailedRun(db, row, reason);
   if (status !== "completed") return true;
   // Best-effort: the run already ended and its messages went out, so a
   // failed enqueue must not mark the inbound stage uncertain.
@@ -291,12 +307,6 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
 // does nothing.
 // ============================================================
 
-export type TimerKind = "delay" | "timeout";
-
-export function timerKey(runId: string, seq: number, kind: TimerKind, nodeKey: string): string {
-  return `flow-timer:${runId}:${seq}:${kind}:${nodeKey}`;
-}
-
 /**
  * Parks the run on `node` until its delay ends. The job is queued
  * before the run moves, so a crash in between leaves at worst a timer
@@ -307,8 +317,11 @@ export async function scheduleDelay(
   run: FlowRunRow,
   node: FlowNodeRow,
   seconds: number,
+  /** Waiting for a comment DM slot (LIMIT_WAIT_VAR), not an ordinary delay. */
+  limitWait = false,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;
+  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: limitWaitMark(run.id, seq) } } : {};
   const until = new Date(Date.now() + seconds * 1000);
   try {
     await enqueueJob("flow.timer", { runId: run.id, nodeKey: node.node_key, seq, kind: "delay" }, {
@@ -333,6 +346,7 @@ export async function scheduleDelay(
       delay_until: until.toISOString(),
       wait_until: null,
       last_advanced_at: new Date().toISOString(),
+      ...vars,
     })
     .eq("id", run.id)
     .eq("status", "active")
@@ -350,14 +364,14 @@ export async function scheduleDelay(
     await logEvent(db, run.id, "error", node.node_key, { reason: "lost_race_during_delay" });
     return "lost";
   }
-  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString() });
+  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString(), ...vars });
   await logEvent(db, run.id, "delay_scheduled", node.node_key, { seconds, until: until.toISOString() });
   return "scheduled";
 }
 
 /** After a node starts waiting for a reply, queues its timeout (if any). Best-effort: the stale sweep is the backstop. */
 export async function scheduleReplyTimeout(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
-  const timeout = nodeTimeout(node.config);
+  const timeout = nodeTimeout(node.config, node.node_type);
   if (!timeout) return;
   const seq = run.transition_seq ?? 0;
   try {
@@ -405,7 +419,7 @@ export async function handleFlowTimer(payload: {
   if (!due && !claimedEarlier) return "stale";
   const { flow, nodes } = await loadRunGraph(db, run);
   const timer = nodes.get(payload.nodeKey);
-  const timeout = timer ? nodeTimeout(timer.config) : null;
+  const timeout = timer ? nodeTimeout(timer.config, timer.node_type) : null;
   const resumeAt = payload.kind === "delay" ? payload.nodeKey : timeout?.next;
   if (!due && (!resumeAt || run.current_node_key !== resumeAt)) return "stale";
   const now = new Date();
@@ -423,10 +437,32 @@ export async function handleFlowTimer(payload: {
     await closeActiveRun(db, run, closure, now);
     return "fired";
   }
+  // v1.1-c (switch on): an ai_reply step whose reply timeout fell inside a
+  // phone-app pause keeps waiting. Its timeout is queued again to run its full
+  // length from the pause end, so the next customer message after the pause
+  // is still answered. Any other pause, a block or a hand-over cancels below.
+  if (due && payload.kind === "timeout" && timer?.node_type === "ai_reply" && timeout && run.conversation_id && contact
+      && !(contact as { blocked_at?: string | null }).blocked_at && aiOnPhoneAppNumbersEnabled()) {
+    const pauseEnd = await phoneAppReplyPauseEndsAt(run.account_id, run.conversation_id);
+    if (pauseEnd) {
+      await enqueueJob("flow.timer", { runId: run.id, nodeKey: payload.nodeKey, seq: payload.seq, kind: "timeout" }, {
+        tenantId: run.account_id,
+        runAt: new Date(pauseEnd.getTime() + timeout.minutes * 60_000),
+        dedupeKey: `${timerKey(run.id, payload.seq, "timeout", payload.nodeKey)}:phone-app:${pauseEnd.getTime()}`,
+      });
+      await logEvent(db, run.id, "delay_scheduled", payload.nodeKey, { reason: "phone_app_reply", pause_until: pauseEnd.toISOString() });
+      return "stale";
+    }
+  }
   // An agent took over or the contact was blocked while the run waited: no more bot messages.
   if (!run.conversation_id || !contact || (contact as { blocked_at?: string | null }).blocked_at ||
       (await botRepliesPaused(run.account_id, run.conversation_id))) {
     await endRun(db, run.id, "cancelled", "bot_paused_during_wait");
+    return "fired";
+  }
+  // v1.1-i: opted out of every automated message while the run waited.
+  if (await automatedConsentRefusal(run.account_id, { conversationId: run.conversation_id }, "automated")) {
+    await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "fired";
   }
   // Stage 5: unsubscribed on Instagram while the run waited (a smart delay, a reply delay): nothing more is sent.
@@ -459,7 +495,9 @@ export async function handleFlowTimer(payload: {
     const vars = timer?.node_type === "book_appointment" && APPOINTMENT_STATE_VAR in run.vars ? withoutAppointmentState(run.vars) : null;
     if (!(await claimReplyTransition(db, run, timeout.next, vars ? { vars } : {}))) return "stale";
     if (vars) run.vars = vars;
-    await logEvent(db, run.id, "timeout", payload.nodeKey, { reason: "node_timeout", minutes: timeout.minutes });
+    await logEvent(db, run.id, "timeout", payload.nodeKey, timeout.expired
+      ? { reason: "answer_expired", hours: timeout.minutes / 60 }
+      : { reason: "node_timeout", minutes: timeout.minutes });
   }
   await advanceFromNodeKey(db, run, timeout.next, nodes);
   return "fired";
@@ -510,11 +548,12 @@ export async function runConversionEvent(run: FlowRunRow, node: FlowNodeRow): Pr
  * answer (':ok'). Skipped actions are logged with a reason code, the ones that
  * ran with their types only (never a value).
  */
-export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, raw: unknown, suffix: "" | ":ok"): Promise<ActionsResult> {
+export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, raw: unknown, suffix: "" | ":ok",
+  nodes?: ReadonlyMap<string, FlowNodeRow>): Promise<ActionsResult> {
   const actions = actionList(raw);
   const flowName = actions.some((a) => a.type === "notify_team") ? (await loadFlow(db, run.flow_id))?.name ?? "" : "";
   const result = await runActions({
-    db, run, nodeKey: node.node_key, channel: await runChannel(run), flowName, cursorSuffix: suffix,
+    db, run, nodeKey: node.node_key, channel: await runChannel(run), flowName, cursorSuffix: suffix, nodes,
     interpolate: async (text) => interpolateVars(text, run.vars, await textValues(run, text)),
   }, actions);
   for (const s of result.skipped) {

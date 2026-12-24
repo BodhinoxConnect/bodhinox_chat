@@ -3,6 +3,8 @@
 // in the browser (a zero denominator gives "-", never a fake 0), and the
 // platform order and colours of the split.
 
+import { activeRegion } from '@/lib/format/region';
+
 export type RangePreset = 'last_7d' | 'last_30d' | 'last_90d' | 'custom';
 
 export interface AdsRange {
@@ -54,12 +56,14 @@ export function formatPercent(value: number | null): string {
   return value === null ? '-' : `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
 }
 
-/** Amount in the ad account currency when known, else a plain number. */
-export function formatMoneyValue(value: number | null, currency: string | null): string {
+/** Amount in the ad account currency when known, else a plain number. `headline` drops the cents of amounts from 1,000 up, so a tile fits one line. */
+export function formatMoneyValue(value: number | null, currency: string | null, headline = false): string {
   if (value === null) return '-';
+  const digits = headline && Math.abs(value) >= 1000 ? { maximumFractionDigits: 0 } : {};
   if (currency && /^[A-Z]{3}$/.test(currency)) {
     try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value);
+      // Rupees are grouped in lakhs, like everywhere else in the app.
+      return new Intl.NumberFormat(activeRegion() ?? (currency === 'INR' ? 'en-IN' : undefined), { style: 'currency', currency, ...digits }).format(value);
     } catch {
       // Unknown currency code: fall through to a plain number.
     }

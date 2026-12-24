@@ -15,8 +15,12 @@ export interface FlowCustomField {
   field_name: string;
 }
 
+const WAITING: never[] = [];
+/** Whether a list from these hooks is still on its way, so "nothing here" is not said too soon. */
+export const stillLoading = (items: readonly unknown[]) => items === WAITING;
+
 function useLoaded<T>(load: () => Promise<T[]>): T[] {
-  const [items, setItems] = useState<T[]>([]);
+  const [items, setItems] = useState<T[]>(WAITING);
   useEffect(() => {
     let cancelled = false;
     load().then((loaded) => !cancelled && setItems(loaded)).catch(() => {});
@@ -70,6 +74,7 @@ export interface FlowTemplate {
   template_kind?: TemplateKind | null;
   cards?: Array<{ header_media_url?: string; body_text: string; buttons?: Array<{ type: string; url?: string }> }> | null;
   lto?: { text: string; has_expiration: boolean } | null;
+  message_send_ttl_seconds?: number | null;
 }
 
 /**
@@ -105,7 +110,7 @@ export interface FlowMember {
 async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
   try {
     const { data, error } = await createClient().from<FlowTemplate>("message_templates")
-      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto").eq("status", "APPROVED").order("name");
+      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];

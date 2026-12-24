@@ -9,8 +9,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Loader2, ShoppingBag, Unplug } from "lucide-react";
+import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -23,6 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
+import { storeOrderTriggersOn } from "@/lib/commerce/store-order";
+import { CommerceFollowupsEditor } from "./commerce-followups-editor";
 import { NumberSelect } from "./numbers/number-select";
 import { useWhatsAppNumbers } from "./numbers/use-whatsapp-numbers";
 import { GroupedListRow } from "@/components/ui/grouped-list";
@@ -174,10 +177,10 @@ export function ShopifyCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={<span className="inline-flex items-center gap-2"><ShoppingBag className="size-4" /> {t("title")}</span>}
+        actionAt="row"
         footer={t("description")}
         action={state?.configured && !installed && canEdit ? (
-          <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} {t("connect")}
           </Button>
         ) : undefined}
@@ -213,6 +216,13 @@ export function ShopifyCard() {
                 control={<Switch checked={store.marketing_opt_in_only} onCheckedChange={(v: boolean) => void setOptIn(v)} disabled={!canEdit || busy} aria-label={t("optInOnly")} />}
               />
             )}
+            {installed && storeOrderTriggersOn() && (
+              <SettingsBlock>
+                <p className="text-xs text-muted-foreground">
+                  {t("ordersSaved")} <Link href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</Link>
+                </p>
+              </SettingsBlock>
+            )}
           </>
         )}
       </SettingsGroup>
@@ -233,6 +243,7 @@ export function ShopifyCard() {
               onSaved={(rule) => setState((s) => s && { ...s, rules: [...s.rules.filter((r) => r.event !== rule.event), rule] })}
             />
           ))}
+          <CommerceFollowupsEditor key={String(state.rules.some((r) => r.event === "checkout_abandoned"))} source="shopify" fields={state.fields} fieldLabel={(f) => t(`fields.${f}`)} />
         </section>
       )}
     </div>
@@ -285,15 +296,16 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
   const eventName = t(`events.${rule.event}`);
   return (
     <SettingsGroup
+      actionAt="row"
       title={<span className="inline-flex items-center gap-2">{eventName}{rule.event === "checkout_abandoned" && <Badge variant="outline" className="normal-case">{t("marketingBadge")}</Badge>}</span>}
       action={canEdit ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
           {saving && <Loader2 className="size-3.5 animate-spin" />} {t("saveRule")}
         </Button>
       ) : undefined}
     >
       <SettingsSwitchRow
-        title={eventName}
+        title={t("sendThisMessage")}
         control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
           aria-label={t("enableEvent", { event: eventName })} />}
       />

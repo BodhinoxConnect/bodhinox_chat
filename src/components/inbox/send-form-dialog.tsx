@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { InlineError } from "@/components/ui/inline-error";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
@@ -62,19 +63,25 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   // One id per send: a double click or a retry after an unknown outcome
   // never sends twice; a definite refusal gets a new one (see above).
   const [requestId, setRequestId] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!open) return;
     setRequestId(crypto.randomUUID());
     let cancelled = false;
     authFetch("/api/whatsapp/forms", { cache: "no-store" })
-      .then(async (res) => (res.ok ? ((await res.json()) as { forms?: PublishedForm[] }).forms ?? [] : []))
-      .catch(() => [] as PublishedForm[])
-      .then((list) => !cancelled && setForms(list.filter((f) => f.status === "published")));
+      .then(async (res) => (res.ok ? ((await res.json()) as { forms?: PublishedForm[] }).forms ?? [] : null))
+      .catch(() => null)
+      .then((list) => {
+        if (cancelled) return;
+        setFailed(!list);
+        if (list) setForms(list.filter((f) => f.status === "published"));
+      });
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const ready = Boolean(formId && body.trim() && cta.trim() && requestId) && !sending;
 
@@ -122,11 +129,11 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   const row = "flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]";
   const rowLabel = "text-muted-foreground w-20 shrink-0 text-[13px]";
   const bare = "h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground";
-  const count = "text-muted-foreground/70 shrink-0 text-[11px] tabular-nums";
+  const count = "text-muted-foreground shrink-0 text-[11px] tabular-nums";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-3xl">
-        <DialogHeader className="flex-row items-center gap-3 pr-8">
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
             <ClipboardList className="size-[18px]" />
           </span>
@@ -136,11 +143,12 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
           </div>
         </DialogHeader>
 
-        <div className="@container -mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1 slim-scroll">
+        {/* Beside the form the window grows until the whole phone shows. */}
+        <div className="@container -mx-1 max-h-[64vh] sm:max-h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain px-1 slim-scroll">
           <div className="flex flex-col gap-4 @2xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="space-y-1">
-                <label htmlFor="send-form-form" className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("form")}</label>
+                <label htmlFor="send-form-form" className="text-muted-foreground px-1 text-xs font-semibold">{t("form")}</label>
                 <Select value={formId} items={(forms ?? []).map((f) => ({ value: f.id, label: f.name }))} onValueChange={(v) => setFormId(v ?? "")}>
                   <SelectTrigger id="send-form-form" className="!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] h-10 w-full rounded-2xl border-transparent px-3 text-[13px]">
                     <SelectValue placeholder={t("pickForm")} />
@@ -149,11 +157,12 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
                     {(forms ?? []).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {forms !== null && forms.length === 0 && <p className="text-muted-foreground px-1 text-[12px]">{t("noForms")}</p>}
+                {failed && <InlineError className="py-3" onRetry={() => setAttempt((n) => n + 1)} />}
+                {!failed && forms !== null && forms.length === 0 && <p className="text-muted-foreground px-1 text-[12px]">{t("noForms")}</p>}
               </div>
 
               <div className="space-y-1">
-                <p className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("preview")}</p>
+                <p className="text-muted-foreground px-1 text-xs font-semibold">{t("preview")}</p>
                 <div data-send-form-fields className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl">
                   <label className={row}>
                     <span className={rowLabel}>{tI("headerShort")}</span>
@@ -165,7 +174,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
                     <textarea id="send-form-body" aria-label={t("body", { max: BODY_MAX })} value={body} maxLength={BODY_MAX} rows={3}
                       onChange={(e) => setBody(e.target.value)} placeholder={t("bodyShort")}
                       className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-16 w-full resize-none bg-transparent text-[13px] leading-5 outline-none" />
-                    <p className={cn("text-right text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
+                    <p className={cn("text-end text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                       {BODY_MAX - body.length}
                     </p>
                   </div>
@@ -207,7 +216,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
         <DialogFooter className="gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
           <Button className="rounded-full" onClick={() => void send()} disabled={!ready}>
-            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
             {t("send")}
           </Button>
         </DialogFooter>

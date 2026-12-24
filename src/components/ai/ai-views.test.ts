@@ -62,6 +62,24 @@ describe('agents tab', () => {
     expect(formToBody({ ...form, quickReplies: ['A', 'a', ''] }, { isDefault: false, takenNames: [] })).toEqual({ ok: false, errors: { quickReplies: true } })
   })
 
+  it('carries Answer voice notes only when the deployment offers it (off for a new agent)', () => {
+    expect(formFrom(null).answerVoiceNotes).toBe(false)
+    const form = formFrom(view({ answer_voice_notes: true }))
+    expect(form.answerVoiceNotes).toBe(true)
+    const body = (voice?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], voice }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ answer_voice_notes: true })
+    expect(body(false)).not.toHaveProperty('answer_voice_notes')
+    expect(body()).toEqual(body(false))
+  })
+
+  it('carries Buttons and ready-made messages only when the deployment offers it', () => {
+    expect(formFrom(null).richReplies).toBe(false)
+    const form = formFrom(view({ rich_replies: true }))
+    const body = (richReplies?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], richReplies }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ rich_replies: true })
+    expect(body()).not.toHaveProperty('rich_replies')
+  })
+
   it('lets the default agent keep empty instructions', () => {
     expect(formToBody(formFrom(view({ is_default: true, instructions: null })), { isDefault: true, takenNames: [] }).ok).toBe(true)
   })
@@ -141,5 +159,30 @@ describe('draftFromSentence', () => {
     expect(draftFromSentence('A friendly helper for our bakery')?.role).toBe('support')
     expect(draftFromSentence('Our bakery')).toEqual({ role: 'general', channels: ['whatsapp'], goal: 'Our bakery' })
     expect(draftFromSentence('   ')).toBeNull()
+  })
+})
+
+describe('hand-over choices (v1.5-c)', () => {
+  const PERSON = '33333333-3333-4333-8333-333333333333'
+  const agent = view({ handoff_rules: { keywords: [], on_low_confidence: true, confidence_threshold: 0.5, max_turns_before_handoff: 6,
+    handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } })
+  const opts = { isDefault: false, takenNames: [] }
+
+  it('are sent only when the deployment offers them', () => {
+    const rules = (fallback?: boolean) => {
+      const built = formToBody(formFrom(agent), { ...opts, fallback })
+      return built.ok ? Object.keys(built.body.handoff_rules as object) : []
+    }
+    expect(rules()).toEqual(['keywords', 'max_turns_before_handoff', 'on_low_confidence', 'on_no_knowledge'])
+    expect(rules(true)).toHaveLength(9)
+    expect(formToBody(formFrom(agent), { ...opts, fallback: true }))
+      .toMatchObject({ body: { handoff_rules: { handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } } })
+  })
+
+  it('an incomplete choice blocks saving only when they are shown', () => {
+    const form = formFrom(agent)
+    const broken = { ...form, handoff: { ...form.handoff, message: ' ' } }
+    expect(formToBody(broken, { ...opts, fallback: true })).toEqual({ ok: false, errors: { handoff: true } })
+    expect(formToBody(broken, opts).ok).toBe(true)
   })
 })

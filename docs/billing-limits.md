@@ -50,6 +50,10 @@ these versions and queued the downgrade archive for each moved workspace):
 | `advanced_reports` | off | off | on | on | on | `/api/analytics` team, agents, campaigns and campaign comparison; saved reports, report files, schedules and share links (`/api/analytics/reports*`, `/api/reports/shared/*`). The analytics overview and conversations stay. A due scheduled report is paused instead of sent (`pause_reason` `plan`, shown on the schedule; resume after upgrading); pausing and deleting schedules and saved reports stay allowed |
 | `member_channel_access` | off | off | on | on | on | restricting a member to some channels (`setMemberChannels`, mode `selected`). Stored restrictions stay enforced; opening a member up to every channel stays allowed |
 | `audit_log` | off | off | off | on | on | reading `/api/audit-log` and its export; rows are always written |
+| `web_chat` | off | off | off | off | off | V1.2 website chat (`20270204200000_web_chat_tables`, behind `WEBCHAT_ENABLED`): creating a website chat widget and changing one (`createWidget`, `updateWidget` in `src/lib/webchat/widgets.ts`). Switching a widget off and deleting it stay allowed. No plan version sets it yet (a missing key reads as off, enterprise included) until the owner publishes versions in Platform > Plans or sets a per-workspace override. While `WEBCHAT_ENABLED` is off the key is left out of `GET /api/account/plan` and the pricing catalogue |
+| `web_chat_unbranded` | off | off | off | off | off | V1.2 website chat (`20270209300000_web_chat_unbranded_plan_key`, behind `WEBCHAT_ENABLED`): hiding the widget's "Powered by Bodhinox Connect" line. Switching it on is refused without the feature (`updateWidget`), and the line is also decided on the server at every load (`publicAppearance`), so it returns within 15 seconds of losing the feature. Off everywhere until the owner sets it on a plan or as a per-workspace override; left out of the customer plan payloads while `WEBCHAT_ENABLED` is off |
+| `shop_unbranded` | off | off | off | off | off | v1.4-g (`20270224200000_shop_white_label`, behind `SHOP_WHITE_LABEL_ENABLED`): switching on **Remove Bodhinox branding** for the shop (`saveShopBranding`). Switching it off stays allowed. The feature is also checked at every read (`shopUnbrandedTx`), so the name returns when the plan loses it: at once on order links, the unsubscribe page and emails, within 90 seconds on the shop's pages. Off everywhere until the owner sets it on a plan or as a per-workspace override; left out of the customer plan payloads while the switch is off |
+| `link_page_plus` | on | on | on | on | on | v2.4-e1 (`20270303100000_link_page_v2`, behind `LINK_PAGE_V2_ENABLED`; turned on for every plan and every earlier plan version by `20270303100020_link_page_plus_all_plans`, owner decision 18 December 2026): up to 100 links on the link-in-bio page, checked in `saveLinkPage` (saving more than 12) and at every read (`getLinkPage`, `loadPublicLinkPage`). Without it the page shows and edits its first 12 links; a save keeps the stored links after the 12th. Known gap: the page still needs a published shop, so the `storefront` feature too; the owner decision (free without a store plan) is not met yet. Left out of the customer plan payloads while the switch is off |
 
 `FEATURE_GROUPS` in the catalogue orders the features for the plan panel, the pricing page
 comparison and the console. The pricing page and the plan picker read the features and the
@@ -99,6 +103,7 @@ headline counts (`HEADLINE_LIMITS`) from the live plan rows.
 | `knowledge_sources` | hard | Knowledge sources a workspace added (website, sitemap, file, text and Q&A); its one learned-answers source never counts. Free 0, Starter (`basic`) 20, Growth (`pro`) 100, Scale 500. |
 | `knowledge_file_bytes` | hard_per_file | The largest single uploaded knowledge file. Free 0, Starter 5 MB, Growth 20 MB, Scale 50 MB. |
 | `ai_context_tokens` | per_reply | Tokens of knowledge plus conversation one AI reply may read (see below). Free 0, Starter 4,000, Growth 8,000, Scale 16,000. |
+| `web_widgets` | hard | Website chat widgets that are not deleted (V1.2, `20270204200000_web_chat_tables`). No plan sets it yet, so it is unlimited until the owner decides. Not a headline count and no add-on raises it. Left out of the customer plan payloads while `WEBCHAT_ENABLED` is off. |
 
 Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
 
@@ -221,7 +226,7 @@ finite limit the gate takes a per-workspace advisory lock, counts, and refuses w
 | `active_flows` | `publishFlow`; `moveToDraft` and `PUT /api/flows/:id` adding test numbers or usernames, under `lockAccountPublishing` | testing drafts count (test numbers or test usernames), also in the downgrade archive and the usage meter |
 | `contacts` | contact form (`src/lib/repositories/crm.ts`), CSV import (`src/lib/contacts/import.ts`), `POST /api/v1/contacts` | inbound-created contacts (WhatsApp, Instagram, storefront, booking, webhooks, sends to a number) are never refused and may exceed the limit; an import batch counts every new number it adds, and a refused batch stops the import |
 | `integrations` | first connection of Razorpay (commerce), Shopify, WooCommerce, Zoom, Shiprocket, Meta Ads | reconnecting, replacing keys or swapping the store never checks |
-| `ai_messages`, `ai_tokens_monthly` | `reserveAi` before every provider call (auto-reply, flow AI step, Instagram comment replies, assistant tasks, inbox draft, playground, campaign assistant, flow generator, template, product and ad writers, goal extraction, intent matching) | see Metering. When the credits run out an auto-reply hands the chat to the team (an internal note; the conversation's bot is paused), the flow AI step leaves by its handoff port, Instagram comment replies are skipped; flows and manual replies keep working |
+| `ai_messages`, `ai_tokens_monthly` | `reserveAi` before every provider call (auto-reply, flow AI step, Instagram comment replies, assistant tasks, inbox draft, playground, campaign assistant, flow generator, template, product and ad writers, goal extraction, intent matching, voice note transcripts) | see Metering. When the credits run out an auto-reply hands the chat to the team (an internal note; the conversation's bot is paused), the flow AI step leaves by its handoff port, Instagram comment replies are skipped; flows and manual replies keep working |
 | `knowledge_base_bytes` | `requireKnowledgeRoom` (`src/lib/billing/limits.ts`) in the transaction that adds a source (`createSource`, `createFileSource`, `POST /api/ai/knowledge`) or grows its text (`updateSourceContent`, `PATCH /api/ai/knowledge/:id`) | shrinking always saves and existing sources are always kept. Website and sitemap crawls are also checked page by page as they store text (the growth of each new or changed page, with the source's `byte_size` following in the same transaction); a page that does not fit ends the run with the source marked `storage_limit` (shown with an upgrade link), keeping every page already stored, and sends the 100% notice; a re-crawl after an upgrade or after freeing space carries on. Deleting a document (`DELETE /api/ai/knowledge/:id`) or a source frees its bytes in the same transaction. Answers promoted from unanswered questions are not gated. Browsers cannot write `ai_knowledge_documents` through the data API |
 | workspace `monthly_token_cap` | `reserveAi` with `workspaceCap` (assistant tasks only: summaries, suggested replies, assessments, insights) and the `requireAiBudget` pre-check | auto-replies, flow AI replies, Draft, the playground and the generators are counted in `ai_tokens` but never stopped by it |
 | `storage_bytes`, `whatsapp_numbers`, `segments`, `lists`, `appointment_staff`, `instagram_accounts` | unchanged since Phase 8, now through `gateLimit` / `gateWithinLimit` so a refusal records the 100% notice | |
@@ -229,6 +234,7 @@ finite limit the gate takes a per-workspace advisory lock, counts, and refuses w
 | `knowledge_sources` | `requireKnowledgeSourceRoom` (`src/lib/billing/limits.ts`) inside `assertRoom` (`src/lib/ai/knowledge-sources.ts`), in the transaction that inserts the source (`createSource`, `createFileSource`) | the count runs under the `knowledge_sources` advisory lock held to the end of the transaction, so parallel adds cannot both take the last place; the fixed ceiling (1,000, `limit_reached` 409) is checked under the same lock on every plan. Re-crawls, edits and deletes never check |
 | `knowledge_file_bytes` | `knowledgeFileLimit` (`src/lib/billing/limits.ts`) in `POST /api/ai/knowledge/upload`, before the body is read: the body read is bounded by the plan's size | over the plan's size: 402 with the plan's size ("The Starter plan allows knowledge files up to 5 MB. Upgrade for larger files."); over the 50 MB ceiling: 413 `too_large`. A per-file size, so it sends no usage notice and has no meter |
 | `ai_context_tokens` | `aiContextTokens` read by the prompt builder's callers | never refuses; see Context budget above |
+| `web_widgets` | `requireItemRoom` (`src/lib/billing/limits.ts`, `ITEM_COUNTS.web_widgets`) in `createWidget` (`src/lib/webchat/widgets.ts`), in the transaction that inserts the widget | counted under the limit's transaction lock, so two creates at the limit yield one; a deleted widget frees its slot. Existing widgets over a lowered limit are kept; nothing is archived on a downgrade |
 | `sequences`, `pipelines`, `appointment_locations`, `custom_fields`, `whatsapp_forms`, `products`, `ai_agents` | `requireItemRoom` (`src/lib/billing/limits.ts`, counted by `countItems`) in the transaction that inserts: `createSequence`; a member's pipeline insert through the data API (`executeInTransaction`); `createLocation` and restoring an archived location; `createCustomField` and a member's custom-field insert through the data API; `createForm` and `duplicateForm`; `upsertProduct` (new product), `duplicateProduct`, restoring an archived product and `importFromMeta`; `createAgent` (and `duplicateAgent`) | existing items over a lowered limit are kept; nothing is archived for these keys on a downgrade. Product imports: the inline CSV import is refused whole (402); a queued CSV import or a Shopify/WooCommerce import stops at the refused chunk or page with `plan_limit` (what was already applied stays) |
 | `messages_monthly`, `monthly_active_contacts` | `requireCampaignSendRoom` (`src/lib/billing/limits.ts`) where recipients are committed: campaign creation (`src/lib/broadcasts/create-campaign.ts`), API campaigns (`src/lib/whatsapp/broadcast-core.ts`, `src/lib/broadcasts/api-campaign.ts`) and each scheduled-automation occurrence that sends (`src/lib/jobs/scheduled-audience.ts`) | `messages_monthly`: sent + queued + this campaign may not pass the limit; `monthly_active_contacts`: refused once the month has reached the limit. A refused scheduled automation is turned off with the reason logged (as for `campaign_recipients`). Manual replies, bot replies and inbound are never gated |
 
@@ -274,9 +280,45 @@ window (dedupe key), and each job reads that workspace only, inside `withTenant`
   so the write path stays quiet too. A limit that becomes unlimited clears its rows.
 - A cap under 5 sends no 80% alert, as above.
 
+**Editable levels and recipients (v1.3-e, `USAGE_ALERT_SETTINGS_ENABLED`, off by default).** With the switch on,
+admins edit them in Settings → Plan & usage → Usage alerts (`/api/account/alert-settings/usage`, stored on
+`workspace_alert_settings`; one list for every plan limit). With it off, everything above is unchanged and the
+settings are not read.
+
+- Levels: 80, 90 and 100 until saved; at most 4, whole numbers from 10, and 100 is always one of them. A cap
+  under 5 still alerts at 100 only.
+- The sweep fires every level. The write-path notice and its billing email stay at 80 and 100, and skip 80 when
+  the workspace removed it. `usage_notices` holds 80 and 100 only; other levels live in `usage_alerts`.
+- A level below one the workspace was already told about is recorded without an alert, so turning the switch on
+  or adding a level never announces old news. A level that is removed (or no longer used because
+  the switch went off) stays recorded while usage is that high, so bringing it back announces nothing twice. For a
+  standing limit its row clears once usage drops below it; a monthly one ends with the month.
+- Recipients: every owner and admin, or a chosen list of them (up to 20). The list is checked when saved and again
+  when an alert goes out; someone removed or no longer an admin is skipped, and when nobody on it is left, every
+  owner and admin is told. It applies to the in-app notifications of both paths (and the email digest and push
+  that follow them), not to the billing email.
+
+### Estimated WhatsApp charges alert
+
+Same switch and card. Meta gives no balance, so this is **not** a balance alert: it warns when Meta's own daily
+figures for this IST month (`whatsapp_message_costs`, one currency) reach an amount the admin sets. It is an
+estimate that can be a day late, and Meta bills the workspace directly.
+
+- Checked on the worker right after the daily `whatsapp.message_cost_sync`, for every plan (also unlimited ones).
+- One `usage_limit` notification per month and amount, to the same recipients. The month is marked in
+  `spend_alert_notified_period` in the same transaction, so a retried job or two runs at once alert once. Changing
+  the amount can alert again in the same month, never about the month before.
+- The server stamps the currency: the one with the largest total in Meta's figures over the last 35
+  days (amounts are not converted). It stays until the amount is removed and set again, and only charges in that
+  currency are counted. Before Meta has reported any
+  charge an amount cannot be saved (`no_cost_data`).
+- On the first two days of a month (India time) the month before is checked too, because Meta reports its last day
+  after it ended. That month has its own mark (`spend_alert_prior_period`), so each month alerts at most once and
+  neither blocks the other. Charges that arrive later than that are not checked.
+
 The console **Overview** shows "Near a limit" (`GET /api/platform/near-limits`, every console role,
 `crm_platform_near_limits`): workspace, limit, used and cap from the latest sweep, highest
-threshold first, at most 100 rows. No other usage or customer data.
+threshold first, at most 100 rows; a workspace below 80% (its own lower level) is left out. No other usage or customer data.
 
 ## Metering
 
@@ -347,6 +389,10 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
   plus packs, tokens used of the cap, calls and tokens by feature (replies = mode `auto_reply`,
   knowledge = `embedding`, helpers = everything else), by day and by model, which key the AI
   runs on, and a CSV download (`GET /api/ai/usage?format=csv`, ids and numbers only).
+
+Voice note transcripts (v1.5-a, site `transcription`) cost a quarter credit each, also when nothing was said, and always run on
+Bodhinox's key (`key_source` `platform`), also for a workspace with its own chat key. A retry of the same request is charged once.
+Their cost in money is logged as unknown (`cost_micro_usd` NULL) until a token price is added for the model; OpenAI may bill by the minute.
 
 ## Expiry, cancellation and suspension
 

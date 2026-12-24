@@ -23,6 +23,7 @@ import { AiError } from '@/lib/ai/types';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { newRequestKey } from '@/lib/billing/usage-ledger';
+import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard';
 
 const t = getT('Api');
 
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await db
       .from('conversations')
-      .select('id')
+      .select('id, channel')
       .eq('id', conversationId)
       .maybeSingle();
     if (convErr) {
@@ -93,6 +94,10 @@ export async function POST(request: Request) {
         { error: t('common.conversationNotFound') },
         { status: 404 }
       );
+    }
+    // Website chat has no AI drafts (v1.2-w2): refused before any provider call.
+    if (isWebchat((conversation as { channel?: string | null }).channel)) {
+      return NextResponse.json({ error: WEBCHAT_UNSUPPORTED }, { status: 409 });
     }
 
     // Emergency kill switch: no provider call (and no paid retrieval embedding).

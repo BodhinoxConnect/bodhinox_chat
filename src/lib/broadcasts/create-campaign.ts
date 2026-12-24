@@ -4,22 +4,27 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, mergeCampaignCards, parseCampaignSendExtras, splitFrozenParams, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
 } from '@/lib/whatsapp/template-send-params';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
+import { templateApprovalAutosendEnabled } from './template-autosend-flag';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { campaignAbTestEnabled } from './ab-test-flag';
 import { workspaceTimezone } from '@/lib/analytics/range';
+import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
+import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 
 // Recipients and their frozen parameters are built in SQL, so the cap bounds one insert, not request memory.
 // parameterCells bounds recipients × variables, so one request cannot freeze an unbounded amount of data.
@@ -27,6 +32,8 @@ export const CAMPAIGN_LIMITS={bodyBytes:5*1024*1024,recipients:50_000,csvRows:10
 /** "Skip people messaged in the last X days" goes up to a year (matches the column check). */
 export const MAX_SKIP_RECENT_DAYS=365;
 /** Quiet hours as minutes after local midnight; the time zone is the workspace's, read on the server. */
+/** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
+export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 export const variableMapping=z.discriminatedUnion('type',[
@@ -37,6 +44,13 @@ export const variableMapping=z.discriminatedUnion('type',[
   z.object({type:z.literal('csv_column'),value:z.string().trim().min(1).max(64)}).strict(),
 ]);
 const mapping=variableMapping;
+/** Version B of an A/B test (CAMPAIGN_AB_TEST_ENABLED); version A is the campaign's own template and values. */
+export const abTestSchema=z.object({
+  templateId:z.string().uuid(),variables:z.record(z.string().regex(CAMPAIGN_VARIABLE_KEY),mapping),
+  headerMediaUrl:z.string().trim().min(1).max(2048).optional(),sendExtras:z.unknown().optional(),
+  /** Hold back this share; the version with the better rate after the wait goes to them (v1.4-m, lib/broadcasts/ab-winner). */
+  holdout:z.object({percent:z.number().int().min(10).max(50),metric:z.enum(['read','click','reply']),waitHours:z.number().int().min(1).max(72)}).strict().optional(),
+}).strict();
 const csvRow=z.object({
   phone:z.string().min(1).max(64),name:z.string().max(256).optional(),
   values:z.record(z.string().max(64),z.string().max(1024)).refine(v=>Object.keys(v).length<=CAMPAIGN_LIMITS.csvColumns,'Too many CSV columns').optional(),
@@ -77,6 +91,12 @@ const inputSchema=z.object({
   clientRequestId:z.string().uuid().optional(),
   /** Quiet hours: send only inside this daily window (workspace time zone); omitted = any time. */
   sendWindow:sendWindowSchema.nullish(),
+  /** Tag contacts whose message fails (CAMPAIGN_FAILURE_TAG_ENABLED). */
+  failedTag:failedTagSchema.nullish(),
+  /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
+  whenApproved:z.boolean().optional(),
+  /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
+  abTest:abTestSchema.nullish(),
 }).strict();
 export type CampaignInput=z.infer<typeof inputSchema>;
 const FIELD_COLUMNS={name:Prisma.sql`c.name`,phone:Prisma.sql`c.phone`,email:Prisma.sql`c.email`,company:Prisma.sql`c.company`};
@@ -127,6 +147,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     const {byPhone,sendRows}=csvSendRows(audience);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
     const rows=[...byPhone.values()].sort((a,b)=>a.phone.localeCompare(b.phone));
+    // v1.2-c: uploaded campaign contacts send no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     await tx.$executeRaw`INSERT INTO contacts(account_id,user_id,phone,name)
       SELECT ${accountId}::uuid,${scope.userId}::uuid,x.phone,x.name
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(phone text,name text) ORDER BY x.phone
@@ -209,29 +231,53 @@ export function csvSendRows(audience:CampaignInput['audience']):{byPhone:Map<str
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string}>{
-  const parsed=z.object({audience:audienceSchema}).strict().safeParse(raw);
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
+  const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience}=parsed.data;
   if(audience.type!=='csv'&&audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   return withTenant(scope,async tx=>{
     const timeZone=await workspaceTimezone(tx,scope.accountId);
+    let count:number;
     if(audience.type==='csv'){
       const {sendRows}=csvSendRows(audience);
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n
         FROM jsonb_to_recordset(${JSON.stringify(sendRows.map(r=>({phone:r.phone})))}::jsonb) AS x(phone text)
         LEFT JOIN contacts c ON c.account_id=${scope.accountId}::uuid AND c.phone_normalized=x.phone
         WHERE c.id IS NULL OR (${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`);
-      return {count:Math.min(n,CAMPAIGN_LIMITS.recipients+1),timeZone};
+      count=Math.min(n,CAMPAIGN_LIMITS.recipients+1);
+    }else{
+      const {from,where}=await audienceSource(tx,scope,{audience});
+      const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
+      count=n;
     }
-    const {from,where}=await audienceSource(tx,scope,{audience});
-    const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
-    return {count:n,timeZone};
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
   },getWorkerPrisma());
 }
 
+/** A sending number's daily messaging limit (its stored Meta tier) and how many people it reached from campaigns in the last 24 hours. */
+export interface DailyLimit{perDay:number;sentLast24h:number}
+
+/**
+ * The chosen number's (else the default's) daily limit, so the wizard can warn before a campaign that
+ * would not fit in what is left today; null when the tier is unknown or unlimited. An estimate: it counts
+ * the distinct people this workspace's campaigns reached from that number in the last 24 hours.
+ */
+export async function numberDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null):Promise<DailyLimit|null>{
+  const [number]=await tx.$queryRaw<{id:string;messaging_limit_tier:string|null}[]>`
+    SELECT id::text AS id, messaging_limit_tier FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND status='connected' AND (${configId}::uuid IS NULL OR id=${configId}::uuid)
+    ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
+  const limit=parseMessagingLimit(number?.messaging_limit_tier);
+  if(!number||limit?.kind!=='tier')return null;
+  const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
+    FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+    WHERE r.account_id=${accountId}::uuid AND b.whatsapp_config_id=${number.id}::uuid AND r.sent_at > now() - interval '24 hours'`;
+  return {perDay:limit.perDay,sentLast24h:n};
+}
+
 /** Each recipient's frozen template parameters as a SQL jsonb array, resolved per contact row. */
-function paramsSql(accountId:string,input:CampaignInput,keys:string[]):Prisma.Sql{
+function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[]):Prisma.Sql{
   if(!keys.length)return Prisma.sql`'[]'::jsonb`;
   // left(…,1025) bounds each stored value; anything over 1,024 characters is rejected after the insert.
   return Prisma.sql`jsonb_build_array(${Prisma.join(keys.map(key=>{
@@ -250,24 +296,75 @@ async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequ
   return row?{id:row.id,duplicate:true}:null;
 }
 
+/** What version B sends, checked; `keys` is the order its values are frozen in. */
+interface VersionB{id:string;template:ReturnType<typeof assertMessageTemplate>;keys:string[];variables:CampaignInput['variables'];extras:Record<string,unknown>;headerMediaUrl:string|undefined;tracked:boolean}
+
+/** Template variables as stored on a campaign or a version: the mappings, plus the send extras when there are any. */
+const storedVariables=(variables:CampaignInput['variables'],extras:object)=>JSON.stringify(Object.keys(extras).length?{...variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras}:variables);
+
+/**
+ * Version B of an A/B test, held to every rule version A passed, and fair to compare with it: an approved template of
+ * the same category, sent from the same number, that is not the same message. Refuses otherwise.
+ */
+async function checkVersionB(tx:TenantTransaction,accountId:string,b:NonNullable<CampaignInput['abTest']>,
+  a:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:object;headerMediaUrl:string|undefined},
+  numberId:string|null|undefined,when:number):Promise<Omit<VersionB,'id'>>{
+  const rows=await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${accountId}::uuid AND id=${b.templateId}::uuid FOR SHARE`;
+  if(!rows[0])throw new AuthError('Template unavailable',404,'not_found');
+  const template=assertMessageTemplate(rows[0],'campaign creation');
+  if(templateUnavailable(template))invalid(`The template of version B is ${String(template.status).toLowerCase()} in Meta and cannot be sent; choose an approved template`);
+  if(template.status!=='APPROVED')invalid('Choose an approved template for version B');
+  const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
+  if(String(template.category??'').toUpperCase()!==String(a.template.category??'').toUpperCase())invalid('Both versions of an A/B test must use templates of the same category');
+  const wabaA=(a.template as {waba_id?:string|null}).waba_id,wabaB=(template as {waba_id?:string|null}).waba_id;
+  // With no number connected yet there is none to check each template against.
+  if(wabaA&&wabaB&&wabaA!==wabaB)invalid('Both versions of an A/B test must use templates of the same WhatsApp account');
+  await campaignNumberId(tx,accountId,numberId,template as {waba_id?:string|null});
+  const keys=campaignVariableKeys(template);
+  if(Object.keys(b.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(b.variables,key)))invalid('Variable mappings must match every template body placeholder');
+  const extras=parseCampaignSendExtras(b.sendExtras,when);
+  if(!extras.ok)invalid(extras.error);
+  await assertOwnedIds(tx,accountId,'custom_fields',keys.flatMap(key=>b.variables[key].type==='custom_field'?[b.variables[key].value]:[]));
+  const headerMediaUrl=b.headerMediaUrl??(template.header_media_url?.trim()||undefined);
+  await assertMedia(tx,accountId,headerMediaUrl);
+  for(const card of extras.value.cards??[])await assertMedia(tx,accountId,card.headerMediaUrl);
+  try{assertCampaignSample(template,extras.value,headerMediaUrl);}
+  catch(error){
+    invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters of version B are incomplete; check header media, body variables and link buttons':error.message);
+  }
+  if(template.id===a.template.id&&headerMediaUrl===a.headerMediaUrl&&JSON.stringify(extras.value)===JSON.stringify(a.extras)
+    &&keys.every(key=>b.variables[key].type===a.variables[key].type&&b.variables[key].value===a.variables[key].value))
+    invalid('Both versions are the same message; change the template or its values in version B');
+  return {template,keys,variables:b.variables,extras:extras.value as Record<string,unknown>,headerMediaUrl,tracked:trackedButtonIndex(template)>=0};
+}
+
 /**
  * The authenticated server owns audience resolution, frozen parameters and the initial durable job.
  * A scheduled campaign freezes its recipients now and its job waits until `scheduledAt`;
  * consent is checked again when each recipient is sent.
+ * With `whenApproved` (TEMPLATE_APPROVAL_AUTOSEND_ENABLED) and a template still in review, the campaign is stored
+ * paused as 'awaiting_template' with no job; the approval queues it (lib/broadcasts/awaiting-template).
+ * With `abTest` (CAMPAIGN_AB_TEST_ENABLED) half of the contacts get a second message version; each recipient's is
+ * fixed here (broadcast_recipients.variant_id). With `abTest.holdout` a share of them is 'held' with both versions'
+ * values frozen, until lib/broadcasts/ab-winner gives them the better version.
  */
 export async function createCampaign(scope:TenantContext,raw:unknown,now=new Date()):Promise<{id:string;duplicate?:true}>{
   if(!scope.userId||!scope.role||!hasMinRole(scope.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
   const parsed=inputSchema.safeParse(raw);if(!parsed.success)invalid('Invalid campaign configuration');
   const input=parsed.data;
-  if(Object.keys(input.variables).length>CAMPAIGN_LIMITS.variables)invalid('Too many template variables');
-  if(input.audience.type!=='csv'&&Object.values(input.variables).some(v=>v.type==='csv_column'))invalid('CSV columns can only be used with a CSV audience');
+  const abTest=input.abTest??null;
+  // Refused, never ignored: ignoring it would send version A to everyone.
+  if(abTest&&!campaignAbTestEnabled())invalid('A/B tests are not available');
+  const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
+  if(Object.keys(input.variables).length>CAMPAIGN_LIMITS.variables||Object.keys(abTest?.variables??{}).length>CAMPAIGN_LIMITS.variables)invalid('Too many template variables');
+  if(input.audience.type!=='csv'&&mappings.some(v=>v.type==='csv_column'))invalid('CSV columns can only be used with a CSV audience');
   if(input.audience.type!=='csv'&&input.audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   // A CSV adds people who may never have written to the business: the sender must confirm their consent.
   if(input.audience.type==='csv'&&input.audience.consentConfirmed!==true)invalid('Confirm that these people agreed to get WhatsApp messages from you');
   if(input.audience.type!=='csv'&&input.audience.consentConfirmed)invalid('Consent is confirmed only for a CSV audience');
   if(input.audience.type==='csv'){
     const columns=new Set(input.audience.csvContacts!.flatMap(row=>Object.keys(row.values??{})));
-    const missing=Object.values(input.variables).find(v=>v.type==='csv_column'&&!columns.has(v.value));
+    const missing=mappings.find(v=>v.type==='csv_column'&&!columns.has(v.value));
     if(missing)invalid(`The CSV has no "${missing.value}" column; map that variable again`);
   }
   const scheduledAt=parseSchedule(input.scheduledAt,now);
@@ -283,7 +380,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const templates=await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${scope.accountId}::uuid AND id=${input.templateId}::uuid FOR SHARE`;
     if(!templates[0])throw new AuthError('Template unavailable',404,'not_found');
     const template=assertMessageTemplate(templates[0],'campaign creation');
-    if(template.status!=='APPROVED')invalid('Choose an approved template');
+    // Paused, disabled and rejected templates are refused by Meta on every send: name the reason.
+    if(templateUnavailable(template))invalid(`This template is ${String(template.status).toLowerCase()} in Meta and cannot be sent; choose an approved template`);
+    const awaiting=template.status==='PENDING'&&input.whenApproved===true&&templateApprovalAutosendEnabled();
+    if(template.status!=='APPROVED'&&!awaiting)invalid('Choose an approved template');
+    if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     // A campaign never carries a per-person one-time code.
     const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
@@ -300,15 +401,29 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     await assertMedia(tx,scope.accountId,headerMediaUrl);
     // A card's own image link (new-arrivals campaigns) is held to the same rule as the header.
     for(const card of extras.value.cards??[])await assertMedia(tx,scope.accountId,card.headerMediaUrl);
-    const tracked=trackedButtonIndex(template);
+    const trackedA=trackedButtonIndex(template)>=0;
     if(scheduledAt)await requireFeature(tx,scope.accountId,'campaign_scheduling');
-    if(tracked>=0)await requireFeature(tx,scope.accountId,'click_tracking');
-    if(tracked>=0&&!(input.trackedUrl&&validTrackedUrl(input.trackedUrl)))invalid('This template tracks link clicks: enter the HTTPS page the button should open');
+    const requireTracking=async()=>{
+      await requireFeature(tx,scope.accountId,'click_tracking');
+      if(!(input.trackedUrl&&validTrackedUrl(input.trackedUrl)))invalid('This template tracks link clicks: enter the HTTPS page the button should open');
+    };
+    if(trackedA)await requireTracking();
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{buildSendComponents(template,{...extras.value,...(()=>{const split=splitFrozenParams(template,keys.map(()=>'x'));return {...split,cards:mergeCampaignCards(split.cards,extras.value.cards)};})(),...(headerMediaUrl?{headerMediaUrl}:{}),...(tracked>=0?{buttonParams:{[tracked]:'x'}}:{})});}
+    try{assertCampaignSample(template,extras.value,headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);
+    }
+    if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
+    const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
+    if(versionB?.tracked&&!trackedA)await requireTracking();
+    const holdout=abTest?.holdout??null;
+    if(holdout&&versionB){
+      if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');
+      // An offer must still run when the held back people get it, or the winner could not be sent.
+      const releaseAt=(scheduledAt??now).getTime()+holdout.waitHours*3_600_000;
+      if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
+        invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
     }
     const {from,where,order}=await audienceSource(tx,scope,input);
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
@@ -317,17 +432,36 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     await requireWithinLimit(tx,scope.accountId,'campaign_recipients',matched);
     // The month's message and active-contact allowance (manual replies and inbound are never gated).
     await requireCampaignSendRoom(tx,scope.accountId,matched);
-    if(matched*keys.length>CAMPAIGN_LIMITS.parameterCells)invalid('This audience is too large for this many template variables; narrow the audience or use fewer variables');
+    // A held person keeps both versions' values until one wins.
+    if(matched*(holdout?keys.length+versionB!.keys.length:Math.max(keys.length,versionB?.keys.length??0))>CAMPAIGN_LIMITS.parameterCells)invalid('This audience is too large for this many template variables; narrow the audience or use fewer variables');
+    // Counted in contacts, so a contact on several CSV rows is wholly held or wholly in the sample.
+    let heldCount=0;
+    if(holdout){
+      const [{contacts}]=await tx.$queryRaw<{contacts:number}[]>(Prisma.sql`SELECT count(DISTINCT c.id)::int AS contacts FROM ${from} WHERE ${where}`);
+      heldCount=Math.floor(contacts*holdout.percent/100);
+      if(!heldCount)invalid('This audience is too small to hold people back; turn that off or choose a larger audience');
+    }
     const {csvContacts:_,...audienceFilter}=input.audience;void _;
-    const trackedUrl=tracked>=0?input.trackedUrl!:null;
+    const trackedUrl=trackedA||versionB?.tracked?input.trackedUrl!:null;
     // Quiet hours run in the workspace's time zone as it is now; the campaign keeps that zone.
     const window=input.sendWindow?{...input.sendWindow,timeZone:await workspaceTimezone(tx,scope.accountId)}:null;
     const csvConsent=input.audience.type==='csv';
+    const failedTag=campaignFailureTagEnabled()?input.failedTag??null:null;
+    if(failedTag){
+      const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
+      if(!tags[0])invalid('Choose a tag from this workspace');
+    }
+    // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
+    // input, and that one may be replaced before Meta approves the template.
+    const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
-        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
-        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz)
+        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
+        failed_tag_id,failed_tag_invalid_only)
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
+        ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -335,19 +469,60 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       throw new AuthError('Campaign could not be created; try again',409,'campaign_conflict');
     }
     const id=broadcasts[0].id;
+    /**
+     * A/B test: both versions, then every recipient with its version and that version's values. Contacts are ranked by a
+     * hash of the campaign and the contact and take A, B, A, B…: even to within one contact, and a contact on two CSV
+     * rows gets one version. Decided here only; retry, pause and resume read variant_id.
+     * With a hold-out the first `heldCount` contacts of that ranking are held instead: no version yet, and A's values
+     * followed by B's (split_at says where to cut).
+     */
+    const insertVersionedRecipients=async()=>{
+      const b=versionB!;
+      const version=async(position:number,v:{template:{name:string;language?:string|null};variables:CampaignInput['variables'];extras:object;headerMediaUrl:string|undefined;tracked:boolean})=>{
+        const [row]=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language,template_variables,header_media_url,click_tracked)
+          VALUES(${scope.accountId}::uuid,${id}::uuid,${position}::smallint,${v.template.name},${v.template.language||'en_US'},${storedVariables(v.variables,v.extras)}::jsonb,
+            ${v.headerMediaUrl&&v.headerMediaUrl.length<=2048?v.headerMediaUrl:null},${v.tracked}) RETURNING id::text AS id`;
+        return row.id;
+      };
+      const idA=await version(0,{template,variables:input.variables,extras:extras.value,headerMediaUrl,tracked:trackedA});
+      const idB=await version(1,b);
+      const isA=Prisma.sql`(dense_rank() OVER ab - 1) % 2 = 0`;
+      const paramsA=paramsSql(scope.accountId,input,keys),paramsB=paramsSql(scope.accountId,b,b.keys);
+      const whenHeld=(value:Prisma.Sql)=>heldCount?Prisma.sql`WHEN dense_rank() OVER ab <= ${heldCount}::int THEN ${value} `:Prisma.empty;
+      if(holdout)await tx.$executeRaw`INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at)
+        VALUES(${scope.accountId}::uuid,${id}::uuid,${holdout.percent}::smallint,${holdout.metric},${holdout.waitHours}::smallint,${keys.length}::smallint)`;
+      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,variant_id)
+        SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,${heldCount?Prisma.sql`CASE ${whenHeld(Prisma.sql`'held'`)}ELSE 'pending' END`:Prisma.sql`'pending'`},
+          CASE ${whenHeld(Prisma.sql`${paramsA} || ${paramsB}`)}WHEN ${isA} THEN ${paramsA} ELSE ${paramsB} END,${token},
+          CASE ${whenHeld(Prisma.sql`NULL::uuid`)}WHEN ${isA} THEN ${idA}::uuid ELSE ${idB}::uuid END
+        FROM ${from} WHERE ${where}
+        WINDOW ab AS (ORDER BY md5(${id}::text || ':' || c.id::text))
+        ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
+    };
     // 122 random bits per recipient when tracking; the token is the button's {{1}}.
     const token=trackedUrl?Prisma.sql`replace(gen_random_uuid()::text,'-','')`:Prisma.sql`NULL`;
-    const total=await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token)
+    const total=versionB?await insertVersionedRecipients():await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token)
       SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',${paramsSql(scope.accountId,input,keys)},${token}
       FROM ${from} WHERE ${where} ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
     // The pre-count ran in this transaction, but rows can change between the two statements.
     if(!total)invalid('No contacts match this audience');
     if(total>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
+    if(versionB){
+      const [{versions}]=await tx.$queryRaw<{versions:number}[]>`SELECT count(DISTINCT variant_id)::int AS versions FROM broadcast_recipients
+        WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${id}::uuid`;
+      if(versions!==2)invalid(holdout?'Too few people are left for the test; hold back a smaller share or choose a larger audience':'An A/B test needs at least two different contacts');
+    }
     const [tooLong]=await tx.$queryRaw<{found:boolean}[]>`SELECT EXISTS(SELECT 1 FROM broadcast_recipients r, jsonb_array_elements_text(r.template_params) p
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;
     if(tooLong.found)invalid('A resolved template value exceeds 1024 characters');
     await tx.$executeRaw`UPDATE broadcasts SET total_recipients=${total} WHERE id=${id}::uuid`;
-    const payload={broadcastId:id,scope:'pending',...(headerMediaUrl?{headerMediaUrl}:{})};
+    if(awaiting){
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.awaiting_template',${id},${JSON.stringify({broadcast_id:id,template_id:template.id})}::jsonb)`;
+      return {id};
+    }
+    // Each version keeps its own header link, so an A/B campaign's job carries none.
+    const payload={broadcastId:id,scope:'pending',...(headerMediaUrl&&!versionB?{headerMediaUrl}:{})};
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${scope.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${id}:initial`},${scheduledAt??now})`;
     return {id};

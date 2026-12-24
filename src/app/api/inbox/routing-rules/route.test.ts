@@ -75,6 +75,20 @@ describe('routing rules routes', () => {
     expect(h.create).not.toHaveBeenCalled();
   });
 
+  it('[v1.2-w7] takes a website widget condition only while website chat is on', async () => {
+    const payload = { ...body, conditions: { channel: 'webchat', web_widget_id: RULE } };
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const refused = await POST(req('POST', payload));
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'invalid_conditions']);
+    expect(h.create).not.toHaveBeenCalled();
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await POST(req('POST', payload))).status).toBe(201);
+    h.create.mockRejectedValueOnce(new RoutingRuleError('unknown_widget'));
+    const gone = await POST(req('POST', payload));
+    expect([gone.status, await gone.json()]).toEqual([400, { error: 'That website widget no longer exists.', code: 'unknown_widget' }]);
+    vi.unstubAllEnvs();
+  });
+
   it('maps a reference or limit error from the database layer', async () => {
     h.create.mockRejectedValueOnce(new RoutingRuleError('unknown_member'));
     expect(await (await POST(req('POST', body))).json()).toMatchObject({ code: 'unknown_member' });

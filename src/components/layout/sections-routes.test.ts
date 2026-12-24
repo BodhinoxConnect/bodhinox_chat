@@ -27,16 +27,17 @@ function allRoutes(dir = APP, prefix = ''): string[] {
 }
 
 // Pages that sit outside every section on purpose.
-const OUTSIDE = ['/notifications', '/workspaces'];
+const OUTSIDE = ['/notifications', '/workspaces', '/support'];
 
 const EXPECTED: Record<string, string> = {
   '/dashboard': 'home',
   '/pipelines': 'sales',
   '/appointments': 'sales',
-  '/commerce/orders': 'sales',
-  '/commerce/orders/x1': 'sales',
-  '/commerce/orders/counter': 'sales',
-  '/commerce/payments': 'sales',
+  '/tasks': 'sales',
+  '/commerce/orders': 'orders',
+  '/commerce/orders/x1': 'orders',
+  '/commerce/orders/counter': 'orders',
+  '/commerce/payments': 'orders',
   '/commerce/catalogue': 'products',
   '/commerce/catalogue/x1': 'products',
   '/commerce/products': 'products',
@@ -44,9 +45,10 @@ const EXPECTED: Record<string, string> = {
   '/commerce/store/editor': 'store',
   '/commerce/reviews': 'store',
   '/commerce/settings': 'store',
-  '/commerce/insights': 'store',
+  '/commerce/insights': 'analytics',
   '/analytics': 'analytics',
   '/analytics/campaigns': 'analytics',
+  '/analytics/custom': 'analytics',
   '/reports/shared/x1': 'analytics',
   '/contacts/x1': 'contacts',
   '/broadcasts/x1': 'campaigns',
@@ -60,7 +62,7 @@ const EXPECTED: Record<string, string> = {
 describe('navigation sections', () => {
   it('link only to pages that exist', () => {
     for (const enabled of [['whatsapp'], ['instagram'], ['whatsapp', 'instagram']] as const) {
-      for (const section of buildSections([...enabled])) {
+      for (const section of buildSections([...enabled], { tasks: true })) {
         for (const href of [section.href, ...section.tabs.map((tab) => tab.href)])
           expect(hasPage(href), `${section.id}: ${href}`).toBe(true);
       }
@@ -68,7 +70,7 @@ describe('navigation sections', () => {
   });
 
   it('place every page in a section (and a tab, when the section has tabs)', () => {
-    const sections = buildSections(['whatsapp', 'instagram']);
+    const sections = buildSections(['whatsapp', 'instagram'], { tasks: true });
     const routes = allRoutes();
     expect(routes.length).toBeGreaterThan(50);
     for (const route of routes) {

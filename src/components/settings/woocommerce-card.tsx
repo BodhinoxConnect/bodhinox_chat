@@ -6,23 +6,26 @@
 // together with the delivery URL to paste into WooCommerce.
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
-import { Copy, Loader2, ShoppingBag, Trash2 } from 'lucide-react';
+import { Copy, Download, Loader2, ShoppingBag, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
 import { authFetch } from '@/lib/auth/client';
+import { storeOrderTriggersOn } from '@/lib/commerce/store-order';
 import type { CommerceEventName } from '@/lib/commerce/event-rules';
+import { CommerceFollowupsEditor } from './commerce-followups-editor';
 import { CommerceRulesEditor } from './commerce-rules-editor';
-import { SettingsPanelHead } from './settings-panel-head';
+import { codOf, WooCodConfirm, type CodTemplate } from './woocommerce-cod-confirm';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSheetFooter } from './settings-row';
 
 interface WooStore {
   id: string;
@@ -30,6 +33,8 @@ interface WooStore {
   consent_meta_key: string | null;
   connected_at: string;
   delivery_url: string;
+  cod_confirm_enabled: boolean;
+  cod_declined_status: 'on-hold' | 'cancelled' | null;
 }
 
 const WOO_EVENTS: CommerceEventName[] = ['order_created', 'order_paid', 'order_fulfilled', 'order_cancelled'];
@@ -37,6 +42,9 @@ const WOO_FIELDS = [
   'customer_name', 'order_number', 'order_id', 'order_status', 'total', 'currency', 'item_count',
   'payment_method', 'payment_url', 'store_url',
 ];
+// With WOOCOMMERCE_CART_ENABLED (the server says so): carts sent by our WordPress plugin.
+const WOO_CART_EVENTS: CommerceEventName[] = [...WOO_EVENTS, 'checkout_abandoned'];
+const WOO_CART_FIELDS = [...WOO_FIELDS, 'checkout_url', 'first_item'];
 
 export function WooCommerceCard() {
   return (
@@ -48,8 +56,13 @@ export function WooCommerceCard() {
 
 function WooCommerceCardInner() {
   const t = useTranslations('Integrations.woocommerce');
+  const tRules = useTranslations('Integrations.commerceRules');
   const confirm = useConfirm();
   const [stores, setStores] = useState<WooStore[]>([]);
+  const [cartEnabled, setCartEnabled] = useState(false);
+  // v1.4-d: null while the server says the switch is off.
+  const [cod, setCod] = useState<{ template: CodTemplate | null } | null>(null);
+  const [rulesVersion, setRulesVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [storeUrl, setStoreUrl] = useState('');
@@ -59,12 +72,16 @@ function WooCommerceCardInner() {
   const load = useCallback(async () => {
     try {
       const res = await authFetch('/api/integrations/woocommerce', { cache: 'no-store' });
-      const payload = (await res.json().catch(() => ({}))) as { stores?: WooStore[] };
+      const payload = (await res.json().catch(() => ({}))) as {
+        stores?: WooStore[]; cart_enabled?: boolean; cod_confirm_available?: boolean; cod_template?: CodTemplate | null;
+      };
       if (!res.ok) {
         toast.error(t('loadFailed'));
         return;
       }
       setStores(payload.stores ?? []);
+      setCartEnabled(payload.cart_enabled === true);
+      setCod(codOf(payload));
     } catch {
       toast.error(t('loadFailed'));
     } finally {
@@ -131,13 +148,12 @@ function WooCommerceCardInner() {
 
   return (
     <section>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       {loading ? (
         <SettingsGroup><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
       ) : (
         <div className="space-y-6">
           {stores.length > 0 && (
-            <SettingsGroup>
+            <SettingsGroup footer={t('description')}>
               {stores.map((store) => (
                 <div key={store.id} className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')}>
                   <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
@@ -160,16 +176,32 @@ function WooCommerceCardInner() {
                       ? t('consentKeySet', { key: store.consent_meta_key })
                       : t('consentKeyNone')}
                   </p>
+                  {cod && (
+                    <WooCodConfirm
+                      store={store}
+                      template={cod.template}
+                      onSaved={(saved) => setStores((prev) => prev.map((s) => (s.id === saved.id ? { ...s, ...saved } : s)))}
+                    />
+                  )}
                 </div>
               ))}
+              {storeOrderTriggersOn() && (
+                <SettingsBlock>
+                  <p className="text-muted-foreground text-xs">
+                    {t('ordersSaved')} <Link href="/commerce/orders" className="text-primary hover:underline">{t('ordersLink')}</Link>
+                  </p>
+                </SettingsBlock>
+              )}
             </SettingsGroup>
           )}
 
+          {/* With no store yet this is the WooCommerce card; Connect sits under the fields it submits. */}
           <SettingsGroup
-            title={t('connectTitle')}
-            footer={stores.length === 0 ? t('empty') : undefined}
+            title={stores.length === 0 ? undefined : t('connectTitle')}
+            footer={stores.length === 0 ? `${t('description')} ${t('empty')}` : undefined}
+            actionAt="row"
             action={
-              <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('connect')}
               </Button>
@@ -195,8 +227,44 @@ function WooCommerceCardInner() {
             </SettingsRow>
           </SettingsGroup>
 
+          {cartEnabled && (
+            <SettingsGroup
+              title={t('pluginTitle')}
+              footer={t('cartNote')}
+              action={
+                <a href="/downloads/bodhinox-connect.zip" download className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11 sm:min-h-8' })}>
+                  <Download className="h-4 w-4" aria-hidden />
+                  {t('pluginDownload')}
+                </a>
+              }
+            >
+              <SettingsBlock>
+                <p className="text-muted-foreground text-sm">{t('pluginDesc')}</p>
+                <ol className="text-muted-foreground mt-2 list-decimal space-y-1 ps-5 text-xs">
+                  <li>{t('pluginStep1')}</li>
+                  <li>{t('pluginStep2')}</li>
+                  <li>{t('pluginStep3')}</li>
+                </ol>
+              </SettingsBlock>
+            </SettingsGroup>
+          )}
+
           {stores.length > 0 && (
-            <CommerceRulesEditor title={t('rulesTitle')} source="woocommerce" events={WOO_EVENTS} fields={WOO_FIELDS} />
+            <CommerceRulesEditor
+              title={t('rulesTitle')}
+              source="woocommerce"
+              events={cartEnabled ? WOO_CART_EVENTS : WOO_EVENTS}
+              fields={cartEnabled ? WOO_CART_FIELDS : WOO_FIELDS}
+              onRulesChanged={() => setRulesVersion((v) => v + 1)}
+            />
+          )}
+          {stores.length > 0 && cartEnabled && (
+            <CommerceFollowupsEditor
+              key={rulesVersion}
+              source="woocommerce"
+              fields={WOO_CART_FIELDS}
+              fieldLabel={(f) => (tRules.has(`fields.${f}`) ? tRules(`fields.${f}`) : f)}
+            />
           )}
         </div>
       )}
@@ -209,7 +277,7 @@ function WooCommerceCardInner() {
           </SheetHeader>
           {created && (
             <div className="space-y-4 text-sm">
-              <ol className="text-muted-foreground list-decimal space-y-1 ps-5 text-xs">
+              <ol className="list-decimal space-y-1.5 ps-5">
                 <li>{t('steps.open')}</li>
                 <li>{t('steps.add')}</li>
                 <li>{t('steps.topic')}</li>
@@ -238,9 +306,9 @@ function WooCommerceCardInner() {
               </div>
             </div>
           )}
-          <SheetFooter className="flex-row flex-wrap justify-end p-0">
+          <SettingsSheetFooter>
             <Button onClick={() => setCreated(null)}>{t('done')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
     </section>

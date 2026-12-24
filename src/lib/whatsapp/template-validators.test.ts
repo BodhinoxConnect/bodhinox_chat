@@ -280,3 +280,20 @@ describe('validateTemplatePayload — integration', () => {
     ).toThrow(/exactly 1 sample/);
   });
 });
+
+describe('delivery time limit', () => {
+  const auth: TemplatePayload = {
+    name: 'login_code', category: 'Authentication', language: 'en_US', template_kind: 'authentication', body_text: '',
+    auth_options: { otp_type: 'COPY_CODE' },
+  };
+  it('passes without one and at both ends of each range', () => {
+    for (const ttl of [undefined, null, -1, 30, 43_200]) expect(() => validateTemplatePayload({ ...baseValid, message_send_ttl_seconds: ttl })).not.toThrow();
+    for (const ttl of [undefined, null, -1, 30, 900]) expect(() => validateTemplatePayload({ ...auth, message_send_ttl_seconds: ttl })).not.toThrow();
+  });
+  it('refuses a value out of range, not whole, or on a marketing template', () => {
+    expect(() => validateTemplatePayload({ ...baseValid, message_send_ttl_seconds: 43_201 })).toThrow(/between 30 and 43,?200/);
+    expect(() => validateTemplatePayload({ ...auth, message_send_ttl_seconds: 901 })).toThrow(/between 30 and 900/);
+    expect(() => validateTemplatePayload({ ...baseValid, message_send_ttl_seconds: 60.5 })).toThrow(/whole number/);
+    expect(() => validateTemplatePayload({ ...baseValid, category: 'Marketing', message_send_ttl_seconds: 43_200 })).toThrow(/Marketing/);
+  });
+});

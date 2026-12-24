@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { ArrowUpRight, CalendarDays, LayoutGrid, Package, Plus, Search, ShoppingBag, User, type LucideIcon } from 'lucide-react';
 import {
   Dialog,
@@ -21,12 +22,14 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { filterPages, type NavPage } from './page-search-navigation';
 import { featureForPath } from './sections';
+import { useSupport } from '@/components/support/support-store';
 
 /** Shortest term the server is asked about (GET /api/search returns nothing below it). */
 export const SERVER_SEARCH_MIN_LENGTH = 2;
@@ -60,7 +63,7 @@ export function globalSearchUrl(query: string): string | null {
 // Spotlight-style rows: a coloured icon tile, the name (and its detail), an arrow that shows on the row in focus.
 const rowClass =
   'group/row hover:bg-muted/70 focus-visible:bg-primary/10 flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[13px] transition-colors duration-100 focus-visible:outline-none';
-const rowArrow = 'text-muted-foreground size-3.5 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100';
+const rowArrow = 'text-muted-foreground size-3.5 rtl:-scale-x-100 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100';
 
 const GROUP_TILE: Record<'pages' | (typeof RECORD_GROUPS)[number] | 'create', { icon: LucideIcon; tone: string }> = {
   pages: { icon: LayoutGrid, tone: 'bg-muted text-muted-foreground' },
@@ -83,15 +86,15 @@ function Tile({ kind }: { kind: keyof typeof GROUP_TILE }) {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <li>
-      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide uppercase">{label}</p>
+      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs font-semibold">{label}</p>
       <ul className="space-y-px">{children}</ul>
     </li>
   );
 }
 
-/** `hideTrigger`: the page has its own search box (the inbox), or "desktop" where its bar needs the
- *  room (the flow editor); Cmd/Ctrl+K still opens this one. */
-export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' } = {}) {
+/** `hideTrigger`: "mobile" on phones where the page has its own search box (the inbox, the Automation lists),
+ *  "desktop" where its bar needs the room (the flow editor); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' | 'mobile' } = {}) {
   const t = useTranslations('PageSearch');
   const plan = usePlan();
   const locked = (href: string) => {
@@ -109,7 +112,9 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const results = useRef<HTMLUListElement>(null);
   // Channel pages carry their channel's name ("Instagram · Inbox"), so two inboxes stay distinguishable.
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel);
+  // The Support page is listed only while Khaga Support is on for this workspace.
+  const supportOn = useSupport().enabled === true;
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }).filter((p) => supportOn || p.href !== '/support');
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const canCreate = !!accountRole && hasMinRole(accountRole, 'agent');
@@ -145,13 +150,13 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
       <DialogTrigger
         className={cn(
           'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
-          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger && 'hidden'
+          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger === 'mobile' ? 'max-lg:hidden' : hideTrigger && 'hidden'
         )}
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />
-        <span className="hidden 2xl:inline">{t('trigger')}</span>
-        <kbd className="border-border ml-5 hidden rounded border px-1.5 py-0.5 text-[9px] font-medium 2xl:inline">
+        <span className="header-word hidden 2xl:inline">{t('trigger')}</span>
+        <kbd className="header-word border-border ms-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>
@@ -167,7 +172,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('placeholder')}
           aria-label={t('trigger')}
-          className="h-14 flex-1 rounded-none border-0 bg-transparent px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px] dark:bg-transparent"
+          className="h-14 flex-1 rounded-none border-0 bg-transparent! px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px]"
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'Enter') {
               const first = results.current?.querySelector<HTMLAnchorElement>('a');
@@ -185,7 +190,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           ref={results}
           aria-label={t('results')}
           aria-busy={server.loading}
-          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2"
+          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2 slim-scroll"
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             const links = Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
@@ -205,7 +210,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
                     <span className="min-w-0 flex-1 truncate font-medium">
                       {nav(page.labelKey)}
                       {page.group !== 'workspace' && <span className="text-muted-foreground font-normal"> · {groupLabel(page.group)}</span>}
-                      {locked(page.href) && <span className="ml-2"><UpgradePill /></span>}
+                      {locked(page.href) && <span className="ms-2"><UpgradePill /></span>}
                     </span>
                     <ArrowUpRight className={rowArrow} />
                   </Link>
@@ -220,7 +225,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
                   <Link href={item.href} onClick={close} className={rowClass}>
                     <Tile kind={group} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{item.title || t('noName')}</span>
+                      <span className="block truncate font-medium">{item.title ? <Bdi>{item.title}</Bdi> : t('noName')}</span>
                       {itemMeta(group, item) && (
                         <span className="text-muted-foreground block truncate text-[11px]">{itemMeta(group, item)}</span>
                       )}
@@ -271,7 +276,6 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
         <div aria-hidden className="border-border/70 text-muted-foreground bg-muted/40 hidden items-center gap-4 border-t px-4 py-2 text-[11px] sm:flex">
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↑</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↓</kbd></span>
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↵</kbd></span>
-          <span className="ml-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
         </div>
       </DialogContent>
     </Dialog>

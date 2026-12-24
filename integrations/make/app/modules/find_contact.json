@@ -1,0 +1,115 @@
+{
+  "name": "find_contact",
+  "label": "Find Contact by Phone",
+  "description": "Finds a contact by exact phone number.",
+  "type": "action",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/contacts/lookup",
+    "method": "POST",
+    "body": {
+      "phone": "{{parameters.phone}}"
+    },
+    "response": {
+      "output": "{{body.data}}",
+      "error": {
+        "message": "[{{statusCode}}] {{body.error.message}}",
+        "404": {
+          "type": "DataError",
+          "message": "No contact has this phone number."
+        }
+      }
+    }
+  },
+  "static_parameters": [],
+  "mappable_parameters": [
+    {
+      "name": "phone",
+      "type": "text",
+      "label": "Phone",
+      "required": true,
+      "help": "With + and the country code, for example +15550100000."
+    }
+  ],
+  "interface": [
+    {
+      "name": "id",
+      "type": "text",
+      "label": "Contact ID"
+    },
+    {
+      "name": "phone",
+      "type": "text",
+      "label": "Phone"
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "label": "Name"
+    },
+    {
+      "name": "email",
+      "type": "text",
+      "label": "Email"
+    },
+    {
+      "name": "company",
+      "type": "text",
+      "label": "Company"
+    },
+    {
+      "name": "avatar_url",
+      "type": "text",
+      "label": "Picture address"
+    },
+    {
+      "name": "tags",
+      "type": "array",
+      "label": "Tags",
+      "spec": [
+        {
+          "name": "id",
+          "type": "text",
+          "label": "Tag ID"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Name"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "label": "Color"
+        }
+      ]
+    },
+    {
+      "name": "created_at",
+      "type": "date",
+      "label": "Created at"
+    },
+    {
+      "name": "updated_at",
+      "type": "date",
+      "label": "Updated at"
+    }
+  ],
+  "samples": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "phone": "+15550100000",
+    "name": "Asha Example",
+    "email": "asha@example.com",
+    "company": "Example Store",
+    "avatar_url": null,
+    "tags": [
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "name": "VIP",
+        "color": "#3b82f6"
+      }
+    ],
+    "created_at": "2027-01-01T00:00:00.000Z",
+    "updated_at": "2027-01-01T00:00:00.000Z"
+  }
+}

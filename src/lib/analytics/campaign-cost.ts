@@ -14,6 +14,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { audienceSchema, audienceSource, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isValidE164, normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { ownRateEstimate, type OwnRateEstimate } from './message-costs';
 import { countryForPhone, estimateCampaignCost, listRateCards, type RateCard, type RateCategory } from './rate-card';
 
 const CURRENCY = /^[A-Z]{3}$/;
@@ -65,6 +66,12 @@ export interface AudienceCostEstimate {
   total: number;
   byCountry: { countryCode: string; recipients: number; unitPriceMinor: number; totalMinor: number }[];
   missingCountries: { countryCode: string; recipients: number }[];
+  /**
+   * The same audience priced with the workspace's own last 30 days at Meta (cost / volume per
+   * category and country). Null without billable history in the category, and for members below
+   * admin (Meta spend is admin-only).
+   */
+  ownRate: OwnRateEstimate | null;
 }
 
 function invalid(message: string): never {
@@ -125,8 +132,9 @@ export async function estimateAudienceCost(scope: TenantContext, raw: unknown): 
     const cards = await listRateCards({ category }, tx);
     const { currency, currencies } = pickCurrency(cards, input.currency);
     const estimate = estimateCampaignCost({ category, currency: currency ?? '', recipientsByCountry }, cards);
+    const ownRate = await ownRateEstimate(tx, scope.accountId, category, recipientsByCountry);
     return { category, recipients, capped: recipients > CAMPAIGN_LIMITS.recipients, currency, currencies,
-      total: estimate.total, byCountry: estimate.byCountry, missingCountries: estimate.missingCountries };
+      total: estimate.total, byCountry: estimate.byCountry, missingCountries: estimate.missingCountries, ownRate };
   });
 }
 

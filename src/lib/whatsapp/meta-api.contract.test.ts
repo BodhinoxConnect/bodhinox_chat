@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureFetch, loadProviderFixture } from '@/test/fixtures/providers';
-import { MetaApiError, sendMediaMessage, sendTemplateMessage, sendTextMessage, submitMessageTemplate } from './meta-api';
+import { MetaApiError, editMessageTemplate, sendMediaMessage, sendTemplateMessage, sendTextMessage, submitMessageTemplate } from './meta-api';
 import { explainMetaError } from './meta-error-explain';
 import { categorizeHealthError } from './health-sync';
 import { THROTTLE_CODES } from './broadcast-core';
@@ -43,6 +43,22 @@ describe('[WA-01] [WA-04] WhatsApp Cloud API outbound contract (docs-derived)', 
     expectRequest(fetch.calls[0], 'send-template');
   });
 
+  it('sends a marketing template to the marketing endpoint with the same payload plus its two fields (v1.4-e)', async () => {
+    const fetch = stub('send-template', 'send-template', 'send-template');
+    const args = { ...ARGS, templateName: 'order_update', language: 'en', params: ['#1001'], contextMessageId: 'wamid.reply' };
+    expect(await sendTemplateMessage(args)).not.toHaveProperty('route');
+    const marketing = await sendTemplateMessage({ ...args, marketing: { activitySharing: false } });
+    await sendTemplateMessage({ ...args, marketing: { activitySharing: true } });
+    const [normal, routed, shared] = fetch.calls;
+    expect(normal.url).toMatch(/\/106540352242922\/messages$/);
+    expect(normal.body).not.toHaveProperty('product_policy');
+    expect(normal.body).not.toHaveProperty('message_activity_sharing');
+    expect(marketing.route).toBe('marketing_api');
+    expect(routed.url).toMatch(/\/106540352242922\/marketing_messages$/);
+    expect(routed.body).toEqual({ ...(normal.body as object), product_policy: 'CLOUD_API_FALLBACK', message_activity_sharing: false });
+    expect(shared.body).toMatchObject({ message_activity_sharing: true });
+  });
+
   it('sends an image by link with its caption as documented', async () => {
     const fetch = stub('send-media-image');
     const result = await sendMediaMessage({ ...ARGS, kind: 'image', link: 'https://cdn.example.com/catalog.jpg', caption: 'Catalog' });
@@ -56,6 +72,22 @@ describe('[WA-01] [WA-04] WhatsApp Cloud API outbound contract (docs-derived)', 
     expect(await submitMessageTemplate({ wabaId: '102290129340398', accessToken: 'test-only-token', payload: req }))
       .toEqual({ id: '594425479261596', status: 'PENDING', category: 'UTILITY' });
     expectRequest(fetch.calls[0], 'template-create');
+  });
+
+  it('sends a template delivery time limit at the top level, and only when there is one', async () => {
+    const fetch = stub('template-create', 'template-create', 'template-create', 'template-create');
+    const payload = fx('template-create').request!.body as Parameters<typeof submitMessageTemplate>[0]['payload'];
+    const create = { wabaId: '102290129340398', accessToken: 'test-only-token' };
+    await submitMessageTemplate({ ...create, payload: { ...payload, message_send_ttl_seconds: 300 } });
+    await submitMessageTemplate({ ...create, payload });
+    const edit = { metaTemplateId: '594425479261596', accessToken: 'test-only-token', components: payload.components };
+    await editMessageTemplate({ ...edit, messageSendTtlSeconds: -1 });
+    await editMessageTemplate(edit);
+    const [created, plain, edited, plainEdit] = fetch.calls.map((c) => c.body);
+    expect(created).toEqual({ ...payload, message_send_ttl_seconds: 300 });
+    expect(plain).not.toHaveProperty('message_send_ttl_seconds');
+    expect(edited).toEqual({ components: payload.components, message_send_ttl_seconds: -1 });
+    expect(plainEdit).toEqual({ components: payload.components });
   });
 
   it.each([

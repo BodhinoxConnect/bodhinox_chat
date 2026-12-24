@@ -11,8 +11,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Pencil, StickyNote, Trash2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { Loader2, Pencil, StickyNote, Trash2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,8 @@ export interface NotesPanelProps {
   members: { id: string; name: string }[];
   /** Changes when a conversation_notes event for this conversation arrives; the panel re-reads. */
   revision?: number;
+  /** Shows a close button in the header. */
+  onClose?: () => void;
 }
 
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -48,8 +51,9 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
   return typeof data?.error === "string" ? data.error : fallback;
 }
 
-export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: NotesPanelProps) {
+export function NotesPanel({ conversationId, canWrite, members, revision = 0, onClose }: NotesPanelProps) {
   const t = useTranslations("Inbox.notes");
+  const tThread = useTranslations("Inbox.messageThread");
   const confirm = useConfirm();
   const format = useFormatter();
   const { user, accountRole } = useAuth();
@@ -155,10 +159,15 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: 
 
   return (
     <section aria-label={t("title")} className="flex flex-col gap-3">
-      <header className="flex items-center gap-2 text-sm font-medium">
+      <header className="bg-card sticky -top-4 z-10 -mx-4 -mt-4 flex min-h-12 items-center gap-2 px-4 pt-2 text-sm font-medium">
         <StickyNote className="size-4 text-muted-foreground" aria-hidden />
         <h3>{t("title")}</h3>
-        <span className="text-xs font-normal text-muted-foreground">{t("internalOnly")}</span>
+        <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">{t("internalOnly")}</span>
+        {onClose && (
+          <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground ms-auto" aria-label={tThread("hideNotes")} title={tThread("hideNotes")} onClick={onClose}>
+            <X className="size-4" aria-hidden />
+          </Button>
+        )}
       </header>
 
       {loading ? (
@@ -187,11 +196,11 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: 
                 <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="truncate font-medium text-foreground">{mine ? t("you") : author}</span>
                   <time dateTime={note.created_at} title={format.dateTime(new Date(note.created_at), { dateStyle: "medium", timeStyle: "short" })}>
-                    {format.relativeTime(new Date(note.created_at))}
+                    {format.relativeTime(new Date(note.created_at), new Date())}
                   </time>
                   {note.edited_at && <span>{t("edited")}</span>}
                   {canWrite && editing !== note.id && (
-                    <span className="ml-auto flex gap-0.5">
+                    <span className="ms-auto flex gap-0.5">
                       {mine && (
                         <Button type="button" variant="ghost" size="icon-xs" aria-label={t("edit")} onClick={() => setEditing(note.id)}>
                           <Pencil aria-hidden />
@@ -223,7 +232,7 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: 
                     onSubmit={(body, mentions) => update(note.id, body, mentions)}
                   />
                 ) : (
-                  <p className="whitespace-pre-wrap break-words">
+                  <p className="customer-text whitespace-pre-wrap break-words">
                     {splitMentions(note.body, allNames).map((part, index) => (
                       <span key={index} className={cn(part.mention && "font-medium text-primary")}>
                         {part.text}

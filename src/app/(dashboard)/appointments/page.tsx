@@ -1,8 +1,9 @@
 'use client';
 
-// Appointments: one screen with four tabs (?tab=) — Schedule (Today / Week / List in ?view=, with what needs
-// attention and the follow-up tasks), Services, Team (staff and hours, holidays, locations) and Settings
-// (booking pages, messages and reminders, deals). The booking sheet opens from ?id=<id> (staff
+// Appointments: the Schedule (Today / Week / List in ?view=, with what needs attention and the follow-up
+// tasks). Services, Team (staff and hours, holidays, locations) and Booking settings (booking pages, messages
+// and reminders, leads) open from the header's "..." menu as ?tab= panels with a way back to the schedule, so
+// ?tab= links keep working. The booking sheet opens from ?id=<id> (staff
 // notifications, payments and contact cards link there). Old ?tab= values (tasks, staff, locations,
 // exceptions, pages) are replaced by their new tab and scrolled to their section.
 // Every member can read; agents and above book and change appointments (appointments.manage); admins and
@@ -11,14 +12,13 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Clock, Link2 } from 'lucide-react';
+import { ChevronLeft, Clock, Plus, Settings2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { AppointmentSheet } from '@/components/appointments/appointment-sheet';
 import { BookingPagesPanel } from '@/components/appointments/booking-pages-panel';
@@ -30,13 +30,17 @@ import { ScheduleView } from '@/components/appointments/schedule-view';
 import { ServicesPanel } from '@/components/appointments/services-panel';
 import { DealStageCard, SettingsPanel } from '@/components/appointments/settings-panel';
 import { StaffPanel } from '@/components/appointments/staff-panel';
+import { GoogleCalendarCard } from '@/components/pipelines/preview/sales-preview';
 import { TasksPanel } from '@/components/appointments/tasks-panel';
 import {
-  abilitiesFor, APPOINTMENT_SCREEN_TABS, parseView, resolveTab, useAppointmentConfig,
+  abilitiesFor, parseView, resolveTab, useAppointmentConfig,
   type AppointmentScreenTab, type ScheduleViewName,
 } from '@/components/appointments/shared';
 import { useAuth } from '@/hooks/use-auth';
 import { planAllows, usePlan } from '@/lib/billing/client';
+
+/** The heading over each panel that opens from the "..." menu. */
+const PANEL_TITLE = { services: 'tabs.services', team: 'tabs.team', settings: 'screen.bookingSettings' } as const satisfies Record<Exclude<AppointmentScreenTab, 'schedule'>, string>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -113,19 +117,33 @@ function AppointmentsContent() {
   }, [reload, changed]);
   const newBooking = () => { setPreferred(null); setCreating(true); };
 
+  const primaryAction = config.state === 'ready' && abilities.manage && !locked
+    ? <Button type="button" onClick={newBooking}><Plus className="size-4" aria-hidden />{t('screen.newBooking')}</Button>
+    : undefined;
+  const moreActions = config.state === 'ready' ? [
+    { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
+    { label: t('tabs.team'), icon: Users, onSelect: () => navigate({ tab: 'team' }) },
+    { label: t('screen.bookingSettings'), icon: Settings2, onSelect: () => navigate({ tab: 'settings' }) },
+  ] : undefined;
+
+  // A setup page: its name with a back arrow, and its own Add button instead of "Add appointment".
+  const setupHead = (add?: React.ReactNode) => (
+    <PageHeader titleInBar className="mb-0" title={t('title')} primaryAction={add} moreActions={moreActions}>
+      {tab !== 'schedule' && (
+        <>
+          <Button type="button" variant="ghost" size="icon" aria-label={t('screen.backToSchedule')} onClick={() => navigate({ tab: 'schedule' })}>
+            <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
+          </Button>
+          <h2 className="text-title-3 font-semibold">{t(PANEL_TITLE[tab])}</h2>
+        </>
+      )}
+    </PageHeader>
+  );
+
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title={t('title')}
-        subtitle={t('description')}
-        primaryAction={config.state === 'ready' && abilities.manage && !locked
-          ? <Button type="button" onClick={newBooking}>{t('screen.newBooking')}</Button>
-          : undefined}
-        moreActions={config.state === 'ready' ? [
-          { label: t('screen.bookingLink'), icon: Link2, onSelect: () => navigate({ tab: 'settings' }) },
-          { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
-        ] : undefined}
-      />
+    <div data-support-area="appointments" className="space-y-5">
+      {/* The schedule draws its own header (the view switch, the dates and these actions share one row), and so do the services. */}
+      {config.state !== 'ready' ? <PageHeader titleInBar className="mb-0" title={t('title')} /> : (tab === 'team' || tab === 'settings') && setupHead()}
 
       {config.state === 'loading' && <PageLoading />}
       {config.state === 'failed' && <InlineError message={t('loadFailed')} onRetry={() => void reload()} />}
@@ -136,21 +154,19 @@ function AppointmentsContent() {
         <>
           {!abilities.manage && <p className="text-footnote text-muted-foreground">{t('readOnly')}</p>}
           <div className="space-y-2">
-            <SegmentedControl<AppointmentScreenTab> aria-label={t('title')} value={tab} onValueChange={(v) => navigate({ tab: v })}
-              options={APPOINTMENT_SCREEN_TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
-            {tab === 'schedule' && <div className="space-y-8 pt-4">
-              <ScheduleView config={config.config} abilities={abilities} refreshKey={refreshKey}
+            {tab === 'schedule' && <div className="space-y-8">
+              <ScheduleView title={t('title')} primaryAction={primaryAction} moreActions={moreActions} config={config.config} abilities={abilities} refreshKey={refreshKey}
                 view={view} onViewChange={(v) => navigate({ view: v })} onChanged={changed}
                 onOpen={(id) => navigate({ id })} onNew={newBooking}
                 onSlot={(date, time) => { setPreferred({ date, time }); setCreating(true); }} />
-              <Section id="attention" title={t('screen.attention')}>
+              <Section id="attention">
                 <TasksPanel canManage={abilities.manage} onOpenAppointment={(id) => navigate({ id })} />
               </Section>
             </div>}
-            {tab === 'services' && <div className="pt-4">
-              <ServicesPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
+            {tab === 'services' && <div>
+              <ServicesPanel head={setupHead} config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
-            {tab === 'team' && <div className="space-y-8 pt-4">
+            {tab === 'team' && <div className="space-y-8">
               <Section id="staff">
                 <StaffPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>
@@ -161,17 +177,19 @@ function AppointmentsContent() {
                 <LocationsPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>
             </div>}
-            {tab === 'settings' && <div className="space-y-8 pt-4">
+            {tab === 'settings' && <div className="space-y-8">
               <Section id="pages">
                 <BookingPagesPanel config={config.config} canEdit={abilities.settings} />
               </Section>
-              <Section id="messages" title={t('screen.settingsMessages')}>
+              <Section id="messages">
                 <SettingsPanel canEdit={abilities.settings} />
                 <ReminderTemplateCard canEdit={abilities.settings} />
               </Section>
               <Section id="deals" title={t('screen.settingsDeals')}>
                 <DealStageCard canEdit={abilities.settings} />
               </Section>
+              {/* P4 UI preview: two-way Google Calendar sync. */}
+              <GoogleCalendarCard />
             </div>}
           </div>
 

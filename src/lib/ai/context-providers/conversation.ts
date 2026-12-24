@@ -5,7 +5,7 @@
 // ids, actions and URLs of media are never included. Every line is untrusted
 // customer data: runAiTask delimits and redacts it before any model call.
 
-import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { conversationVisible, messageNotHidden } from '@/lib/inbox/visibility-sql';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { UntrustedBlock } from '../types';
 import { SENSITIVE_WINDOW } from '../assess/classify';
@@ -72,6 +72,7 @@ export async function readTranscript(
   const rows = await tx.$queryRaw<MessageRow[]>`
     SELECT id, sender_type, content_type, content_text, interactive_payload, created_at FROM messages
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
+      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL${messageNotHidden('messages')}
     ORDER BY created_at DESC, arrival_sequence DESC LIMIT ${limit}`;
   const messages = rows.reverse().flatMap((row) => {
     const text = visibleMessageText(row);

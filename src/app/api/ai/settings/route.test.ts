@@ -7,7 +7,9 @@ const h = vi.hoisted(() => ({
   readAiSettings: vi.fn(),
   writeAiSettings: vi.fn(),
   aiConfigured: vi.fn(),
+  holdingMessageDefaultFor: vi.fn(),
 }))
+vi.mock('@/lib/ai/holding-message', () => ({ holdingMessageDefaultFor: h.holdingMessageDefaultFor }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
   toErrorResponse: (e: Error & { status?: number }) => new Response(null, { status: e.status ?? 500 }),
@@ -36,6 +38,7 @@ beforeEach(() => {
   h.readAiSettings.mockResolvedValue({ ...DEFAULT_AI_SETTINGS })
   h.writeAiSettings.mockImplementation(async (_tx: unknown, _c: unknown, patch: object) => ({ ...DEFAULT_AI_SETTINGS, ...patch }))
   h.aiConfigured.mockResolvedValue(false)
+  h.holdingMessageDefaultFor.mockResolvedValue('Standard holding text')
 })
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs() })
 
@@ -44,7 +47,34 @@ describe('GET /api/ai/settings', () => {
     const response = await GET()
     expect(h.requireRole).toHaveBeenCalledWith('admin')
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'admin' }, 'ai.settings')
-    expect(await response.json()).toEqual({ settings: DEFAULT_AI_SETTINGS, deployment_enabled: true, configured: false })
+    const settings: Partial<typeof DEFAULT_AI_SETTINGS> = { ...DEFAULT_AI_SETTINGS }
+    delete settings.transcripts_enabled
+    expect(await response.json()).toEqual({ settings, deployment_enabled: true, configured: false,
+      holding_message_default: 'Standard holding text', rewrite_available: false })
+    expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
+  })
+
+  it('offers Polish only while AI_REWRITE_ENABLED is exactly true', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', 'true')
+    expect((await (await GET()).json()).rewrite_available).toBe(true)
+    expect(await (await put({ rewrite_enabled: true, rewrite_brand_tone: ' Warm ' })).json()).toMatchObject({
+      rewrite_available: true, settings: { rewrite_enabled: true, rewrite_brand_tone: 'Warm' } })
+  })
+
+  it('offers voice note transcripts only with the switch on and a provider set up', async () => {
+    vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'openai')
+    vi.stubEnv('AI_TRANSCRIBE_API_KEY', 'test-only-key')
+    for (const off of [await (await GET()).json(), await (await put({ summaries_enabled: true })).json()]) {
+      expect(off).not.toHaveProperty('transcripts_available')
+      expect(off.settings).toHaveProperty('summaries_enabled')
+      expect(off.settings).not.toHaveProperty('transcripts_enabled')
+    }
+    expect(parseSettingsPatch({ transcripts_enabled: true })).toBeNull()
+    expect(parseSettingsPatch({ summaries_enabled: true, transcripts_enabled: 'x' })).toEqual({ summaries_enabled: true })
+    vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true')
+    expect(await (await put({ transcripts_enabled: true })).json()).toMatchObject({ transcripts_available: true, settings: { transcripts_enabled: true } })
+    vi.stubEnv('AI_TRANSCRIBE_API_KEY', '')
+    expect((await (await GET()).json()).transcripts_available).toBe(false)
   })
 
   it('refuses a member below admin and a restricted admin', async () => {
@@ -69,9 +99,41 @@ describe('PUT /api/ai/settings', () => {
     expect((await response.json()).settings).toMatchObject({ summaries_enabled: true, monthly_token_cap: 50000 })
   })
 
-  it.each([{}, { summaries_enabled: 'yes' }, { monthly_token_cap: 0 }, { monthly_token_cap: 1.5 }, { monthly_token_cap: -3 }, null, []])('rejects %j', async (body) => {
+  it('saves a holding message as the caller and returns the standard text too', async () => {
+    const response = await put({ holding_message: '  We will be right with you.  ' })
+    expect(response.status).toBe(200)
+    expect(h.writeAiSettings).toHaveBeenCalledWith({}, { accountId: ctx.accountId, userId: ctx.userId }, { holding_message: 'We will be right with you.' })
+    const body = await response.json()
+    expect(body.settings.holding_message).toBe('We will be right with you.')
+    expect(body.holding_message_default).toBe('Standard holding text')
+  })
+
+  it('clears the holding message with null or blank text', async () => {
+    await put({ holding_message: null })
+    await put({ holding_message: '   ' })
+    expect(h.writeAiSettings.mock.calls.map((c) => c[2])).toEqual([{ holding_message: null }, { holding_message: null }])
+  })
+
+  it('refuses a holding message change from a non-admin or a restricted admin', async () => {
+    h.requireRole.mockRejectedValueOnce(Object.assign(new Error('role'), { status: 403 }))
+    expect((await put({ holding_message: 'Hi' })).status).toBe(403)
+    h.requirePermission.mockRejectedValueOnce(Object.assign(new Error('restricted'), { status: 403 }))
+    expect((await put({ holding_message: 'Hi' })).status).toBe(403)
+    expect(h.writeAiSettings).not.toHaveBeenCalled()
+  })
+
+  it.each([{}, { summaries_enabled: 'yes' }, { monthly_token_cap: 0 }, { monthly_token_cap: 1.5 }, { monthly_token_cap: -3 }, null, [],
+    { holding_message: 'x'.repeat(301) }, { holding_message: 'Hi {{contact.name}}' }, { holding_message: 42 }, { holding_message: 'a\u0007b' }])('rejects %j', async (body) => {
     expect((await put(body)).status).toBe(400)
     expect(h.writeAiSettings).not.toHaveBeenCalled()
+  })
+
+  it('ignores the Polish keys while AI_REWRITE_ENABLED is off', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', '')
+    expect((await put({ rewrite_enabled: true, rewrite_brand_tone: 'Warm' })).status).toBe(400)
+    expect(h.writeAiSettings).not.toHaveBeenCalled()
+    await put({ insights_enabled: true, rewrite_enabled: true })
+    expect(h.writeAiSettings.mock.calls[0][2]).toEqual({ insights_enabled: true })
   })
 
   it('needs ai.settings and respects the rate limit', async () => {

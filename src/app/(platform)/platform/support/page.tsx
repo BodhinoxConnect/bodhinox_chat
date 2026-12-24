@@ -50,7 +50,7 @@ function PlatformSupportPageContent() {
   const active = (g: PlatformSupportGrant) => g.status === 'approved';
   const openName = open ? grants?.find((g) => g.id === open.grantId)?.accountName : null;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.support">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {grants === null && !failed && <TableSkeleton columns={4} rows={3} />}

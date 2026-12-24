@@ -60,7 +60,7 @@ export default function InstagramMenuPage() {
   const retry = () => { void load(); void reloadFlows(); };
 
   return (
-    <div>
+    <div data-support-area="instagram.menu">
       <PageHeader title={t('title')} subtitle={t('description')} />
       <div className="space-y-8">
         {(failed || flowsFailed) && <InlineError message={tSettings('loadFailed')} onRetry={retry} />}

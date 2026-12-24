@@ -50,13 +50,13 @@ describe("comment flows: the private reply comes first", () => {
     expect(errors([start("pr"), privateReply({ opt_in_label: "", next_node_key: "tag" }), tag, end])).toEqual([]);
   });
 
-  it("checks the private reply's sizes and its next step", () => {
+  it("checks the private reply's sizes; no next step ends the run after the tap", () => {
     const issues = errors([start("pr"), privateReply({ text: "x".repeat(1001), opt_in_label: "This label is far too long", next_node_key: "" }), end]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ node_key: "pr", field: "text" }),
       expect.objectContaining({ node_key: "pr", field: "opt_in_label" }),
-      expect.objectContaining({ node_key: "pr", field: "next_node_key" }),
     ]));
+    expect(issues).not.toContainEqual(expect.objectContaining({ node_key: "pr", field: "next_node_key" }));
   });
 
   it("keeps the comment steps out of every other flow", () => {
@@ -82,6 +82,44 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "any", public_replies: ["a", "b", "c", "d"] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "any", public_replies: [""] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", include_keywords: ["price"], public_replies: ["DM sent!"] })).toEqual([]);
+    // v2.4-d: a caption code needs a valid code and the time it was chosen.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-19T00:00:00Z" })).toEqual([]);
+    expect(fields({ post_scope: "caption_code", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "BX4K2P", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p.*", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "soon" })).toEqual(["trigger_config.code_after"]);
+    // Only toISOString's shape (the scheduler compares it as text), and no more than a day ahead.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "Dec 19 2026" })).toEqual(["trigger_config.code_after"]);
+    const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: later })).toEqual(["trigger_config.code_after"]);
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: soon })).toEqual([]);
+  });
+
+  it("ig_comment any_ad (v2.4-c): a boolean, and only with post_scope any", () => {
+    const fields = (config: Record<string, unknown>) => errors(nodes, { trigger_config: config }).map((i) => i.field);
+    expect(fields({ post_scope: "any", any_ad: "yes" })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: true })).toEqual([]);
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: false })).toEqual([]);
+  });
+
+  it("wave 28 review: an ad-only trigger is stored as post_scope 'ad' and refused while IG_AD_COMMENTS_ENABLED is off", () => {
+    const fields = (config: Record<string, unknown>, adComments?: boolean) =>
+      validateFlowForActivation({ ...commentFlow, trigger_config: config }, nodes, { adComments })
+        .filter((i) => i.severity === "error").map((i) => i.field);
+    // 'any' with any_ad would read as "every post" in code from before v2.4-c.
+    expect(fields({ post_scope: "any", any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad" })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: false })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: true }, false)).toEqual(["trigger_config.any_ad"]);
+    expect(fields({ post_scope: "ad", any_ad: true }, true)).toEqual([]);
+    expect(fields({ post_scope: "any" }, false)).toEqual([]);
+    // An extra trigger gets the same check.
+    const extra = validateFlowForActivation({ ...commentFlow, extra_triggers: [{ trigger_type: "ig_comment", config: { post_scope: "ad", any_ad: true } }] },
+      nodes, { adComments: false }).filter((i) => i.severity === "error").map((i) => i.field);
+    expect(extra).toContain("extra_triggers.0.config.any_ad");
   });
 
   const dm: N[] = [start("hi"), { node_key: "hi", node_type: "send_message", config: { text: "Hi", next_node_key: "done" } }, end];
@@ -110,6 +148,18 @@ describe("Instagram triggers", () => {
     // Neither WhatsApp nor a legacy both-channels flow can carry it.
     expect(fields({ frequency: "every_time" }, "whatsapp")).toContain("trigger_type");
     expect(fields({ frequency: "every_time" }, "any")).toContain("trigger_type");
+  });
+
+  it("ig_shared_post (v2.4-b): a frequency, a valid account and a whole reply delay of 0-600 seconds", () => {
+    const fields = (config: Record<string, unknown>, channel_scope: FlowChannelScope = "instagram") =>
+      errors(dm, { trigger_type: "ig_shared_post", trigger_config: config, channel_scope }).map((i) => i.field);
+    expect(fields({ frequency: "every_time" })).toEqual([]);
+    expect(fields({ frequency: "once_per_24h", instagram_account_id: "3f1c2a4e-9b7d-4c1a-8e2f-0a1b2c3d4e5f", reply_delay_seconds: 600 })).toEqual([]);
+    expect(fields({ frequency: "every_time", reply_delay_seconds: 0 })).toEqual([]);
+    expect(fields({ frequency: "sometimes" })).toContain("trigger_config.frequency");
+    expect(fields({ frequency: "every_time", instagram_account_id: "x" })).toContain("trigger_config.instagram_account_id");
+    for (const delay of [601, -1, 1.5, "60"]) expect(fields({ frequency: "every_time", reply_delay_seconds: delay })).toContain("trigger_config.reply_delay_seconds");
+    expect(fields({ frequency: "every_time" }, "whatsapp")).toContain("trigger_type");
   });
 });
 
@@ -223,5 +273,14 @@ describe("ad_click on Instagram (Stage 3)", () => {
     expect(errors([start("hello"), hello, end], ad)).toEqual([]);
     expect(errors([start("hello"), hello, end], { ...ad, trigger_config: { ad_ids: ["not-digits"] } }).length).toBeGreaterThan(0);
     expect(errors([start("hello"), hello, end], { ...ad, channel_scope: "whatsapp" })).toEqual([]);
+  });
+});
+
+describe("v2.4-i: extra wordings of the private reply", () => {
+  it("refuses an empty wording and accepts valid ones", () => {
+    const nodes = (alt_texts: unknown) => [start("pr"), privateReply({ alt_texts }), link, end];
+    expect(errors(nodes(["Here you go", "Check your DMs"]))).toEqual([]);
+    expect(errors(nodes(["Here you go", "  "]))).toContainEqual(expect.objectContaining({ node_key: "pr", field: "alt_texts.1" }));
+    expect(errors(nodes(["ह".repeat(334)]))).toContainEqual(expect.objectContaining({ node_key: "pr", field: "alt_texts.0" }));
   });
 });

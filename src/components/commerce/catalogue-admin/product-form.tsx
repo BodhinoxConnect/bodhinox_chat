@@ -23,11 +23,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetFooter, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cleanOptions } from "@/lib/commerce/catalogue/variant-matrix";
+import { cn } from "@/lib/utils";
 import {
   archiveShopProduct, fetchCategories, fetchShopProduct, publishShopProduct, saveProductForm, unpublishShopProduct,
   type ShopCategory, type ShopProduct,
@@ -35,7 +36,7 @@ import {
 import { StatusBadge, useCatalogueError, VisibilityControl } from "./catalogue-admin";
 import { ProductWriter } from "./product-writer";
 import { ProductPhotos } from "./product-photos";
-import { OptionsBuilder, VariantDetails, VariantMatrix } from "./product-options";
+import { CostFields, OptionsBuilder, SetAllVariants, VariantDetails, VariantMatrix } from "./product-options";
 import { PRODUCT_SECTIONS, type SectionProps } from "./product-sections";
 import {
   archivedPool, bodyOf, emptyForm, formOf, hasErrors, validate, type ProductFormState, type VariantRow,
@@ -59,6 +60,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const tEditor = useTranslations("Commerce.catalogue.editor");
   const errorText = useCatalogueError();
   const canManage = useCan("edit-settings");
+  const inSheet = useInSheet();
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "failed">(id ? "loading" : "ready");
   const [categories, setCategories] = useState<ShopCategory[]>([]);
@@ -104,7 +106,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const singleErrors = new Set(single ? errors.rows[single.key] ?? [] : []);
   const problems = [
     ...(errors.name ? [t("name")] : []),
-    ...(single && ["price", "compareAt", "stock", "sku"].some((k) => singleErrors.has(k as never)) ? [t("priceAndStock")] : []),
+    ...(single && ["price", "compareAt", "stock", "sku", "cost", "barcode"].some((k) => singleErrors.has(k as never)) ? [t("priceAndStock")] : []),
     ...(hasOptions && Object.keys(errors.rows).length ? [t("sections.options")] : []),
     ...PRODUCT_SECTIONS.filter((s) => (s.show?.(sectionProps) ?? true) && s.invalid?.(sectionProps)).map((s) => t(`sections.${s.key}`)),
   ];
@@ -159,10 +161,20 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   }
 
   const title = product ? product.name : t("addTitle");
+  const actions = (
+    <>
+      {onClose && <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>}
+      {canManage && (
+        <Button type="submit" disabled={busy || (!!product && !dirty)} className="min-h-11 sm:min-h-9">
+          {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}
+        </Button>
+      )}
+    </>
+  );
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className={cn("min-w-0 flex-1", !inSheet && "max-sm:basis-full")}>
           <div className="flex min-w-0 items-center gap-1">
             <SheetOrPageTitle>{title}</SheetOrPageTitle>
             {product?.status === "draft" && canManage && <InfoHint text={tEditor("publishHint")} />}
@@ -178,12 +190,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
             </span>
           )}
         </div>
-        {onClose && <Button type="button" variant="ghost" onClick={onClose}>{t("cancel")}</Button>}
-        {canManage && (
-          <Button type="submit" disabled={busy || (!!product && !dirty)} className="min-h-11 sm:min-h-9">
-            {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}
-          </Button>
-        )}
+        {!inSheet && actions}
         {canManage && product && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={t("more")} disabled={busy}
@@ -204,15 +211,14 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           </DropdownMenu>
         )}
         {showErrors && problems.length > 0 && <p className="w-full text-xs text-destructive" role="alert">{t("fixFirst", { list: problems.join(", ") })}</p>}
-        
       </header>
 
       {/* Form on the left; on a wide page or sheet, the chat preview stays in view on the right. */}
-      <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div className={cn("@container", inSheet && "min-h-0 flex-1 overflow-y-auto")}>
       <div className="grid grid-cols-1 gap-6 px-4 py-4 @3xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-6">
         <section className="space-y-2" aria-label={t("photos.title")}>
-          <h3 className="text-sm font-semibold text-foreground">{t("photos.title")}</h3>
+          <h2 className="text-sm font-semibold text-foreground">{t("photos.title")}</h2>
           <ProductPhotos images={form.images} readOnly={readOnly} onChange={(fn) => update((f) => ({ images: fn(f.images) }))} />
         </section>
 
@@ -234,6 +240,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           </div>
           {!currency && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">{tEditor("currencyMissing")}</p>}
           {single && (
+            <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="pf-price">{t("price", { currency: currency ?? "—" })}</Label>
@@ -264,6 +271,8 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
                 {singleErrors.has("sku") && <p className="text-xs text-destructive">{t("invalid.sku")}</p>}
               </div>
             </div>
+            <CostFields row={single} currency={currency} readOnly={readOnly} errors={singleErrors} onChange={setSingle} />
+            </>
           )}
           <div className="space-y-1 sm:max-w-sm">
             <Label htmlFor="pf-cat">{t("category")}</Label>
@@ -282,8 +291,9 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-foreground">{t("sections.options")}</h3>
+          <h2 className="text-sm font-semibold text-foreground">{t("sections.options")}</h2>
           <OptionsBuilder form={form} update={update} pool={pool} readOnly={readOnly} />
+          {hasOptions && !readOnly && <SetAllVariants update={update} currency={currency} />}
           {hasOptions && <VariantMatrix form={form} update={update} currency={currency} readOnly={readOnly} errors={errors.rows} physical={physical} />}
           {single && single.id && single.waiting > 0 && <p className="text-xs text-muted-foreground">{t("waiting", { count: single.waiting })}</p>}
           {single && form.images.length > 1 && (
@@ -292,7 +302,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           )}
         </section>
 
-        <Accordion multiple className="rounded-xl border border-border px-4">
+        <Accordion multiple className="rounded-2xl border border-border px-4">
           {PRODUCT_SECTIONS.filter((s) => s.show?.(sectionProps) ?? true).map(({ key, Component, invalid }) => (
             <AccordionItem key={key} value={key}>
               <AccordionTrigger className={`min-h-11 ${invalid?.(sectionProps) ? "text-destructive" : ""}`}>{t(`sections.${key}`)}</AccordionTrigger>
@@ -302,13 +312,15 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
         </Accordion>
       </div>
       <aside className="hidden @3xl:block" aria-label={t("previewTitle")}>
-        <div className="sticky top-0 space-y-2">
-          <h3 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h3>
+        {/* On the page the heading slides away under the top bar, so the whole phone stays in view. */}
+        <div className={cn("sticky space-y-2", inSheet ? "top-0" : "-top-14")}>
+          <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
           <ProductMessagePreview form={form} currency={currency} />
         </div>
       </aside>
       </div>
       </div>
+      {inSheet && <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">{actions}</SheetFooter>}
     </form>
   );
 }
@@ -318,7 +330,7 @@ function SheetOrPageTitle({ children }: { children: React.ReactNode }) {
   const inSheet = useInSheet();
   return inSheet
     ? <SheetTitle className="truncate text-lg font-semibold">{children}</SheetTitle>
-    : <h1 className="truncate text-large-title text-foreground">{children}</h1>;
+    : <h1 className="text-large-title text-balance text-foreground sm:truncate">{children}</h1>;
 }
 
 const SheetContext = createContext(false);

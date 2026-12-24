@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
+import { withTenant } from '@/lib/db/tenant'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
 import {
@@ -28,7 +29,7 @@ const TEMPLATE_COLUMNS = 'id,name,language,category,body_text,header_type,header
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId } = await requireRole('agent')
+    const { db, accountId, userId, role } = await requireRole('agent')
 
     const userLimit = await checkRateLimit(`ai-campaign-assistant:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)
@@ -56,10 +57,12 @@ export async function POST(request: Request) {
     }
 
     // RLS scopes every read to the caller's workspace.
-    const [templatesRes, tagsRes, listsRes, fieldsRes] = await Promise.all([
+    const [templatesRes, tagsRes, lists, fieldsRes] = await Promise.all([
       db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED').order('created_at', { ascending: false }).limit(50),
       db.from('tags').select('id,name').is('archived_at', null).limit(100),
-      db.from('contact_lists').select('id,name').is('archived_at', null).limit(100),
+      // Lists are not a data client resource.
+      withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY name LIMIT 100`),
       db.from('custom_fields').select('id,field_name').limit(100),
     ])
     if (templatesRes.error) {
@@ -80,7 +83,7 @@ export async function POST(request: Request) {
       context: {
         templates,
         tags: (tagsRes.data ?? []) as Array<{ id: string; name: string }>,
-        lists: (listsRes.data ?? []) as Array<{ id: string; name: string }>,
+        lists,
         customFields: (fieldsRes.data ?? []) as Array<{ id: string; field_name: string }>,
         now: new Date(),
         timezone: safeTimeZone(body?.timezone),

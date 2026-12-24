@@ -160,8 +160,8 @@ import {
   TriggerTypeOptions,
 } from './triggers/trigger-stack';
 import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
-import { applyTriggerType } from './triggers/ig-trigger-config';
-import { useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
+import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { useTagNames } from './forms/use-pickers';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
@@ -292,23 +292,22 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           iconSize={15}
           className="rounded-lg"
         />
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
             {t(`nodes.${node.node_type}.label`)}
           </span>
           {channelLabel && channelScope !== 'any' && <ChannelGlyph channel={channelScope} title={channelLabel} className="size-3.5 shrink-0" />}
-        </span>
-        {isEntry && (
-          <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
-            {t('badgeEntry')}
           </span>
-        )}
+          {/* Under the name: beside it, with the buttons' room kept free, the name was cut to two letters. */}
+          {isEntry && <span className="block text-[11px] font-semibold leading-tight text-primary">{t('badgeEntry')}</span>}
+        </span>
         {openPreviewAt && (
           // The eye: this step in the phone Preview, starting here. Shown on hover and while selected (always on touch).
           <button type="button" onClick={(event) => { event.stopPropagation(); openPreviewAt(node.node_key); }}
             aria-label={t('previewFromHere')} title={t('previewFromHere')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
-              isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Eye className="size-4" aria-hidden />
           </button>
         )}
@@ -317,7 +316,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           <button type="button" onClick={(event) => { event.stopPropagation(); deleteStep(node.node_key); }}
             aria-label={t('deleteNode')} title={t('deleteNode')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:hover:text-red-400',
-              !openPreviewAt && !isEntry && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              !openPreviewAt && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Trash2 className="size-4" aria-hidden />
           </button>
         )}
@@ -571,8 +570,10 @@ function FlowCanvasInner() {
   const triggers = useMemo(() => stackTriggers(state), [state]);
   // Share-to-Story is offered only while its flag is on (as the list view); a flow that already uses it keeps it.
   const shareToStoryOn = useShareToStoryEnabled();
-  const triggerTypes = useMemo(() => allTriggerTypes.filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || triggers.some((x) => x.trigger_type === trigger)),
-    [allTriggerTypes, shareToStoryOn, triggers]);
+  const sharedPostOn = useSharedPostTriggerEnabled();
+  const triggerTypes = useMemo(() => offeredTriggerTypes(allTriggerTypes, { shareToStoryOn, sharedPostOn },
+    (trigger) => triggers.some((x) => x.trigger_type === trigger)),
+    [allTriggerTypes, shareToStoryOn, sharedPostOn, triggers]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
   // ManyChat has no Start node: the When… card is the start. An older flow that begins with a
@@ -1190,7 +1191,7 @@ function FlowCanvasInner() {
   return (
     <div className="flow-studio-workspace h-full min-h-0">
       <div className="flex h-full min-h-0">
-      <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+      <div data-support-area="automation.flow-builder.canvas" ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
       {/* The selected step's or trigger's editor: a sheet floating over the canvas's right side. */}
       {selectedNode ? (
         <NodeInspector
@@ -1278,12 +1279,12 @@ function FlowCanvasInner() {
             maskStrokeWidth={1.5}
             className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', panelOpen && '!mr-[392px]')}
           />}
-          {/* Top right: the one primary action, "+ Add step" (left of the step panel when it is open). */}
+          {/* Top right: "+ Add step" as an outline button (Set live is the one filled button), left of the step panel when it is open. */}
           <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
             <div className="flex flex-col items-center gap-2">
               <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
                 <PopoverTrigger aria-label={tc('addStep')} title={tc('addStep')} disabled={locked} data-testid="add-step-button"
-                  className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
+                  className="inline-flex size-11 items-center justify-center rounded-full border border-primary/40 bg-card text-primary shadow-md transition-[transform,background-color] hover:scale-105 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 dark:bg-card">
                   <Plus className="size-5" />
                 </PopoverTrigger>
                 <PopoverContent side="left" align="start" className="flex max-h-[75vh] w-[420px] max-w-[calc(100vw-5rem)] flex-col overflow-hidden p-0">
@@ -1302,7 +1303,7 @@ function FlowCanvasInner() {
           </Panel>
         </ReactFlow>
         {/* One glass toolbar at the bottom centre (Figma, Miro): zoom | fit, tidy up, map, lock. */}
-        <div role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
+        <div data-support-area="automation.flow-builder.canvas.tools" role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
           style={{ left: panelOpen ? `calc(50% - ${PANEL_ROOM / 2}px)` : '50%' }}
           className="absolute bottom-4 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-card/85 p-1 shadow-[0_10px_30px_-12px_rgb(15_23_42/0.35)] backdrop-blur-md transition-[left] duration-200">
           <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
@@ -1398,7 +1399,7 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
     </div>
   );
   return (
-    <aside className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
+    <aside data-support-area="automation.flow-builder.summary-panel" className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
       {/* The flow: its channel's mark, its name, and Live / Draft · channel under it. */}
       <div className="flex items-center gap-3 px-4 pt-3.5 pb-3">
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted [&_[data-channel-glyph]]:size-6">
@@ -1461,7 +1462,7 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent data-support-area="automation.flow-builder.canvas-help" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{tc('helpTitle')}</DialogTitle>
           <DialogDescription>{tc('helpIntro')}</DialogDescription>
@@ -1518,7 +1519,7 @@ function NodeInspector({
   const hasError = issues.some((i) => i.severity === 'error');
   const outlined = revealed && hasError;
   return (
-    <aside className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
+    <aside data-support-area="automation.flow-builder.step-panel" className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
         <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
@@ -1556,13 +1557,13 @@ function NodeInspector({
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
           {issues.some((i) => !shownInPlace(i)) && (
-            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+            <div data-support-area="automation.flow-builder.validation" data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
               hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
               {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
-            className={cn('m-0 min-w-0 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
+            className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
               // Remount per node so per-form state (the delay unit) never carries across nodes.
               key={node.node_key}
@@ -1607,7 +1608,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
+    <aside data-support-area="automation.flow-builder.trigger-panel" className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
       <div className="border-border flex items-center gap-3 border-b px-4 py-4">
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
@@ -1642,9 +1643,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
           </fieldset>
         ) : (
           <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
-            {detail && <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p>}
-            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)} disabled={readOnly}>
+            {detail && <p className="mb-3 break-words text-xs text-foreground">{detail}</p>}
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)} disabled={readOnly}>
               {tm('edit')}
             </Button>
           </div>
@@ -1652,7 +1652,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
       </div>
       {triggers.length > 1 && !readOnly && (
         <div className="border-border flex justify-end border-t px-3 py-3">
-          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
             <Trash2 className="h-3.5 w-3.5" />{tm('removeTrigger')}
           </Button>
         </div>

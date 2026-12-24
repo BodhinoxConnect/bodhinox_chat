@@ -84,6 +84,8 @@ export function triggerGroupOf(type: FlowTriggerType, scope: FlowChannelScope | 
   if (type === "form_submitted" || type === "deal_stage_changed") return "leads";
   if (type.startsWith("order_") && type !== "order_received" || type === "payment_received" || type === "cart_abandoned") return "orders";
   if (type === "manual" || type === "contact_created" || type === "tag_added" || isEventTriggerType(type)) return "contact";
+  // P3 row 10c: the Rules-into-Flows contact events and the schedule sit with the contact triggers.
+  if (type === "tag_removed" || type === "field_changed" || type === "conversation_assigned" || type === "contact_date" || type === "schedule") return "contact";
   if (type === "template_reply" || type === "order_received") return "whatsapp";
   return scope === "instagram" ? "instagram" : "whatsapp";
 }
@@ -148,6 +150,10 @@ export function triggerDetail(trigger: StackTrigger): string | null {
       return list(readStrings(c.refs));
     case "ad_click":
       return list(readStrings(c.ad_ids));
+    case "button_reply":
+      return list(readStrings(c.reply_ids));
+    case "schedule":
+      return typeof c.schedule === "string" && c.schedule.trim() ? c.schedule.trim() : null;
     default:
       return null;
   }

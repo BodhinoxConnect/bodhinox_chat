@@ -1,0 +1,56 @@
+{
+  "name": "watch_events",
+  "label": "Watch Events",
+  "description": "Starts the scenario when something happens in Bodhinox Connect.",
+  "type": "instant_trigger",
+  "connection": "bodhinox-connect",
+  "webhook": "events",
+  "communication": {},
+  "static_parameters": [],
+  "interface": [
+    {
+      "name": "id",
+      "type": "text",
+      "label": "Delivery ID"
+    },
+    {
+      "name": "event",
+      "type": "text",
+      "label": "Event"
+    },
+    {
+      "name": "occurred_at",
+      "type": "date",
+      "label": "Occurred at"
+    },
+    {
+      "name": "account_id",
+      "type": "text",
+      "label": "Workspace ID"
+    },
+    {
+      "name": "channel",
+      "type": "text",
+      "label": "Channel"
+    },
+    {
+      "name": "data",
+      "type": "collection",
+      "label": "Data"
+    }
+  ],
+  "samples": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "message.received",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "whatsapp_message_id": "wamid.SAMPLE",
+      "content_type": "text",
+      "content_text": "Hello, this is a sample message"
+    }
+  }
+}

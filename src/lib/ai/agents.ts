@@ -3,9 +3,12 @@
 // role, its own instructions, tone and handoff rules, the channels it
 // answers on and its working hours.
 //
-// Exactly one agent answers a customer message (pickAgentTx): the agent that
-// already replied in the conversation if it is still eligible, otherwise the
-// first enabled agent (by position, then age) whose channel and hours match.
+// Exactly one agent answers a customer message (pickAgentTx). A website chat
+// whose page matches one of the widget's page rules (v1.5-j) gets that rule's
+// agent first, while it is enabled, answers website chats and is within its
+// hours. Otherwise the agent that already replied in the conversation if it
+// is still eligible, else the first enabled agent (by position, then age)
+// whose channel and hours match.
 // None eligible: nobody answers and the message waits for a person.
 //
 // The default agent (is_default) is the workspace's original single agent:
@@ -27,21 +30,36 @@ import { workspaceTimezone } from '@/lib/analytics/range'
 import { dataError } from '@/lib/data/errors'
 import { requireItemRoom } from '@/lib/billing/limits'
 import { requireFeature } from '@/lib/billing/entitlements'
+import { aiFallbackMessageEnabled } from './fallback-flag'
+import { voiceRepliesEnabled } from './voice-flag'
+import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
+import { withoutFallbackKeys } from './handoff-options'
+import { webchatAiEnabled } from '@/lib/webchat/config'
+import { pageAgentIdTx } from '@/lib/webchat/agent-rules-store'
 import {
-  AGENT_TONES, DEFAULT_HANDOFF_RULES, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
+  AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
 } from './agent-profile'
 
 export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
-export const AGENT_CHANNELS = ['whatsapp', 'instagram'] as const
+export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
+
+/** v1.5-i: the channels an agent may be given now: website chat only while WEBCHAT_AI_ENABLED is on. */
+export function availableAgentChannels(): AgentChannel[] {
+  return AGENT_CHANNELS.filter((c) => c !== 'webchat' || webchatAiEnabled())
+}
 export const HOURS_MODES = ['always', 'during', 'outside'] as const
 export type HoursMode = (typeof HOURS_MODES)[number]
 
 export const MAX_AGENTS = 20
 export const AGENT_NAME_MAX = 60
 export const AGENT_INSTRUCTIONS_MAX = 4000
+/** v1.5-g: the largest payment link limit an agent may have (ai_agents_order_max_minor_check). */
+export const AGENT_ORDER_MAX_MINOR = 1_000_000_000_000
+/** v1.5-g: the longest follow-up text (ai_agents_sales_followup_text_check). */
+export const AGENT_FOLLOWUP_MAX = 300
 /** Operator-written Instagram quick replies under an agent's answers (the database CHECK holds the count). */
 export const AGENT_QUICK_REPLIES_MAX = 3
 /** Meta's quick-reply title limit (graph-limits quickReplyTitleChars), in code points. */
@@ -69,6 +87,19 @@ export interface AiAgent {
   handoff_rules: HandoffRules
   /** Up to 3 button titles sent under this agent's Instagram answers; [] for none. Never written by the model. */
   instagram_quick_replies: string[]
+  /** The agent answers voice notes (v1.5-b). Present only while AI_VOICE_REPLIES_ENABLED is on. */
+  answer_voice_notes?: boolean
+  /** The agent may answer with buttons, lists and its allowed messages (v1.5-d). Present only while AI_RICH_REPLIES_ENABLED is on. */
+  rich_replies?: boolean
+  /** The agent may show products and send a filled cart link (v1.5-f). Present only while AI_SELLING_ENABLED is on. */
+  selling?: boolean
+  /**
+   * The largest cart (store currency, minor units) the agent may turn into an order with a payment link; null = never
+   * (v1.5-g). Present only while AI_ORDER_TAKING_ENABLED is on.
+   */
+  order_max_minor?: number | null
+  /** The owner's one follow-up for an unpaid AI order link; null = none (v1.5-g). Present only while AI_ORDER_TAKING_ENABLED is on. */
+  sales_followup_text?: string | null
   enabled: boolean
   is_default: boolean
   position: number
@@ -94,7 +125,11 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     id: LEGACY_AGENT_ID, name: DEFAULT_AGENT_NAME, role: 'general',
     instructions: profile?.instructions ?? null, tone: profile?.tone ?? null,
     handoff_rules: profile?.handoff_rules ?? { ...DEFAULT_HANDOFF_RULES },
-    channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
+    channels: availableAgentChannels(), hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
+    ...(voiceRepliesEnabled() ? { answer_voice_notes: false } : {}),
+    ...(aiRichRepliesEnabled() ? { rich_replies: false } : {}),
+    ...(aiSellingEnabled() ? { selling: false } : {}),
+    ...(aiOrderTakingEnabled() ? { order_max_minor: null, sales_followup_text: null } : {}),
     enabled: true, is_default: true, position: 0, created_at: at, updated_at: at, synthetic: true,
   }
 }
@@ -107,10 +142,10 @@ export interface AgentStats {
 }
 
 export type AgentErrorCode = 'forbidden' | 'invalid_input' | 'not_found' | 'name_taken' | 'limit_reached' | 'default_agent'
-  | 'not_configured' | 'account_disconnected'
+  | 'not_configured' | 'account_disconnected' | 'asset_unavailable'
 const STATUS: Record<AgentErrorCode, number> = {
   forbidden: 403, invalid_input: 400, not_found: 404, name_taken: 409, limit_reached: 409, default_agent: 409,
-  not_configured: 409, account_disconnected: 409,
+  not_configured: 409, account_disconnected: 409, asset_unavailable: 400,
 }
 
 export class AgentError extends Error {
@@ -153,22 +188,49 @@ export const agentInputSchema = z.object({
   instructions: z.union([z.string(), z.null()]).transform((v) => (v ?? '').trim() || null)
     .pipe(z.string().max(AGENT_INSTRUCTIONS_MAX).nullable()),
   tone: z.enum(AGENT_TONES).nullable(),
-  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(2).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
+  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(3).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
+  // v1.5-i: an existing agent gains or loses website chat (update only; WEBCHAT_AI_ENABLED on).
+  webchat: z.boolean(),
   hours: hoursSchema,
   handoff_rules: handoffRulesSchema,
   instagram_quick_replies: quickRepliesSchema,
+  answer_voice_notes: z.boolean(),
+  rich_replies: z.boolean(),
+  selling: z.boolean(),
+  // v1.5-g: positive minor units up to the column's check; null turns payment links off.
+  order_max_minor: z.number().int().positive().max(AGENT_ORDER_MAX_MINOR).nullable(),
+  // v1.5-g: the empty string clears it.
+  sales_followup_text: z.union([z.string(), z.null()]).transform((v) => (v ?? '').trim() || null)
+    .pipe(z.string().max(AGENT_FOLLOWUP_MAX).nullable()),
   enabled: z.boolean(),
 }).partial().strict()
 
 export type AgentInput = z.infer<typeof agentInputSchema>
 
-/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. */
+/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. The hand-over choices and
+ * "Answer voice notes" and "Buttons and ready-made messages" are dropped while their switch is off; an edit of only that choice then changes nothing. */
 export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   const parsed = agentInputSchema.safeParse(body)
   if (!parsed.success) throw new AgentError('invalid_input')
   if (creating && (!parsed.data.name || !parsed.data.instructions)) throw new AgentError('invalid_input')
   if (!creating && Object.keys(parsed.data).length === 0) throw new AgentError('invalid_input')
-  return parsed.data
+  const input = { ...parsed.data }
+  // v1.5-i: website chat is given through `channels` on create and `webchat` on update, only while its switch is on.
+  if (creating || !webchatAiEnabled()) delete input.webchat
+  if (input.channels) {
+    const channels = input.channels.filter((c) => c !== 'webchat' || (creating && webchatAiEnabled()))
+    if (!channels.length) throw new AgentError('invalid_input')
+    input.channels = channels
+  }
+  if (!voiceRepliesEnabled()) delete input.answer_voice_notes
+  if (!aiRichRepliesEnabled()) delete input.rich_replies
+  if (!aiSellingEnabled()) delete input.selling
+  if (!aiOrderTakingEnabled()) {
+    delete input.order_max_minor
+    delete input.sales_followup_text
+  }
+  const rules = input.handoff_rules
+  return rules && !aiFallbackMessageEnabled() ? { ...input, handoff_rules: withoutFallbackKeys(rules) } : input
 }
 
 // ------------------------------------------------------------ hours and selection (pure)
@@ -230,13 +292,18 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 // ------------------------------------------------------------ rows
 
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
-  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, enabled, is_default, position, created_at, updated_at`
+  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, rich_replies, selling, order_max_minor, sales_followup_text, enabled, is_default, position, created_at, updated_at`
 
 export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
   hours_mode: string; hours_from: string | null; hours_to: string | null; handoff_rules: unknown
   /** Absent on rows read before the column existed (tests, old fixtures): no quick replies. */
   instagram_quick_replies?: unknown
+  answer_voice_notes?: boolean
+  rich_replies?: boolean
+  selling?: boolean
+  order_max_minor?: bigint | number | null
+  sales_followup_text?: string | null
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
@@ -258,6 +325,13 @@ export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
     channels: AGENT_CHANNELS.filter((c) => (r.channels ?? []).includes(c)),
     hours: mode === 'always' ? { mode, from: null, to: null } : { mode, from: r.hours_from, to: r.hours_to },
     instagram_quick_replies: parseQuickReplies(r.instagram_quick_replies),
+    ...(voiceRepliesEnabled() ? { answer_voice_notes: r.answer_voice_notes === true } : {}),
+    ...(aiRichRepliesEnabled() ? { rich_replies: r.rich_replies === true } : {}),
+    ...(aiSellingEnabled() ? { selling: r.selling === true } : {}),
+    ...(aiOrderTakingEnabled() ? {
+      order_max_minor: r.order_max_minor === null || r.order_max_minor === undefined ? null : Number(r.order_max_minor),
+      sales_followup_text: r.sales_followup_text ?? null,
+    } : {}),
     enabled: r.enabled, is_default: r.is_default, position: r.position,
     created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
   }
@@ -366,8 +440,12 @@ function rethrow(error: unknown): never {
   throw error
 }
 
-/** Adds an agent at the end of the list, switched off until an admin turns it on (admin). */
-export async function createAgent(ctx: TenantContext, input: AgentInput): Promise<AiAgent> {
+/**
+ * Adds an agent at the end of the list, switched off until an admin turns it on (admin). `storedHandoffUserId`: the
+ * person the copied agent already hands chats to, who may have left the workspace since. `copyAssetsFrom`: the copied
+ * agent, whose allowed messages (v1.5-d) the new one gets.
+ */
+export async function createAgent(ctx: TenantContext, input: AgentInput, opts: { storedHandoffUserId?: string | null; copyAssetsFrom?: string } = {}): Promise<AiAgent> {
   assertAdmin(ctx)
   if (!input.name) throw new AgentError('invalid_input')
   const name = input.name
@@ -383,15 +461,30 @@ export async function createAgent(ctx: TenantContext, input: AgentInput): Promis
       await assertNameFree(tx, ctx.accountId, name, null)
       const hours = input.hours ?? { mode: 'always', from: null, to: null }
       const rules = parseHandoffRules(input.handoff_rules ?? {})
+      assertHandoffRulesFit(rules)
+      await assertHandoffPersonTx(tx, ctx.accountId, rules, opts.storedHandoffUserId)
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
-           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb)
+           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes, rich_replies, selling,
+           order_max_minor, sales_followup_text)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15, $16, $17,
+           $18::bigint, $19)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
-        input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
-        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []),
+        input.channels ?? availableAgentChannels(), hours.mode, hours.from, hours.to, JSON.stringify(rules),
+        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []), input.answer_voice_notes ?? false,
+        input.rich_replies ?? false, input.selling ?? false,
+        input.order_max_minor ?? null, input.sales_followup_text ?? null,
       )
+      if (opts.copyAssetsFrom) {
+        await tx.$executeRaw`INSERT INTO ai_agent_assets(account_id, agent_id, kind, quick_reply_id, template_id, when_to_use, position, created_by)
+          SELECT account_id, ${rows[0].id}::uuid, kind, quick_reply_id, template_id, when_to_use, position, ${ctx.userId ?? null}::uuid
+          FROM ai_agent_assets WHERE account_id=${ctx.accountId}::uuid AND agent_id=${opts.copyAssetsFrom}::uuid`
+        // v1.5-e: the files too, also while the AI may not send them, so the copy is complete.
+        await tx.$executeRaw`INSERT INTO ai_agent_files(account_id, agent_id, media_id, when_to_use, position, created_by)
+          SELECT account_id, ${rows[0].id}::uuid, media_id, when_to_use, position, ${ctx.userId ?? null}::uuid
+          FROM ai_agent_files WHERE account_id=${ctx.accountId}::uuid AND agent_id=${opts.copyAssetsFrom}::uuid`
+      }
       await audit(tx, ctx, 'ai.agent_created', rows[0].id, { role: rows[0].role, channels: rows[0].channels, enabled: rows[0].enabled })
       return toAgent(rows[0], null)
     })
@@ -412,6 +505,8 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
     return await withTenant(ctx, async (tx) => {
       const current = await selectAgent(tx, ctx.accountId, id, true)
       if (!current) throw new AgentError('not_found')
+      // Only a choice whose switch is off was sent: nothing to change.
+      if (!Object.keys(input).length) return toAgent(current, await loadAgentProfileTx(tx, ctx.accountId))
       await requireFeature(tx, ctx.accountId, 'ai_assistant')
       if (input.name !== undefined) await assertNameFree(tx, ctx.accountId, input.name, id)
       if (input.move) await moveAgent(tx, ctx.accountId, current, input.move)
@@ -427,9 +522,22 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
       }
       const own = !current.is_default
       const hours = input.hours
+      // v1.5-i: `channels` sets WhatsApp and Instagram; website chat stays as it is unless `webchat` changes it. At least one remains.
+      let channels: AgentChannel[] | null = null
+      if (input.channels || input.webchat !== undefined) {
+        const base = input.channels ?? current.channels
+        const webchat = input.webchat ?? (current.channels ?? []).includes('webchat')
+        channels = AGENT_CHANNELS.filter((c) => (c === 'webchat' ? webchat : base.includes(c)))
+        if (!channels.length) throw new AgentError('invalid_input')
+      }
+      const stored = parseHandoffRules(current.handoff_rules)
       const rules = own && input.handoff_rules !== undefined
-        ? parseHandoffRules({ ...parseHandoffRules(current.handoff_rules), ...stripUndefined(input.handoff_rules) })
+        ? parseHandoffRules({ ...stored, ...stripUndefined(input.handoff_rules) })
         : null
+      if (rules) {
+        assertHandoffRulesFit(rules)
+        await assertHandoffPersonTx(tx, ctx.accountId, rules, stored.handoff_user_id)
+      }
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `UPDATE ai_agents SET
            name=COALESCE($3, name), role=COALESCE($4, role),
@@ -441,19 +549,29 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
            hours_to=CASE WHEN $10::text IS NULL THEN hours_to ELSE $12::time END,
            handoff_rules=COALESCE($13::jsonb, handoff_rules),
            enabled=COALESCE($14, enabled),
-           instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies)
+           instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies),
+           answer_voice_notes=COALESCE($16::boolean, answer_voice_notes),
+           rich_replies=COALESCE($17::boolean, rich_replies),
+           selling=COALESCE($18::boolean, selling),
+           order_max_minor=CASE WHEN $19::boolean THEN $20::bigint ELSE order_max_minor END,
+           sales_followup_text=CASE WHEN $21::boolean THEN $22 ELSE sales_followup_text END
          WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
         own && input.tone !== undefined, input.tone ?? null,
-        input.channels ?? null, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
+        channels, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
         rules ? JSON.stringify(rules) : null, input.enabled ?? null,
         input.instagram_quick_replies ? JSON.stringify(input.instagram_quick_replies) : null,
+        input.answer_voice_notes ?? null,
+        input.rich_replies ?? null,
+        input.selling ?? null,
+        input.order_max_minor !== undefined, input.order_max_minor ?? null,
+        input.sales_followup_text !== undefined, input.sales_followup_text ?? null,
       )
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
         fields: Object.keys(input), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-        ...(changed.includes('channels') ? { channels: rows[0].channels } : {}),
+        ...(changed.includes('channels') || changed.includes('webchat') ? { channels: rows[0].channels } : {}),
       })
       return toAgent(rows[0], profile)
     })
@@ -520,8 +638,13 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
   const a = source.agent
   return createAgent(ctx, {
     name: source.name, role: a.role, instructions: a.instructions, tone: a.tone, channels: a.channels,
-    hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies, enabled: false,
-  })
+    hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies,
+    ...(a.answer_voice_notes !== undefined ? { answer_voice_notes: a.answer_voice_notes } : {}),
+    ...(a.rich_replies !== undefined ? { rich_replies: a.rich_replies } : {}),
+    ...(a.selling !== undefined ? { selling: a.selling } : {}),
+    ...(a.order_max_minor !== undefined ? { order_max_minor: a.order_max_minor } : {}),
+    ...(a.sales_followup_text !== undefined ? { sales_followup_text: a.sales_followup_text } : {}), enabled: false,
+  }, { storedHandoffUserId: a.handoff_rules.handoff_user_id, ...(aiRichRepliesEnabled() ? { copyAssetsFrom: id } : {}) })
 }
 
 // ------------------------------------------------------------ worker
@@ -543,6 +666,8 @@ export async function conversationAccountTx(tx: TenantTransaction, accountId: st
     SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id
     FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
   if (!conv) return null
+  // v1.5-i: a website chat has no number or Instagram account (never the default WhatsApp number's choices).
+  if (conv.channel === 'webchat') return null
   if (conv.channel === 'instagram') return conv.instagram_account_id ? { channel: 'instagram', id: conv.instagram_account_id } : null
   if (conv.whatsapp_config_id) return { channel: 'whatsapp', id: conv.whatsapp_config_id }
   const numbers = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`
@@ -582,6 +707,9 @@ export async function pickAgentTx(tx: TenantTransaction, accountId: string, chan
   const profile = await loadAgentProfileTx(tx, accountId)
   const agents = rows.map((r) => toAgent(r, profile))
   const minutes = localMinutes(now, timeZone)
+  const pageAgentId = channel === 'webchat' ? await pageAgentIdTx(tx, accountId, conversationId) : null
+  const paged = pageAgentId ? agents.find((a) => a.id === pageAgentId && a.enabled && a.channels.includes('webchat') && withinHours(a.hours, minutes)) : undefined
+  if (paged) return { kind: 'agent', agent: paged }
   const chosen = chooseAgent(agents, channel, minutes, previous?.agent_id ?? null, bindings)
   if (chosen) return { kind: 'agent', agent: chosen }
   return bindings.size && chooseAgent(agents, channel, minutes, null) ? { kind: 'none', accountOff: true } : { kind: 'none' }

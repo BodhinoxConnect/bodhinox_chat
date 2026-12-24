@@ -11,6 +11,12 @@ const DIR = resolve("prisma/migrations");
 const MANIFEST = resolve("prisma/migration-checksums.json");
 /** The last Phase 14 migration; every migration after it is linted. */
 const LINT_AFTER = "20261112100600_platform_validate";
+/**
+ * Prisma runs each statement on its own, outside a transaction, so a bare SET LOCAL does nothing and a
+ * migration that fails half way keeps its first half. Every migration after this one (the last deployed
+ * before the rule) opens its own transaction.
+ */
+const TRANSACTION_AFTER = "20270208200100_webchat_prechat_validate";
 
 const names = readdirSync(DIR).filter((name) => existsSync(resolve(DIR, name, "migration.sql"))).sort();
 const read = (name: string) => readFileSync(resolve(DIR, name, "migration.sql"), "utf8").replace(/\r\n/g, "\n");
@@ -116,13 +122,18 @@ export function lintMigration(name: string, rawSql: string): string[] {
       problems.push(`destructive statement without "-- additive-exception: <reason>": ${code.trim().slice(0, 80)}`);
     }
   }
-  const stmts = statements(sql);
-  const raw = split(sql, true);
+  let stmts = statements(sql);
+  let raw = split(sql, true);
   const concurrent = stmts.some((s) => /\bCONCURRENTLY\b/i.test(s));
   if (concurrent) {
     if (stmts.length !== 1) problems.push("a CONCURRENTLY migration must hold exactly one statement");
     if (stmts.some((s) => /\bIF\s+NOT\s+EXISTS\b/i.test(s))) problems.push("CONCURRENTLY with IF NOT EXISTS would keep an INVALID index");
-  } else if (!/^SET LOCAL lock_timeout = '5s'$/.test(stmts[0] ?? "")) {
+  } else if (name > TRANSACTION_AFTER) {
+    if (stmts[0] !== "BEGIN" || stmts.length < 3 || stmts.at(-1) !== "COMMIT") problems.push("a non-index migration must start with BEGIN; and end with COMMIT;");
+    else { stmts = stmts.slice(1, -1); raw = raw.slice(1, -1); }
+    if (stmts.some((s) => /^(BEGIN|START TRANSACTION|COMMIT|END|ROLLBACK|ABORT)\b/i.test(s))) problems.push("only one transaction per migration");
+  }
+  if (!concurrent && !/^SET LOCAL lock_timeout = '5s'$/.test(stmts[0] ?? "")) {
     problems.push("a non-index migration must start with SET LOCAL lock_timeout = '5s';");
   }
   const created = new Set<string>();
@@ -154,6 +165,28 @@ export function lintMigration(name: string, rawSql: string): string[] {
   return problems;
 }
 
+/**
+ * Tables of earlier releases one migration locks against row writes: two in one transaction can deadlock with a request
+ * that writes them in the other order. VALIDATE CONSTRAINT lets row writes through and does not count, nor does a foreign
+ * key inside CREATE TABLE (keep those to accounts). `created` are the tables this release makes, which nothing uses yet.
+ */
+export function lockedTables(rawSql: string, created: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  for (const s of statements(rawSql)) {
+    const add = (pattern: RegExp) => { for (const match of s.matchAll(pattern)) if (!created.has(match[1].toLowerCase())) found.add(match[1].toLowerCase()); };
+    if (/^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\b/i.test(s)) continue;
+    if (/^ALTER\s+TABLE\b/i.test(s) && !/\bVALIDATE\s+CONSTRAINT\b/i.test(s)) {
+      add(new RegExp(String.raw`\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${TABLE}`, "gi"));
+      add(new RegExp(String.raw`\bREFERENCES\s+${TABLE}`, "gi"));
+    }
+    for (const [, pattern] of LOCK_HEAVY) add(pattern);
+    add(new RegExp(String.raw`^LOCK\s+(?:TABLE\s+)?${TABLE}`, "gi"));
+  }
+  return [...found].sort();
+}
+/** Migrations from here on lock at most one existing table each. */
+const ONE_TABLE_FROM = "20270221";
+
 export function checksum(sql: string): string {
   return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
 }
@@ -164,6 +197,20 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     const failures = linted.flatMap((name) => lintMigration(name, read(name)).map((problem) => `${name}: ${problem}`));
     expect(failures).toEqual([]);
   });
+
+  it("locks at most one existing table per migration from wave 15 on", () => {
+    const recent = names.filter((name) => name >= ONE_TABLE_FROM);
+    // One release's migrations share the date in their names.
+    const created = (date: string) => new Set(recent.filter((name) => name.startsWith(date)).flatMap((name) => statements(read(name))
+      .flatMap((s) => s.match(new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE}`, "i"))?.[1]?.toLowerCase() ?? [])));
+    expect(recent.map((name) => [name, lockedTables(read(name), created(name.slice(0, 8)))] as const).filter(([, tables]) => tables.length > 1)).toEqual([]);
+    const none = new Set<string>();
+    expect(lockedTables("ALTER TABLE broadcasts ADD COLUMN a text; ALTER TABLE messages ADD COLUMN a text;", none)).toEqual(["broadcasts", "messages"]);
+    expect(lockedTables("ALTER TABLE broadcasts VALIDATE CONSTRAINT a; ALTER TABLE messages VALIDATE CONSTRAINT b;", none)).toEqual([]);
+    expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID; CREATE TRIGGER t AFTER INSERT ON c FOR EACH ROW EXECUTE FUNCTION g(); -- additive-exception: brief", none))
+      .toEqual(["a", "b", "c"]);
+    expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID;", new Set(["a"]))).toEqual(["b"]);
+  }, 30_000);
 
   it("catches the unsafe patterns it is meant to", () => {
     const head = "SET LOCAL lock_timeout = '5s';\n";
@@ -211,6 +258,33 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     }
     const pinned = `${head}CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path=public,pg_temp AS $$ SELECT 1; $$;\nREVOKE ALL ON FUNCTION f() FROM PUBLIC;`;
     expect(lintMigration("20261113000000_x", pinned)).toEqual([]);
+  });
+
+  it("requires one real transaction in new migrations", () => {
+    const lint = (sql: string) => lintMigration("20270301000000_x", sql);
+    const set = "SET LOCAL lock_timeout = '5s';\n";
+    expect(lint(`BEGIN;\n${set}CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN 1;\nEND $$;\nCOMMIT;`)).toEqual([]);
+    expect(lint(`-- why\nBEGIN;\n${set}DROP INDEX i; -- additive-exception: unused\nCREATE POLICY p ON jobs USING (true); -- additive-exception: owner read\nCOMMIT;`)).toEqual([]);
+    expect(lint("CREATE INDEX CONCURRENTLY i ON t (c);")).toEqual([]);
+    expect(lint(`${set}CREATE TABLE t (id int);`)).toContainEqual(expect.stringMatching(/start with BEGIN/));
+    expect(lint(`BEGIN;\n${set}CREATE TABLE t (id int);`)).toContainEqual(expect.stringMatching(/end with COMMIT/));
+    expect(lint(`BEGIN;\nCREATE TABLE t (id int);\nCOMMIT;`)).toContainEqual(expect.stringMatching(/lock_timeout/));
+    expect(lint(`BEGIN;\n${set}CREATE TABLE t (id int);\nCOMMIT;\nBEGIN;\nSELECT 1;\nCOMMIT;`)).toContainEqual(expect.stringMatching(/only one transaction/));
+    expect(lint(`BEGIN;\n${set}CREATE INDEX i ON messages (c);\nCOMMIT;`)).toContainEqual(expect.stringMatching(/CREATE INDEX without CONCURRENTLY/));
+  });
+
+  it("adds the wave 10 task keys one per transaction, so none can hold locks on two busy tables", () => {
+    const keys = names.filter((name) => name.startsWith("20270216")).map((name) => statements(read(name)).filter((s) => /\bFOREIGN\s+KEY\b/i.test(s)).length);
+    expect(keys.filter(Boolean)).toEqual([1, 1, 1]);
+  });
+
+  it("the wave 13 keys lock the parent table before the child, one per transaction, so none can deadlock with a delete or merge", () => {
+    const keys = names.filter((name) => /^202702193000\d\d_.*_fkey$/.test(name)).map((name) => statements(read(name)));
+    expect(keys).toHaveLength(4);
+    for (const [, , lock, key, ...rest] of keys) {
+      expect(lock).toBe(`LOCK TABLE ${key.match(/REFERENCES (\w+)/)?.[1]} IN SHARE ROW EXCLUSIVE MODE`);
+      expect(rest).toEqual(["COMMIT"]);
+    }
   });
 
   it("splits statements without breaking $$ bodies or strings", () => {

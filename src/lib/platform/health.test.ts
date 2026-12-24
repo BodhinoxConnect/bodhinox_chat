@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ platformIntegrationHealth: vi.fn(async () => []), platformJobBacklog: vi.fn(async () => []),
-  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn() }));
+  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn(), platformUnroutableWebhooks: vi.fn(async () => []),
+  platformSlowQueries: vi.fn(async (): Promise<unknown[]> => []) }));
 vi.mock('./db', () => db);
 
 import { loadIntegrationHealth, loadPlatformHealth } from './health';
@@ -30,7 +31,7 @@ describe('tenant integration health', () => {
   it('reads no token, secret, key id or customer column', async () => {
     const { tx, sql } = fakeTx({});
     await loadIntegrationHealth(tx as never, ACCOUNT, NOW);
-    expect(sql).toHaveLength(8);
+    expect(sql).toHaveLength(9);
     const selected = sql.map((s) => s.slice(0, s.indexOf(' FROM '))).join('\n');
     for (const forbidden of ['_enc', 'key_id', 'secret', 'verify_token', 'api_email', 'api_password', 'phone_number_id', 'webhook_token', 'scopes', '*'])
       expect(selected).not.toContain(forbidden);
@@ -56,6 +57,10 @@ describe('tenant integration health', () => {
       shopify_stores: [{ id: 's1', shop_domain: 'acme.myshopify.com', installed_at: at(-9) }],
       meeting_connections: [{ id: 'z1', provider: 'zoom', status: 'active', connected_at: at(-9), last_error_code: 'refresh_failed' }],
       payment_providers: [{ id: 'p1', mode: 'live', connected_at: at(-9) }],
+      crm_connections: [
+        { id: 'h1', provider: 'hubspot', status: 'active', connected_at: at(-9), last_synced_at: at(-1), last_error_code: null },
+        { id: 'h2', provider: 'zoho', status: 'token_invalid', connected_at: at(-9), last_synced_at: null, last_error_code: 'invalid_grant' },
+      ],
     });
     const rows = await loadIntegrationHealth(tx as never, ACCOUNT, NOW);
     const by = Object.fromEntries(rows.map((r) => [r.id, r]));
@@ -69,6 +74,8 @@ describe('tenant integration health', () => {
     expect(by.m1).toMatchObject({ kind: 'meta_ads', state: 'attention', href: '/settings?tab=ads' });
     expect(by.s1).toMatchObject({ kind: 'shopify', state: 'ok', label: 'acme.myshopify.com', href: '/settings?tab=connections' });
     expect(by.z1).toMatchObject({ kind: 'meetings', state: 'attention', lastErrorCode: 'refresh_failed' });
+    expect(by.h1).toMatchObject({ kind: 'crm', label: 'HubSpot', state: 'ok', href: '/settings?tab=connections' });
+    expect(by.h2).toMatchObject({ kind: 'crm', label: 'Zoho CRM', state: 'attention', lastErrorCode: 'invalid_grant' });
     expect(by.p1).toMatchObject({ kind: 'razorpay', label: 'live', href: '/settings?tab=payments' });
     for (const row of rows)
       expect(Object.keys(row).sort()).toEqual(['href', 'id', 'kind', 'label', 'lastErrorCode', 'lastSuccessAt', 'state', 'status', 'tokenExpiresAt']);
@@ -86,5 +93,25 @@ describe('platform health', () => {
     expect((await loadPlatformHealth(full)).sharedKeyCheck).toBe(true);
     expect(db.platformIntegrationHealth).toHaveBeenLastCalledWith('rzp_live_platform');
     expect(db.platformJobBacklog).toHaveBeenCalledTimes(3);
+    expect(db.platformUnroutableWebhooks).toHaveBeenCalledTimes(3);
+  });
+
+  it('lists the WhatsApp webhooks no workspace took', async () => {
+    const row = { field: 'account_update', entryId: '102290129340398', phoneNumberId: '', event: 'PARTNER_ADDED', reason: 'no_workspace' as const,
+      hits: 3, firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-02T00:00:00.000Z' };
+    db.platformUnroutableWebhooks.mockResolvedValueOnce([row] as never);
+    expect((await loadPlatformHealth({})).unroutableWebhooks).toEqual([row]);
+  });
+
+  it('lists the slowest statement shapes, and [] without failing the page when they cannot be read', async () => {
+    const row = { fingerprint: '0123456789abcdef', dbRole: 'worker' as const, shape: 'SELECT ? FROM jobs WHERE id = ?', hits: 2,
+      totalMs: 1400, maxMs: 900, firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-02T00:00:00.000Z' };
+    db.platformSlowQueries.mockResolvedValueOnce([row]);
+    expect((await loadPlatformHealth({})).slowQueries).toEqual([row]);
+    // Before the migration: the function does not exist yet.
+    db.platformSlowQueries.mockRejectedValueOnce(new Error('function crm_platform_slow_queries() does not exist'));
+    const health = await loadPlatformHealth({});
+    expect(health.slowQueries).toEqual([]);
+    expect(health.integrations).toEqual([]);
   });
 });

@@ -1,23 +1,34 @@
-// Shared steps of the /api/support/* routes: the signed-in member (any role, from the live session
-// and membership), the Origin + CSRF proof on writes, per-member rate limits, and Khaga's turn after
-// a member message in a thread that is still with Khaga.
+// Shared steps of the /api/support/* routes: the Khaga Support switch, the signed-in member (any
+// role, from the live session and membership), the Origin + CSRF proof on writes, per-member rate
+// limits, and Khaga's turn after a member message in a thread that is still with Khaga.
 
 import { AuthError } from '@/lib/auth/errors';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { khagaSupportEnabled } from './enabled';
 import { answerWithKhaga } from './khaga';
-import { addKhagaMessage, khagaHistory, type SupportCtx } from './support';
+import { addKhagaMessage, khagaHistory, SupportError, type SupportCtx } from './support';
 
 class RateLimitedError extends AuthError {
   constructor() { super('Too many requests. Try again shortly.', 429, 'rate_limited'); }
 }
 
-/** The member for a support route. Writes also pass assertMutation. Throws AuthError (401/403/429). */
-export async function supportMember(request: Request, opts: { write?: boolean } = {}): Promise<SupportCtx> {
+type Bucket = 'read' | 'write' | 'upload' | 'testCase';
+const LIMITS = {
+  read: RATE_LIMITS.supportRead, write: RATE_LIMITS.supportWrite, upload: RATE_LIMITS.supportUpload, testCase: RATE_LIMITS.supportTestCase,
+} as const;
+
+/**
+ * The member for a support route. Writes (write: true, or the upload and testCase buckets) also pass
+ * assertMutation. Throws AuthError (401/403/429) or SupportError('disabled') (404) while Khaga
+ * Support is off for the workspace.
+ */
+export async function supportMember(request: Request, opts: { write?: boolean; bucket?: Bucket } = {}): Promise<SupportCtx> {
   const session = await requireSession(request);
-  if (opts.write) await assertMutation(request, session);
-  const limit = await checkRateLimit(`support:${opts.write ? 'write' : 'read'}:${session.userId}`,
-    opts.write ? RATE_LIMITS.supportWrite : RATE_LIMITS.supportRead);
+  const bucket: Bucket = opts.bucket ?? (opts.write ? 'write' : 'read');
+  if (!khagaSupportEnabled(session.accountId)) throw new SupportError('disabled');
+  if (opts.write || bucket !== 'read') await assertMutation(request, session);
+  const limit = await checkRateLimit(`support:${bucket}:${session.userId}`, LIMITS[bucket]);
   if (!limit.success) throw new RateLimitedError();
   return { accountId: session.accountId, userId: session.userId, role: session.role };
 }

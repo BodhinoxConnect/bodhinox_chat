@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Label } from '@/components/ui/label';
 import { parseWorkingHours, type WorkingHours } from '@/lib/inbox/working-hours';
 import { compactHours, WeeklyHoursEditor } from './hours-editor';
@@ -98,15 +99,15 @@ export function StaffPanel({ config, canEdit, onChanged }: { config: Appointment
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="appointments.team.staff" className="space-y-6">
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold tracking-tight">{t('staff.title')}</h2>
-          {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => setSheet('new')}>{t('staff.add')}</Button>}
+          {canEdit && <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" size="sm" onClick={() => setSheet('new')}>{t('staff.add')}</Button>}
         </div>
         {config.staff.length === 0 && <EmptyState icon={Users} title={t('staff.empty')} />}
         {config.staff.length > 0 && (
-          <GroupedList footer={zoomConnected ? t('staff.zoomHostHelp') : undefined}>
+          <GroupedList>
             {config.staff.map((s) => s.archived_at ? (
               <GroupedListRow key={s.id} title={<span className="text-muted-foreground">{s.display_name}</span>} subtitle={facts(s)}
                 trailing={canEdit ? (
@@ -127,10 +128,11 @@ export function StaffPanel({ config, canEdit, onChanged }: { config: Appointment
           <SheetHeader className="pr-12"><SheetTitle>{current ? current.display_name : t('staff.add')}</SheetTitle></SheetHeader>
           {current ? (
             <div className="space-y-4 px-4 pb-4 text-sm">
-              <div className="space-y-1">
-                <Label htmlFor="staff-linked">{t('staff.linkedMember')}</Label>
-                <OptionSelect id="staff-linked" value={current.user_id ?? ''} onValueChange={(v) => void update(current, { user_id: v || null })} options={memberOptions} />
-              </div>
+              <FormRows>
+                <FormRow label={t('staff.linkedMember')} htmlFor="staff-linked">
+                <OptionSelect fit id="staff-linked" value={current.user_id ?? ''} onValueChange={(v) => void update(current, { user_id: v || null })} options={memberOptions} />
+                </FormRow>
+              </FormRows>
               {zoomConnected && (
                 <>
                   <ZoomHostEmail key={(current as StaffWithHostDto).meeting_host_email ?? ''} staff={current as StaffWithHostDto} canEdit={canEdit}
@@ -140,22 +142,25 @@ export function StaffPanel({ config, canEdit, onChanged }: { config: Appointment
               )}
             </div>
           ) : (
-            <div className="space-y-4 px-4 pb-4 text-sm">
-              <div className="space-y-1">
-                <Label htmlFor="staff-name">{t('staff.name')}</Label>
-                <Input id="staff-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="staff-member">{t('staff.linkedMember')}</Label>
-                <OptionSelect id="staff-member" value={linked} onValueChange={setLinked} options={memberOptions} />
-              </div>
+            <div className="px-4 pb-4 text-sm">
+              <FormRows>
+                <FormRow label={t('staff.name')} htmlFor="staff-name">
+                  <Input id="staff-name" maxLength={80} className="w-56 max-w-full" value={name} onChange={(e) => setName(e.target.value)} />
+                </FormRow>
+                <FormRow label={t('staff.linkedMember')} htmlFor="staff-member">
+                  <OptionSelect fit id="staff-member" value={linked} onValueChange={setLinked} options={memberOptions} />
+                </FormRow>
+              </FormRows>
             </div>
           )}
           <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
             {current ? (
               <Button type="button" variant="outline" onClick={() => { void update(current, { archived: true }); setSheet(null); }}>{t('staff.archive')}</Button>
             ) : (
-              <Button type="button" disabled={busy || !name.trim()} onClick={() => void add()}>{t('staff.add')}</Button>
+              <>
+                <Button type="button" variant="outline" onClick={() => setSheet(null)}>{t('create.cancel')}</Button>
+                <Button type="button" disabled={busy || !name.trim()} onClick={() => void add()}>{t('staff.add')}</Button>
+              </>
             )}
           </SheetFooter>
         </SheetContent>

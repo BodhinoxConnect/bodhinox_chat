@@ -5,17 +5,17 @@
 // GET /api/contacts/[id]/payments. Agents and above (the page leaves it out
 // for a viewer). A payment opens its order, else the payments list.
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Button } from '@/components/ui/button';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { authFetch } from '@/lib/auth/client';
 import { formatMoney } from '@/lib/format/money';
 import type { SummaryPayment } from '@/lib/contacts/commerce-summary';
-import { cn } from '@/lib/utils';
 import { formatDay } from './format';
+import { EmptyLine, ProfileSection } from './profile-section';
 
 interface PaymentsPage {
   total: number;
@@ -23,7 +23,7 @@ interface PaymentsPage {
   payments: SummaryPayment[];
 }
 
-export function ContactPayments({ contactId, className, titleClassName }: { contactId: string; className?: string; titleClassName?: string }) {
+export function ContactPayments({ contactId }: { contactId: string }) {
   const t = useTranslations('Contacts.redesign.profile');
   const tp = useTranslations('Contacts.page');
   const tPay = useTranslations('Payments.customer.statuses');
@@ -56,41 +56,29 @@ export function ContactPayments({ contactId, className, titleClassName }: { cont
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
 
   return (
-    <section className={className} aria-labelledby="ct-payments">
-      <h2 id="ct-payments" className={cn(titleClassName, 'mb-2')}>{t('payments')}</h2>
+    <ProfileSection id="ct-payments" title={t('payments')} area="contacts.profile.payments">
       {failed ? (
-        <div role="alert" className="text-[13px] text-muted-foreground">
+        <div role="alert" className="px-4 py-3 text-[13px] text-muted-foreground">
           {t('paymentsFailed')}{' '}
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void load(page)}>{t('retry')}</Button>
         </div>
       ) : !result ? (
-        <div aria-hidden className="space-y-2">
+        <div aria-hidden className="space-y-2 px-4 py-3">
           <div className="h-10 animate-pulse rounded-lg bg-muted" />
           <div className="h-10 animate-pulse rounded-lg bg-muted" />
         </div>
       ) : result.total === 0 ? (
-        <p className="text-[13px] text-muted-foreground">{t('noPayments')}</p>
+        <EmptyLine>{t('noPayments')}</EmptyLine>
       ) : (
         <>
-          <ul className="-mx-2 flex flex-col gap-0.5">
-            {result.payments.map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={p.order_id ? `/commerce/orders/${encodeURIComponent(p.order_id)}` : '/commerce/payments'}
-                  className="flex min-h-11 items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate text-[13px] font-semibold text-foreground">{tPay.has(p.status) ? tPay(p.status) : p.status}</strong>
-                    <small className="block text-xs text-muted-foreground">{formatDay(p.created_at, locale, timeZone)}</small>
-                  </span>
-                  <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{money(p.amount_minor, p.currency)}</b>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {result.payments.map((p) => (
+            <GroupedListRow key={p.id} href={p.order_id ? `/commerce/orders/${encodeURIComponent(p.order_id)}` : '/commerce/payments'}
+              title={tPay.has(p.status) ? tPay(p.status) : p.status} subtitle={formatDay(p.created_at, locale, timeZone)}
+              trailing={<span className="tabular-nums text-foreground">{money(p.amount_minor, p.currency)}</span>} />
+          ))}
           {totalPages > 1 && (
             <TablePagination
-              className="-mx-4 mt-2 border-t border-border sm:-mx-5"
+              className="border-t border-separator"
               page={page}
               totalPages={totalPages}
               onPageChange={setPage}
@@ -109,6 +97,6 @@ export function ContactPayments({ contactId, className, titleClassName }: { cont
           )}
         </>
       )}
-    </section>
+    </ProfileSection>
   );
 }

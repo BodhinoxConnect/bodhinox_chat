@@ -7,7 +7,8 @@
 // thread jumps to the message with useJumpToMessage.
 
 import { useEffect, useRef, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import {
   AtSign,
   CalendarDays,
@@ -30,6 +31,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { cn } from '@/lib/utils';
 import {
   NO_NUMBER,
@@ -40,6 +43,7 @@ import { accountOptionLabel } from '@/components/instagram/conversation-account'
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
 import { fetchSearchPage, type SearchFailure } from './search-request';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export interface InboxSearchProps {
   onOpen: (conversationId: string, messageId: string) => void;
@@ -80,8 +84,6 @@ export const PILL =
   'border-border text-foreground hover:bg-muted data-popup-open:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 pointer-coarse:h-11';
 export const PILL_ON =
   'bg-primary/10 text-primary hover:bg-primary/15 border-transparent';
-const DATE_CLASS =
-  'border-border bg-card text-foreground h-8 rounded-full border px-3 text-[13px]';
 
 type DatePreset = 'any' | 'today' | 'week' | 'month' | 'custom';
 
@@ -410,24 +412,10 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
             ]}
           />
           {datePreset === 'custom' && (
-            <span className="flex items-center gap-1.5">
-              <input
-                type="date"
-                aria-label={t('from')}
-                value={filters.from}
-                max={filters.to || undefined}
-                onChange={(e) => setFilter('from', e.target.value)}
-                className={DATE_CLASS}
-              />
-              <span className="text-muted-foreground text-xs">–</span>
-              <input
-                type="date"
-                aria-label={t('to')}
-                value={filters.to}
-                min={filters.from || undefined}
-                onChange={(e) => setFilter('to', e.target.value)}
-                className={DATE_CLASS}
-              />
+            <span className="flex items-center gap-1.5 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+              <DatePicker label={t('from')} value={filters.from} onChange={(v) => setFilter('from', v)} max={filters.to || undefined} />
+              <span aria-hidden className="text-muted-foreground text-xs max-sm:hidden">–</span>
+              <DatePicker label={t('to')} value={filters.to} onChange={(v) => setFilter('to', v)} min={filters.from || undefined} />
             </span>
           )}
         </div>
@@ -487,18 +475,18 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
                 <button
                   type="button"
                   onClick={() => onOpen(hit.conversation_id, hit.message_id)}
-                  className="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 outline-none"
+                  className="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-start transition-colors duration-150 outline-none"
                 >
                   <span
                     aria-hidden
                     className="bg-primary/10 text-primary mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold"
                   >
-                    {initials(hit.contact_name || '?')}
+                    {initials(safeName(hit.contact_name) || '?')}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-sm font-medium">
-                        {hit.contact_name || t('unknownContact')}
+                        <Bdi>{safeName(hit.contact_name) || t('unknownContact')}</Bdi>
                       </span>
                       <time
                         dateTime={hit.created_at}

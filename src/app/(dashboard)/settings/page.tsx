@@ -1,29 +1,22 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ClipboardCheck, Sparkles } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
-import { useTheme } from '@/hooks/use-theme';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { PageHeader } from '@/components/ui/page-header';
-import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
+import { CircleAlert } from 'lucide-react';
+import { GroupedListRow } from '@/components/ui/grouped-list';
+import { SettingsGroup } from '@/components/settings/settings-row';
+import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
+import { SettingsList, SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
 import { SecurityPanel } from '@/components/settings/security-panel';
-import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
-import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
-import { DealsSettings } from '@/components/settings/deals-settings';
-import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
-import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
-import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
-import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
-import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
-import { VisibilityCard } from '@/components/settings/inbox/visibility-card';
+import { InboxAssignmentPanel, InboxHoursPanel } from '@/components/settings/inbox-settings';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
 import { MediaLibraryCard } from '@/components/settings/media-library-card';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
@@ -32,37 +25,42 @@ import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
+import { APP_PARAMS, appFromParams } from '@/components/settings/app-list';
+import { PaymentsSection } from '@/components/settings/payments-section';
 import { SettingsDraftProvider, SettingsSaveBar, useUnsavedSections } from '@/components/settings/settings-draft';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
-import { MetaAdsCard } from '@/components/settings/meta-ads-card';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
-import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
-import { AiQuality } from '@/components/settings/ai-quality';
+import { AiBehaviourSection, AiChannelsSection, AiSetupSection, AiUsageSection } from '@/components/settings/ai-sections';
 import { PrivacySection } from '@/components/settings/privacy/privacy-section';
+import { WorkspaceAttributesSettings } from '@/components/settings/workspace-attributes-settings';
+import { StoreSettingsPanel } from '@/components/commerce/settings/store-settings-panel';
 import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
-import { RelatedSettings, SettingsSearch } from '@/components/settings/settings-search';
+import { SettingsSearch } from '@/components/settings/settings-search';
+import { SettingsSectionProvider } from '@/components/settings/settings-tile';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
   railSection,
+  SHOP_SECTIONS,
   resolveSection,
   SECTION_META,
   visibleSection,
+  webchatHidden,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
 
-/** The admin-only AI assistant section (`?tab=ai`). */
-const AI_SECTION = 'ai';
 /** Admins' and owners' list of sends whose outcome is uncertain (`?tab=needs-review`). */
 const REVIEW_SECTION = 'needs-review';
-type ExtraSection = typeof AI_SECTION | typeof REVIEW_SECTION;
+type ExtraSection = typeof REVIEW_SECTION;
+/** Cards that moved from the old Inbox page to Chat assignment (their element ids). */
+const ASSIGNMENT_ANCHORS = ['assignment', 'routing', 'visibility', 'automation-pause'];
 
 // `useSearchParams` opts this page out of static prerendering unless it
 // sits under a Suspense boundary. Without one, the production build hits
@@ -85,24 +83,23 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, defaultCurrency, canEditSettings, canManageMembers } = useAuth();
+  const { accountId, canEditSettings, canManageMembers } = useAuth();
   const plan = usePlan();
-  const unsaved = useUnsavedSections();
+  const unsavedSections = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
-  const { mode } = useTheme();
   const t = useTranslations('Settings');
-  const tAi = useTranslations('AiAssistantSettings');
+  const tBilling = useTranslations('Billing');
   const tReview = useTranslations('NeedsReview');
+  const tMedia = useTranslations('MediaLibrary');
 
   // The URL (`?tab=`) is the single source of truth for the active
   // section — deep-linkable, and it keeps the existing links in the
   // app sidebar/header working. Legacy tab values (tags, custom-fields)
   // resolve onto their new home; unknown/empty → the Overview landing.
-  // `?tab=ai` (the AI assistant, admins only) is handled here, outside
-  // the shared section list.
+  // `?tab=needs-review` (admins only) is handled here, outside the shared
+  // section list.
   const rawTab = searchParams.get('tab');
-  const showAi = rawTab === AI_SECTION && canEditSettings;
   const showReview = rawTab === REVIEW_SECTION && canManageMembers;
   // The rail's count of sends to review: read once here, then kept current by the panel.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -115,49 +112,104 @@ function SettingsPageInner() {
       .catch(() => {});
     return () => { live = false; };
   }, [canManageMembers, accountId]);
-  // A channel the workspace does not use has no tabs here (its connection,
-  // and WhatsApp's templates); an old link to one opens Settings › Channels,
-  // where it is turned on. Until the channel state loads nothing is hidden.
+  // A channel the workspace does not use hides its extra tabs (WhatsApp's
+  // templates); its own page stays, with the switch that turns it back on.
+  // Until the channel state loads nothing is hidden.
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
+  const webchatState = channels?.webchat;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
-    if (!canManageMembers) set.add('audit-log');
+    if (!canManageMembers) {
+      set.add('audit-log');
+      // Invoices and the billing profile are for owners and admins (the server checks billing access too).
+      set.add('invoices');
+      set.add('billing-details');
+    }
+    // AI behaviour and AI usage are for admins and owners; everyone may read AI setup and AI channels.
+    if (!canEditSettings) {
+      set.add('ai');
+      set.add('ai-usage');
+    }
+    // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
+    // hidden while the switch is off and while the state is unknown (fail closed).
+    if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, canManageMembers]);
+  }, [channels?.enabled, webchatState, canManageMembers, canEditSettings]);
   const section = visibleSection(resolveSection(rawTab), hidden);
+  // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
+  // ?tab=custom-fields link opens Contacts › Custom fields.
+  const movedTo = rawTab === 'custom-fields' ? '/contacts/fields' : SECTION_META[section].href;
+  useEffect(() => {
+    if (movedTo) router.replace(movedTo);
+  }, [movedTo, router]);
+  // Settings › Shop: the store's own forms report unsaved edits here, so the rail can ask before leaving.
+  const [shopDirty, setShopDirty] = useState(false);
+  // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
+  // which holds those cards now; the hash is kept so the card scrolls into view.
+  useEffect(() => {
+    if (section !== 'inbox') return;
+    const anchor = window.location.hash.slice(1);
+    if (!ASSIGNMENT_ANCHORS.includes(anchor)) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', 'assignment');
+    router.replace(`/settings?${params.toString()}#${anchor}`, { scroll: false });
+    window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+  }, [section, searchParams, router]);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), icon: Sparkles, group: 'workspace' as const }] : []),
-    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), icon: ClipboardCheck, group: 'billing' as const,
+    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const, icon: CircleAlert, tone: 'orange' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
-  const extra: ExtraSection | null = showAi ? AI_SECTION : showReview ? REVIEW_SECTION : null;
+  const extra: ExtraSection | null = showReview ? REVIEW_SECTION : null;
+  const paneKey = extra ?? section;
+  // The dot in the list goes on the entry that shows the section.
+  const unsaved = useMemo(() => new Set([...unsavedSections].map((s) => (s in SECTION_META ? railSection(s as SettingsSection) : s))), [unsavedSections]);
+  // Each pane opens at its top, like System Settings (a link to a card scrolls to it a moment later).
+  // From lg the pane scrolls beside the list; on a phone the whole page scrolls.
+  const openedApp = appFromParams(searchParams);
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    paneRef.current?.scrollTo({ top: 0 });
+    paneRef.current?.closest('main')?.scrollTo({ top: 0 });
+  }, [paneKey, openedApp]);
 
+  /** Leaving with unsaved changes drops them: ask first. */
+  const mayLeave = async () => (unsavedSections.size === 0 && !shopDirty)
+    || confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true });
+  /** Opens an app's page inside Integrations or Payment providers; Back returns to the list. */
+  const openApp = (tab: 'integrations' | 'payments') => (app: string) => {
+    window.history.pushState(null, '', `/settings?tab=${tab}&app=${app}`);
+  };
   /** Opens a section. Resolves false when the person chose to stay (unsaved changes). */
   const go = async (next: SettingsSection | ExtraSection): Promise<boolean> => {
-    // Leaving a section with unsaved changes drops them; ask first.
     const current = extra ?? section;
-    if (next !== current && unsaved.size > 0
-      && !(await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('discard'), destructive: true }))) return false;
+    if ((next !== current || openedApp) && !(await mayLeave())) return false;
     // A section that lives on its own page (Templates) opens that page.
-    const href = next === AI_SECTION || next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
+    const href = next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', next);
-    router.replace(`/settings?${params.toString()}`, { scroll: false });
+    // A store section picked in one Shop group does not carry over to another page.
+    params.delete('section');
+    for (const param of APP_PARAMS) params.delete(param);
+    // Each section is a step, as in System Settings: the back arrow returns to the one before.
+    // The page is drawn in the browser, so only the address changes; asking the server again kept people waiting.
+    window.history[next !== current || openedApp || !rawTab ? 'pushState' : 'replaceState'](null, '', `/settings?${params.toString()}`);
     return true;
   };
   const select = (next: SettingsSection | ExtraSection) => { void go(next); };
+  // Subscribing needs the billing details first: after saving them, go back to the plans.
+  const backToPlans = useRef(false);
 
-  // Search results and "Related" links: a settings entry opens its section (and
+  // Search results: a settings entry opens its section (and
   // scrolls to its card); an AI page entry opens that page.
   const canOpen = (entry: SettingsIndexEntry) => {
     if (entry.requires === 'edit-settings' && !canEditSettings) return false;
     if (entry.requires === 'manage-members' && !canManageMembers) return false;
-    if (!entry.section || entry.section === AI_SECTION || entry.section === REVIEW_SECTION) return true;
+    if (!entry.section || entry.section === REVIEW_SECTION) return true;
     return !hidden.has(entry.section);
   };
   const searchable = useMemo(
@@ -173,114 +225,142 @@ function SettingsPageInner() {
     const anchor = entry.anchor;
     void go(entry.section).then((opened) => {
       if (opened && anchor) {
-        window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+        // The card can take a moment to load: wait for it (up to 4 s), then a page with its own tabs
+        // (WhatsApp) opens the tab that holds it, and it scrolls into view.
+        let tries = 0;
+        const reveal = () => {
+          if (!document.getElementById(anchor) && ++tries < 40) { window.setTimeout(reveal, 100); return; }
+          window.dispatchEvent(new CustomEvent('settings:reveal', { detail: anchor }));
+          window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        };
+        window.setTimeout(reveal, 150);
       }
     });
   };
 
-  // The Integrations grid's Webhooks card opens API & webhooks at the webhooks list.
-  const openWebhooks = () => {
-    void go('api').then((opened) => {
-      if (opened) window.setTimeout(() => document.getElementById('webhooks')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-    });
-  };
-
-  // Cheap, fetch-free rail hints. The Overview landing carries the
-  // full live status/counts; the rail just surfaces the two that are
-  // already in context.
-  const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
-    () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
-      deals: defaultCurrency,
-    }),
-    [mode, defaultCurrency]
-  );
-
+  const withAi = (pane: ReactNode) => (planAllows(plan, 'ai_assistant') ? pane : <FeatureLocked feature="ai_assistant" />);
   const panel: Record<SettingsSection, ReactNode> = {
     overview: <SettingsOverview onSelect={select} hidden={hidden} />,
     profile: <ProfileForm />,
     security: <SecurityPanel />,
-    appearance: <AppearancePanel />,
     notifications: <NotificationPreferences key={accountId} />,
     privacy: <PrivacySection key={accountId} />,
     workspace: <WorkspaceSection key={accountId} />,
-    channels: <ChannelsSection active="channels" hidden={hidden} onSelect={select} />,
-    whatsapp: <ChannelsSection active="whatsapp" hidden={hidden} onSelect={select} />,
-    instagram: <ChannelsSection active="instagram" hidden={hidden} onSelect={select} />,
+    whatsapp: <ChannelsSection active="whatsapp" />,
+    instagram: <ChannelsSection active="instagram" />,
+    webchat: <ChannelsSection active="webchat" />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
-    fields: <FieldsAndTagsPanel />,
-    deals: <DealsSettings />,
-    inbox: (
-      <div key={accountId} className="space-y-10">
-        {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
-        <InboxPanelHead />
-        {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
-        <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
-        <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
-        <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
-        {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
-        <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
-        <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
-        <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
-      </div>
-    ),
+    // Fields & tags moved to Contacts; the effect above opens it there.
+    fields: null,
+    // Currency is a group of General.
+    deals: <WorkspaceSection key={accountId} focus="currency" />,
+    // Inbox › Working hours: hours, the away reply and the reply-time target.
+    inbox: <InboxHoursPanel key={accountId} />,
+    // Inbox › Chat assignment: assignment mode, routing, agent visibility and the automation pause.
+    assignment: <InboxAssignmentPanel key={accountId} />,
+    // Settings › Khaga AI: the set-once pages that used to be under More on the Khaga AI page.
+    // Locked with the Khaga AI page itself when the plan has no AI (dashboard-shell.tsx).
+    'ai-setup': withAi(<AiSetupSection key={accountId} canEdit={canEditSettings} />),
+    ai: withAi(<AiBehaviourSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
+    'ai-channels': withAi(<AiChannelsSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
+    'ai-usage': withAi(<AiUsageSection key={accountId} />),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
-    media: <MediaLibraryCard key={accountId} />,
+    media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
     members: <TeamSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (
-      <div className="space-y-10">
+      <div data-support-area="settings.api" className="space-y-10">
+        {/* One page title; API keys and Webhooks are its two cards. */}
+        <SettingsPanelHead title={t('sections.api')} />
         {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
-        <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
+        <div id="webhooks" className="scroll-mt-4" data-support-area="settings.api.webhooks"><WebhooksSettings /></div>
+        {/* Workspace attributes ({{workspace.key}} in automation text and webhooks), which lived in Fields & tags. */}
+        {canEditSettings ? <div id="workspace-attributes" className="scroll-mt-4"><WorkspaceAttributesSettings /></div> : null}
       </div>
     ),
-    // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
-    integrations: <IntegrationsSection onOpenApi={openWebhooks} onOpenSection={select} />,
-    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} onOpenSection={select} />,
-    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
+    integrations: <IntegrationsSection onOpenSection={select} onOpenApp={openApp('integrations')} />,
+    // Connections › Payment providers: Razorpay and the other payment links providers.
+    payments: <PaymentsSection key={accountId} onOpenApp={openApp('payments')} />,
+    connections: <IntegrationsSection focus="connections" onOpenSection={select} onOpenApp={openApp('integrations')} />,
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
-    ads: (
-      <div className="space-y-10">
-        {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
-        <MetaAdsCard key={accountId} />
-      </div>
-    ),
+    // The Meta ad account is one of the Integrations; ?tab=ads opens its page.
+    ads: <IntegrationsSection focus="ads" onOpenSection={select} onOpenApp={openApp('integrations')} />,
+    // Billing, like ManyChat's: Plan & usage (Your plan, usage, what's included), Invoices, Billing details.
     plan: (
-      <div className="space-y-10">
+      <div data-support-area="settings.plan" className="space-y-8" key={accountId}>
+        <div>
+          <SettingsPanelHead title={t('sections.plan')} action={<HelpLink section="billing" />} />
+          <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
+        </div>
+        {!hidden.has('invoices') && (
+          <SettingsGroup>
+            <GroupedListRow title={t('sections.invoices')} chevron onClick={() => select('invoices')} />
+            <GroupedListRow title={t('sections.billing-details')} chevron onClick={() => select('billing-details')} />
+          </SettingsGroup>
+        )}
         <PlanPanel />
-        <BillingSection key={accountId} />
         <RateCardEditor />
-        <HelpLink section="billing" />
       </div>
     ),
+    invoices: (
+      <div className="space-y-4" key={accountId}>
+        <SettingsPanelHead title={t('sections.invoices')} />
+        <BillingSection view="invoices" />
+      </div>
+    ),
+    'billing-details': (
+      <div className="space-y-4" key={accountId}>
+        <SettingsPanelHead title={t('sections.billing-details')} description={tBilling('profile.description')} note />
+        <BillingSection view="details" onDetailsSaved={() => {
+          if (!backToPlans.current) return;
+          backToPlans.current = false;
+          select('plan');
+        }} />
+      </div>
+    ),
+    ...shopPanels(),
+  };
+
+  function shopPanels(): Record<keyof typeof SHOP_SECTIONS, ReactNode> {
+    const panel = (id: keyof typeof SHOP_SECTIONS) => (
+      <div key={`${accountId}-${id}`} data-support-area="settings.shop">
+        <SettingsPanelHead title={t(`sections.${id}`)} dirty={shopDirty} />
+        <StoreSettingsPanel embedded={{ group: SHOP_SECTIONS[id], onDirtyChange: setShopDirty, onOpenGeneral: () => select('shop-store') }} />
+      </div>
+    );
+    return { 'shop-store': panel('shop-store'), 'shop-selling': panel('shop-selling'), 'shop-customers': panel('shop-customers'), 'shop-other': panel('shop-other') };
+  }
+
+  const listProps = {
+    active: extra ?? railSection(section), onSelect: select, extraItems, onSelectExtra: () => select(REVIEW_SECTION), hidden, unsaved,
   };
 
   return (
-    <div>
-      <PageHeader title={t('pageTitle')} subtitle={t('pageDesc')} className="mb-0">
-        <SettingsSearch entries={searchable} onOpen={openEntry} />
-      </PageHeader>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[232px_minmax(0,1fr)]">
-        <div className="min-w-0 lg:sticky lg:top-0 lg:self-start lg:border-r lg:border-border lg:pr-3">
-          <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}
-            extraItems={extraItems} onSelectExtra={(id) => select(id === REVIEW_SECTION ? REVIEW_SECTION : AI_SECTION)}
-            hidden={hidden} unsaved={unsaved} />
+    // Phones, like the iPhone's Settings: first the list, then the chosen pane on its own (mobile.css).
+    // From lg the side list runs flush to the edge and the pane scrolls beside it (globals.css, .settings-page).
+    <div data-settings-view={rawTab ? 'pane' : 'list'} className="settings-page min-w-0 lg:flex">
+      <h1 className="sr-only">{t('pageTitle')}</h1>
+      <SettingsRail {...listProps} search={<SettingsSearch entries={searchable} onOpen={openEntry} />} />
+      <div data-title={t('pageTitle')} className="settings-sidebar min-w-0 lg:hidden">
+        <div className="space-y-5">
+          <SettingsSearch entries={searchable} onOpen={openEntry} />
+          <SettingsList {...listProps} />
         </div>
-        <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
-          <RelatedSettings section={extra ?? section} canOpen={canOpen} onOpen={openEntry} />
-          {showAi ? (
-            <div key={accountId} className="space-y-10">
-              <AiAssistantSettings />
-              <AiQuality />
-            </div>
-          ) : showReview ? (
+      </div>
+      <div ref={paneRef} data-wide="" className="settings-mac slim-scroll min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-8">
+        <div className="mx-auto w-full max-w-[760px] pb-16">
+          <SettingsSectionProvider section={paneKey}>
+          {/* Keyed by section so each new pane fades up into place. */}
+          <div key={paneKey} className="settings-pane">
+          {showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
+          </div>
+          </SettingsSectionProvider>
           <SettingsSaveBar />
         </div>
       </div>

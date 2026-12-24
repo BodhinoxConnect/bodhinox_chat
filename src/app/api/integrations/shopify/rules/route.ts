@@ -10,6 +10,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { shopifyConfig } from '@/lib/integrations/shopify/config';
+import { stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
 import { RuleBody, saveShopifyRule, ShopifyRuleError } from '@/lib/integrations/shopify/rules';
 
 export const runtime = 'nodejs';
@@ -25,6 +26,7 @@ export async function PUT(request: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'invalid_rule' }, { status: 400, headers });
     try {
       const rule = await withTenant(tenantOf(ctx), (tx) => saveShopifyRule(tx, ctx.accountId, parsed.data));
+      if (!parsed.data.enabled) await stopRemindersOfRule(ctx.accountId, 'shopify', parsed.data.event);
       return NextResponse.json({ rule }, { headers });
     } catch (error) {
       if (error instanceof ShopifyRuleError) return NextResponse.json({ error: error.reason }, { status: 400, headers });

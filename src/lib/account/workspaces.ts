@@ -7,11 +7,13 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AuthContext } from '@/lib/auth/session';
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/auth/roles';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
 import { AccountActionError } from './deletion';
 import { insertAccountWithSlug, SlugTakenError } from './account-slug';
 import { isValidSlug, normalizeSlug, slugProblem } from './slug';
@@ -48,7 +50,9 @@ export async function createWorkspace(
   const name = normalizeWorkspaceName(rawName);
   if (!name) throw new AccountActionError('invalid_name', 400);
   const chosenSlug = parseChosenSlug(rawSlug);
+  const ip = await currentRequestIp();
   const created = await getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     // Serialises this user's creations so the cap holds under concurrent requests.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`create-workspace:${context.userId}`}, 0))`;
     const users = await tx.$queryRaw<{ full_name: string; email: string }[]>`
@@ -73,6 +77,7 @@ export async function createWorkspace(
       ON CONFLICT(user_id) DO NOTHING`;
     // NEW_WORKSPACE_PLAN, else a one-per-person trial or the lowest plan (never the unrestricted default).
     await assignInitialPlan(tx, accountId, context.userId);
+    await seedOwnerAlertPreferences(tx, accountId, context.userId);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${context.userId}::uuid,'workspace.created',${accountId},${JSON.stringify({ from_account: context.accountId, slug })}::jsonb)`;
     return { accountId, name, slug };

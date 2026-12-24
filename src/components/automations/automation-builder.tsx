@@ -10,6 +10,8 @@ import {
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import {
+  cloneElement,
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -21,8 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
-  ArrowRight,
+    ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1043,12 +1044,15 @@ export function AutomationBuilder({
   initial,
   channel = 'whatsapp',
   insights,
+  headerExtra,
 }: {
   initial: BuilderInitial;
   /** The section the automation belongs to; it never changes after create. */
   channel?: Channel;
   /** A saved rule's run count and last run, for the Insights tab beside the preview. */
   insights?: RuleInsights;
+  /** V1 P3 row 10b: an extra header action for a saved rule (Copy to a flow). */
+  headerExtra?: ReactNode;
 }) {
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -1160,25 +1164,23 @@ export function AutomationBuilder({
   }
 
   return (
-    <div
+    <div data-support-area="automation.rule-builder"
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
       aria-label={state.name.trim() || t('untitled')}
       className="bg-background fixed inset-0 flex flex-col"
     >
-      {/* Top bar. At sub-sm widths the "Active" label is hidden and the
-          switch moves to the right of the save button, so the name input
-          gets maximum width. */}
-      <header className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      {/* Top bar. On phones the "Active" label is hidden and the name has its own row, so it is not cut. */}
+      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 max-sm:flex-wrap sm:gap-3 sm:px-4">
         <button
           type="button"
           // Back to Automation › Rules.
           onClick={() => router.push(`/automation/rules?channel=${channel}`)}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-sm:mr-auto"
           aria-label={t('backToAutomations')}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
         {/* Read-only: an automation stays on its channel (duplicate it to use another). */}
         <span
@@ -1193,8 +1195,10 @@ export function AutomationBuilder({
           value={state.name}
           onChange={(e) => patchTop('name', e.target.value)}
           placeholder={t('untitled')}
-          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
+          aria-label={t('untitled')}
+          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 max-sm:order-last max-sm:basis-full text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
+        {headerExtra}
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span className="hidden sm:inline">{t('active')}</span>
           <Switch
@@ -1215,7 +1219,7 @@ export function AutomationBuilder({
       {/* AU12, the quick editor: the rule reads as one sentence on the left ("When … then they get …"),
           and its preview (and, once saved, its insights) sits beside it on wide screens. */}
       <div className="flex min-h-0 flex-1">
-      <div className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
+      <div data-support-area="automation.rule-builder.canvas" className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
         {/* ManyChat's rule editor: "When this happens" and "Perform these actions" side by side on wide screens. */}
         <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10 xl:max-w-5xl xl:flex-row xl:items-start xl:justify-center xl:gap-8">
           <BuilderChannelContext.Provider value={channel}>
@@ -1296,6 +1300,7 @@ function TriggerCard({
   const triggerLabel = (value: AutomationTriggerType) =>
     value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
+  const tHours = useTranslations('Settings.workingHours');
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
   useEffect(() => {
@@ -1339,9 +1344,11 @@ function TriggerCard({
                 label={triggerLabel}
                 onChange={onTypeChange}
               />
-              <p className="text-muted-foreground mt-1 text-[11px]">
-                {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}
-              </p>
+              {t.has(`triggers.${type}.hint`) && (
+                <p className="text-muted-foreground mt-1 text-[11px]">
+                  {t(`triggers.${type}.hint`)}
+                </p>
+              )}
             </div>
             {type === 'keyword_match' && (
               <KeywordMatchConfig
@@ -1404,6 +1411,7 @@ function TriggerCard({
                     {t('schedule')}
                   </label>
                   <Input
+                    aria-label={t('schedule')}
                     placeholder={t('schedulePlaceholder')}
                     value={(config.schedule as string) ?? ''}
                     onChange={(e) =>
@@ -1416,7 +1424,7 @@ function TriggerCard({
                   </p>
                 </div>
                 <label className="text-muted-foreground block space-y-1 text-xs">
-                  <span>Timezone</span>
+                  <span>{tHours('timezone')}</span>
                   <Input
                     value={
                       typeof config.timezone === 'string'
@@ -1442,7 +1450,7 @@ function TriggerCard({
   );
 }
 
-function ScheduledRecipients({
+export function ScheduledRecipients({
   config,
   onChange,
 }: {
@@ -1457,7 +1465,7 @@ function ScheduledRecipients({
   return (
     <div className="space-y-2">
       <div className="text-muted-foreground block space-y-1 text-xs">
-        <span id="scheduled-recipients-label">Scheduled recipients</span>
+        <span id="scheduled-recipients-label">{t('title')}</span>
         <OptionSelect
           aria-labelledby="scheduled-recipients-label"
           value={audience?.type ?? 'none'}
@@ -1478,10 +1486,10 @@ function ScheduledRecipients({
             );
           }}
           options={[
-            { value: 'none', label: 'No contacts (webhook only)' },
-            { value: 'all', label: 'All contacts' },
-            { value: 'tags', label: 'Contacts with selected tags' },
-            { value: 'custom_field', label: 'Contacts matching a custom field' },
+            { value: 'none', label: t('none') },
+            { value: 'all', label: t('all') },
+            { value: 'tags', label: t('tags') },
+            { value: 'custom_field', label: t('customField') },
             { value: 'segment', label: t('segment') },
           ]}
         />
@@ -1524,8 +1532,8 @@ function ScheduledRecipients({
       )}
       {audience?.type === 'tags' && (
         <fieldset className="max-h-40 space-y-1 overflow-auto rounded border p-2 text-xs">
-          <legend className="px-1">Match any selected tag</legend>
-          {!tags.length && <p>Create a contact tag in Settings first.</p>}
+          <legend className="px-1">{t('tagsLegend')}</legend>
+          {!tags.length && <p>{t('tagsNone')}</p>}
           {tags.map((tag) => (
             <label key={tag.id} className="flex items-center gap-2">
               <Checkbox
@@ -1547,7 +1555,7 @@ function ScheduledRecipients({
       {audience?.type === 'custom_field' && (
         <div className="space-y-2">
           <OptionSelect
-            aria-label="Recipient custom field"
+            aria-label={t('fieldLabel')}
             value={audience.customField?.fieldId ?? ''}
             onValueChange={(fieldId) =>
               update({
@@ -1560,12 +1568,12 @@ function ScheduledRecipients({
               })
             }
             options={[
-              { value: '', label: 'Choose a custom field' },
+              { value: '', label: t('fieldChoose') },
               ...customFields.map((field) => ({ value: field.id, label: field.field_name })),
             ]}
           />
           <SegmentedControl
-            aria-label="Recipient comparison"
+            aria-label={t('comparisonLabel')}
             size="sm"
             value={audience.customField?.operator ?? 'is'}
             onValueChange={(operator) =>
@@ -1579,14 +1587,14 @@ function ScheduledRecipients({
               })
             }
             options={[
-              { value: 'is', label: 'Equals' },
-              { value: 'is_not', label: 'Does not equal' },
-              { value: 'contains', label: 'Contains' },
+              { value: 'is', label: t('opIs') },
+              { value: 'is_not', label: t('opIsNot') },
+              { value: 'contains', label: t('opContains') },
             ]}
           />
           <Input
-            aria-label="Recipient field value"
-            placeholder="Value to match"
+            aria-label={t('valueLabel')}
+            placeholder={t('valuePlaceholder')}
             value={audience.customField?.value ?? ''}
             onChange={(event) =>
               update({
@@ -1602,9 +1610,7 @@ function ScheduledRecipients({
         </div>
       )}
       <p className="text-muted-foreground text-[11px]">
-        Choose recipients for messages, tags, contact updates and deals. Each
-        occurrence supports up to 10,000 contacts; narrow larger selections with
-        a filter.
+        {t('limitHint')}
       </p>
     </div>
   );
@@ -1675,6 +1681,7 @@ function KeywordMatchConfig({
               commit();
             }
           }}
+          aria-label={t('keywords')}
           placeholder={t('keywordsHint')}
           className="bg-muted text-foreground"
         />
@@ -1750,6 +1757,7 @@ function InteractiveReplyConfig({
             commit();
           }
         }}
+        aria-label={t('replyIds')}
         placeholder={t('replyIdsHint')}
         className="bg-muted text-foreground font-mono"
       />
@@ -1800,6 +1808,7 @@ function AdClickConfig({
             commit();
           }
         }}
+        aria-label={t('adIds')}
         placeholder={t('adIdsHint')}
         inputMode="numeric"
         className="bg-muted text-foreground font-mono"
@@ -2022,7 +2031,7 @@ function ConditionBranches({
             scope={{ kind: 'branch', parentCid: step.cid, branch: 'yes' }}
           />
         </BranchColumn>
-        <BranchColumn label={t('branches.no')} color="text-rose-400">
+        <BranchColumn label={t('branches.no')} color="text-rose-600 dark:text-rose-400">
           <StepList
             {...props}
             steps={no}
@@ -2600,7 +2609,8 @@ function FieldBlock({
       <label className="text-muted-foreground mb-1 block text-xs font-medium">
         {label}
       </label>
-      {children}
+      {isValidElement<{ 'aria-label'?: string }>(children) && (children.type === Input || children.type === Textarea)
+        ? cloneElement(children, { 'aria-label': label }) : children}
     </div>
   );
 }

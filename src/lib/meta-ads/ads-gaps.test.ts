@@ -1,9 +1,9 @@
 // Ads gaps, phases 2-3: placements (incl. WhatsApp Status), targeting search
 // choices, video and carousel creatives, review feedback, and rule maths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAdVideo, parseAdCreateInput, parseAdVariantInput } from './create';
-import { adSetForm, creativeSpec, placementTargeting, reviewFeedbackOf, searchTargeting, type AdSetInput, type CreativeInput } from './graph';
-import { parseAdRuleInput, ruleMatches, ruleValue } from './rules';
+import { isAdVideo, parseAdCreateInput, parseAdReachInput, parseAdVariantInput } from './create';
+import { adSetForm, adTargeting, creativeSpec, getReachEstimate, placementTargeting, reachEstimateOf, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
+import { parseAdRuleInput, ruleMatches, ruleResults, ruleValue } from './rules';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
 const HASH = 'abcdef0123456789abcdef0123456789';
@@ -34,6 +34,17 @@ describe('placements', () => {
     expect(both.instagram_positions).toBeUndefined();
     expect(both.whatsapp_positions).toEqual(['status']);
   });
+
+  it('a WhatsApp Status ad says who posts it (the chosen number, else the Page) and counts in people of unknown age', () => {
+    const base = { kind: 'whatsapp', pageId: '2', placements: ['whatsapp_status'], whatsappNumber: '+15550001111' } as const;
+    expect(statusIdentity(base)).toEqual({ whatsapp_phone_number: '+15550001111' });
+    expect(statusIdentity({ ...base, whatsappNumber: null })).toEqual({ wamo_whatsapp_identity_id: '2' });
+    expect(statusIdentity({ ...base, kind: 'website' })).toEqual({ wamo_whatsapp_identity_id: '2' });
+    expect(statusIdentity({ ...base, placements: ['instagram'] })).toBeNull();
+    expect(adSet({ placements: ['whatsapp_status'] }).user_age_unknown).toBe(true);
+    expect(adSet({ placements: ['whatsapp_status'], ageMin: 25, ageMax: 40 }).user_age_unknown).toBe(false);
+    expect(adSet({}).user_age_unknown).toBeUndefined();
+  });
 });
 
 describe('targeting', () => {
@@ -51,6 +62,41 @@ describe('targeting', () => {
 
   it('refuses a malformed place key before any call', () => {
     expect(() => adSet({ places: [{ type: 'city', key: '1 OR 1', name: 'x', countryCode: null }] })).toThrow();
+  });
+});
+
+describe('audience size', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const who = { adAccountId: '555', countries: ['IN'], ageMin: 25, ageMax: 40, genders: [2], placements: ['whatsapp_status'] };
+
+  it('reads the audience half of a create request and refuses a malformed one', () => {
+    expect(parseAdReachInput(who)).toEqual({ ...who, audienceIds: [], excludedAudienceIds: [], interests: [], places: [], locales: [] });
+    for (const bad of [{ adAccountId: 'act_1' }, { countries: [] }, { ageMin: 50 }, { genders: [3] }, { placements: ['tv'] }, { audienceIds: ['x'] }]) {
+      expect(parseAdReachInput({ ...who, ...bad })).toBeNull();
+    }
+    expect(parseAdReachInput(null)).toBeNull();
+  });
+
+  it('takes Meta\'s range, and gives none for -1 or an unknown answer', () => {
+    expect(reachEstimateOf({ users_lower_bound: 1000, users_upper_bound: 2000 })).toEqual({ low: 1000, high: 2000 });
+    expect(reachEstimateOf([{ users_lower_bound: 0, users_upper_bound: 1000 }])).toEqual({ low: 0, high: 1000 });
+    expect(reachEstimateOf({ users_lower_bound: -1, users_upper_bound: -1 })).toBeNull();
+    expect(reachEstimateOf([])).toBeNull();
+    expect(reachEstimateOf(undefined)).toBeNull();
+  });
+
+  it('is a GET that sizes the same targeting the ad set is made with', async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET' });
+      return new Response(JSON.stringify({ data: { users_lower_bound: 10, users_upper_bound: 20 } }), { status: 200 });
+    }));
+    const input = parseAdReachInput(who)!;
+    expect(await getReachEstimate('555', 'token', input)).toEqual({ low: 10, high: 20 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe('GET');
+    expect(new URL(calls[0].url).pathname).toMatch(/\/act_555\/reachestimate$/);
+    expect(JSON.parse(new URL(calls[0].url).searchParams.get('targeting_spec')!)).toEqual(JSON.parse(JSON.stringify(adTargeting(input))));
   });
 });
 
@@ -178,6 +224,23 @@ describe('rules', () => {
     expect(ruleValue('cpm', totals)).toBe(30);
     expect(ruleValue('cost_per_result', { ...totals, results: 0 })).toBe(Number.POSITIVE_INFINITY);
     expect(ruleValue('ctr', { ...totals, impressions: 0 })).toBeNull();
+  });
+
+  it('counts link clicks for website-traffic ads, and no result is unknown unless the goal is one we store', () => {
+    const none = { linkClicks: 40, results: 0, countedGoal: false };
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC' })).toBe(40);
+    expect(ruleResults({ ...none, objective: 'LINK_CLICKS', linkClicks: 0 })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT' })).toBeNull();
+    expect(ruleResults({ ...none, objective: null })).toBeNull();
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 3 })).toBe(3);
+  });
+
+  it('without a minimum spend, no result counts only after spending what one result may cost', () => {
+    const rule = { operator: 'gt' as const, threshold: 150, minSpend: 0 };
+    expect(ruleMatches(rule, 149, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(ruleMatches(rule, 150, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(ruleMatches({ ...rule, minSpend: 50 }, 60, Number.POSITIVE_INFINITY)).toBe(true);
   });
 
   it('acts only past the threshold and after the minimum spend', () => {

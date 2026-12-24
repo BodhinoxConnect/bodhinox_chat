@@ -2,9 +2,12 @@
  * Search-engine facts for the public shop (store Batch 6): absolute addresses, the product listing text and schema.org JSON-LD.
  * Pure apart from shopOrigin(); nothing here reads the database.
  */
+import type { Metadata, ResolvedMetadata } from 'next';
 import { appOrigin } from '@/lib/auth/csrf';
 import { minorToDecimalString } from './money';
 import type { PublicProduct } from './public-shop';
+import { themeImageUrl } from './shop-images';
+import type { Listing } from './shop-listing';
 import { categoryPath, productPath } from './shop-paths';
 
 /**
@@ -28,6 +31,24 @@ export function clip(text: string | null | undefined, max: number): string | und
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
+/** Next's metadata for a listing. `name`: the shop's name, added to a page's title in the tab. */
+export function listingMetadata(listing: Listing, at: { handle: string; path: string; parent: ResolvedMetadata; name?: string; url?: string }): Metadata {
+  // url: the page's address from shopLinker (the shop's own domain when it has one, v1.4-f); else on this app's origin.
+  const url = at.url ?? absoluteUrl(at.path);
+  const image = themeImageUrl(at.handle, listing.image);
+  // As long as the builder lets the owner write it.
+  const description = clip(listing.description, 170);
+  // openGraph and twitter replace the layout's whole objects, so what is not set here is carried over.
+  const shared = { ...(listing.title && { title: listing.title }), ...(description && { description }), ...(image && { images: absoluteUrl(image) }) };
+  return {
+    ...(listing.title && { title: { absolute: at.name ? `${listing.title} | ${at.name}` : listing.title } }),
+    ...(description && { description }),
+    alternates: { canonical: url },
+    openGraph: { ...(at.parent.openGraph as Metadata['openGraph']), ...shared, url },
+    twitter: { ...(at.parent.twitter as Metadata['twitter']), ...shared, ...(image && { card: 'summary_large_image' }) } as Metadata['twitter'],
+  };
+}
+
 export interface ProductSeoInput {
   handle: string;
   shopName: string;
@@ -45,10 +66,14 @@ export function productListing({ product, seo }: ProductSeoInput): { title: stri
   };
 }
 
-/** schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList. */
-export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): object[] {
+/**
+ * `link` makes a page path absolute (shopLinker: the shop's own address when it has one); images always stay on `origin`.
+ *
+ * schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList.
+ */
+export function productJsonLd(input: ProductSeoInput, origin = shopOrigin(), link: (path: string) => string = (path) => absoluteUrl(path, origin)): object[] {
   const { handle, product, currency, seo, shopName } = input;
-  const url = absoluteUrl(productPath(handle, product), origin);
+  const url = link(productPath(handle, product));
   const listing = productListing(input);
   const prices = product.variants.map((v) => v.priceMinor);
   const low = Math.min(...prices), high = Math.max(...prices);
@@ -71,9 +96,9 @@ export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): ob
       : {}),
   };
   const crumbs = [
-    { name: shopName, url: absoluteUrl(`/s/${handle}`, origin) },
+    { name: shopName, url: link(`/s/${handle}`) },
     ...(product.categoryId && product.categoryName
-      ? [{ name: product.categoryName, url: absoluteUrl(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug }), origin) }] : []),
+      ? [{ name: product.categoryName, url: link(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug })) }] : []),
     { name: product.name, url },
   ];
   const breadcrumbLd = {

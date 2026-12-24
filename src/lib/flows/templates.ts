@@ -51,9 +51,11 @@ import type {
   SetAttributeNodeConfig,
   StartNodeConfig,
 } from "./types";
+import { consentStatusV2Enabled } from "@/lib/contacts/consent-status-flag";
 import { getT } from "@/lib/i18n/translate";
 import { CHANNELS, nodeAvailableOn, triggerAvailableOn } from "@/lib/channels/capabilities";
 import type { Channel } from "@/types";
+import { withoutEndSteps } from "@/lib/flows/end-steps";
 
 export type FlowTemplateNodeType =
   | "start"
@@ -554,6 +556,30 @@ function optIn(): FlowTemplate {
     say("declined", s("declined"), "end"),
     END,
   ]);
+}
+
+/** The starters that need CONSENT_STATUS_V2_ENABLED (v1.1-i): not listed and not cloned while it is off. */
+export const CONSENT_V2_TEMPLATE_SLUGS: ReadonlySet<string> = new Set(["ask_for_consent"]);
+
+/** v1.1-i: asks for marketing consent and records the tap on the contact (WhatsApp only; opt_in_confirmation above records nothing). */
+function askForConsent(): FlowTemplate {
+  const s = scoped("ask_for_consent");
+  return {
+    ...template("ask_for_consent", "general", "ShieldCheck", "keyword", [
+      startAt("ask"),
+      buttons("ask", s("text"), [
+        ["yes", s("yesButton"), "record_yes"],
+        ["no", s("noButton"), "declined"],
+      ]),
+      actions("record_yes", [{ type: "set_channel_consent", channel: "whatsapp", state: "opted_in" }], "confirmed"),
+      say("confirmed", s("confirmed"), "end"),
+      // The goodbye goes first: with the strongest opt-out setting nothing is sent after the opt-out.
+      say("declined", s("declined"), "record_no"),
+      actions("record_no", [{ type: "set_channel_consent", channel: "whatsapp", state: "opted_out" }], "end"),
+      END,
+    ]),
+    channels: ["whatsapp"],
+  };
 }
 
 // ---- retail ----
@@ -1980,7 +2006,8 @@ const keywordsW = (slug: string): string[] => tw(`${slug}.keywords`).split(",").
 const notesW = (slug: string, count: number): CanvasNote[] =>
   Array.from({ length: count }, (_, i) => ({ id: `note_${i + 1}`, text: tw(`${slug}.note${i + 1}`), x: 360, y: 40 + i * 220 }));
 
-function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta: FlowTemplateMeta, noteCount: number): FlowTemplate {
+function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta: FlowTemplateMeta, noteCount: number,
+  trigger?: Pick<FlowTemplate, "trigger_type" | "trigger_config">): FlowTemplate {
   const s = sw(slug);
   return {
     slug,
@@ -1988,8 +2015,7 @@ function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta
     description: s("description"),
     category: "general",
     icon,
-    trigger_type: "keyword",
-    trigger_config: { keywords: keywordsW(slug), match_type: "contains" },
+    ...(trigger ?? { trigger_type: "keyword", trigger_config: { keywords: keywordsW(slug), match_type: "contains" } }),
     entry_node_id: "start",
     nodes,
     channels: ["whatsapp"],
@@ -2070,6 +2096,22 @@ function waWebsite(): FlowTemplate {
     handoff("agent", s("handoffNote")),
     END,
   ], flowMeta(["drive_traffic"], "dm"), 1);
+}
+
+/**
+ * P3 row 4: the WhatsApp default reply. Answers a message no other flow
+ * handles, at most once a day per person, then offers the team.
+ */
+function waDefaultReply(): FlowTemplate {
+  const s = sw("wa_default_reply");
+  return wa5Template("wa_default_reply", "MessageSquare", [
+    startAt("menu"),
+    buttons("menu", s("text"), [["info", s("infoButton"), "info"], ["human", s("humanButton"), "agent"]]),
+    say("info", s("info"), "end"),
+    handoff("agent", s("handoffNote")),
+    END,
+  ], flowMeta(["engage_audience"], "dm", { kind: "quick" }), 1,
+  { trigger_type: "default_reply", trigger_config: { frequency: "once_per_24h" } satisfies DefaultReplyTriggerConfig });
 }
 
 /** Three tap-to-answer questions; ready buyers go to the team, the rest get a friendly follow-up. */
@@ -2166,6 +2208,7 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     FAQ_BOT,
     LEAD_CAPTURE,
     optIn(),
+    askForConsent(),
     orderStatus(),
     cartRecovery(),
     returnRequest(),
@@ -2231,17 +2274,21 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     waSaveDetails(),
     waWebsite(),
     waLeadQuiz(),
+    waDefaultReply(),
     // Batch 3 (B10): ready-made booking automations.
     bookKeyword(),
     igStoryBook(),
     igCommentBook(),
-  ].map((template) => [template.slug, template]),
+  // No End steps: a step with no next step ends the run (end-steps.ts). The ones written above are dropped here.
+  ].map((template) => [template.slug, { ...template, nodes: withoutEndSteps(template.nodes, template.entry_node_id) }]),
 );
 
+const templateAvailable = (slug: string) => !CONSENT_V2_TEMPLATE_SLUGS.has(slug) || consentStatusV2Enabled();
+
 export function getFlowTemplate(slug: string): FlowTemplate | null {
-  return Object.hasOwn(TEMPLATES, slug) ? TEMPLATES[slug] : null;
+  return Object.hasOwn(TEMPLATES, slug) && templateAvailable(slug) ? TEMPLATES[slug] : null;
 }
 
 export function listFlowTemplates(): FlowTemplate[] {
-  return Object.values(TEMPLATES);
+  return Object.values(TEMPLATES).filter(({ slug }) => templateAvailable(slug));
 }

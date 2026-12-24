@@ -7,19 +7,22 @@
  * templates, each card labelled Quick or Flow. Scratch asks for a name (and the
  * channel) and makes a blank flow; a blank rule or sequence is one quiet
  * button away for those who want one. A sequence runs on WhatsApp, and on
- * Instagram while Instagram is on (batch 7). The AI flow builder stays for WhatsApp.
+ * Instagram while Instagram is on (batch 7). The AI flow builder drafts for WhatsApp, and for
+ * Instagram when the server says so (AI_FLOW_GENERATOR_INSTAGRAM_ENABLED, GET /api/ai/generate-flow).
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, CalendarCheck, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { ArrowRight, CalendarCheck, ChevronLeft, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AutomationGallery, PopularTemplates, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
-import { AiGenerateButton, GOAL_MAX as AI_GOAL_MAX, useAiGenerate } from '@/components/flows/ai-generate-dialog';
+import { AiGenerateButton, GOAL_MAX as AI_GOAL_MAX, useAiGenerate, useAiGenerateChannels } from '@/components/flows/ai-generate-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { KhagaSun3D } from '@/components/support/khaga-sun-3d';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
@@ -55,6 +58,14 @@ const AI_IDEAS = [
   { key: 'faq', icon: CircleHelp },
 ] as const;
 
+/** The same for an Instagram draft: comment to DM and story replies are the two new ones. */
+const AI_IDEAS_INSTAGRAM = [
+  { key: 'commentDm', icon: MessageCircle },
+  { key: 'storyReply', icon: Sparkles },
+  { key: 'leads', icon: UserPlus },
+  { key: 'faq', icon: CircleHelp },
+] as const;
+
 /** The channel's badge beside its name (the Inbox's ChannelGlyph), the same in every Automation dialog and list. */
 export function ChannelDotMark({ channel }: { channel: Channel }) {
   return <ChannelGlyph channel={channel} />;
@@ -68,11 +79,22 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
   onChange: (value: T) => void;
   testId?: string;
 }) {
+  // One Tab stop, on the choice that is picked (so a dialog opens with the ring there); the arrow keys move it.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+    const next = radios[(radios.indexOf(event.target as HTMLButtonElement) + step + radios.length) % radios.length];
+    next?.focus();
+    next?.click();
+  };
   return (
-    <div role="radiogroup" aria-label={label} data-testid={testId}
-      className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+    <div role="radiogroup" aria-label={label} data-testid={testId} onKeyDown={onKeyDown}
+      className="relative inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+      <SlidingPill />
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={option.disabled}
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} tabIndex={value === option.value ? 0 : -1} disabled={option.disabled}
           title={option.title} onClick={() => onChange(option.value)}
           className={cn('inline-flex h-[30px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',
             value === option.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
@@ -109,7 +131,7 @@ export function NewAutomationDialog({
   sequencesOn: boolean;
   onUseFlowTemplate: (slug: string, channel: Channel) => void;
   onCreate: (input: NewAutomationInput) => Promise<void>;
-  onAiCreated: (flowId: string) => void;
+  onAiCreated: (flowId: string, channel: Channel) => void;
   /** Opens an Instagram guided setup (its side sheet over My Automations). */
   onGuidedSetup: (wizard: string) => void;
   /** The Rules or Sequences tab: name it, pick the channel, create; no template gallery. */
@@ -124,7 +146,7 @@ export function NewAutomationDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next || !locked) onOpenChange(next); }}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
-      <DialogContent className={cn('bg-popover text-popover-foreground', onlyKind
+      <DialogContent data-support-area="automation.new" className={cn('bg-popover text-popover-foreground', onlyKind
         ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
         : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl has-[[data-start-screen]]:h-auto has-[[data-start-screen]]:max-h-[calc(100dvh-2rem)]')}>
         {open && (
@@ -149,7 +171,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   sequencesOn: boolean;
   onUseFlowTemplate: (slug: string, channel: Channel) => void;
   onCreate: (input: NewAutomationInput) => Promise<void>;
-  onAiCreated: (flowId: string) => void;
+  onAiCreated: (flowId: string, channel: Channel) => void;
   onGuidedSetup: (wizard: string) => void;
   onCancel: () => void;
 }) {
@@ -165,14 +187,17 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     return channels.find((c) => c === last) ?? initialChannel;
   });
   const setChannel = (next: Channel) => { setChannelState(next); rememberChannel(next); };
-  const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai' | 'guided'>(onlyKind ? 'scratch' : 'gallery');
+  const [pickedMode, setMode] = useState<'gallery' | 'scratch' | 'ai' | 'guided'>(onlyKind ? 'scratch' : 'gallery');
   const [inDetail, setInDetail] = useState(false);
   // The start screen ("How do you want to start?") or the full template gallery, with what was picked on the start screen.
   const [screen, setScreen] = useState<'home' | 'templates'>('home');
   const [startQuery, setStartQuery] = useState('');
   const [startDetail, setStartDetail] = useState<TemplateSummary | null>(null);
   const openTemplates = (query = '', detail: TemplateSummary | null = null) => { setStartQuery(query); setStartDetail(detail); setScreen('templates'); };
-  const ai = useAiGenerate(onAiCreated);
+  const aiChannels = useAiGenerateChannels(channels.includes('instagram'));
+  const ai = useAiGenerate(onAiCreated, undefined, channel);
+  // Switching to a channel the AI builder does not draft for leaves its view.
+  const mode = pickedMode === 'ai' && !aiChannels.includes(channel) ? 'gallery' : pickedMode;
   useEffect(() => { onBusyChange(ai.busy); }, [ai.busy, onBusyChange]);
   const tAi = useTranslations('AiFlowGenerator');
   const goalRef = useRef<HTMLTextAreaElement>(null);
@@ -210,11 +235,11 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <form className={cn('flex flex-col gap-5', !onlyKind && 'min-h-0 flex-1')} onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
         {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>}
         <DialogHeader>
           <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
-          <DialogDescription className="text-muted-foreground">{t('scratchDesc')}</DialogDescription>
+          <DialogDescription className="sr-only">{t('scratchDesc')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-automation-name" className="text-[13px] font-semibold text-foreground">{t('name')}</label>
@@ -260,7 +285,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <div className="flex flex-col gap-5" data-start-screen data-guided-view>
         <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <DialogHeader>
           <DialogTitle>{t('guidedSetup')}</DialogTitle>
@@ -292,7 +317,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-10 h-72 bg-[radial-gradient(55%_60%_at_50%_0%,oklch(0.62_0.17_295/0.13),transparent_72%)]" />
         <button type="button" onClick={() => setMode('gallery')} disabled={ai.busy}
           className="relative inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <div className="relative mx-auto my-auto flex w-full max-w-2xl flex-col items-center gap-3.5 pb-2 text-center sm:gap-5">
           {/* Khaga lights up (his shining mood) while he drafts the flow. */}
@@ -300,6 +325,9 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
           <DialogHeader className="items-center gap-1.5 text-center">
             <DialogTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{tAi('title')}</DialogTitle>
             <DialogDescription className="max-w-md text-sm text-muted-foreground">{tAi('description')}</DialogDescription>
+            {aiChannels.length > 1 && (
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><ChannelDotMark channel={channel} />{tChannel(channel)}</p>
+            )}
           </DialogHeader>
           <div className="w-full rounded-2xl border border-border bg-card text-left shadow-[0_18px_40px_-24px_rgb(15_23_42/0.35)] transition-[border-color,box-shadow] focus-within:border-primary/60 focus-within:shadow-[0_0_0_4px_color-mix(in_oklch,var(--primary)_14%,transparent),0_18px_40px_-24px_rgb(15_23_42/0.35)]">
             <Textarea
@@ -324,7 +352,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
           <div className="flex w-full flex-col items-center gap-2">
             <p className="text-xs font-medium text-muted-foreground">{tAi('ideasLabel')}</p>
             <div className="slim-scroll -mx-1 flex max-w-full gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
-              {AI_IDEAS.map(({ key, icon: Icon }) => (
+              {(channel === 'instagram' ? AI_IDEAS_INSTAGRAM : AI_IDEAS).map(({ key, icon: Icon }) => (
                 <button key={key} type="button" disabled={ai.busy} data-ai-idea={key}
                   onClick={() => { ai.setGoal(tAi(`ideas.${key}.goal`)); goalRef.current?.focus(); }}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
@@ -363,14 +391,19 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     );
   }
 
-  // The start screen: one question, three ways to start, and a short Popular row.
-  const startCards: Array<{ key: string; icon: typeof Zap; title: string; hint: string; tone: string; dashed?: boolean; onClick: () => void; data?: Record<string, string> }> = [
-    // AI drafts WhatsApp flows; on Instagram the first way in is a guided setup (a few questions, then it is ready).
-    channel === 'whatsapp'
-      ? { key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }
-      : { key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => setMode('guided') },
+  // The start screen: one question, the ways to start, and a short Popular row.
+  type StartCard = { key: string; icon: typeof Zap; title: string; hint: string; tone: string; dashed?: boolean; onClick: () => void; data?: Record<string, string> };
+  const startCards: StartCard[] = [
+    // Khaga drafts for the channels the server offers (WhatsApp always; Instagram behind its switch).
+    ...(aiChannels.includes(channel)
+      ? [{ key: 'ai', icon: AiSparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-linear-to-br from-orange-500/14 via-pink-500/14 to-violet-500/18', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
+      : []),
     { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
     { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },
+    // Instagram's guided setups (a few questions, then it is ready): their own card, the fourth once Khaga drafts Instagram flows too.
+    ...(channel === 'instagram'
+      ? [{ key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => setMode('guided') }]
+      : []),
   ];
   return (
     <>
@@ -382,7 +415,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         {channelTabs('create-channel')}
       </div>
       <div data-start-screen className="slim-scroll -mx-1 min-h-0 flex-1 space-y-6 overflow-y-auto px-1 pb-1" key={channel}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={cn('grid grid-cols-1 gap-3', startCards.length > 3 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
           {startCards.map((card, i) => (
             <button key={card.key} type="button" disabled={creating} onClick={card.onClick} {...card.data}
               style={{ animationDelay: `${i * 40}ms` }}

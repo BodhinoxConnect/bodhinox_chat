@@ -8,9 +8,9 @@
  * code-only and never cached. Logs carry no phone number, code or cart.
  */
 import { NextResponse } from 'next/server';
-import { assertOrigin } from '@/lib/auth/csrf';
+import { assertShopOrigin } from '@/lib/commerce/shop-origin';
 import { isShopHandleFormat } from '@/lib/commerce/public-shop';
-import { burstAllowed, clientIp, json, notFound, publicError, readBody, tooMany } from '../../shop/_lib/public';
+import { burstAllowed, clientIp, json, notFound, publicError, readBody, tooMany, type SHOP_BURST } from '../../shop/_lib/public';
 
 /** A reply that also sets one httpOnly cookie (the shop password unlock). */
 export class ShopReply {
@@ -23,10 +23,11 @@ export type HandleParams = { params: Promise<{ handle: string }> };
 export async function shopPost(
   request: Request, { params }: HandleParams, scope: string,
   work: (handle: string, body: Record<string, unknown>, ip: string) => Promise<unknown | null>,
+  burst: keyof typeof SHOP_BURST = 'mutate',
 ): Promise<NextResponse> {
   try {
-    assertOrigin(request);
-    if (!(await burstAllowed('mutate', request))) return tooMany();
+    assertShopOrigin(request);
+    if (!(await burstAllowed(burst, request))) return tooMany();
     const { handle } = await params;
     if (!isShopHandleFormat(handle)) return notFound();
     const body = await readBody(request);

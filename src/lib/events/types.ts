@@ -34,6 +34,24 @@ export const DOMAIN_SUBJECT_KINDS = [
 ] as const;
 export type DomainSubjectKind = (typeof DOMAIN_SUBJECT_KINDS)[number];
 
+/**
+ * WhatsApp call events (v2.0-g). Recorded only by the database triggers of 20270211300000_call_events, and sent only as
+ * outbound webhooks (dispatch.ts) while calling is on. Kept apart from DOMAIN_EVENT_TYPES on purpose: they never start a
+ * rule or a flow, emitDomainEvent refuses them, and the contact timeline reads calls from whatsapp_calls instead.
+ */
+export const CALL_EVENT_TYPES = [
+  'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready',
+  // v2.0-e2, by the trigger of 20270224500000_call_transcripts.
+  'call.transcript_ready',
+] as const;
+export type CallEventType = (typeof CALL_EVENT_TYPES)[number];
+/** The subject kinds of CALL_EVENT_TYPES; no other event uses them. */
+export const CALL_SUBJECT_KINDS = ['call', 'call_permission'] as const;
+
+export function isCallEventType(value: unknown): value is CallEventType {
+  return typeof value === 'string' && (CALL_EVENT_TYPES as readonly string[]).includes(value);
+}
+
 export type DomainEventData = Record<string, string | number | boolean | null>;
 
 export interface DomainEventInput {

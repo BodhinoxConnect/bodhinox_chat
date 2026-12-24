@@ -129,7 +129,16 @@ describe.skipIf(!connectionString)("real PostgreSQL tenant and concurrency guara
     await expect(tenant(null,db=>db.query("SELECT crm_resolve_waba_account($1)",[waba]))).rejects.toMatchObject({code:"42501"});
     const resolved=await tenant(null,async db=>(await db.query("SELECT crm_resolve_waba_account($1) AS account_id",[waba])).rows[0].account_id,"bodhinox_worker");
     expect(resolved).toBe(accountA);
-    await tenant(accountB,db=>db.query("INSERT INTO whatsapp_config(user_id,phone_number_id,waba_id,access_token) VALUES($1,$2,$3,'test-only-encrypted-token')",[userB,randomUUID(),waba]));
+    // A second workspace cannot claim the WABA now; a split made before that rule (written
+    // here with triggers off) still fails closed.
+    await expect(tenant(accountB,db=>db.query("INSERT INTO whatsapp_config(user_id,phone_number_id,waba_id,access_token) VALUES($1,$2,$3,'test-only-encrypted-token')",[userB,randomUUID(),waba]))).rejects.toThrow(/waba_held_elsewhere/);
+    const legacy=await pool.connect();
+    try {
+      await legacy.query("BEGIN");
+      await legacy.query("SET LOCAL session_replication_role = replica");
+      await legacy.query("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token) VALUES($1,$2,$3,$4,'test-only-encrypted-token')",[accountB,userB,randomUUID(),waba]);
+      await legacy.query("COMMIT");
+    } catch (error) { await legacy.query("ROLLBACK"); throw error; } finally { legacy.release(); }
     const ambiguous=await tenant(null,async db=>(await db.query("SELECT crm_resolve_waba_account($1) AS account_id",[waba])).rows[0].account_id,"bodhinox_worker");
     expect(ambiguous).toBeNull();
   });

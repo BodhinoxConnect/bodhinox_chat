@@ -33,7 +33,7 @@ export interface DemoCtx {
 
 export const CONTACTS = 60;
 export const CONVERSATIONS = 40;
-export const MODULES = ['core', 'automation', 'campaigns', 'ads', 'commerce', 'sales', 'ai', 'instagram', 'workspace'] as const;
+export const MODULES = ['core', 'automation', 'campaigns', 'ads', 'commerce', 'sales', 'ai', 'instagram', 'workspace', 'features', 'windows'] as const;
 
 function localUrl(): string {
   const file = path.join(root, '.env.test.docker');
@@ -49,6 +49,8 @@ async function main() {
   const [email, ...picked] = process.argv.slice(2);
   if (!email) throw new Error('usage: seed-demo.ts <owner-email> [module ...]');
   const modules = picked.length ? picked : [...MODULES];
+  const unknown = modules.filter((name) => !(MODULES as readonly string[]).includes(name));
+  if (unknown.length) throw new Error(`unknown module(s): ${unknown.join(', ')} (known: ${MODULES.join(', ')})`);
   Object.assign(process.env, { ENCRYPTION_KEY: parse(fs.readFileSync(path.join(root, '.env.test'))).ENCRYPTION_KEY });
   const { encrypt } = await import('../../src/lib/whatsapp/encryption');
   const db = new pg.Client({ connectionString: localUrl() });
@@ -67,8 +69,6 @@ async function main() {
       contactId: (i) => id(`contact-${i}`), conversationId: (i) => id(`conv-${i}`), contacts: CONTACTS, conversations: CONVERSATIONS,
     };
     for (const name of modules) {
-      const file = path.join(__dirname, 'demo', `${name}.ts`);
-      if (!fs.existsSync(file)) { console.log(`- ${name}: no module file, skipped`); continue; }
       const mod = (await import(`./demo/${name}`)) as { seed: (db: pg.Client, ctx: DemoCtx) => Promise<void> };
       await db.query('BEGIN');
       try {

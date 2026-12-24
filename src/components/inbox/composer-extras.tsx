@@ -43,9 +43,9 @@ export function useQuickReplyList(enabled: boolean): QuickReply[] | null {
       try {
         const res = await authFetch("/api/quick-replies", { cache: "no-store" });
         const data = (await res.json().catch(() => ({}))) as { quick_replies?: QuickReply[] };
-        if (!cancelled) setItems(res.ok ? (data.quick_replies ?? []) : []);
+        if (!cancelled && res.ok) setItems(data.quick_replies ?? []);
       } catch {
-        if (!cancelled) setItems([]);
+        // Stays unloaded, so the next "/" asks again.
       }
     })();
     return () => {
@@ -69,7 +69,7 @@ export function EmojiPicker({ onPick, disabled }: { onPick: (emoji: string) => v
       >
         <Smile className="h-4 w-4" />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" sideOffset={8} className="w-auto p-1.5">
+      <PopoverContent align="start" side="top" sideOffset={8} className="w-auto p-1.5" data-support-area="inbox.composer.emoji">
         <div role="group" aria-label={t("emoji")} className="grid grid-cols-8 gap-0.5">
           {COMPOSER_EMOJI.map((emoji) => (
             <button
@@ -114,9 +114,10 @@ export function SlashQuickReplies({
       role="listbox"
       aria-label={t("quickReplies")}
       data-slash-quick-replies
-      className="border-border bg-popover text-popover-foreground absolute right-0 bottom-full left-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-lg"
+      data-support-area="inbox.composer.quick-replies"
+      className="border-border bg-popover text-popover-foreground absolute end-0 bottom-full start-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-lg"
     >
-      <p className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">{t("quickReplies")}</p>
+      <p className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs font-semibold">{t("quickReplies")}</p>
       {items === null ? (
         <p className="text-muted-foreground px-2 py-2 text-xs">{t("quickRepliesLoading")}</p>
       ) : matches.length === 0 ? (

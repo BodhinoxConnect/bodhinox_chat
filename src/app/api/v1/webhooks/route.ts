@@ -7,11 +7,12 @@
 // an encrypted copy and can never show it again.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { createWebhook, listWebhooks, WebhookInputError } from '@/lib/webhooks/manage';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/webhooks', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     // The roster is small and settings-class — return it whole (the
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/webhooks', async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     const body = await request.json().catch(() => null);
@@ -31,4 +32,4 @@ export async function POST(request: Request) {
     if (err instanceof WebhookInputError) return fail('bad_request', err.message, 400);
     return toApiErrorResponse(err);
   }
-}
+});

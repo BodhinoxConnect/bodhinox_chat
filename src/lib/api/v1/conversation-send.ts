@@ -27,6 +27,7 @@ import { sendMessageToConversation, SendMessageError } from '@/lib/whatsapp/send
 import { checkInstagramText, loadInstagramTarget, sendInstagramText, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { InstagramError } from '@/lib/instagram/errors';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
+import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { digest } from './start-flow';
 
 /** Longest text accepted (WhatsApp's text limit; Instagram's own 1000-byte limit is checked by its sender). */
@@ -77,6 +78,9 @@ export async function sendApiConversationText(args: {
   if (conversation.error) throw new Error('Conversation lookup failed');
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
   if (!row) return refuse('not_found', 404, 'Conversation not found');
+  // Website chat (v1.2-w3): not sendable through the public API in this version. Refused here,
+  // before any outbound intent exists (the same code and status the WhatsApp core answered).
+  if (row.channel === 'webchat') return refuse('channel_not_supported', 409, 'This conversation\'s channel cannot be messaged through the API');
   const channel: ApiSent['channel'] = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
   const fingerprint = digest(`${conversationId}:${text}`);
   const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
@@ -117,7 +121,7 @@ export async function sendApiConversationText(args: {
       replayed = false;
       if (target) return { fingerprint, sent: await sendInstagram(accountId, target, text, ctx) };
       try {
-        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text });
+        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text, source: 'api' });
         return { fingerprint, sent: { message_id: result.messageId, provider_message_id: result.whatsappMessageId, conversation_id: conversationId, channel } };
       } catch (error) {
         // Refused before Meta (window, number, contact): stored as the outcome. A Meta failure may have been delivered.
@@ -152,10 +156,11 @@ async function priorIntent(accountId: string, key: string): Promise<{ status: st
 
 /** One Instagram text: the 'sending' row, Meta, then sent / failed / unknown. Runs inside the request's intent. */
 async function sendInstagram(accountId: string, target: InstagramTarget, text: string, ctx: InstagramSendContext): Promise<ApiSent> {
+  const marker = apiSendMarker('api');
   const messageId = await worker(accountId, async (tx) => {
     const [inserted] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,
-        content_type,content_text,status)
-      VALUES(${accountId}::uuid,${target.conversationId}::uuid,'agent','text',${text},'sending') RETURNING id::text AS id`;
+        content_type,content_text,interactive_payload,status)
+      VALUES(${accountId}::uuid,${target.conversationId}::uuid,'agent','text',${text},${marker && JSON.stringify(marker)}::jsonb,'sending') RETURNING id::text AS id`;
     return inserted.id;
   });
   const settle = (status: 'failed' | 'unknown') => worker(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status=${status}

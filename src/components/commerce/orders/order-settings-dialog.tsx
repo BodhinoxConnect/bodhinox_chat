@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useApprovedTemplates } from "@/components/flows/forms/use-pickers";
 import { ORDER_CONFIRMATION_FIELDS } from "@/lib/commerce/order-format";
@@ -78,7 +79,7 @@ export function OrderSettingsDialog({ open, onOpenChange }: { open: boolean; onO
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent size="md" className="w-full gap-0">
         <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
+          <SheetTitle>{t("open")}</SheetTitle>
           <SheetDescription>{t("description")}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
@@ -86,19 +87,18 @@ export function OrderSettingsDialog({ open, onOpenChange }: { open: boolean; onO
           <PageLoading rows={3} />
         ) : (
           <fieldset disabled={!canEdit || saving} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>{t("modeLabel")}</Label>
-              <SegmentedControl<OrderSettings["confirmation_mode"]>
-                aria-label={t("modeLabel")}
-                value={settings.confirmation_mode}
-                onValueChange={(v) => setSettings((s) => ({ ...s, confirmation_mode: v }))}
-                options={[
-                  { value: "off", label: t("modeOff"), disabled: !canEdit || saving },
-                  { value: "text", label: t("modeText"), disabled: !canEdit || saving },
-                  { value: "template", label: t("modeTemplate"), disabled: !canEdit || saving },
-                ]}
-              />
-            </div>
+            <FormRows>
+              <FormRow label={t("modeLabel")} htmlFor="order-confirm-mode">
+                <OptionSelect fit id="order-confirm-mode" disabled={!canEdit || saving}
+                  value={settings.confirmation_mode}
+                  onValueChange={(v) => setSettings((s) => ({ ...s, confirmation_mode: v as OrderSettings["confirmation_mode"] }))}
+                  options={[
+                    { value: "off", label: t("modeOff") },
+                    { value: "text", label: t("modeText") },
+                    { value: "template", label: t("modeTemplate") },
+                  ]} />
+              </FormRow>
+            </FormRows>
 
             {settings.confirmation_mode === "text" && (
               <div className="space-y-1.5">

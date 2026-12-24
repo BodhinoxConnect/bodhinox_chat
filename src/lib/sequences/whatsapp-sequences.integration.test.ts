@@ -198,6 +198,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp sequences and Exit
       expect(sends.media.mock.calls[0][0]).toMatchObject({ kind: 'document', link: 'https://files.example.test/guide.pdf', caption: 'Your guide, Asha', filename: 'guide.pdf' });
     });
 
+    it('skips a step for a chat in Spam, and sends with the spam switch off (spam-a)', async () => {
+      const seq = await whatsappSequence({ text: 'Hi', media: null, template: comeback });
+      const t = await thread(accountA, '1 hour'), off = await thread(accountA, '1 hour');
+      await db.query("UPDATE conversations SET spam_at=now(),spam_reason='manual' WHERE id=ANY($1::uuid[])", [[t.conversation, off.conversation]]);
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+      try {
+        await sequenceSubscriptions.subscribe(accountA, t.contact, seq.id);
+        await runDueSequences(accountA);
+        expect([sends.text, sends.template, sends.media].map((send) => send.mock.calls.length)).toEqual([0, 0, 0]);
+        const [row] = await deliveries(seq.id, t.contact);
+        expect(row).toMatchObject({ status: 'skipped', reason: 'bot_paused' });
+        expect(await intent(accountA, row.id)).toBeUndefined();
+        vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
+        await sequenceSubscriptions.subscribe(accountA, off.contact, seq.id);
+        await runDueSequences(accountA);
+        expect(sends.text).toHaveBeenCalledTimes(1);
+      } finally { vi.unstubAllEnvs(); }
+    });
+
     it('refuses a template that is not approved when the step is saved', async () => {
       const created = await createSequence(asAgentA, 'Refused template', 'whatsapp');
       await expect(addMessage(asAgentA, created.id, { kind: 'whatsapp', step: { text: 'x', media: null, template: { name: 'seq_draft', language: 'en', params: [] } } }))

@@ -8,7 +8,10 @@
 
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useFormatter, useLocale } from 'next-intl';
+import { useLocale } from 'next-intl';
+import { useDirection } from '@/components/app-direction';
+import { useFormatter } from '@/lib/format/use-formatter';
+import { weekStart } from '@/lib/format/region';
 import { cn } from '@/lib/utils';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -18,17 +21,6 @@ const parseDay = (iso: string): Date | null => {
   const [y, m, d] = iso.split('-').map(Number);
   return y && m && d ? new Date(y, m - 1, d) : null;
 };
-
-/** 0 = Sunday … 6 = Saturday: the locale's first day of the week (Intl weekInfo; Sunday when unknown). */
-function firstWeekday(locale: string): number {
-  try {
-    const info = (new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } });
-    const firstDay = info.getWeekInfo?.().firstDay ?? info.weekInfo?.firstDay;
-    return firstDay ? firstDay % 7 : 0;
-  } catch {
-    return 0;
-  }
-}
 
 export function MonthCalendar({ value, onChange, min, className }: {
   /** The chosen day, YYYY-MM-DD. */
@@ -40,6 +32,7 @@ export function MonthCalendar({ value, onChange, min, className }: {
 }) {
   const format = useFormatter();
   const locale = useLocale();
+  const rtl = useDirection() === 'rtl';
   const grid = useRef<HTMLDivElement>(null);
   const chosen = parseDay(value) ?? new Date();
   const [view, setView] = useState({ y: chosen.getFullYear(), m: chosen.getMonth() });
@@ -51,7 +44,7 @@ export function MonthCalendar({ value, onChange, min, className }: {
   }
 
   const today = isoDay(new Date());
-  const start = firstWeekday(locale);
+  const start = weekStart(locale);
   const first = new Date(view.y, view.m, 1);
   const offset = (first.getDay() - start + 7) % 7;
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
@@ -67,7 +60,8 @@ export function MonthCalendar({ value, onChange, min, className }: {
     if (focus) requestAnimationFrame(() => grid.current?.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)?.focus());
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    // The days run right to left in Arabic, so the sideways arrows swap.
+    const by = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     const months = e.key === 'PageUp' ? -1 : e.key === 'PageDown' ? 1 : 0;
     if (!by && !months) return;
     e.preventDefault();
@@ -79,16 +73,16 @@ export function MonthCalendar({ value, onChange, min, className }: {
 
   return (
     <div className={cn('bg-muted/60 rounded-2xl px-2.5 pt-0.5 pb-1', className)}>
-      <div className="flex items-center justify-between pl-1.5">
+      <div className="flex items-center justify-between ps-1.5">
         <p aria-live="polite" className="text-[13px] font-semibold">{format.dateTime(first, { month: 'long', year: 'numeric' })}</p>
         <div className="flex items-center gap-0.5">
           <button type="button" aria-label={format.dateTime(new Date(view.y, view.m - 1, 1), { month: 'long', year: 'numeric' })}
             disabled={tooEarly(lastOfPrev)} onClick={() => shiftMonth(-1)} className={arrow}>
-            <ChevronLeft className="size-4" aria-hidden />
+            <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
           </button>
           <button type="button" aria-label={format.dateTime(new Date(view.y, view.m + 1, 1), { month: 'long', year: 'numeric' })}
             onClick={() => shiftMonth(1)} className={arrow}>
-            <ChevronRight className="size-4" aria-hidden />
+            <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
           </button>
         </div>
       </div>

@@ -6,17 +6,20 @@ import {
 } from '@/lib/auth/session';
 import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
+import { webchatEnabled } from '@/lib/webchat/config';
+import { webFormsEnabled } from '@/lib/web-forms/config';
+import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
+import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
+import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
+import { isStaging } from '@/lib/runtime/app-env';
+import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
+import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
+import { statusPageMode } from '@/lib/status/config';
+import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
 
-/** Public shop page views per client IP per minute (in memory, best effort). */
-const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
-
-/** Rightmost x-forwarded-for hop (the edge's view of the client), as the public APIs do. */
-function proxyClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
 const protectedPaths = [
   '/dashboard',
   '/analytics',
@@ -33,10 +36,13 @@ const protectedPaths = [
   '/commerce',
   '/agents',
   '/appointments',
+  '/tasks',
   '/notifications',
   '/workspaces',
   '/reports',
   '/settings',
+  // Khaga Support's full page (the API under /api/support checks the session itself).
+  '/support',
   // Channel sections (Stage 1): /whatsapp/... and /instagram/...
   '/whatsapp',
   '/instagram',
@@ -47,25 +53,124 @@ const protectedPaths = [
   // the link only among the signed-in user's own memberships.
   '/w',
 ];
+/** An old /automation?kind=rule|sequence link opens that list's own tab, with its channel kept. */
+function automationKindTarget(url: URL): string | null {
+  if (url.pathname !== '/automation') return null;
+  const kind = url.searchParams.get('kind');
+  const path = kind === 'rule' ? AUTOMATION_RULES_PATH : kind === 'sequence' ? AUTOMATION_SEQUENCES_PATH : null;
+  if (!path) return null;
+  const channel = url.searchParams.get('channel');
+  return channel === 'whatsapp' || channel === 'instagram' ? `${path}?channel=${channel}` : path;
+}
+
+/**
+ * The page to come back to after signing in: the path only, except /inbox/open (v2.1-k), which keeps its phone number as digits only, so a
+ * CRM link still opens the chat after the sign-in.
+ */
+function loginNextOf(url: URL): string {
+  if (url.pathname !== '/inbox/open') return url.pathname;
+  const digits = (url.searchParams.get('phone') ?? '').replace(/\D/g, '').slice(0, 15);
+  return digits ? `${url.pathname}?phone=${digits}` : url.pathname;
+}
+
 export async function proxy(request: NextRequest) {
+  // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
+  if (shopCustomDomainEnabled()) {
+    const shop = await customShopResponse(request);
+    if (shop) return shop;
+  }
   const pathname = request.nextUrl.pathname;
-  const response = NextResponse.next();
+  // Which shop a page belongs to is said only below and in shop-host-proxy.ts, never by the visitor.
+  const claimed = request.headers.has('x-shop-handle');
+  if (claimed) request.headers.delete('x-shop-handle');
+  const response = claimed ? NextResponse.next({ request: { headers: new Headers(request.headers) } }) : NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
+  if (isStaging()) {
+    // robots.txt stays a static file built for production; staging answers it here instead.
+    if (pathname === '/robots.txt')
+      return new NextResponse('User-Agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  // Website chat (v1.2-w4). The loader does not exist while WEBCHAT_ENABLED is off. The chat frame may be
+  // framed only by its widget's allowed domains (enforced frame-ancestors); anything else under
+  // /widget/frame keeps DENY and the page answers its normal 404. No session lookup here. The check
+  // ignores case because next.config.ts header rules do: /WIDGET/FRAME/<key> has no X-Frame-Options
+  // from there, and frameGuard denies every path that is not exactly /widget/frame/<key>.
+  if (pathname === '/widget/v1.js' && !webchatEnabled())
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (pathname.toLowerCase().startsWith('/widget/frame/')) {
+    const guard = await frameGuard(request, pathname);
+    if (guard.kind === 'limited') {
+      const retryAfter = Math.max(1, Math.ceil((guard.result.reset - Date.now()) / 1000));
+      return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store', ...DENY } });
+    }
+    // The frame marker reaches the page only from here (a client-sent one is dropped), so the root
+    // layout trims the message catalogue only for a real, allowed frame.
+    const forwarded = new Headers(request.headers);
+    forwarded.delete('x-webchat-frame');
+    if (guard.kind === 'allow') forwarded.set('x-webchat-frame', '1');
+    const framed = NextResponse.next({ request: { headers: forwarded } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) framed.headers.set(name, value);
+    }
+    if (guard.kind === 'deny') for (const [name, value] of Object.entries(DENY)) framed.headers.set(name, value);
+    else framed.headers.set('Content-Security-Policy', guard.csp);
+    return framed;
+  }
   // Authentication endpoints enforce their own pre-auth/session CSRF protections.
   // Public booking and storefront endpoints are anonymous (the storefront is
   // gated by its own contact-bound token): each mutation checks its own Origin,
   // and a staff session cookie must neither 401 nor demand the staff CSRF header there.
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
-    pathname.startsWith('/api/public/store/'))
+    pathname.startsWith('/api/public/store/') ||
+    // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
+    // bearer visitor token in a header, and each POST checks its own Origin.
+    (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
+    // Web forms (v2.4-f, only while WEB_FORMS_ENABLED is on): anonymous; each POST checks its own Origin.
+    (webFormsEnabled() && pathname.startsWith('/api/public/forms/')) ||
+    // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
+    // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
+    (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
+    // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
+    // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
+    (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||
+    // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
+    pathname.startsWith('/api/support-link/'))
     return response;
   // The public shop pages (/s/<handle>): anonymous and indexable, so a burst
   // budget per client IP keeps one visitor from hammering the catalogue (per process:
   // a database write per anonymous page view is not worth it for a best-effort burst).
   if (pathname.startsWith('/s/')) {
-    if (!checkLocalRateLimit(`store:page:${proxyClientIp(request)}`, STORE_PAGE_BURST).success)
+    if (!checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-    return response;
+    // The shop's not-found page gets no params from Next, so the handle goes along as a header; one sent by the client is overwritten.
+    const headers = new Headers(request.headers);
+    headers.set('x-shop-handle', pathname.split('/')[2].slice(0, 64));
+    // Only a shop's own address may name itself (shop-host-proxy.ts).
+    headers.delete('x-shop-domain');
+    const page = NextResponse.next({ request: { headers } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) page.headers.set(name, value);
+    }
+    return page;
+  }
+  // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. One address can be a whole edge of
+  // visitors (requestIpKey), so over it nobody is refused: the route opens WhatsApp without counting, from a short cache.
+  // The marker reaches the route only from here. Off: the route answers 404.
+  if (pathname.startsWith('/c/') && chatSourceTrackingEnabled()) {
+    const forwarded = new Headers(request.headers);
+    forwarded.delete(UNCOUNTED_HEADER);
+    if (!checkLocalRateLimit(`chatlink:${requestIpKey(request)}`, CLICK_BURST_PER_IP).success) forwarded.set(UNCOUNTED_HEADER, '1');
+    const passed = NextResponse.next({ request: { headers: forwarded } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) passed.headers.set(name, value);
+    }
+    return passed;
   }
   const protectedPage = protectedPaths.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
@@ -87,7 +192,7 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/mfa';
       target.search = '';
-      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? pathname : null)));
+      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? loginNextOf(request.nextUrl) : null)));
       return NextResponse.redirect(target);
     }
     if (
@@ -120,9 +225,13 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/login';
       target.search = '';
-      target.searchParams.set('next', pathname);
+      target.searchParams.set('next', loginNextOf(request.nextUrl));
       return NextResponse.redirect(target);
     }
+    // Answered here, not by redirect() in the page: the dashboard shell renders only its spinner on the server, so a
+    // page's redirect waits in the browser for the whole app to start, and a slow device sits on the old URL.
+    const moved = automationKindTarget(request.nextUrl);
+    if (moved) return NextResponse.redirect(new URL(moved, request.nextUrl));
     return response;
   } catch (error) {
     if (error instanceof AuthError)

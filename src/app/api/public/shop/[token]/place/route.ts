@@ -1,10 +1,10 @@
 // POST /api/public/shop/<token>/place  { clientRequestId, expectedVersion, expectedTotalMinor, expectedPayableMinor?, marketingOptIn?, email?, emailOffers?, buyerGstin?, buyerLegalName? }
 // Places the session's order (design E6): reprices, checks the total the
 // customer saw, reserves stock and queues the payment link. A replay returns
-// the same order. No money is assumed paid here; only an order that the customer's store credit and
-// points (the server's own ledgers) pay in full is confirmed at once.
+// the same order. No money is assumed paid here; only an order with nothing left to pay (the customer's
+// store credit and points, from the server's own ledgers, pay it in full, or a zero total) is confirmed at once.
 
-import { assertOrigin } from '@/lib/auth/csrf';
+import { assertShopOrigin } from '@/lib/commerce/shop-origin';
 import { placeOrder } from '@/lib/commerce/checkout';
 import { isStorefrontTokenFormat } from '@/lib/commerce/storefront-token';
 import { loadStorefrontView } from '@/lib/commerce/storefront';
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, { params }: TokenParams) {
   try {
-    assertOrigin(request);
+    assertShopOrigin(request);
     if (!(await burstAllowed('mutate', request))) return tooMany();
     const { token } = await params;
     if (!isStorefrontTokenFormat(token)) return notFound();

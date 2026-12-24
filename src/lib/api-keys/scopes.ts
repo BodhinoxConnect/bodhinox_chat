@@ -21,9 +21,16 @@ export const API_SCOPES = [
   'conversations:read',
   'broadcasts:send',
   'webhooks:manage',
+  'calls:read',
+  'calls:write',
+  'templates:read',
+  'flows:read',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
+
+/** The calling scopes (v2.0-g), shown in Settings only while calling is on. */
+export const CALL_SCOPES: readonly ApiScope[] = ['calls:read', 'calls:write'];
 
 /** Human-readable descriptions, surfaced in the key-creation UI. */
 export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
@@ -34,6 +41,10 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'conversations:read': 'List and read conversations',
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
+  'calls:read': 'Read WhatsApp calls and call permissions',
+  'calls:write': 'Ask a contact for permission to call',
+  'templates:read': 'List message template names and their approval status',
+  'flows:read': 'List flows and their status',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

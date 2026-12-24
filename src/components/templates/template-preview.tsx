@@ -14,6 +14,7 @@ import {
 import { useTranslations } from 'next-intl';
 import type { TemplateButton } from '@/types';
 import { cn } from '@/lib/utils';
+import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { mediaFileName, previewSegments } from './template-studio-helpers';
 import type { TemplateDraftInput } from './types';
 
@@ -39,7 +40,7 @@ function VarText({
         ) : (
           <span
             key={i}
-            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-[0.7rem] text-primary"
+            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-xs text-primary"
           >
             {`{{${seg.index}}}`}
           </span>
@@ -78,9 +79,9 @@ function MediaPlaceholder({
       )}
     >
       <Icon className="size-6" aria-hidden />
-      <span className="text-[0.7rem]">{t(`media.${type}`)}</span>
+      <span className="text-xs">{t(`media.${type}`)}</span>
       {fileName && (
-        <span className="max-w-full truncate px-2 text-[0.65rem]">{fileName}</span>
+        <span className="max-w-full truncate px-2 text-xs">{fileName}</span>
       )}
     </div>
   );
@@ -141,7 +142,7 @@ export function TemplatePreview({ template, bare = false }: {
             }}
           />
         </div>
-        <p className="mt-2 text-[0.7rem] text-muted-foreground">{t('authNote')}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t('authNote')}</p>
       </div>
     );
   }
@@ -168,7 +169,7 @@ export function TemplatePreview({ template, bare = false }: {
 
   return (
     <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
-      <div className="max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] bg-card text-sm shadow-sm">
+      <div className={cn('max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] text-sm', bare ? PHONE_SKIN.whatsapp.incoming : 'bg-card shadow-sm')}>
         {header}
         {kind === 'limited_time_offer' && template.lto && (
           <div className="mx-1 mt-1 flex items-center gap-2 rounded-md bg-muted px-2 py-1.5">
@@ -178,7 +179,7 @@ export function TemplatePreview({ template, bare = false }: {
                 {template.lto.text || t('ltoPlaceholder')}
               </p>
               {template.lto.has_expiration && (
-                <p className="text-[0.7rem] text-muted-foreground">{t('ltoExpires')}</p>
+                <p className="text-xs text-muted-foreground">{t('ltoExpires')}</p>
               )}
             </div>
           </div>
@@ -189,6 +190,8 @@ export function TemplatePreview({ template, bare = false }: {
           ) : (
             <span className="text-muted-foreground">{t('emptyBody')}</span>
           )}
+          {/* Inside the phone: the time it arrived, at the bubble's corner as WhatsApp draws it. */}
+          {bare && <span aria-hidden className="float-end ms-3 mt-1.5 text-xs leading-none opacity-55">9:41</span>}
         </p>
         {template.footer_text && (
           <p className="px-3 pb-1.5 text-xs text-muted-foreground">

@@ -34,10 +34,11 @@ const render = (p: OnboardingProgress, canCreate = true) =>
   );
 
 describe('HomeChecklist', () => {
-  it('shows a WhatsApp workspace its steps as cards linking to the setup screens, without channel tabs', () => {
+  it('opens the next step and links the others to the setup screens, without channel tabs', () => {
     const html = render(progress({ done: completedSteps({ whatsapp: 1 }, both) }));
     expect(html).toContain('data-testid="onboarding-checklist"');
-    expect(html).toContain('Get started');
+    expect(html).toContain('Set up your WhatsApp Business account');
+    expect(html).toContain('4 steps left');
     expect(html).toContain('1 of 5 done');
     expect(html).toMatch(/data-onboarding-step="whatsapp" data-done="true"[^>]*href="\/settings\?tab=whatsapp"/);
     expect(html).toMatch(/data-onboarding-step="contacts" class="[^"]*" href="\/contacts"/);
@@ -80,13 +81,33 @@ describe('HomeChecklist', () => {
     expect(html).toContain('Start from a template');
     expect(starterTemplates('whatsapp')).toHaveLength(3);
     for (const slug of starterTemplates('whatsapp')) expect(html).toContain(`href="/whatsapp/automations/new?template=${slug}"`);
-    expect(html).toContain(`href="${galleryHref('whatsapp').replace('&', '&amp;')}"`);
+    expect(html).toContain(`href="${galleryHref('whatsapp').replaceAll('&', '&amp;')}"`);
     expect(galleryHref('instagram')).toBe('/automation?channel=instagram&new=1');
     expect(starterTemplates('instagram').every((slug) => slug !== 'follow_up_reminder')).toBe(true);
   });
 
-  it('shows nothing while loading, or once dismissed for someone who cannot create automations', () => {
-    expect(render(progress({ done: null }))).toBe('');
+  it('names the AI on Home "Khaga AI" in every language, and has no AI workspace row', async () => {
+    const langs = ['en', 'es', 'ko', 'pt'] as const;
+    for (const lang of langs) {
+      const dashboard = (await import(`../../../messages/${lang}.json`)).default.Dashboard;
+      expect(dashboard.business.aiHandled).toContain('Khaga AI');
+      expect(dashboard.nextMoves.aiComments).toContain('Khaga AI');
+      expect(dashboard.page).not.toHaveProperty('aiTitle');
+      expect(dashboard.page).not.toHaveProperty('openAi');
+    }
+    const html = render(progress({
+      channels: ['instagram'],
+      done: completedSteps({ instagramConnect: 1, instagramAllowMessages: 1, instagramCommentAutomation: 1, automation: 1, team: 2 }, both),
+      moves: [{ key: 'aiComments', done: false, href: '/instagram/comments' }],
+    }));
+    expect(html).toContain('Reply to comments with Khaga AI');
+  });
+
+  it('shows the starters but no setup while the steps load, and nothing to someone who cannot create automations', () => {
+    const loading = render(progress({ done: null }));
+    expect(loading).toContain('data-testid="home-templates"');
+    expect(loading).not.toContain('data-testid="onboarding-checklist"');
+    expect(render(progress({ done: null }), false)).toBe('');
     expect(render(progress({ setupDismissed: true }), false)).toBe('');
   });
 });

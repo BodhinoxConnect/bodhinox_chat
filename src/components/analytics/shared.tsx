@@ -20,17 +20,21 @@ export function reportQuery(values: Record<string, string | null | undefined>): 
 /**
  * Loads one report. The result is keyed by its URL so a stale response for an
  * earlier range is never shown, and nothing is set synchronously in the effect.
+ * With `keep`, the last good figures stay (`refreshing`) while a new range loads.
  */
-export function useReport<T>(path: string, query: string, enabled = true) {
+export function useReport<T>(path: string, query: string, enabled = true, keep = false) {
   const url = `/api/analytics/${path}?${query}`;
-  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean } | null>(null);
+  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     authFetch(url, { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error('report');
+        if (!response.ok) {
+          if (!controller.signal.aborted) setResult({ url, data: null, error: true, status: response.status });
+          return;
+        }
         const data = (await response.json()) as T;
         if (!controller.signal.aborted) setResult({ url, data, error: false });
       })
@@ -40,10 +44,14 @@ export function useReport<T>(path: string, query: string, enabled = true) {
     return () => controller.abort();
   }, [url, enabled, attempt]);
   const current = result?.url === url ? result : null;
+  const kept = keep && enabled && !current ? (result?.data ?? null) : null;
   return {
-    data: current?.data ?? null,
+    data: current?.data ?? kept,
     error: current?.error ?? false,
-    loading: enabled && !current,
+    /** The HTTP status of a refused response (for example 400 for a range a report does not allow). */
+    status: current?.status ?? null,
+    loading: enabled && !current && !kept,
+    refreshing: kept !== null,
     retry: () => {
       setResult(null);
       setAttempt((n) => n + 1);
@@ -172,11 +180,11 @@ export function DataTable({
   return (
     <div className="relative mt-2 overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">
-        <caption className={captionHidden ? 'sr-only' : 'px-3.5 pt-2.5 pb-2 text-left text-xs text-muted-foreground'}>{caption}</caption>
+        <caption className={captionHidden ? 'sr-only' : 'px-3.5 pt-2.5 pb-2 text-start text-xs text-muted-foreground'}>{caption}</caption>
         <thead>
-          <tr className="bg-muted text-left text-xs text-muted-foreground">
+          <tr className="bg-muted text-start text-xs text-muted-foreground">
             {columns.map((column, i) => (
-              <th key={column} scope="col" className={i === 0 ? 'px-3.5 py-2 font-semibold whitespace-nowrap' : 'px-3.5 py-2 text-right font-semibold whitespace-nowrap'}>
+              <th key={column} scope="col" className={i === 0 ? 'px-3.5 py-2 text-start font-semibold whitespace-nowrap' : 'px-3.5 py-2 text-end font-semibold whitespace-nowrap'}>
                 {column}
               </th>
             ))}
@@ -187,11 +195,11 @@ export function DataTable({
             <tr key={r} className="border-t border-border transition-colors duration-150 hover:bg-muted/50">
               {row.map((cell, i) =>
                 i === 0 ? (
-                  <th key={i} scope="row" className="px-3.5 py-2.5 text-left font-normal text-foreground">
+                  <th key={i} scope="row" className="px-3.5 py-2.5 text-start font-normal text-foreground">
                     {cell}
                   </th>
                 ) : (
-                  <td key={i} className="px-3.5 py-2.5 text-right whitespace-nowrap tabular-nums">
+                  <td key={i} className="px-3.5 py-2.5 text-end whitespace-nowrap tabular-nums">
                     {cell}
                   </td>
                 ),

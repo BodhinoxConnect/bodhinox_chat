@@ -16,7 +16,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BarChart3, Bot, CalendarCheck, CreditCard, FlaskConical, Globe, Headset, Loader2, MessageSquare, Play, RotateCcw, Save, SendHorizontal, Settings2, ShoppingBag, Tag, TriangleAlert, Undo2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarCheck, CreditCard, FlaskConical, Globe, Headset, Loader2, MessageSquare, Play, RotateCcw, Save, SendHorizontal, Settings2, ShoppingBag, Tag, TriangleAlert, Undo2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -24,6 +25,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
 import { authFetch } from '@/lib/auth/client';
 import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
+import { sendFailureNext } from '@/lib/flows/send-failure-port';
 import { cn } from '@/lib/utils';
 import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, type PhoneChannel } from './phone-frame';
@@ -53,22 +55,31 @@ const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
   would_handoff: { icon: Headset, tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' },
   would_send_conversion: { icon: BarChart3, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
   would_connect_flow: { icon: Workflow, tone: 'bg-muted text-foreground' },
-  would_reply_with_ai: { icon: Bot, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  would_reply_with_ai: { icon: AiSparkles, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
   default: { icon: Workflow, tone: 'bg-muted text-foreground' },
 };
 
-export function DryRunPanel() {
+/**
+ * The dry run side panel. Uncontrolled it brings its own button; given `open` the editor's ⋯ menu opens it
+ * (header.tsx) and no button shows.
+ */
+export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const t = useTranslations('Flows.dryRun');
   const tPreview = useTranslations('Flows.builder.preview');
-  const { flow, state, dirty, channelScope } = useFlowEditor();
+  const { flow, state, dirty, channelScope, sendFailurePath } = useFlowEditor();
   const { account } = useAuth();
   const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
   const skin = PHONE_SKIN[phone];
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [source, setSource] = useState('draft');
   const [versions, setVersions] = useState<VersionOption[]>([]);
   const [contact, setContact] = useState<PickedContact | null>(null);
   const [apiPorts, setApiPorts] = useState<Record<string, string>>({});
+  /** Steps whose send is simulated as refused (v1.3-f). */
+  const [failNodes, setFailNodes] = useState<Record<string, boolean>>({});
   const [inputs, setInputs] = useState<DryRunInput[]>([]);
   const [result, setResult] = useState<DryRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +98,9 @@ export function DryRunPanel() {
   // The saved draft's API steps; the author may pick each one's result up front.
   const apiNodes = useMemo(() => state.nodes.filter((n) => n.node_type === 'api_request'), [state.nodes]);
 
+  // Message steps whose Failed path is connected; the author may simulate a refused send.
+  const failureNodes = useMemo(() => (sendFailurePath ? state.nodes.filter((n) => sendFailureNext(n)) : []), [sendFailurePath, state.nodes]);
+
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -102,6 +116,7 @@ export function DryRunPanel() {
     setBusy(true);
     setError(null);
     setOpenList(null);
+    const failing = failureNodes.filter((n) => failNodes[n.node_key]).map((n) => n.node_key).slice(0, 100);
     try {
       const res = await authFetch(`/api/flows/${flow.id}/dry-run`, {
         method: 'POST',
@@ -111,6 +126,7 @@ export function DryRunPanel() {
           ...(contact ? { contact_id: contact.id } : {}),
           inputs: nextInputs,
           api_ports: apiPorts,
+          ...(failing.length ? { fail_nodes: failing } : {}),
         }),
       });
       const json = (await res.json().catch(() => null)) as (DryRunResult & { error?: string }) | null;
@@ -126,7 +142,7 @@ export function DryRunPanel() {
     } finally {
       setBusy(false);
     }
-  }, [flow.id, source, contact, apiPorts, t]);
+  }, [flow.id, source, contact, apiPorts, failureNodes, failNodes, t]);
 
   const step = (input: DryRunInput) => {
     if (busy) return;
@@ -153,12 +169,14 @@ export function DryRunPanel() {
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="dry-run-open" aria-label={t('open')} title={t('open')}>
-        <FlaskConical className="h-3.5 w-3.5" />
-        <span className="hidden @[96rem]:inline">{t('open')}</span>
-      </Button>
+      {!controlled && (
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="dry-run-open" aria-label={t('open')} title={t('open')}>
+          <FlaskConical className="h-3.5 w-3.5" />
+          <span className="hidden @[96rem]:inline">{t('open')}</span>
+        </Button>
+      )}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
+        <SheetContent data-support-area="automation.flow-builder.test-run" side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
           <SheetHeader className={cn('border-border flex-row gap-3 border-b px-4 pr-12 sm:col-start-1 sm:row-start-1 sm:pr-4', result ? 'items-center py-3' : 'items-start py-3.5')}>
             <span aria-hidden className="bg-primary-soft text-primary mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl">
               <FlaskConical className="size-[18px]" />
@@ -236,6 +254,19 @@ export function DryRunPanel() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {failureNodes.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className={LABEL}>{t('failNodes')}</span>
+                {failureNodes.map((node) => (
+                  <div key={node.node_key} className="flex items-center gap-2">
+                    <code className="bg-muted max-w-[45%] shrink-0 truncate rounded-md px-1.5 py-0.5 text-[11px]">{node.node_key}</code>
+                    <OptionSelect size="sm" className="min-w-0 flex-1" value={failNodes[node.node_key] ? 'fails' : 'sends'} aria-label={t('failNodeFor', { node: node.node_key })}
+                      onValueChange={(value) => setFailNodes((f) => ({ ...f, [node.node_key]: value === 'fails' }))}
+                      options={[{ value: 'sends', label: t('failSends') }, { value: 'fails', label: t('failFails') }]} />
+                  </div>
+                ))}
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">

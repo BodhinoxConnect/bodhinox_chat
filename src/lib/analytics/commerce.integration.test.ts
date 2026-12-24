@@ -32,12 +32,12 @@ const q = (sql: string, params: unknown[] = []) => db.query(sql, params);
 const payId = () => `pay_${randomUUID().replace(/-/g, '').slice(0, 14)}`;
 
 async function order(id: string, account: string, f: { subtotal: number; discount: number; shipping: number; tax: number; inclusive: boolean;
-  status: string; paidAt: string | null; itemTax: number }) {
+  status: string; paidAt: string | null; itemTax: number; source?: string }) {
   const total = f.subtotal - f.discount + f.shipping + (f.inclusive ? 0 : f.tax);
   await q(`INSERT INTO orders(id,account_id,source,currency,subtotal_minor,discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,
       status,priced_at,paid_at,amount_paid_minor)
-    VALUES($1,$2,'storefront','INR',$3,$4,$5,$6,$7,$8,$9,'2026-09-01T00:00:00Z',$10,$11)`,
-  [id, account, f.subtotal, f.discount, f.shipping, f.tax, f.inclusive, total, f.status, f.paidAt, f.paidAt ? total : 0]);
+    VALUES($1,$2,$12,'INR',$3,$4,$5,$6,$7,$8,$9,'2026-09-01T00:00:00Z',$10,$11)`,
+  [id, account, f.subtotal, f.discount, f.shipping, f.tax, f.inclusive, total, f.status, f.paidAt, f.paidAt ? total : 0, f.source ?? 'storefront']);
   await q(`INSERT INTO order_items(account_id,order_id,sku,name,quantity,unit_price_minor,currency,tax_rate_bps,tax_minor,discount_minor,line_total_minor)
     VALUES($1,$2,'SKU-1','Item',1,$3,'INR',1800,$4,$5,$6)`, [account, id, f.subtotal, f.itemTax, f.discount, f.subtotal - f.discount]);
 }
@@ -81,6 +81,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('commerce analytics on Postg
     await order(o.early, A, { subtotal: 30000, discount: 0, shipping: 0, tax: 0, inclusive: false, status: 'paid', paidAt: '2026-09-20T10:00:00Z', itemTax: 0 });
     await order(o.unpaid, A, { subtotal: 40000, discount: 0, shipping: 0, tax: 0, inclusive: false, status: 'awaiting_payment', paidAt: null, itemTax: 0 });
     await order(o.other, B, { subtotal: 99900, discount: 0, shipping: 0, tax: 0, inclusive: false, status: 'paid', paidAt: '2026-10-03T10:00:00Z', itemTax: 0 });
+
+    // Paid, then cancelled or refunded in the store: paid_at stays and no refund ever reaches us. Never revenue.
+    for (const source of ['shopify', 'woocommerce'])
+      await order(randomUUID(), A, { subtotal: 70000, discount: 0, shipping: 0, tax: 0, inclusive: false, status: 'cancelled',
+        paidAt: '2026-10-03T10:00:00Z', itemTax: 0, source });
 
     await payment(p.one, A, { source: 'razorpay', amount: 105000, at: '2026-10-02T10:00:00Z', orderId: o.inclusive });
     await payment(p.two, A, { source: 'razorpay', amount: 59000, at: '2026-10-04T10:00:00Z', orderId: o.exclusive });

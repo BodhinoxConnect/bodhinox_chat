@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import { TemplateTtlNote } from "@/components/templates/template-ttl-note";
 import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
@@ -99,6 +100,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         <p className={help}>{t("templateHelp")}</p>
       </div>
       {selected && <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs text-muted-foreground">{selected.body_text}</p>}
+      {selected && <TemplateTtlNote seconds={selected.message_send_ttl_seconds} />}
       {params.map((value, i) => (
         <div key={i}>
           <label htmlFor={`tpl-${node.node_key}-p${i}`} className={label}>{t("templateParam", { n: i + 1 })}</label>
@@ -377,7 +379,7 @@ export function ApiRequestForm({ node, allNodes, onUpdateConfig, t }: FormProps)
           {testing && <Loader2 className="size-3.5 animate-spin" />} {t("testRequest")}
         </Button>
         {result && ("failed" in result ? (
-          <p role="alert" className="text-xs text-red-500">{result.failed}</p>
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{result.failed}</p>
         ) : (
           <div className="space-y-1 text-xs" data-testid="api-test-result">
             <p className="text-foreground">

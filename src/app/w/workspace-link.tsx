@@ -10,11 +10,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Building2, Loader2, MailX } from 'lucide-react';
-import { toast } from 'sonner';
 
+import { AuthChecking, AuthHeader } from '@/components/auth/auth-shell';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authFetch } from '@/lib/auth/client';
+import { toastSwitchFailure } from '@/components/workspaces/workspaces';
 import { createClient } from '@/lib/data/client';
 import { cn } from '@/lib/utils';
 
@@ -23,23 +23,25 @@ type Target = { accountId: string; name: string };
 export function NoWorkspaceAccess() {
   const t = useTranslations('WorkspaceLink');
   return (
-    <Card className="border-border bg-card w-full max-w-md" data-testid="workspace-link-none">
-      <CardHeader className="items-center text-center">
-        <div className="bg-muted mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
-          <MailX className="text-muted-foreground h-6 w-6" />
-        </div>
-        <CardTitle className="text-foreground text-xl">{t('noAccessTitle')}</CardTitle>
-        <CardDescription className="text-muted-foreground">{t('noAccessBody')}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Link href="/dashboard" className={cn(buttonVariants(), 'w-full')}>{t('toDashboard')}</Link>
-      </CardContent>
-    </Card>
+    <div data-testid="workspace-link-none">
+      <AuthHeader icon={MailX} title={t('noAccessTitle')}>
+        {t('noAccessBody')}
+      </AuthHeader>
+      <div>
+        <Link
+          href="/dashboard"
+          className={cn(buttonVariants(), 'h-11 w-full text-[15px]')}
+        >
+          {t('toDashboard')}
+        </Link>
+      </div>
+    </div>
   );
 }
 
 export function WorkspaceLink({ slug }: { slug: string | null }) {
   const t = useTranslations('WorkspaceLink');
+  const tWorkspaces = useTranslations('Workspaces');
   const [target, setTarget] = useState<Target | null | undefined>(slug ? undefined : null);
   const [switching, setSwitching] = useState(false);
 
@@ -48,18 +50,30 @@ export function WorkspaceLink({ slug }: { slug: string | null }) {
     let live = true;
     (async () => {
       try {
-        const res = await authFetch(`/api/account/workspaces?slug=${encodeURIComponent(slug)}`, { cache: 'no-store' });
+        const res = await authFetch(
+          `/api/account/workspaces?slug=${encodeURIComponent(slug)}`,
+          { cache: 'no-store' }
+        );
         if (res.status === 401) {
-          window.location.replace(`/login?next=${encodeURIComponent(`/w/${slug}`)}`);
+          window.location.replace(
+            `/login?next=${encodeURIComponent(`/w/${slug}`)}`
+          );
           return;
         }
-        const body = (res.ok ? await res.json() : null) as { workspace?: (Target & { current: boolean }) | null } | null;
+        const body = (res.ok ? await res.json() : null) as {
+          workspace?: (Target & { current: boolean }) | null;
+        } | null;
         const workspace = body?.workspace ?? null;
         if (workspace?.current) {
           window.location.replace('/dashboard');
           return;
         }
-        if (live) setTarget(workspace ? { accountId: workspace.accountId, name: workspace.name } : null);
+        if (live)
+          setTarget(
+            workspace
+              ? { accountId: workspace.accountId, name: workspace.name }
+              : null
+          );
       } catch {
         if (live) setTarget(null);
       }
@@ -74,7 +88,7 @@ export function WorkspaceLink({ slug }: { slug: string | null }) {
     setSwitching(true);
     const switched = await createClient().auth.switchAccount(target.accountId);
     if (switched.error) {
-      toast.error(t('switchFailed'));
+      toastSwitchFailure(tWorkspaces, switched.error.code, t('switchFailed'));
       setSwitching(false);
       return;
     }
@@ -84,30 +98,26 @@ export function WorkspaceLink({ slug }: { slug: string | null }) {
   };
 
   if (target === undefined)
-    return (
-      <Card className="border-border bg-card w-full max-w-md">
-        <CardContent className="flex flex-col items-center gap-3 py-12">
-          <Loader2 className="text-primary size-6 animate-spin" />
-          <p className="text-muted-foreground text-sm">{t('checking')}</p>
-        </CardContent>
-      </Card>
-    );
+    return <AuthChecking icon={Loader2}>{t('checking')}</AuthChecking>;
   if (!target) return <NoWorkspaceAccess />;
   return (
-    <Card className="border-border bg-card w-full max-w-md" data-testid="workspace-link-open">
-      <CardHeader className="items-center text-center">
-        <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
-          <Building2 className="text-primary h-6 w-6" />
-        </div>
-        <CardTitle className="text-foreground text-xl">{t('openTitle', { name: target.name })}</CardTitle>
-        <CardDescription className="text-muted-foreground">{t('openBody', { name: target.name })}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Button className="w-full" onClick={open} disabled={switching}>
+    <div data-testid="workspace-link-open">
+      <AuthHeader
+        icon={Building2}
+        title={t('openTitle', { name: target.name })}
+      >
+        {t('openBody', { name: target.name })}
+      </AuthHeader>
+      <div>
+        <Button
+          className="h-11 w-full text-[15px]"
+          onClick={open}
+          disabled={switching}
+        >
           {switching ? <Loader2 className="size-4 animate-spin" /> : null}
           {switching ? t('opening') : t('open')}
         </Button>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

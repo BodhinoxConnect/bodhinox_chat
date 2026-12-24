@@ -8,9 +8,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { LogOut, Settings, User } from 'lucide-react';
+import { LogOut, Moon, Settings, Sun, User } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { useTheme } from '@/hooks/use-theme';
 import { setManualAway, useManualAway } from '@/lib/presence-manual';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -32,11 +33,13 @@ export function AccountMenu() {
   const tHeader = useTranslations('Header');
   const { profile, account, accountRole, signOut } = useAuth();
   const away = useManualAway();
+  const tMode = useTranslations('ModeToggle');
+  const { mode, toggleMode } = useTheme();
   // The workspace list loads each time the menu opens.
   const workspaces = useWorkspaces({ auto: false });
   const switcher = useWorkspaceSwitch();
   const [creating, setCreating] = useState(false);
-  const initial = profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U';
+  const initial = profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? '';
 
   return (
     <>
@@ -45,21 +48,21 @@ export function AccountMenu() {
           disabled={!!switcher.switching}
           data-testid="account-menu"
           aria-label={tHeader('openAccountMenu')}
-          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none"
+          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors outline-none mobile-bar-circle max-lg:rounded-full max-lg:p-0.5 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span className="relative shrink-0">
-            <Avatar className="size-8">
+            <Avatar className="size-8 max-lg:size-10">
               {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">{initial}</AvatarFallback>
+              <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-sm font-medium">{initial}</AvatarFallback>
             </Avatar>
             {/* Your availability: green when new chats can be assigned to you, amber when away. */}
             <span
               data-availability={away ? 'away' : 'available'}
               aria-hidden
-              className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
+              className={cn('ring-card absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
             />
           </span>
-          <span className="text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
+          <span className="header-word text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
             {profile?.full_name ?? t('defaultUser')}
           </span>
         </DropdownMenuTrigger>
@@ -69,9 +72,9 @@ export function AccountMenu() {
             <span className="relative shrink-0">
               <Avatar className="size-10">
                 {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
-                <AvatarFallback className="bg-primary/10 text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
+                <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
               </Avatar>
-              <span aria-hidden className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
+              <span aria-hidden className={cn('ring-card absolute -end-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] leading-5 font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
@@ -86,7 +89,7 @@ export function AccountMenu() {
             {([false, true] as const).map((isAway) => (
               <DropdownMenuItem
                 key={String(isAway)}
-                onClick={() => setManualAway(isAway)}
+                onClick={() => void setManualAway(isAway)}
                 data-availability-option={isAway ? 'away' : 'available'}
                 aria-current={away === isAway ? 'true' : undefined}
                 className={cn(
@@ -116,9 +119,14 @@ export function AccountMenu() {
             <Settings className="size-4" />
             {t('menuSettings')}
           </DropdownMenuItem>
+          {/* The top bar has this button on desktop. */}
+          <DropdownMenuItem className="lg:hidden" onClick={toggleMode}>
+            {mode === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            {tMode('switchMode', { mode: mode === 'dark' ? 'light' : 'dark' })}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={signOut}>
-            <LogOut className="size-4" />
+            <LogOut className="size-4 rtl:-scale-x-100" />
             {t('menuSignOut')}
           </DropdownMenuItem>
         </DropdownMenuContent>

@@ -44,7 +44,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
 .studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
 /* Pages are capped at 1440px and centred; full-screen overlays (fixed, e.g. the automation editor) are left edge to edge. */
-.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed) { margin-inline: auto; max-width: 1440px; }
+/* A page with [data-wide], such as a member's own dashboard, keeps its margins and takes the whole width. */
+.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed):not(:where(:has([data-wide]))) { margin-inline: auto; max-width: 1440px; }
 /* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
    keep it the page's width so it scrolls inside itself. */
 /* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */
@@ -53,7 +54,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 .soft-fields [class*="bg-muted/"] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { background-color: var(--card); }
 /* The edge stays hidden until focus, so the focused field keeps its blue edge (the app's one focus ring). */
 .soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]):not([aria-invalid=true]):not(:focus-visible) { border-color: transparent; }
-.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
+/* Stronger than the 1440px rule above (it has four parts), so on phones the tab row scrolls inside itself and never widens the page. */
+.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs.studio-section-tabs:not(.fixed) { align-self: stretch; margin-inline: 0; max-width: 100%; min-width: 0; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
@@ -81,14 +83,39 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
-  .studio-shell > div:last-child { margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--studio-shadow); }
-  .studio-shell > div:last-child > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--card); }
+  .studio-shell { background: var(--shell-bg); }
+  .studio-shell > div:has(> .studio-header) { --page-surface: var(--panel-bg); margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--panel-bg); box-shadow: var(--studio-shadow); }
+  .studio-shell > div:has(> .studio-header) > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--panel-bg); }
 }
-[data-slot="card"] { border: 1px solid var(--border); box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
+/* Boxes are raised off the grey sheet by a soft layered shadow (Apple's depth), with only a faint outline. */
+[data-slot="card"], [data-slot="grouped-list-group"] { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); --tw-ring-shadow: 0 0 #0000; }
+/* A sidebar stays flat, as in macOS. */
+.settings-sidebar :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border, .bg-grouped-surface.border) { box-shadow: none !important; }
+/* The same for hand-built white boxes on a page; a box inside another box stays flat. */
+.studio-main :is(.bg-card, .bg-grouped-surface).border:not([data-slot="button"], :is(.bg-card, .bg-grouped-surface, [data-slot="card"], [data-slot="grouped-list-group"]) *) { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); }
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *) { transition: box-shadow 220ms var(--studio-ease), transform 420ms var(--spring-snappy), background-color 150ms; }
+@media (hover: hover) {
+  .studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
+}
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):active { transform: scale(.98); }
+[data-slot="card"] { border-width: 1px; border-style: solid; }
+/* A box you can click lifts a little under the pointer, and presses back down. */
+:is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute) { transition: box-shadow 220ms var(--studio-ease), transform 420ms var(--spring-snappy); }
+@media (hover: hover) {
+  :is(a, button)[data-slot="card"]:hover, [data-slot="card"]:has(> a.absolute, > button.absolute):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
+}
+:is(a, button)[data-slot="card"]:active { transform: scale(.98); }
+/* How a page comes in: motion.css. */
+@media (prefers-reduced-motion: reduce) {
+  .studio-main > *, .studio-main > * > * { animation: none !important; }
+  :is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute), .studio-main a:is(.bg-card, .bg-grouped-surface).border { transition: none; transform: none !important; }
+}
 [data-slot="card-header"] { padding-top: .3rem; }
 [data-slot="card-title"] { letter-spacing: -.02em; }
 [data-slot="button"] { transition-duration: var(--studio-duration); transition-timing-function: var(--studio-ease); }
-[data-slot="button"]:not(:disabled):active { transform: translateY(1px); }
+/* Buttons give a small press, like a macOS push button. */
+[data-slot="button"] { transition-property: color, background-color, border-color, box-shadow, opacity, transform; }
+[data-slot="button"]:not(:disabled):active { transform: scale(.97); }
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background-color: var(--card); box-shadow: 0 1px 2px #0000000a; }
 [data-slot="input"]::placeholder, [data-slot="textarea"]::placeholder { opacity: .85; }
 /* Toasts (sonner): a frosted card with rounded corners and a soft layered shadow, the icon a coloured round
@@ -108,7 +135,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 .apple-toast[data-sonner-toast][data-styled="true"] [data-button] { height: 26px; border-radius: 999px; padding: 0 12px; font-size: 12px; font-weight: 600; background: var(--primary); color: var(--primary-foreground); }
 .apple-toast[data-sonner-toast][data-styled="true"] [data-cancel] { background: var(--muted); color: var(--foreground); }
 .apple-toast[data-sonner-toast][data-styled="true"] [data-close-button] { background: var(--popover); border-color: var(--border); color: var(--muted-foreground); }
-[data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .32); backdrop-filter: blur(3px); }
+/* The page behind a window is dimmed, never blurred. */
+[data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .24); -webkit-backdrop-filter: none; backdrop-filter: none; }
 [data-slot="dialog-content"]::-webkit-scrollbar { width: 12px; }
 [data-slot="dialog-content"]::-webkit-scrollbar-button { display: none; height: 0; }
 [data-slot="dialog-content"]::-webkit-scrollbar-track { background: transparent; margin-block: var(--radius-sheet); }
@@ -118,9 +146,58 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
 [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
-[data-slot="table-head"] { color: var(--muted-foreground); font-size: .68rem; letter-spacing: .06em; font-weight: 600; }
+[data-slot="table-head"] { white-space: nowrap; color: var(--muted-foreground); font-size: .75rem; letter-spacing: .04em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }
-[data-slot="tabs-list"] { border: 1px solid var(--border); background: var(--card-2); }
+[data-slot="tabs-list"][data-variant="line"] { border: 1px solid var(--border); background: var(--card-2); }
+/* Apple's segmented control: a soft grey groove with no outline, a touch darker than the page in both modes,
+   and a white pill whose corners sit 3px inside the groove's so the gap around it is even. */
+[data-slot="tabs-list"][data-variant="default"] { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 9px; }
+/* Apple's dark mode: the chosen segment is a lighter grey pill, clearly above the groove. */
+html[data-mode="dark"] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active] { border-color: transparent; background-color: color-mix(in srgb, var(--foreground) 24%, var(--card)); }
+/* Like Apple, every label reads in near-full text colour; the white pill alone marks the chosen one. */
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled) { color: color-mix(in srgb, var(--foreground) 82%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled):hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
+/* In a toolbar with a tab bar or segmented picker, the pop-up buttons and date fields beside it match it: soft grey,
+   no outline, like the pop-up buttons in an Apple toolbar. Form fields elsewhere keep their white look. */
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]),
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > label > [data-slot="input"] {
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  box-shadow: none;
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is(span, div) > [data-slot="button"][data-variant="outline"] {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  box-shadow: none;
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is(span, div) > [data-slot="button"][data-variant="outline"]:hover:not(:disabled),
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]):focus-visible,
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > label > [data-slot="input"]:focus-visible {
+  border-color: var(--ring);
+  background-color: var(--card);
+}
+/* Date and time fields: the browser's calendar icon in clear text colour (it is faint by default), easy to hit. */
+input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"])::-webkit-calendar-picker-indicator { opacity: .7; cursor: pointer; border-radius: 6px; padding: 2px; }
+input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"])::-webkit-calendar-picker-indicator:hover { opacity: 1; background-color: color-mix(in srgb, var(--foreground) 8%, transparent); }
+html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"]) { color-scheme: dark; }
+/* The same 36px height as the buttons, fields and pop-up buttons beside it, so a toolbar lines up (touch screens keep 48px). */
+@media (pointer: fine) {
+  [data-slot="tabs"][data-orientation="horizontal"] > [data-slot="tabs-list"][data-variant="default"] { height: 36px; }
+}
+/* A search field or info strip sitting straight on the grey sheet is white with a hairline edge, like Apple's
+   search fields; one inside a white box keeps its grey. */
+.studio-main :is(label.bg-muted, input.bg-muted, .bg-muted.rounded-xl.px-4):not(.animate-pulse):not(:is(.bg-card, .bg-popover, [data-slot="card"], [data-slot="grouped-list-group"], [role="dialog"]) *) {
+  background-color: var(--card);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--foreground) 12%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+/* The hand-built bars of the same kind (page section tabs, filter bars, the date-range picker) match it. */
+.bg-muted.inline-flex.rounded-xl.p-\[3px\] { border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active] { box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 1px 3px rgb(0 0 0 / .12); }
 [data-slot="badge"] { font-weight: 550; }
 .studio-main .react-flow { background: var(--card-2); }
 /* Step cards draw their own rounded shadow; a shadow on the square node box showed as square corners behind them. */
@@ -166,7 +243,9 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar-compact .studio-sidebar-link { position: relative; justify-content: center; gap: 0; min-height: 44px; padding: 0; font-size: 0; }
   .studio-sidebar-compact .studio-sidebar-link > span.flex-1 { display: none; }
   .studio-sidebar-compact .studio-sidebar-link > [data-nav-beta] { display: none; }
-  .studio-sidebar-compact .studio-sidebar-link > span:not(.flex-1):not([data-nav-beta]) { position: absolute; top: 4px; right: 4px; font-size: 9px; }
+  .studio-sidebar-compact .studio-sidebar-link > span:not(.flex-1):not([data-nav-beta]) { position: absolute; top: 4px; inset-inline-end: 4px; font-size: 9px; }
+  /* The unread count sits on the icon's corner without covering it. */
+  .studio-sidebar-compact .studio-sidebar-link > [data-nav-unread] { top: 2px; inset-inline-end: 2px; height: 16px; min-width: 16px; padding-inline: 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--sidebar); }
   .studio-sidebar-compact > div:last-child { padding: 6px; }
   .studio-sidebar-compact > div:last-child > div { display: none; }
   .studio-sidebar-compact > div:last-child button { justify-content: center; padding-inline: 4px; }
@@ -174,7 +253,36 @@ button:not(:disabled), a { touch-action: manipulation; }
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
+  /* The app menu is solid, the same colour as the frame around the page (white, or black in dark mode). */
+  .studio-sidebar { background-color: var(--sidebar); -webkit-backdrop-filter: none; backdrop-filter: none; }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
+}
+/* ---- Apple's current shapes, on every screen (Human Interface Guidelines; Adopting Liquid Glass) ----
+   Controls are capsules; floating windows are glass with a bright rim and a big radius, and what sits inside them
+   follows that curve (concentric: outer radius less the gap). */
+.bg-muted.inline-flex.rounded-xl.p-\[3px\],
+.bg-muted.inline-flex.rounded-xl.p-\[3px\] :is(a, button, [data-slot="segmented-pill"]),
+[data-slot="tabs-list"][data-variant="default"],
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"],
+.studio-main input[type="search"],
+.studio-main label.bg-muted:has(> input[type="search"]),
+[data-slot="button"]:is([data-size="xs"], [data-size="sm"], [data-size="icon-xs"], [data-size="icon-sm"]):not([data-slot="button-group"] *, .h-auto) { border-radius: 999px; }
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]) { border-radius: 999px; }
+/* A page title always keeps a gap below it: mb-0 also cancels the spacing of the stack it sits in. */
+[class*="space-y-"] > [data-slot="page-header"].mb-0 { margin-bottom: 20px; }
+:root { --window-rim: inset 0 1px 0 #ffffffcc, inset 0 0 0 .5px #ffffff80, 0 0 0 .5px #0000001f; }
+:root[data-mode="dark"] { --window-rim: inset 0 1px 0 #ffffff30, inset 0 0 0 .5px #ffffff1a, 0 0 0 .5px #000000a6; }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border-color: transparent; border-radius: 18px; box-shadow: var(--window-rim), 0 12px 40px -8px rgb(0 0 0 / .28); }
+:is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) { border-radius: 12px; }
+/* Windows have the corners of macOS 27 (20px); macOS 26 had 26px. */
+[data-slot="dialog-content"] { border-color: transparent; border-radius: var(--radius-sheet); box-shadow: var(--window-rim), 0 28px 90px -12px rgb(0 0 0 / .38); }
+:is([data-slot="dialog-close"], [data-slot="sheet-close"]) { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+:is([data-slot="dialog-close"], [data-slot="sheet-close"]):hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+/* A side panel floats beside the page instead of touching the window's edges. One taller than the window scrolls. */
+@media (min-width: 640px) {
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: var(--radius-sheet); overflow-x: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
+  [data-slot="sheet-content"][data-side="right"] { margin-right: 10px; }
+  [data-slot="sheet-content"][data-side="left"] { margin-left: 10px; }
 }
 /* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
 @media (max-width: 1023px) {
@@ -240,7 +348,6 @@ button:not(:disabled), a { touch-action: manipulation; }
 .flow-studio .react-flow__node:focus-visible .flow-studio-card { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 25%, transparent), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
 
 /* Khaga beside the Support panel: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
-   behind it. The petals turn slowly; the eyes blink;
    behind it. The petals turn slowly; the eyes blink, and look around on hover;
    it rises in once. Motion stops for reduced-motion users. */
 .khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -304,17 +411,19 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 .khaga-orb-dock:is([inert], [inert] *) { display: none; }
 
 /* Khaga's flight itself is drawn in khaga-flight.ts. As he lands (~450 ms in) the panel springs out of him
-   (a real spring curve, so it overshoots and settles), its rows rising in one after another; on close it
-   shrinks back into him first. Reduced motion: no spring, no stagger. */
+   (a real spring curve, so it overshoots and settles), its rows rising in one after another. On close the
+   panel goes at once, as before, while he flies home. Reduced motion: no spring, no stagger. */
 .khaga-orb-fly .khaga-orb { animation: none; }
 .khaga-orb-fly { will-change: transform, opacity; }
+/* On his way home he is out of reach, so he never takes a click meant for the page under him. */
+.khaga-orb-fly[data-state="out"] { pointer-events: none; }
 /* In the corner: no light sweeping across his face and no warm glow behind him, just Khaga and his eyes
    (the lean, tilt, look, eyes and spin come from khaga-reactions.ts). */
 .khaga-orb-fly .khaga-orb { will-change: transform; transform-style: preserve-3d; }
 .khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow { display: none; }
 @media (min-width: 1024px) {
-  .khaga-panel-pop, .khaga-panel-leave { transform-origin: calc(100% - 32px) calc(100% + 44px); }
   .khaga-panel-pop {
+    transform-origin: calc(100% - 32px) calc(100% + 44px);
     animation: khaga-panel-pop 620ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938, 1.077 20.4%, 1.121, 1.149 24.3%, 1.159, 1.163 27%, 1.154, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1) 430ms both;
   }
   .khaga-panel-intro > * { animation: khaga-panel-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -322,14 +431,45 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
   .khaga-panel-intro > :nth-child(2) { animation-delay: 570ms; }
   .khaga-panel-intro > :nth-child(3) { animation-delay: 640ms; }
   .khaga-panel-intro > :nth-child(n + 4) { animation-delay: 700ms; }
-  .khaga-panel-leave { animation: khaga-panel-leave 180ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
 }
 @keyframes khaga-panel-pop { from { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; } }
 @keyframes khaga-panel-rise { from { opacity: 0; transform: translateY(10px); } }
-@keyframes khaga-panel-leave { to { opacity: 0; transform: scale(0.3); } }
 @media (prefers-reduced-motion: reduce) {
-  .khaga-panel-pop, .khaga-panel-intro > *, .khaga-panel-leave { animation: none; }
+  .khaga-panel-pop, .khaga-panel-intro > * { animation: none; }
 }
+
+/* His own moves (khaga-actions.ts): the lights that fly out of him, and the z's while he dozes. */
+.khaga-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  opacity: 0; /* Seen only while it flies: a move that is cut short must not leave it on his face. */
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6d6, #ffb52e 55%, #f28a24);
+  box-shadow: 0 0 6px rgb(255 181 46 / 0.8);
+  pointer-events: none;
+}
+.khaga-orb-fly[data-dozing]::before, .khaga-orb-fly[data-dozing]::after {
+  content: "z";
+  position: absolute;
+  right: 2px;
+  top: -2px;
+  font: 700 15px/1 var(--font-sans, sans-serif);
+  color: #f28a24;
+  opacity: 0;
+  pointer-events: none;
+  animation: khaga-doze 3s ease-out infinite;
+}
+.khaga-orb-fly[data-dozing]::after { font-size: 12px; animation-delay: 1.5s; }
+@keyframes khaga-doze {
+  0% { opacity: 0; transform: translate(-6px, 8px) scale(0.7); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(8px, -16px) rotate(12deg) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) { .khaga-orb-fly[data-dozing]::before, .khaga-orb-fly[data-dozing]::after { animation: none; } }
 
 /* Khaga's moods (khaga-sun-3d.tsx): each keeps his float and adds its own touch, on separate translate /
    rotate / scale properties so they add to the float instead of replacing it. */
@@ -368,3 +508,32 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 @media (prefers-reduced-motion: reduce) {
   .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle, .khaga-mood-tear { animation: none; }
 }
+
+/* Fade the cut-off edge of a sideways-scrolling tab or chip row (see use-edge-fade.ts). */
+.edge-fade-x[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.edge-fade-x[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.edge-fade-x[data-fade="start end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* The same for a list that scrolls up and down (the sidebar). */
+.edge-fade-y[data-fade="end"] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.edge-fade-y[data-fade="start"] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); }
+.edge-fade-y[data-fade="start end"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+
+/* Nothing is smaller than 12px (ui-pattern.md). Older 9-11px utilities in components are lifted here, in one place. */
+.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\] { font-size: 12px; }
+
+/* Primary-coloured text on its own pale tint (chips, avatar initials) passes 4.5:1 in light mode; dark mode keeps the plain accent. */
+.bg-primary\/10.text-primary, .bg-primary\/15.text-primary, .bg-primary\/12.text-primary { color: color-mix(in srgb, var(--primary) 70%, black); }
+.dark .bg-primary\/10.text-primary, .dark .bg-primary\/15.text-primary, .dark .bg-primary\/12.text-primary, [data-mode="dark"] .bg-primary\/10.text-primary, [data-mode="dark"] .bg-primary\/15.text-primary, [data-mode="dark"] .bg-primary\/12.text-primary { color: var(--primary); }
+
+/* Incoming WhatsApp call (incoming-call-banner.tsx), like Apple's newest call banner (Liquid Glass): a see-through glass
+   capsule with a bright top edge that springs out of the top corner. Without backdrop blur it is a solid popover. */
+.call-glass { border-radius: 30px; background: var(--popover); border: .5px solid var(--border); box-shadow: 0 12px 36px rgb(0 0 0 / .16); transform-origin: top right; animation: call-glass-in .7s cubic-bezier(.2, 1.35, .32, 1) both; }
+[dir="rtl"] .call-glass { transform-origin: top left; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .call-glass { background: rgb(255 255 255 / .55); border-color: rgb(255 255 255 / .75); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 -1px 0 rgb(0 0 0 / .04), 0 0 0 .5px rgb(0 0 0 / .08), 0 12px 36px rgb(0 0 0 / .16); }
+  html[data-mode="dark"] .call-glass { background: rgb(58 58 62 / .42); border-color: rgb(255 255 255 / .14);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(255 255 255 / .04), 0 14px 40px rgb(0 0 0 / .6); }
+}
+@keyframes call-glass-in { 0% { opacity: 0; transform: translateY(-18px) scale(.55); } 60% { opacity: 1; } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .call-glass { animation: none; } }

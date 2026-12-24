@@ -18,6 +18,7 @@
 //                             "conversation_id", "channel" } }
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { digest, idempotencyKeyOf, prepareStartFlow, queuedFingerprint, queueStartFlow } from '@/lib/api/v1/start-flow';
@@ -25,7 +26,7 @@ import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api.v1.instagram');
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const POST = withApiLog('/api/v1/contacts/:id/flows', async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requireApiKey(request, 'messages:send');
     const { id } = await params;
@@ -60,4 +61,4 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

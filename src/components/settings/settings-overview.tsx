@@ -7,22 +7,24 @@ import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
-import { useTheme } from '@/hooks/use-theme';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { THEMES } from '@/lib/themes';
 import { CURRENCIES } from '@/lib/currency';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
-import { SECTION_META, type SettingsSection } from './settings-sections';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { RAIL_GROUPS, SECTION_META, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
-import { SettingsPanel } from './settings-row';
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import { SettingsGroup, SettingsPanel } from './settings-row';
+import { SettingsPanelHead } from './settings-panel-head';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import type { IntegrationHealthRow } from '@/lib/platform/health';
 
-/** The Overview's groups, in order: each status row sits under one short heading. */
-type TileGroup = 'channels' | 'workspace' | 'account' | 'you';
-const TILE_GROUPS: readonly TileGroup[] = ['channels', 'workspace', 'account', 'you'];
+/** Where a section sits in the left rail, so the Overview lists its rows in the rail's order (pure). */
+function railIndex(section: SettingsSection): number {
+  const at = RAIL_GROUPS.flatMap((g) => g.sections).indexOf(section);
+  return at === -1 ? Number.MAX_SAFE_INTEGER : at;
+}
 
 /** Connected tools and those needing attention, not counting the channels (they have their own rows). Pure. */
 export function integrationCounts(rows: IntegrationHealthRow[] | null): { connected: number; attention: number } | null {
@@ -58,12 +60,10 @@ export function SettingsOverview({
 }) {
   const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers } =
     useAuth();
-  const { mode, theme } = useTheme();
   const t = useTranslations('Settings.overview');
   const tRoles = useTranslations('Settings.roles');
   const tSections = useTranslations('Settings.sections');
   const tSettings = useTranslations('Settings');
-  const tChannels = useTranslations('Channels.settings');
   // The Instagram tile reads the shared channel state (no extra request).
   const { data: channels, loading: channelsLoading } = useWorkspaceChannels();
   const instagram = channels?.channels.instagram ?? null;
@@ -191,21 +191,17 @@ export function SettingsOverview({
 
   const currencyLabel =
     CURRENCIES.find((c) => c.code === defaultCurrency)?.label ?? defaultCurrency;
-  const themeName = THEMES.find((t) => t.id === theme)?.name ?? theme;
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
   // Per-tile loading + subtitle. `null` counts render as a graceful
   // fallback so a single failed query never blanks a tile.
   const tools = integrationCounts(integrations);
   const tiles: {
     section: SettingsSection;
-    group: TileGroup;
     loading: boolean;
     subtitle: ReactNode;
   }[] = [
     {
       section: 'whatsapp',
-      group: 'channels',
       loading: whatsappLoading,
       subtitle: !whatsapp?.configured ? (
         t('notSetup')
@@ -221,7 +217,6 @@ export function SettingsOverview({
     },
     {
       section: 'instagram',
-      group: 'channels',
       loading: !instagram && channelsLoading,
       subtitle: instagram?.state === 'live' ? (
         <>
@@ -237,7 +232,6 @@ export function SettingsOverview({
     },
     {
       section: 'members',
-      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.members == null
@@ -250,7 +244,6 @@ export function SettingsOverview({
     },
     {
       section: 'templates',
-      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.templates == null
@@ -263,13 +256,11 @@ export function SettingsOverview({
     },
     {
       section: 'deals',
-      group: 'workspace',
       loading: false,
-      subtitle: `${defaultCurrency} — ${currencyLabel}`,
+      subtitle: `${defaultCurrency} · ${currencyLabel}`,
     },
     {
       section: 'fields',
-      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.tags == null && counts?.customFields == null
@@ -280,7 +271,6 @@ export function SettingsOverview({
     },
     {
       section: 'integrations',
-      group: 'account',
       loading: integrationsLoading,
       subtitle: !tools ? (
         t('integrationsHint')
@@ -294,16 +284,11 @@ export function SettingsOverview({
         </>
       ),
     },
-    {
-      section: 'appearance',
-      group: 'you',
-      loading: false,
-      subtitle: t('appearance', { mode: cap(mode), theme: themeName }),
-    },
   ];
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.overview" className="animate-in fade-in-50 duration-200">
+      <SettingsPanelHead title={tSections('overview')} />
       {/* Identity */}
       <SettingsPanel className="flex min-h-11 items-center gap-4 px-4 py-4">
         <Avatar size="lg" className="size-14">
@@ -332,17 +317,15 @@ export function SettingsOverview({
         ) : null}
       </SettingsPanel>
 
-      {/* Status rows, one short group each: channels, workspace, account tools, you. */}
-      {TILE_GROUPS.map((group) => {
-        const rows = tiles.filter((tile) => tile.group === group && !hidden?.has(tile.section)
+      {/* Status rows grouped and ordered the way the left rail groups its pages. */}
+      {RAIL_GROUPS.map(({ group }) => {
+        const rows = tiles.filter((tile) => SECTION_META[tile.section].group === group && !hidden?.has(tile.section)
           // Instagram's row shows once its channel state says it is in use.
-          && (tile.section !== 'instagram' || instagram?.enabled === true));
+          && (tile.section !== 'instagram' || instagram?.enabled === true))
+          .sort((a, b) => railIndex(a.section) - railIndex(b.section));
         if (rows.length === 0) return null;
-        const heading = group === 'channels' ? tChannels('title')
-          : group === 'you' ? tSettings('members.you')
-          : tSettings(`groups.${group}`);
         return (
-          <GroupedList key={group} className="mt-6" header={heading}>
+          <SettingsGroup key={group} className="mt-6" title={tSettings(`groups.${group}`)}>
             {rows.map(({ section, loading, subtitle }) => {
               const meta = SECTION_META[section];
               const Icon = meta.icon;
@@ -353,7 +336,8 @@ export function SettingsOverview({
                   chevron
                   leading={
                     <span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
-                      <Icon className="size-4" />
+                      {/* WhatsApp and Instagram show their logo, as in the rail. */}
+                      {section === 'whatsapp' || section === 'instagram' ? <ChannelGlyph channel={section} /> : <Icon className="size-4" />}
                     </span>
                   }
                   title={tSections(section)}
@@ -365,7 +349,7 @@ export function SettingsOverview({
                 />
               );
             })}
-          </GroupedList>
+          </SettingsGroup>
         );
       })}
     </section>

@@ -24,6 +24,7 @@ import type { BillingInterval } from './provider';
 import { recordPlatformAuditTx, type PlatformAuditEntry } from '@/lib/platform/audit';
 import type { PlanTermsView } from './entitlements-catalogue';
 import { entitlementsFromTerms } from './entitlements';
+import { withoutSwitchedPlanKeys } from '@/lib/webchat/plan-keys';
 
 export interface PlanPrice {
   plan: string;
@@ -103,7 +104,8 @@ export async function listPlanCatalogue(db: Prisma.TransactionClient | ReturnTyp
     WHERE EXISTS (SELECT 1 FROM plan_prices pp WHERE pp.plan = p.id AND pp.active) ORDER BY p.sort`;
   return rows.map((r) => {
     const e = entitlementsFromTerms({ planId: r.id, planName: r.name, versionId: null, version: null, features: r.features ?? {}, limits: r.limits ?? {} });
-    return { id: r.id, name: r.name, features: e.features, limits: e.limits };
+    // Website chat keys are left out while WEBCHAT_ENABLED is off (catalogue unchanged from before V1.2).
+    return withoutSwitchedPlanKeys({ id: r.id, name: r.name, features: e.features, limits: e.limits });
   });
 }
 

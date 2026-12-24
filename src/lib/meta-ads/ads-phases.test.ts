@@ -62,11 +62,45 @@ describe('lead form builder', () => {
     expect(parseLeadFormInput({ ...form, customQuestions: [''] })).toBeNull();
   });
 
+  it('takes multiple choice questions, an intro and the higher intent choice', () => {
+    const choice = { label: 'Which size?', options: [' Small ', 'Large'] };
+    const input = parseLeadFormInput({ ...form, customQuestions: ['Which product?', choice], higherIntent: true, intro: { title: 'Diwali offer', text: 'Tell us what you need.' } })!;
+    const body = leadFormBody(input);
+    expect(JSON.parse(body.questions).slice(2)).toEqual([
+      { type: 'CUSTOM', key: 'question_1', label: 'Which product?' },
+      { type: 'CUSTOM', key: 'question_2', label: 'Which size?', options: [{ key: 'option_1', value: 'Small' }, { key: 'option_2', value: 'Large' }] },
+    ]);
+    expect(body.is_optimized_for_quality).toBe('true');
+    expect(JSON.parse(body.context_card)).toEqual({ title: 'Diwali offer', style: 'PARAGRAPH_STYLE', content: ['Tell us what you need.'], button_text: 'Continue' });
+    const plain = leadFormBody(parseLeadFormInput(form)!);
+    expect(plain).not.toHaveProperty('is_optimized_for_quality');
+    expect(plain).not.toHaveProperty('context_card');
+    for (const options of [['One'], Array.from({ length: 11 }, (_, i) => `${i}`), ['Same', 'same '], ['A', ''], ['A', 'x'.repeat(101)]]) {
+      expect(parseLeadFormInput({ ...form, customQuestions: [{ label: 'Q', options }] })).toBeNull();
+    }
+    expect(parseLeadFormInput({ ...form, intro: { title: 'Hi', text: '' } })).toBeNull();
+    expect(parseLeadFormInput({ ...form, intro: { title: 'x'.repeat(61), text: 'ok' } })).toBeNull();
+  });
+
   it("builds Meta's form body with custom questions after the standard ones", () => {
     const body = leadFormBody(parseLeadFormInput({ ...form, customQuestions: ['Which product?'], websiteUrl: 'https://shop.example' })!);
     expect(JSON.parse(body.questions)).toEqual([{ type: 'FULL_NAME' }, { type: 'PHONE' }, { type: 'CUSTOM', key: 'question_1', label: 'Which product?' }]);
     expect(JSON.parse(body.privacy_policy)).toEqual({ url: 'https://shop.example/privacy', link_text: 'Privacy policy' });
     expect(JSON.parse(body.thank_you_page)).toMatchObject({ button_type: 'VIEW_WEBSITE', website_url: 'https://shop.example/' });
+  });
+
+  it('sends the chosen thank-you button, and never a phone number for WhatsApp', () => {
+    const page = (extra: Record<string, unknown>) =>
+      JSON.parse(leadFormBody(parseLeadFormInput({ ...form, thankYouTitle: 'Thanks', thankYouBody: 'Soon', ...extra })!).thank_you_page);
+    expect(page({})).toEqual({ title: 'Thanks', body: 'Soon', button_type: 'NONE' });
+    expect(page({ button: 'none', websiteUrl: 'https://shop.example' })).toEqual({ title: 'Thanks', body: 'Soon', button_type: 'NONE' });
+    expect(page({ button: 'website', websiteUrl: 'https://shop.example' }))
+      .toEqual({ title: 'Thanks', body: 'Soon', button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: 'https://shop.example/' });
+    // A number here makes Meta show a call button, so only the type and its words go out.
+    expect(page({ button: 'whatsapp', websiteUrl: 'https://shop.example' }))
+      .toEqual({ title: 'Thanks', body: 'Soon', button_type: 'WHATSAPP', button_text: 'Chat on WhatsApp' });
+    expect(parseLeadFormInput({ ...form, button: 'website' })).toBeNull();
+    expect(parseLeadFormInput({ ...form, button: 'call' })).toBeNull();
   });
 });
 

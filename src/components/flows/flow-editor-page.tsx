@@ -29,6 +29,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
   const [flow, setFlow] = useState<FlowRow | null>(null);
   const [nodes, setNodes] = useState<FlowNodeRow[]>([]);
   const [draftHash, setDraftHash] = useState<string | null>(null);
+  const [sendFailurePath, setSendFailurePath] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -43,7 +44,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
           return;
         }
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string };
+        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean };
         if (cancelled) return;
         if (!scopeIncludes(json.flow.channel_scope, channel)) {
           // Another channel's flow: open it in its own section.
@@ -53,6 +54,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
         setFlow(json.flow);
         setNodes(json.nodes ?? []);
         setDraftHash(json.draft_hash ?? null);
+        setSendFailurePath(json.send_failure_path === true);
       } catch (err) {
         if (!cancelled) {
           console.error(err instanceof Error ? err.name : "flow load failed");
@@ -86,10 +88,10 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
   }
 
   return (
-    <div className="flow-studio-page flex h-full min-h-0 flex-col">
+    <div data-support-area="automation.flow-builder" className="flow-studio-page flex h-full min-h-0 flex-col">
       {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
-        <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} />
+        <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} sendFailurePath={sendFailurePath} />
       </div>
     </div>
   );

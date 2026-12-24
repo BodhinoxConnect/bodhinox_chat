@@ -21,7 +21,7 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 const accountA = randomUUID(), accountB = randomUUID();
 const ownerA = randomUUID(), agentA = randomUUID(), viewerA = randomUUID(), ownerB = randomUUID();
 const users = [ownerA, agentA, viewerA, ownerB];
-type Actor = Required<TenantContext>;
+type Actor = Required<Omit<TenantContext, 'clientIp'>>;
 const asOwner: Actor = { accountId: accountA, userId: ownerA, role: 'owner' };
 const asAgent: Actor = { accountId: accountA, userId: agentA, role: 'agent' };
 const asB: Actor = { accountId: accountB, userId: ownerB, role: 'owner' };
@@ -216,6 +216,31 @@ describe.skipIf(!ownerUrl || !appUrl)('inbox list paging and bulk actions on Pos
     const read = await bulkConversationAction(asOwner, { action: { type: 'read' }, target: { ids: [...targets, idsB[1]] } });
     expect(read).toMatchObject({ changed: 5, refusedIds: [idsB[1]] });
     expect((await owner.query('SELECT unread_count FROM conversations WHERE id=$1', [idsB[1]])).rows[0].unread_count).toBe(3);
+  });
+
+  it('bulk marks this workspace\'s visible rows unread, and audits ids only', async () => {
+    const targets = (await expectedOrder('unread_count = 0')).slice(0, 4);
+    const hidden = targets[3];
+    await owner.query('UPDATE conversations SET assigned_agent_id=CASE WHEN id=$2 THEN $3::uuid ELSE $4::uuid END WHERE id=ANY($1::uuid[])', [targets, hidden, ownerA, agentA]);
+    await owner.query("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned_or_team'", [accountA]);
+    try {
+      const result = await bulkConversationAction(asAgent, { action: { type: 'unread' }, target: { ids: [...targets, idsB[2]] } });
+      expect(result).toMatchObject({ matched: 3, changed: 3 });
+      expect([...result.refusedIds].sort()).toEqual([hidden, idsB[2]].sort());
+    } finally {
+      await owner.query("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [accountA]);
+      await owner.query('UPDATE conversations SET assigned_agent_id=NULL WHERE id=ANY($1::uuid[])', [targets]);
+    }
+    const counts = new Map((await owner.query('SELECT id::text, unread_count FROM conversations WHERE id=ANY($1::uuid[])', [[...targets, idsB[2]]])).rows.map((r) => [r.id, r.unread_count]));
+    for (const id of targets.slice(0, 3)) expect(counts.get(id)).toBeGreaterThanOrEqual(1);
+    expect(counts.get(hidden)).toBe(0);
+    expect(counts.get(idsB[2])).toBe(3);
+    const audit = (await owner.query("SELECT user_id::text, metadata FROM audit_logs WHERE account_id=$1 AND action='inbox.bulk_unread'", [accountA])).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0].user_id).toBe(agentA);
+    expect(Object.keys(audit[0].metadata).sort()).toEqual(['changed', 'conversation_ids', 'requested', 'scope']);
+    const all = await bulkConversationAction(asB, { action: { type: 'unread' }, target: { query: listQueryParams(query()).toString() } });
+    expect(all.matched).toBe(5);
   });
 
   it('acts on every conversation matching a filter in its own workspace only, and caps the ticked ids', async () => {

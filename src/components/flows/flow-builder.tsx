@@ -22,6 +22,7 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
+import type { EditorMenuParts } from './editor-menu-group';
 import {
   ArrowDown,
   ArrowUp,
@@ -37,8 +38,8 @@ import {
   Plus,
   Trash2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
-  CornerDownRight,
   Zap,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -82,14 +83,13 @@ import { NodeConfigForm } from './forms/node-config-form';
 import { addStepGroups } from './canvas-extras';
 import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog, TriggerTypeOptions } from './triggers/trigger-stack';
-import { useShareToStoryEnabled } from './triggers/ig-post-picker';
-import { applyTriggerType } from './triggers/ig-trigger-config';
+import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
 import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
-import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame } from './phone-frame';
@@ -207,16 +207,15 @@ export function FlowBuilder() {
   return (
     // Sized by its own width (the shell's Preview panel can sit beside it), not the window's.
     <div className="@container h-full">
-    <div className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
+    <div data-support-area="automation.flow-builder.simple" className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
       {/* Left: the steps, as the customer meets them. */}
-      <nav aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
+      <nav data-support-area="automation.flow-builder.simple.steps" aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
         <StepGroup title={tb('whenCaption')}>
           <button type="button" onClick={() => setPicked(null)} aria-current={selected ? undefined : 'true'}
             className={cn(STEP_ROW, 'w-full text-left', !selected && STEP_ROW_ACTIVE)}>
             <span className="bg-primary-soft text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><Zap className="h-3.5 w-3.5" /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{tb('when')}</span>
-              <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
+              <span className="block text-sm font-medium">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
             {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />}
           </button>
@@ -233,7 +232,7 @@ export function FlowBuilder() {
       </nav>
 
       {/* Middle: the selected trigger's or step's settings. */}
-      <div ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
+      <div data-support-area="automation.flow-builder.simple.editor" ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
         <div className="mx-auto flex max-w-xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
@@ -363,7 +362,7 @@ function StepRow({ node, nodes, index, active, isEntry, hasError, onSelect, onRe
               <button type="button" onClick={() => (target ? onJump(target.node_key) : onSelect())}
                 className="hover:bg-muted flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors">
                 <span className="text-primary max-w-[45%] shrink-0 truncate font-medium">{p.title || '…'}</span>
-                <span aria-hidden className="text-muted-foreground">→</span>
+                <ChevronRight aria-hidden className="text-muted-foreground size-3 shrink-0 rtl:rotate-180" />
                 {target
                   ? <span className="text-muted-foreground min-w-0 truncate">{t(`nodes.${target.node_type}.label`)}</span>
                   : <span className="min-w-0 truncate text-amber-700 dark:text-amber-300">{tc('notConnected')}</span>}
@@ -392,7 +391,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   // Like Preview, the whole phone fits the column's height, so nothing scrolls.
   const scale = useFitScale(asideRef, true);
   return (
-    <aside ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+    <aside data-support-area="automation.flow-builder.simple.phone" ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
       <p data-fit-reserve className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div className="shrink-0" style={scale < 1 ? { width: PHONE_W * scale, height: PHONE_H * scale } : undefined}>
@@ -419,12 +418,11 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
 
 /**
  * What is live, unpublished changes, and Publish / Pause / Resume / Archive
- * with the versions drawer. `toolbarExtra` is the slot for tools that sit
- * beside those actions (the dry-run panel mounts there).
+ * with the versions drawer. The dry run opens from the editor header's ⋮ menu.
  */
-/** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
-export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
-  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
+/** The version bar: Set live and the ⋮ menu; `menu` is the header's ⋮ items by group (Dry run among them). */
+export function FlowVersionBar({ menu, statusEl }: { menu?: EditorMenuParts; statusEl?: HTMLElement | null } = {}) {
+  return <VersionBar menu={menu} statusEl={statusEl} />;
 }
 
 // ============================================================
@@ -573,15 +571,17 @@ function TriggerPanel({
   t: ReturnType<typeof useTranslations>;
 }) {
   const shareToStoryOn = useShareToStoryEnabled();
-  // Share-to-Story is offered only while its flag is on; a flow that already has it keeps showing it.
-  const offered = (triggerTypes.includes(state.trigger_type) ? triggerTypes : [...triggerTypes, state.trigger_type])
-    .filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || trigger === state.trigger_type);
+  const sharedPostOn = useSharedPostTriggerEnabled();
+  // Share-to-Story (and v2.4-b's shared post) is offered only while its flag is on; a flow that already has it keeps showing it.
+  const offered = offeredTriggerTypes(
+    triggerTypes.includes(state.trigger_type) ? triggerTypes : [...triggerTypes, state.trigger_type],
+    { shareToStoryOn, sharedPostOn }, (trigger) => trigger === state.trigger_type);
   const setConfig = (trigger_config: Record<string, unknown>) => setState((s) => ({ ...s, trigger_config }));
   return (
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
+        <div className="md:col-span-2">
           <label className="text-muted-foreground mb-1 block text-xs">
             {t('whenLabel')}
           </label>
@@ -590,7 +590,7 @@ function TriggerPanel({
             // A comment trigger also makes a private reply the first step (applyTriggerType).
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger className="max-w-full bg-muted [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate">
               <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
             <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
@@ -647,7 +647,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
               </button>
               <Button type="button" variant="ghost" size="sm" aria-label={tm('removeTrigger')}
                 onClick={() => { setOpen(null); setState((s) => removeTrigger(s, index)); }}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+                className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>

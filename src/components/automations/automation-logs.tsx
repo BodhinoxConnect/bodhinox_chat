@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  ArrowLeft,
+  ChevronLeft,
   Check,
   History,
   X,
@@ -19,11 +19,13 @@ import type {
   AutomationLog,
   AutomationLogStepResult,
 } from "@/types"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { InlineError } from "@/components/ui/inline-error"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLoading } from "@/components/ui/page-loading"
 import { cn } from "@/lib/utils"
+import { readableCode } from "@/lib/readable-code"
 import { formatRelative } from "@/lib/automations/trigger-meta"
 import { channelPath } from "@/lib/channels/routes"
 import type { Channel } from "@/types"
@@ -32,17 +34,88 @@ import type { Channel } from "@/types"
 const channelOf = (row: { channel?: unknown } | null | undefined): Channel =>
   row?.channel === "instagram" ? "instagram" : "whatsapp"
 
+/** The newest 100 runs, or the newest 100 failed ones. */
+export function runLogQuery(db: ReturnType<typeof createClient>, id: string, onlyFailed: boolean) {
+  const runs = db
+    .from("automation_logs")
+    .select("*, contact:contacts(id, name, phone)")
+    .eq("automation_id", id)
+  return (onlyFailed ? runs.eq("status", "failed") : runs)
+    .order("created_at", { ascending: false })
+    .limit(100)
+}
+
+type Translate = ReturnType<typeof useTranslations>
+
+/** What the engine stores for a step (lib/automations/engine.ts), and the words shown for it. First match wins. */
+const RUN_DETAILS: [RegExp, string][] = [
+  [/^window_closed$/, "windowClosed"],
+  [/^contact_opted_out$/, "optedOut"],
+  [/^template skipped: /, "blockedOrOptedOut"],
+  [/^waiting (\S+) minutes$/, "waitingMinutes"],
+  [/^waiting (\S+) hours$/, "waitingHours"],
+  [/^waiting (\S+) days$/, "waitingDays"],
+  [/^branch=yes$/, "conditionMet"],
+  [/^branch=no$/, "conditionNotMet"],
+  [/^(interactive |template )?sent via Meta /, "sent"],
+  [/^tag \S+ already present$/, "tagAlready"],
+  [/^tag \S+ added/, "tagAdded"],
+  [/^tag \S+ removed$/, "tagRemoved"],
+  [/^tag \S+ not present$/, "tagAbsent"],
+  [/^tag \S+ not found$/, "tagNotFound"],
+  [/^no flow chosen$/, "noFlow"],
+  [/^flow \S+ started$/, "flowStarted"],
+  [/^flow \S+ conflict$/, "flowBusy"],
+  [/^flow \S+ [a-z_]+$/, "flowNotStarted"],
+  [/^assigned to \S+$/, "assigned"],
+  [/^agent \S+ .*left to routing$/, "assignSkipped"],
+  [/^no agent resolved$/, "noAssignee"],
+  [/^field \S+ not writable from automations$/, "fieldLocked"],
+  [/^(custom field|\w+) updated$/, "fieldUpdated"],
+  [/^deal created$/, "dealCreated"],
+  [/^deal skipped: /, "dealExists"],
+  [/^deal moved$/, "dealMoved"],
+  [/^deal not moved: /, "dealLoop"],
+  [/^deal already in this stage$/, "dealUnchanged"],
+  [/^no open deal in this pipeline$/, "noDeal"],
+  [/^webhook (\d+)$/, "webhookAnswered"],
+  [/^no conversation to notify about$/, "noChatToNotify"],
+  [/^team notified \((\d+)\)$/, "teamNotified"],
+  [/^conversation closed$/, "resolved"],
+  [/^unknown step: /, "unknownStep"],
+  // Errors are stored in the language of the run, so only the raw name in them is matched.
+  [/^[a-z]+_tag\b.*\btag_id\b/, "needsContactAndTag"],
+  [/^send_template\b.*\btemplate_name\b/, "needsTemplate"],
+  [/\btag_added\b/, "noChat"],
+  // Any other bare code.
+  [/^[a-z]+(_[a-z]+)+$/i, "other"],
+]
+
+/** A stored run detail or error in words. Real sentences (Meta's, ours) stay as they are. */
+export function runDetail(stored: string, t: Translate, tSteps: Translate): string {
+  const text = stored.replace(/; waiting for reply$/, "")
+  const type = /^[a-z]+(?:_[a-z]+)+/.exec(text)?.[0]
+  const step = type && tSteps.has(type) ? tSteps(type) : null
+  const known = RUN_DETAILS.find(([pattern]) => pattern.test(text))
+  const part = known?.[0].exec(text)?.[1] ?? ""
+  const words = known ? t(`details.${known[1]}`, { amount: part, status: part, count: part, step: step ?? "" })
+    : type && step ? step + text.slice(type.length) : text
+  return text === stored ? words : `${words} · ${t("details.waitingReply")}`
+}
+
 /**
  * One automation's run log in its channel's section. An automation of the
- * other channel is sent to its own section's log.
+ * other channel is sent to its own section's log. With `failedOnly` (the failure
+ * summary's link) it starts on failed runs, with a button to show them all.
  */
-export function AutomationLogs({ id, channel }: { id: string; channel: Channel }) {
+export function AutomationLogs({ id, channel, failedOnly = false }: { id: string; channel: Channel; failedOnly?: boolean }) {
   const router = useRouter()
   const t = useTranslations("Automations.logs")
   const tRelative = useTranslations("Automations.relative")
   const tTriggers = useTranslations("Automations.builder.triggers")
   // The trigger in words ("Someone messages for the first time"), not its key.
-  const triggerName = (event: string) => (tTriggers.has(`${event}.label`) ? tTriggers(`${event}.label`) : event)
+  const triggerName = (event: string) => (tTriggers.has(`${event}.label`) ? tTriggers(`${event}.label`) : readableCode(event))
+  const tSteps = useTranslations("Automations.builder.steps")
   const { timeZone } = useWorkspaceTime()
 
   const [automation, setAutomation] = useState<Automation | null>(null)
@@ -50,8 +123,10 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   const [error, setError] = useState<string | null>(null)
   const [openLogId, setOpenLogId] = useState<string | null>(null)
   const [retryToken, setRetryToken] = useState(0)
+  const [onlyFailed, setOnlyFailed] = useState(failedOnly)
 
   useEffect(() => {
+    let stale = false
     async function load() {
       setError(null)
       try {
@@ -62,13 +137,10 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
             .select("*")
             .eq("id", id)
             .maybeSingle(),
-          db
-            .from("automation_logs")
-            .select("*, contact:contacts(id, name, phone)")
-            .eq("automation_id", id)
-            .order("created_at", { ascending: false })
-            .limit(100),
+          runLogQuery(db, id, onlyFailed),
         ])
+        // The filter changed while this was loading.
+        if (stale) return
         if (autRes.error) throw autRes.error
         if (logRes.error) throw logRes.error
         const row = autRes.data as Automation | null
@@ -79,11 +151,13 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
         setAutomation(row)
         setLogs((logRes.data ?? []) as AutomationLog[])
       } catch (err) {
+        if (stale) return
         setError(err instanceof Error ? err.message : t("loadError"))
       }
     }
     load()
-  }, [id, channel, retryToken])
+    return () => { stale = true }
+  }, [id, channel, retryToken, onlyFailed])
 
   if (error) {
     return <InlineError message={t("loadError")} onRetry={() => setRetryToken((n) => n + 1)} />
@@ -94,24 +168,29 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="automation.rule-logs" className="space-y-6">
       <div>
         <button
           type="button"
           onClick={() => router.push(channelPath(channel, "automations"))}
-          className="mb-2 -ml-1 flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+          className="mb-2 -ml-1 flex max-lg:hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
           aria-label={t("backAria")}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
         <PageHeader className="mb-0" title={automation.name} subtitle={t("title")} />
+        {failedOnly && (
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => setOnlyFailed((on) => !on)}>
+            {t(onlyFailed ? "showAll" : "failedOnly")}
+          </Button>
+        )}
       </div>
 
       {logs.length === 0 ? (
-        <EmptyState icon={History} title={t("emptyTitle")} body={t("emptyDesc")} />
+        <EmptyState icon={History} title={t(onlyFailed ? "emptyFailed" : "emptyTitle")} body={onlyFailed ? undefined : t("emptyDesc")} />
       ) : (
         // Soft rows, as the Inbox lists them: an initial, the person, what started it, then when.
-        <ul className="-mx-2 space-y-px">
+        <ul data-support-area="automation.rule-logs.list" className="-mx-2 space-y-px">
           {logs.map((log) => {
             const isOpen = openLogId === log.id
             return (
@@ -151,7 +230,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
                     <p className="mb-2 text-xs text-muted-foreground sm:hidden">{formatRelative(log.created_at, tRelative, timeZone)}</p>
                     {log.error_message && (
                       <p className="mb-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
-                        {log.error_message}
+                        {runDetail(log.error_message, t, tSteps)}
                       </p>
                     )}
                     <ul className="space-y-1.5">
@@ -193,6 +272,7 @@ function StatusBadge({ status, t }: { status: AutomationLog["status"], t: Return
 }
 
 function StepRow({ result }: { result: AutomationLogStepResult }) {
+  const t = useTranslations("Automations.logs")
   const tSteps = useTranslations("Automations.builder.steps")
   const ok = result.status === "success"
   return (
@@ -206,9 +286,9 @@ function StepRow({ result }: { result: AutomationLogStepResult }) {
       >
         {ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
       </span>
-      <span className="shrink-0 text-foreground">{tSteps.has(result.step_type) ? tSteps(result.step_type) : result.step_type}</span>
+      <span className="shrink-0 text-foreground">{tSteps.has(result.step_type) ? tSteps(result.step_type) : readableCode(result.step_type)}</span>
       {result.detail && (
-        <span className="truncate text-muted-foreground">— {result.detail}</span>
+        <span className="truncate text-muted-foreground">{runDetail(result.detail, t, tSteps)}</span>
       )}
     </li>
   )

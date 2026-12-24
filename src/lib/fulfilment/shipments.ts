@@ -21,12 +21,13 @@
 // (GET /orders?search=<reference> matching channel_order_id) and the order
 // detail shape (GET /orders/show/<id>). The parsers below accept the shapes we
 // know of and treat anything else as "not found" (never as success).
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { planShipmentItems, shipmentCoverage, type ShipmentItemInput } from '@/lib/commerce/order-edit-plan';
 import { isUniqueViolation } from '@/lib/commerce/returns';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { auditTx, orderEventTx } from '@/lib/payments/ledger';
@@ -46,9 +47,9 @@ const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** A shipment reference: `bx` + 12 random lower-case letters and digits (fits the CHECK). */
 export function newShipmentReference(): string {
-  const bytes = randomBytes(12);
+  // randomInt draws each character evenly; `byte % 36` favoured the first four.
   let out = 'bx';
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
+  for (let i = 0; i < 12; i++) out += ALPHABET[randomInt(ALPHABET.length)];
   return out;
 }
 
@@ -400,7 +401,7 @@ export async function requestShipment(
       const order = await lockOrderRow(tx, ctx.accountId, orderId);
       if (!order) throw new ShipmentError('not_found');
       // Shopify and WooCommerce orders are fulfilled by their own stores (design §11).
-      if (order.source === 'shopify' || order.source === 'woocommerce') throw new ShipmentError('invalid');
+      if (isStoreOrderSource(order.source)) throw new ShipmentError('external_readonly');
       // Store pickup: the customer collects the order, so there is nothing for a courier to carry.
       if (order.pickup) throw new ShipmentError('pickup_order');
       if (!readyToShip(order)) throw new ShipmentError('order_not_paid');

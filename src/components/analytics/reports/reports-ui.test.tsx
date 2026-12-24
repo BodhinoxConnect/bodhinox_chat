@@ -47,6 +47,6 @@ describe('reports UI', () => {
   it('schedules daily, weekly and monthly at a local hour', () => {
     const html = render(<SchedulesPanel />);
     for (const cadence of ['daily', 'weekly', 'monthly']) expect(html).toContain(`Analytics.reports.schedules.cadences.${cadence}`);
-    expect(html).toContain('08:00');
+    expect(html).toContain('8:00 AM');
   });
 });

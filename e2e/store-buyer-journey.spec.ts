@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
@@ -13,8 +14,7 @@ import { orderTrackingToken } from '../src/lib/commerce/order-tracking-token';
 // a placed order to track, and a second workspace whose checkout link must not open on this shop.
 // Nothing is paid and nothing is sent: wa.me navigations are answered locally.
 
-const SHOTS = process.env.STORE_JOURNEY_SHOTS
-  || 'C:\\Users\\uday\\AppData\\Local\\Temp\\claude\\d4b95d3a2ba16373\\2ca93409-144a-41e5-97ac-0a02ececdb34\\scratchpad\\journey';
+const SHOTS = process.env.STORE_JOURNEY_SHOTS || path.join(os.tmpdir(), 'bodhinox-e2e', 'store-journey');
 // A 1x1 pixel (product images are https URLs the image route redirects to; answered here, never fetched).
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const IMAGE_HOST = 'https://img.e2e.invalid';
@@ -221,8 +221,12 @@ test('browse: home, a category with sort and paging', async ({ page }) => {
   await shot(page, '03-category-page-2');
 
   await page.goto(`${s}/c/herbal-oils`);
+  // On phones sorting is in a sheet: a change there shows at once, and its button only closes the sheet.
+  await page.getByRole('button', { name: 'Filter and sort' }).click();
+  const show = page.getByRole('button', { name: 'Show 27 products' });
+  await expect(show).toBeVisible();
   await page.getByLabel('Sort').selectOption('price_asc');
-  await page.getByRole('button', { name: 'Apply' }).click();
+  await show.click();
   await expect(page).toHaveURL(/sort=price_asc/);
   await expect(page.locator('main h3').first()).toHaveText('Herbal Oil 01');
   await shot(page, '04-category-sorted');

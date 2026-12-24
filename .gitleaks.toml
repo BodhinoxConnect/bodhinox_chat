@@ -1,0 +1,13 @@
+# Secret scan settings for .github/workflows/security.yml: gitleaks' default rules, minus
+# files that look like keys but are not secrets. A made-up key in a test needs a
+# `gitleaks:allow` comment on its line.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Not secrets: migration checksums, saved third-party pages, test fixtures"
+paths = [
+  '''^prisma/migration-checksums\.json$''',
+  '''^docs/research/''',
+  '''^src/test/fixtures/''',
+]

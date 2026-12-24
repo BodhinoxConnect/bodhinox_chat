@@ -42,7 +42,8 @@ export async function dispatchQuickReplyAction(db: DataClient, input: QuickReply
     // A run belongs to one conversation (one per WhatsApp number). Only a run on this
     // conversation conflicts; a run waiting on the contact's other number does not.
     const active = await db.from('flow_runs').select('id').eq('account_id', input.accountId)
-      .eq('contact_id', input.contactId).eq('conversation_id', input.conversationId).eq('status', 'active').limit(1);
+      .eq('contact_id', input.contactId).eq('conversation_id', input.conversationId).eq('status', 'active')
+      .neq('run_kind', 'event').limit(1);
     if (active.error) throw new NotDispatchedError('Quick reply active flow lookup failed');
     if (active.data?.length) return { handled: true, outcome: 'conflict' };
   }

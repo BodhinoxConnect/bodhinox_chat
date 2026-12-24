@@ -45,17 +45,17 @@ test.describe('channel inboxes', () => {
     await login(page, fixtures().users.agent);
     await page.goto(`/inbox?c=${conversationId}`);
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    // The linked conversation is the selected row.
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    // The linked conversation is open. (Nobody wrote in the last 24 hours, so its row sits under History.)
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
     // A reload keeps the canonical URL and the conversation open.
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
   });
 
   test('the WhatsApp inbox has no channel filter and no Instagram banner', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    await page.goto('/whatsapp/inbox');
+    await page.goto('/whatsapp/inbox?filter=unassigned');
     await expect(page.getByText(fixtures().contact.name).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Channel:/ })).toHaveCount(0);
     await expect(page.getByText('All channels')).toHaveCount(0);
@@ -77,6 +77,6 @@ test.describe('channel inboxes', () => {
     await login(page, fixtures().users.agent);
     await page.goto(`/instagram/inbox?c=${conversationId}`);
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
   });
 });

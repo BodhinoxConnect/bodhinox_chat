@@ -1,0 +1,310 @@
+/* Phones and tablets (below lg): the app looks and moves like an iPhone app. Bars, buttons, menus and
+   sheets are Liquid Glass (see-through, blurred, a bright rim); the page scrolls under them. Sizes are
+   Apple's: large title 34, body 17, second line 15, 44 round buttons, a 62 tab bar, 16 side margins.
+   The reduced-motion rule at the end of studio.css stops every movement here too. */
+@media (max-width: 1023px) {
+  /* ---- Colours: Apple's iOS system colours (Human Interface Guidelines, Color, values of June 2025).
+     Small text uses Apple's own increased-contrast value of the same colour, so it stays readable (4.5:1);
+     icons, badges and round buttons use the default value. A picked accent theme keeps its own colour. ---- */
+  html[data-mode="light"][data-mode] {
+    --background: #f2f2f7; /* systemGray6: the page behind grouped lists */
+    --foreground: #000000;
+    --card: #ffffff;
+    --card-foreground: #000000;
+    --popover: #ffffff;
+    --popover-foreground: #000000;
+    --muted: #eeeeef; /* tertiarySystemFill on white */
+    --muted-foreground: #606065; /* a shade under systemGray, so it reads on grey fills too */
+    --secondary: #eeeeef;
+    --accent: #e5e5ea; /* systemGray5 */
+    --border: #e5e5ea; /* systemGray5 */
+    --input: #d1d1d6; /* systemGray4 */
+    --separator: #3c3c434a;
+    --destructive: #e9152d;
+    --depth: 0 0 #0000;
+    --ios-blue: #0088ff;
+    --ios-red: #ff383c;
+    --color-emerald-500: #34c759; --color-emerald-600: #008932; --color-emerald-700: #007a2d; --color-emerald-800: #00702a;
+    --color-amber-500: #ff8d28; --color-amber-600: #c55300; --color-amber-700: #b54c00; --color-amber-800: #a84600;
+    --color-red-500: #ff383c; --color-red-600: #e9152d; --color-red-700: #d1132a;
+  }
+  html[data-mode="light"][data-theme="blue"][data-mode][data-mode] { --primary: #1e6ef4; --primary-hover: #1e6ef4; --primary-soft: #0088ff1f; --primary-soft-2: #0088ff33; --ring: #0088ff; --color-blue-800: #1e6ef4; }
+  html[data-mode="dark"][data-mode] {
+    --foreground: #ffffff;
+    --card: #1c1c1e; /* systemGray6 */
+    --card-foreground: #ffffff;
+    --popover: #1c1c1e;
+    --muted: #2c2c2e; /* systemGray5 */
+    --border: #3a3a3c; /* systemGray4 */
+    --input: #3a3a3c;
+    --separator: #54545899;
+    --destructive: #ff6165;
+    --depth: 0 0 #0000;
+    --ios-blue: #0091ff;
+    --ios-red: #ff4245;
+    --color-emerald-400: #30d158; --color-emerald-500: #30d158;
+    --color-amber-400: #ff9230; --color-amber-500: #ff9230;
+    --color-red-400: #ff6165; --color-red-500: #ff4245;
+  }
+  html[data-mode="dark"][data-theme="blue"][data-mode][data-mode] { --primary: #0091ff; --primary-hover: #0091ff; --primary-soft: #0091ff33; --primary-soft-2: #0091ff47; --ring: #0091ff; }
+  html:not([data-theme="blue"])[data-mode][data-mode] { --ios-blue: var(--primary); }
+  /* Full-screen lists (Inbox, Contacts, Calls) sit on plain white, as Messages and Contacts do. */
+  html[data-mode="light"] .studio-shell:has(.studio-main > :is(.studio-inbox, .studio-fill.bg-card)) { --background: #ffffff; }
+  /* One contact's own page is white groups on the grey page, like a card in Contacts. */
+  html[data-mode="light"] .studio-shell.studio-shell:has([data-contact-page]) { --background: #f2f2f7; }
+  .studio-fill:has([data-contact-page]) { background: var(--background); }
+  /* A switch that is on is green on iPhone. */
+  [data-slot="switch"][data-checked] { background: var(--color-emerald-500); }
+  /* In the dark those lists are true black too, like the bars around them. */
+  html[data-mode="dark"] :is(.studio-inbox, .studio-fill.bg-card) { --card: #000000; }
+  /* On the grey page a card is white with no outline and no shadow. */
+  .studio-shell .studio-main :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border:not([data-slot="button"], [role="checkbox"]), .bg-grouped-surface.border) { border-color: transparent !important; }
+
+  :root {
+    --glass: color-mix(in srgb, #fff 62%, transparent);
+    --glass-rim: inset 0 1px 0 #ffffffe6, inset 0 0 0 .5px #ffffff99, inset 0 -6px 12px -8px #ffffffb3, 0 0 0 .5px #00000014, 0 8px 28px -6px #00000029;
+    --mobile-tabs: calc(62px + max(12px, env(safe-area-inset-bottom)));
+    --ios: var(--spring-smooth);
+    --spring: var(--spring-bouncy);
+  }
+  :root[data-mode="dark"] {
+    --glass: color-mix(in srgb, #2c2c30 58%, transparent);
+    --glass-rim: inset 0 1px 0 #ffffff38, inset 0 0 0 .5px #ffffff1f, inset 0 -6px 12px -8px #ffffff1a, 0 8px 28px -6px #000000b3;
+  }
+  .glass { background: var(--glass); box-shadow: var(--glass-rim); -webkit-backdrop-filter: blur(18px) saturate(190%); backdrop-filter: blur(18px) saturate(190%); }
+
+  /* ---- Top bar: no bar at all, glass buttons over the page and a soft blur where it scrolls under. ---- */
+  .studio-shell:not(.studio-flow-shell) > div:has(> .studio-header) { position: relative; }
+  .studio-shell:not(.studio-flow-shell) .studio-header { position: absolute; inset: 0 0 auto; z-index: 20; height: 60px; min-height: 60px; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+  .studio-shell:not(.studio-flow-shell) .studio-header > * { pointer-events: auto; }
+  .studio-shell:not(.studio-flow-shell) .studio-header::before { content: ''; position: absolute; inset: 0 0 -16px; z-index: -1; background: linear-gradient(var(--background) 45%, transparent); opacity: .9; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  .studio-shell:not(.studio-flow-shell) .studio-main { padding-top: 68px; padding-bottom: calc(var(--mobile-tabs) + 20px); overflow-x: hidden; }
+  .studio-shell:not(.studio-flow-shell) .studio-main:has(> .studio-inbox, > .studio-fill) { padding-top: 60px; padding-bottom: calc(var(--mobile-tabs) + 6px); }
+  /* iPhone shows no scrollbar beside the page. */
+  .studio-shell .studio-main { scrollbar-width: none; }
+  .studio-shell .studio-main::-webkit-scrollbar { display: none; }
+  .studio-shell [data-slot="scroll-area-scrollbar"] { display: none; }
+  /* The page's name in the bar: iPhone shows it once the large title has scrolled away. */
+  .mobile-bar-title { transition: opacity 220ms ease, transform 320ms var(--ios); }
+  .mobile-bar-title ol { font-size: 17px; }
+  .studio-shell:has(.studio-main [data-slot="page-header"] h1) .studio-header:not([data-scrolled]) .mobile-bar-title { opacity: 0; transform: translateY(10px); pointer-events: none; }
+  /* The buttons: search and the bell share one capsule, the account has its own circle. */
+  .mobile-bar-group { display: flex; border-radius: 999px; }
+  .mobile-bar-group > button, .mobile-bar-group > span > button { width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; border-radius: 999px; background: none; color: var(--foreground); }
+  .mobile-bar-group svg { width: 21px; height: 21px; }
+  :is(.mobile-bar-group > *, .mobile-bar-circle, .mobile-tab) { transition: transform 260ms var(--spring), color 200ms; }
+  :is(.mobile-bar-group > button, .mobile-bar-circle, .mobile-tab):active { transform: scale(.88); }
+  /* A page opened from a list has the back button instead of the section's tabs. */
+  .studio-shell:has(.mobile-back) .studio-main > .studio-section-tabs { display: none; }
+
+  /* ---- Tab bar ---- */
+  .mobile-tab-bar { position: absolute; z-index: 20; inset-inline: 16px; bottom: max(12px, env(safe-area-inset-bottom)); height: 62px; max-width: 460px; margin-inline: auto; padding: 4px; border-radius: 999px; animation: bar-in 520ms var(--spring) both; }
+  .mobile-tab-bar > ul { position: relative; }
+  .mobile-tab-lozenge { position: absolute; inset-block: 0; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 9%, transparent); transition: inset-inline-start 460ms var(--spring); }
+  @keyframes bar-in { from { transform: translateY(110px); } }
+  /* An open chat, a selection bar or a full-screen editor takes the bar's place, as in Messages and Mail. */
+  .studio-shell:has([data-mobile-thread], [data-bulk-bar], .studio-main .fixed.inset-0.bg-background) .mobile-tab-bar { display: none; }
+  .studio-shell:has(.studio-main .fixed.inset-0.bg-background) .studio-header { display: none; }
+  .studio-shell:has([data-mobile-thread]) .studio-main.studio-main.studio-main { padding-block: 0; }
+
+  /* ---- Scrolling down gives the list the screen (use-tuck-bars.ts): the top bar, the tabs and the toolbar
+     slide away and the tab bar shrinks to a circle with the place you are in; scrolling up brings them back. ---- */
+  .studio-shell:not(.studio-flow-shell) .studio-header { transition: translate 360ms var(--ios), opacity 240ms ease; }
+  .studio-shell[data-tucked]:not(.studio-flow-shell) .studio-header { translate: 0 calc(-100% - 16px); opacity: 0; }
+  .studio-main:has(> .studio-inbox, > .studio-fill) { transition: padding 360ms var(--ios); }
+  .studio-shell[data-tucked]:not(.studio-flow-shell) .studio-main:has(> .studio-inbox, > .studio-fill) { padding-block: max(8px, env(safe-area-inset-top)) 0; }
+  .studio-main [data-tuck], .studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { transition: margin 360ms var(--ios), opacity 200ms ease; }
+  .studio-shell[data-tucked] .studio-main :is([data-tuck], .studio-section-tabs) { pointer-events: none; }
+  .studio-shell[data-tucked] .studio-main [data-tuck]:not([data-tuck="bottom"]), .studio-shell[data-tucked] .studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs.studio-section-tabs { margin-top: calc(-1 * var(--bar-height, 0px)); opacity: 0; }
+  .studio-shell[data-tucked] .studio-main [data-tuck="bottom"] { margin-bottom: calc(-1 * var(--bar-height, 0px)); opacity: 0; }
+
+  .mobile-tab-bar { width: calc(100% - 32px); transition: width 460ms var(--ios), height 460ms var(--ios); }
+  .mobile-tab-bar li { transition: flex-grow 460ms var(--ios), opacity 200ms ease; }
+  /* The tabs show icons only; each name stays for screen readers (sr-only in mobile-tab-bar.tsx). */
+  .mobile-tab-lozenge { transition: inset-inline-start 460ms var(--spring), opacity 160ms ease; }
+  .studio-shell[data-tucked] .mobile-tab-bar { width: 54px; height: 54px; }
+  .studio-shell[data-tucked] .mobile-tab-bar li:not([data-selected]) { flex-grow: .0001; opacity: 0; pointer-events: none; }
+  .studio-shell[data-tucked] .mobile-tab-lozenge { opacity: 0; }
+
+  /* The install offer sits above the bar. */
+  [data-pwa-banner][data-pwa-banner] { bottom: calc(var(--mobile-tabs) + 8px); }
+
+  /* ---- More: the sidebar comes up from the bottom as a sheet ---- */
+  .studio-shell .studio-sidebar.studio-sidebar { inset: auto 8px 8px; width: auto; height: min(84dvh, 700px); border-radius: 34px; translate: 0 calc(100% + 16px); background: var(--glass); box-shadow: var(--glass-rim); -webkit-backdrop-filter: blur(30px) saturate(190%); backdrop-filter: blur(30px) saturate(190%); transition: translate 440ms var(--ios), visibility 440ms; }
+  .studio-shell .studio-sidebar.studio-sidebar[data-open="true"] { translate: 0 0; }
+  .studio-sidebar .studio-sidebar-link { min-height: 50px; font-size: 17px; color: var(--foreground); }
+  .studio-sidebar .studio-sidebar-link svg { width: 23px; height: 23px; }
+  .studio-sidebar .studio-sidebar-link:active { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+  .studio-sidebar nav [data-nav-group] { font-size: 13px; }
+  .studio-sidebar > div:last-child { padding-top: 6px; border-top: .5px solid var(--separator); }
+
+  /* ---- Moving between pages: deeper slides in from the side, back slides the other way, a tab fades. ---- */
+  .studio-shell .studio-main > :not(.studio-inbox):not(.studio-fill):not(.flow-studio-page):not(.fixed) { animation: none; }
+  .studio-shell .studio-main[data-nav] > :last-child:not(.fixed):not(.flow-studio-page):not(.studio-section-tabs) { animation: tab-in 260ms ease-out both; }
+  .studio-shell .studio-main[data-nav="push"] > :last-child:not(.fixed):not(.flow-studio-page):not(.studio-section-tabs) { animation: push-in 440ms var(--ios) both; }
+  .studio-shell .studio-main[data-nav="pop"] > :last-child:not(.fixed):not(.flow-studio-page):not(.studio-section-tabs) { animation: pop-in 440ms var(--ios) both; }
+  @keyframes tab-in { from { opacity: 0; } }
+  .studio-main[data-nav] { --nav-from: 100%; --nav-back: -32%; }
+  [dir="rtl"] .studio-main[data-nav] { --nav-from: -100%; --nav-back: 32%; }
+  @keyframes push-in { from { transform: translateX(var(--nav-from)); } }
+  @keyframes pop-in { from { transform: translateX(var(--nav-back)); opacity: .5; } }
+
+  /* Menus: a glass bubble that grows out of its button. */
+  :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="popover-content"]) { border-radius: 24px; background-color: var(--glass) !important; box-shadow: var(--glass-rim) !important; -webkit-backdrop-filter: blur(26px) saturate(190%) !important; backdrop-filter: blur(26px) saturate(190%) !important; animation-duration: 300ms; animation-timing-function: var(--spring); }
+  :is([data-slot="dropdown-menu-item"], [data-slot="select-item"]) { min-height: 44px; border-radius: 16px; font-size: 16px; }
+}
+
+/* ---- Text: Apple's text styles at the default size (Human Interface Guidelines, Typography): Large Title 34/41,
+   Title 1 28/34, Title 2 22/28, Title 3 20/25, Headline and Body 17/22, Subhead 15/20, Footnote 13/18. ---- */
+@layer base {
+  @media (max-width: 639px) {
+    /* In the base layer, so a leading-* class on the element still wins. */
+    .text-\[12px\], .text-\[12\.5px\] { line-height: 18px; }
+    .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { line-height: 20px; }
+    .text-\[15px\], .text-\[16px\], .text-\[17px\] { line-height: 22px; }
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --text-xs: 13px; --text-xs--line-height: 18px;
+    --text-sm: 15px; --text-sm--line-height: 20px;
+    --text-base: 17px; --text-base--line-height: 22px;
+    --text-lg: 20px; --text-lg--line-height: 25px;
+    --text-xl: 22px; --text-xl--line-height: 28px;
+    --text-2xl: 28px; --text-2xl--line-height: 34px;
+    --text-3xl: 34px; --text-3xl--line-height: 41px;
+    --text-large-title: 34px; --text-large-title--line-height: 41px;
+    --text-body: 17px; --text-body--line-height: 22px;
+    --text-callout: 16px; --text-callout--line-height: 21px;
+    --text-subhead: 15px; --text-subhead--line-height: 20px;
+    --text-footnote: 13px; --text-footnote--line-height: 18px;
+  }
+  .studio-shell { letter-spacing: -.011em; }
+  .text-\[12px\], .text-\[12\.5px\] { font-size: 13px; }
+  .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { font-size: 15px; }
+  .text-\[15px\], .text-\[16px\] { font-size: 17px; }
+}
+/* San Francisco spaces its own letters at every size; extra spacing would be counted twice. */
+@supports (font: -apple-system-body) {
+  @media (max-width: 1023px) { .studio-shell, .studio-shell *, [data-slot$="-content"] * { letter-spacing: normal !important; } }
+}
+
+@media (max-width: 639px) {
+  /* ---- Page title and its buttons on one line ---- */
+  .studio-main [data-slot="page-header"] { gap: 14px 8px; margin-bottom: 16px !important; }
+  /* Buttons that do not fit beside the title take the next line; only a title wider than the screen itself wraps. A line under it does not widen it. */
+  .studio-main [data-slot="page-header"] > div:first-child { align-items: center; row-gap: 10px; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child > div + div { width: 0; min-width: 100%; }
+  /* A title too wide for the row sends the buttons below it, never under them. */
+  .studio-main [data-slot="page-header"] > h1 { flex: 1 1 auto; min-width: 0; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child button:has(> svg.lucide-info) { margin-inline: -12px -20px; }
+  /* Filters under the title: one line that scrolls to the screen's edges, as in the App Store and Mail. */
+  .studio-main [data-slot="page-header"] > div:first-child + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
+  .studio-main [data-slot="page-header"] > div:first-child + div > * { flex-shrink: 0; width: auto; max-width: none; }
+  .studio-main [data-slot="page-header"] h1 { font-size: clamp(27px, 13.5vw - 16.2px, 34px); line-height: 41px; letter-spacing: -.022em; }
+  /* "+ Add ..." is a round + button, as in iPhone's bars; its name stays for screen readers. */
+  :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant]:has(> svg.lucide-plus:first-child) { width: 44px; height: 44px; min-width: 44px; padding: 0; gap: 0; border-radius: 999px; font-size: 0; background: var(--ios-blue); }
+  :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant]:has(> svg.lucide-plus:first-child) > svg ~ svg { display: none; }
+  :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant] > svg.lucide-plus { width: 22px; height: 22px; }
+  :is([data-slot="page-header"], [data-mobile-bar]) button[data-variant="outline"][data-size="icon"] { width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--glass); box-shadow: var(--glass-rim); }
+
+  /* A switch at iPhone's size (51 x 31, a round 27 knob), sliding with a spring. */
+  [data-slot="switch"] { width: 51px; height: 31px; }
+  [data-slot="switch"] > [data-slot="switch-thumb"] { width: 27px; height: 27px; background: #fff; box-shadow: 0 3px 8px #00000026, 0 1px 1px #00000029; transition: translate 460ms var(--spring), width 260ms var(--ios); }
+  [data-slot="switch"] > [data-slot="switch-thumb"][data-checked] { translate: 20px 0; }
+  [dir="rtl"] [data-slot="switch"] > [data-slot="switch-thumb"][data-checked] { translate: -20px 0; }
+  [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"] { width: 33px; }
+  [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: 14px 0; }
+  [dir="rtl"] [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: -14px 0; }
+
+  /* The tab bar shrinks towards the side the reader starts from, as on iPhone. */
+  .mobile-tab-bar { max-width: none; margin-inline: 0; }
+
+  /* Buttons are capsules (iOS 26). */
+  :is([data-slot="button"], button[data-variant][data-size]):not(.h-auto) { border-radius: 999px; }
+  .studio-inbox :is([data-list-search], [data-new-message], button.rounded-lg.border), [data-slot="select-trigger"] { border-radius: 999px; }
+  /* Search on a plain page is a grey capsule with no outline. */
+  :is(.studio-inbox, .studio-fill) input[type="search"].bg-muted { border-color: transparent; border-radius: 999px; background-color: var(--muted) !important; box-shadow: none !important; }
+  [data-slot="input"]:not([data-list-search], [type="search"]) { border-radius: 14px; }
+  /* A pop-up choice in a form matches the fields round it. */
+  :is([data-slot="card"], .bg-card, [data-slot="grouped-list-group"], [data-slot$="-content"], form, .settings-mac) [data-slot="select-trigger"] { border-radius: 14px; }
+  /* Every search field is the same 44-high grey capsule. */
+  .studio-main input[type="search"] { min-height: 44px; border-color: transparent; border-radius: 999px; box-shadow: none; font-size: 17px; }
+  .studio-main input[type="search"]:not(.bg-muted):not(:is(.bg-card, [data-slot="card"]) *) { background-color: var(--card); }
+  /* Round cards, 26 like the iPhone's grouped lists; small figure tiles 20. */
+  .studio-main :is([data-slot="card"], .bg-card.rounded-2xl, .bg-card.border.rounded-xl, .bg-grouped-surface.rounded-group):not(button, a, dl *) { border-radius: 26px; }
+  .studio-main dl > .rounded-group { border-radius: 20px; }
+  /* Every control of a toolbar's second line is 38 tall, so the line reads straight. */
+  [data-slot="segmented-item"] { height: 32px; min-height: 32px; }
+  [data-support-area="contacts.toolbar"] button.rounded-full.border { height: 38px; min-width: 38px; justify-content: center; }
+  [data-slot="segmented-control"] > div, [data-slot="segmented-item"], [data-slot="segmented-pill"], [data-slot="tabs-list"][data-variant="default"], [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 999px; }
+
+  /* Section tabs: one capsule across the screen. */
+  .studio-section-tabs.studio-section-tabs { margin-inline: 0; margin-bottom: 14px; padding-inline: 0; }
+  .studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs.studio-section-tabs { padding-inline: 16px; margin-bottom: 0; }
+  /* Four parts: studio.css squares off every track of this kind with a rule of that weight. */
+  .studio-section-tabs > ul.bg-muted.inline-flex.rounded-xl { display: flex; min-width: 100%; width: max-content; border-radius: 999px; }
+  .studio-section-tabs li { flex: 1 0 auto; }
+  .studio-section-tabs :is(a, button) { height: 32px; width: 100%; justify-content: center; padding-inline: 7px; border-radius: 999px; }
+  /* Choices (All, Approved...): separate capsules that scroll to the screen's edges. */
+  .pill-tabs { margin-inline: -16px; max-width: none; padding-inline: 16px; scroll-padding-inline: 16px; }
+  .pill-tabs > .bg-muted.inline-flex.rounded-xl { gap: 8px; padding: 0; border-radius: 0; background: none; }
+  .pill-tabs > [role="radiogroup"] > button { height: 38px; padding-inline: 14px; border-radius: 999px; background: var(--card); color: var(--foreground); font-size: 15px; box-shadow: none; transition: background-color 220ms, color 220ms, transform 260ms var(--spring); }
+  .pill-tabs > [role="radiogroup"] > button:active { transform: scale(.94); }
+  .pill-tabs > [role="radiogroup"] > button[aria-checked="true"], .pill-tabs > [role="radiogroup"] > button:not([role="radio"]).text-foreground { background: var(--foreground); color: var(--background); }
+  .pill-tabs > [role="radiogroup"] > [data-slot="segmented-pill"] { background: var(--foreground); box-shadow: none; }
+  .pill-tabs > [role="radiogroup"] > button[aria-checked="true"] > span { color: inherit; opacity: .7; }
+
+  .studio-main label.bg-muted:has(> input[type="search"]) { height: 44px; border-radius: 999px; padding-inline: 14px; }
+  .studio-main label.bg-muted > input[type="search"] { font-size: 16px; }
+
+  /* Grouped lists: rounder, and a row lights up under the finger. */
+  .studio-main [data-slot="grouped-list-group"] { border-radius: 26px; }
+  .studio-main [data-slot="grouped-row"] { min-height: 52px; font-size: 17px; line-height: 22px; }
+  .studio-main [data-slot="grouped-row"] .text-footnote { font-size: 15px; line-height: 20px; }
+  [data-slot="grouped-list-header"] { font-size: 15px; }
+  .studio-main li:has(> div > button):active { background: color-mix(in srgb, var(--foreground) 9%, transparent); transition-duration: 0ms; }
+
+  /* ---- Windows: glass sheets that rise from the bottom and follow the finger down (sheet-grabber.tsx) ---- */
+  [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: #0000004d; -webkit-backdrop-filter: none; backdrop-filter: none; transition-duration: 380ms; animation-duration: 320ms; }
+  [data-slot="dialog-content"] { inset: auto 8px max(8px, env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: calc(100dvh - 24px); translate: none; padding-top: 26px; border-radius: 34px; }
+  [data-slot="dialog-content"][data-open] { animation: sheet-up 460ms var(--ios) both; }
+  [data-slot="dialog-content"][data-closed] { animation: sheet-down 300ms var(--ios) both; }
+  @keyframes sheet-up { from { translate: 0 calc(100% + 16px); } }
+  @keyframes sheet-down { to { translate: 0 calc(100% + 16px); } }
+  [data-slot="dialog-footer"] { border-radius: 0 0 34px 34px; }
+  [data-slot="dialog-close"] { top: 14px; inset-inline-end: 14px; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+  [data-slot="sheet-content"] { transition-duration: 460ms; border: 0; }
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset: 12px 0 0; width: 100%; height: auto; border-radius: 34px 34px 0 0; }
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]):is([data-starting-style], [data-ending-style]) { translate: 0 100%; opacity: 1; }
+  [data-slot="sheet-content"][data-side="bottom"] { inset: auto 8px max(8px, env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); border-radius: 34px; }
+  [data-slot="sheet-content"][data-side="bottom"]:is([data-starting-style], [data-ending-style]) { translate: 0 calc(100% + 16px); opacity: 1; }
+  [data-slot="sheet-handle"] { visibility: hidden; }
+}
+
+/* ---- Settings on phones and tablets: the list first, then one pane with a round Back button (settings/page.tsx) ---- */
+@media (max-width: 1023px) {
+  [data-settings-view="list"] .settings-mac, [data-settings-view="pane"] .settings-sidebar { display: none; }
+  .settings-sidebar::before { content: attr(data-title); display: block; margin-bottom: 14px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
+  .settings-sidebar .settings-group { overflow: hidden; border-radius: 26px; background: var(--card); }
+  .settings-sidebar .settings-group:not(:has(button)) { display: none; }
+  .settings-sidebar nav button { position: relative; min-height: 52px; gap: 14px; padding: 8px 16px; border-radius: 0; font-size: 17px; line-height: 22px; }
+  .settings-sidebar nav button:active { background: color-mix(in srgb, var(--foreground) 9%, transparent) !important; transform: none; }
+  /* A hairline between rows that starts at the name, not at the icon. */
+  .settings-sidebar nav button + button::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 60px 16px; height: .5px; background: var(--separator); }
+  .settings-sidebar nav button:has(.size-15) + button::before { inset-inline-start: 90px; }
+  .settings-sidebar nav button > span[aria-hidden]:first-child { width: 30px; height: 30px; border-radius: 8px; }
+  .settings-sidebar nav button > span[aria-hidden]:first-child svg { width: 18px; height: 18px; }
+  .settings-toolbar.settings-toolbar { position: static; margin: 0 0 16px; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .settings-toolbar .settings-title { font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
+  /* The bar shows no second name above the pane's own title. */
+  .studio-shell:has(.settings-mac) .mobile-bar-title { display: none; }
+}
+
+/* The narrowest phones: iPhone's own 10pt tab names, so "Campaigns" fits. */
+@media (max-width: 359px) {
+  .mobile-tab { font-size: 10px; letter-spacing: -.02em; }
+  .studio-section-tabs :is(a, button) { padding-inline: 7px; font-size: 12px; }
+}

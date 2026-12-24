@@ -70,7 +70,15 @@ export const EXPORT_DOMAINS = [
   { file: 'order_items', table: 'order_items', key: ['id'] },
   { file: 'appointments', table: 'appointments', key: ['id'] },
   { file: 'invoices', table: 'invoices', key: ['id'] },
-] as const satisfies readonly { file: string; table: string; key: readonly string[] }[];
+  // V1.2 website chat: widgets (public_key is an identifier, not a secret), visitors (token_hash is
+  // dropped by EXCLUDED_COLUMN) and visits.
+  { file: 'web_widgets', table: 'web_widgets', key: ['id'] },
+  { file: 'web_visitors', table: 'web_visitors', key: ['id'] },
+  { file: 'web_chat_sessions', table: 'web_chat_sessions', key: ['id'] },
+  // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
+  // Left out of the archive (no file, no manifest count) when the workspace has none, so exports are unchanged until a CRM is used.
+  { file: 'crm_record_links', table: 'crm_record_links', key: ['id'], skipWhenEmpty: true },
+] as const satisfies readonly { file: string; table: string; key: readonly string[]; skipWhenEmpty?: boolean }[];
 
 /**
  * Columns never exported: encrypted values, secrets, tokens, hashes, passwords,
@@ -209,6 +217,13 @@ export class StreamingZip {
 
 const worker = (accountId: string) => ({ accountId, role: 'owner' as const });
 
+/** Whether the workspace has any row in `table` (a fixed table name from EXPORT_DOMAINS). */
+async function hasRows(accountId: string, table: string): Promise<boolean> {
+  const rows = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ one: number }[]>(Prisma.sql`
+    SELECT 1 AS one FROM ${Prisma.raw(`"${table}"`)} t WHERE t.account_id=${accountId}::uuid LIMIT 1`), getWorkerPrisma());
+  return rows.length > 0;
+}
+
 /** One domain written page by page; returns its row count. */
 async function writeDomain(zip: StreamingZip, accountId: string, domain: (typeof EXPORT_DOMAINS)[number], pageSize: number): Promise<number> {
   await zip.begin(`${domain.file}.jsonl`);
@@ -241,7 +256,10 @@ export async function buildWorkspaceExport(accountId: string, exportId: string, 
   const now = options.now ?? new Date();
   const zip = new StreamingZip(sink, now);
   const counts: Record<string, number> = {};
-  for (const domain of EXPORT_DOMAINS) counts[domain.file] = await writeDomain(zip, accountId, domain, options.pageSize ?? EXPORT_PAGE_SIZE);
+  for (const domain of EXPORT_DOMAINS) {
+    if ('skipWhenEmpty' in domain && domain.skipWhenEmpty && !(await hasRows(accountId, domain.table))) continue;
+    counts[domain.file] = await writeDomain(zip, accountId, domain, options.pageSize ?? EXPORT_PAGE_SIZE);
+  }
   await zip.begin('manifest.json');
   await zip.write(JSON.stringify({
     format: 'bodhinox-workspace-export',

@@ -127,7 +127,7 @@ export function PipelineBoard({
           natural layout. The board can still overflow horizontally on
           lg+ once a pipeline has many stages (columns keep a 260px
           min-width), so a thin scrollbar stays visible on desktop. */}
-      <div className="pipeline-scroll flex snap-x snap-mandatory items-start gap-3 overflow-x-auto pb-2 lg:snap-none">
+      <div className="pipeline-scroll flex snap-x snap-mandatory items-start gap-3 overflow-x-auto pb-2 lg:snap-none" data-support-area="sales.pipelines.board">
         {sortedStages.map((stage) => {
           const stageDeals = dealsByStage.get(stage.id) ?? [];
           const summary = summaries?.[stage.id];
@@ -162,9 +162,6 @@ export function PipelineBoard({
           <div className="opacity-90">
             <DealCard
               deal={activeDeal}
-              stage={
-                sortedStages.find((s) => s.id === activeDeal.stage_id) ?? null
-              }
               onEdit={() => {}}
               isOverlay
             />
@@ -260,15 +257,18 @@ function StageColumn({
           className="size-2 shrink-0 rounded-full"
           style={{ backgroundColor: stage.color }}
         />
-        <h3 className="truncate text-sm font-semibold text-foreground">
-          {stage.name}
-        </h3>
-        <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-          {count}
-        </span>
-        <span className="ml-auto min-w-0 truncate pr-1 text-right text-xs tabular-nums text-muted-foreground" title={totalLabel}>
-          {totalLabel}
-        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-sm font-semibold text-foreground">
+            {stage.name} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+          </h2>
+          <p className="truncate text-xs tabular-nums text-muted-foreground" title={totalLabel}>{totalLabel}</p>
+        </div>
+        {onAddDeal && (
+          <Button variant="ghost" size="icon-sm" aria-label={t("addDealTo", { stage: stage.name })} title={t("addDealTo", { stage: stage.name })}
+            onClick={() => onAddDeal(stage.id)} className="-my-1 shrink-0 text-muted-foreground hover:bg-card hover:text-foreground">
+            <Plus aria-hidden />
+          </Button>
+        )}
       </div>
 
       <div
@@ -286,7 +286,6 @@ function StageColumn({
             <DraggableDealCard
               key={deal.id}
               deal={deal}
-              stage={stage}
               onEdit={onEditDeal}
               stages={stages}
               onMove={onMove}
@@ -308,32 +307,18 @@ function StageColumn({
           {t("loadMore", { count: Math.max(0, count - deals.length) })}
         </Button>
       )}
-
-      {onAddDeal && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onAddDeal(stage.id)}
-          className="min-h-11 w-full justify-start text-muted-foreground hover:bg-card hover:text-foreground sm:min-h-8"
-        >
-          <Plus className="mr-1 h-3 w-3" />
-          {t("addDeal")}
-        </Button>
-      )}
     </div>
   );
 }
 
 function DraggableDealCard({
   deal,
-  stage,
   onEdit,
   stages,
   onMove,
   onDelete,
 }: {
   deal: Deal;
-  stage: PipelineStage;
   onEdit: (deal: Deal) => void;
   stages: PipelineStage[];
   onMove?: (deal: Deal, stageId: string) => void;
@@ -355,7 +340,7 @@ function DraggableDealCard({
       // "manipulation" keeps native scrolling; the touch sensor blocks it only once a long-press drag has begun.
       style={{ opacity: isDragging ? 0.3 : 1, touchAction: canMove ? "manipulation" : undefined, WebkitTouchCallout: canMove ? "none" : undefined }}
     >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} stages={stages} onMove={onMove} onDelete={onDelete} />
+      <DealCard deal={deal} onEdit={onEdit} stages={stages} onMove={onMove} onDelete={onDelete} />
     </div>
   );
 }

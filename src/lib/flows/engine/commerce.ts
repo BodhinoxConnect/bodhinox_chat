@@ -1,10 +1,15 @@
 // Flow engine, commerce group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { minorFromDb, parseMoney } from "@/lib/commerce/money";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
-import { createPaymentLinkRecord, flowOutcomeFor, flowPaymentReference, paymentLinkMessageText, PaymentLinkError } from "@/lib/payments/links";
+import { createPaymentLinkRecord, findLinkByReference, flowOutcomeFor, flowPaymentReference, paymentLinkMessageText, PaymentLinkError } from "@/lib/payments/links";
+import { orderBeneficiary, orderBill, type BillLine, type BillOrder } from "@/lib/payments/whatsapp-pay/order-bill";
+import { findPayRequestByReference, flowPayInChatReference, requestPayInChat, resumeFlowForPayRequest } from "@/lib/payments/whatsapp-pay/system";
+import { isStoreOrderSource } from "@/lib/commerce/store-order";
+import { orderReference } from "@/lib/commerce/storefront";
 import { PAYMENT_LINK_LIMITS } from "../payment-node";
 import { getT } from "@/lib/i18n/translate";
 import * as appointmentRuntime from "../appointment-runtime";
@@ -70,17 +75,60 @@ export async function sendPaymentLinkText(run: FlowRunRow, node: FlowNodeRow, ur
   return whatsapp_message_id;
 }
 
+type StartedPayment = { kind: "waiting"; expiresAt: string | null } | { kind: "next"; outcome: PaymentOutcome; key: string | null };
+
+/**
+ * The step's "pay in chat" half (v2.1-c): asks for the payment inside the
+ * WhatsApp chat. `fallback` says the payment link is used instead, and why.
+ * An unclear send waits like an unclear link send: no link goes out beside it.
+ */
+async function startPayInChat(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, charge: {
+  amountMinor: number; currency: string; order: FlowOrder | null; description: string | null; message: string; expireBy: Date;
+}): Promise<StartedPayment | { kind: "fallback"; reason: string }> {
+  const cfg = node.config as unknown as PaymentLinkNodeConfig;
+  const { order } = charge;
+  const asked = await requestPayInChat({
+    accountId: run.account_id,
+    conversationId: run.conversation_id!,
+    referenceId: flowPayInChatReference(run.id, node.node_key, run.transition_seq ?? 0),
+    orderId: order?.orderId ?? null,
+    flowRunId: run.id,
+    nodeKey: node.node_key,
+    currency: charge.currency,
+    bill: order
+      ? orderBill(order.bill, order.lines, charge.amountMinor, getT("Storefront.payment")("linkDescription", { reference: orderReference(order.orderId) }))
+      : { amountMinor: charge.amountMinor, description: charge.description },
+    message: charge.message.trim() || getT("Validation.payments")("wp_flow_default_body"),
+    expireBy: charge.expireBy,
+    beneficiary: order ? orderBeneficiary(order.shippingAddress, order.contactName) : null,
+  });
+  if (asked.kind === "use_link") return { kind: "fallback", reason: asked.reason };
+  const ids = { whatsapp_pay_request_id: asked.request?.id ?? null, method: "pay_in_chat" };
+  const status = asked.kind === "settled" ? asked.status : asked.request?.status ?? "unknown";
+  // Clears an earlier payment step's link: it must not be offered (or re-sent on a reprompt) beside this request.
+  await setRunVars(db, run, { payment_method: "pay_in_chat", payment_link_url: "", payment_link_id: "", payment_status: status, ...(asked.request ? { payment_request_id: asked.request.id } : {}) });
+  if (asked.kind === "settled") {
+    const event = asked.outcome === "paid" ? "payment_received" : asked.outcome === "expired" ? "payment_expired" : "error";
+    await logEvent(db, run.id, event, node.node_key, { ...ids, status });
+    return { kind: "next", outcome: asked.outcome, key: paymentPortFor(cfg, asked.outcome) };
+  }
+  if (asked.kind === "sent") await logEvent(db, run.id, "payment_link_sent", node.node_key, ids);
+  else await logEvent(db, run.id, "error", node.node_key, { ...ids, reason: "pay_in_chat_send_uncertain" });
+  return { kind: "waiting", expiresAt: asked.request?.expires_at ?? charge.expireBy.toISOString() };
+}
+
 /**
  * Creates (or, on a replay, finds) the step's link and sends it. Returns
  * "waiting" once the link is out, or the port to continue at. A create with
  * an unknown outcome goes to the failed port and stays 'unknown' on the
  * payments page for reconciliation; it is never created again here.
+ * A step set to pay in chat tries that first and uses the link as fallback.
  */
 export async function startPaymentLinkNode(
   db: AdminClient,
   run: FlowRunRow,
   node: FlowNodeRow,
-): Promise<{ kind: "waiting"; expiresAt: string | null } | { kind: "next"; outcome: PaymentOutcome; key: string | null }> {
+): Promise<StartedPayment> {
   const cfg = node.config as unknown as PaymentLinkNodeConfig;
   const fail = async (reason: string, status = "failed") => {
     await setRunVars(db, run, { payment_status: status }).catch(() => undefined);
@@ -92,11 +140,13 @@ export async function startPaymentLinkNode(
   let amountMinor: number;
   let currency = cfg.currency;
   let orderId: string | null = null;
+  let order: FlowOrder | null = null;
   if (cfg.link_order === true) {
     // Charge the run's order for what is still due (design E2): never a Meta price while checkout is on.
     const due = await flowOrderDue(run.account_id, run.contact_id, run.vars.order_id);
     if (due.kind === "refused") return fail(`payment_link_${due.reason}`);
     ({ amountMinor, currency, orderId } = due);
+    order = due;
   } else {
     try {
       amountMinor = parseMoney(interpolateVars(String(cfg.amount ?? ""), run.vars, ws), cfg.currency);
@@ -105,6 +155,16 @@ export async function startPaymentLinkNode(
     }
   }
   const expireBy = new Date(Date.now() + (await paymentLinkExpiryMinutes(db, run, cfg)) * 60_000);
+  const description = interpolateOptionalVars(cfg.description, run.vars, ws) || null;
+  const referenceId = flowPaymentReference(run.id, node.node_key, run.transition_seq ?? 0);
+  let fallbackReason: string | null = null;
+  // A replay after a fallback stays on the link it already made.
+  if (cfg.method === "pay_in_chat" && (await runChannel(run)) === "whatsapp" && !(await findLinkByReference(run.account_id, referenceId))) {
+    const message = interpolateVars(cfg.message ?? "", run.vars, await textValues(run, cfg.message ?? ""));
+    const started = await startPayInChat(db, run, node, { amountMinor, currency, order, description, message, expireBy });
+    if (started.kind !== "fallback") return started;
+    fallbackReason = started.reason;
+  }
   let link: Awaited<ReturnType<typeof createPaymentLinkRecord>>["link"];
   try {
     ({ link } = await createPaymentLinkRecord({
@@ -112,19 +172,19 @@ export async function startPaymentLinkNode(
       actor: { kind: "bot" },
       amountMinor,
       currency,
-      description: interpolateOptionalVars(cfg.description, run.vars, ws) || null,
+      description,
       conversationId: run.conversation_id,
       contactId: run.contact_id,
       orderId,
       flowRunId: run.id,
       nodeKey: node.node_key,
       expireBy,
-      referenceId: flowPaymentReference(run.id, node.node_key, run.transition_seq ?? 0),
+      referenceId,
     }));
   } catch (err) {
     return fail(err instanceof PaymentLinkError ? `payment_link_${err.code}` : "payment_link_failed");
   }
-  await setRunVars(db, run, { payment_link_id: link.id, payment_status: link.status, ...(link.short_url ? { payment_link_url: link.short_url } : {}) });
+  await setRunVars(db, run, { payment_link_id: link.id, payment_status: link.status, ...(cfg.method === "pay_in_chat" || run.vars.payment_method ? { payment_method: "link" } : {}), ...(link.short_url ? { payment_link_url: link.short_url } : {}) });
   const settled = flowOutcomeFor(link.status);
   if (settled === "paid" || settled === "expired") {
     // A replay after the link already settled: continue as the webhook would have.
@@ -135,7 +195,10 @@ export async function startPaymentLinkNode(
   if (!link.short_url || !(link.status === "created" || link.status === "partially_paid")) return fail("payment_link_unknown", link.status);
   try {
     const whatsapp_message_id = await sendPaymentLinkText(run, node, link.short_url, run.reprompt_count);
-    await logEvent(db, run.id, "payment_link_sent", node.node_key, { payment_link_id: link.id, whatsapp_message_id });
+    await logEvent(db, run.id, "payment_link_sent", node.node_key, {
+      payment_link_id: link.id, whatsapp_message_id,
+      ...(fallbackReason ? { fallback_from: "pay_in_chat", fallback_reason: fallbackReason } : {}),
+    });
   } catch (err) {
     if (err instanceof Error && err.name === "UncertainDispatchError") {
       // The message may have reached the customer, so wait for the payment rather than move on.
@@ -149,6 +212,15 @@ export async function startPaymentLinkNode(
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** The run's order as the payment step charges it, with what a pay in chat bill shows (v2.1-c). */
+export interface FlowOrder {
+  orderId: string;
+  bill: BillOrder;
+  lines: BillLine[];
+  shippingAddress: unknown;
+  contactName: string | null;
+}
+
 /**
  * What a payment_link step with link_order charges: the order's total minus
  * what was already paid, in the order's currency. A server-priced order uses
@@ -160,14 +232,17 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]
  * customer's order reads as no order at all.
  */
 export async function flowOrderDue(accountId: string, contactId: string, orderVar: unknown): Promise<
-  { kind: "due"; amountMinor: number; currency: string; orderId: string } | { kind: "refused"; reason: string }> {
+  ({ kind: "due"; amountMinor: number; currency: string } & FlowOrder) | { kind: "refused"; reason: string }> {
   if (typeof orderVar !== "string" || !UUID_RE.test(orderVar)) return { kind: "refused", reason: "no_order" };
   return withTenant({ accountId, role: "owner" }, async (tx) => {
-    const [order] = await tx.$queryRaw<{ status: string; currency: string; subtotal_minor: bigint; total_minor: bigint | null;
-      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string }[]>`
-      SELECT status,currency,subtotal_minor,total_minor,amount_paid_minor,priced_at,payment_method FROM orders
+    const [order] = await tx.$queryRaw<({ status: string; source: string; currency: string; subtotal_minor: bigint; total_minor: bigint | null;
+      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string; shipping_address: unknown } & BillOrder)[]>`
+      SELECT status,source,currency,subtotal_minor,total_minor,amount_paid_minor,priced_at,payment_method,
+        tax_minor,shipping_minor,cod_fee_minor,tax_inclusive,shipping_address FROM orders
       WHERE account_id=${accountId}::uuid AND id=${orderVar}::uuid AND contact_id=${contactId}::uuid`;
     if (!order) return { kind: "refused" as const, reason: "no_order" };
+    // A connected store's order (an event trigger can hand one to a flow) is paid in that store.
+    if (isStoreOrderSource(order.source)) return { kind: "refused" as const, reason: "order_closed" };
     if (!["new", "confirmed", "awaiting_payment"].includes(order.status)) return { kind: "refused" as const, reason: "order_closed" };
     // A cash-on-delivery order takes no online link: the courier (or staff, as cash) collects it.
     if (order.payment_method === "cod") return { kind: "refused" as const, reason: "order_closed" };
@@ -179,7 +254,11 @@ export async function flowOrderDue(accountId: string, contactId: string, orderVa
     const total = minorFromDb(order.total_minor ?? order.subtotal_minor) ?? 0;
     const amountMinor = total - (minorFromDb(order.amount_paid_minor) ?? 0);
     if (amountMinor <= 0) return { kind: "refused" as const, reason: "order_nothing_due" };
-    return { kind: "due" as const, amountMinor, currency: order.currency, orderId: orderVar };
+    const lines = await tx.$queryRaw<BillLine[]>`SELECT name,unit_price_minor,quantity FROM order_items
+      WHERE account_id=${accountId}::uuid AND order_id=${orderVar}::uuid ORDER BY id LIMIT 51`;
+    const [contact] = await tx.$queryRaw<{ name: string | null }[]>`SELECT name FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    return { kind: "due" as const, amountMinor, currency: order.currency, orderId: orderVar, bill: order, lines,
+      shippingAddress: order.shipping_address, contactName: contact?.name ?? null };
   }, getWorkerPrisma());
 }
 
@@ -219,9 +298,11 @@ export async function resumePaymentLinkRun(args: {
   const run = data as FlowRunRow | null;
   if (!run || run.status !== "active" || run.delay_until) return "stale";
   const seq = run.transition_seq ?? 0;
-  const due = run.current_node_key === args.nodeKey && flowPaymentReference(run.id, args.nodeKey, seq) === args.referenceId;
-  const claimedEarlier = !due && seq > 0 && run.reprompt_count === 0 &&
-    flowPaymentReference(run.id, args.nodeKey, seq - 1) === args.referenceId;
+  // The step's link, or its request to pay in the chat: whichever it made for this transition.
+  const ofTransition = (n: number) => flowPaymentReference(run.id, args.nodeKey, n) === args.referenceId
+    || flowPayInChatReference(run.id, args.nodeKey, n) === args.referenceId;
+  const due = run.current_node_key === args.nodeKey && ofTransition(seq);
+  const claimedEarlier = !due && seq > 0 && run.reprompt_count === 0 && ofTransition(seq - 1);
   if (!due && !claimedEarlier) return "stale";
   const { flow, nodes } = await loadRunGraph(db, run);
   const node = nodes.get(args.nodeKey);
@@ -245,6 +326,11 @@ export async function resumePaymentLinkRun(args: {
     await endRun(db, run.id, "cancelled", "bot_paused_during_wait");
     return "resumed";
   }
+  // v1.1-i: opted out of every automated message while the run waited.
+  if (await automatedConsentRefusal(run.account_id, { conversationId: run.conversation_id }, "automated")) {
+    await endRun(db, run.id, "cancelled", "contact_opted_out");
+    return "resumed";
+  }
   if (claimedEarlier) {
     await advanceFromNodeKey(db, run, next!, nodes);
     return "resumed";
@@ -265,6 +351,20 @@ export async function resumePaymentLinkRun(args: {
   await logEvent(db, run.id, event, args.nodeKey, { status: args.status });
   await advanceFromNodeKey(db, run, next, nodes);
   return "resumed";
+}
+
+/** A payment that settled before the run started waiting found no waiting run: catch up now (link or pay in chat). */
+export async function catchUpPaymentStep(run: FlowRunRow, node: FlowNodeRow): Promise<void> {
+  const seq = run.transition_seq ?? 0;
+  const referenceId = flowPaymentReference(run.id, node.node_key, seq);
+  const link = await findLinkByReference(run.account_id, referenceId).catch(() => null);
+  const outcome = link ? flowOutcomeFor(link.status) : null;
+  if (link && outcome) {
+    await resumePaymentLinkRun({ accountId: run.account_id, runId: run.id, nodeKey: node.node_key, referenceId, outcome, status: link.status });
+  } else if (!link && (node.config as unknown as PaymentLinkNodeConfig).method === "pay_in_chat") {
+    const request = await findPayRequestByReference(run.account_id, flowPayInChatReference(run.id, node.node_key, seq)).catch(() => null);
+    if (request) await resumeFlowForPayRequest(request);
+  }
 }
 
 // ============================================================

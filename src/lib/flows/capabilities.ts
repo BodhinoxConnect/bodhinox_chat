@@ -9,6 +9,7 @@ import { shiprocketDisabled } from '@/lib/fulfilment/shiprocket-client';
 import { zoomEnabled } from '@/lib/meetings/config';
 import { googleSheetsEnabled } from '@/lib/integrations/google-sheets/config';
 import type { WorkspaceCapabilities } from './node-registry';
+import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
 interface CapabilityRow {
   payments: boolean;
@@ -30,7 +31,7 @@ interface CapabilityRow {
 export async function readWorkspaceCapabilities(tx: TenantTransaction, accountId: string,
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceCapabilities> {
   const [row] = await tx.$queryRaw<CapabilityRow[]>(Prisma.sql`SELECT
-    EXISTS (SELECT 1 FROM payment_providers WHERE account_id=${accountId}::uuid) AS payments,
+    EXISTS (SELECT 1 FROM payment_providers WHERE account_id=${accountId}::uuid AND provider = ANY(${enabledLinkProviderNames(env)}::text[])) AS payments,
     EXISTS (SELECT 1 FROM appointment_services WHERE account_id=${accountId}::uuid AND archived_at IS NULL) AS appointments,
     EXISTS (SELECT 1 FROM ai_configs WHERE account_id=${accountId}::uuid AND is_active) AS ai,
     EXISTS (SELECT 1 FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status='active'

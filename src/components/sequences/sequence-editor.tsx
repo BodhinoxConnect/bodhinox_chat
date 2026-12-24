@@ -13,13 +13,13 @@
 // Apple's way: one large title, Rename / Pause / Delete in the "more" menu,
 // deletes confirmed in the in-app dialog. AU11: the messages are a timeline
 // table (when, Sent, Clicks, Open rate, CTR, the on/off switch, a ⋮ menu for
-// move and remove) ending in "+ Message", which opens the add sheet; the
+// move and remove) ending in "Add message", which opens the add sheet; the
 // window and joining notes sit behind the heading's info button.
 
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, Loader2, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ChevronLeft, ArrowUp, Loader2, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
@@ -37,6 +37,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
@@ -151,9 +152,9 @@ export function SequenceEditor({ id }: { id: string }) {
   };
 
   return (
-    <div className="space-y-6">
-      <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm">
-        <ArrowLeft className="size-3.5" />
+    <div data-support-area="automation.sequence-editor" className="space-y-6">
+      <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm max-lg:hidden">
+        <ChevronLeft className="size-3.5" />
         {t('back')}
       </Link>
       <PageHeader
@@ -209,7 +210,7 @@ export function SequenceEditor({ id }: { id: string }) {
             <span className="text-right">{t('ctr')}</span>
             <span className="text-right">{t('active')}</span>
           </div>
-          <ol className="divide-border divide-y" aria-label={t('messages')}>
+          <ol data-support-area="automation.sequence-editor.messages" className="divide-border divide-y" aria-label={t('messages')}>
             {sequence.items.length === 0 && <li className="text-muted-foreground px-4 py-6 text-center text-sm">{t('emptyMessages')}</li>}
             {sequence.items.map((item, index) => (
               <MessageRow key={item.id} t={t} item={item} index={index} count={ids.length} canEdit={canEdit} busy={busy}
@@ -228,10 +229,10 @@ export function SequenceEditor({ id }: { id: string }) {
           </ol>
           {canAdd && (
             <div className="border-border border-t px-2 py-1.5">
-              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={t('addMessageButton')}
+              <Button type="button" variant="ghost" size="sm" disabled={busy}
                 className="text-primary min-h-11 sm:min-h-8" onClick={() => (whatsapp ? setStepSheet('new') : setAdding(true))}>
                 <Plus className="size-4" />
-                {t('addMessage')}
+                {t('addMessageButton')}
               </Button>
             </div>
           )}
@@ -250,7 +251,7 @@ export function SequenceEditor({ id }: { id: string }) {
           onAddExisting={(flowId) => run(() => sequenceApi.addExisting(id, flowId))} />
       )}
       {renaming && (
-        <RenameSheet t={t} name={sequence.name} busy={busy} onClose={() => setRenaming(false)}
+        <RenameDialog t={t} name={sequence.name} busy={busy} onClose={() => setRenaming(false)}
           onSave={(name) => run(() => sequenceApi.update(id, { name }))} />
       )}
 
@@ -509,7 +510,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
   );
 }
 
-function RenameSheet({ t, name, busy, onClose, onSave }: {
+function RenameDialog({ t, name, busy, onClose, onSave }: {
   t: T; name: string; busy: boolean; onClose: () => void; onSave: (name: string) => Promise<boolean>;
 }) {
   const [value, setValue] = useState(name);
@@ -519,24 +520,24 @@ function RenameSheet({ t, name, busy, onClose, onSave }: {
     if (trimmed && (await onSave(trimmed))) onClose();
   };
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right" size="sm">
-        <form onSubmit={(e) => void submit(e)} className="flex h-full flex-col">
-          <SheetHeader>
-            <SheetTitle>{t('rename')}</SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 space-y-1.5 px-4">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-sm">
+        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>{t('rename')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
             <Label htmlFor="sequence-rename">{t('name')}</Label>
             <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
               onChange={(e) => setValue(e.target.value)} />
           </div>
-          <SheetFooter className="flex-row justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" disabled={busy || !value.trim()}>{t('save')}</Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -577,7 +578,7 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
   };
 
   return (
-    <section className="space-y-2" aria-labelledby="sequence-subscribers-title">
+    <section data-support-area="automation.sequence-editor.subscribers" className="space-y-2" aria-labelledby="sequence-subscribers-title">
       <h2 id="sequence-subscribers-title" className="text-foreground text-base font-semibold">{t('subscribersTitle')}</h2>
         {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} className="py-4" />}
         {!rows && !failed && <PageLoading rows={2} />}

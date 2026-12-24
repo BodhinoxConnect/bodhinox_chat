@@ -28,11 +28,13 @@ import {
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
 import { insertAccountWithSlug } from '@/lib/account/account-slug';
 import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
 import { appOrigin, randomToken } from './csrf';
 import { AuthError } from './errors';
 import { hashPassword, verifyPassword } from './password';
+import { setAuditIp } from './request-ip';
 import { safeNextPath } from './callback';
 import {
   assertTermsAccepted,
@@ -40,8 +42,12 @@ import {
   issueSession,
   joinInvitedWorkspace,
   lockOpenInvitation,
-  type IssuedSession,
+  type IssueSessionOptions,
+  type NewSession,
 } from './service';
+import { startCodeChallenge } from './mfa';
+import { verifiedMethod, type MfaMethod } from './mfa-policy';
+import type { SignInClient } from './device-trust';
 import type { AuthContext } from './session';
 
 export const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
@@ -350,8 +356,8 @@ export async function completeGoogleFlow(
 /** The shared session issuer, with Google's error codes and audit action. */
 function issueGoogleSession(
   userId: string,
-  options: { mfaCode?: string; userAgent?: string | null }
-): Promise<IssuedSession> {
+  options: Pick<IssueSessionOptions, 'mfaCode' | 'userAgent' | 'ip' | 'client'>
+): Promise<NewSession> {
   return issueSession(userId, {
     ...options,
     method: 'google',
@@ -360,12 +366,7 @@ function issueGoogleSession(
     refuseWorkspace: () => new GoogleOidcError('google_no_workspace'),
   });
 }
-async function hasMfa(userId: string): Promise<boolean> {
-  const rows = await getAuthPrisma().$queryRaw<{ id: string }[]>`
-    SELECT id FROM auth_mfa_factors WHERE user_id=${userId}::uuid AND verified_at IS NOT NULL`;
-  return !!rows[0];
-}
-async function createGoogleUser(identity: GoogleIdentity, invite: string | null, termsVersion: string | null = null): Promise<string> {
+async function createGoogleUser(identity: GoogleIdentity, invite: string | null, termsVersion: string | null = null, ip: string | null = null): Promise<string> {
   // Only while TERMS_VERSION is set: a new identity must have accepted it on the sign-up page.
   let terms: string | null;
   try {
@@ -394,6 +395,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
       VALUES(${userId}::uuid,${identity.email},${fullName},${passwordHash},NOW(),false,${terms},${terms ? new Date() : null}::timestamptz)
       ON CONFLICT(email) DO NOTHING RETURNING id`;
     if (!inserted[0]) return false;
+    await setAuditIp(tx, ip);
     if (invite) {
       let locked;
       try {
@@ -417,6 +419,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
     await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${userId}::uuid,${fullName},${identity.email},${accountId}::uuid,'owner')`;
     // NEW_WORKSPACE_PLAN, else a one-per-person trial or the lowest plan (never the unrestricted default).
     await assignInitialPlan(tx, accountId, userId);
+    await seedOwnerAlertPreferences(tx, accountId, userId);
     const linked = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO auth_identities(user_id,provider,subject,email) VALUES(${userId}::uuid,'google',${identity.subject},${identity.email})
       ON CONFLICT DO NOTHING RETURNING id`;
@@ -432,15 +435,16 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 }
 
 export type GoogleSignInResult =
-  | { kind: 'session'; session: IssuedSession; created: boolean; joinedInvite: boolean }
-  | { kind: 'mfa'; userId: string };
+  | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
+  /** `sent`: for a second step by email or WhatsApp, whether the code is on its way. */
+  | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
   userAgent: string | null,
   /** Invitation link token from the sign-in flow: a new identity joins that workspace. */
   invite: string | null = null,
   /** From the flow cookie: the terms version accepted before a new sign-up (only checked while TERMS_VERSION is set). */
-  options: { termsVersion?: string | null } = {}
+  options: { termsVersion?: string | null; ip?: string | null; client?: SignInClient } = {}
 ): Promise<GoogleSignInResult> {
   try {
     await enforceAuthRateLimit('google-login', identity.subject);
@@ -461,13 +465,15 @@ export async function signInWithGoogle(
       SELECT id FROM auth_users WHERE email=${identity.email}`;
     // Never link on an email match: sign in with the password, then link from settings.
     if (existing[0]) throw new GoogleOidcError('google_link_required');
-    userId = await createGoogleUser(identity, invite, options.termsVersion ?? null);
+    userId = await createGoogleUser(identity, invite, options.termsVersion ?? null, options.ip ?? null);
     created = true;
   }
-  if (await hasMfa(userId)) return { kind: 'mfa', userId };
+  const method = await verifiedMethod(userId);
+  if (method === 'email' || method === 'whatsapp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId) };
+  if (method) return { kind: 'mfa', userId, method };
   return {
     kind: 'session',
-    session: await issueGoogleSession(userId, { userAgent }),
+    session: await issueGoogleSession(userId, { userAgent, ip: options.ip, client: options.client }),
     created,
     joinedInvite: created && !!invite,
   };
@@ -485,18 +491,34 @@ export function sealPendingMfa(pending: PendingMfa, config: GoogleConfig): strin
 export async function completeGooglePendingMfa(
   pending: (PendingMfa & { jti?: unknown }) | null,
   mfaCode: string,
-  userAgent: string | null
-): Promise<IssuedSession> {
+  userAgent: string | null,
+  ip?: string | null,
+  client?: SignInClient
+): Promise<NewSession> {
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa', jti, 5, MFA_TTL_SECONDS);
+  await enforceAuthRateLimit('login', userId);
+  return issueGoogleSession(userId, { mfaCode, userAgent, ip, client });
+}
+function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): { userId: string; jti: string } {
   if (!pending || typeof pending.userId !== 'string' || typeof pending.jti !== 'string')
     throw new AuthError('Sign in with Google again', 401, 'google_expired');
-  await enforceAuthRateLimit('google-mfa', pending.jti, 5, MFA_TTL_SECONDS);
-  await enforceAuthRateLimit('login', pending.userId);
-  return issueGoogleSession(pending.userId, { mfaCode, userAgent });
+  return { userId: pending.userId, jti: pending.jti };
+}
+/**
+ * "Send a new code" on that second step (v1.4-q); false for someone with an authenticator. Its own limit:
+ * asking for a code does not use up the tries to enter one.
+ */
+export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null): Promise<boolean> {
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa-resend', jti, 5, MFA_TTL_SECONDS);
+  return startCodeChallenge(userId);
 }
 
 export async function linkGoogleIdentity(
   context: Pick<AuthContext, 'userId' | 'accountId' | 'sessionId'>,
-  identity: GoogleIdentity
+  identity: GoogleIdentity,
+  ip?: string | null
 ): Promise<void> {
   await getAuthPrisma().$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM auth_users WHERE id=${context.userId}::uuid FOR UPDATE`;
@@ -512,13 +534,15 @@ export async function linkGoogleIdentity(
     if (rows.some((row) => row.user_id === context.userId))
       throw new GoogleOidcError('google_already_linked');
     await tx.$executeRaw`INSERT INTO auth_identities(user_id,provider,subject,email) VALUES(${context.userId}::uuid,'google',${identity.subject},${identity.email})`;
+    await setAuditIp(tx, ip);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${context.accountId}::uuid,${context.userId}::uuid,'auth.google_linked',${context.sessionId},'{}'::jsonb)`;
   });
 }
 export async function unlinkGoogleIdentity(
   context: Pick<AuthContext, 'userId' | 'accountId' | 'sessionId'>,
-  currentPassword: string
+  currentPassword: string,
+  ip?: string | null
 ): Promise<boolean> {
   return getAuthPrisma().$transaction(async (tx) => {
     const users = await tx.$queryRaw<{ password_hash: string }[]>`
@@ -527,9 +551,11 @@ export async function unlinkGoogleIdentity(
     if (!users[0] || !(await verifyPassword(users[0].password_hash, currentPassword)))
       throw new AuthError('Current password is incorrect', 401, 'current_password_invalid');
     const removed = await tx.$executeRaw`DELETE FROM auth_identities WHERE user_id=${context.userId}::uuid AND provider='google'`;
-    if (removed)
+    if (removed) {
+      await setAuditIp(tx, ip);
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${context.accountId}::uuid,${context.userId}::uuid,'auth.google_unlinked',${context.sessionId},'{}'::jsonb)`;
+    }
     return removed > 0;
   });
 }

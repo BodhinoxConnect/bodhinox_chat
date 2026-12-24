@@ -8,6 +8,7 @@ import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
@@ -15,8 +16,13 @@ import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
-import { isCurrencyCode } from './money';
+import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
+import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
+import { isCurrencyCode } from './money';
+import { isVariableMap, PAYLOAD_FIELD as FIELD } from './variable-map';
+
+export { isVariableMap };
 
 /**
  * Store events (Shopify, WooCommerce) → WhatsApp template sends.
@@ -38,6 +44,13 @@ import { formatMoney } from '@/lib/format/money';
  *    i.e. marketing needs marketingConsent === true, or an existing contact
  *    that has not opted out and was not refused by the store.
  *  - utility / transactional templates go to any contact that is not blocked.
+ *
+ * Series (v1.4-c, COMMERCE_FOLLOWUPS_ENABLED): an abandoned checkout may have reminders 2 and 3 (event-followups.ts). The
+ * same job carries `step`; each step has its own intent and is queued only in the transaction that records the step
+ * before it as sent. An order, opt-out, block, agent takeover, a newer checkout of the same contact or a rule switched off
+ * stops the rest; a failed or unclear step ends the series and is never re-sent by itself.
+ *
+ * WooCommerce carts (v1.4-c) carry `cart_seen_at`: the first reminder waits the rule's delay from the last snapshot.
  */
 
 export const COMMERCE_EVENT_JOB = 'commerce.event_send';
@@ -51,7 +64,8 @@ export type CommerceEventStatus = 'received' | 'scheduled' | 'sent' | 'skipped' 
 export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
-  | 'contact_missing' | 'provider_rejected' | 'outcome_unknown';
+  | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
+  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;
@@ -70,14 +84,18 @@ export interface RecordCommerceEventInput {
    * Keys are snake_case, values scalars; nested values and extra keys are
    * dropped. For checkout_abandoned include `checkout_token`, and include the
    * same `checkout_token` on the order events of a completed checkout.
+   * `order_created_at` and `consent_at` (ISO, when known) date the marketing
+   * answer: the order's own time, and the store's date of the answer itself.
    */
   payload: Record<string, unknown>;
   /** International format with a leading +. */
   phone?: string | null;
   name?: string | null;
   email?: string | null;
-  /** The store's marketing consent for this customer, when it reports one. */
+  /** The store's marketing consent for this customer, when it reports one. A caller may pass false for "unknown" (opt-in only). */
   marketingConsent?: boolean | null;
+  /** True only when the buyer said no in this very delivery. Only this ends a yes already recorded for the same event. */
+  marketingDeclined?: boolean;
 }
 
 export interface RecordCommerceEventResult {
@@ -90,7 +108,6 @@ export interface RecordCommerceEventResult {
 }
 
 const MAX_FIELDS = 50;
-const FIELD = /^[a-z][a-z0-9_]{0,63}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Keeps flat scalar fields only and adds a formatted `<x>` beside each `<x>_minor` amount. */
@@ -113,12 +130,6 @@ export function minimiseCommercePayload(payload: Record<string, unknown>, name?:
     }
   }
   return out;
-}
-
-/** Validates a rule's variable map: {"1": "order_number", …}, indexes 1..20, field names. */
-export function isVariableMap(value: unknown): value is Record<string, string> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.entries(value).every(([k, v]) => /^([1-9]|1\d|20)$/.test(k) && typeof v === 'string' && FIELD.test(v));
 }
 
 /** Positional body values for the template: variable N gets payload[map[N]]; gaps and blanks become "-". */
@@ -222,6 +233,11 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
     const [existing] = await tx.$queryRaw<{ id: string; status: CommerceEventStatus; reason: string | null; contact_id: string | null; scheduled_for: Date | null }[]>`
       SELECT id,status,reason,contact_id,scheduled_for FROM commerce_events WHERE account_id=${input.accountId}::uuid AND dedupe_key=${dedupeKey}`;
     if (!existing) throw new Error('Commerce event could not be recorded');
+    // The buyer took the yes back (say, unticked the box of a checkout already recorded). A repeat that says nothing about
+    // consent leaves it, and a later yes changes nothing.
+    if (input.marketingDeclined) await tx.$executeRaw`UPDATE commerce_events SET marketing_consent=false,
+        payload=payload || jsonb_build_object('consent_at', ${payload.consent_at ?? new Date().toISOString()}::text)
+      WHERE id=${existing.id}::uuid AND account_id=${input.accountId}::uuid AND marketing_consent`;
     return { eventId: existing.id, duplicate: true, status: existing.status, reason: existing.reason, contactId: existing.contact_id, scheduledFor: existing.scheduled_for };
   }
   const eventId = inserted[0].id;
@@ -251,7 +267,11 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
     VALUES(${COMMERCE_EVENT_JOB},${input.accountId}::uuid,${JSON.stringify({ eventId })}::jsonb,${`commerce:${eventId}`},${scheduledFor})
     ON CONFLICT(dedupe_key) DO NOTHING`;
-  return finish('scheduled', null, scheduledFor);
+  const result = await finish('scheduled', null, scheduledFor);
+  // WooCommerce carts do this, and more, in cart-process.ts (keepNewestCart).
+  if (input.source === 'shopify' && input.event === 'checkout_abandoned' && contactId && commerceFollowupsEnabled())
+    await keepNewestSeriesTx(tx, input.accountId, input.source, contactId, eventId);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -261,13 +281,82 @@ type EventRow = {
   id: string; source: CommerceSource; event: CommerceEventName; status: CommerceEventStatus; payload: CommerceEventPayload;
   contact_id: string | null; created_at: Date; marketing_consent: boolean | null; created_contact_id: string | null;
 };
-type RuleRow = { enabled: boolean; template_name: string; template_language: string | null; whatsapp_config_id: string | null; variable_map: unknown };
+type RuleRow = {
+  enabled: boolean; template_name: string; template_language: string | null; whatsapp_config_id: string | null; variable_map: unknown;
+  delay_minutes: number; followups: unknown;
+};
 
-async function settle(accountId: string, eventId: string, status: CommerceEventStatus, reason: CommerceEventReason | null) {
-  // An admin's resolution is final; the job never overwrites it.
-  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+/**
+ * Records a step's result: step 1 on the event, steps 2 and 3 on their own row. Returns the rows changed.
+ * An admin's resolution is final. A stop that arrived during the send made the step 'skipped' and is never lost: a message that went
+ * out is still recorded as sent, an unclear one is open for review with the stop kept as stopSeriesTx keeps it, anything else leaves the stop.
+ */
+async function settleTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, status: CommerceEventStatus, reason: CommerceEventReason | null): Promise<number> {
+  const from = status === 'sent' || status === 'scheduled' ? ['scheduled', 'skipped'] : ['scheduled'];
+  if (step > 1) return tx.$executeRaw`
+    UPDATE commerce_event_followups SET status=${status},reason=${status === 'scheduled' ? Prisma.sql`COALESCE(reason,${reason})` : reason},settled_at=${status === 'scheduled' ? null : new Date()}
+    WHERE event_id=${eventId}::uuid AND account_id=${accountId}::uuid AND step=${step}::smallint AND status=ANY(${from}::text[])`;
+  if (status === 'scheduled') {
+    // Locked first: a stop is either seen here, or waits and then finds the event unclear.
+    await tx.$queryRaw`SELECT id FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`INSERT INTO commerce_event_followups(account_id,event_id,step,status,reason,scheduled_for,settled_at)
+      SELECT account_id,id,2,'skipped',reason,now(),now() FROM commerce_events
+      WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND status='skipped' AND resolved_at IS NULL
+      ON CONFLICT DO NOTHING`;
+  }
+  return tx.$executeRaw`
     UPDATE commerce_events SET status=${status},reason=${reason}
-    WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`, getWorkerPrisma());
+    WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL AND status=ANY(${from}::text[])`;
+}
+
+const followupRows = (tx: TenantTransaction, accountId: string, eventId: string) => tx.$queryRaw<{ step: number; status: string; reason: string | null }[]>`
+  SELECT step,status,reason FROM commerce_event_followups WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid`;
+
+/** Records a step as sent and queues the next one, when there is one, in the same transaction. */
+async function settleSentAndQueueNext(accountId: string, eventId: string, step: number): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const series = commerceFollowupsEnabled();
+    // Locks in this order: the contact's series, the rule (so a switch-off waits and then finds the row added here), the event.
+    const [of] = series ? await tx.$queryRaw<{ contact_id: string | null }[]>`
+      SELECT contact_id FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid` : [];
+    if (of?.contact_id) await lockSeriesTx(tx, accountId, of.contact_id);
+    const [rule] = series ? await tx.$queryRaw<{ followups: unknown; newer: boolean }[]>`
+      SELECT r.followups, EXISTS (SELECT 1 FROM commerce_events n WHERE n.account_id=e.account_id AND n.contact_id=e.contact_id AND n.source=e.source
+          AND n.event=e.event AND n.status IN ('scheduled','sent') AND (n.created_at,n.id)>(e.created_at,e.id)) AS newer
+      FROM commerce_events e
+      JOIN commerce_event_rules r ON r.account_id=e.account_id AND r.source=e.source AND r.event=e.event
+      WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled
+      FOR SHARE OF r` : [];
+    // Stopped while this reminder was on its way or unclear (the cart was emptied, the store disconnected): no more reminders.
+    // A stop takes the same lock on the event, so it is either seen here or finds the row added here.
+    const [event] = series ? await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE` : [];
+    const rows = series ? await followupRows(tx, accountId, eventId) : [];
+    const stopped = event?.status === 'skipped' || rows.some((r) => r.step === step && r.status === 'skipped') || stoppedWhileUnclear(rows, step) !== null;
+    const updated = await settleTx(tx, accountId, eventId, step, 'sent', null);
+    // One series per contact: the newest checkout has its own.
+    if (!updated || !rule || stopped || rule.newer) return;
+    const next = parseFollowups(rule.followups)[step - 1];
+    if (next) await queueFollowupTx(tx, { accountId, eventId, step: step + 1, delayMinutes: next.delay_minutes, jobType: COMMERCE_EVENT_JOB });
+  }, getWorkerPrisma());
+}
+
+/**
+ * True when the customer placed an order in this store since the cart began, with any token: bought on another device, or
+ * after the session ended. An older order that is only paid or sent now does not count, nor does a draft.
+ */
+async function orderedSince(tx: TenantTransaction, accountId: string, event: EventRow): Promise<boolean> {
+  if (!event.contact_id) return false;
+  const rows = await tx.$queryRaw<{ found: number }[]>`
+    SELECT 1 AS found FROM commerce_events o
+      WHERE o.account_id=${accountId}::uuid AND o.contact_id=${event.contact_id}::uuid AND o.source=${event.source}
+        AND o.event IN ('order_created','order_paid','order_fulfilled') AND o.payload->>'order_status' IS DISTINCT FROM 'checkout-draft'
+        AND o.created_at > (SELECT created_at FROM commerce_events WHERE account_id=${accountId}::uuid AND id=${event.id}::uuid)
+        AND NOT EXISTS (SELECT 1 FROM commerce_events p WHERE p.account_id=o.account_id AND p.contact_id=o.contact_id AND p.source=o.source
+          AND p.external_id=o.external_id AND p.event LIKE 'order%' AND p.payload->>'order_status' IS DISTINCT FROM 'checkout-draft'
+          AND p.created_at <= (SELECT created_at FROM commerce_events WHERE account_id=${accountId}::uuid AND id=${event.id}::uuid))
+    LIMIT 1`;
+  return rows.length > 0;
 }
 
 /** True when the abandoned checkout has since become an order. */
@@ -285,13 +374,20 @@ async function checkoutCompleted(tx: TenantTransaction, accountId: string, event
 }
 
 /**
- * Handler for COMMERCE_EVENT_JOB (payload { eventId }). Runs inside the job's
- * tenant scope (withJobScope). Only a 'scheduled' event is sent; everything
- * else is a no-op, so a redelivered job never sends twice.
+ * Handler for COMMERCE_EVENT_JOB (payload { eventId, step? }; no step = 1). Runs
+ * inside the job's tenant scope (withJobScope). Only a 'scheduled' event (or
+ * reminder row, steps 2 and 3) is sent. A 'skipped' one is never sent, only settled
+ * when an attempt had already claimed it. Everything else is a no-op, so a
+ * redelivered job never sends twice.
  */
 export async function handleCommerceEventJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   const eventId = typeof payload.eventId === 'string' && UUID.test(payload.eventId) ? payload.eventId : null;
-  if (!eventId) throw new Error('Invalid commerce event job');
+  const step = payload.step === undefined ? 1 : payload.step;
+  if (!eventId || (step !== 1 && step !== 2 && step !== 3)) throw new Error('Invalid commerce event job');
+  const intentKey = step === 1 ? `commerce:${eventId}` : followupKey(eventId, step);
+  const settle = async (status: CommerceEventStatus, reason: CommerceEventReason | null) => {
+    await withTenant({ accountId, role: 'owner' }, (tx) => settleTx(tx, accountId, eventId, step, status, reason), getWorkerPrisma());
+  };
 
   type Plan =
     | { kind: 'skip' | 'fail'; reason: CommerceEventReason }
@@ -302,20 +398,51 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     const [event] = await tx.$queryRaw<EventRow[]>`
       SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id FROM commerce_events
       WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`;
-    if (!event || event.status !== 'scheduled') return { kind: 'noop' };
+    if (!event || (step > 1 && event.status !== 'sent')) return { kind: 'noop' };
+    // An order message has no reminders, but a stop kept for it is a row here too.
+    const rows = await followupRows(tx, accountId, eventId);
+    const statusOf = (n: number) => (n === 1 ? event.status : rows.find((r) => r.step === n)?.status);
+    const status = statusOf(step);
+    if ((status !== 'scheduled' && status !== 'skipped') || (step === 3 && statusOf(2) !== 'sent')) return { kind: 'noop' };
     // A previous attempt already claimed the send (e.g. the worker crashed mid-send):
     // its intent decides the outcome, never a fresh plan that could mark it skipped.
     const [intent] = await tx.$queryRaw<{ status: string }[]>`
-      SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:commerce:${eventId}`}`;
+      SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`;
     if (intent?.status === 'accepted') return { kind: 'settled', status: 'sent', reason: null };
+    // Skipped: only a stop that arrived after a lost attempt had claimed the send leaves something to settle.
+    if (status === 'skipped' && (!intent || intent.status === 'failed')) return { kind: 'noop' };
     if (intent?.status === 'failed') return { kind: 'settled', status: 'failed', reason: 'provider_rejected' };
     if (intent) return { kind: 'settled', status: 'scheduled', reason: 'outcome_unknown' };
-    const [rule] = await tx.$queryRaw<RuleRow[]>`
-      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map FROM commerce_event_rules
+    // An admin chose "Send again" for an unclear reminder, but the series was stopped meanwhile.
+    const stop = stoppedWhileUnclear(rows, step);
+    if (stop) return { kind: 'skip', reason: stop };
+    // With its switch off, the order webhooks no longer say which cart became an order, so a queued cart reminder stops too.
+    if ((step > 1 && !commerceFollowupsEnabled()) || (event.source === 'woocommerce' && event.event === 'checkout_abandoned' && !wooCartEnabled()))
+      return { kind: 'skip', reason: 'disabled' };
+    const [saved] = await tx.$queryRaw<RuleRow[]>`
+      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map,delay_minutes,followups FROM commerce_event_rules
       WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event}`;
-    if (!rule?.enabled) return { kind: 'skip', reason: 'rule_disabled' };
-    if (event.event === 'checkout_abandoned' && (await checkoutCompleted(tx, accountId, event)))
+    if (!saved?.enabled) return { kind: 'skip', reason: 'rule_disabled' };
+    const followup = step === 1 ? null : parseFollowups(saved.followups)[step - 2];
+    if (followup === undefined) return { kind: 'skip', reason: 'rule_disabled' };
+    const rule: RuleRow = { ...saved, ...followup };
+    // Shopify's first message keeps its old rule (the same checkout only).
+    if (event.event === 'checkout_abandoned' && ((await checkoutCompleted(tx, accountId, event))
+      || ((step > 1 || event.source === 'woocommerce') && (await orderedSince(tx, accountId, event)))))
       return { kind: 'skip', reason: 'checkout_completed' };
+    // The shopper was still at the checkout after this job was planned: wait the full delay from then. Each wait needs a
+    // newer snapshot or a longer delay, so it cannot loop.
+    const seenAt = event.payload?.cart_seen_at;
+    if (step === 1 && typeof seenAt === 'number' && Number.isFinite(seenAt)) {
+      const due = new Date(seenAt * 1000 + rule.delay_minutes * 60_000);
+      if (due.getTime() > Date.now() + 60_000) {
+        await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+          VALUES(${COMMERCE_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ eventId })}::jsonb,${`commerce:${eventId}:seen:${seenAt}:${rule.delay_minutes}`},${due})
+          ON CONFLICT(dedupe_key) DO NOTHING`;
+        await tx.$executeRaw`UPDATE commerce_events SET scheduled_for=${due} WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid`;
+        return { kind: 'noop' };
+      }
+    }
     const [contact] = event.contact_id ? await tx.$queryRaw<ContactRow[]>`
       SELECT id,phone,blocked_at,opted_out_at FROM contacts WHERE id=${event.contact_id}::uuid AND account_id=${accountId}::uuid` : [];
     if (!contact) return { kind: 'skip', reason: 'contact_missing' };
@@ -343,32 +470,35 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
 
   if (plan.kind === 'noop') return;
   if (plan.kind === 'settled') {
-    await settle(accountId, eventId, plan.status, plan.reason);
+    if (plan.status === 'sent') return settleSentAndQueueNext(accountId, eventId, step);
+    await settle(plan.status, plan.reason);
     // Same as a first ambiguous attempt: the job fails and an admin reconciles.
     if (plan.reason === 'outcome_unknown') throw new UncertainDispatchError();
     return;
   }
-  if (plan.kind !== 'send') return settle(accountId, eventId, plan.kind === 'skip' ? 'skipped' : 'failed', plan.reason);
+  if (plan.kind !== 'send') return settle(plan.kind === 'skip' ? 'skipped' : 'failed', plan.reason);
 
   const { event, rule } = plan;
   const db = createAdminClient({ accountId, role: 'owner' });
   // Refusals Meta would never see are decided here, before an outbound intent exists,
   // so they are recorded as failures instead of ambiguous outcomes.
   const template = await resolveTemplateRow(db, accountId, rule.template_name, rule.template_language);
-  if (!template.row) return settle(accountId, eventId, 'failed', 'template_not_found');
+  if (!template.row) return settle('failed', 'template_not_found');
   try {
     if (templateSendRefusal(template.row, 'automation') || automationTemplateRefusal(template.row))
-      return settle(accountId, eventId, 'failed', 'template_refused');
+      return settle('failed', 'template_refused');
     assertTemplateOnNumber(template.row, { waba_id: plan.wabaId });
   } catch {
-    return settle(accountId, eventId, 'failed', 'template_refused');
+    return settle('failed', 'template_refused');
   }
   const { conversationId, contactId } = await resolveConversationByPhone(db, accountId, plan.contactPhone, null, { whatsappConfigId: plan.configId });
-  if (await botRepliesPaused(accountId, conversationId)) return settle(accountId, eventId, 'skipped', 'bot_paused');
+  // A notice about an order still goes to a chat in Spam; a reminder or a marketing template does not.
+  const orderNotice = !isMarketingSend(event.event, (template.row as { category?: string | null }).category);
+  if (await botRepliesPaused(accountId, conversationId, orderNotice)) return settle('skipped', 'bot_paused');
   const userId = await resolveAuditUserId(db, accountId);
 
   try {
-    await dispatchOnce(accountId, `commerce:${eventId}`, () => engineSendTemplate({
+    await dispatchOnce(accountId, intentKey, () => engineSendTemplate({
       accountId,
       userId,
       conversationId,
@@ -377,16 +507,18 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       language: template.language,
       params: resolveTemplateVariables(rule.variable_map, event.payload ?? {}),
       bodyValuesOnly: true,
+      ...(orderNotice ? { orderNotice: true as const } : {}),
     }));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       // Stays 'scheduled' with a reason the UI surfaces for reconciliation; never re-sent.
-      await settle(accountId, eventId, 'scheduled', 'outcome_unknown');
+      await settle('scheduled', 'outcome_unknown');
       throw error;
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
-      return settle(accountId, eventId, 'failed', 'provider_rejected');
+      return settle('failed', 'provider_rejected');
+    if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
     throw error;
   }
-  await settle(accountId, eventId, 'sent', null);
+  await settleSentAndQueueNext(accountId, eventId, step);
 }

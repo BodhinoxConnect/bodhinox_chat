@@ -150,10 +150,15 @@ function toUsageRow(r: Record<string, unknown>): AiUsageRow {
   };
 }
 
-/** One grouping of the range's usage, as the database sums it. */
+/**
+ * One grouping of the range's usage, as the database sums it and in its order. crm_platform_ai_usage has no ORDER BY for 'kind' and
+ * 'key_source', so PostgreSQL's join decides theirs: those get a fixed order here (group_key repeats in the other groupings).
+ */
 export async function platformAiUsage(range: AiUsageRange, group: AiUsageGroup): Promise<AiUsageRow[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
-    SELECT * FROM crm_platform_ai_usage(${range.from}::date, ${range.to}::date, ${group}::text)`);
+    SELECT * FROM crm_platform_ai_usage(${range.from}::date, ${range.to}::date, ${group}::text) WITH ORDINALITY
+    ORDER BY CASE WHEN ${group}::text IN ('kind','key_source')
+      THEN array_position(ARRAY['chat','embedding','platform','workspace','unknown'], group_key) END, ordinality`);
   return rows.map(toUsageRow);
 }
 

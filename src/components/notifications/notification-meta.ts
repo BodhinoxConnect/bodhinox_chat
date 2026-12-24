@@ -10,10 +10,19 @@ import {
   CalendarClock,
   CalendarX,
   CalendarOff,
+  CircleAlert,
+  ClipboardList,
   CreditCard,
+  FileCheck,
   FileX,
+  Headset,
+  KeyRound,
+  LifeBuoy,
+  ListChecks,
   Megaphone,
   MessageSquare,
+  PhoneIncoming,
+  PhoneMissed,
   Smartphone,
   UserPlus,
   Webhook,
@@ -41,10 +50,21 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   appointment_no_show: CalendarOff,
   automation_notice: Zap,
   webhook_disabled: Webhook,
+  support_update: LifeBuoy,
+  flow_failed: CircleAlert,
+  handoff_unassigned: Headset,
+  incoming_call: PhoneIncoming,
+  missed_call: PhoneMissed,
+  new_message_any: MessageSquare,
+  new_lead: UserPlus,
+  template_approved: FileCheck,
+  ai_key_failing: KeyRound,
+  automation_summary: ClipboardList,
+  task_due: ListChecks,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
-// overdue red, campaigns pink, bookings sky, automations orange.
+// overdue and failed automations red, campaigns pink, bookings sky, automations orange.
 export const TYPE_TONE: Partial<Record<Type, string>> = {
   conversation_assigned: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
   assigned_message: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
@@ -62,6 +82,17 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   appointment_rescheduled: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
   appointment_no_show: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
   automation_notice: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
+  support_update: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+  flow_failed: "bg-red-500/10 text-red-600 dark:text-red-400",
+  handoff_unassigned: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  incoming_call: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  missed_call: "bg-red-500/10 text-red-600 dark:text-red-400",
+  new_message_any: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  new_lead: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  template_approved: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  ai_key_failing: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  automation_summary: "bg-red-500/10 text-red-600 dark:text-red-400",
+  task_due: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
 };
 
 /** The filter chips: All, Unread, then one per kind of notification. */
@@ -70,7 +101,10 @@ export type Filter = (typeof FILTERS)[number];
 
 function kindOf(type: Type): Filter {
   if (type.startsWith("appointment_")) return "bookings";
-  if (type === "conversation_assigned" || type === "assigned_message" || type === "mention" || type === "sla_breach") return "chats";
+  if (type === "conversation_assigned" || type === "assigned_message" || type === "mention" || type === "sla_breach"
+    || type === "handoff_unassigned"
+    || type === "incoming_call" || type === "missed_call"
+    || type === "new_message_any" || type === "new_lead") return "chats";
   if (type === "payment_received" || type === "billing" || (type as string) === "payment_exception") return "payments";
   return "alerts";
 }

@@ -13,20 +13,22 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Loader2, Pause, Play, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
+import { Block } from "@/components/analytics/kit/block";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
 import { Label } from "@/components/ui/label";
+import { OptionSelect } from "@/components/ui/option-select";
 import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fieldTrigger } from "./reports-tab";
+import { fieldTrigger, stackCell, stackLabel, stackRow, stackTable } from "./reports-tab";
 import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { REPORT_FORMATS, REPORT_KINDS, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
+import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
+import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
 type Cadence = (typeof CADENCES)[number];
@@ -55,14 +57,14 @@ interface Member {
   role: string;
 }
 
-const hourLabel = (h: number, m = 0) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
   const tr = useTranslations("Analytics.reports");
   const tZone = useTranslations("TimeZonePicker");
   const { zoneShort } = useWorkspaceTime();
   const format = useFormatter();
+  // Written the way the rest of the page writes a time ("8:00 AM").
+  const hourLabel = (h: number, m = 0) => format.dateTime(new Date(Date.UTC(2026, 0, 1, h, m)), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   const confirm = useConfirm();
   const [loadFailed, setLoadFailed] = useState(false);
   const [schedules, setSchedules] = useState<ReportScheduleView[] | null>(null);
@@ -161,13 +163,9 @@ export function SchedulesPanel() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-foreground">{t("title")}</CardTitle>
-        <CardDescription className="text-muted-foreground">{t("description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" onSubmit={create}>
+    <Block title={t("title")} sub={t("description")}>
+      <div className="space-y-4">
+        <form className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_minmax(0,1fr)] lg:gap-x-5" onSubmit={create}>
           <div className="space-y-1.5">
             <Label htmlFor="schedule-kind">{tr("kind")}</Label>
             <Select value={kind} onValueChange={(v) => { if (v) setKind(v as ReportKind); }}>
@@ -175,7 +173,7 @@ export function SchedulesPanel() {
                 <SelectValue>{(v: string) => tr(`kinds.${v as ReportKind}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {REPORT_KINDS.map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
+                {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -186,8 +184,15 @@ export function SchedulesPanel() {
           </div>
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{t("cadence")}</p>
-            <SegmentedControl aria-label={t("cadence")} value={cadence} onValueChange={setCadence}
-              options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            {/* The three labels are wider than a phone, so there they are a menu. */}
+            <div className="sm:hidden">
+              <OptionSelect aria-label={t("cadence")} value={cadence} onValueChange={(v) => setCadence(v as typeof cadence)}
+                options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            </div>
+            <div className="max-sm:hidden">
+              <SegmentedControl aria-label={t("cadence")} value={cadence} onValueChange={setCadence}
+                options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))} />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="schedule-hour">{t("hour")}</Label>
@@ -234,37 +239,37 @@ export function SchedulesPanel() {
           <EmptyState icon={CalendarClock} title={t("empty")} />
         ) : (
           <div className="relative overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[40rem] text-sm">
-              <thead>
-                <tr className="bg-muted text-left text-xs text-muted-foreground">
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{tr("kind")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t("when")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t("recipients")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{tr("statusLabel")}</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold"><span className="sr-only">{t("actions")}</span></th>
+            <table role="table" className={stackTable}>
+              <thead role="rowgroup" className="max-sm:sr-only">
+                <tr role="row" className="bg-muted text-start text-xs text-muted-foreground">
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{tr("kind")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{t("when")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{t("recipients")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 text-start font-semibold">{tr("statusLabel")}</th>
+                  <th role="columnheader" scope="col" className="px-3.5 py-2 font-semibold"><span className="sr-only">{t("actions")}</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="max-sm:block">
                 {schedules.map((s) => (
-                  <tr key={s.id} className="border-t border-border align-top transition-colors duration-150 hover:bg-muted/50">
-                    <td className="px-3.5 py-2.5 text-foreground">
+                  <tr key={s.id} role="row" className={stackRow}>
+                    <td role="cell" className={`${stackCell} text-foreground max-sm:font-medium`}>
                       {s.savedReport ? s.savedReport.name : tr(`kinds.${s.kind}`)}
                       <span className="block text-xs text-muted-foreground">{tr(`formats.${s.format}`)}</span>
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" className={`${stackCell} text-muted-foreground`}>
                       {t("whenValue", { cadence: t(`cadences.${s.cadence}`), hour: hourLabel(s.hourLocal, s.minuteLocal ?? 0) })}
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" data-label={t("recipients")} className={`${stackCell} ${stackLabel} text-muted-foreground`}>
                       {s.recipients.map((r) => r.name || tr("formerMember")).join(", ")}
                     </td>
-                    <td className="px-3.5 py-2.5 text-muted-foreground">
+                    <td role="cell" className={`${stackCell} text-muted-foreground`}>
                       {s.pausedAt ? (
                         <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t(`paused.${s.pauseReason ?? "manual"}`)}</span>
                       ) : (
                         t("next", { date: format.dateTime(new Date(s.nextRunAt), { dateStyle: "medium", timeStyle: "short" }) })
                       )}
                     </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                    <td role="cell" className={`${stackCell} text-end whitespace-nowrap max-sm:text-start`}>
                       <Button type="button" size="icon" variant="ghost" className="size-11 sm:size-8" onClick={() => patch(s.id, { paused: !s.pausedAt })}
                         aria-label={s.pausedAt ? t("resume") : t("pause")}>
                         {s.pausedAt ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -279,7 +284,7 @@ export function SchedulesPanel() {
             </table>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Block>
   );
 }

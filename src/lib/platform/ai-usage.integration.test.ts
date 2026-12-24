@@ -116,6 +116,21 @@ describe.skipIf(!databases || !platformUrl)('platform AI usage and cost on Postg
     expect(asNumbers(await rowSums("key_source = 'platform'")).cost).toBe(210);
   });
 
+  it('keeps the order of both splits when PostgreSQL joins them by sorting', async () => {
+    const usage = 'ALTER FUNCTION crm_platform_ai_usage(date, date, text)';
+    await pool().query(`${usage} SET enable_hashjoin = off`);
+    await pool().query(`${usage} SET enable_nestloop = off`);
+    try {
+      const raw = await pool().query("SELECT group_key FROM crm_platform_ai_usage('2021-03-01', '2021-03-03', 'key_source')");
+      expect(raw.rows.map((r) => r.group_key)).toEqual(['platform', 'unknown', 'workspace']);
+      expect((await platformAiUsage(RANGE, 'key_source')).map((r) => r.groupKey)).toEqual(['platform', 'workspace', 'unknown']);
+      expect((await platformAiUsage(RANGE, 'kind')).map((r) => r.groupKey)).toEqual(['chat', 'embedding']);
+    } finally {
+      await pool().query(`${usage} RESET enable_hashjoin`);
+      await pool().query(`${usage} RESET enable_nestloop`);
+    }
+  });
+
   it('per workspace: name, plan, tokens, cost and settled credits, highest cost first', async () => {
     const rows = (await platformAiUsage(RANGE, 'workspace')).filter((r) => r.accountId === A || r.accountId === B);
     expect(rows.map((r) => [r.accountId, r.workspaceName, r.planId, r.calls, r.totalTokens, r.costMicroUsd, r.unpricedCalls, r.creditQuarters]))

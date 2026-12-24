@@ -1,26 +1,25 @@
 'use client';
 
-// Settings -> Privacy & access: leave this workspace (non-owners), create another
-// workspace, and delete my account. Leaving and creating move the session to the
-// other workspace and reload the app there (creating opens its Channels settings);
-// deleting the account signs out.
+// Settings -> Privacy & access: delete my account. Leave workspace is a row of Settings ->
+// General (LeaveWorkspaceRow, below); "Add another workspace" lives in ../add-workspace-card
+// (also on General). Leaving moves the session to the other workspace and reloads the app
+// there; deleting the account signs out.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserRoundX } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { CreateWorkspaceFields, CreateWorkspaceSubmit, useCreateWorkspace } from '@/components/workspaces/create-workspace';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
-import { SettingsGroup, SettingsRow } from '../settings-row';
+import { SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
 
 const reloadInto = (path: string) => window.location.assign(path);
 
-export function LeaveWorkspaceCard({ workspaceName }: { workspaceName: string }) {
+/** The Leave row of Settings > General. An owner cannot leave: the row says to transfer ownership first. */
+export function LeaveWorkspaceRow({ workspaceName, isOwner }: { workspaceName: string; isOwner: boolean }) {
   const t = useTranslations('Settings.privacy.leave');
   const errorText = useActionError();
   const confirm = useConfirm();
@@ -48,28 +47,22 @@ export function LeaveWorkspaceCard({ workspaceName }: { workspaceName: string })
   };
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description', { name: workspaceName })}>
-      <GroupedListRow
-        destructive
-        title={t('start')}
-        trailing={busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : undefined}
-        onClick={busy ? undefined : () => void leave()}
-      />
+    <>
+      <SettingsRow label={t('title')} hint={isOwner ? t('ownerHint') : t('description', { name: workspaceName })}>
+        <div className="flex">
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={isOwner || busy} onClick={() => void leave()}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+            {t('start')}
+          </Button>
+        </div>
+      </SettingsRow>
       <GroupError error={error} />
-    </SettingsGroup>
+    </>
   );
 }
 
-export function CreateWorkspaceCard() {
-  const t = useTranslations('Settings.privacy.create');
-  // The same form as the account menu's and /workspaces' dialog (components/workspaces/create-workspace.tsx).
-  const form = useCreateWorkspace();
-  return (
-    <SettingsGroup title={t('title')} footer={t('description')} action={<CreateWorkspaceSubmit form={form} className="min-h-11 sm:min-h-8" />}>
-      <CreateWorkspaceFields form={form} idPrefix="create-workspace" />
-    </SettingsGroup>
-  );
-}
+/** Moved to Settings > General; the old name stays for existing imports. */
+export { AddWorkspaceCard as CreateWorkspaceCard } from '../add-workspace-card';
 
 export function DeleteAccountCard() {
   const t = useTranslations('Settings.privacy.deleteAccount');
@@ -99,9 +92,18 @@ export function DeleteAccountCard() {
   };
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
-      <GroupedListRow destructive title={t('start')} onClick={() => setOpen(true)} />
-      {!open ? <GroupError error={error} /> : null}
+    <>
+    <SettingsGroup
+      icon={UserRoundX}
+      tone="danger"
+      title={t('title')}
+      footer={t('description')}
+      action={
+        <Button type="button" variant="outline" aria-label={t('title')} className="min-h-11 text-destructive sm:min-h-8" onClick={() => setOpen(true)}>{t('start')}</Button>
+      }
+    >
+      {!open && error ? <GroupError error={error} /> : null}
+    </SettingsGroup>
       <Sheet open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <SheetContent size="md" className="gap-4 overflow-y-auto">
           <SheetHeader className="pr-12">
@@ -130,15 +132,15 @@ export function DeleteAccountCard() {
               <GroupError error={error} />
             </SettingsGroup>
           </div>
-          <SheetFooter>
+          <SettingsSheetFooter flush>
+            <Button variant="outline" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
             <Button variant="destructive" className="min-h-11" onClick={submit} disabled={busy || confirmText.trim() !== keyword}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('confirm')}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setOpen(false)} disabled={busy}>{t('back')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
-    </SettingsGroup>
+    </>
   );
 }

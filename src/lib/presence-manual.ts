@@ -1,44 +1,84 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { authFetch } from '@/lib/auth/client';
 
-// A member's own "Away" switch, kept in this browser. While it is on, the presence
-// heartbeat reports 'away' (one of the two values it already reports), so automatic
-// assignment, which only picks members who are online, passes them by.
-const KEY = 'wacrm:presence:manual-away';
+// A member's own "Away" switch, saved on their presence row in this workspace (GET/PUT
+// /api/presence/away), so every device shows it and automatic assignment, which only picks members
+// who are online, passes them by. The server also keeps status 'away' on every heartbeat while it
+// is on (touch_presence), so another tab or device can never flip it back.
+const AWAY_URL = '/api/presence/away';
 const EVENT = 'wacrm:presence-manual-change';
 
+let away = false;
+let loading: Promise<void> | null = null;
+
+function set(next: boolean): void {
+  if (next === away) return;
+  away = next;
+  window.dispatchEvent(new Event(EVENT));
+}
+
+/** Reads the server value (on first use, and when the tab comes back: another device may have changed it). */
+export function refreshManualAway(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      const response = await authFetch(AWAY_URL, { cache: 'no-store' });
+      if (response.ok) {
+        const body = (await response.json()) as { away?: unknown };
+        if (typeof body.away === 'boolean') set(body.away);
+      }
+    } catch {
+      // Offline or signed out: keep the last known value.
+    } finally {
+      loading = null;
+    }
+  })();
+  return loading;
+}
+
 export function isManualAway(): boolean {
+  return away;
+}
+
+/** Saves the switch for the signed-in member. Shows the new value at once; a refused save puts the old one back. */
+export async function setManualAway(next: boolean): Promise<boolean> {
+  const before = away;
+  set(next);
   try {
-    return window.localStorage.getItem(KEY) === '1';
+    const response = await authFetch(AWAY_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ away: next }),
+    });
+    if (!response.ok) throw new Error('Away switch not saved');
+    const body = (await response.json()) as { away?: unknown };
+    if (typeof body.away === 'boolean') set(body.away);
+    return true;
   } catch {
+    set(before);
     return false;
   }
 }
 
-export function setManualAway(away: boolean): void {
-  try {
-    if (away) window.localStorage.setItem(KEY, '1');
-    else window.localStorage.removeItem(KEY);
-  } catch {
-    // Storage blocked: the switch still applies to this page until it reloads.
-  }
-  window.dispatchEvent(new Event(EVENT));
-}
+let subscribers = 0;
+const onVisible = () => {
+  if (document.visibilityState === 'visible') void refreshManualAway();
+};
 
 function subscribe(onChange: () => void): () => void {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) onChange();
-  };
   window.addEventListener(EVENT, onChange);
-  window.addEventListener('storage', onStorage);
+  if (subscribers++ === 0) {
+    void refreshManualAway();
+    document.addEventListener('visibilitychange', onVisible);
+  }
   return () => {
     window.removeEventListener(EVENT, onChange);
-    window.removeEventListener('storage', onStorage);
+    if (--subscribers === 0) document.removeEventListener('visibilitychange', onVisible);
   };
 }
 
-/** The switch's current value; re-renders when this tab or another one changes it. */
+/** The switch's current value; re-renders when it changes here or is reloaded from the server. */
 export function useManualAway(): boolean {
   return useSyncExternalStore(subscribe, isManualAway, () => false);
 }

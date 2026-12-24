@@ -34,6 +34,7 @@ import {
 import { useLimitText } from '../../../_components/limit-text';
 import { addMonths, fromDay, toDay } from '../../../_components/subscription-dates';
 import { UnitSelect } from '../../../_components/unit-select';
+import { DatePicker } from '@/components/ui/date-picker';
 
 /** The PUT answer; `archiveQueued` once archiving extras runs in the background (older servers leave it out). */
 type EntitlementsChange = PlatformEntitlementsChange & { archiveQueued?: boolean };
@@ -349,7 +350,7 @@ function SaveDialog({ mode, accountId, staged, storedExpiry, count, onClose, onS
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="override-ends">{t('dialogEnds')}</Label>
               <div className="flex flex-wrap items-center gap-2">
-                <Input id="override-ends" type="date" min={today} value={endDay} onChange={(e) => setEndDay(e.target.value)} className="w-48" />
+                <DatePicker id="override-ends" label={t('dialogEnds')} value={endDay} onChange={(v) => setEndDay(v)} min={today} className="w-48" />
                 <Button type="button" size="sm" variant="secondary" onClick={() => setEndDay(addMonths(endDay, 1))}>{t('plusMonth')}</Button>
                 <Button type="button" size="sm" variant="secondary" onClick={() => setEndDay(addMonths(endDay, 12))}>{t('plusYear')}</Button>
               </div>

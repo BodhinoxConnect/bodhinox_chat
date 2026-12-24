@@ -1,46 +1,36 @@
 'use client';
 
 /**
- * Settings › Integrations: an app grid (icon, name, one-line status and a
- * Connect or Manage button per tool), followed by every integration's full
- * settings card, so nothing the app could do before is lost. Old links keep
- * working: ?tab=connections and ?tab=payments open this section at Zoom and
- * Razorpay. Webhooks and API keys open API & webhooks; Meta ads opens Ads.
+ * Settings › Integrations: a short list of apps with the state of each; an app opens on its own page (`&app=`,
+ * app-list.tsx). Old links keep working: ?tab=connections opens the list, ?tab=ads opens Meta ads, and a sign-in
+ * that comes back opens its app. Payment providers and API & webhooks have their own entries in the left list.
  */
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { CreditCard, FileSpreadsheet, KeyRound, Megaphone, ShoppingBag, Store, Truck, Video, Webhook } from 'lucide-react';
+import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
-import { authFetch } from '@/lib/auth/client';
-import { cn } from '@/lib/utils';
+import { FeatureLocked } from '@/components/billing/feature-locked';
+import { planAllows, usePlan } from '@/lib/billing/client';
+import { MetaAdsCard } from './meta-ads-card';
 import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/platform/health';
+import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
+import { IncomingHooksCard } from './incoming-hooks-card';
+import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
+import { CrmCard, useCrmConnections } from './integrations/crm-card';
+import { EmailToolsCard, loadConnection as loadMailchimp } from './integrations/email-tools-card';
+import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
-import { IntegrationHealthCard } from './integrations/health-card';
-import { PaymentsCard } from './payments-card';
+import { IntegrationHealthCard, useIntegrationHealth } from './integrations/health-card';
+import { AppList, useOpenApp, type SettingsApp } from './app-list';
+import { SettingsAdvanced } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
+import { authFetch } from '@/lib/auth/client';
 import { CourierCard } from './courier-card';
 import { ShiprocketCard } from './shiprocket-card';
 import { ShopifyCard } from './shopify-card';
 import { WooCommerceCard } from './woocommerce-card';
 import { ZoomCard } from './zoom-card';
-
-type AppId = 'shopify' | 'woocommerce' | 'razorpay' | 'zoom' | 'shiprocket' | 'sheets' | 'metaAds' | 'webhooks' | 'apiKeys';
-/** Where a card's button goes: its settings card below, or another Settings section. */
-export type IntegrationTarget = 'card' | 'webhooks' | 'api' | 'ads';
-
-const APPS: { id: AppId; icon: ComponentType<{ className?: string }>; kind: IntegrationKind | null; target: IntegrationTarget }[] = [
-  { id: 'shopify', icon: ShoppingBag, kind: 'shopify', target: 'card' },
-  { id: 'woocommerce', icon: Store, kind: 'woocommerce', target: 'card' },
-  { id: 'razorpay', icon: CreditCard, kind: 'razorpay', target: 'card' },
-  { id: 'zoom', icon: Video, kind: 'meetings', target: 'card' },
-  { id: 'shiprocket', icon: Truck, kind: 'courier', target: 'card' },
-  { id: 'sheets', icon: FileSpreadsheet, kind: null, target: 'card' },
-  { id: 'metaAds', icon: Megaphone, kind: 'meta_ads', target: 'ads' },
-  { id: 'webhooks', icon: Webhook, kind: null, target: 'webhooks' },
-  { id: 'apiKeys', icon: KeyRound, kind: null, target: 'api' },
-];
 
 /** The worst state among a kind's rows, or null when none is connected (pure). */
 export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationKind | null): HealthState | null {
@@ -52,108 +42,147 @@ export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationK
   return 'disconnected';
 }
 
-/** A card's button: Connect for a tool with a connection that has none yet, Manage otherwise (pure). */
-export function cardAction(kind: IntegrationKind | null, state: HealthState | null): 'connect' | 'manage' {
-  return kind && state === null ? 'connect' : 'manage';
+export type IntegrationApp = 'shopify' | 'woocommerce' | 'zoom' | 'shiprocket' | 'delhivery' | 'shipway' | 'meta-ads' | 'sheets'
+  | 'crm' | 'mailchimp' | 'incomingHooks' | 'automationTools';
+
+/** The page that shows a stored connection (pure); null for one that lives in another section. */
+export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): IntegrationApp | null {
+  switch (row.kind) {
+    case 'shopify': case 'woocommerce': case 'crm': return row.kind;
+    case 'meetings': return 'zoom';
+    case 'courier': return row.label === 'delhivery' || row.label === 'shipway' ? row.label : 'shiprocket';
+    case 'meta_ads': return 'meta-ads';
+    default: return null;
+  }
 }
 
-const STATE_TONE: Record<HealthState | 'none', string> = {
-  ok: 'bg-emerald-500',
-  attention: 'bg-destructive',
-  disconnected: 'bg-amber-500',
-  none: 'bg-muted-foreground/50',
-};
-
-export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
-  focus?: 'payments' | 'connections' | null;
-  /** Opens API & webhooks at the webhooks list. */
-  onOpenApi: () => void;
-  /** Opens another Settings section (API keys, Ads). */
-  onOpenSection?: (section: 'api' | 'ads') => void;
-}) {
-  const t = useTranslations('SettingsRedesign.integrations');
-  const { accountId, canEditSettings } = useAuth();
-  const [rows, setRows] = useState<IntegrationHealthRow[] | null>(null);
-
+/** Google Sheets' and Mailchimp's own state: the health list does not hold them. */
+function useOtherStates() {
+  const [sheets, setSheets] = useState<HealthState | null | undefined>();
+  // Mailchimp hides itself (undefined) while its server switch is off, and for people who are not admins.
+  const [mailchimp, setMailchimp] = useState<HealthState | null | undefined>();
   useEffect(() => {
     let live = true;
-    void authFetch('/api/integrations/health', { cache: 'no-store' })
-      .then(async (r) => (r.ok ? ((await r.json()).integrations as IntegrationHealthRow[]) : null))
-      .then((list) => { if (live) setRows(list); })
-      .catch(() => undefined);
+    void authFetch('/api/integrations/google-sheets', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { connected?: boolean; status?: string | null } | null) => {
+        if (live && data) setSheets(data.status === 'error' || data.status === 'revoked' ? 'attention' : data.connected ? 'ok' : null);
+      })
+      .catch(() => {});
+    if (emailToolsUiEnabled()) {
+      void loadMailchimp().then((connection) => {
+        if (live && connection !== undefined) setMailchimp(connection === null ? null : connection.status === 'key_invalid' ? 'attention' : 'ok');
+      });
+    }
     return () => { live = false; };
-  }, [accountId]);
+  }, []);
+  return { sheets, mailchimp };
+}
 
-  // An old link to Payments or Meetings & shipping lands on that card.
-  useEffect(() => {
-    if (!focus) return;
-    const id = window.setTimeout(() => {
-      document.getElementById(focus === 'payments' ? 'integration-razorpay' : 'integration-zoom')?.scrollIntoView({ block: 'start' });
-    }, 150);
-    return () => window.clearTimeout(id);
-  }, [focus]);
+export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
+  focus?: 'connections' | 'ads' | null;
+  /** Opens another Settings section (the automation tools page links to API & webhooks). */
+  onOpenSection?: (section: 'api') => void;
+  /** Opens an app's page. */
+  onOpenApp: (app: IntegrationApp) => void;
+}) {
+  const app = useOpenApp() ?? (focus === 'ads' ? 'meta-ads' : null);
+  const { accountId } = useAuth();
+  const automationTools = useAutomationTools();
+  // v2.1-d: shown only while GET /api/integrations/crm answers.
+  const crm = useCrmConnections();
+  const { canEditSettings } = useAuth();
+  const plan = usePlan();
+  const t = useTranslations('SettingsRedesign.integrations');
 
-  const open = (app: AppId, target: IntegrationTarget) => {
-    if (target === 'webhooks') return onOpenApi();
-    if (target === 'api' || target === 'ads') return onOpenSection?.(target);
-    const card = document.getElementById(`integration-${app}`);
-    card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    card?.focus({ preventScroll: true });
+  const page = (id: IntegrationApp, title: string, body: ReactNode) => (
+    <>
+      <SettingsPanelHead title={title} />
+      <div id={`integration-${id}`} tabIndex={-1} className="space-y-6 outline-none" data-support-area={id === 'meta-ads' ? 'settings.ads' : undefined}>{body}</div>
+    </>
+  );
+  /** Null for an app that is unknown, switched off or still being asked for: the list shows then. */
+  const open = (): ReactNode => {
+    switch (app) {
+      case 'shopify': return page(app, t('apps.shopify.name'), <ShopifyCard />);
+      case 'woocommerce': return page(app, t('apps.woocommerce.name'), <WooCommerceCard />);
+      case 'zoom': return page(app, t('apps.zoom.name'), <ZoomCard />);
+      case 'shiprocket': return page(app, t('apps.shiprocket.name'), <ShiprocketCard />);
+      case 'delhivery': return page(app, 'Delhivery', <CourierCard provider="delhivery" />);
+      case 'shipway': return page(app, 'Shipway', <CourierCard provider="shipway" />);
+      case 'meta-ads': return page(app, t('apps.metaAds.name'), <>{!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}<MetaAdsCard /></>);
+      // Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED.
+      case 'sheets': return page(app, t('apps.sheets.name'), <GoogleSheetsCard canEdit={canEditSettings} />);
+      case 'crm': return crm.providers && page(app, t('apps.crm.name'), <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />);
+      // v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED.
+      case 'mailchimp': return emailToolsUiEnabled() && page(app, 'Mailchimp', <EmailToolsCard />);
+      case 'incomingHooks': return incomingHooksUiEnabled() && page(app, t('apps.incomingHooks.name'), <IncomingHooksCard />);
+      case 'automationTools': return automationTools && page(app, t('apps.automationTools.name'),
+        <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />);
+      default: return null;
+    }
   };
 
-  const status = (state: HealthState | null) =>
-    state === 'ok' ? t('connected') : state === 'attention' ? t('attention') : state === 'disconnected' ? t('disconnected') : t('notConnected');
+  return (
+    <div data-support-area="settings.integrations" key={accountId}>
+      {open() || <IntegrationList crm={!!crm.providers} automationTools={!!automationTools} onOpen={onOpenApp} />}
+    </div>
+  );
+}
+
+function IntegrationList({ crm, automationTools, onOpen }: { crm: boolean; automationTools: boolean; onOpen: (app: IntegrationApp) => void }) {
+  const t = useTranslations('SettingsRedesign.integrations');
+  const tHealth = useTranslations('Settings.integrationHealth');
+  const health = useIntegrationHealth();
+  const { sheets, mailchimp } = useOtherStates();
+
+  type App = SettingsApp<IntegrationApp>;
+  /** An app whose state the health list holds: the worst of its connections, and the account of the only one. */
+  const stored = (id: IntegrationApp, name: string, icon: App['icon'], text?: string): App => {
+    if (!health.rows) return { id, name, icon, text };
+    const mine = health.rows.filter((row) => appForRow(row) === id);
+    const kind = mine[0]?.kind ?? null;
+    // A meeting's or courier's label is only the provider's own name again.
+    const named = kind !== 'meetings' && kind !== 'courier' && mine.length === 1;
+    return { id, name, icon, text, state: stateFor(mine, kind), account: named ? mine[0].label : null };
+  };
+
+  const shops = [
+    stored('shopify', t('apps.shopify.name'), ShoppingBag, t('apps.shopify.text')),
+    stored('woocommerce', t('apps.woocommerce.name'), ShoppingCart, t('apps.woocommerce.text')),
+  ];
+  const delivery = [
+    stored('zoom', t('apps.zoom.name'), Video, t('apps.zoom.text')),
+    stored('shiprocket', t('apps.shiprocket.name'), Truck, t('apps.shiprocket.text')),
+    stored('delhivery', 'Delhivery', Truck, t('apps.shiprocket.text')),
+    stored('shipway', 'Shipway', Truck, t('apps.shiprocket.text')),
+  ];
+  const marketing: App[] = [
+    stored('meta-ads', t('apps.metaAds.name'), Megaphone, t('apps.metaAds.text')),
+    { id: 'sheets', name: t('apps.sheets.name'), text: t('apps.sheets.text'), icon: FileSpreadsheet, state: sheets },
+    ...(crm ? [stored('crm', t('apps.crm.name'), Contact, t('apps.crm.text'))] : []),
+    ...(mailchimp !== undefined ? [{ id: 'mailchimp' as const, name: 'Mailchimp', text: t('apps.mailchimp.text'), icon: Mail, state: mailchimp }] : []),
+  ];
+  const tools: App[] = [
+    ...(incomingHooksUiEnabled() ? [{ id: 'incomingHooks' as const, name: t('apps.incomingHooks.name'), text: t('apps.incomingHooks.text'), icon: Webhook }] : []),
+    ...(automationTools ? [{ id: 'automationTools' as const, name: t('apps.automationTools.name'), text: t('apps.automationTools.text'), icon: Workflow }] : []),
+  ];
 
   return (
-    <div key={accountId} className="space-y-10">
-      <section>
-        <SettingsPanelHead title={t('title')} description={t('description')} />
-        {/* The app grid: each card's button opens its settings below (or its own section). */}
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('title')}>
-          {APPS.map(({ id, icon: Icon, kind, target }) => {
-            const state = stateFor(rows, kind);
-            const name = t(`apps.${id}.name`);
-            const action = cardAction(kind, state);
-            return (
-              <li key={id} data-integration={id} data-integration-state={kind ? state ?? 'none' : undefined}
-                className="flex min-w-0 flex-col gap-3 rounded-group border border-separator bg-grouped-surface p-4">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-muted text-primary" aria-hidden>
-                    <Icon className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-foreground">{name}</div>
-                    {kind ? (
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span aria-hidden className={cn('inline-block size-1.5 shrink-0 rounded-full', STATE_TONE[state ?? 'none'])} />
-                        <span className="truncate">{status(state)}</span>
-                      </div>
-                    ) : (
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground" title={t(`apps.${id}.text`)}>{t(`apps.${id}.text`)}</div>
-                    )}
-                  </div>
-                </div>
-                <Button type="button" size="sm" variant={action === 'connect' ? 'default' : 'outline'}
-                  className="mt-auto min-h-11 self-start sm:min-h-8" onClick={() => open(id, target)}
-                  aria-label={`${action === 'connect' ? t('connect') : t('manage')} ${name}`}>
-                  {action === 'connect' ? t('connect') : t('manage')}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <IntegrationHealthCard />
-      <div id="integration-shopify" tabIndex={-1} className="scroll-mt-4 outline-none"><ShopifyCard /></div>
-      <div id="integration-woocommerce" tabIndex={-1} className="scroll-mt-4 outline-none"><WooCommerceCard /></div>
-      <div id="integration-razorpay" tabIndex={-1} className="scroll-mt-4 outline-none"><PaymentsCard /></div>
-      <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>
-      <div id="integration-shiprocket" tabIndex={-1} className="scroll-mt-4 outline-none"><ShiprocketCard /></div>
-      <div id="integration-delhivery" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="delhivery" /></div>
-      <div id="integration-shipway" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="shipway" /></div>
-      {/* Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED. */}
-      <div id="integration-sheets" tabIndex={-1} className="scroll-mt-4 outline-none"><GoogleSheetsCard canEdit={canEditSettings} /></div>
-    </div>
+    <>
+      <SettingsPanelHead title={t('title')} />
+      <div className="space-y-8">
+        <AppList header={t('groups.shops')} apps={shops} onOpen={onOpen} />
+        <AppList header={t('groups.delivery')} apps={delivery} onOpen={onOpen} />
+        <AppList header={t('groups.marketing')} apps={marketing} onOpen={onOpen} />
+        <AppList header={t('groups.tools')} apps={tools} onOpen={onOpen} />
+        <SettingsAdvanced title={tHealth('title')} hint={t('healthHint')}>
+          <IntegrationHealthCard {...health} hrefFor={(row) => {
+            const app = appForRow(row);
+            return app ? `/settings?tab=integrations&app=${app}` : row.kind === 'razorpay' ? '/settings?tab=payments&app=razorpay' : row.href;
+          }} />
+        </SettingsAdvanced>
+      </div>
+    </>
   );
 }

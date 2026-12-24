@@ -165,6 +165,24 @@ async function pagedRecipients(accountId: string, condition: Prisma.Sql,
   }
 }
 
+/**
+ * P3 row 10 (Rules into Flows): a scheduled flow's recipients, the same audiences, reference checks
+ * and caps as a time_based rule (ScheduledAudienceError for a bad or oversized audience), narrowed
+ * by `where` (a condition over `contacts c`: the flow's channel and once-per-contact).
+ */
+export async function scheduledAudienceRecipients(db: DataClient, accountId: string, rawAudience: unknown,
+  where: Prisma.Sql): Promise<string[]> {
+  let audience: ScheduledAudience;
+  try {
+    audience = parseScheduledAudience(rawAudience);
+  } catch (error) {
+    throw new ScheduledAudienceError(error instanceof Error ? error.message : 'Invalid scheduled recipients');
+  }
+  if (audience.type === 'segment') return (await segmentRecipients(accountId, audience.segmentId!, { where })).map((c) => c.id);
+  await requireAudienceReferences(db, audience);
+  return (await pagedRecipients(accountId, Prisma.sql`${audienceCondition(accountId, audience)} AND ${where}`, {})).map((c) => c.id);
+}
+
 /** Contacts this automation has already run for (once_per_contact); uses automation_logs_automation_contact_idx. */
 export async function contactsAlreadyRun(accountId: string, automationId: string, contactIds: readonly string[]): Promise<Set<string>> {
   if (!contactIds.length) return new Set();

@@ -7,8 +7,10 @@
  * Store credit and loyalty points (Phase 8) are spent in the same transaction,
  * after the stock is held (customer-ledger.ts): the balances are read again
  * under the contact's ledger lock, so two checkouts cannot spend the same
- * credit. What they pay is counted in amount_paid_minor; an order they pay in
- * full is confirmed paid at once, with no payment link.
+ * credit. What they pay is counted in amount_paid_minor. An order with nothing
+ * left to pay (store credit, points, or a zero total: a free product, or
+ * discounts down to zero) is confirmed paid at once, with no payment link and
+ * no payment provider; free orders are capped per contact (FREE_ORDER_LIMIT).
  *
  * Lock order (E5): storefront session -> contact advisory lock -> order ->
  * coupon -> inventory rows (ascending) -> the contact's ledger lock. A storefront order is inserted by this transaction, so no one
@@ -16,10 +18,12 @@
  *
  * No money is ever taken or assumed here: payment links are created by a job
  * after commit and only verified settlement (lib/payments/settle.ts) moves a
- * money-paying order on. The one order confirmed paid at place is the one the
- * customer's own store credit and points pay in full, from the server's
- * ledgers. Logs carry ids and codes only.
+ * money-paying order on. The one order confirmed paid at place is the one with
+ * nothing left to pay: the customer's own store credit and points pay it in
+ * full, from the server's ledgers, or its total is zero. Logs carry ids and
+ * codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createHash, randomUUID } from 'node:crypto';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -30,6 +34,10 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { createPaymentLinkRecord, PaymentLinkError } from '@/lib/payments/links';
+import { orderBeneficiary, orderBill, type BillLine } from '@/lib/payments/whatsapp-pay/order-bill';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
+import { checkoutPayInChatReference, closePayInChat, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
@@ -64,6 +72,8 @@ export interface PrepareWhatsAppOrderJobPayload {
 export interface CheckoutLinkJobPayload {
   orderId: string;
   attempt: number;
+  /** The delayed second run (dedupe colink-chat:<orderId>:<attempt>) after the order was asked for in its chat: close that request, then use the link. */
+  replacesPayInChat?: boolean;
 }
 
 /** commerce.reservation_expiry — dedupe resv-exp:<orderId>:<attempt>, run at reservation_expires_at + 60 s. */
@@ -80,6 +90,11 @@ export const CHECKOUT_JOB_TYPES = {
 
 /** Razorpay refuses expire_by under 15 minutes; the link may outlive the hold (E6). */
 const MIN_LINK_MINUTES = 16;
+/** Meta refuses a payment request that expires in under 5 minutes. */
+const MIN_PAY_IN_CHAT_MINUTES = 6;
+/** How long an unpaid request in the chat stands before the link replaces it; shorter when its send was never confirmed. */
+const PAY_IN_CHAT_WAIT_MS = 5 * 60_000;
+const UNCLEAR_PAY_IN_CHAT_WAIT_MS = 2 * 60_000 + 30_000;
 
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
@@ -136,6 +151,21 @@ async function lockContactHoldsTx(tx: TenantTransaction, accountId: string, cont
     throw new StoreError('too_many_open_orders');
 }
 
+/**
+ * A free order (total zero) commits its stock at once, so it escapes the open-holds cap above:
+ * this caps how many one contact places in 24 hours.
+ */
+export const FREE_ORDER_LIMIT = { perContactPerDay: 3 } as const;
+
+/** Refuse when the contact already placed the day's cap of free orders (staff-made manual orders do not count). Call under lockContactHoldsTx. */
+async function assertFreeOrderLimitTx(tx: TenantTransaction, accountId: string, contactId: string, now: Date): Promise<void> {
+  const since = new Date(now.getTime() - 24 * 60 * 60_000);
+  const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM orders
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND total_minor=0 AND source <> 'manual'
+      AND priced_at > ${since} AND status NOT IN ('cancelled','expired')`;
+  if ((row?.n ?? 0) >= FREE_ORDER_LIMIT.perContactPerDay) throw new StoreError('free_order_limit');
+}
+
 /** Refuse when these lines would take the contact's live held units of a variant over the cap. Call under lockContactHoldsTx. */
 async function assertVariantHoldsTx(tx: TenantTransaction, accountId: string, contactId: string,
   lines: Array<{ variantId: string; quantity: number }>, now: Date): Promise<void> {
@@ -154,6 +184,16 @@ async function assertVariantHoldsTx(tx: TenantTransaction, accountId: string, co
   for (const h of held)
     if (h.q + (wanted.get(h.variant_id) ?? 0) > CONTACT_HOLD_LIMITS.unitsPerVariant)
       throw new StoreError('too_many_open_orders', { variantId: h.variant_id });
+}
+
+/**
+ * Checkout's per-contact hold caps for an order made outside checkout (v1.5-g, an AI order): the contact lock, then the
+ * open-order and units-per-variant caps. Throws StoreError('too_many_open_orders').
+ */
+export async function assertContactHoldCapsTx(tx: TenantTransaction, accountId: string, contactId: string,
+  lines: Array<{ variantId: string; quantity: number }>, now: Date): Promise<void> {
+  await lockContactHoldsTx(tx, accountId, contactId, null, now);
+  await assertVariantHoldsTx(tx, accountId, contactId, lines, now);
 }
 
 /** One priced line of a quote as an order item (the name carries the options; a gift line is marked). */
@@ -205,7 +245,7 @@ export interface PlaceResult {
  * the token. Throws StoreError with a refusal code: checkout_disabled,
  * store_not_configured, conflict (stale version), address_required,
  * quote_changed (with the new quote), out_of_stock (with the variant),
- * too_many_open_orders (a contact hold cap), coupon_*, and every pricing refusal. A replay returns the order the session
+ * too_many_open_orders (a contact hold cap), free_order_limit (the contact's daily free orders), coupon_*, and every pricing refusal. A replay returns the order the session
  * already placed.
  */
 export async function placeOrder(accountId: string, sessionId: string, input: PlaceInput, now = new Date()): Promise<PlaceResult> {
@@ -259,8 +299,11 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     // Store credit or points changed since the customer looked (spent elsewhere, or adjusted): show the new amount first.
     if (quote.payableMinor !== (input.expectedPayableMinor ?? input.expectedTotalMinor)) throw new StoreError('quote_changed', { quote });
     const tendered = quote.storeCreditMinor + quote.pointsValueMinor;
-    // Credit and points pay the whole order: it is paid now, with no payment link and nothing to collect.
-    const paidByTender = tendered > 0 && quote.payableMinor === 0;
+    // Nothing is left to pay (store credit or points cover it, or the total itself is zero: a free product, or
+    // discounts down to zero): the order is confirmed paid now, with no payment link and no payment provider call.
+    const paidAtPlace = quote.payableMinor === 0;
+    // A free order commits stock at once (no hold to expire): capped per contact, under the contact lock taken above.
+    if (quote.totalMinor === 0) await assertFreeOrderLimitTx(tx, accountId, session.contact_id, now);
     const stockLines = quote.lines.filter((l) => l.trackInventory).map((l) => ({ variantId: l.variantId, quantity: l.qty }));
     await assertVariantHoldsTx(tx, accountId, session.contact_id, stockLines, now);
 
@@ -272,7 +315,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     const discountDetails = quote.autoDiscounts.length
       ? JSON.stringify(quote.autoDiscounts.map((d) => ({ name: d.name, kind: d.kind, saving_minor: d.savingMinor }))) : null;
     // No Razorpay connection, so no payment link can be made: refuse before anything is held.
-    if (!cod && !paidByTender && !(await onlinePaymentReady(tx, accountId))) throw new StoreError('online_unavailable');
+    if (!cod && !paidAtPlace && !(await onlinePaymentReady(tx, accountId))) throw new StoreError('online_unavailable');
     if (!existing) {
       await tx.$executeRaw`INSERT INTO orders(id,account_id,source,contact_id,conversation_id,whatsapp_config_id,currency,subtotal_minor,
           discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,coupon_code,shipping_address,storefront_session_id,status,
@@ -328,7 +371,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
         JOIN shop_bundle_parts b ON b.account_id=v.account_id AND b.product_id=p.id WHERE v.account_id=i.account_id AND v.id=i.variant_id)
       WHERE i.account_id=${accountId}::uuid AND i.order_id=${orderId}::uuid AND i.bundle_parts IS NULL`;
     // COD holds stock with no expiry: it is committed when the cash is recorded (creditOrderTx) or released on cancel.
-    const expiresAt = cod || paidByTender ? null : new Date(now.getTime() + settings.reservation_minutes * 60_000);
+    const expiresAt = cod || paidAtPlace ? null : new Date(now.getTime() + settings.reservation_minutes * 60_000);
     try {
       // Every line goes to stock: it skips made-to-order lines, reserves a bundle's parts and caps pre-orders.
       await reserveTx(tx, accountId, orderId, quote.lines.map((l) => ({ variantId: l.variantId, quantity: l.qty })), expiresAt);
@@ -341,7 +384,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
       orderId, contactId: session.contact_id, currency: quote.currency, creditMinor: quote.storeCreditMinor, points: quote.pointsRedeemed,
     });
     const attempt = (existing?.checkout_attempt ?? 0) + 1;
-    const status = cod || paidByTender ? 'confirmed' : 'awaiting_payment';
+    const status = cod || paidAtPlace ? 'confirmed' : 'awaiting_payment';
     // What credit and points paid counts as paid, so what is due is total minus paid everywhere.
     await tx.$executeRaw`UPDATE orders SET priced_at=${now},status=${status},reservation_expires_at=${expiresAt},checkout_attempt=${attempt},
         amount_paid_minor=amount_paid_minor + ${BigInt(tendered)}
@@ -349,7 +392,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     await orderEvent(tx, accountId, orderId, 'priced', 'customer');
     await orderEvent(tx, accountId, orderId, 'reserved', 'system');
     if (tendered > 0) await orderEvent(tx, accountId, orderId, 'tender_applied', 'customer');
-    if (paidByTender) {
+    if (paidAtPlace) {
       // Nothing is left to pay: confirm it paid through the one place an order is confirmed (stock and coupon committed,
       // digital delivery, order.paid, loyalty points), with no payment row.
       const locked = await lockOrderTx(tx, accountId, orderId);
@@ -357,7 +400,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
       await creditOrderTx(tx, { accountId, order: locked, paymentId: null, amountMinor: 0, link: null, late: false, actorUserId: null });
     } else if (cod) await orderEvent(tx, accountId, orderId, 'cod_confirmed', 'customer');
     // The store asks COD customers to confirm on WhatsApp: pending now, the buttons go out as a queued job.
-    if (cod && !paidByTender && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
+    if (cod && !paidAtPlace && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
     await tx.$executeRaw`UPDATE storefront_sessions SET order_id=${orderId}::uuid, version=version+1
       WHERE account_id=${accountId}::uuid AND id=${session.id}::uuid`;
     // The confirmation email, when the shop turned it on and the buyer has an address (one job per order).
@@ -403,12 +446,13 @@ export async function expireReservation(accountId: string, payload: ReservationE
   });
 }
 
-/** Queue the existing payments.cancel_link job for the order's unpaid links. */
+/** Queue the existing payments.cancel_link job for the order's unpaid links, and the same for its open WhatsApp Pay request. */
 async function cancelLiveLinksTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId });
 }
 
 /**
@@ -431,31 +475,66 @@ async function orderReturnUrl(tx: TenantTransaction, accountId: string, orderId:
  * the hold to run out, and the admins are told why. An ambiguous create throws
  * so the job retries, and the retry reconciles the same reference instead of
  * creating a second link.
+ *
+ * An order placed from a WhatsApp cart is asked for inside that chat instead
+ * when WhatsApp Pay can be used (v2.1-c). The way out for a customer who cannot
+ * pay there (or whose request never arrived) is a second run of this job a few
+ * minutes later (`replacesPayInChat`): it cancels the unpaid request first and
+ * only then makes the link and sends it to the chat. While the request may still
+ * be paid (a payment in progress, a cancel Meta refused or never answered) no
+ * link is made, and the order is left to its hold.
  */
 export async function createCheckoutLinkJob(accountId: string, payload: CheckoutLinkJobPayload): Promise<void> {
   if (!isUuid(payload.orderId) || !Number.isInteger(payload.attempt)) throw new Error('Invalid checkout link job contract');
   const plan = await worker(accountId, async (tx) => {
     const order = await loadOrder(tx, accountId, payload.orderId);
-    if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
+    if (!order || isExternalOrderSource(order.source) || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
     const due = (minorFromDb(order.total_minor) ?? 0) - (minorFromDb(order.amount_paid_minor) ?? 0);
     if (due <= 0) return null;
     const callbackUrl = await orderReturnUrl(tx, accountId, order.id);
     const holdEnd = order.reservation_expires_at?.getTime() ?? 0;
+    // Order lines and address are read only for an order that may be paid in its chat.
+    const inChat = !payload.replacesPayInChat && payload.attempt === 1 && order.source === 'whatsapp' && order.conversation_id ? {
+      conversationId: order.conversation_id, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_PAY_IN_CHAT_MINUTES * 60_000)),
+      lines: await tx.$queryRaw<BillLine[]>`SELECT name,unit_price_minor,quantity FROM order_items
+        WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid ORDER BY id LIMIT 51`,
+      address: (await tx.$queryRaw<{ shipping_address: unknown }[]>`SELECT shipping_address FROM orders
+        WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`)[0]?.shipping_address ?? null,
+    } : null;
     return {
       order, due, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_LINK_MINUTES * 60_000)),
-      callbackUrl,
+      callbackUrl, inChat,
     };
   });
   if (!plan) return;
+  if (payload.replacesPayInChat && await closePayInChat(accountId, checkoutPayInChatReference(plan.order.id, payload.attempt)) === 'open') return;
+  const linkDescription = getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) });
+  if (plan.inChat) {
+    const asked = await requestPayInChat({
+      accountId, conversationId: plan.inChat.conversationId, referenceId: checkoutPayInChatReference(plan.order.id, payload.attempt),
+      orderId: plan.order.id, currency: plan.order.currency, bill: orderBill(plan.order, plan.inChat.lines, plan.due, linkDescription),
+      message: getT('Storefront.payment')('payInChatMessage', { reference: orderReference(plan.order.id) }),
+      expireBy: plan.inChat.expireBy, beneficiary: orderBeneficiary(plan.inChat.address, null),
+    });
+    if (asked.kind !== 'use_link') {
+      const wait = asked.kind === 'uncertain' ? UNCLEAR_PAY_IN_CHAT_WAIT_MS : PAY_IN_CHAT_WAIT_MS;
+      if (asked.kind !== 'settled' || asked.outcome !== 'paid') await worker(accountId, (tx) => enqueue(tx, accountId, CHECKOUT_JOB_TYPES.createCheckoutLink,
+        { orderId: plan.order.id, attempt: payload.attempt, replacesPayInChat: true }, `colink-chat:${plan.order.id}:${payload.attempt}`, new Date(Date.now() + wait)));
+      await cancelIfClosed(accountId, plan.order.id);
+      return;
+    }
+  }
   const reference = checkoutPaymentReference(plan.order.id, payload.attempt);
+  let url: string | null;
   try {
-    const { outcome } = await createPaymentLinkRecord({
+    const { link, outcome } = await createPaymentLinkRecord({
       accountId, actor: { kind: 'bot' }, amountMinor: plan.due, currency: plan.order.currency,
-      description: getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) }),
+      description: linkDescription,
       contactId: plan.order.contact_id, conversationId: plan.order.conversation_id, orderId: plan.order.id,
       expireBy: plan.expireBy, referenceId: reference, callbackUrl: plan.callbackUrl,
     });
     if (outcome === 'unknown') throw new Error('Checkout link outcome unknown; retry reconciles the reference');
+    url = link.status === 'created' ? link.short_url : null;
   } catch (error) {
     if (error instanceof PaymentLinkError && !['provider_unreachable', 'busy'].includes(error.code)) {
       console.error('[checkout] link refused', error.code);
@@ -466,10 +545,36 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
     }
     throw error;
   }
-  // The hold may have ended while the link was being created: cancel it rather than leave it payable.
-  await worker(accountId, async (tx) => {
-    const order = await loadOrder(tx, accountId, plan.order.id);
+  const open = await cancelIfClosed(accountId, plan.order.id);
+  if (payload.replacesPayInChat && open && url && plan.order.contact_id)
+    await sendReplacementLink(accountId, plan.order.id, payload.attempt, { contactId: plan.order.contact_id, conversationId: plan.order.conversation_id, url });
+}
+
+/**
+ * The chat just showed the request as cancelled, so the link goes there too, once. A refusal leaves the link on the order
+ * page; an unclear send throws UncertainDispatchError (kept for review, never repeated).
+ */
+async function sendReplacementLink(accountId: string, orderId: string, attempt: number,
+  to: { contactId: string; conversationId: string | null; url: string }): Promise<void> {
+  try {
+    await sendStorefrontText({
+      accountId, contactId: to.contactId, conversationId: to.conversationId, intentKey: `order:${orderId}:pay_link:${attempt}`,
+      text: linkMessageText(getT('Storefront.payment')('payInChatReplaced', { reference: orderReference(orderId) }), to.url),
+      sender: { kind: 'bot', service: true },
+    });
+  } catch (error) {
+    const rejected = error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
+    if (!(error instanceof StoreError) && !rejected) throw error;
+    console.warn('[checkout] payment link not sent to the chat', { order: orderId, code: error instanceof StoreError ? error.code : 'provider_rejected' });
+  }
+}
+
+/** The hold may have ended while the link or request was being created: cancel it rather than leave it payable. True while the order awaits payment. */
+async function cancelIfClosed(accountId: string, orderId: string): Promise<boolean> {
+  return worker(accountId, async (tx) => {
+    const order = await loadOrder(tx, accountId, orderId);
     if (order && order.status !== 'awaiting_payment') await cancelLiveLinksTx(tx, accountId, order.id);
+    return order?.status === 'awaiting_payment';
   });
 }
 
@@ -487,28 +592,65 @@ const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider
  */
 export async function failCheckoutLink(accountId: string, payload: CheckoutLinkJobPayload, code: string): Promise<boolean> {
   return worker(accountId, async (tx) => {
-    const order = await loadOrder(tx, accountId, payload.orderId, true);
-    if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt) return false;
-    const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments
-      WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND settlement='settled'`;
-    if ((settled?.n ?? 0) > 0) return false;
     const reason = /^[a-z0-9_]{1,64}$/.test(code) ? code : 'provider_rejected';
-    await releaseTx(tx, accountId, order.id, 'expired');
-    await releaseCouponTx(tx, accountId, order.id);
-    await reverseOrderTenderTx(tx, accountId, order.id);
-    await tx.$executeRaw`UPDATE orders SET status='expired' WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
-    await orderEvent(tx, accountId, order.id, 'payment_link_failed', 'system', reason);
-    await orderEvent(tx, accountId, order.id, 'released', 'system', 'payment_link_failed');
-    await cancelLiveLinksTx(tx, accountId, order.id);
-    const t = getT('Commerce.checkoutLinkFailed');
-    const title = t('title').slice(0, 200);
-    const body = t('body', { reference: orderReference(order.id), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
-      .slice(0, 1000);
-    await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
-      SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${order.id}`},
-        ${`checkout-link-failed:${order.id}:${payload.attempt}`}
-      FROM account_memberships m WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin')
-      ON CONFLICT DO NOTHING`;
+    const order = await closeUnpaidOrderTx(tx, accountId, payload.orderId, payload.attempt, 'payment_link_failed', reason);
+    if (!order) return false;
+    await notifyLinkFailedTx(tx, accountId, order.id, payload.attempt, reason, 'body');
+    return true;
+  });
+}
+
+/**
+ * Close an order still awaiting payment (attempt `attempt`) with no settled payment, as an expired one would be: stock,
+ * coupon and tender released, status expired, events `kind` (detail) and 'released', live links cancelled. Null (and
+ * nothing changed) for anything else.
+ */
+async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
+  const order = await loadOrder(tx, accountId, orderId, true);
+  if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== attempt) return null;
+  const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments
+    WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND settlement='settled'`;
+  if ((settled?.n ?? 0) > 0) return null;
+  await releaseTx(tx, accountId, order.id, 'expired');
+  await releaseCouponTx(tx, accountId, order.id);
+  await reverseOrderTenderTx(tx, accountId, order.id);
+  await tx.$executeRaw`UPDATE orders SET status='expired' WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
+  await orderEvent(tx, accountId, order.id, kind, 'system', detail);
+  await orderEvent(tx, accountId, order.id, 'released', 'system', kind);
+  await cancelLiveLinksTx(tx, accountId, order.id);
+  return order;
+}
+
+/** One notification to the owners and admins that Razorpay refused an order's payment link. */
+async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, reason: string, bodyKey: 'body' | 'aiBody') {
+  const t = getT('Commerce.checkoutLinkFailed');
+  const title = t('title').slice(0, 200);
+  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
+    .slice(0, 1000);
+  await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
+    SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${orderId}`},
+      ${`checkout-link-failed:${orderId}:${attempt}`}
+    FROM account_memberships m WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin')
+    ON CONFLICT DO NOTHING`;
+}
+
+/**
+ * v1.5-g: close the order an AI reply took (source 'ai', its one attempt), idempotently, skipping a paid order:
+ *  - 'reply_not_sent': its reply certainly did not go. Event 'ai_reply_not_sent'; nobody is notified (nothing failed
+ *    that staff must fix, and the customer never saw the link).
+ *  - a LINK_IMPOSSIBLE code: Razorpay refused the link. Event 'payment_link_failed' (the code), and the owners and admins
+ *    are told, in words that fit an AI order (the AI offered the shop instead; nobody told the customer payment failed).
+ * True when this call closed it.
+ */
+export async function closeAiOrder(accountId: string, orderId: string, reason: 'reply_not_sent' | string): Promise<boolean> {
+  return worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+    if (row?.source !== 'ai') return false;
+    if (reason === 'reply_not_sent') return !!await closeUnpaidOrderTx(tx, accountId, orderId, 1, 'ai_reply_not_sent', null);
+    if (!LINK_IMPOSSIBLE.has(reason)) return false;
+    const order = await closeUnpaidOrderTx(tx, accountId, orderId, 1, 'payment_link_failed', reason);
+    if (!order) return false;
+    await notifyLinkFailedTx(tx, accountId, order.id, 1, reason, 'aiBody');
     return true;
   });
 }
@@ -645,6 +787,10 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       await settleOrderMessage(accountId, orderId, { status: 'failed', reason: 'provider_rejected' });
+      return;
+    }
+    if (isConsentSuppressed(error)) {
+      await settleOrderMessage(accountId, orderId, { status: 'skipped', reason: 'opted_out' });
       return;
     }
     throw error;

@@ -37,6 +37,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { normalizeCollectedInput } from '@/lib/flows/input-validation';
 import { writeContactField } from '@/lib/contacts/field-write';
+import { fieldChoices, fieldType, normalizeFieldValue, type TypedField } from '@/lib/contacts/custom-field-types';
 import type { AiGoal, AiReplyNodeConfig, FlowNodeRow, FlowRunRow, ParsedInbound } from '@/lib/flows/types';
 import {
   advanceGoals, autoReplyGoalInstructions, autoReplyGoalsProblem, customFieldId, effectiveGoals, GOAL_MAX_TURNS, goalInstructions, goalStateVars, leadVar, missingLeadFields, parseGoals,
@@ -206,19 +207,58 @@ async function readFacts(accountId: string, conversationId: string): Promise<Goa
   }
 }
 
-/** Readable names for the lead fields: built-in names, and this workspace's custom field names. */
-async function fieldLabels(accountId: string, fields: readonly string[]): Promise<Record<string, string>> {
+/** Readable names for the lead fields, and the type of each of this workspace's custom fields among them. */
+interface FieldInfo { labels: Record<string, string>; types: Record<string, TypedField> }
+
+/**
+ * Readable names for the lead fields: built-in names, and this workspace's
+ * custom field names. A number, date or choice custom field's name carries
+ * the shape it takes, so the model answers in it (the value is still checked
+ * by typedLeadValues).
+ */
+async function fieldInfo(accountId: string, fields: readonly string[]): Promise<FieldInfo> {
   const labels: Record<string, string> = { name: 'full name', email: 'email address', phone: 'phone number', company: 'company name' };
+  const types: Record<string, TypedField> = {};
   const ids = fields.map(customFieldId).filter((id): id is string => !!id);
-  if (!ids.length) return labels;
+  if (!ids.length) return { labels, types };
   try {
-    const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string; name: string }[]>`
-      SELECT id::text AS id, field_name AS name FROM custom_fields WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[])`, getWorkerPrisma());
-    for (const row of rows) labels[`custom:${row.id}`] = row.name.replace(/[\r\n]+/g, ' ').slice(0, 60);
+    const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string; name: string; field_type: string; field_options: unknown }[]>`
+      SELECT id::text AS id, field_name AS name, field_type, field_options FROM custom_fields
+      WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[])`, getWorkerPrisma());
+    for (const row of rows) {
+      const field = `custom:${row.id}`;
+      const typed: TypedField = { field_type: row.field_type, field_options: row.field_options };
+      const name = row.name.replace(/[\r\n]+/g, ' ').slice(0, 60);
+      const kind = fieldType(typed);
+      const choices = fieldChoices(typed).slice(0, 20).map((c) => c.replace(/[\r\n]+/g, ' ').slice(0, 40));
+      labels[field] = kind === 'number' ? `${name} (a number, digits only)`
+        : kind === 'date' ? `${name} (a date as YYYY-MM-DD)`
+        : kind === 'choice' ? `${name} (exactly one of: ${choices.join(' | ')})`
+        : name;
+      types[field] = typed;
+    }
   } catch {
-    // Unknown labels fall back to the key.
+    // Unknown labels fall back to the key; unknown types are checked as plain text.
   }
-  return labels;
+  return { labels, types };
+}
+
+/**
+ * Row 8 (P3 B5): model output written to a number, date or choice custom
+ * field must fit that type. A value that does not is dropped (the goal keeps
+ * asking for it) instead of being kept in the run variable while the contact
+ * writer refuses it. Text fields and contact fields pass through unchanged
+ * (they were already checked by validLeadValue).
+ */
+export function typedLeadValues(values: Record<string, string>, types: Record<string, TypedField>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [field, value] of Object.entries(values)) {
+    const typed = types[field];
+    if (!typed || fieldType(typed) === 'text') { out[field] = value; continue; }
+    const normalized = normalizeFieldValue(typed, value);
+    if (normalized.ok && normalized.value) out[field] = normalized.value;
+  }
+  return out;
 }
 
 /**
@@ -275,8 +315,9 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
     const current = goals[state.step];
     if (current?.type === 'capture_lead' && text && messageId) {
       const missing = missingLeadFields(current, vars);
-      const labels = await fieldLabels(run.account_id, missing);
-      const extracted = await extractLead(scope, messageId, text, missing, labels);
+      const info = await fieldInfo(run.account_id, missing);
+      const raw = await extractLead(scope, messageId, text, missing, info.labels);
+      const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         for (const [field, value] of Object.entries(extracted.values)) {
           vars[leadVar(field)] = value;
@@ -299,7 +340,7 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
     }
 
     const goal = goals[state.step];
-    const labels = goal.type === 'capture_lead' ? await fieldLabels(run.account_id, goal.fields) : {};
+    const labels = goal.type === 'capture_lead' ? (await fieldInfo(run.account_id, goal.fields)).labels : {};
     const guidance = goalInstructions(goal, goal.type === 'capture_lead' ? missingLeadFields(goal, vars) : [], labels);
     const intentKey = `flow-ai-goal:${run.id}:${node.node_key}:${messageId ?? `entry:${run.transition_seq ?? 0}`}`;
     const outcome: FlowAiOutcome = await runFlowAiReply({
@@ -366,7 +407,9 @@ export async function instagramAutoReplyGoals(args: { accountId: string; convers
     const lead = goals.find((g): g is Extract<AiGoal, { type: 'capture_lead' }> => g.type === 'capture_lead');
     const missing = lead ? lead.fields.filter((f) => !values[f]) : [];
     if (lead && missing.length && args.inboundMessageId && args.latestText.trim()) {
-      const extracted = await extractLead(scope, args.inboundMessageId, args.latestText, missing, await fieldLabels(args.accountId, missing));
+      const info = await fieldInfo(args.accountId, missing);
+      const raw = await extractLead(scope, args.inboundMessageId, args.latestText, missing, info.labels);
+      const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         Object.assign(values, extracted.values);
         const written = await writeLead(scope, extracted.values);
@@ -376,7 +419,7 @@ export async function instagramAutoReplyGoals(args: { accountId: string; convers
         if (extracted.refused) for (const f of missing) values[f] ??= 'declined';
       }
     }
-    const labels = await fieldLabels(args.accountId, fields);
+    const labels = (await fieldInfo(args.accountId, fields)).labels;
     const next = autoReplyGoalInstructions(goals, facts, values, labels, sharedUrls);
     return next ? { kind: 'instructions', ...next } : { kind: 'none' };
   } catch (error) {

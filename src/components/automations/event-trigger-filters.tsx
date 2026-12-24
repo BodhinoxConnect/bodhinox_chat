@@ -12,8 +12,9 @@ import { useTranslations } from "next-intl";
 
 import { createClient } from "@/lib/data/client";
 import { OptionSelect } from "@/components/ui/option-select";
-import { usePublishedForms } from "@/components/flows/forms/use-pickers";
-import { EVENT_ORDER_SOURCES, EVENT_TRIGGER_FILTERS, EVENT_TRIGGER_VARS, isAppointmentTrigger } from "@/lib/events/trigger-filters";
+import { stillLoading, usePublishedForms } from "@/components/flows/forms/use-pickers";
+import { EVENT_TRIGGER_FILTERS, dormantOrderSource, eventTriggerVars, isAppointmentTrigger, selectableOrderSources } from "@/lib/events/trigger-filters";
+import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import type { EventTriggerType } from "@/lib/events/types";
 
 type Config = Record<string, unknown>;
@@ -54,6 +55,8 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
     onChange(next);
   };
   const pipelineId = value("pipeline_id");
+  const dormant = dormantOrderSource(trigger, config);
+  const storeSource = !dormant && isStoreOrderSource(config.source) ? config.source : null;
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-[11px]">{t("help")}</p>
@@ -61,7 +64,17 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
         <div>
           <label htmlFor="event-source" className={LABEL}>{t("source")}</label>
           <OptionSelect id="event-source" value={value("source")} onValueChange={(source) => set({ source })}
-            options={[{ value: "", label: t("anySource") }, ...EVENT_ORDER_SOURCES.map((source) => ({ value: source, label: t(`sources.${source}`) }))]} />
+            options={[
+              { value: "", label: t("anySource") },
+              ...selectableOrderSources().map((source) => ({ value: source, label: t(`sources.${source}`) })),
+              ...(dormant ? [{ value: dormant, label: t("sourceNeverFiresOption", { source: t(`sources.${dormant}`) }) }] : []),
+            ]} />
+          {dormant && (
+            <p role="status" className="mt-1 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300" data-testid="event-source-never-fires">
+              {t("sourceNeverFires", { source: t(`sources.${dormant}`) })}
+            </p>
+          )}
+          {storeSource && <p className="text-muted-foreground mt-1 text-[11px]">{t("storeSourceHint", { source: t(`sources.${storeSource}`) })}</p>}
         </div>
       )}
       {fields.includes("form_id") && (
@@ -71,7 +84,7 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
             options={[
               { value: "", label: t("anyForm") },
               ...forms.map((form) => ({ value: form.id, label: form.name })),
-              ...(value("form_id") && !forms.some((f) => f.id === value("form_id")) ? [{ value: value("form_id"), label: t("missing") }] : []),
+              ...(value("form_id") && !forms.some((f) => f.id === value("form_id")) ? [{ value: value("form_id"), label: stillLoading(forms) ? "…" : t("missing") }] : []),
             ]} />
         </div>
       )}
@@ -102,7 +115,7 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
         <div>
           <p className={LABEL}>{t("vars")}</p>
           <p className="text-muted-foreground font-mono text-[11px] break-all">
-            {EVENT_TRIGGER_VARS[trigger].map((name) => `{{vars.${name}}}`).join("  ")}
+            {eventTriggerVars(trigger).map((name) => `{{vars.${name}}}`).join("  ")}
           </p>
         </div>
       )}
