@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
+import { withTenant } from '@/lib/db/tenant'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
 import {
@@ -65,10 +66,12 @@ export async function POST(request: Request) {
     const approved = db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED')
 
     // RLS scopes every read to the caller's workspace.
-    const [templatesRes, tagsRes, listsRes, fieldsRes] = await Promise.all([
+    const [templatesRes, tagsRes, lists, fieldsRes] = await Promise.all([
       (listed ? approved.in('id', listed) : approved).order('created_at', { ascending: false }).limit(TEMPLATES_MAX),
       db.from('tags').select('id,name').is('archived_at', null).limit(100),
-      db.from('contact_lists').select('id,name').is('archived_at', null).limit(100),
+      // Lists are not a data client resource.
+      withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL AND freeze_state IS NULL ORDER BY name LIMIT 100`),
       db.from('custom_fields').select('id,field_name').limit(100),
     ])
     if (templatesRes.error) {
@@ -89,7 +92,7 @@ export async function POST(request: Request) {
       context: {
         templates,
         tags: (tagsRes.data ?? []) as Array<{ id: string; name: string }>,
-        lists: (listsRes.data ?? []) as Array<{ id: string; name: string }>,
+        lists,
         customFields: (fieldsRes.data ?? []) as Array<{ id: string; field_name: string }>,
         now: new Date(),
         timezone: safeTimeZone(body?.timezone),
