@@ -72,7 +72,7 @@ export function HealthFindings({ state, item, explaining, onExplain }: {
             </div>
           )}
           {explainable && (ai.reason === 'feature_off' || ai.reason === 'not_configured') && (
-            <p className="text-sm text-muted-foreground">{tAi(ai.reason)} <Link href="/agents" className="text-primary hover:underline">{t('ai.open')}</Link></p>
+            <p className="text-sm text-muted-foreground">{tAi(ai.reason)} <Link href={`/settings?tab=${ai.reason === 'feature_off' ? 'ai' : 'ai-setup'}`} className="text-primary hover:underline">{t('ai.open')}</Link></p>
           )}
           {explainable && ai.reason === 'quota' && <p className="text-sm text-muted-foreground">{tAi('quota')}</p>}
           {SEVERITIES.map((severity) => {

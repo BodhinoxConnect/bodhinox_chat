@@ -3,12 +3,13 @@
 // Settings > Login & security, for admins and owners (v1.4-p, LOGIN_DEVICE_ALERTS_ENABLED and its build-time
 // mirror): whether new devices need approval (the owner changes it), and where lower-role members are signed in.
 import { useCallback, useEffect, useState } from 'react';
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { MemberSession } from '@/lib/auth/device-sessions';
@@ -56,7 +57,7 @@ export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
 
   if (on === null) return null;
   return (
-    <SettingsGroup title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`}>
+    <SettingsGroup icon={ShieldCheck} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`}>
       <SettingsRow label={t('label')} htmlFor="approve-new-devices">
         <Switch id="approve-new-devices" checked={on} onCheckedChange={(next) => void save(next)} disabled={!canEdit || saving} />
       </SettingsRow>
@@ -67,6 +68,7 @@ export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
 export function MemberSessionsCard() {
   const t = useTranslations('Settings.security.memberSessions');
   const tDevices = useTranslations('Settings.security.devices');
+  const confirm = useConfirm();
   const tRoles = useTranslations('Settings.roles');
   const format = useFormatter();
   const locale = useLocale();
@@ -99,9 +101,9 @@ export function MemberSessionsCard() {
   }
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
+    <SettingsGroup icon={MonitorSmartphone} title={t('title')} footer={t('description')}>
       {sessions?.map((session) => (
-        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
+        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
           <MonitorSmartphone className="text-muted-foreground size-5 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
@@ -118,7 +120,7 @@ export function MemberSessionsCard() {
             </p>
             <p className="text-muted-foreground text-xs">
               {tDevices('activity', {
-                lastUsed: format.relativeTime(new Date(session.lastUsedAt)),
+                lastUsed: format.relativeTime(new Date(session.lastUsedAt), new Date()),
                 signedIn: format.dateTime(new Date(session.createdAt), { dateStyle: 'medium' }),
               })}
             </p>
@@ -130,7 +132,12 @@ export function MemberSessionsCard() {
             className="min-h-11 text-destructive sm:min-h-8"
             disabled={busy}
             aria-label={t('signOutNamed', { name: session.name || session.email })}
-            onClick={() => void revoke(session.id)}
+            onClick={async () => {
+              // Someone else's browser: ask first.
+              const name = session.name || session.email;
+              const ok = await confirm({ title: t('confirmSignOut', { name }), body: t('confirmSignOutBody'), confirmLabel: t('signOut'), destructive: true });
+              if (ok) void revoke(session.id);
+            }}
           >
             {t('signOut')}
           </Button>

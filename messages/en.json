@@ -7,7 +7,10 @@
     "deliveryHint": "Send one test email to your own account address to check signup verification delivery. This does not change your password or team access.",
     "show": "Show password",
     "hide": "Hide password",
-    "requirements": "At least 8 characters, including one uppercase letter, one number, and one special character."
+    "requirements": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "deliveryTitle": "Verification email test",
+    "deliveryShortHint": "Sends one test email to your own address.",
+    "deliverySend": "Send test"
   },
   "LoginPage": {
     "titleAccept": "Sign in to accept",
@@ -6117,7 +6120,7 @@
   },
   "Settings": {
     "pageTitle": "Settings",
-    "pageDesc": "Everything in one place — your account and your workspace. Pick a section to manage it.",
+    "pageDesc": "Everything in one place: your account and your workspace. Pick a section to manage it.",
     "sectionsNav": "Settings sections",
     "overview": {
       "notSetup": "Not set up yet",
@@ -6141,9 +6144,9 @@
       "integrationsHint": "Shopify, Razorpay, Zoom and more"
     },
     "members": {
-      "title": "Team members",
+      "title": "Team",
       "description": "People with access to this account. Roles control what each teammate can do.",
-      "inviteMember": "Invite member",
+      "inviteMember": "Add member",
       "online": "online",
       "away": "away",
       "offline": "offline",
@@ -6155,7 +6158,7 @@
       "removedToast": "Removed {name}",
       "updatedToast": "Updated {name} to {role}",
       "pendingInvitations": "Pending invitations",
-      "inviteHint": "The plaintext invite URL is only shown once at creation for security — to re-share, revoke the invite below and create a new one.",
+      "inviteHint": "An invitation link is shown only once, when you create it. To share it again, delete the invitation and add a new one.",
       "noPendingTitle": "No pending invitations.",
       "noPendingDesc": "Click <bold>Invite member</bold> above to generate a shareable link.",
       "untitledInvite": "Untitled invite",
@@ -6163,7 +6166,7 @@
       "expiresInDays": "expires in {days} {days, plural, =1 {day} other {days}}",
       "expiresInHours": "expires in {hours} {hours, plural, =1 {hour} other {hours}}",
       "expired": "expired",
-      "revoke": "Revoke",
+      "revoke": "Delete",
       "revokedToast": "Invitation revoked",
       "loadFailed": "Failed to load members",
       "loadInvitationsFailed": "Failed to load invitations",
@@ -6240,13 +6243,13 @@
       "inviteLink": "Invite link",
       "copy": "Copy",
       "saveLinkNow": "Save this link now.",
-      "saveLinkHint": "We never store the plaintext — once you close this dialog the URL is gone. To re-share, revoke this invite and create a new one.",
+      "saveLinkHint": "Copy the link now. It is not shown again after you close this. To share it later, delete this invitation and create a new one.",
       "sendViaWhatsApp": "Send via WhatsApp",
       "done": "Done",
       "dialogTitle": "Invite a teammate",
       "networkError": "Could not reach the server. Try again?",
       "fallbackAccountName": "our Bodhinox Connect account",
-      "dialogDesc": "Generate a one-time invite link. Share it via WhatsApp, Slack, or any channel you like — no email service required.",
+      "dialogDesc": "Create a link that works once, then share it on WhatsApp, Slack or anywhere else. No email is sent.",
       "roleLabel": "Role",
       "validForLabel": "Link valid for",
       "days1": "1 day",
@@ -6254,20 +6257,20 @@
       "days30": "30 days",
       "labelTitle": "Label",
       "optional": "(optional)",
-      "labelPlaceholder": "e.g. Sara — support team",
-      "labelHint": "Helps you remember who you sent the link to in the pending list below.",
+      "labelPlaceholder": "e.g. Sara, support team",
+      "labelHint": "Shown in the list of pending invitations.",
       "cancel": "Cancel",
       "creating": "Creating...",
       "generateLink": "Generate link",
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
-      "clipboardBlocked": "Clipboard blocked — copy the link manually",
+      "clipboardBlocked": "Clipboard blocked. Copy the link manually",
       "whatsappMessage": "Join {accountName} on Bodhinox Connect using this link (valid for {expiresInDays} days): {url}",
       "createFailed": "Failed to create invitation"
     },
     "tagsAndFields": {
       "title": "Fields & tags",
-      "description": "Two ways to organize contacts: colour-coded tags for quick grouping, and custom fields for structured data.",
+      "description": "Tags, custom fields and workspace attributes.",
       "tagsTitle": "Tags",
       "tagsDesc": "Colour-coded labels for grouping and filtering contacts.",
       "fieldsTitle": "Custom fields",
@@ -6655,24 +6658,24 @@
       "ownerHint": "Full control over account and billing"
     },
     "whatsapp": {
-      "title": "WhatsApp connection",
-      "description": "Connect your Meta WhatsApp Business API. Credentials, webhook, and setup steps all live here.",
-      "tokenCorrupted": "Stored token can't be decrypted",
-      "resetting": "Resetting...",
-      "resetConfig": "Reset Configuration",
+      "title": "WhatsApp",
+      "description": "Your WhatsApp Business numbers and their settings.",
+      "tokenCorrupted": "This number needs reconnecting",
+      "resetting": "Disconnecting...",
+      "resetConfig": "Disconnect number",
       "credentialsValid": "Credentials valid",
-      "notConnected": "Not Connected",
+      "notConnected": "Not connected",
       "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
-      "notConnectedDesc": "Configure your Meta API credentials below to connect your WhatsApp Business account.",
+      "notConnectedDesc": "Meta did not accept this number's connection. Disconnect it, then connect it again with \"{action}\".",
       "registered": "Registered — Meta will deliver events to Bodhinox Connect",
-      "notRegistered": "Not registered — Meta will not deliver events",
+      "notRegistered": "Not registered. Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
       "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
       "unknownDate": "unknown",
       "lastAttemptFailed": "Last attempt failed with: ",
-      "retryHint": "Enter (or correct) the 2-step PIN below and click Save Configuration to retry.",
-      "noRegistrationHint": "This number was saved before registration tracking existed, or registration was skipped. Enter the 2-step PIN below and click Save Configuration to subscribe it.",
-      "diagnosticLastRun": "Diagnostic — last run: ",
+      "retryHint": "Use \"Verify with Meta\" to check again, or disconnect the number and connect it again.",
+      "noRegistrationHint": "This number was saved before registration tracking existed, or registration was skipped. Use \"Verify with Meta\", or disconnect it and connect it again with \"{action}\".",
+      "diagnosticLastRun": "Diagnostic, last run: ",
       "live": "live",
       "notLive": "not live",
       "apiCredentialsTitle": "API Credentials",
@@ -6693,10 +6696,10 @@
       "webhookTitle": "Webhook Configuration",
       "webhookDesc": "Use this URL as your webhook callback in the Meta App Dashboard.",
       "webhookUrl": "Webhook Callback URL",
-      "mediaTitle": "Attachment Storage",
+      "mediaTitle": "Attachments",
       "mediaDesc": "Meta deletes received media about 30 days after it arrives. Attachments can be copied to your own storage so they stay viewable.",
       "mirrorInbound": "Keep inbound attachments",
-      "mirrorInboundDesc": "Save a copy of every photo, video, voice note and document customers send. Uses your workspace's file storage; files over 16 MB are skipped.",
+      "mirrorInboundDesc": "Keep a copy of photos, videos and files contacts send. Meta deletes them after 30 days.",
       "mirrorInboundOffWarning": "New attachments will stop being copied and will become unavailable about 30 days after they arrive.",
       "mirrorInboundSaveFailed": "Could not update the attachment setting.",
       "loadFailed": "Failed to load WhatsApp configuration",
@@ -6712,12 +6715,12 @@
       "apiConnectionOk": "API connection successful",
       "apiConnectionFailed": "API connection failed",
       "connectionTestFailed": "Connection test failed. Check network and try again.",
-      "fullyWired": "Number is fully wired — Meta is delivering events.",
+      "fullyWired": "Number is fully wired. Meta is delivering events.",
       "notFullyRegistered": "Number is not fully registered. See the checks below for which step failed.",
       "verifyEndpointUnreachable": "Could not reach the verification endpoint.",
       "resetConfirm": "This will delete the current WhatsApp config so you can re-enter it. Continue?",
-      "resetFailed": "Failed to reset configuration",
-      "resetDone": "Configuration cleared. You can now re-enter your credentials.",
+      "resetFailed": "Failed to disconnect the number",
+      "resetDone": "Number disconnected. Connect it again with \"Connect WhatsApp\".",
       "webhookCopied": "Webhook URL copied to clipboard",
       "phoneNumberIdPlaceholder": "e.g. 100234567890123",
       "wabaIdPlaceholder": "e.g. 100234567890456",
@@ -6757,14 +6760,25 @@
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it.",
+      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Disconnect this number and connect it again with \"{action}\" to subscribe it.",
       "businessProfileTitle": "Business profile",
       "businessProfileDesc": "The about text, address, websites and photo customers see for {name}.",
       "businessProfileEdit": "Edit business profile",
       "businessProfileView": "View business profile",
       "numberDisconnectedTitle": "This number is disconnected",
-      "numberDisconnectedHint": "Nothing sends from this number. To use it again, enter a new access token below and save (the Phone Number ID stays the same), or reconnect it with Embedded Signup. Its conversations, campaigns and flows are kept.",
-      "copyWebhookUrl": "Copy webhook URL"
+      "numberDisconnectedHint": "Nothing sends from this number. To use it again, connect it with \"{action}\". Its conversations, campaigns and flows are kept.",
+      "copyWebhookUrl": "Copy webhook URL",
+      "connectionCheckFailed": "Connection check failed",
+      "notRegisteredNote": "Meta is not delivering this number's messages yet.",
+      "lastAttemptFailedNote": "The last registration attempt failed.",
+      "tabs": {
+        "label": "WhatsApp settings",
+        "numbers": "Numbers",
+        "links": "Chat links",
+        "conversations": "Conversations",
+        "calls": "Calls",
+        "advanced": "Advanced"
+      }
     },
     "sections": {
       "overview": "Overview",
@@ -6775,12 +6789,12 @@
       "templates": "Templates",
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
-      "deals": "Leads & currency",
-      "members": "Team members",
+      "deals": "Currency",
+      "members": "Team",
       "api": "API & webhooks",
-      "inbox": "Inbox",
-      "plan": "Plan & usage",
-      "payments": "Payments",
+      "inbox": "Working hours",
+      "plan": "Plan & billing",
+      "payments": "Payment providers",
       "notifications": "Notifications",
       "media": "Media library",
       "ads": "Ads",
@@ -6788,9 +6802,17 @@
       "instagram": "Instagram",
       "privacy": "Privacy & access",
       "conversion-events": "Conversion events",
-      "workspace": "Workspace",
+      "workspace": "General",
       "integrations": "Integrations",
-      "audit-log": "Audit log"
+      "audit-log": "Audit log",
+      "webchat": "Website chat",
+      "assignment": "Chat assignment",
+      "invoices": "Invoices",
+      "billing-details": "Billing details",
+      "ai-setup": "AI setup",
+      "ai": "AI behaviour",
+      "ai-channels": "AI channels",
+      "ai-usage": "AI usage"
     },
     "groups": {
       "account": "Account",
@@ -6815,7 +6837,7 @@
       "unknownError": "Unknown error",
       "displayName": "Display name",
       "email": "Email",
-      "emailChangeHint": "Check the inbox for <bold>{oldEmail}</bold> and <bold>{newEmail}</bold> — both need to confirm before the change takes effect.",
+      "emailChangeHint": "Check the inbox for <bold>{oldEmail}</bold> and <bold>{newEmail}</bold>. Both need to confirm before the change takes effect.",
       "accountDetails": "Account details",
       "role": "Role",
       "joined": "Joined",
@@ -6833,9 +6855,9 @@
       "saveFailed": "Save failed: {message}",
       "profileSaved": "Profile saved",
       "emailChangeFailed": "Email change failed: {message}",
-      "profileSavedEmailCheck": "Profile saved — check your email to confirm the address change",
+      "profileSavedEmailCheck": "Profile saved. Check your email to confirm the address change",
       "passwordTitle": "Password",
-      "passwordDesc": "Use at least {min} characters. You will stay signed in on this device after changing it.",
+      "passwordDesc": "You'll be asked to sign in again after changing it.",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",
@@ -6867,18 +6889,22 @@
         "qrSvg": "Download QR code (SVG)",
         "copied": "Copied",
         "copyFailed": "Couldn't copy. Try again."
-      }
+      },
+      "preferences": "Preferences",
+      "twoStepCode": "Two-step code",
+      "twoStepCodeHint": "From your authenticator app, or a recovery code.",
+      "changePassword": "Change password",
+      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device."
     },
     "appearance": {
       "title": "Appearance",
       "description": "Set the mode and accent colour used across the app. Saved to this device — try it, it changes live.",
       "mode": "Mode",
-      "colorMode": "Color mode",
-      "useMode": "Use {mode} mode",
       "active": "Active",
       "accentColor": "Accent color",
       "useTheme": "Use {name} theme",
-      "themeId": "Theme id: {id}"
+      "themeId": "Theme id: {id}",
+      "accentColorHint": "Saved to this device and applied right away."
     },
     "security": {
       "title": "Login & security",
@@ -6903,7 +6929,8 @@
         },
         "noPassword": "Your account was created with Google and has no password yet. Set a password before you can unlink Google or turn off two-step verification.",
         "setPassword": "Email me a link to set a password",
-        "setPasswordSent": "Check your inbox for a link to set your password."
+        "setPasswordSent": "Check your inbox for a link to set your password.",
+        "passwordHint": "We ask for your password to confirm it is you."
       },
       "devices": {
         "title": "Where you’re signed in",
@@ -6917,7 +6944,10 @@
         "activity": "Active {lastUsed} · Signed in {signedIn}",
         "signOut": "Sign out",
         "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "Show all {count} devices",
+        "confirmOthers": "{count, plural, one {Sign out of # other session?} other {Sign out of # other sessions?}}",
+        "confirmOthersBody": "Those browsers will need to sign in again. This device stays signed in."
       },
       "deviceApproval": {
         "title": "New devices",
@@ -6937,7 +6967,9 @@
         "loadFailed": "Couldn’t load your team’s sessions.",
         "revokeFailed": "Couldn’t sign out that session. Try again.",
         "signOut": "Sign out",
-        "signOutNamed": "Sign out {name}"
+        "signOutNamed": "Sign out {name}",
+        "confirmSignOut": "Sign out {name}?",
+        "confirmSignOutBody": "That browser will need to sign in again, in every workspace."
       },
       "manageTwoStep": "Manage two-step verification and recovery codes",
       "teamTwoStep": {
@@ -7001,13 +7033,20 @@
         "listEmpty": "Add at least one address before you turn this on.",
         "ipUnknown": "We can’t see your own address, so the list can’t be turned on from here.",
         "currentIpExcluded": "Add your current address first, or you would lock yourself out."
+      },
+      "twoStep": {
+        "title": "Two-step verification",
+        "hint": "Enter a code from your phone when you sign in. Recovery codes are there too.",
+        "manage": "Manage",
+        "on": "On",
+        "off": "Off"
       }
     },
     "browserNotifications": {
       "title": "Browser notifications",
       "description": "Get a desktop alert for every new customer message, even while you're on another page. Saved to this device.",
-      "toggleLabel": "Notify me about new customer messages",
-      "toggleDesc": "Works only while the app is open in a browser tab.",
+      "toggleLabel": "Alerts while the app is open",
+      "toggleDesc": "A desktop alert for each new contact message while the app is open in a tab. Saved to this device.",
       "statusGranted": "Allowed by your browser.",
       "statusDefault": "Turning this on will ask your browser for permission.",
       "statusDenied": "Blocked in browser settings",
@@ -7031,10 +7070,10 @@
     },
     "apiKeys": {
       "title": "API keys",
-      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",
-      "newApiKey": "New API key",
+      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer YOUR_KEY</headerCode>.",
+      "newApiKey": "Add API key",
       "noApiKeys": "No API keys yet.",
-      "createOneHint": "Click <bold>New API key</bold> to create one.",
+      "createOneHint": "Click <bold>Add API key</bold> to create one.",
       "askAdminHint": "Ask an admin to create one.",
       "revoked": "Revoked",
       "expired": "Expired",
@@ -7055,14 +7094,14 @@
       "scopesHint": "A key with no scopes can still call <code>GET /api/v1/me</code> to verify it works.",
       "cancel": "Cancel",
       "creating": "Creating…",
-      "createKey": "Create key",
+      "createKey": "Add key",
       "copyTitle": "Copy your API key",
-      "copyDesc": "This is the only time the full key is shown. Store it somewhere safe — if you lose it, revoke it and create a new one.",
+      "copyDesc": "This is the only time the full key is shown. Store it somewhere safe. If you lose it, revoke it and create a new one.",
       "apiKeyLabel": "API key",
       "copy": "Copy",
       "copySuccess": "API key copied",
-      "copyFailed": "Copy failed — select and copy manually",
-      "newKeyTitle": "New API key",
+      "copyFailed": "Copy failed. Select and copy manually",
+      "newKeyTitle": "Add API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
       "networkError": "Could not reach the server",
@@ -7102,10 +7141,10 @@
       "renewFailed": "Failed to renew key"
     },
     "deals": {
-      "title": "Leads & currency",
+      "title": "Currency",
       "description": "The currency used for new leads and for pipeline and dashboard totals.",
       "defaultCurrency": "Default currency",
-      "defaultCurrencyDesc": "New leads default to this currency, and pipeline and dashboard totals are shown in it. Existing leads keep the currency they were saved with.",
+      "defaultCurrencyDesc": "Used for new leads and totals. Existing leads keep their currency.",
       "currencyLabel": "Currency",
       "adminOnlyHint": "Only account admins can change the default currency.",
       "save": "Save",
@@ -7127,7 +7166,7 @@
       "model": "Model",
       "apiKey": "API key",
       "testKey": "Test key",
-      "testSuccess": "Key works — the provider responded.",
+      "testSuccess": "Key works. The provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
       "keyAlert": {
@@ -7141,9 +7180,9 @@
           "unreachable": "The provider did not answer, or answered with an error, several times today. Check your account and model with the provider and its status page, then test the key."
         }
       },
-      "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
+      "behaviourDesc": "Tell the assistant about your business: products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
-      "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
+      "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates. Hand off to a human for those.",
       "enableAssistant": "Enable AI assistant",
       "enableAssistantDesc": "Master switch. Turns on the “Draft with AI” button in the inbox.",
       "autoReply": "Auto-reply to inbound messages",
@@ -7153,7 +7192,7 @@
       "phoneAppPause": "Pause after a reply from the phone app (minutes)",
       "phoneAppPauseDesc": "When you answer a customer from the WhatsApp Business app on your phone, the AI and automations stay quiet in that chat for this long.",
       "handoffTo": "Hand off to",
-      "handoffToDesc": "When the bot can’t help — or hits the reply cap — it pauses and routes the chat here, with a short note on what happened.",
+      "handoffToDesc": "When the bot can’t help, or hits the reply cap, it pauses and routes the chat here, with a short note on what happened.",
       "handoffQueue": "Unassigned queue (any agent can pick it up)",
       "remove": "Remove",
       "save": "Save",
@@ -7174,7 +7213,7 @@
         "unavailable": "Connect Instagram to turn this on."
       },
       "loading": "Loading AI setup…",
-      "connectStep": "Step 1 · Connect provider",
+      "connectStep": "Provider account",
       "connectedKeySaved": "Connected · key saved",
       "notConnected": "Not connected yet. Choose a provider, add the key and test the connection.",
       "recommendedModel": "{model} (Recommended)",
@@ -7246,14 +7285,14 @@
       "nameRequired": "Give the quick reply a name.",
       "saveError": "Couldn't save the quick reply.",
       "updated": "Quick reply updated.",
-      "created": "Quick reply created.",
+      "created": "Quick reply added.",
       "deleteConfirm": "Delete this quick reply?",
       "deleteError": "Couldn't delete the quick reply.",
       "title": "Quick replies",
-      "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
-      "new": "New quick reply",
+      "description": "Reusable snippets that agents can insert from the inbox composer: plain text or a saved interactive message.",
+      "new": "Add quick reply",
       "edit": "Edit quick reply",
-      "empty": "No quick replies yet. Create one to reuse it across conversations.",
+      "empty": "No quick replies yet. Add one to reuse it in chats.",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Business hours",
       "kindText": "Text",
@@ -7264,7 +7303,8 @@
       "delete": "Delete quick reply",
       "variablesTitle": "Customer details",
       "variablesHint": "Tap one to add it. It is filled in for the customer when the reply is inserted, and you can still edit the text before sending. Add a backup word for a missing detail, like {example}.",
-      "variablesCustomHint": "For a custom field, write {example}."
+      "variablesCustomHint": "For a custom field, write {example}.",
+      "kindLabel": "Kind of reply"
     },
     "rail": {
       "sections": {
@@ -7340,6 +7380,12 @@
         "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate.",
         "storedTitle": "Older failed deliveries",
         "storedHint": "No longer among the latest attempts above. They can be resent for 7 days after they failed."
+      },
+      "logErrors": {
+        "request_failed": "Your server did not answer",
+        "blocked_target": "This address is not allowed",
+        "secret_unreadable": "The signing secret could not be read",
+        "other": "Could not be delivered"
       }
     },
     "workspaceAttributes": {
@@ -7349,7 +7395,7 @@
       "keyPlaceholder": "support_email",
       "valueLabel": "Value",
       "secretLabel": "Secret",
-      "secretHint": "Secret values are stored encrypted, never shown again, and only used in automation webhook steps — never in customer messages. Saving an existing key replaces it.",
+      "secretHint": "Used in automation webhooks, never in customer messages. A secret value is encrypted and not shown again. Saving a key that exists replaces it.",
       "save": "Save",
       "empty": "No attributes yet.",
       "hidden": "Hidden",
@@ -7359,7 +7405,8 @@
       "loadFailed": "Could not load attributes",
       "saveFailed": "Could not save the attribute",
       "deleteFailed": "Could not delete the attribute",
-      "add": "Add attribute"
+      "add": "Add attribute",
+      "delete": "Delete"
     },
     "plan": {
       "title": "Plan & usage",
@@ -7436,7 +7483,8 @@
           "monthly": "Monthly limits reset on the 1st of each month (India time). An AI reply uses 1 AI credit; a helper action (a summary, suggestion, draft or translation) uses a quarter of a credit. Past the plan's credits, AI packs are used, oldest first; unused pack credits carry over until they expire 90 days after purchase.",
           "warnings": "Owners and admins are notified when a limit reaches 80% and 100%. The monthly message and active-contact limits stop new campaigns and scheduled sends; replies to customers are never blocked.",
           "expiry": "If your plan expires or is cancelled, extra lists, segments, flows and automations are archived, never deleted."
-        }
+        },
+        "resets": "Resets on the 1st of each month."
       },
       "upgradeHintBilling": "Choose or change your plan under Billing below.",
       "adjusted": "Adjusted by Bodhinox for this workspace",
@@ -7449,7 +7497,11 @@
         "soft": "For information only; never blocks",
         "hard_per_file": "Checked for each file; a larger file is refused",
         "per_reply": "How much knowledge and conversation one AI reply reads; never blocks"
-      }
+      },
+      "usageTitle": "Usage",
+      "allLimits": "See all limits",
+      "includedTitle": "What's included",
+      "noLimitNote": "Your plan has no limit where only one number is shown."
     },
     "iceBreakers": {
       "title": "Ice breakers",
@@ -7517,7 +7569,8 @@
         "hint": "JPEG or PNG, up to 5 MB. Square images work best.",
         "type": "Use a JPEG or PNG image.",
         "tooLarge": "The photo can be at most 5 MB.",
-        "empty": "The photo file is empty."
+        "empty": "The photo file is empty.",
+        "upload": "Upload photo"
       },
       "about": "About",
       "descriptionField": "Description",
@@ -7552,7 +7605,8 @@
         "ONLINE_GAMBLING": "Online gambling and gaming",
         "PHYSICAL_GAMBLING": "Non-online gambling and gaming",
         "OTC_DRUGS": "Over-the-counter drugs"
-      }
+      },
+      "preview": "What customers see"
     },
     "greenTick": {
       "title": "Get the green tick",
@@ -7675,7 +7729,8 @@
         "number_not_found": "That WhatsApp number was not found."
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
-      "ordersLink": "View orders"
+      "ordersLink": "View orders",
+      "sendThisMessage": "Send this message"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -7695,10 +7750,10 @@
       "awayDescription": "Sent once per closed period to a customer who writes outside working hours, unless a bot or flow already answered.",
       "awayText": "Away message text",
       "awayPlaceholder": "Thanks for your message! We are closed right now and will reply when we open.",
-      "slaLabel": "First reply target (minutes)",
+      "slaLabel": "Alert if no first reply after (minutes)",
       "slaHint": "Owners, admins and the assignee are alerted when a conversation waits longer.",
       "autoResolveLabel": "Auto-resolve after (hours)",
-      "autoResolveHint": "Idle conversations where your team spoke last are resolved. A customer waiting for a reply is never resolved.",
+      "autoResolveHint": "Idle chats where your team spoke last are resolved, never one where a customer waits for a reply.",
       "off": "Off",
       "save": "Save",
       "saved": "Inbox settings saved",
@@ -7706,7 +7761,7 @@
       "adminsOnly": "Only admins and owners can change these settings.",
       "instagramAway": {
         "label": "Send the away message on Instagram",
-        "help": "Uses the same away message. Sent only within 24 hours of the customer’s message.",
+        "help": "Uses the same away message, sent only within 24 hours of the customer’s message.",
         "needsMessage": "Write an away message first."
       },
       "awayMode": "When you are closed",
@@ -7714,11 +7769,12 @@
       "awayModeNote": "Write it as a private note in the chat (the customer gets nothing)",
       "awayModeHint": "For WhatsApp and Instagram chats, once per closed period.",
       "edit": "Edit",
+      "editDay": "Edit hours for {day}",
       "done": "Done"
     },
     "routingRules": {
       "title": "Routing rules",
-      "description": "Assign new conversations automatically. The first enabled rule, from the top, whose conditions all match decides who gets the conversation.",
+      "description": "The first matching rule, from the top, picks who gets the chat.",
       "adminsOnly": "Only admins and owners can manage routing rules.",
       "loadFailed": "Could not load the routing rules. Reload the page to try again.",
       "empty": "No rules yet. Conversations stay unassigned until someone picks them up.",
@@ -7736,9 +7792,9 @@
       "unknownMember": "Former member",
       "roundRobinSummary": "Round robin: {names}",
       "reassignSummary": "moves on after {minutes, plural, one {# minute} other {# minutes}} without a reply",
-      "editTitle": "Edit routing rule",
-      "addTitle": "New routing rule",
-      "dialogDescription": "Every condition you fill in must match. Leave them all empty to match every conversation.",
+      "editTitle": "Edit rule",
+      "addTitle": "Add rule",
+      "dialogDescription": "New chats that nobody has picked up yet go to the people you choose.",
       "name": "Name",
       "conditions": "Conditions",
       "conditionsHint": "Checked when a customer writes in a conversation that has no assignee and no bot handling it.",
@@ -7751,16 +7807,15 @@
       "hoursAny": "Any time",
       "hoursWithin": "During working hours",
       "hoursOutside": "Outside working hours",
-      "assignTo": "Assign to",
       "assignMode": "How to assign",
-      "modeMember": "One member",
-      "modeRoundRobin": "Round robin across members",
-      "reassign": "Move to the next member after (minutes)",
-      "reassignHint": "If nobody has replied by then, the conversation goes to the next member on the list. Leave empty to keep it where it is.",
+      "modeMember": "One person",
+      "modeRoundRobin": "Take turns",
+      "reassign": "Pass to the next person if no reply after (minutes)",
+      "reassignHint": "Leave empty to keep the chat with the same person.",
       "off": "Off",
       "cancel": "Cancel",
       "save": "Save",
-      "modeTeam": "A team (round robin)",
+      "modeTeam": "A team",
       "team": "Team",
       "teamSummary": "Team: {team}",
       "unknownTeam": "deleted team",
@@ -7791,7 +7846,35 @@
       "removeField": "Remove condition",
       "deletedField": "Deleted field",
       "fieldsSummary": "{count, plural, one {# contact condition} other {# contact conditions}}",
-      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off."
+      "fieldsOff": "Conditions on contact details are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off.",
+      "whichTitle": "Which chats?",
+      "whoAll": "All new chats",
+      "sumNewChats": "New chats",
+      "addCondition": "Only chats that…",
+      "removeCondition": "Remove {name}",
+      "cond": {
+        "keywords": "Mention a word",
+        "tags": "Have a contact tag",
+        "channel": "Come from a channel",
+        "number": "Come to a number",
+        "hours": "Arrive at a time"
+      },
+      "whoTitle": "Who gets them?",
+      "modeHint": {
+        "member": "Every matching chat goes to this person.",
+        "round_robin": "Chats are shared out one by one between the people you tick.",
+        "team": "Chats are shared out between the team's members."
+      },
+      "nobodyYet": "pick who gets them",
+      "moreOptions": "More options",
+      "nameOptional": "Rule name (optional)",
+      "sumMention": "mention {words}",
+      "sumTagged": "tagged {tags}",
+      "sumOn": "on {channel}",
+      "sumNumber": "to {number}",
+      "sumWithin": "in working hours",
+      "sumOutside": "outside working hours",
+      "unnamedNumber": "Number {phoneNumberId}"
     },
     "teams": {
       "title": "Teams",
@@ -7807,7 +7890,7 @@
       "deleteOpensTemplates": "{count, plural, one {# message template is limited to this team only. Everyone will be able to use it.} other {# message templates are limited to this team only. Everyone will be able to use them.}}",
       "deleteFailed": "Could not delete the team.",
       "deleted": "Team deleted",
-      "addTitle": "New team",
+      "addTitle": "Add team",
       "editTitle": "Edit team",
       "dialogDescription": "Give the team a name and choose its members.",
       "name": "Name",
@@ -7977,8 +8060,8 @@
         "dataset": "Dataset {id}",
         "saved": "Conversions API settings saved",
         "saveNumber": "Save number",
-        "dealEventsTitle": "Report lead stages",
-        "dealEventsHint": "Sends opened and won leads from ads to Meta."
+        "dealEventsHint": "Sends opened and won leads from ads to Meta.",
+        "dealEventsTitle": "Report lead stages"
       },
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect Meta ads? Lead ads stop arriving and no more conversions are sent. Stored results and leads are kept.",
@@ -8055,7 +8138,8 @@
         "provider_unreachable": "Zoom could not be reached. Try again in a few minutes.",
         "zoom_account_in_use": "This Zoom account is already connected to another workspace.",
         "feature_unavailable": "Online meetings are not included in your plan."
-      }
+      },
+      "statusRow": "Status"
     },
     "shiprocket": {
       "title": "Shiprocket",
@@ -8121,7 +8205,6 @@
       "statusTokenInvalid": "Access expired. Reconnect to keep replying.",
       "statusPermissionMissing": "Permission missing: {feature} needs {scopes}",
       "statusDisconnected": "Disconnected",
-      "lastWebhook": "Last message received {date}",
       "neverReceived": "No messages received yet",
       "tokenExpires": "Access renews automatically; expires {date}",
       "commentsAvailable": "Comment replies: available",
@@ -8234,6 +8317,25 @@
           "planLimit": "Your plan has no room for another Instagram account.",
           "failed": "Could not connect the Instagram account. Try again."
         }
+      },
+      "accountsTitle": "Accounts",
+      "accessExpires": "Access expires {date}",
+      "summary": {
+        "title": "{handle} at a glance",
+        "account": "Account",
+        "accountId": "Instagram account ID",
+        "connectedWith": "Connected with",
+        "kinds": {
+          "unified": "Meta business login",
+          "instagram_login": "Instagram login",
+          "facebook_page": "Facebook Page"
+        },
+        "pageId": "Facebook Page ID",
+        "noPage": "No Page linked",
+        "lastMessage": "Last message received",
+        "commentsOn": "Available",
+        "commentsOff": "Not enabled",
+        "connection": "Connection"
       }
     },
     "integrationHealth": {
@@ -8264,6 +8366,13 @@
         "ok": "Healthy",
         "attention": "Needs attention",
         "disconnected": "Disconnected"
+      },
+      "errors": {
+        "expired": "access expired, reconnect",
+        "unavailable": "could not reach WhatsApp",
+        "health_check_failed": "the last check failed",
+        "revoke_failed": "could not fully disconnect",
+        "other": "something went wrong"
       }
     },
     "privacy": {
@@ -8316,7 +8425,7 @@
         }
       },
       "title": "Privacy & access",
-      "description": "Export your data, control support access, leave or delete a workspace, and delete your account.",
+      "description": "Export your data, control support access, and delete your account.",
       "stepUp": {
         "password": "Current password",
         "code": "Authenticator or recovery code",
@@ -8401,20 +8510,21 @@
         "description": "Stop being a member of {name}. You are moved to your other workspace.",
         "start": "Leave this workspace",
         "confirm": "Leave now",
-        "back": "Back"
+        "back": "Back",
+        "ownerHint": "Transfer ownership to another member first"
       },
       "create": {
-        "title": "Create another workspace",
+        "title": "Add another workspace",
         "description": "Start a separate workspace that you own, for example for another business. You switch to it straight away.",
         "name": "Workspace name",
-        "submit": "Create workspace",
+        "submit": "Add workspace",
         "slug": "Link name (optional)",
         "slugHint": "Your workspace link ends in /w/your-link-name. Leave empty to generate one."
       },
       "deleteAccount": {
         "title": "Delete my account",
         "description": "Remove your sign-in, name and email address and sign out everywhere.",
-        "start": "Delete my account",
+        "start": "Delete…",
         "effects": {
           "ownership": "You cannot delete your account while you own a workspace with other members. Transfer ownership first.",
           "soleWorkspaces": "Workspaces where you are the only member get a deletion request with a 30-day grace period.",
@@ -8496,7 +8606,8 @@
       "disconnectConfirm": "Disconnect {name}? The saved credentials are deleted. Existing shipments keep their records.",
       "disconnected": "Disconnected.",
       "disconnectFailed": "Could not disconnect.",
-      "adminOnly": "Only admins can change courier connections."
+      "adminOnly": "Only admins can change courier connections.",
+      "betaBadge": "Beta"
     },
     "openRouterPicker": {
       "title": "OpenRouter models",
@@ -8543,7 +8654,11 @@
       "saved": "Hours saved",
       "saveFailed": "Could not save the hours"
     },
-    "paneBack": "Back"
+    "paneBack": "Back",
+    "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
+    "paneForward": "Forward",
+    "advanced": "Advanced",
+    "searchSettings": "Search settings"
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -8630,7 +8745,7 @@
       "usedTitle": "Invite already used",
       "usedBody": "This invitation has already been accepted. If that wasn't you, ask the account admin to send a fresh link.",
       "expiredTitle": "Invite expired",
-      "expiredBody": "This invitation has expired. Ask the account admin to send a new one — they take a few seconds to generate.",
+      "expiredBody": "This invitation has expired. Ask the account admin to send a new one. They take a few seconds to generate.",
       "serverErrorTitle": "Something went wrong",
       "serverErrorBody": "We couldn't verify this invitation right now. Try refreshing the page in a moment."
     },
@@ -8766,10 +8881,10 @@
     "tabUsage": "Usage",
     "playground": {
       "title": "Playground",
-      "subtitle": "— test replies as if you were a customer",
+      "subtitle": "Test replies as if you were a customer",
       "reset": "Reset",
       "emptyTitle": "Send a message to see how your agent would reply.",
-      "emptyDesc": "It uses your knowledge base and behaves exactly like the auto-reply bot — including handoff.",
+      "emptyDesc": "It uses your knowledge base and behaves exactly like the auto-reply bot, including handoff.",
       "goToSetup": "Not set up yet? Go to Setup",
       "handoff": "Would hand off to a human here",
       "thinking": "Thinking…",
@@ -8777,7 +8892,7 @@
       "waitingHint": "The selected provider is still responding. Free models can be busy; a timeout will keep your message ready to retry.",
       "responseDetails": "Model: {model} · Knowledge excerpts: {count} · {seconds}s total (knowledge {retrieval}s, model {generation}s)",
       "placeholder": "Type a customer message…",
-      "notConfigured": "No agent configured yet — finish Setup first.",
+      "notConfigured": "No agent configured yet. Finish Setup first.",
       "noReply": "Couldn't get a reply.",
       "unreachable": "Couldn't reach the agent."
     },
@@ -8872,9 +8987,23 @@
       "tokensValue": "{total} ({prompt} in, {completion} out)",
       "latency": "Time taken",
       "latencyValue": "{seconds} s",
-      "notRecorded": "Not recorded",
       "openConversation": "Open conversation",
-      "close": "Close"
+      "close": "Close",
+      "flagNames": {
+        "url_stripped": "A link was removed",
+        "uncovered_script": "Written in a language we cannot check",
+        "claim_medical_diagnosis": "Gave a medical diagnosis",
+        "claim_dosage": "Gave a medicine dose",
+        "claim_treatment_recommendation": "Recommended a treatment",
+        "claim_medicinal_claim": "Made a health claim about a product",
+        "claim_payment_confirmed": "Said a payment was confirmed",
+        "claim_refund_processed": "Said a refund was made",
+        "claim_attendance_marked": "Said attendance was marked",
+        "claim_appointment_attended": "Said an appointment was attended",
+        "claim_order_shipped": "Said an order was shipped",
+        "claim_order_delivered": "Said an order was delivered",
+        "other": "Another safety check"
+      }
     },
     "tabFeatures": "Assistant features"
   },
@@ -10022,7 +10151,7 @@
     "errorDesc": "This page hit an unexpected error. Try again; if it keeps happening, reload the page.",
     "tryAgain": "Try again",
     "reload": "Reload page",
-    "goHome": "Go to dashboard",
+    "goHome": "Go to home",
     "reference": "Reference: {digest}",
     "notFoundTitle": "Page not found",
     "notFoundDesc": "The link may be mistyped or out of date."
@@ -11232,13 +11361,13 @@
       "manageNotEnabled": "Changing ads from Bodhinox is not turned on yet.",
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
-      "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
       "nameTaken": "An audience with this name already exists in this ad account.",
       "limitReached": "This workspace has reached its audience limit. Remove one first.",
       "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
       "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
       "followupFormNotFound": "This lead form was not found",
-      "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours"
+      "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours",
+      "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead."
     },
     "instagram": {
       "instagram_not_enabled": "Instagram is not enabled",
@@ -11314,16 +11443,16 @@
   },
   "inboxSettings": {
     "title": "Inbox",
-    "description": "Set the workspace reply target used by waiting queues and operational reports.",
+    "description": "Chats waiting longer than this show as late.",
     "loading": "Loading inbox settings…",
     "error": "Could not load or save inbox settings. Please try again.",
     "retry": "Retry",
     "label": "Reply target (minutes)",
-    "help": "Enter a whole number from 1 to 1440 minutes.",
+    "help": "From 1 to 1440.",
     "invalid": "Enter a whole number from 1 to 1440.",
     "readOnly": "Only workspace administrators can change this setting.",
     "saving": "Saving…",
-    "save": "Save target",
+    "save": "Save",
     "saved": "Reply target saved.",
     "pause": {
       "title": "Automations after an agent replies",
@@ -11409,7 +11538,11 @@
       "keep": "Keep the message and mark it as deleted",
       "save": "Save",
       "saved": "Deleted messages setting saved"
-    }
+    },
+    "hoursTitle": "Working hours",
+    "hoursDescription": "When your team is available, what customers hear when you are closed, and when a late reply raises an alert.",
+    "assignmentTitle": "Chat assignment",
+    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person."
   },
   "Plan": {
     "lockedTitle": "{feature} is not in your plan",
@@ -12147,7 +12280,8 @@
         "summary": "Advanced: connect with an access token",
         "help": "Only if you already manage your WhatsApp app in Meta yourself. You will paste a Phone Number ID and a permanent access token.",
         "action": "Enter API details"
-      }
+      },
+      "addNumber": "Add number"
     },
     "settings": {
       "title": "Connected numbers",
@@ -12178,8 +12312,8 @@
       "phoneNumberIdLabel": "Phone Number ID {id}",
       "wabaIdLabel": "WABA {id}",
       "empty": "No numbers connected yet.",
-      "select": "Edit",
-      "selected": "Editing",
+      "select": "View",
+      "selected": "Viewing",
       "phoneLocked": "To connect a different number, use Add number manually.",
       "ratings": {
         "GREEN": "High",
@@ -12354,7 +12488,22 @@
       "buttonTitle": "Website button",
       "buttonLabel": "Chat on WhatsApp",
       "copySnippet": "Copy button code",
-      "snippetHint": "Paste this code where the button should appear on your website."
+      "snippetHint": "Paste this code where the button should appear on your website.",
+      "buttonStyle": "Button style",
+      "floatingHint": "Floats in the bottom-right corner of every page it is added to.",
+      "styles": {
+        "pill": "Classic",
+        "icon": "With logo",
+        "dark": "Dark",
+        "outline": "Outline",
+        "tile": "Tile",
+        "card": "Card",
+        "bar": "Full-width bar",
+        "text": "Text link",
+        "floating": "Floating icon",
+        "floatingLabel": "Floating button"
+      },
+      "buttonNote": "We usually reply in minutes"
     },
     "calling": {
       "label": "WhatsApp calls",
@@ -12406,7 +12555,8 @@
         "onboarded": "Your WhatsApp account is ready for optimised delivery.",
         "eligible": "To use it, accept the Marketing Messages terms in WhatsApp Manager > Overview, then press Check. Until then messages use normal delivery.",
         "unknown": "Meta has not confirmed yet whether this number can use it. Until then messages use normal delivery.",
-        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again."
+        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again.",
+        "unknownShort": "Not confirmed by Meta yet."
       },
       "check": "Check",
       "checked": "Status updated",
@@ -12416,6 +12566,26 @@
         "invalid": "Choose whether the setting is on or off.",
         "checkFailed": "Meta did not answer with a status for this number. Try again in a minute."
       }
+    },
+    "summary": {
+      "title": "{name} at a glance",
+      "displayName": "Display name",
+      "phoneNumberId": "Phone number ID",
+      "wabaId": "WhatsApp Business Account ID",
+      "limit": "Messaging limit",
+      "status": "Number status",
+      "quality": "Quality rating",
+      "nameStatus": "Display name review",
+      "registration": "Registration",
+      "notRegistered": "Not registered",
+      "approved": "Approved",
+      "inReview": "In review",
+      "declined": "Declined",
+      "verify": "Verify with Meta",
+      "copy": "Copy {label}",
+      "copied": "Copied",
+      "copyFailed": "Could not copy",
+      "details": "Details for Meta support"
     }
   },
   "Commerce": {
@@ -15682,7 +15852,7 @@
       "adminOnly": "Only admins can change payment settings.",
       "whatsappPay": {
         "title": "WhatsApp Pay",
-        "intro": "Customers pay inside WhatsApp. Create the Razorpay payment configuration in WhatsApp Manager, connect Razorpay above, then enter the configuration name here.",
+        "intro": "Customers pay inside WhatsApp. Create the Razorpay payment configuration in WhatsApp Manager, connect Razorpay here in Payment providers, then enter the configuration name below.",
         "enabled": "Pay in chat",
         "configurationName": "Configuration name",
         "configurationHelp": "Exactly as shown in WhatsApp Manager under Payment configurations.",
@@ -15704,7 +15874,7 @@
         "checkAgain": "Check again",
         "saved": "WhatsApp Pay settings saved.",
         "saveFailed": "Could not save the WhatsApp Pay settings.",
-        "razorpayNeeded": "Connect Razorpay above before turning on pay in chat.",
+        "razorpayNeeded": "Connect Razorpay before turning on pay in chat.",
         "numberDisconnected": "This number is disconnected. Reconnect it to use WhatsApp Pay."
       },
       "payu": {
@@ -15733,7 +15903,8 @@
         "useRazorpay": "Use Razorpay",
         "defaultSaved": "Payment link provider updated",
         "adminOnly": "Only owners and admins can change PayU settings."
-      }
+      },
+      "statusRow": "Status"
     },
     "list": {
       "title": "Payments",
@@ -16187,7 +16358,8 @@
         "no_refresh_token": "Google did not grant lasting access. Remove the app in your Google account and connect again.",
         "no_email": "Google did not share a verified email for this account.",
         "provider_unreachable": "Google could not be reached. Try again shortly."
-      }
+      },
+      "statusRow": "Status"
     },
     "commerceFollowups": {
       "title": "More reminders for abandoned checkouts",
@@ -16274,7 +16446,7 @@
     },
     "campaign_finished": {
       "label": "Campaigns finished",
-      "description": "A broadcast you can see has finished sending."
+      "description": "A campaign you can see has finished sending."
     },
     "template_rejected": {
       "label": "Templates rejected",
@@ -16410,14 +16582,14 @@
     "used": "{used} used",
     "usedOfLimit": "{used} of {limit} used",
     "meterLabel": "Storage used",
-    "libraryCount": "{count, plural, =0 {No files in the library} one {# file in the library ({size})} other {# files in the library ({size})}}",
+    "libraryCount": "{count, plural, =0 {No files yet} one {# file} other {# files}}",
     "manage": "Manage files",
     "manageTitle": "Manage media library",
     "manageDescription": "Agents can delete their own uploads; admins can delete any file. Files used by a message in the last {days} days, a template or a flow are only removed from the library.",
     "deleteAction": "Delete"
   },
   "NotificationPreferences": {
-    "title": "Notification preferences",
+    "title": "Notifications",
     "description": "Choose what you hear about in the app and in the email digest. These settings are yours only.",
     "loading": "Loading your preferences…",
     "loadFailed": "Couldn't load your notification preferences.",
@@ -16514,7 +16686,6 @@
     "subscription": {
       "current": "Subscription: {plan}",
       "none": "No subscription",
-      "noneHint": "Choose a plan below to subscribe.",
       "status": {
         "trialing": "Trial",
         "active": "Active",
@@ -16544,7 +16715,16 @@
         "cancel": "A cancellation is being confirmed with the payment provider. You can request it again if needed."
       },
       "pay": "Pay now",
-      "cancel": "Cancel subscription"
+      "cancel": "Cancel subscription",
+      "changePlan": "Change plan",
+      "choosePlan": "Choose a plan",
+      "price": "Plan price",
+      "priceValue": "{price} / {per}",
+      "billingDate": "Next billing date",
+      "noneShort": "No paid plan yet.",
+      "statusLabel": "Status",
+      "featuresLabel": "Features included",
+      "featuresValue": "{included} of {total}"
     },
     "plans": {
       "title": "Choose a plan",
@@ -16691,7 +16871,8 @@
       "choose": "Choose a plan",
       "extend": "Add a payment method to extend your free trial to {days} days.",
       "addPaymentMethod": "Add payment method"
-    }
+    },
+    "adminsOnly": "Only workspace owners and admins with billing access can see this."
   },
   "AiAgentFoundation": {
     "tones": {
@@ -16836,7 +17017,7 @@
     "uploadedTruncated": "File added. It was very long, so only the first part was kept.",
     "recrawlQueued": "Refresh queued.",
     "deleted": "Source deleted.",
-    "actionFailed": "Something went wrong. Please try again.",
+    "actionFailed": "That did not work. Try again.",
     "recrawl": "Re-crawl",
     "reindex": "Re-index",
     "deleteLabel": "Delete {title}",
@@ -16959,7 +17140,7 @@
     "knowledge": {
       "title": "Add knowledge",
       "placeholder": "Add your website pages, files or written answers in the Knowledge tab. The agent replies from them.",
-      "open": "Open Knowledge"
+      "open": "Open knowledge"
     },
     "review": {
       "notSet": "Not set",
@@ -18649,13 +18830,13 @@
         "invalid_choice": "Choose a linked ad account.",
         "missing_scope": "Reconnect in Setup to allow creating ads.",
         "over_budget_cap": "The daily budget is above your workspace’s limit.",
-        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
         "manage_not_enabled": "Creating ads is not turned on yet.",
         "not_connected": "Connect Facebook in Setup first.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "meta_error": "Meta did not accept this. Try again in a moment.",
-        "generic": "Something went wrong. Try again."
+        "generic": "Something went wrong. Try again.",
+        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead."
       },
       "ctas": {
         "SIGN_UP": "Sign up",
@@ -20822,11 +21003,9 @@
     "medianEditHint": "Share of the text changed (median)",
     "summaries": "Summaries",
     "routedToStaff": "Routed to staff",
-    "tokensThisMonth": "AI tokens this month",
     "assessments": "Assessments: {model} by the AI model, {keyword} by keyword matching.",
     "guardFlags": "Safety checks that fired",
     "noFlags": "No safety checks fired.",
-    "autonomyNote": "These numbers show how much staff rely on the suggestions. Nothing here reaches a customer until a person presses Send.",
     "flags": {
       "pii_redacted": "Personal data masked before the AI call",
       "injection_marker": "Instruction-like text found in customer or document content",
@@ -22728,12 +22907,13 @@
       "turnOff": "Turn off {channel}",
       "connect": "Connect",
       "manage": "Manage",
-      "disconnectFirst": "Disconnect {channel} before turning it off, so no messages are missed.",
       "lastChannel": "Keep at least one channel on.",
       "adminOnly": "Only admins can change channels.",
       "notIncluded": "Instagram isn't included in your plan.",
       "notAvailableYet": "Instagram isn't available yet.",
-      "saved": "Channels updated"
+      "saved": "Channels updated",
+      "useChannel": "Use {channel}",
+      "useChannelHint": "Its own inbox, flows and automations."
     },
     "errors": {
       "invalid_request": "Choose which channels to turn on or off.",
@@ -24559,11 +24739,11 @@
     }
   },
   "AiStudio": {
-    "title": "AI",
+    "title": "Khaga AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
-    "newAgent": "New agent",
+    "newAgent": "Add agent",
     "addSource": "Add source",
-    "sectionsLabel": "AI sections",
+    "sectionsLabel": "Khaga AI sections",
     "tabs": {
       "agents": "Agents",
       "knowledge": "Knowledge",
@@ -24591,7 +24771,7 @@
       "orderHint": "Each conversation is answered by one agent: the one that already replied there, otherwise the first agent in this list that is on for the channel at that hour.",
       "emptyTitle": "No agents yet",
       "emptyBody": "An agent answers customers for you, using your knowledge base.",
-      "createFirst": "Create an agent",
+      "createFirst": "Add an agent",
       "noMatchTitle": "No agents match",
       "noMatchBody": "Try a different search or filter.",
       "clearFilters": "Clear filters",
@@ -24634,15 +24814,15 @@
       "moveDown": "Move down",
       "delete": "Delete",
       "readOnly": "Only admins can change agents.",
-      "defaultHint": "This is your original agent. Its instructions, tone and handover rules are the ones in Setup.",
+      "defaultHint": "This is your original agent. Its instructions, tone and handover rules are the ones in Settings › AI setup.",
       "deleteTitle": "Delete {name}?",
       "deleteOn": "This agent is on. It will stop replying to customers straight away.",
       "deleteOff": "This agent and its settings will be removed.",
       "deleteConfirm": "Delete agent",
       "toasts": {
-        "created": "Agent created. Turn it on when you are ready.",
+        "created": "Agent added. Turn it on when you are ready.",
         "saved": "Agent saved",
-        "duplicated": "{name} created. It is off for now.",
+        "duplicated": "{name} added. It is off for now.",
         "deleted": "Agent deleted",
         "on": "{name} is on and replying to customers",
         "off": "{name} is off",
@@ -24662,10 +24842,14 @@
         "asset_unavailable": "The AI cannot send one of these messages. Choose another one."
       },
       "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
-      "count": "{channel} {on} of {total}"
+      "count": "{channel} {on} of {total}",
+      "title": "Your agents",
+      "rowHandled": "chats",
+      "rowSolved": "solved alone",
+      "toneUnset": "Not set"
     },
     "editor": {
-      "newTitle": "New agent",
+      "newTitle": "Add agent",
       "editTitle": "Edit {name}",
       "name": "Name",
       "namePlaceholder": "For example, Maya",
@@ -24690,7 +24874,7 @@
       "from": "From",
       "to": "To",
       "timezone": "Times use the time zone in your inbox settings.",
-      "create": "Create agent",
+      "create": "Add agent",
       "save": "Save changes",
       "errors": {
         "name": "Give the agent a name that no other agent uses.",
@@ -24707,7 +24891,7 @@
         "hint": "Describe your business or the agent’s goal. We fill in the role, name and instructions for you to review.",
         "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
         "apply": "Fill in",
-        "filled": "Filled in. Review and create.",
+        "filled": "Filled in. Review and add.",
         "name": "{role, select, sales {Sales} support {Support} bookings {Bookings} orders {Orders} other {General}} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
       },
@@ -24740,7 +24924,14 @@
         "followupLabel": "Follow-up message",
         "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
       },
-      "webchatToggle": "Answers in website chat"
+      "webchatToggle": "Answers in website chat",
+      "sections": {
+        "label": "Agent sections",
+        "about": "About",
+        "where": "Where and when",
+        "replies": "Replies",
+        "handover": "Hand over"
+      }
     },
     "test": {
       "panelLabel": "Test {name}",
@@ -24776,7 +24967,8 @@
       "phoneSubtitle": "Test chat",
       "wouldSendSaved": "Would send your saved message “{name}”",
       "wouldSendTemplate": "Would send your template “{name}”",
-      "wouldSendFile": "Would send your file “{name}”"
+      "wouldSendFile": "Would send your file “{name}”",
+      "safe": "Only you see this. Nothing is sent."
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -25234,14 +25426,14 @@
       "toggle": "AI answers on {name}",
       "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
       "needsPageLink": "Open Channels settings",
-      "openSetup": "Open Setup",
+      "openSetup": "Open setup",
       "saved": "Saved.",
       "failed": "Could not save. Try again.",
       "loadFailed": "Could not load where the AI answers.",
-      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
+      "newAgentHint": "After you add the agent, choose the exact numbers and accounts it answers.",
       "blocked": {
         "read_only": "Only admins can change where the AI answers.",
-        "not_set_up": "Not set up: add a model in Setup first.",
+        "not_set_up": "Not set up: add a model in Settings › AI setup first.",
         "plan": "Your plan does not include AI replies.",
         "paused": "AI is paused for the whole workspace."
       },
@@ -25250,7 +25442,7 @@
         "onMore": "AI answers here with {agent}, and {count} more by hours",
         "off": "Off: messages go to your team",
         "noAgent": "On, but its agent is switched off in Agents",
-        "notSetUp": "Not set up: add a model in Setup",
+        "notSetUp": "Not set up: add a model in Settings › AI setup",
         "plan": "Your plan does not include AI replies",
         "paused": "Paused: the AI is off for the whole workspace",
         "instagramPlan": "Instagram is not in your plan",
@@ -25271,11 +25463,11 @@
       "line": "AI answers customers: {state}",
       "on": "On",
       "off": "Off",
-      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
+      "hintOn": "The AI answers on the numbers and accounts switched on in Settings › AI channels.",
       "hintOff": "Paused: messages go to your team.",
-      "notSetUp": "Not set up: add a model in Setup.",
+      "notSetUp": "Not set up: add a model in Settings › AI setup.",
       "plan": "Your plan does not include AI replies.",
-      "openSetup": "Open Setup",
+      "openSetup": "Open setup",
       "toastOn": "The AI is answering customers.",
       "toastOff": "The AI is paused.",
       "failed": "Could not change the AI switch. Try again."
@@ -25325,9 +25517,42 @@
         "unsupported_file": "Not sent: the AI cannot send this type of file."
       }
     },
+    "setupCard": {
+      "title": "Set up Khaga AI",
+      "body": "Connect an AI provider and add your business details so your agents can reply.",
+      "action": "Open setup"
+    },
     "alive": {
+      "label": "Khaga",
+      "poke": "Khaga. Press to hear more.",
+      "awake": "I'm awake and answering your customers.",
+      "asleep": "I'm resting. Switch me on and I'll answer your customers.",
+      "setup": "I'm not set up yet. Add a model in Settings › AI setup and I'll wake up.",
+      "chats": "{handled, plural, one {I've handled # chat} other {I've handled # chats}} and solved {solved} without a person.",
+      "busiest": "{name} is my busiest agent, with {count, plural, one {# chat} other {# chats}}.",
+      "team": "{count, plural, one {# agent is} other {# agents are}} on right now.",
       "listening": "I'm listening.",
-      "thinking": "Let me think."
+      "thinking": "Let me think.",
+      "answered": "Here's my answer.",
+      "handover": "I'd hand this one to a person.",
+      "ask": "Ask me what a customer would ask",
+      "askHint": "Tests {name}. Nothing is sent to customers.",
+      "send": "Ask Khaga",
+      "openSetup": "Open setup",
+      "wake": "Wake Khaga",
+      "reconnectLine": "{name} needs to be connected again.",
+      "reconnect": "Reconnect",
+      "noAgentLine": "Nobody is answering {name} right now.",
+      "chooseAgent": "Choose an agent",
+      "unansweredLine": "I couldn't answer this customer.",
+      "askedCount": "{count, plural, one {Asked # time} other {Asked # times}}",
+      "teach": "Teach me the answer",
+      "teachSave": "Teach Khaga",
+      "cancel": "Cancel",
+      "thanksAdmin": "Thank you. I'll remember that.",
+      "thanksAgent": "Thank you. An admin can now add it to what I know.",
+      "next": "Next",
+      "count": "{n} of {total}"
     }
   },
   "SettingsRedesign": {
@@ -25335,8 +25560,10 @@
       "label": "Unsaved changes",
       "unsaved": "Unsaved changes",
       "discard": "Discard",
-      "save": "Save changes",
-      "leaveConfirm": "You have unsaved changes. Leave this section and discard them?"
+      "save": "Save",
+      "leaveConfirm": "You have unsaved changes. Leave this section without saving them?",
+      "cancel": "Cancel",
+      "leave": "Leave without saving"
     },
     "profile": {
       "language": "Language",
@@ -25350,14 +25577,14 @@
       "regionFormatFailed": "Could not save your number and date format."
     },
     "workspace": {
-      "title": "Workspace",
+      "title": "General",
       "description": "Details that apply to the whole team.",
       "loadFailed": "Could not load the workspace settings.",
       "loading": "Loading",
       "adminsOnly": "Only admins and owners can change these settings.",
       "name": "Workspace name",
       "nameHint": "Your team sees this name",
-      "timezoneHint": "Every date and time in this workspace uses it: inbox, appointments, campaigns, automations and reports",
+      "timezoneHint": "Used for every date and time in this workspace",
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",
@@ -25378,10 +25605,17 @@
         "slugTaken": "Another workspace already uses that link name."
       },
       "link": "Workspace link",
-      "linkHint": "Takes your team to sign-in and then into this workspace",
+      "linkHint": "Changing it breaks the old link",
       "linkNote": "Changing the link name stops the old link from working.",
       "copyLink": "Copy link",
-      "linkCopied": "Link copied"
+      "linkCopied": "Link copied",
+      "hoursEdit": "Edit hours",
+      "detailsTitle": "Workspace details",
+      "regionTitle": "Region and language",
+      "dangerTitle": "Leave or delete",
+      "localTime": "Local time",
+      "openToday": "Open today",
+      "alwaysOpen": "Always open"
     },
     "notifications": {
       "checkFields": "Check the marked fields",
@@ -25420,7 +25654,13 @@
       "testBody": "This is a test notification.",
       "testShown": "Test notification shown",
       "testNeedsPermission": "Turn on push or browser notifications first.",
-      "testFailed": "Could not send the test notification."
+      "testFailed": "Could not send the test notification.",
+      "groups": {
+        "chats": "Conversations",
+        "campaigns": "Campaigns and templates",
+        "bookings": "Bookings",
+        "workspace": "Automation and workspace"
+      }
     },
     "audit": {
       "description": "Who changed what, and when. Entries show identifiers and counts, never message content.",
@@ -25450,12 +25690,16 @@
         "integrations": "Integrations",
         "settings": "Settings",
         "other": "Other"
-      }
+      },
+      "on": "Turned on",
+      "off": "Turned off",
+      "yes": "Yes",
+      "no": "No"
     },
     "team": {
       "tabs": "Team sections",
       "members": "Members",
-      "groups": "Groups",
+      "groups": "Teams",
       "permissions": "Permissions",
       "seats": "{used} of {total} seats used",
       "seatsOnPlan": "{used} of {total} seats used on the {plan} plan"
@@ -25514,7 +25758,8 @@
           "text": "Send events to your own systems as they happen."
         },
         "metaAds": {
-          "name": "Meta ads"
+          "name": "Meta ads",
+          "text": "Run ads that open a WhatsApp chat."
         },
         "apiKeys": {
           "name": "API keys",
@@ -25523,9 +25768,25 @@
         "crm": {
           "name": "CRM",
           "text": "Send new contacts to your CRM."
+        },
+        "mailchimp": {
+          "text": "Send contacts to your email audience."
+        },
+        "payu": {
+          "text": "Send payment links through PayU."
+        },
+        "whatsappPay": {
+          "text": "Let customers pay inside WhatsApp."
         }
       },
-      "connect": "Connect"
+      "connect": "Connect",
+      "groups": {
+        "shops": "Online shops",
+        "delivery": "Meetings and delivery",
+        "marketing": "Ads, sheets and contacts",
+        "tools": "Other tools"
+      },
+      "healthHint": "Last activity and errors of each connection"
     },
     "quickReplies": {
       "search": "Search quick replies",
@@ -26078,7 +26339,7 @@
       "quiet-hours": "Quiet hours",
       "appearance": "Appearance",
       "privacy": "Privacy & access",
-      "workspace": "Workspace",
+      "workspace": "General",
       "workspace-language": "Default language",
       "time-zone": "Time zone",
       "channels": "Channels",
@@ -26086,43 +26347,49 @@
       "whatsapp-numbers": "Phone numbers",
       "instagram": "Instagram",
       "webchat": "Website chat",
-      "members": "Team members",
+      "members": "Team",
       "invite": "Invite a teammate",
-      "inbox": "Inbox",
+      "inbox": "Working hours",
       "working-hours": "Working hours",
       "away-message": "Away message",
       "reply-target": "Reply-time target",
       "routing": "Routing rules",
       "automation-pause": "Pause automations",
       "handoff-reminder": "Reminder for chats waiting for a person",
-      "assignment": "Assignment mode",
+      "assignment": "Chat assignment",
       "visibility": "Agent visibility",
       "media": "Media library",
       "templates": "Templates",
       "quick-replies": "Quick replies",
-      "fields": "Fields & tags",
+      "fields": "Tags",
       "conversion-events": "Conversion events",
-      "deals": "Leads & currency",
-      "ai": "AI assistant",
-      "ai-setup": "AI provider and model",
+      "deals": "Currency",
+      "ai": "AI behaviour",
+      "ai-setup": "AI setup",
       "ai-knowledge": "AI knowledge",
-      "ai-channels": "Where the AI answers",
+      "ai-channels": "AI channels",
       "ai-activity": "AI activity",
       "ai-usage": "AI usage",
       "integrations": "Integrations",
-      "payments": "Payments",
+      "payments": "Payment providers",
       "connections": "Meetings & shipping",
-      "ads": "Ads",
+      "ads": "Meta ads",
       "api": "API & webhooks",
       "webhooks": "Webhooks",
-      "plan": "Plan & usage",
+      "plan": "Plan & billing",
       "audit-log": "Audit log",
       "contact-fields": "Contact fields",
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
       "consent-keywords": "Opt-out keywords",
-      "send-guard": "Quiet hours and marketing limit"
+      "send-guard": "Quiet hours and marketing limit",
+      "assignment-mode": "Assignment mode",
+      "accent-color": "Accent color",
+      "invoices": "Invoices",
+      "billing-details": "Billing details",
+      "workspace-attributes": "Workspace attributes",
+      "consent-policy": "Opt-out strength and privacy wording"
     }
   },
   "Workspaces": {
@@ -26130,7 +26397,7 @@
     "subtitle": "Every workspace you belong to. Open one to work in it.",
     "switchTitle": "Switch workspace",
     "all": "All workspaces",
-    "create": "Create workspace",
+    "create": "Add workspace",
     "cancel": "Cancel",
     "loading": "Loading workspaces…",
     "loadFailed": "Your workspaces could not be loaded.",
@@ -26206,7 +26473,7 @@
   "AiUsage": {
     "title": "Usage this month",
     "description": "AI credits and tokens your workspace used this month.",
-    "period": "This month so far. Resets {date}.",
+    "period": "Resets {date}",
     "download": "Download CSV",
     "loadFailed": "Couldn't load AI usage.",
     "key": {
@@ -26216,8 +26483,8 @@
     },
     "keyHint": {
       "platform": "Replies are written on Bodhinox's AI account.",
-      "workspace": "Replies are written on your own provider account. Your provider bills you for them.",
-      "none": "Set up AI in Setup to start answering customers."
+      "workspace": "Your provider bills you for replies.",
+      "none": "Set up AI in Settings › AI setup to start answering customers."
     },
     "credits": "AI credits",
     "tokens": "AI tokens",
@@ -26227,11 +26494,10 @@
     "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
     "creditsRunOut": "At this pace, credits run out around {date}.",
     "tokensRunOut": "At this pace, the token budget runs out around {date}.",
-    "tokensHint": "Knowledge indexing does not count toward your tokens.",
     "empty": "No AI usage this month yet.",
     "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",
     "byFeature": "By feature",
-    "byFeatureHint": "Knowledge indexing is included in your plan and uses no credits.",
+    "byFeatureHint": "Knowledge indexing is included in your plan. It uses no credits and does not count toward your tokens.",
     "features": {
       "replies": "Replies to customers",
       "helpers": "Helpers for your team",
@@ -26279,7 +26545,7 @@
     "headline": "How can we help?",
     "recent": "Recent message",
     "ask": "Ask a question",
-    "askHint": "Khaga Support answers first, and the team can help",
+    "askHint": "Khaga Support answers right away. The team usually replies within one business day.",
     "searchLabel": "Search for help",
     "searchPlaceholder": "Search for help",
     "searchFailed": "Search is not working right now. Try again.",
@@ -26508,6 +26774,12 @@
       "unavailable": "Could not check the test case right now.",
       "retry": "Try again",
       "sendWithout": "Send without it"
+    },
+    "pageHelp": "Help for this page",
+    "replyTime": "The team usually replies within one business day.",
+    "solved": {
+      "ask": "Did this answer your question?",
+      "yes": "Yes, thanks"
     }
   },
   "AutomationKeywords": {
@@ -26796,7 +27068,7 @@
         "teaserDelay": "Show after this many seconds",
         "teaserNeedsLauncher": "The teaser needs the chat button, which is off.",
         "scheduleTitle": "Schedule",
-        "scheduleHint": "Uses the working hours in Settings > Inbox. Visitors who already have a chat always see the widget.",
+        "scheduleHint": "Uses the hours in Settings > Working hours. Visitors who already have a chat always see the widget.",
         "scheduleLabel": "Show the widget",
         "schedule": {
           "always": "Always",
@@ -27885,7 +28157,7 @@
   },
   "ChatLinks": {
     "title": "Tracked chat links and QR codes",
-    "footer": "A chat is counted only when the customer sends the message with the (ref ...) part left in. Clicks are kept for 90 days.",
+    "footer": "A chat counts only if the customer sends the message without deleting the short code at its end. Clicks are kept for 90 days.",
     "newLink": "New tracked link",
     "editLink": "Edit tracked link",
     "formDesc": "Make one link for each poster, post or page, then see which one brings customers.",

@@ -3,7 +3,7 @@
 /**
  * Draft editing for Settings sections (Profile, Workspace, Notifications).
  * A section edits a local draft and registers it here; the page shows one
- * sticky "Unsaved changes" bar with Discard and Save, marks the section in the
+ * sticky "Unsaved changes" bar with Cancel and Save, marks the section in the
  * rail, and asks before leaving the section or the page with unsaved changes.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -89,24 +89,34 @@ export function useReloadWhenSaved(): () => void {
   return useContext(DraftContext)?.reloadWhenSaved ?? (() => window.location.reload());
 }
 
-/** Sections with unsaved changes (for the rail dots). */
+/** Sections with unsaved changes (for the rail dots). A card on a page with several drafts registers as `section:card`. */
 export function useUnsavedSections(): ReadonlySet<string> {
   const ctx = useContext(DraftContext);
   const flags = ctx?.flags;
-  return useMemo(() => new Set(Object.entries(flags ?? {}).filter(([, f]) => f.dirty).map(([s]) => s)), [flags]);
+  return useMemo(() => new Set(Object.entries(flags ?? {}).filter(([, f]) => f.dirty).map(([s]) => s.split(':')[0])), [flags]);
 }
 
-/** The sticky Discard / Save bar for whichever section has a dirty draft. */
+/** The sticky Cancel / Save bar: one for everything changed on the page. */
 export function SettingsSaveBar({ className }: { className?: string }) {
   const t = useTranslations('SettingsRedesign.saveBar');
   const ctx = useContext(DraftContext);
-  const entry = Object.entries(ctx?.flags ?? {}).find(([, f]) => f.dirty);
-  if (!ctx || !entry) return null;
-  const [section, { saving }] = entry;
+  const [busy, setBusy] = useState(false);
+  const dirty = Object.entries(ctx?.flags ?? {}).filter(([, f]) => f.dirty);
+  if (!ctx || !dirty.length) return null;
+  const saving = busy || dirty.some(([, f]) => f.saving);
   // Read the handlers when a button is pressed, never at render: this bar re-renders only when a
   // section's dirty or saving flag changes, so handlers captured here would save the draft as it
   // was at the first keystroke.
-  const handlers = () => ctx.handlers.current[section];
+  const discard = () => dirty.forEach(([section]) => ctx.handlers.current[section]?.discard());
+  // One after another: two cards of a page can write the same record. One that fails says so and stays unsaved.
+  const save = async () => {
+    setBusy(true);
+    try {
+      for (const [section] of dirty) await ctx.handlers.current[section]?.save();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div
       role="region"
@@ -120,10 +130,10 @@ export function SettingsSaveBar({ className }: { className?: string }) {
       <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
       <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{t('unsaved')}</span>
       <div className="flex shrink-0 gap-2">
-        <Button type="button" variant="ghost" disabled={saving} onClick={() => handlers()?.discard()}>
-          {t('discard')}
+        <Button type="button" variant="outline" disabled={saving} onClick={discard}>
+          {t('cancel')}
         </Button>
-        <Button type="button" disabled={saving} onClick={() => void handlers()?.save()}>
+        <Button type="button" disabled={saving} onClick={() => void save()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           {t('save')}
         </Button>

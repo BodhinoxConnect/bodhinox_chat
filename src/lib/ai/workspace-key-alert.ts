@@ -106,7 +106,7 @@ export async function recordWorkspaceKeyFailure(accountId: string | null, error:
         userIds: await workspaceAdmins(tx, accountId),
         event: 'ai_key_failing',
         ...keyFailureNotice(code),
-        link: '/agents?tab=setup',
+        link: '/settings?tab=ai-setup',
         dedupeKey: keyFailureDedupeKey(code, row.day),
       })
     }, getWorkerPrisma())

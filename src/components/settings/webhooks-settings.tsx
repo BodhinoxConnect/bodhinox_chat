@@ -1,4 +1,5 @@
 'use client';
+import { readableCode } from "@/lib/readable-code";
 import { authFetch } from "@/lib/auth/client";
 
 // ============================================================
@@ -21,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -50,9 +51,9 @@ import type { WebhookDelivery } from '@/lib/webhooks/manage';
 const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { SettingsPanelHead } from './settings-panel-head';
+import { InfoHint } from '@/components/ui/info-hint';
 import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 export function WebhooksSettings() {
   const { canEditSettings } = useAuth();
@@ -163,31 +164,34 @@ export function WebhooksSettings() {
 
   if (loading) {
     return (
-      <PageLoading rows={3} />
+      <SettingsLoading rows={3} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              {t('add')}
-            </Button>
-          </RequireRole>
-        }
-      />
+  // A card on the API & webhooks page: its title, with the description behind an info button, and one Add button.
+  const groupTitle = (
+    <>
+      <span role="heading" aria-level={3}>{t('title')}</span>
+      <InfoHint text={t('description')} className="-my-1.5" />
+    </>
+  );
+  const addWebhook = (
+    <RequireRole min="admin">
+      <Button variant="outline" onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" />
+        {t('add')}
+      </Button>
+    </RequireRole>
+  );
 
+  return (
+    <section className="animate-in fade-in-50 duration-200">
       {webhooks.length === 0 ? (
-        <SettingsGroup footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
+        <SettingsGroup title={groupTitle} action={addWebhook} footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
           <EmptyState icon={Webhook} title={t('empty')} />
         </SettingsGroup>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={groupTitle} action={addWebhook}>
             <ul>
               {webhooks.map((w) => (
                 <li
@@ -198,15 +202,15 @@ export function WebhooksSettings() {
                     <div className="flex items-center gap-2">
                       <span className="text-foreground truncate font-mono text-xs">{w.url}</span>
                       {!w.is_active && (
-                        <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                        <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                           {t('paused')}
                         </Badge>
                       )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {w.events.map((e) => (
-                        <Badge key={e} className="border-border bg-muted text-muted-foreground text-[10px]">
-                          {e}
+                        <Badge key={e} title={e} className="border-border bg-muted text-muted-foreground text-xs">
+                          {readableCode(e)}
                         </Badge>
                       ))}
                     </div>
@@ -315,13 +319,13 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t('logEmpty')}</p>
         ) : (
-          <ul className="divide-border max-h-80 divide-y overflow-y-auto text-xs">
+          <ul className="divide-border divide-y text-xs">
             {rows.map((row) => (
               <li key={row.id} className="flex items-center gap-2 py-2">
                 <Badge
                   className={
                     row.outcome === 'delivered'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                       : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                   }
                 >
@@ -331,7 +335,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                 <span className="text-muted-foreground">
                   {t('logAttempt', { attempt: row.attempt })}
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
-                  {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
+                  {row.error && row.error !== 'http_status' ? ` · ${t.has(`logErrors.${row.error}`) ? t(`logErrors.${row.error}`) : t('logErrors.other')}` : ''}
                 </span>
                 {row.resend && row.delivery_id && (
                   <WebhookResendButton endpointId={id} deliveryId={row.delivery_id} state={row.resend}
@@ -413,7 +417,7 @@ function ChannelChecks({
 export function WebhookDisabledNotice({ date, reason }: { date: string; reason: string | null }) {
   const t = useTranslations('Settings.webhooks');
   return (
-    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
       {reason === 'receiver_gone' ? t('disabledGoneNotice', { date }) : t('disabledNotice', { date, hours: DISABLE_AFTER_HOURS })}
     </p>
@@ -512,9 +516,9 @@ function CreateWebhookDialog({
                 {t('copy')}
               </Button>
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button onClick={close}>{t('done')}</Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         ) : (
           <>
@@ -564,11 +568,10 @@ function CreateWebhookDialog({
                 <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} disabled={submitting} onChange={setChannels} />
               )}
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={close}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -576,7 +579,7 @@ function CreateWebhookDialog({
                 {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('create')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

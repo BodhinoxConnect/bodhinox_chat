@@ -60,7 +60,7 @@ function useToolCall() {
           description: (
             <>
               {tAi('notConfiguredHint')}{' '}
-              <Link href="/agents" className="underline">
+              <Link href="/settings?tab=ai-setup" className="underline">
                 {tAi('openAgentSetup')}
               </Link>
             </>

@@ -107,19 +107,19 @@ export function InstagramPageLogin({ canEdit, onConnected }: { canEdit: boolean;
 
   const chosen = choices?.find((c) => c.instagramUserId === picked) ?? null;
   const action = !canEdit ? undefined : choices === null ? (
-    <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void start()} disabled={!!busy}>
+    <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void start()} disabled={!!busy}>
       {busy === 'start' && <Loader2 className="size-3.5 animate-spin" />}
       {t('button')}
     </Button>
   ) : chosen ? (
-    <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect(chosen)} disabled={!!busy}>
+    <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connect(chosen)} disabled={!!busy}>
       {busy === `connect:${chosen.instagramUserId}` && <Loader2 className="size-3.5 animate-spin" />}
       {t('connect')}
     </Button>
   ) : undefined;
 
   return (
-    <SettingsGroup title={t('title')} footer={t('tokenNote')} action={action}>
+    <SettingsGroup title={t('title')} action={action}>
       {canEdit && choices !== null ? (
         <GroupedListRow title={t('selectTitle')} subtitle={t('selectHelp')} className="[&_.truncate]:whitespace-normal" />
       ) : (

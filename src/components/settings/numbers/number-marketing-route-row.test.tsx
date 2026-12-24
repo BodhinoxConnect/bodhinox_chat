@@ -29,9 +29,11 @@ describe('NumberMarketingRouteRow', () => {
 
   it('only admins can change it', () => {
     expect(disabled(row())).toEqual([false, false]);
-    expect(row()).toContain(`>${text.check}<`);
+    // Check asks Meta again, so it shows only until Meta has confirmed the number.
+    expect(row()).not.toContain(`>${text.check}<`);
+    expect(row({ status: null })).toContain(`>${text.check}<`);
     expect(disabled(row({}, false))).toEqual([true, true]);
-    expect(row({}, false)).not.toContain(`>${text.check}<`);
+    expect(row({ status: null }, false)).not.toContain(`>${text.check}<`);
   });
 
   it('explains what activity sharing does', () => {

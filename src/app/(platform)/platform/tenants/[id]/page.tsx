@@ -7,6 +7,7 @@
 // replies (reason required, both audit trails, tenant notified), ask the workspace for diagnostics
 // access, delete. No customer content is shown or reachable from here.
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -68,7 +69,8 @@ function WorkspaceTabs({ id, current, tabs }: { id: string; current: WorkspaceTa
   const t = useTranslations('Platform.workspace');
   return (
     <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]" data-support-area="platform.tenants.detail.tabs">
-      <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+      <ul className="bg-muted relative inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+        <SlidingPill as="li" />
         {tabs.map((tab) => (
           <li key={tab}>
             <Link href={tab === 'overview' ? `/platform/tenants/${id}` : `/platform/tenants/${id}?tab=${tab}`} replace scroll={false}

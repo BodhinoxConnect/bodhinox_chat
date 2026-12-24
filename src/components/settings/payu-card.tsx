@@ -9,21 +9,21 @@
  */
 
 import { useEffect, useState } from "react";
-import { Check, Copy, CreditCard, Loader2, Unplug } from "lucide-react";
+import { Check, Copy, Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
 import { authFetch } from "@/lib/auth/client";
-import { SettingsPanelHead } from "./settings-panel-head";
-import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "./settings-row";
+import { SettingsGroup, SettingsLoading, SettingsRow, SettingsSwitchRow } from "./settings-row";
 
-interface PayuStatus {
+export interface PayuStatus {
   enabled: true;
   connected: boolean;
   mode: "test" | "live" | null;
@@ -36,7 +36,7 @@ interface PayuStatus {
   webhook_url: string;
 }
 
-const ENDPOINT = "/api/payments/payu/settings";
+export const PAYU_ENDPOINT = "/api/payments/payu/settings";
 const DEFAULT_ENDPOINT = "/api/payments/providers/default";
 
 export function PayuCard() {
@@ -45,7 +45,8 @@ export function PayuCard() {
   const confirm = useConfirm();
   const canEdit = useCan("edit-settings");
   const [status, setStatus] = useState<PayuStatus | null>(null);
-  const [hidden, setHidden] = useState(true);
+  const [load, setLoad] = useState<"loading" | "off" | "failed" | "ready">("loading");
+  const [retry, setRetry] = useState(0);
   const [form, setForm] = useState({ merchantKey: "", salt: "", clientId: "", clientSecret: "", merchantId: "" });
   const [mode, setMode] = useState<"test" | "live">("test");
   const [saving, setSaving] = useState(false);
@@ -55,26 +56,29 @@ export function PayuCard() {
 
   useEffect(() => {
     let live = true;
-    authFetch(ENDPOINT, { cache: "no-store" })
+    authFetch(PAYU_ENDPOINT, { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((json: PayuStatus | { enabled: false }) => {
-        if (!live || !json.enabled) return;
+        if (!live) return;
+        if (!json.enabled) { setLoad("off"); return; }
         setStatus(json);
-        setHidden(false);
+        setLoad("ready");
         if (json.mode) setMode(json.mode);
       })
-      .catch(() => { /* hidden: PayU is optional */ });
+      .catch(() => { if (live) setLoad("failed"); });
     return () => { live = false; };
-  }, []);
+  }, [retry]);
 
-  if (hidden || !status) return null;
+  if (load === "loading") return <SettingsLoading />;
+  if (load === "failed") return <InlineError message={t("loadFailed")} onRetry={() => { setLoad("loading"); setRetry((n) => n + 1); }} />;
+  if (!status) return null;
 
   const field = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const save = async () => {
     setSaving(true);
     try {
-      const res = await authFetch(ENDPOINT, {
+      const res = await authFetch(PAYU_ENDPOINT, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -98,7 +102,7 @@ export function PayuCard() {
     if (!(await confirm({ title: tp("disconnectConfirm"), confirmLabel: tp("disconnect"), destructive: true }))) return;
     setRemoving(true);
     try {
-      const res = await authFetch(ENDPOINT, { method: "DELETE" });
+      const res = await authFetch(PAYU_ENDPOINT, { method: "DELETE" });
       if (!res.ok) throw new Error();
       setStatus((s) => (s ? { ...s, connected: false, mode: null, merchant_key: null, merchant_id: null, connected_at: null, is_default: false,
         default_provider: s.razorpay_connected ? "razorpay" : null } : s));
@@ -142,21 +146,19 @@ export function PayuCard() {
 
   return (
     <div>
-      <SettingsPanelHead title={tp("title")} description={tp("description")} />
       <SettingsGroup
-        title={
+        title={status.connected &&
           <span className="inline-flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            {tp("title")}
-            {status.connected && (
+            {(
               <Badge variant={status.mode === "live" ? "default" : "secondary"} className="normal-case">{status.mode === "live" ? t("live") : t("test")}</Badge>
             )}
             {isDefault && <Badge variant="outline" className="normal-case">{tp("defaultBadge")}</Badge>}
           </span>
         }
-        footer={canEdit ? tp("keysHelp") : tp("adminOnly")}
+        actionAt="row"
+        footer={<>{tp("description")} {canEdit ? tp("keysHelp") : tp("adminOnly")}</>}
         action={canEdit ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
+          <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
             {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
             {status.connected ? tp("replace") : tp("connect")}
           </Button>
@@ -166,7 +168,7 @@ export function PayuCard() {
         ]}
       >
         <SettingsSwitchRow
-          title={tp("title")}
+          title={t("statusRow")}
           description={status.connected ? t("connectedAs", { keyId: status.merchant_key ?? "" }) : t("notConnected")}
           control={removing || switching ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
             : canEdit && status.connected && !isDefault ? (

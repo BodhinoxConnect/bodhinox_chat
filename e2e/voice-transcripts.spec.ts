@@ -56,9 +56,9 @@ test('a team reads, asks for and finds the text of voice notes', async ({ page }
   await expect(note(0)).toBeVisible();
 });
 
-test('an admin turns voice notes as text on and off on the AI page', async ({ page }) => {
+test('an admin turns voice notes as text on and off in Settings', async ({ page }) => {
   await login(page, fixtures().users.admin);
-  await page.goto('/agents?tab=features');
+  await page.goto('/settings?tab=ai');
   const toggle = page.getByRole('switch', { name: en.AiStudio.features.items.transcribe.name });
   await expect(toggle).toBeVisible();
   const before = await toggle.getAttribute('aria-checked');

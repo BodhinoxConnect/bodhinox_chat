@@ -2,21 +2,23 @@
 import { authFetch } from '@/lib/auth/client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { BookOpenCheck, Check, GraduationCap, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GROUP_SURFACE, SectionHead } from '@/components/ai/kit/page-kit';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { UnansweredQuestion, UnansweredStatus } from '@/lib/ai/unanswered';
+import { cn } from '@/lib/utils';
 
 const STATUSES: UnansweredStatus[] = ['open', 'answered', 'dismissed'];
 const PAGE_SIZE = 25;
 const MAX_ANSWER_CHARS = 4000;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const ACTION = 'min-h-11 text-[13px] sm:min-h-8';
 
 export interface AgentLearningsProps {
   /** Admins and owners can teach answers to the agent (promote to knowledge). */
@@ -31,6 +33,7 @@ export interface AgentLearningsProps {
 export function AgentLearnings({ canPromote }: AgentLearningsProps) {
   const t = useTranslations('AgentLearnings');
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
   const [status, setStatus] = useState<UnansweredStatus>('open');
   const [items, setItems] = useState<UnansweredQuestion[]>([]);
   const [total, setTotal] = useState(0);
@@ -133,101 +136,100 @@ export function AgentLearnings({ canPromote }: AgentLearningsProps) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
-          <GraduationCap className="h-4 w-4 text-primary" /> {t('title')}
-        </CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
+    <div className="w-full min-w-0 space-y-4">
+      {/* The open tab already shows the name; it is only read out here. */}
+      <SectionHead title={<span className="sr-only">{t('title')}</span>} body={t('description')} />
+      <div className="px-4">
         <SegmentedControl
           aria-label={t('filterLabel')}
-          className="mt-3"
           value={status}
           onValueChange={(s) => { setStatus(s); setItems([]); setEditing(null); }}
           options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`), count: status === s && !loading ? total : undefined }))}
         />
-      </CardHeader>
+      </div>
 
-      <CardContent>
-        {loading && items.length === 0 ? (
-          <PageLoading rows={3} />
-        ) : items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <PageLoading rows={3} />
+      ) : items.length === 0 ? (
+        <div className={GROUP_SURFACE}>
           <EmptyState icon={BookOpenCheck} title={t(`empty.${status}`)} />
-        ) : (
-          <ul className="divide-y divide-border">
-            {items.map((q) => {
-              const busy = busyId === q.id;
-              const showEditor = status === 'open' || editing === q.id;
-              return (
-                <li key={q.id} className="space-y-2 py-4 first:pt-0">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-semibold">{q.question}</p>
-                    <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                      <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">{t('askedTimes', { count: q.occurrences })}</span>
-                      <time dateTime={q.last_asked_at}>{format.relativeTime(new Date(q.last_asked_at))}</time>
-                    </div>
-                  </div>
+        </div>
+      ) : (
+        <ul className="grid gap-3.5 lg:grid-cols-2">
+          {items.map((q) => {
+            const busy = busyId === q.id;
+            const showEditor = status === 'open' || editing === q.id;
+            return (
+              <li key={q.id} className={cn(GROUP_SURFACE, 'flex flex-col gap-3 p-4')}>
+                <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="whitespace-pre-wrap break-words text-headline">{q.question}</p>
+                  <p className="flex flex-wrap gap-x-3 text-footnote text-muted-foreground">
+                    <span className="tabular-nums">{t('askedTimes', { count: q.occurrences })}</span>
+                    <time dateTime={q.last_asked_at}>{format.relativeTime(new Date(q.last_asked_at), now)}</time>
+                  </p>
+                </div>
+                {status === 'open' && (
+                  <Button size="icon-sm" variant="ghost" className="-me-1.5 -mt-1 shrink-0 text-muted-foreground" disabled={busy}
+                    aria-label={t('dismiss')} title={t('dismiss')} onClick={() => void dismiss(q)}><X aria-hidden /></Button>
+                )}
+                </div>
 
-                  {status === 'answered' && q.answer && editing !== q.id && (
-                    <p className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-sm">{q.answer}</p>
-                  )}
+                {status === 'answered' && q.answer && editing !== q.id && (
+                  <p className="w-fit max-w-full whitespace-pre-wrap break-words rounded-[18px] bg-muted px-4 py-2.5 text-body">{q.answer}</p>
+                )}
 
+                {showEditor && status !== 'dismissed' && (
+                  <Textarea rows={3} maxLength={MAX_ANSWER_CHARS} disabled={busy} aria-label={t('answerLabel')}
+                    className="resize-none rounded-control border-transparent bg-muted! px-3 py-2.5 focus-visible:border-transparent md:text-[15px]"
+                    placeholder={t('answerPlaceholder')} value={drafts[q.id] ?? q.answer ?? ''}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [q.id]: e.target.value }))} />
+                )}
+
+                <div className="mt-auto flex flex-wrap items-center gap-2">
                   {showEditor && status !== 'dismissed' && (
-                    <div className="space-y-1">
-                      <Textarea rows={3} maxLength={MAX_ANSWER_CHARS} disabled={busy} aria-label={t('answerLabel')}
-                        placeholder={t('answerPlaceholder')} value={drafts[q.id] ?? q.answer ?? ''}
-                        onChange={(e) => setDrafts((d) => ({ ...d, [q.id]: e.target.value }))} />
-                    </div>
+                    <Button size="sm" className={ACTION} disabled={busy} onClick={() => void saveAnswer(q)}>
+                      {busy ? <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="me-1.5 h-3.5 w-3.5" />}
+                      {t('saveAnswer')}
+                    </Button>
                   )}
+                  {status === 'open' && canPromote && (
+                    <Button size="sm" variant="ghost" className={cn(ACTION, 'text-primary')} disabled={busy} onClick={() => void saveAnswer(q, true)}>
+                      <GraduationCap className="me-1.5 h-3.5 w-3.5" /> {t('saveAndTeach')}
+                    </Button>
+                  )}
+                  {status === 'answered' && editing !== q.id && (
+                    <Button size="sm" variant="ghost" className={cn(ACTION, 'text-primary')} disabled={busy} onClick={() => setEditing(q.id)}>{t('editAnswer')}</Button>
+                  )}
+                  {status === 'answered' && editing === q.id && (
+                    <Button size="sm" variant="ghost" className={ACTION} disabled={busy} onClick={() => setEditing(null)}>{t('cancel')}</Button>
+                  )}
+                  {status === 'answered' && canPromote && editing !== q.id && (
+                    <Button size="sm" variant={q.promoted_document_id ? 'ghost' : 'default'} className={cn(ACTION, q.promoted_document_id && 'text-primary')} disabled={busy} onClick={() => void promote(q)}>
+                      <GraduationCap className="me-1.5 h-3.5 w-3.5" />
+                      {q.promoted_document_id ? t('updateKnowledge') : t('promote')}
+                    </Button>
+                  )}
+                  {status === 'answered' && q.promoted_document_id && (
+                    <span className="ms-auto inline-flex items-center gap-1 text-footnote font-medium text-emerald-700 dark:text-emerald-400">
+                      <Check className="size-3.5" aria-hidden /> {t('inKnowledge')}
+                    </span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {showEditor && status !== 'dismissed' && (
-                      <Button size="sm" disabled={busy} onClick={() => void saveAnswer(q)}>
-                        {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
-                        {t('saveAnswer')}
-                      </Button>
-                    )}
-                    {status === 'open' && canPromote && (
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveAnswer(q, true)}>
-                        <GraduationCap className="mr-1.5 h-3.5 w-3.5" /> {t('saveAndTeach')}
-                      </Button>
-                    )}
-                    {status === 'open' && (
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void dismiss(q)}>
-                        <X className="mr-1.5 h-3.5 w-3.5" /> {t('dismiss')}
-                      </Button>
-                    )}
-                    {status === 'answered' && editing !== q.id && (
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(q.id)}>{t('editAnswer')}</Button>
-                    )}
-                    {status === 'answered' && editing === q.id && (
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>{t('cancel')}</Button>
-                    )}
-                    {status === 'answered' && canPromote && editing !== q.id && (
-                      <Button size="sm" variant={q.promoted_document_id ? 'outline' : 'default'} disabled={busy} onClick={() => void promote(q)}>
-                        <GraduationCap className="mr-1.5 h-3.5 w-3.5" />
-                        {q.promoted_document_id ? t('updateKnowledge') : t('promote')}
-                      </Button>
-                    )}
-                    {status === 'answered' && q.promoted_document_id && (
-                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">{t('inKnowledge')}</span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {items.length > 0 && items.length < total && (
-          <div className="mt-4 flex justify-center">
-            <Button variant="outline" size="sm" disabled={loading} onClick={() => void load(status, items.length)}>
-              {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              {t('loadMore')}
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      {items.length > 0 && items.length < total && (
+        <div className="flex justify-center">
+          <Button variant="outline" size="sm" className={ACTION} disabled={loading} onClick={() => void load(status, items.length)}>
+            {loading && <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />}
+            {t('loadMore')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

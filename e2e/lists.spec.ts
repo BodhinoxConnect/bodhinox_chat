@@ -47,7 +47,8 @@ test.describe('static lists, tag categories and workspace attributes', () => {
   test('an admin saves a secret workspace attribute that is never shown again', async ({ page }) => {
     const key = `e2e_${fixtures().runId.replace(/[^a-z0-9]/gi, '').toLowerCase()}`.slice(0, 40);
     await login(page, fixtures().users.admin);
-    await page.goto('/settings?tab=fields');
+    // Workspace attributes moved from Fields & tags to Settings › API & webhooks.
+    await page.goto('/settings?tab=api');
 
     await page.getByRole('button', { name: 'Add attribute' }).click();
     await page.getByLabel('Key', { exact: true }).fill(key);
@@ -59,13 +60,15 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await expect(row.getByText('Hidden')).toBeVisible();
     await expect(page.locator('body')).not.toContainText('top-secret-value');
 
-    await row.getByRole('button', { name: `Delete ${key}` }).click();
+    // Delete sits in the row's more menu (named after the attribute key).
+    await row.getByRole('button', { name: key, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await expect(row).toHaveCount(0);
   });
 
   test('an agent does not see the workspace attributes card', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    await page.goto('/settings?tab=fields');
+    await page.goto('/settings?tab=api');
     await expect(page.getByText('Workspace attributes')).toHaveCount(0);
   });
 });
@@ -73,7 +76,9 @@ test.describe('static lists, tag categories and workspace attributes', () => {
 test('an admin sees the workspace plan and usage', async ({ page }) => {
   await login(page, fixtures().users.admin);
   await page.goto('/settings?tab=plan');
-  await expect(page.getByTestId('plan-name')).toHaveText('Current plan: Enterprise');
+  await expect(page.getByTestId('plan-name')).toHaveText('Enterprise');
+  await page.getByText('See all limits').click();
   await expect(page.getByText('Saved segments')).toBeVisible();
+  await page.getByRole('button', { name: "What's included" }).click();
   await expect(page.getByText('Scheduled campaigns')).toBeVisible();
 });

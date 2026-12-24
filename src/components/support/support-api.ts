@@ -84,6 +84,8 @@ export const supportApi = {
   rate: (id: string, rating: "good" | "bad", comment: string | null) =>
     call<{ thread: SupportThread }>(`/api/support/conversations/${id}/csat`, { method: "POST", body: { rating, comment } }),
   search: (q: string) => call<{ articles: HelpResult[] }>(`/api/support/help?q=${encodeURIComponent(q)}`),
+  /** Articles about the page the member is on (the first part of its address only). */
+  pageHelp: (page: string) => call<{ articles: HelpResult[] }>(`/api/support/help?page=${encodeURIComponent(page)}`),
   article: (id: string) => call<{ article: HelpArticleBody }>(`/api/support/help?id=${encodeURIComponent(id)}`),
 
   // Files and screenshots: uploaded as the member's drafts, taken by the next message.
