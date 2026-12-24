@@ -3521,7 +3521,7 @@
         },
         "form_submitted": {
           "label": "Formulario enviado",
-          "hint": "Un cliente envía un formulario de WhatsApp o web"
+          "hint": "Un cliente envía un formulario de WhatsApp"
         },
         "deal_stage_changed": {
           "label": "Etapa del lead cambiada"
@@ -22309,7 +22309,6 @@
     }
   },
   "ChannelGate": {
-    "loading": "Cargando…",
     "loadFailed": "No se pudo cargar esta sección.",
     "retry": "Reintentar",
     "offTitle": "{channel} está desactivado en este espacio de trabajo",

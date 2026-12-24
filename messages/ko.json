@@ -3521,7 +3521,7 @@
         },
         "form_submitted": {
           "label": "양식 제출",
-          "hint": "고객이 WhatsApp 또는 웹 양식을 제출할 때"
+          "hint": "고객이 WhatsApp 양식을 제출할 때"
         },
         "deal_stage_changed": {
           "label": "리드 단계 변경"
@@ -22309,7 +22309,6 @@
     }
   },
   "ChannelGate": {
-    "loading": "불러오는 중…",
     "loadFailed": "이 섹션을 불러오지 못했습니다.",
     "retry": "다시 시도",
     "offTitle": "이 워크스페이스에서 {channel}이(가) 꺼져 있습니다",

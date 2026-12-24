@@ -3521,7 +3521,7 @@
         },
         "form_submitted": {
           "label": "Form submitted",
-          "hint": "A customer sends a WhatsApp or web form"
+          "hint": "A customer submits a WhatsApp form"
         },
         "deal_stage_changed": {
           "label": "Lead stage changed"
@@ -22309,7 +22309,6 @@
     }
   },
   "ChannelGate": {
-    "loading": "Loading…",
     "loadFailed": "Couldn't load this section.",
     "retry": "Try again",
     "offTitle": "{channel} is turned off for this workspace",

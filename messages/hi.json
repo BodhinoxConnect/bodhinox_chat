@@ -3520,7 +3520,7 @@
         },
         "form_submitted": {
           "label": "फ़ॉर्म सबमिट हुआ",
-          "hint": "ग्राहक WhatsApp या वेब फ़ॉर्म सबमिट करे"
+          "hint": "ग्राहक WhatsApp फ़ॉर्म सबमिट करे"
         },
         "deal_stage_changed": {
           "label": "लीड का चरण बदला"
@@ -20788,7 +20788,6 @@
     }
   },
   "ChannelGate": {
-    "loading": "लोड हो रहा है…",
     "loadFailed": "यह सेक्शन लोड नहीं हो सका।",
     "retry": "दोबारा कोशिश करें",
     "offTitle": "इस वर्कस्पेस में {channel} बंद है",

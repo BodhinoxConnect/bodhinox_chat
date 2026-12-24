@@ -33,7 +33,6 @@ import type { Channel } from '@/types';
 export function ChannelGate({ channel, children, exceptPath }: { channel: Channel; children: ReactNode; exceptPath?: string }) {
   const { data, loading, error, refresh } = useWorkspaceChannels();
   const pathname = usePathname() ?? '';
-  const t = useTranslations('ChannelGate');
   if (exceptPath && pathname === exceptPath) return <>{children}</>;
 
   if (!data) {
