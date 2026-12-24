@@ -82,7 +82,7 @@ const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
  */
 export function ContactProfile({ contactId, shopStats = false, embedded = false, onChanged }: {
   contactId: string;
-  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off (and in the embedded panel), the shop figures are never requested. */
+  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off, the shop figures are never requested. */
   shopStats?: boolean;
   embedded?: boolean;
   onChanged?: () => void;

@@ -102,6 +102,14 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   /** The reply being scheduled: the composer's text to start with, or written in the window. */
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // The composer stays mounted when another chat is opened: its windows close, so a reply written for one is never saved to the next.
+  const [openFor, setOpenFor] = useState(conversationId);
+  if (openFor !== conversationId) {
+    setOpenFor(conversationId);
+    setScheduleOpen(false);
+    setReminderOpen(false);
+    setMessage("");
+  }
 
   const when_ = useCallback(
     (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }),

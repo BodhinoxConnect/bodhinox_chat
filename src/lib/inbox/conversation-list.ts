@@ -217,9 +217,10 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   return and(parts);
 }
 
+/** `expired` (History) is every chat not in `current`: with no customer message or no message at all the window is NULL, not open. */
 function sessionSql(query: InboxListQuery): Prisma.Sql {
   if (query.session === 'active' || query.session === 'current') return WINDOW_OPEN;
-  if (query.session === 'expired') return Prisma.sql`NOT ${WINDOW_OPEN}`;
+  if (query.session === 'expired') return Prisma.sql`(${WINDOW_OPEN}) IS NOT TRUE`;
   return TRUE;
 }
 

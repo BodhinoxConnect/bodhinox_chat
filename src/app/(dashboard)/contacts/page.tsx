@@ -7,7 +7,7 @@
 // count shown is the count a bulk action on "every matching contact" checks.
 // From xl a row opens the profile in the panel (?c=<id>); below that it opens /contacts/[id].
 
-import { Suspense, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
+import { Suspense, useState, useEffect, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
@@ -94,8 +94,9 @@ import { CustomFieldInput } from '@/components/contacts/custom-field-input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
 import { ContactProfile } from '@/components/contacts/contact-profile';
+import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
 import { CONTACT_COLUMNS, useContactColumns, useContactsLayout, type ContactColumn } from '@/components/contacts/contact-columns';
-import { formatDay, formatLastSeen } from '@/components/contacts/format';
+import { contactInitials, contactLabel, formatDay, formatLastSeen } from '@/components/contacts/format';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import type { AudienceCondition } from '@/lib/audience/filter';
@@ -213,9 +214,10 @@ function ContactsPeople() {
   const members = useContactMembers();
   const { fields: customFields } = useCustomFields();
 
+  const shopStats = useContext(ShopStatsSwitch);
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   // Advisory AI lead scores for the contacts on screen (agents and above).
-  const leadScores = useLeadScores(contacts.map((c) => c.id));
+  const { scores: leadScores, allowed: canUseLeads } = useLeadScores(contacts.map((c) => c.id));
   const [loading, setLoading] = useState(true);
   // The last load failed: the table shows what happened and Retry, never the old rows.
   const [loadError, setLoadError] = useState(false);
@@ -830,7 +832,7 @@ function ContactsPeople() {
       })),
     },
     // Khaga's score, for the members who see the badges.
-    ...(canEdit
+    ...(canUseLeads
       ? [
           {
             id: 'lead',
@@ -993,7 +995,7 @@ function ContactsPeople() {
           />
 
           {/* Lead score, one press away; the same choice is in the Filters panel. */}
-          {canEdit && (
+          {canUseLeads && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 data-lead-filter
@@ -1442,7 +1444,7 @@ function ContactsPeople() {
                 </TableHeader>
                 <TableBody>
                   {contacts.map((contact) => {
-                    const label = contact.name || contact.phone || contact.instagram_username || '';
+                    const label = contactLabel(contact);
                     const sub = contact.email || contact.city || '';
                     return (
                       <TableRow
@@ -1466,7 +1468,7 @@ function ContactsPeople() {
                             className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                           >
                             <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}>
-                              {initials(contact.name)}
+                              {contactInitials(contact)}
                             </span>
                             <span className="flex min-w-0 flex-col">
                               <span className="flex min-w-0 items-center gap-1.5">
@@ -1629,7 +1631,7 @@ function ContactsPeople() {
             ) : (
               <ul className="p-2">
                 {contacts.map((contact) => {
-                  const label = contact.name || contact.phone || contact.instagram_username || '';
+                  const label = contactLabel(contact);
                   const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : contact.wa_username ? `@${contact.wa_username}` : contact.wa_user_id ? tr('whatsappUser') : '');
                   const sub = [handle, contact.email || contact.city].filter(Boolean).join(' · ');
                   const current = isWide && selectedId === contact.id;
@@ -1682,7 +1684,7 @@ function ContactsPeople() {
                             selecting ? 'opacity-0' : 'group-has-[[data-tick]:hover]/row:opacity-0 group-has-[[data-tick]_:focus-visible]/row:opacity-0'
                           )}
                         >
-                          {initials(contact.name)}
+                          {contactInitials(contact)}
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="flex min-w-0 items-center gap-1.5">
@@ -1797,7 +1799,7 @@ function ContactsPeople() {
         {isWide && !tableMode && (
           <div className="slim-scroll bg-card min-h-0 min-w-0 flex-1 overflow-y-auto" data-contact-detail>
             {selectedId ? (
-              <ContactProfile key={selectedId} contactId={selectedId} embedded onChanged={() => void fetchContacts({ quiet: true })} />
+              <ContactProfile key={selectedId} contactId={selectedId} embedded shopStats={shopStats} onChanged={() => void fetchContacts({ quiet: true })} />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                 <span className="bg-muted flex size-14 items-center justify-center rounded-2xl">

@@ -25,6 +25,7 @@ import {
   labelFilter,
   labelOfFilter,
   listQueryParams,
+  listSession,
   parseInboxFilter,
   type InboxFilter,
   type InboxListQuery,
@@ -500,25 +501,51 @@ export function ConversationList({
   const filterChoices = useListFilterChoices(v2On);
   const changeV2 = (next: Partial<ListFiltersV2>) => setPickedV2((now) => ({ ...now, ...next }));
 
-  // Everything the list filters by, as the server query (inbox-filters.ts).
-  const listQuery: InboxListQuery = useMemo(
+  // The member's private saved views capture exactly these controls.
+  const currentFilters: InboxFilters = useMemo(
     () => ({
-      scope,
       filter,
-      channel: activeChannelFilter,
-      numberId: activeNumberFilter,
-      instagramAccountId: activeAccountFilter,
-      agent: agentFilter.agent,
+      session: sessionFilter,
       tagIds: selectedTagIds,
       company: selectedCompany,
-      consent: consentFilter,
-      search: debouncedSearch,
-      // All chats leaves out the old ones: they are in History. A search looks through both, and so do the v3.0-b
-      // filters (a date range or campaign is mostly about chats whose 24-hour window has closed).
-      session: filter === 'all' && sessionFilter === 'all' && !debouncedSearch && Object.values(filtersV2).every((value) => value === null) ? 'current' : sessionFilter,
-      ...filtersV2,
+      numberId: scope === 'instagram' ? null : numberFilter,
+      // Only set when chosen, so views saved before the account filter compare equal.
+      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
+      search,
+      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
+      // v3.0-b: only what is set, for the same reason.
+      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
+      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
+      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
+      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
+      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
     }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2]
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
+  );
+  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
+  // A saved view of one channel shows all its chats; a view with nothing picked is All chats itself.
+  const inSavedView = activeView !== undefined && activeChannelFilter !== null;
+
+  // Everything the list filters by, as the server query (inbox-filters.ts).
+  const listQuery: InboxListQuery = useMemo(
+    () => {
+      const query: InboxListQuery = {
+        scope,
+        filter,
+        channel: activeChannelFilter,
+        numberId: activeNumberFilter,
+        instagramAccountId: activeAccountFilter,
+        agent: agentFilter.agent,
+        tagIds: selectedTagIds,
+        company: selectedCompany,
+        consent: consentFilter,
+        search: debouncedSearch,
+        session: sessionFilter,
+        ...filtersV2,
+      };
+      return { ...query, session: listSession(query, inSavedView) };
+    },
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -887,27 +914,6 @@ export function ConversationList({
     LIFECYCLE_OPTIONS.find((o) => o.value === filter) ??
     (labelOfFilter(filter) ? { label: tFolders('labels'), value: filter } : undefined);
 
-  // The member's private saved views capture exactly these controls.
-  const currentFilters: InboxFilters = useMemo(
-    () => ({
-      filter,
-      session: sessionFilter,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      numberId: scope === 'instagram' ? null : numberFilter,
-      // Only set when chosen, so views saved before the account filter compare equal.
-      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
-      search,
-      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
-      // v3.0-b: only what is set, for the same reason.
-      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
-      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
-      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
-      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
-      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
-    }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
-  );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
     setSelectedTagIds(next.tagIds);
@@ -1581,7 +1587,6 @@ export function ConversationList({
     );
 
   // The saved view the current filters match, named in the Views icon's tooltip.
-  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
   const filterPicker = (
     <InboxFilterPicker
       categories={filterCategories}

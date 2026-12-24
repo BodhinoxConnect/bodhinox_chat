@@ -18108,7 +18108,7 @@
     },
     "kit": {
       "liveTitle": "Ahora mismo",
-      "liveSub": "Cifras en vivo. No siguen el periodo de arriba."
+      "liveSub": "Estas cifras muestran el espacio de trabajo ahora. Los mensajes y las operaciones abarcan los últimos 7, 30 o 90 días, lo más cercano al periodo de arriba."
     }
   },
   "Ads": {

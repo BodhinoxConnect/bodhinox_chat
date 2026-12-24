@@ -219,6 +219,18 @@ export interface InboxListQuery {
   lastReplyBy: ListLastBy | null;
 }
 
+/**
+ * The session the list asks for. All chats leaves out the old ones (`current`; they are in History), but only while
+ * nothing narrows it: a search, a filter or a saved view looks through every chat, or it would hide the older matches.
+ * The channel switch alone keeps All as it is.
+ */
+export function listSession(query: InboxListQuery, savedView: boolean): ListSession {
+  const narrowed = query.filter !== 'all' || savedView || !!query.numberId || !!query.instagramAccountId || !!query.agent
+    || query.tagIds.length > 0 || query.company !== null || query.consent !== 'any' || !!query.search.trim()
+    || !!query.lastFrom || !!query.lastTo || !!query.campaign || !!query.customField || !!query.lastReplyBy;
+  return query.session === 'all' && !narrowed ? 'current' : query.session;
+}
+
 export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -8,7 +8,8 @@ export interface SavedPlace extends SendLocationPayload {
 }
 
 const MAX_PLACES = 20;
-const keyOf = (accountId: string) => `inbox:places:${accountId}`;
+const PREFIX = "inbox:places:";
+const keyOf = (accountId: string) => `${PREFIX}${accountId}`;
 const inRange = (value: unknown, limit: number): value is number => typeof value === "number" && Math.abs(value) <= limit;
 
 /** The saved places, newest first; anything unreadable is left out. */
@@ -36,10 +37,20 @@ export function storePlaces(accountId: string | null | undefined, places: SavedP
   }
 }
 
+/** Removes every workspace's saved places from this browser; called on sign-out, as the next person may be someone else. */
+export function forgetPlaces(): void {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+}
+
 /**
  * The map point in what was pasted: "17.4126, 78.4482" or a full Google Maps link.
  * A place's own pin (!3d…!4d…) wins over the middle of the map (@…). Short links
- * (maps.app.goo.gl) hold no point, so they are not read.
+ * (maps.app.goo.gl) hold no point, so they are not read. Nor are directions (/dir/): they hold several places.
+ * Two typed whole numbers ("17,41") are refused: that is as likely 17.41 with a decimal comma as a point.
  */
 export function readMapPoint(input: string): { latitude: string; longitude: string } | null {
   let text = input.trim();
@@ -48,6 +59,7 @@ export function readMapPoint(input: string): { latitude: string; longitude: stri
   } catch {
     // Not a link, or a badly encoded one: read it as it is.
   }
+  if (/\/dir(?:[/?]|$)/.test(text) || /^-?\d+\s*[,\s]\s*-?\d+$/.test(text)) return null;
   const n = "(-?\\d{1,3}(?:\\.\\d+)?)";
   const patterns = [`^${n}\\s*[,\\s]\\s*${n}$`, `!3d${n}!4d${n}`, `[?&](?:q|query|ll|destination)=(?:loc:)?${n},\\s*\\+?${n}`, `@${n},${n}`];
   for (const pattern of patterns) {

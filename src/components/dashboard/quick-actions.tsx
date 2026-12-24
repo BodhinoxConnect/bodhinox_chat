@@ -1,13 +1,14 @@
 "use client"
 
 import Link from 'next/link'
-import { UserPlus, Briefcase, Radio, Zap, Inbox } from 'lucide-react'
+import { UserPlus, Briefcase, Radio, Zap, Inbox, House } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { useTranslations } from 'next-intl'
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit'
 import { cn } from '@/lib/utils'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels'
+import { channelPath } from '@/lib/channels/routes'
 
 // Quick-action shortcuts. Each navigates to the page that owns the
 // relevant "create" flow. We deliberately don't try to auto-open any
@@ -30,17 +31,22 @@ const ACTIONS: Action[] = [
 /** Where Home already shows the campaign banner, its shortcut gives way to the inbox. */
 const INBOX: Action = { labelKey: 'openInbox', href: '/inbox', icon: Inbox, tint: 'bg-teal-600 text-white' }
 
+// The Instagram home page, for workspaces that use Instagram.
+const INSTAGRAM_HOME: Action = { labelKey: 'instagramHome', href: channelPath('instagram', 'home'), icon: House, tint: 'bg-pink-600 text-white' }
+
 export function QuickActions({ campaignShown = false }: { campaignShown?: boolean }) {
   const t = useTranslations('Dashboard.quickActions')
   const tPage = useTranslations('Dashboard.page')
   // Broadcasts are WhatsApp-only: no shortcut once the channel state says WhatsApp is not used.
   const { data: channels } = useWorkspaceChannels()
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true
-  const actions = whatsapp && !campaignShown ? ACTIONS : ACTIONS.map((a) => (a.labelKey === 'newBroadcast' ? (whatsapp ? INBOX : null) : a)).filter((a): a is Action => a !== null)
+  const instagram = !!channels?.enabled.includes('instagram')
+  const shortcuts = whatsapp && !campaignShown ? ACTIONS : ACTIONS.map((a) => (a.labelKey === 'newBroadcast' ? (whatsapp ? INBOX : null) : a)).filter((a): a is Action => a !== null)
+  const actions = instagram ? [...shortcuts, INSTAGRAM_HOME] : shortcuts
 
   return (
     <div className="@container" data-support-area="home.quick-actions">
-      <div className={cn('grid grid-cols-2 gap-3', actions.length === 4 ? '@min-[54rem]:grid-cols-4' : '@2xl:grid-cols-3')}>
+      <div className={cn('grid grid-cols-2 gap-3', actions.length === 4 ? '@min-[54rem]:grid-cols-4' : actions.length === 5 ? '@2xl:grid-cols-3 @min-[54rem]:grid-cols-5' : '@2xl:grid-cols-3')}>
         {actions.map((a) => {
           const Icon = a.icon
           return (

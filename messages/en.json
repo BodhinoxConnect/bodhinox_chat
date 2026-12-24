@@ -18108,7 +18108,7 @@
     },
     "kit": {
       "liveTitle": "Right now",
-      "liveSub": "Live figures. They do not follow the period above."
+      "liveSub": "These figures show the workspace now. Messages and operations cover the last 7, 30 or 90 days, whichever is closest to the period above."
     }
   },
   "Ads": {
