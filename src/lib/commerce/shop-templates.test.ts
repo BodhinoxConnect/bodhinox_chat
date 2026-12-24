@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { parseShopDocument, readShopDocument } from './shop-sections';
 import {
-  contrastRatio, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
-  ShopThemeError, suggestHandle, themeCssVars,
+  contrastRatio, jsonbBytes, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_FONTS, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
+  ShopThemeError, socialName, suggestHandle, themeCssVars,
 } from './shop-templates';
 
 describe('shop templates', () => {
@@ -45,6 +46,63 @@ describe('shop templates', () => {
     expect(() => parseThemeSettings(input)).toThrow(new ShopThemeError(field));
   });
 
+  it('keeps a link to each newer network, and nothing about them in a shop without one', () => {
+    const social = { x: 'https://x.com/shop', pinterest: 'https://in.pinterest.com/shop', linkedin: 'https://www.linkedin.com/company/shop', telegram: 'https://t.me/shop' };
+    expect(parseThemeSettings({ social }).social).toEqual({ instagram: null, facebook: null, youtube: null, ...social });
+    expect(resolveTheme('fashion', parseThemeSettings({ social })).social).toMatchObject(social);
+    for (const [key, url] of [['x', 'https://twitter.com/shop'], ['pinterest', 'https://pin.it/shop'], ['telegram', 'https://telegram.me/shop']]) {
+      expect(parseThemeSettings({ social: { [key]: url } }).social).toMatchObject({ [key]: url });
+    }
+    for (const empty of [{}, { x: '', pinterest: null }]) {
+      expect(Object.keys(parseThemeSettings({ social: empty }).social)).toEqual(['instagram', 'facebook', 'youtube']);
+    }
+  });
+
+  it.each([['x', 'x.com'], ['pinterest', 'pinterest.com'], ['linkedin', 'linkedin.com'], ['telegram', 't.me'], ['tiktok', 'tiktok.com'], ['threads', 'threads.com'], ['whatsapp', 'whatsapp.com/channel']])('refuses an address that only looks like one of %s', (key, host) => {
+    for (const url of [
+      `https://${host}.evil.example/shop`, `https://evil.example/${host}`, `https://not${host}/shop`, `https://${host}@evil.example/shop`, `https://user@${host}/shop`,
+      `https://user:pass@${host}/shop`, `http://${host}/shop`, `javascript:alert('https://${host}/shop')`, `//${host}/shop`, `${host}/shop`,
+    ]) expect(() => parseThemeSettings({ social: { [key]: url } }), url).toThrow(new ShopThemeError(`social.${key}`));
+  });
+
+  it('takes TikTok, Threads and a WhatsApp channel on their own hosts, and one free https link', () => {
+    for (const [key, url] of [['tiktok', 'https://www.tiktok.com/@shop'], ['tiktok', 'https://vm.tiktok.com/Z1/'], ['threads', 'https://www.threads.net/@shop'], ['threads', 'https://threads.com/@shop'],
+      ['whatsapp', 'https://whatsapp.com/channel/0029VaAbC'], ['link', 'https://linktr.ee/shop']]) {
+      expect(parseThemeSettings({ social: { [key]: url } }).social).toMatchObject({ [key]: url });
+    }
+    // A chat or a group is not a channel.
+    for (const url of ['https://whatsapp.com/', 'https://whatsapp.com/channel/', 'https://whatsapp.com/channel/a/../../send', 'https://wa.me/911234567890', 'https://chat.whatsapp.com/AbC', 'https://evil.example/channel/a']) {
+      expect(() => parseThemeSettings({ social: { whatsapp: url } }), url).toThrow(new ShopThemeError('social.whatsapp'));
+    }
+    for (const url of ['http://linktr.ee/shop', 'javascript:alert(1)', '//linktr.ee', 'linktr.ee/shop', 'https://user@linktr.ee/', 'data:text/html,x']) {
+      expect(() => parseThemeSettings({ social: { link: url } }), url).toThrow(new ShopThemeError('social.link'));
+    }
+  });
+
+  it('loses only the link that is wrong when it reads, as while one is typed', () => {
+    const stored = { colors: { primary: '#123456' }, font: { body: 'lora' }, design: { photos: { fit: 'whole' } }, headline: 'Hello', social: { instagram: 'https://instagram.com/shop', link: 'https:/', whatsapp: 'https://wa.me/1', tiktok: 7 } };
+    expect(() => parseThemeSettings(stored)).toThrow(ShopThemeError);
+    const read = readThemeSettings(stored);
+    expect(read).toEqual(parseThemeSettings({ ...stored, social: { instagram: 'https://instagram.com/shop' } }));
+    expect(read.colors).toEqual({ primary: '#123456' });
+    expect(readThemeSettings({ ...stored, social: 'x' }).headline).toBe('Hello');
+  });
+
+  it('calls the free link by the host it leads to', () => {
+    expect(socialName('link', 'https://www.blog.example/about')).toBe('blog.example');
+    expect(socialName('tiktok', 'https://www.tiktok.com/@shop')).toBe('TikTok');
+    expect(socialName('link')).toBe('Link');
+  });
+
+  it('keeps two more fonts of the list, and says nothing about them in a shop without', () => {
+    expect(parseThemeSettings({ font: { sub: 'lora', accent: 'poppins' } }).font).toEqual({ sub: 'lora', accent: 'poppins' });
+    for (const font of [{ sub: 'Comic Sans' }, { accent: 'url(x)' }, { accent: '__proto__' }]) expect(() => parseThemeSettings({ font })).toThrow(ShopThemeError);
+    const theme = resolveTheme('fashion', { font: { accent: 'poppins' } });
+    expect(theme.font).toEqual({ ...SHOP_TEMPLATES.fashion.font, accent: 'poppins' });
+    expect(themeCssVars(theme)['--shop-font-accent']).toBe(SHOP_FONTS.poppins);
+    expect(themeCssVars(theme)).not.toHaveProperty('--shop-font-sub');
+  });
+
   it('reads stored settings leniently and falls back to the template', () => {
     expect(readThemeSettings({ colors: { primary: 'nope' } }).colors).toEqual({});
     const theme = resolveTheme('fashion', { colors: { accent: '#123456' } });
@@ -80,6 +138,21 @@ describe('theme preset accessibility', () => {
         ['button text on primary', readableOn(colors.primary), colors.primary], ['button text on accent', readableOn(colors.accent), colors.accent],
       ] as const) expect(contrastRatio(a, b), `${id}: ${name}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('refuses a theme that could be kept as a draft but not published, and still reads a stored one', () => {
+    const long = `https://example.com/${'a'.repeat(480)}`;
+    const links = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, key === 'link' ? long : undefined]));
+    const fits = { logo: long, banner: long, social: links(['link']) };
+    // Letters outside Latin count more than once, as they do in the database.
+    expect(jsonbBytes({ a: 'शा' })).toBe(jsonbBytes({ a: 'aaaaaa' }));
+    expect(() => parseShopDocument({ template: 'fashion', theme: fits })).not.toThrow();
+    const design = { header: { lightLogo: long }, cart: { emptyLink: long }, tab: { picture: long } };
+    const over = { ...fits, design, social: { instagram: `https://instagram.com/${'a'.repeat(470)}`, facebook: `https://facebook.com/${'a'.repeat(470)}`, x: `https://x.com/${'a'.repeat(470)}`,
+      pinterest: `https://pinterest.com/${'a'.repeat(470)}`, linkedin: `https://linkedin.com/${'a'.repeat(470)}`, youtube: `https://youtube.com/${'a'.repeat(470)}`, tiktok: `https://tiktok.com/${'a'.repeat(470)}`,
+      threads: `https://threads.net/${'a'.repeat(470)}`, telegram: `https://t.me/${'a'.repeat(470)}`, link: long }, headline: 'शा'.repeat(40), subheadline: 'शा'.repeat(100), announcement: 'शा'.repeat(60) };
+    expect(() => parseShopDocument({ template: 'fashion', theme: over })).toThrow(expect.objectContaining({ field: 'theme' }));
+    expect(readShopDocument({ template: 'fashion', theme: over }, { template: 'fashion', theme: {}, document: {} }).theme.logo).toBe(long);
   });
 
   it('measures contrast the WCAG way', () => {

@@ -20,10 +20,13 @@ import { normaliseTag } from './collection-rules';
 import { shopBaseUrlTx } from '../shop-base-url';
 import { bundleAvailability, parseScheduleTime, parseShipDate, preorderProblem, scheduleProblem } from '../selling-rules';
 import { nextSlug, parseSlugInput, recordSlugMove } from './slugs';
+import { productVideo } from './product-video';
+import { CATEGORY_DESCRIPTION_MAX, checkListingImage, listingImageUrls, parseListingArt } from './listing-art';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SKU = /^[A-Za-z0-9._-]{1,64}$/;
 const HSN = /^[0-9]{4,8}$/;
+export const BARCODE = /^[A-Za-z0-9-]{4,32}$/;
 export const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 export const PRODUCT_STATUSES = ['draft', 'published', 'archived'] as const;
@@ -31,6 +34,8 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export const STOCK_FILTERS = ['in_stock', 'low', 'out'] as const;
 export type StockFilter = (typeof STOCK_FILTERS)[number];
 export const MAX_IMAGES = 10;
+export const MAX_RELATED = 12;
+export const ALT_MAX = 200;
 export const MAX_OPTIONS = 4;
 export const MAX_TAGS = 20;
 export const MAX_DETAILS = 12;
@@ -215,15 +220,32 @@ export interface ShopCategory {
   position: number;
   archived: boolean;
   product_count: number;
+  description?: string | null;
+  /** 'media:<id>' or https, and where the dashboard shows it from. */
+  image?: string | null;
+  image_url?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
 }
 
 export async function listCategories(tx: TenantTransaction, accountId: string): Promise<ShopCategory[]> {
-  const rows = await tx.$queryRaw<{ id: string; name: string; slug: string | null; parent_id: string | null; position: number; archived_at: Date | null; n: bigint }[]>`
-    SELECT c.id::text AS id, c.name, c.slug, c.parent_id::text AS parent_id, c.position, c.archived_at,
+  const rows = await tx.$queryRaw<{ id: string; name: string; slug: string | null; parent_id: string | null; position: number; archived_at: Date | null; n: bigint;
+    description: string | null; image: string | null; seo_title: string | null; seo_description: string | null }[]>`
+    SELECT c.id::text AS id, c.name, c.slug, c.parent_id::text AS parent_id, c.position, c.archived_at, c.description, c.image, c.seo_title, c.seo_description,
       (SELECT count(*) FROM shop_products p WHERE p.account_id=c.account_id AND p.category_id=c.id AND p.status<>'archived') AS n
     FROM shop_categories c WHERE c.account_id=${accountId}::uuid
     ORDER BY (c.archived_at IS NOT NULL), c.position, lower(c.name), c.id`;
-  return rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, parent_id: r.parent_id, position: r.position, archived: !!r.archived_at, product_count: Number(r.n) }));
+  const urls = await listingImageUrls(tx, accountId, rows.map((r) => r.image));
+  return rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, parent_id: r.parent_id, position: r.position, archived: !!r.archived_at, product_count: Number(r.n),
+    description: r.description, image: r.image, image_url: r.image ? urls.get(r.image) ?? null : null, seo_title: r.seo_title, seo_description: r.seo_description }));
+}
+
+/** A category's words: line breaks kept, at most 2000 characters; null or blank clears them. */
+function categoryWords(b: Body): string | null {
+  const v = b.description;
+  if (v === null) return null;
+  if (typeof v !== 'string' || v.length > CATEGORY_DESCRIPTION_MAX) throw new CatalogueError('invalid', 'description');
+  return v.replace(/\r\n?/g, '\n').trim() || null;
 }
 
 /** Depth at most two: a parent must be top-level, and a category with children cannot get a parent. */
@@ -245,11 +267,19 @@ export async function createCategory(tx: TenantTransaction, accountId: string, u
   const b = asBody(raw);
   const name = text(b, 'name', 1, 80);
   const parentId = has(b, 'parent_id') ? optId(b, 'parent_id') : null;
-  const position = has(b, 'position') ? int(b, 'position', 0, 10000) : 0;
+  const position = has(b, 'position') ? int(b, 'position', 0, 10000) : null;
+  const description = has(b, 'description') ? categoryWords(b) : null;
+  const art = parseListingArt(b);
+  await checkListingImage(tx, accountId, art.image);
   await checkParent(tx, accountId, null, parentId);
   const slug = await nextSlug(tx, accountId, 'category', { id: null, name, current: null, requested: parseSlugInput(b.slug) });
+  // Once the owner has ordered this level, a new one goes to its end.
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO shop_categories(account_id,name,parent_id,position,slug) VALUES(${accountId}::uuid,${name},${parentId}::uuid,${position},${slug})
+    INSERT INTO shop_categories(account_id,name,parent_id,position,slug,description,image,seo_title,seo_description)
+    VALUES(${accountId}::uuid,${name},${parentId}::uuid,COALESCE(${position}::int,
+      (SELECT CASE WHEN COALESCE(max(position),0)>0 THEN LEAST(max(position)+1,10000) ELSE 0 END FROM shop_categories
+        WHERE account_id=${accountId}::uuid AND parent_id IS NOT DISTINCT FROM ${parentId}::uuid)),
+      ${slug},${description},${art.image},${art.seo_title},${art.seo_description})
     RETURNING id::text AS id`.catch((e) => mapDbError(e, 'name'));
   await auditCatalogue(tx, accountId, userId, 'commerce.category_created', rows[0].id);
   return (await listCategories(tx, accountId)).find((c) => c.id === rows[0].id)!;
@@ -264,8 +294,12 @@ export async function updateCategory(tx: TenantTransaction, accountId: string, u
   const position = has(b, 'position') ? int(b, 'position', 0, 10000) : current.position;
   const archived = has(b, 'archived') ? bool(b, 'archived') : current.archived;
   if (parentId !== current.parent_id) await checkParent(tx, accountId, id, parentId);
+  const description = has(b, 'description') ? categoryWords(b) : current.description ?? null;
+  const art = parseListingArt(b, { image: current.image ?? null, seo_title: current.seo_title ?? null, seo_description: current.seo_description ?? null });
+  if (art.image !== (current.image ?? null)) await checkListingImage(tx, accountId, art.image);
   const slug = await nextSlug(tx, accountId, 'category', { id, name, current: { slug: current.slug, name: current.name }, requested: parseSlugInput(b.slug) });
   await tx.$executeRaw`UPDATE shop_categories SET name=${name}, parent_id=${parentId}::uuid, position=${position}, slug=${slug},
+      description=${description}, image=${art.image}, seo_title=${art.seo_title}, seo_description=${art.seo_description},
       archived_at=CASE WHEN ${archived} THEN COALESCE(archived_at, now()) ELSE NULL END
     WHERE account_id=${accountId}::uuid AND id=${id}::uuid`.catch((e) => mapDbError(e, 'name'));
   if (current.slug && current.slug !== slug) await recordSlugMove(tx, accountId, userId, 'category', current.slug, slug);
@@ -427,6 +461,9 @@ export interface ShopVariant {
   preorder_ship_date: string | null;
   /** The most open pre-order units; null = no limit. */
   preorder_cap: number | null;
+  /** What one unit costs the seller. Staff only: never selected for a public page, feed or API. */
+  cost_minor?: number | null;
+  barcode?: string | null;
 }
 
 export interface BundlePartView {
@@ -446,6 +483,8 @@ export interface ShopImage {
   /** What the dashboard shows: the https URL or the library object's proxy URL. */
   display_url: string | null;
   position: number;
+  /** What the picture shows, for people who cannot see it. */
+  alt?: string | null;
 }
 
 export interface ShopProduct {
@@ -484,6 +523,11 @@ export interface ShopProduct {
   seo_title: string | null;
   seo_description: string | null;
   seo_image_id: string | null;
+  /** An mp4 or webm file, or a YouTube or Vimeo page (product-video.ts). */
+  video_url?: string | null;
+  /** Products chosen by hand to show under this one, in order (at most MAX_RELATED). */
+  related_ids?: string[];
+  related?: Array<{ id: string; name: string }>;
   bundle_parts: BundlePartView[];
   /** How many bundles the parts allow now (null = no limit). */
   bundle_available: number | null;
@@ -499,8 +543,8 @@ type ProductRow = Omit<ShopProduct, 'content_reviewed_at' | 'created_at' | 'upda
   | 'bundle_parts' | 'bundle_available'> & {
   content_reviewed_at: Date | null; created_at: Date; updated_at: Date; currency: string | null; publish_at: Date | null; hide_at: Date | null;
 };
-type VariantRow = Omit<ShopVariant, 'price_minor' | 'compare_at_minor' | 'archived' | 'available'> & {
-  price_minor: bigint | null; compare_at_minor: bigint | null; archived_at: Date | null;
+type VariantRow = Omit<ShopVariant, 'price_minor' | 'compare_at_minor' | 'cost_minor' | 'archived' | 'available'> & {
+  price_minor: bigint | null; compare_at_minor: bigint | null; cost_minor: bigint | null; archived_at: Date | null;
 };
 
 export async function getShopProduct(tx: TenantTransaction, accountId: string, id: string): Promise<ShopProduct> {
@@ -511,7 +555,7 @@ export async function getShopProduct(tx: TenantTransaction, accountId: string, i
       p.follow_up_after_days, p.repurchase_after_days, p.cod_available, p.tags, p.brand, p.product_type, p.details,
       p.version, p.created_at, p.updated_at, st.currency,
       p.publish_at, p.hide_at, p.is_digital, p.digital_media_id::text AS digital_media_id, p.digital_url, p.is_bundle,
-      p.slug, p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id
+      p.slug, p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.video_url, p.related_ids::text[] AS related_ids
     FROM shop_products p LEFT JOIN commerce_settings st ON st.account_id=p.account_id
     WHERE p.account_id=${accountId}::uuid AND p.id=${id}::uuid`;
   const p = rows[0];
@@ -524,14 +568,14 @@ export async function getShopProduct(tx: TenantTransaction, accountId: string, i
         AND a.claimed_at IS NOT NULL AND a.closed_at IS NULL)::int AS waiting,
       EXISTS (SELECT 1 FROM products m WHERE m.account_id=v.account_id AND m.retailer_id=v.sku) AS meta_linked,
       EXISTS (SELECT 1 FROM order_items oi WHERE oi.account_id=v.account_id AND oi.variant_id=v.id) AS ordered,
-      v.preorder, to_char(v.preorder_ship_date, 'YYYY-MM-DD') AS preorder_ship_date, v.preorder_cap
+      v.preorder, to_char(v.preorder_ship_date, 'YYYY-MM-DD') AS preorder_ship_date, v.preorder_cap, v.cost_minor, v.barcode
     FROM shop_variants v
     LEFT JOIN inventory_levels l ON l.account_id=v.account_id AND l.variant_id=v.id
     LEFT JOIN commerce_settings st ON st.account_id=v.account_id
     WHERE v.account_id=${accountId}::uuid AND v.product_id=${id}::uuid
     ORDER BY (v.archived_at IS NOT NULL), v.position, v.created_at, v.id`;
-  const images = await tx.$queryRaw<{ id: string; media_id: string | null; url: string | null; bucket: string | null; object_key: string | null; position: number }[]>`
-    SELECT i.id::text AS id, i.media_id::text AS media_id, i.url, m.bucket, m.object_key, i.position
+  const images = await tx.$queryRaw<{ id: string; media_id: string | null; url: string | null; bucket: string | null; object_key: string | null; position: number; alt: string | null }[]>`
+    SELECT i.id::text AS id, i.media_id::text AS media_id, i.url, m.bucket, m.object_key, i.position, i.alt
     FROM shop_product_images i LEFT JOIN media_objects m ON m.account_id=i.account_id AND m.id=i.media_id AND m.deleted_at IS NULL
     WHERE i.account_id=${accountId}::uuid AND i.product_id=${id}::uuid ORDER BY i.position`;
   const parts = p.is_bundle ? await tx.$queryRaw<{ variant_id: string; quantity: number; sku: string; name: string; option_values: Record<string, string> | null;
@@ -548,8 +592,13 @@ export async function getShopProduct(tx: TenantTransaction, accountId: string, i
     return { variant_id: r.variant_id, quantity: r.quantity, sku: r.sku, name: options ? `${r.name} (${options})` : r.name,
       available: r.track ? Math.max(Number(r.available ?? 0), 0) : null, archived: !!r.archived_at };
   });
+  const related = p.related_ids?.length ? await tx.$queryRaw<{ id: string; name: string }[]>`
+    SELECT r.id::text AS id, r.name FROM unnest(${p.related_ids}::uuid[]) WITH ORDINALITY AS u(id, n)
+    JOIN shop_products r ON r.account_id=${accountId}::uuid AND r.id=u.id ORDER BY u.n` : [];
   return {
     ...p,
+    related_ids: related.map((r) => r.id),
+    related,
     details: (Array.isArray(p.details) ? p.details : []) as ProductDetail[],
     publish_at: iso(p.publish_at), hide_at: iso(p.hide_at),
     bundle_parts: bundleParts,
@@ -562,6 +611,7 @@ export async function getShopProduct(tx: TenantTransaction, accountId: string, i
       option_values: (v.option_values ?? {}) as Record<string, string>,
       price_minor: minorFromDb(v.price_minor),
       compare_at_minor: minorFromDb(v.compare_at_minor),
+      cost_minor: minorFromDb(v.cost_minor),
       archived: !!archived_at,
       on_hand: Number(v.on_hand),
       reserved: Number(v.reserved),
@@ -569,7 +619,7 @@ export async function getShopProduct(tx: TenantTransaction, accountId: string, i
       low_stock_threshold: Number(v.low_stock_threshold),
       waiting: Number(v.waiting),
     })),
-    images: images.map((i) => ({ id: i.id, media_id: i.media_id, url: i.url, display_url: imageUrl(i.url, i.bucket, i.object_key), position: i.position })),
+    images: images.map((i) => ({ id: i.id, media_id: i.media_id, url: i.url, display_url: imageUrl(i.url, i.bucket, i.object_key), position: i.position, alt: i.alt })),
   };
 }
 
@@ -613,7 +663,15 @@ export async function upsertProduct(tx: TenantTransaction, accountId: string, us
     seo_title: has(b, 'seo_title') ? optPlainLine(b, 'seo_title', SEO_TITLE_MAX) : current?.seo_title ?? null,
     seo_description: has(b, 'seo_description') ? optPlainLine(b, 'seo_description', SEO_DESCRIPTION_MAX) : current?.seo_description ?? null,
     seo_image_id: has(b, 'seo_image_id') ? optId(b, 'seo_image_id') : current?.seo_image_id ?? null,
+    video_url: has(b, 'video_url') ? optHttpsUrl(b, 'video_url') : current?.video_url ?? null,
+    related_ids: has(b, 'related_ids') ? parseRelatedIds(b.related_ids, current?.id ?? null) : current?.related_ids ?? [],
   };
+  if (next.video_url && next.video_url !== current?.video_url && !productVideo(next.video_url)) throw new CatalogueError('invalid', 'video_url');
+  if (has(b, 'related_ids') && next.related_ids.length) {
+    const [found] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM shop_products
+      WHERE account_id=${accountId}::uuid AND id = ANY(${next.related_ids}::uuid[])`;
+    if (found?.n !== next.related_ids.length) throw new CatalogueError('invalid', 'related_ids');
+  }
   // The share image is one of the product's own saved images (the database checks it too).
   if (next.seo_image_id && !current?.images.some((i) => i.id === next.seo_image_id)) throw new CatalogueError('invalid', 'seo_image_id');
   if (scheduleProblem(next.publish_at, next.hide_at)) throw new CatalogueError('invalid', 'hide_at');
@@ -646,12 +704,12 @@ export async function upsertProduct(tx: TenantTransaction, accountId: string, us
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO shop_products(account_id,name,description,disclosure,category_id,follow_up_template,follow_up_template_language,
         follow_up_after_days,repurchase_after_days,cod_available,tags,brand,product_type,details,created_by,
-        publish_at,hide_at,is_digital,digital_media_id,digital_url,is_bundle,slug,seo_title,seo_description)
+        publish_at,hide_at,is_digital,digital_media_id,digital_url,is_bundle,slug,seo_title,seo_description,video_url,related_ids)
       VALUES(${accountId}::uuid,${next.name},${next.description},${next.disclosure},${next.category_id}::uuid,${next.follow_up_template},
         ${next.follow_up_template_language},${next.follow_up_after_days},${next.repurchase_after_days},${next.cod_available},
         ${next.tags}::text[],${next.brand},${next.product_type},${JSON.stringify(next.details)}::jsonb,${userId}::uuid,
         ${next.publish_at}::timestamptz,${next.hide_at}::timestamptz,${next.is_digital},${next.digital_media_id}::uuid,${next.digital_url},${next.is_bundle},
-        ${slug},${next.seo_title},${next.seo_description})
+        ${slug},${next.seo_title},${next.seo_description},${next.video_url},${next.related_ids}::uuid[])
       RETURNING id::text AS id`.catch((e) => mapDbError(e, 'name'));
     productId = rows[0].id;
     await auditCatalogue(tx, accountId, userId, 'commerce.product_created', productId);
@@ -667,6 +725,7 @@ export async function upsertProduct(tx: TenantTransaction, accountId: string, us
         publish_at=${next.publish_at}::timestamptz, hide_at=${next.hide_at}::timestamptz, is_digital=${next.is_digital},
         digital_media_id=${next.digital_media_id}::uuid, digital_url=${next.digital_url}, is_bundle=${next.is_bundle},
         slug=${slug}, seo_title=${next.seo_title}, seo_description=${next.seo_description}, seo_image_id=${next.seo_image_id}::uuid,
+        video_url=${next.video_url}, related_ids=${next.related_ids}::uuid[],
         content_reviewed_by=CASE WHEN ${rereview} THEN ${userId}::uuid ELSE content_reviewed_by END,
         content_reviewed_at=CASE WHEN ${rereview} THEN now() ELSE content_reviewed_at END,
         version=version+1
@@ -678,6 +737,14 @@ export async function upsertProduct(tx: TenantTransaction, accountId: string, us
   }
   if (has(b, 'images')) await replaceImages(tx, accountId, userId, productId!, b.images);
   return getShopProduct(tx, accountId, productId!);
+}
+
+/** Hand-picked related products: at most MAX_RELATED ids, each once, never the product itself. */
+export function parseRelatedIds(value: unknown, self: string | null): string[] {
+  if (!Array.isArray(value) || value.length > MAX_RELATED || !value.every(isId)) throw new CatalogueError('invalid', 'related_ids');
+  const ids = [...new Set(value.map((id) => id.toLowerCase()))];
+  if (self && ids.includes(self.toLowerCase())) throw new CatalogueError('invalid', 'related_ids');
+  return ids;
 }
 
 /** Replace the product's images (at most ten, in order): a library image id or an https URL each. */
@@ -693,13 +760,26 @@ async function replaceImages(tx: TenantTransaction, accountId: string, userId: s
       try { parsed = new URL(url); } catch { throw new CatalogueError('invalid', 'images'); }
       if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new CatalogueError('invalid', 'images');
     }
-    return { mediaId, url };
+    // Left out (the CSV import), a picture that stays keeps the words it has.
+    const alt = has(b, 'alt') ? (b.alt === null || b.alt === '' ? null : plainLine(b.alt, ALT_MAX, 'images')) : undefined;
+    return { mediaId, url, alt };
   });
   const mediaIds = images.flatMap((i) => (i.mediaId ? [i.mediaId] : []));
   if (mediaIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM media_objects
       WHERE account_id=${accountId}::uuid AND id = ANY(${mediaIds}::uuid[]) AND deleted_at IS NULL AND content_type LIKE 'image/%'`;
     if (new Set(found.map((r) => r.id)).size !== new Set(mediaIds).size) throw new CatalogueError('invalid', 'images', 'media');
+  }
+  const before = await tx.$queryRaw<{ id: string; media_id: string | null; url: string | null; alt: string | null }[]>`
+    SELECT id::text AS id, media_id::text AS media_id, url, alt FROM shop_product_images
+    WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid ORDER BY position`;
+  // The same pictures in the same order: only their words change, so their addresses on the shop stay.
+  if (before.length === images.length && images.every((i, n) => i.mediaId === before[n].media_id && i.url === before[n].url)) {
+    for (const [n, image] of images.entries())
+      if (image.alt !== undefined && image.alt !== before[n].alt)
+        await tx.$executeRaw`UPDATE shop_product_images SET alt=${image.alt} WHERE account_id=${accountId}::uuid AND id=${before[n].id}::uuid`;
+    await auditCatalogue(tx, accountId, userId, 'commerce.product_images_set', productId, { count: images.length });
+    return;
   }
   // Deleting an image clears the variants pointing at it, so remember each pick and restore it onto the same picture (media or URL) afterwards.
   const picks = await tx.$queryRaw<{ id: string; media_id: string | null; url: string | null }[]>`
@@ -713,8 +793,9 @@ async function replaceImages(tx: TenantTransaction, accountId: string, userId: s
     WHERE p.account_id=${accountId}::uuid AND p.id=${productId}::uuid`;
   await tx.$executeRaw`DELETE FROM shop_product_images WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid`;
   for (const [position, image] of images.entries())
-    await tx.$executeRaw`INSERT INTO shop_product_images(account_id,product_id,media_id,url,position)
-      VALUES(${accountId}::uuid,${productId}::uuid,${image.mediaId}::uuid,${image.url},${position})`;
+    await tx.$executeRaw`INSERT INTO shop_product_images(account_id,product_id,media_id,url,position,alt)
+      VALUES(${accountId}::uuid,${productId}::uuid,${image.mediaId}::uuid,${image.url},${position},${image.alt !== undefined ? image.alt
+        : before.find((o) => o.media_id === image.mediaId && o.url === image.url)?.alt ?? null})`;
   for (const pick of picks)
     await tx.$executeRaw`UPDATE shop_variants SET image_id=(
         SELECT id FROM shop_product_images WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid
@@ -814,19 +895,20 @@ export async function duplicateProduct(tx: TenantTransaction, accountId: string,
   const rows = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO shop_products(account_id,name,description,disclosure,category_id,follow_up_template,follow_up_template_language,
       follow_up_after_days,repurchase_after_days,cod_available,tags,brand,product_type,details,created_by,
-      is_digital,digital_media_id,digital_url,is_bundle,slug,seo_title,seo_description)
+      is_digital,digital_media_id,digital_url,is_bundle,slug,seo_title,seo_description,video_url,related_ids)
     VALUES(${accountId}::uuid,${copyTitle},${source.description},${source.disclosure},${category}::uuid,
       ${source.follow_up_template},${source.follow_up_template_language},${source.follow_up_after_days},${source.repurchase_after_days},
       ${source.cod_available},${source.tags}::text[],${source.brand},${source.product_type},${JSON.stringify(source.details)}::jsonb,${userId}::uuid,
-      ${source.is_digital},${source.digital_media_id}::uuid,${source.digital_url},${source.is_bundle},${slug},${source.seo_title},${source.seo_description})
+      ${source.is_digital},${source.digital_media_id}::uuid,${source.digital_url},${source.is_bundle},${slug},${source.seo_title},${source.seo_description},
+      ${source.video_url ?? null},${source.related_ids ?? []}::uuid[])
     RETURNING id::text AS id`.catch((e) => mapDbError(e, 'name'));
   const copyId = rows[0].id;
   // The copy is a draft with no schedule; a bundle keeps its parts.
   await tx.$executeRaw`INSERT INTO shop_bundle_parts(account_id,product_id,part_variant_id,quantity,position)
     SELECT account_id, ${copyId}::uuid, part_variant_id, quantity, position FROM shop_bundle_parts
     WHERE account_id=${accountId}::uuid AND product_id=${source.id}::uuid`;
-  await tx.$executeRaw`INSERT INTO shop_product_images(account_id,product_id,media_id,url,position)
-    SELECT account_id, ${copyId}::uuid, media_id, url, position FROM shop_product_images
+  await tx.$executeRaw`INSERT INTO shop_product_images(account_id,product_id,media_id,url,position,alt)
+    SELECT account_id, ${copyId}::uuid, media_id, url, position, alt FROM shop_product_images
     WHERE account_id=${accountId}::uuid AND product_id=${source.id}::uuid ORDER BY position`;
   for (const v of source.variants.filter((x) => !x.archived)) {
     let sku: string | null = null;
@@ -839,12 +921,12 @@ export async function duplicateProduct(tx: TenantTransaction, accountId: string,
     if (!sku) throw new CatalogueError('sku_taken', 'sku');
     await tx.$executeRaw`
       INSERT INTO shop_variants(account_id,product_id,sku,option_values,price_minor,compare_at_minor,tax_rate_bps,hsn_code,track_inventory,
-        weight_grams,position,image_id,preorder,preorder_ship_date,preorder_cap)
+        weight_grams,position,image_id,preorder,preorder_ship_date,preorder_cap,cost_minor,barcode)
       VALUES(${accountId}::uuid,${copyId}::uuid,${sku},${JSON.stringify(v.option_values)}::jsonb,${v.price_minor}::bigint,
         ${v.compare_at_minor}::bigint,${v.tax_rate_bps},${v.hsn_code},${v.track_inventory},${v.weight_grams},${v.position},
         (SELECT n.id FROM shop_product_images o JOIN shop_product_images n ON n.account_id=o.account_id AND n.position=o.position
           WHERE o.account_id=${accountId}::uuid AND o.id=${v.image_id}::uuid AND n.product_id=${copyId}::uuid),
-        ${v.preorder},${v.preorder_ship_date}::date,${v.preorder_cap})`
+        ${v.preorder},${v.preorder_ship_date}::date,${v.preorder_cap},${v.cost_minor ?? null}::bigint,${v.barcode ?? null})`
       .catch((e) => mapDbError(e, 'sku'));
   }
   await auditCatalogue(tx, accountId, userId, 'commerce.product_duplicated', copyId, { source_id: source.id });
@@ -858,6 +940,7 @@ export interface VariantCurrent {
   id: string; sku: string; option_values: unknown; price_minor: bigint | null; compare_at_minor: bigint | null; tax_rate_bps: number | null;
   hsn_code: string | null; track_inventory: boolean; weight_grams: number | null; position: number; image_id: string | null;
   archived_at: Date | null; preorder: boolean; preorder_ship_date: string | null; preorder_cap: number | null;
+  cost_minor: bigint | null; barcode: string | null;
 }
 
 /** The product's variants FOR UPDATE (one variant when `variantId` is given). */
@@ -865,7 +948,7 @@ export async function lockVariants(tx: TenantTransaction, accountId: string, pro
   return tx.$queryRaw<VariantCurrent[]>`
     SELECT id::text AS id, sku, option_values, price_minor, compare_at_minor, tax_rate_bps, hsn_code, track_inventory, weight_grams, position,
       image_id::text AS image_id, archived_at,
-      preorder, to_char(preorder_ship_date, 'YYYY-MM-DD') AS preorder_ship_date, preorder_cap
+      preorder, to_char(preorder_ship_date, 'YYYY-MM-DD') AS preorder_ship_date, preorder_cap, cost_minor, barcode
     FROM shop_variants WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid
       AND (${variantId}::uuid IS NULL OR id=${variantId}::uuid)
     ORDER BY position, created_at, id FOR UPDATE`;
@@ -905,13 +988,16 @@ export async function applyVariant(tx: TenantTransaction, accountId: string, use
     preorder: has(b, 'preorder') ? bool(b, 'preorder') : current?.preorder ?? false,
     preorder_ship_date: has(b, 'preorder_ship_date') ? shipDate(b, 'preorder_ship_date') : current?.preorder_ship_date ?? null,
     preorder_cap: has(b, 'preorder_cap') ? optInt(b, 'preorder_cap', 1, 1_000_000) : current?.preorder_cap ?? null,
+    cost_minor: has(b, 'cost_minor') ? optInt(b, 'cost_minor', 0, MAX_MINOR) : minorFromDb(current?.cost_minor),
+    barcode: has(b, 'barcode') ? optText(b, 'barcode', 32) : current?.barcode ?? null,
   };
+  if (next.barcode && !BARCODE.test(next.barcode)) throw new CatalogueError('invalid', 'barcode');
   if (current && next.sku === current.sku && sameOptions(current.option_values, next.option_values)
     && next.price_minor === minorFromDb(current.price_minor) && next.compare_at_minor === minorFromDb(current.compare_at_minor)
     && next.tax_rate_bps === current.tax_rate_bps && next.hsn_code === current.hsn_code && next.track_inventory === current.track_inventory
     && next.weight_grams === current.weight_grams && next.position === current.position && next.archived === !!current.archived_at
     && next.image_id === current.image_id && next.preorder === current.preorder && next.preorder_ship_date === current.preorder_ship_date
-    && next.preorder_cap === current.preorder_cap) return current.id;
+    && next.preorder_cap === current.preorder_cap && next.cost_minor === minorFromDb(current.cost_minor) && next.barcode === current.barcode) return current.id;
   // Only an image of this product (the composite foreign key says the same underneath).
   if (next.image_id && next.image_id !== current?.image_id) {
     const own = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM shop_product_images
@@ -927,7 +1013,7 @@ export async function applyVariant(tx: TenantTransaction, accountId: string, use
       WHERE account_id=${accountId}::uuid AND id=${productId}::uuid`)[0];
     if (cache.kind?.is_bundle || cache.kind?.is_digital) throw new CatalogueError('invalid', 'preorder');
   }
-  if ((next.price_minor !== null || next.compare_at_minor !== null) && !cache.currency) {
+  if ((next.price_minor !== null || next.compare_at_minor !== null || next.cost_minor !== null) && !cache.currency) {
     // Shared lock: a concurrent currency change (FOR UPDATE, then currencyInUse) commits first or sees this price.
     const settings = await tx.$queryRaw<{ currency: string }[]>`SELECT currency FROM commerce_settings WHERE account_id=${accountId}::uuid FOR SHARE`;
     if (!settings[0]) throw new CatalogueError('store_not_configured', 'price_minor');
@@ -940,10 +1026,11 @@ export async function applyVariant(tx: TenantTransaction, accountId: string, use
   if (!current) {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO shop_variants(account_id,product_id,sku,option_values,price_minor,compare_at_minor,tax_rate_bps,hsn_code,track_inventory,
-        weight_grams,position,image_id,archived_at,preorder,preorder_ship_date,preorder_cap)
+        weight_grams,position,image_id,archived_at,preorder,preorder_ship_date,preorder_cap,cost_minor,barcode)
       VALUES(${accountId}::uuid,${productId}::uuid,${next.sku},${options}::jsonb,${next.price_minor}::bigint,${next.compare_at_minor}::bigint,
         ${next.tax_rate_bps},${next.hsn_code},${next.track_inventory},${next.weight_grams},${next.position},${next.image_id}::uuid,
-        CASE WHEN ${next.archived} THEN now() END,${next.preorder},${next.preorder_ship_date}::date,${next.preorder_cap})
+        CASE WHEN ${next.archived} THEN now() END,${next.preorder},${next.preorder_ship_date}::date,${next.preorder_cap},
+        ${next.cost_minor}::bigint,${next.barcode})
       RETURNING id::text AS id`.catch((e) => mapDbError(e, 'sku'));
     await auditCatalogue(tx, accountId, userId, 'commerce.variant_created', rows[0].id, { product_id: productId });
     return rows[0].id;
@@ -953,6 +1040,7 @@ export async function applyVariant(tx: TenantTransaction, accountId: string, use
       compare_at_minor=${next.compare_at_minor}::bigint, tax_rate_bps=${next.tax_rate_bps}, hsn_code=${next.hsn_code},
       track_inventory=${next.track_inventory}, weight_grams=${next.weight_grams}, position=${next.position}, image_id=${next.image_id}::uuid,
       preorder=${next.preorder}, preorder_ship_date=${next.preorder_ship_date}::date, preorder_cap=${next.preorder_cap},
+      cost_minor=${next.cost_minor}::bigint, barcode=${next.barcode},
       archived_at=CASE WHEN ${next.archived} THEN COALESCE(archived_at, now()) ELSE NULL END
     WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`.catch((e) => mapDbError(e, 'sku'));
   const priceChanged = minorFromDb(current.price_minor) !== next.price_minor;

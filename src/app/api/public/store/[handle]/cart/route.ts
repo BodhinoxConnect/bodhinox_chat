@@ -7,7 +7,7 @@
 // checked but never redeemed. The pincode and code are not stored or logged.
 
 import { estimateCartTx, parseEstimateInput } from '@/lib/commerce/cart-estimate';
-import { inShopTenant, loadBoughtTogether, parseCartLines, previewCartTx, resolvePublicShop } from '@/lib/commerce/public-shop';
+import { loadBoughtTogether, parseCartLines, previewCartTx, withShownShop } from '@/lib/commerce/public-shop';
 import { shopPost, type HandleParams } from '../../_lib/shop';
 
 export const runtime = 'nodejs';
@@ -17,15 +17,13 @@ export function POST(request: Request, context: HandleParams) {
   return shopPost(request, context, 'cart', async (handle, body) => {
     const lines = parseCartLines(body.lines);
     const estimateInput = parseEstimateInput(body);
-    const accountId = await resolvePublicShop(handle);
-    if (!accountId) return null;
-    return inShopTenant(accountId, async (tx) => {
-      const preview = await previewCartTx(tx, accountId, lines);
+    return withShownShop(handle, async (tx, accountId) => {
+      const preview = await previewCartTx(tx, accountId, lines, handle);
       const seeds = [...new Set(preview.lines.map((l) => l.productId))];
       const sellable = preview.lines.map((l) => ({ variantId: l.variantId, qty: l.qty }));
       return {
         ...preview,
-        suggestions: await loadBoughtTogether(tx, accountId, handle, seeds),
+        suggestions: (await loadBoughtTogether(tx, accountId, handle, seeds)).slice(0, 4),
         estimate: await estimateCartTx(tx, accountId, sellable, estimateInput),
       };
     });

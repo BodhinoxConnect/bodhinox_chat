@@ -11,9 +11,9 @@ vi.mock('@/lib/storage/server', async (original) => ({
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { loadShopHome, loadShopPage } from '@/lib/commerce/public-shop';
+import { loadShopCustomPage, loadShopHome, loadShopPage } from '@/lib/commerce/public-shop';
 import { parseShopSiteInput, saveShopSite } from '@/lib/commerce/shop-site';
-import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft, THEME_VERSIONS_KEPT } from '@/lib/commerce/shop-theme';
+import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft, searchEditorProducts, THEME_VERSIONS_KEPT } from '@/lib/commerce/shop-theme';
 import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/route';
 
 // The theme editor (store plan Phase 2) on PostgreSQL: a saved draft never
@@ -120,15 +120,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
     await expect(runThemeAction(agent, parseThemeAction({ action: 'discard', expectedDraftVersion: view.draftVersion }))).rejects.toThrow();
     await expect(withTenant({ accountId: account, role: 'owner' }, (tx) =>
       tx.$executeRaw`UPDATE shop_storefronts SET draft='{}'::jsonb WHERE account_id=${account}::uuid`, getWorkerPrisma())).rejects.toThrow();
+    // The worker publishes planned designs, but changes no version and no draft.
     await expect(withTenant({ accountId: account, role: 'owner' }, (tx) =>
-      tx.$queryRaw`SELECT count(*) FROM shop_theme_versions`, getWorkerPrisma())).rejects.toThrow();
+      tx.$executeRaw`UPDATE shop_theme_versions SET document='{}'::jsonb`, getWorkerPrisma())).rejects.toThrow();
     // Another workspace sees none of this workspace's versions.
     expect((await getThemeEditor({ accountId: other, userId: owner, role: 'admin' })).versions).toEqual([]);
   });
 
+  it('refuses an editor that is open on another shop, and changes neither', async () => {
+    const there = { accountId: other, userId: owner, role: 'admin' as const };
+    const [mine, theirs] = [await getThemeEditor(admin), await getThemeEditor(there)];
+    expect([mine.accountId, mine.userId, theirs.accountId]).toEqual([account, owner, other]);
+    // The version fits the shop of the session, so only the account tells them apart.
+    await expect(saveThemeDraft(there, parseDraftInput({ account, expectedDraftVersion: theirs.draftVersion, document: doc() }))).rejects.toMatchObject({ code: 'other_shop', status: 409 });
+    for (const action of [{ action: 'publish' }, { action: 'discard' }, { action: 'restore', number: 1 }]) {
+      await expect(runThemeAction(there, parseThemeAction({ ...action, account, expectedDraftVersion: theirs.draftVersion }))).rejects.toMatchObject({ code: 'other_shop' });
+    }
+    expect((await getThemeEditor(there)).draftVersion).toBe(theirs.draftVersion);
+    expect((await getThemeEditor(admin)).draftVersion).toBe(mine.draftVersion);
+    for (const wrong of [null, '', 7]) expect(() => parseDraftInput({ account: wrong, expectedDraftVersion: 0, document: doc() })).toThrow();
+    // Its own shop is accepted, and so is an editor from before the account was sent (the tests around this one).
+    expect((await saveThemeDraft(admin, parseDraftInput({ account, expectedDraftVersion: mine.draftVersion, document: doc() }))).draftVersion).toBe(mine.draftVersion + 1);
+  });
+
   it('brings a version back into the draft and throws a draft away', async () => {
     let view = await getThemeEditor(admin);
-    view = await saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: view.draftVersion, document: doc({ template: 'food', sections: [] }) }));
+    const saved = [{ id: 'kept01', name: 'Care steps', section: { id: 'care01', type: 'text', settings: { heading: 'Care' } } }];
+    view = await saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: view.draftVersion, document: doc({ template: 'food', sections: [], saved }) }));
     view = await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: view.draftVersion }));
     expect(view.versions.map((v) => v.number)).toEqual([2, 1]);
     expect((await loadShopHome(handle))?.content.sections).toEqual([]);
@@ -136,6 +154,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
     view = await runThemeAction(admin, parseThemeAction({ action: 'restore', number: 1, expectedDraftVersion: view.draftVersion }));
     expect(view).toMatchObject({ hasDraft: true, draft: { template: 'beauty' } });
     expect(view.draft.sections.map((s) => s.id)).toEqual(['hero01', 'pic001', 'faq001']);
+    // Sections kept to use again are the owner's, not the old version's.
+    expect(view.draft.saved?.map((s) => s.name)).toEqual(['Care steps']);
     // The live shop waits for publish.
     expect((await loadShopHome(handle))?.shop.theme.template).toBe('food');
     view = await runThemeAction(admin, parseThemeAction({ action: 'discard', expectedDraftVersion: view.draftVersion }));
@@ -153,6 +173,45 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
       .rejects.toMatchObject({ code: 'invalid', detail: { field: 'sections.1.settings.buttonLink' } });
     expect(() => parseDraftInput({ expectedDraftVersion: 0, document: bad })).toThrow();
     await runThemeAction(admin, parseThemeAction({ action: 'discard', expectedDraftVersion: view.draftVersion }));
+  });
+
+  it('shows a page the shop built only once it is published and not hidden, and only on its own shop', async () => {
+    const page = (hidden: boolean) => doc({ menu: [{ label: 'Diwali', link: '/pages/diwali-sale' }, { label: 'Oils', link: '/all' }], customPages: [{ id: 'page01', slug: 'diwali-sale', title: 'Diwali sale', hidden, sections: [{ id: 'own001', type: 'text', settings: { heading: 'Lights' } }] }] });
+    const put = async (hidden: boolean) => {
+      const { draftVersion } = await getThemeEditor(admin);
+      return saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: draftVersion, document: page(hidden) }));
+    };
+    const saved = await put(false);
+    expect(await loadShopCustomPage(handle, 'diwali-sale')).toBeNull();
+    await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: saved.draftVersion }));
+    expect((await loadShopCustomPage(handle, 'diwali-sale'))?.page.sections.map((x) => x.id)).toEqual(['own001']);
+    expect((await loadShopHome(handle))?.shop.menu.map((m) => m.link)).toEqual(['/pages/diwali-sale', '/all']);
+    expect(await loadShopCustomPage(otherHandle, 'diwali-sale')).toBeNull();
+    await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: (await put(true)).draftVersion }));
+    expect(await loadShopCustomPage(handle, 'diwali-sale')).toBeNull();
+    // Nor is it linked from the menu while it is hidden.
+    expect((await loadShopHome(handle))?.shop.menu.map((m) => m.link)).toEqual(['/all']);
+  });
+
+  it('finds only the workspace\'s own live products for the picker', async () => {
+    const add = (id: string, accountId: string, name: string, status: string) => db.query(
+      'INSERT INTO shop_products(id,account_id,name,status,content_reviewed_at) VALUES($1,$2,$3,$4,now())', [id, accountId, name, status]);
+    const [mine, draft, theirs] = [randomUUID(), randomUUID(), randomUUID()];
+    await add(mine, account, 'Rose oil', 'published');
+    await add(draft, account, 'Rose draft', 'draft');
+    await add(theirs, other, 'Rose foreign', 'published');
+    await db.query("INSERT INTO shop_variants(account_id,product_id,sku,price_minor,track_inventory) SELECT account_id,id,'P2-'||left(id::text,8),10000,false FROM shop_products WHERE id=ANY($1::uuid[])", [[mine, draft, theirs]]);
+    expect((await searchEditorProducts(admin, 'rose')).map((p) => p.id)).toEqual([mine]);
+    expect(await searchEditorProducts(admin, 'nothing like it')).toEqual([]);
+    // A featured collection with nothing picked shows buyers the shop's first live products, as the builder does.
+    const { draftVersion } = await getThemeEditor(admin);
+    const saved = await saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: draftVersion, document: doc({
+      customPages: [{ id: 'page02', slug: 'first-picks', title: 'First picks', hidden: false, sections: [{ id: 'own002', type: 'featured_collection', settings: { limit: 12 } }] }] }) }));
+    await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: saved.draftVersion }));
+    const shown = (await loadShopCustomPage(handle, 'first-picks'))?.products.map((p) => p.id);
+    expect(shown).toContain(mine);
+    expect(shown).not.toContain(draft);
+    expect(shown).not.toContain(theirs);
   });
 
   it('writes the policy pages from store settings only', async () => {

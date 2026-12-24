@@ -22,7 +22,8 @@ const ALLOW: Record<string, { reason: string; expect: string[] }> = {
   ] },
   'src/components/commerce/catalogue-admin/inventory-panel.tsx': { reason: 'a stock quantity, not money', expect: ["const quantity = Number(amount);"] },
   'src/components/commerce/settings/price-rules-panel.tsx': { reason: 'loyalty points, not money (store credit uses parseMoneyInput)', expect: [String.raw`const magnitude = ledger === "credit" ? minor(amount.trim().replace(/^[-+]/, ""), currency) : /^[-+]?\d{1,9}$/.test(amou`] },
-  'src/components/shop-public/product-card.tsx': { reason: 'the percent saved, from stored minor units', expect: ["const percent = onSale ? Math.round((1 - cheapest.priceMinor / cheapest.compareAtMinor!) * 100) : 0;"] },
+  'src/components/commerce/catalogue-admin/product-options.tsx': { reason: 'a margin percentage, from minor units', expect: ["? t(\"margin\", { amount: formatMoney(price - cost, currency, { locale }), percent: Math.round(((price - cost) / price) * "] },
+  'src/components/shop-public/product-list.tsx': { reason: 'whole-number price filter from the page address', expect: ["const here: ListPicks = { ...picks, min: price?.min ? Number(price.min) : null, max: price?.max ? Number(price.max) : nu"] },
 };
 
 const NAME = String.raw`[\w.$\[\]'"?!]*`;
