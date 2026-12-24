@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -363,28 +364,11 @@ export function SavedFilterChips({
           );
         })}
       </div>
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('deleteTitle')}</DialogTitle>
-            <DialogDescription>{confirming ? t('deleteBody', { name: confirming.name }) : ''}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirming(null)}>{t('close')}</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                const view = confirming;
-                setConfirming(null);
-                if (view) void store.remove(view);
-              }}
-            >
-              {t('deleteConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)} destructive title={t('deleteTitle')}
+        body={t('deleteBody', { name: confirming?.name ?? '' })} confirmLabel={t('deleteConfirm')}
+        onConfirm={() => {
+          if (confirming) void store.remove(confirming);
+        }} />
     </>
   );
 }

@@ -723,7 +723,7 @@ function ListEditor({
             />
             {sections.length > 1 && (
               <button type="button" onClick={() => removeSection(sIdx)}
-                className="text-[12px] font-medium text-red-500 outline-none hover:underline focus-visible:underline">
+                className="text-[12px] font-medium text-red-600 outline-none dark:text-red-400 hover:underline focus-visible:underline">
                 {t('removeSection')}
               </button>
             )}

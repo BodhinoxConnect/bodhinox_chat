@@ -66,7 +66,9 @@ describe('XYChart outlook', () => {
   it('writes the values that fit, keeping the highest and the last, or none', () => {
     expect(count(render({ valued: true }), 'data-value')).toBe(4);
     expect(count(render({ valued: true, type: 'bars' }), 'data-value')).toBe(4);
-    const crowded = render({ valued: true, format: (v) => `a very long number, far too wide to sit beside another ${v}` });
+    // Labels at one height run into each other; at different heights they all fit.
+    const flat = [{ key: 'a', name: 'New', color: 'green', values: [7, 7, 7, 8] }];
+    const crowded = render({ valued: true, series: flat, format: (v) => `a very long number, far too wide to sit beside another ${v}` });
     expect(crowded).toMatch(/data-value[^>]*>a very long number, far too wide to sit beside another 8</);
     expect(count(crowded, 'data-value')).toBeLessThan(4);
     for (const type of ['line', 'bars'] as const) {

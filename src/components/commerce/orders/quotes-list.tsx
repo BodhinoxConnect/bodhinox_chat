@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listQuotes, revokeQuote, type QuoteListItem } from "./orders-list-api";
 import { RowPlaceholders } from "./list-states";
@@ -29,7 +29,6 @@ export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNew
   const wide = useMatchMedia("(min-width: 640px)");
   const [attempt, setAttempt] = useState(0);
   const [revoking, setRevoking] = useState<QuoteListItem | null>(null);
-  const [busy, setBusy] = useState(false);
   // The answer is kept with the request it belongs to: anything older reads as still loading.
   const key = `${attempt}|${reloadKey}`;
   const [result, setResult] = useState<{ key: string; quotes: QuoteListItem[] | null } | null>(null);
@@ -48,9 +47,7 @@ export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNew
 
   const confirmRevoke = async () => {
     if (!revoking) return;
-    setBusy(true);
     const res = await revokeQuote(revoking.id).catch(() => ({ ok: false, status: 0 }));
-    setBusy(false);
     if (!res.ok) {
       toast.error(res.status === 403 ? t("forbidden") : t("quotes.revokeFailed"));
       return;
@@ -129,21 +126,8 @@ export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNew
       </div>
       )}
 
-      <Dialog open={revoking !== null} onOpenChange={(open) => !open && !busy && setRevoking(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("quotes.revokeTitle")}</DialogTitle>
-            <DialogDescription>{t("quotes.revokeBody", { name: revoking?.contact?.name || t("unknownCustomer") })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRevoking(null)} disabled={busy}>{t("cancel")}</Button>
-            <Button variant="destructive" onClick={() => void confirmRevoke()} disabled={busy}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("quotes.revokeGo")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} destructive title={t("quotes.revokeTitle")}
+        body={t("quotes.revokeBody", { name: revoking?.contact?.name || t("unknownCustomer") })} confirmLabel={t("quotes.revokeGo")} onConfirm={confirmRevoke} />
     </>
   );
 }

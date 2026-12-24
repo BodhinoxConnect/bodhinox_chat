@@ -58,7 +58,7 @@ describe('analytics redesign helpers', () => {
   it('uses time steps on a duration axis, and does not let one extreme wait flatten the rest', () => {
     expect(durationAxisMax([])).toBe(20);
     expect(durationAxisMax([700, null, 300])).toBe(1_200);
-    expect(durationAxisMax([...Array(19).fill(240), 1_500_000])).toBe(1_200);
+    expect(durationAxisMax([...Array(19).fill(240), 1_500_000])).toBe(480);
   });
 
   it('draws a smooth line that never leaves the range of its points', () => {

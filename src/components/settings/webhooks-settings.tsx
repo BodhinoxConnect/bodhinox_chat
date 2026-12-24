@@ -321,7 +321,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                 <Badge
                   className={
                     row.outcome === 'delivered'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                       : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                   }
                 >
@@ -413,7 +413,7 @@ function ChannelChecks({
 export function WebhookDisabledNotice({ date, reason }: { date: string; reason: string | null }) {
   const t = useTranslations('Settings.webhooks');
   return (
-    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
       {reason === 'receiver_gone' ? t('disabledGoneNotice', { date }) : t('disabledNotice', { date, hours: DISABLE_AFTER_HOURS })}
     </p>

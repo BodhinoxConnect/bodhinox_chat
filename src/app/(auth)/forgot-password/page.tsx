@@ -9,7 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, CheckCircle, LoaderCircle } from 'lucide-react';
+import { ChevronLeft, CheckCircle, LoaderCircle } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
   const t = useTranslations('ForgotPasswordPage');
@@ -108,7 +108,7 @@ export default function ForgotPasswordPage() {
           href="/login"
           className="text-muted-foreground hover:text-foreground mt-6 flex items-center justify-center gap-2 text-sm"
         >
-          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+          <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
           {t('backToSignIn')}
         </Link>
       </div>

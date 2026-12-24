@@ -25,6 +25,7 @@ export function InfoHint({ text, slot = "info-hint", className }: { text: string
             <button
               type="button"
               data-slot={slot}
+              data-skip-first-focus=""
               className={cn(
                 "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-full normal-case transition-colors focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:size-11",
                 className

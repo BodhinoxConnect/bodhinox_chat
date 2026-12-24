@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
-import { ArrowLeft, ArrowRight, CalendarCheck, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
+import { ArrowRight, CalendarCheck, ChevronLeft, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -235,7 +235,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <form className={cn('flex flex-col gap-5', !onlyKind && 'min-h-0 flex-1')} onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
         {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>}
         <DialogHeader>
           <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
@@ -285,7 +285,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <div className="flex flex-col gap-5" data-start-screen data-guided-view>
         <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <DialogHeader>
           <DialogTitle>{t('guidedSetup')}</DialogTitle>
@@ -317,7 +317,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-10 h-72 bg-[radial-gradient(55%_60%_at_50%_0%,oklch(0.62_0.17_295/0.13),transparent_72%)]" />
         <button type="button" onClick={() => setMode('gallery')} disabled={ai.busy}
           className="relative inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <div className="relative mx-auto my-auto flex w-full max-w-2xl flex-col items-center gap-3.5 pb-2 text-center sm:gap-5">
           {/* Khaga lights up (his shining mood) while he drafts the flow. */}

@@ -12,7 +12,7 @@ async function newBlankFlow(page: Page, name: string) {
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(name);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
   await expect(page.getByTestId('when-card')).toBeVisible();
 }

@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
+import { ChevronLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
@@ -488,7 +488,7 @@ export function Step4ScheduleSend({
           disabled={isProcessing}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
 

@@ -26,6 +26,7 @@ export interface TaskDto {
 
 export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolean; onOpenAppointment: (id: string) => void }) {
   const t = useTranslations('Appointments');
+  const tTasks = useTranslations('Tasks');
   const ui = useTranslations('UiKit');
   const locale = useLocale();
   const failureText = useFailureText();
@@ -79,7 +80,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
           options={TASK_STATUSES.map((s) => ({ value: s, label: t(`tasks.statuses.${s}`) }))} />
         {canManage && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('tasks.add')}</Button>}
       </div>
-      {tasks && tasks.length === 0 && <EmptyState icon={ListChecks} title={t('tasks.empty')} />}
+      {tasks && tasks.length === 0 && <EmptyState icon={ListChecks} title={status === 'open' ? t('tasks.empty') : tTasks('empty')} />}
       {!!tasks?.length && <ul className="divide-y divide-separator rounded-group border border-separator bg-grouped-surface text-sm">
         {tasks.map((task) => (
           <li key={task.id} className="flex items-center gap-3 p-3">

@@ -6,7 +6,7 @@
 // asked once, on the last step.
 
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ChannelDot } from './broadcast-display';
@@ -62,7 +62,7 @@ export function Step0Details({
       </fieldset>
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} className="text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button

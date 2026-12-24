@@ -21,7 +21,7 @@ import {
   FileText,
   Loader2,
   ArrowRight,
-  ArrowLeft,
+  ChevronLeft,
   ListFilter,
   List,
   X,
@@ -668,7 +668,7 @@ export function Step2SelectAudience({
           onClick={onBack}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button

@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, Loader2, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ChevronLeft, ArrowUp, Loader2, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
@@ -154,7 +154,7 @@ export function SequenceEditor({ id }: { id: string }) {
   return (
     <div data-support-area="automation.sequence-editor" className="space-y-6">
       <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm max-lg:hidden">
-        <ArrowLeft className="size-3.5" />
+        <ChevronLeft className="size-3.5" />
         {t('back')}
       </Link>
       <PageHeader

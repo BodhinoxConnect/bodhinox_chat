@@ -250,7 +250,7 @@ export function CompaniesView() {
             <div className="flex items-start gap-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-4" aria-hidden /></span>
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold">{c.name}</h3>
+                <h2 className="text-sm font-semibold">{c.name}</h2>
                 <p className="text-xs text-muted-foreground">{c.city} · {t("gstin")} {c.gstin}</p>
               </div>
             </div>

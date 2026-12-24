@@ -19,14 +19,7 @@ import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { OptionSelect } from "@/components/ui/option-select";
 import { PageHeader } from "@/components/ui/page-header";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { authFetch } from "@/lib/auth/client";
 import {
@@ -221,21 +214,8 @@ export function CatalogManager({ canManage, onChanged }: { canManage: boolean; o
 
       <ConnectCatalogDialog open={connectOpen} onOpenChange={setConnectOpen} onConnected={(row) => { replace(row); setConnectOpen(false); followSync(row.id, row.last_synced_at); }} />
 
-      <Dialog open={unlinking !== null} onOpenChange={(open) => !open && setUnlinking(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("unlinkTitle")}</DialogTitle>
-            <DialogDescription>{t("unlinkDesc", { name: unlinking?.name || unlinking?.catalog_id || "" })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUnlinking(null)} disabled={busy !== null}>{t("cancel")}</Button>
-            <Button variant="destructive" onClick={() => void confirmUnlink()} disabled={busy !== null}>
-              {busy !== null && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("unlinkConfirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={unlinking !== null} onOpenChange={(open) => !open && setUnlinking(null)} destructive title={t("unlinkTitle")}
+        body={t("unlinkDesc", { name: unlinking?.name || unlinking?.catalog_id || "" })} confirmLabel={t("unlinkConfirm")} onConfirm={confirmUnlink} />
     </section>
   );
 }

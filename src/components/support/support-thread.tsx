@@ -8,7 +8,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, BookOpen, Check, ChevronRight, CircleCheck, Info, Maximize2, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
+import { ChevronLeft, BookOpen, Check, ChevronRight, CircleCheck, Info, Maximize2, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
@@ -351,7 +351,7 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
       <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
         <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
           className={cn("hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full", FOCUS, page && "lg:hidden")}>
-          <ArrowLeft className="size-5" />
+          <ChevronLeft className="size-5" />
         </button>
         <span className={cn("min-w-0 flex-1", page && "lg:pl-2")}>
           <span title={conversation?.subject} className={cn("block text-[14px] font-semibold", page ? "line-clamp-2 break-words" : "truncate")}>
@@ -468,6 +468,29 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
   );
 }
 
+/** The article's plain text (help-parse.ts): "- " and "1. " lines hang beside their mark, a short line between blanks is a heading. */
+function ArticleText({ body }: { body: string }) {
+  const lines = body.split("\n");
+  return (
+    <div className="mt-3 text-[14px] leading-relaxed">
+      {lines.map((line, i) => {
+        const item = /^\s*(-|\d+\.)\s+(.*)$/.exec(line);
+        if (item) {
+          return (
+            <p key={i} className="mt-1 flex gap-2">
+              <span className="text-muted-foreground min-w-4 shrink-0 text-end tabular-nums">{item[1] === "-" ? "•" : item[1]}</span>
+              <span className="min-w-0 flex-1">{item[2]}</span>
+            </p>
+          );
+        }
+        if (!line.trim()) return null;
+        const heading = line.length < 70 && !/[.:!?,]$/.test(line) && !lines[i - 1]?.trim() && lines[i + 1] === "";
+        return heading ? <h3 key={i} className="mt-4 font-semibold">{line}</h3> : <p key={i} className="mt-2">{line}</p>;
+      })}
+    </div>
+  );
+}
+
 export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack: () => void; onClose: () => void; onAsk: () => void }) {
   const t = useTranslations("KhagaSupport");
   const [article, setArticle] = useState<HelpArticleBody | null>(null);
@@ -482,7 +505,7 @@ export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack
       <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
         <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
           className={cn("hover:bg-muted grid size-9 place-items-center rounded-full", FOCUS)}>
-          <ArrowLeft className="size-5" />
+          <ChevronLeft className="size-5" />
         </button>
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{article?.guide ?? t("help")}</span>
         <CloseButton onClose={onClose} />
@@ -493,7 +516,7 @@ export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack
           : (
             <article>
               <h2 className="text-[20px] leading-tight font-semibold tracking-tight">{article.title}</h2>
-              <p className="mt-3 text-[14px] leading-relaxed whitespace-pre-line">{article.body}</p>
+              <ArticleText body={article.body} />
             </article>
           )}
       </div>

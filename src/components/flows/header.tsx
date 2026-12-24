@@ -27,7 +27,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
-  ArrowLeft,
+  ChevronLeft,
   ArrowLeftRight,
   Check,
   ChevronRight,
@@ -299,7 +299,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           aria-label={t("backToFlows")}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </Link>
         <div className="flex min-w-0 flex-col justify-center">
           <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1">

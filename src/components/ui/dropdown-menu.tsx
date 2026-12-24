@@ -18,7 +18,7 @@ const menuPopupClassName =
   "max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[14px] material-popover p-1.5 text-popover-foreground shadow-md outline-none duration-(--motion-fast) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
 
 const menuItemClassName =
-  "relative flex min-h-[34px] cursor-default items-center gap-2.5 rounded-[9px] px-2.5 py-1 text-[13px] leading-5 font-normal outline-hidden select-none transition-colors duration-75 pointer-coarse:min-h-11 focus:bg-primary focus:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground focus:[&>svg:not([class*='text-'])]:text-primary-foreground"
+  "relative flex min-h-[34px] cursor-default items-center gap-2.5 rounded-[9px] px-2.5 py-1 text-[13px] leading-5 font-normal outline-hidden select-none transition-colors duration-75 pointer-coarse:min-h-11 focus:bg-primary focus:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground not-data-popup-open:focus:[&>svg:not([class*='text-'])]:text-primary-foreground"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -131,7 +131,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         menuItemClassName,
-        "focus:**:text-primary-foreground data-inset:ps-8 data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground",
+        "not-data-popup-open:focus:**:text-primary-foreground data-inset:ps-8 data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground",
         className
       )}
       {...props}

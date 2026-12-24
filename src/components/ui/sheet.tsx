@@ -6,6 +6,7 @@ import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
 import { useExitGhost } from "@/components/ui/use-exit-ghost"
+import { firstFocus } from "@/components/ui/window-focus"
 import { Button } from "@/components/ui/button"
 import { SheetGrabber } from "@/components/ui/sheet-grabber"
 import { HoldWhileLeaving, useWindowOpen, WindowOpen } from "@/components/ui/window-hold"
@@ -90,6 +91,7 @@ function SheetContent({
       <SheetPrimitive.Popup
         ref={ghostRef}
         data-slot="sheet-content"
+        initialFocus={firstFocus}
         data-side={physicalSide}
         data-size={size}
         className={cn(

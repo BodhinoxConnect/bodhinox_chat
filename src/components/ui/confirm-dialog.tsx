@@ -14,11 +14,12 @@
 
 import * as React from "react"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
-import { Loader2Icon } from "lucide-react"
+import { Loader2Icon, TriangleAlertIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { HoldWhileLeaving, useWindowOpen, WindowOpen } from "@/components/ui/window-hold"
 
 export type ConfirmOptions = {
   title: string
@@ -41,7 +42,7 @@ export function splitQuestion(title: string): [question: string, rest: string | 
 }
 
 export function ConfirmDialog({
-  open,
+  open: asked,
   onOpenChange,
   title,
   body,
@@ -51,6 +52,7 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const t = useTranslations("UiKit")
+  const open = useWindowOpen(asked) ?? false
   const [busy, setBusy] = React.useState(false)
   const [question, rest] = body ? [title, null] : splitQuestion(title)
   const text = body || rest
@@ -68,6 +70,7 @@ export function ConfirmDialog({
   }
 
   return (
+    <WindowOpen value={open}>
     <AlertDialog.Root
       open={open}
       onOpenChange={(next) => {
@@ -87,24 +90,31 @@ export function ConfirmDialog({
             // Phones: a bottom sheet.
             "inset-x-0 bottom-0 rounded-t-sheet pb-[max(1.25rem,env(safe-area-inset-bottom))] data-ending-style:translate-y-full data-starting-style:translate-y-full",
             // 640px up: a centred dialog.
-            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-sheet sm:pb-5 sm:data-ending-style:-translate-y-1/2 sm:data-ending-style:scale-95 sm:data-starting-style:-translate-y-1/2 sm:data-starting-style:scale-95"
+            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-[320px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-sheet sm:pb-5 sm:data-ending-style:-translate-y-1/2 sm:data-ending-style:scale-95 sm:data-starting-style:-translate-y-1/2 sm:data-starting-style:scale-95"
           )}
         >
-          <div className="flex flex-col gap-1.5">
-            <AlertDialog.Title className="text-headline text-foreground">{question}</AlertDialog.Title>
+          <HoldWhileLeaving>
+          {/* The same look as AskWindow (contacts/profile-section.tsx). */}
+          <div className="flex flex-col items-start gap-1.5 text-start">
+            {destructive ? (
+              <span aria-hidden className="mb-2 flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                <TriangleAlertIcon className="size-5" />
+              </span>
+            ) : null}
+            <AlertDialog.Title className="text-[17px] leading-snug font-semibold text-balance text-foreground [overflow-wrap:anywhere]">{question}</AlertDialog.Title>
             {text ? (
-              <AlertDialog.Description render={<div />} className="text-callout text-muted-foreground">
+              <AlertDialog.Description render={<div />} className="text-[13px] leading-[18px] text-pretty text-muted-foreground [overflow-wrap:anywhere]">
                 {text}
               </AlertDialog.Description>
             ) : null}
           </div>
           {/* Cancel first in the DOM (focus order); on phones the risky choice sits on top. */}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
             <Button
               ref={cancelRef}
               variant="outline"
               size="lg"
-              className="sm:h-8 sm:px-3.5"
+              className="sm:h-10 sm:flex-1"
               disabled={busy}
               onClick={() => onOpenChange(false)}
             >
@@ -114,10 +124,7 @@ export function ConfirmDialog({
               ref={confirmRef}
               variant={destructive ? "destructive" : "default"}
               size="lg"
-              className={cn(
-                "sm:h-8 sm:px-3.5",
-                destructive && "bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
-              )}
+              className="sm:h-10 sm:flex-1"
               disabled={busy}
               aria-busy={busy || undefined}
               onClick={handleConfirm}
@@ -127,9 +134,11 @@ export function ConfirmDialog({
               {confirmLabel ?? t("confirm")}
             </Button>
           </div>
+          </HoldWhileLeaving>
         </AlertDialog.Popup>
       </AlertDialog.Portal>
     </AlertDialog.Root>
+    </WindowOpen>
   )
 }
 

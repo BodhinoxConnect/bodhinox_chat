@@ -782,7 +782,7 @@
       "noCustomerMessages": "Sin mensajes del cliente"
     },
     "composer": {
-      "draftHint": "Toca ✨ para redactar una respuesta con IA; puedes editarla antes de enviarla",
+      "draftHint": "Toca el botón de IA para redactar una respuesta; puedes editarla antes de enviarla",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
@@ -25590,7 +25590,6 @@
     }
   },
   "ChannelGate": {
-    "loading": "Cargando…",
     "loadFailed": "No se pudo cargar esta sección.",
     "retry": "Reintentar",
     "offTitle": "{channel} está desactivado en este espacio de trabajo",

@@ -29,7 +29,8 @@ function build(articles: readonly HelpArticle[]) {
   const docs = articles.map((article) => {
     const body = new Map<string, number>();
     for (const w of helpTokens(article.body)) body.set(w, (body.get(w) ?? 0) + 1);
-    const title = new Set(helpTokens(`${article.title} ${article.guide}`));
+    // The troubleshooting titles share a long opening ("... what Bodhinox Connect shows: X") that says nothing about X.
+    const title = new Set(helpTokens(`${article.title.split(': ').pop()} ${article.guide}`));
     for (const w of new Set([...title, ...body.keys()])) df.set(w, (df.get(w) ?? 0) + 1);
     return { article, title, body, text: `${article.title}\n${article.body}`.toLowerCase() };
   });

@@ -48,14 +48,6 @@ import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptedOutBanner } from './consent';
@@ -2466,21 +2458,8 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
-      <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('blockTitle', { name: displayName })}</DialogTitle>
-            <DialogDescription>{t('blockBody')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setBlockOpen(false)}>{t('cancel')}</Button>
-            <Button type="button" variant="destructive" disabled={busyAction} onClick={() => void setBlocked(true)}>
-              <Ban className="h-4 w-4" aria-hidden />
-              {t('blockConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
+        body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>
   );
 }

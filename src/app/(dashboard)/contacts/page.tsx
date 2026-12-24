@@ -86,7 +86,7 @@ import { filtersAsSegmentConditions } from '@/components/contacts/filter-segment
 import { LeadScoreCell, TEMPERATURE_STYLE, useLeadScores } from '@/components/contacts/lead-score-cell';
 import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
-import { useConfirm } from '@/components/ui/confirm-dialog';
+import { ConfirmDialog, useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -1953,35 +1953,8 @@ function ContactsPeople() {
       </Dialog>
 
       {/* Bulk Delete Confirmation */}
-      <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">
-              {t('deleteBulkTitle')}
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              {t('deleteBulkDesc', { count: selectionCount })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button
-              variant="outline"
-              onClick={() => setBulkDeleteOpen(false)}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleBulkDelete}
-              disabled={deleting}
-            >
-              {deleting && <Loader2 className="size-4 animate-spin" />}
-              {t('deleteBtn')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen} destructive title={t('deleteBulkTitle')}
+        body={t('deleteBulkDesc', { count: selectionCount })} confirmLabel={t('deleteBtn')} onConfirm={handleBulkDelete} />
     </div>
   );
 }

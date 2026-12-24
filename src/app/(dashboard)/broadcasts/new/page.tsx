@@ -466,7 +466,7 @@ function NewBroadcastWizard() {
 
       <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-2xl bg-card p-4 shadow-[var(--depth)] sm:p-6">
         <div
-          className="transition-all duration-300 ease-in-out"
+          className="transition-opacity duration-300"
           style={{
             opacity: isProcessing ? 0.6 : 1,
             pointerEvents: isProcessing ? 'none' : 'auto',

@@ -4,8 +4,7 @@ import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  ArrowLeft,
-  ChevronLeft,
+    ChevronLeft,
   AtSign,
   BellRing,
   CalendarCheck,
@@ -619,7 +618,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
         {onBack && (
           <button type="button" onClick={onBack}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{tNew("back")}
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{tNew("back")}
           </button>
         )}
         <div className="relative min-w-0 flex-1 basis-56">

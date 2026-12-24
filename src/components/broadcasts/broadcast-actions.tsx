@@ -22,6 +22,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow,
 } from '@/lib/broadcasts/campaign-client';
@@ -180,57 +181,32 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   }
 
   const dialogs: ReactNode = (
-    <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open && !busy) setConfirm(null); }}>
-      <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {confirm?.kind === 'delete' ? t('confirmDeleteTitle') : confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingTitle') : t('confirmSendTitle')}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            {confirm?.kind === 'delete'
-              ? t('confirmDeleteBody', { name: confirm.b.name })
-              : confirm?.kind === 'cancelRemaining'
-                ? tc('cancelRemainingBody', { name: confirm.b.name })
-                : t('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy !== null}>
-            {/* "Cancel" beside "Cancel remaining" reads as the same answer twice. */}
-            {confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}
-          </Button>
-          {confirm?.kind === 'cancelRemaining' ? (
-            <Button variant="destructive" disabled={busy !== null} onClick={() => {
-              const target = confirm.b;
-              setConfirm(null);
-              void guarded(target, async () => {
-                const result = await cancelRemaining(target.id);
-                // Rows whose send outcome is unknown stay for reconciliation on the campaign page.
-                if (result.heldForReview > 0) toast.warning(tc('heldForReview', { count: result.heldForReview }));
-              }, tc('toastCancelled'));
-            }}>
-              <Ban />
-              {tc('cancelRemaining')}
-            </Button>
-          ) : confirm?.kind === 'delete' ? (
-            <Button variant="destructive" disabled={busy !== null} onClick={() => void remove(confirm.b)}>
-              {busy && <Loader2 className="animate-spin" />}
-              {t('delete')}
-            </Button>
-          ) : (
-            <Button disabled={busy !== null} onClick={() => {
-              const target = confirm?.b;
-              if (!target) return;
-              setConfirm(null);
-              void guarded(target, () => sendScheduledNow(target.id), t('toastStarted'));
-            }}>
-              <Send />
-              {t('sendNow')}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={confirm !== null}
+      onOpenChange={(open) => { if (!open) setConfirm(null); }}
+      destructive={confirm?.kind !== 'sendNow'}
+      title={confirm?.kind === 'delete' ? t('confirmDeleteTitle') : confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingTitle') : t('confirmSendTitle')}
+      body={confirm?.kind === 'delete'
+        ? t('confirmDeleteBody', { name: confirm.b.name })
+        : confirm?.kind === 'cancelRemaining'
+          ? tc('cancelRemainingBody', { name: confirm.b.name })
+          : t('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
+      // "Cancel" beside "Cancel remaining" reads as the same answer twice.
+      cancelLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}
+      confirmLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemaining') : confirm?.kind === 'delete' ? t('delete') : t('sendNow')}
+      onConfirm={() => {
+        if (!confirm) return;
+        const { kind, b } = confirm;
+        if (kind === 'delete') return remove(b);
+        // The window closes at once; the row shows the progress.
+        if (kind === 'sendNow') return void guarded(b, () => sendScheduledNow(b.id), t('toastStarted'));
+        void guarded(b, async () => {
+          const result = await cancelRemaining(b.id);
+          // Rows whose send outcome is unknown stay for reconciliation on the campaign page.
+          if (result.heldForReview > 0) toast.warning(tc('heldForReview', { count: result.heldForReview }));
+        }, tc('toastCancelled'));
+      }}
+    />
   );
 
   const segmentDialog: ReactNode = (

@@ -14,7 +14,7 @@
     --popover: #ffffff;
     --popover-foreground: #000000;
     --muted: #eeeeef; /* tertiarySystemFill on white */
-    --muted-foreground: #6c6c70; /* systemGray, increased contrast */
+    --muted-foreground: #606065; /* a shade under systemGray, so it reads on grey fills too */
     --secondary: #eeeeef;
     --accent: #e5e5ea; /* systemGray5 */
     --border: #e5e5ea; /* systemGray5 */

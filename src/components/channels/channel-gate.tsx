@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { AlertTriangle, Camera, MessageCircle, PlugZap } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { PageLoading } from '@/components/ui/page-loading';
 import { useCan } from '@/hooks/use-can';
 import { ChannelsSaveError, useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
@@ -37,7 +38,7 @@ export function ChannelGate({ channel, children, exceptPath }: { channel: Channe
 
   if (!data) {
     if (loading && !error)
-      return <p className="text-muted-foreground p-6 text-sm" role="status">{t('loading')}</p>;
+      return <PageLoading />;
     // Fail open: the APIs behind the page refuse what the workspace cannot do.
     return <>{children}</>;
   }

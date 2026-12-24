@@ -144,9 +144,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect(graph.createCampaign).toHaveBeenCalledTimes(1);
     expect((await draftRow(copy.id)).status).toBe('created');
 
-    const source = await draftRow(created);
-    const variant = await requestAdVariant(asA, { sourceId: created, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
-    expect(variant.variantOf).toBe(created);
+    // Only an image ad takes a variant (the copy carries one image).
+    const image = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: image.id }, attempt);
+    const source = await draftRow(image.id);
+    const variant = await requestAdVariant(asA, { sourceId: image.id, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
+    expect(variant.variantOf).toBe(image.id);
     expect(await draftRow(variant.id)).toMatchObject({ step: 'creative', campaign_id: source.campaign_id, adset_id: source.adset_id });
     vi.clearAllMocks();
     makeAll();

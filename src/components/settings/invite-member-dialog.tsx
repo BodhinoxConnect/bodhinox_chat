@@ -17,7 +17,7 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, Loader2, MessageCircle, Sparkles } from 'lucide-react';
+import { Copy, Loader2, MessageCircle } from 'lucide-react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -180,7 +180,6 @@ export function InviteMemberDialog({
           <>
             <SheetHeader className="p-0 pr-8">
               <SheetTitle className="flex items-center gap-2 text-popover-foreground">
-                <Sparkles className="size-4 text-primary" />
                 {t('inviteCreated')}
               </SheetTitle>
               <SheetDescription className="text-muted-foreground">

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  ArrowLeft,
+  ChevronLeft,
   Check,
   History,
   X,
@@ -116,7 +116,7 @@ export function AutomationLogs({ id, channel, failedOnly = false }: { id: string
           className="mb-2 -ml-1 flex max-lg:hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
           aria-label={t("backAria")}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
         <PageHeader className="mb-0" title={automation.name} subtitle={t("title")} />
         {failedOnly && (

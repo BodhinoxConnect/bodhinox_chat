@@ -6,7 +6,7 @@ import { physicalClassRule } from "./scripts/lint/physical-classes.mjs";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  { files: ["scripts/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
+  { files: ["scripts/*.cjs", "docs/**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
   // Phase 12: the flow dry run may only read (one tenant transaction, made
   // read-only by withDryRun) and call pure simulators. It must not import a
   // module that sends, enqueues, charges, books or calls out. This covers

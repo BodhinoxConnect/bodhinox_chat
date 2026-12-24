@@ -46,7 +46,8 @@ vi.mock('./words', () => ({
   useExploreWords: () => ({ value: (_g: string, row: { key: string; name?: string }) => ({ label: row.name ?? row.key, long: row.name ?? row.key }), kind: (k: string) => `kind ${k}`, misfit: (m: string) => `why ${m}`, measure: (m: string) => m, group: (g: string) => g, cardTitle: (c: DashboardCard) => c.measures.join(' + ') }),
   useVizFormat: () => (v: number | null) => String(v),
 }));
-vi.mock('./to-viz', () => ({
+vi.mock('./to-viz', async (original) => ({
+  bucketOf: (await original<typeof import('./to-viz')>()).bucketOf,
   toCsvRows: () => ({ columns: [], rows: [] }),
   // The columns as asked, the rows as answered.
   toViz: (card: DashboardCard, answer: ExploreAnswer) => ({

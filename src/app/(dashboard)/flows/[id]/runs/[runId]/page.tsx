@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { ArrowLeft, Loader2, RotateCcw, SearchX, XCircle } from "lucide-react";
+import { ChevronLeft, Loader2, RotateCcw, SearchX, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -145,7 +145,7 @@ export default function FlowRunDetailPage() {
     <div data-support-area="automation.run-logs.detail" className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
       <button type="button" onClick={() => router.push(`/flows/${flow.id}/runs`)}
         className="mb-2 inline-flex items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-3 w-3 shrink-0" />
+        <ChevronLeft className="h-3 w-3 shrink-0" />
         {flow.name}
       </button>
       <PageHeader

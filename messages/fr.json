@@ -639,7 +639,7 @@
       "noCustomerMessages": "Aucun message du client"
     },
     "composer": {
-      "draftHint": "Touchez ✨ pour rédiger une réponse avec l’IA ; vous pourrez la modifier avant l’envoi",
+      "draftHint": "Touchez le bouton IA pour rédiger une réponse ; vous pourrez la modifier avant l’envoi",
       "sessionExpiredHint": "La session de 24 heures a expiré. Utilisez un modèle pour reprendre contact.",
       "templates": "Modèles",
       "readOnlyPlaceholder": "Lecture seule : les lecteurs peuvent consulter mais pas répondre",

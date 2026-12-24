@@ -38,6 +38,7 @@ import {
   Plus,
   Trash2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Zap,
 } from 'lucide-react';
@@ -361,7 +362,7 @@ function StepRow({ node, nodes, index, active, isEntry, hasError, onSelect, onRe
               <button type="button" onClick={() => (target ? onJump(target.node_key) : onSelect())}
                 className="hover:bg-muted flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors">
                 <span className="text-primary max-w-[45%] shrink-0 truncate font-medium">{p.title || '…'}</span>
-                <span aria-hidden className="text-muted-foreground">→</span>
+                <ChevronRight aria-hidden className="text-muted-foreground size-3 shrink-0 rtl:rotate-180" />
                 {target
                   ? <span className="text-muted-foreground min-w-0 truncate">{t(`nodes.${target.node_type}.label`)}</span>
                   : <span className="min-w-0 truncate text-amber-700 dark:text-amber-300">{tc('notConnected')}</span>}

@@ -64,7 +64,7 @@ it('answers the cards for the workspace and period, never cached', async () => {
   });
   expect(h.tenants).toEqual([expect.objectContaining({ accountId: ACCOUNT, role: 'viewer' })]);
   expect(h.runs[0][0]).toMatchObject({ accountId: ACCOUNT, role: 'viewer', filters: { whatsappConfigId: number } });
-  expect(h.runs[0].slice(1)).toEqual([[CARD], { compare: true }]);
+  expect(h.runs[0].slice(1)).toEqual([[{ ...CARD, where: [] }], { compare: true }]);
 });
 
 it('compares only when asked', async () => {

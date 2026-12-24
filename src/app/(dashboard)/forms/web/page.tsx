@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Globe, Inbox, Loader2, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Copy, Globe, Inbox, Loader2, Plus, Trash2 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -112,7 +112,7 @@ export default function WebFormsPage() {
   return (
     <div data-support-area="webforms.list" className="space-y-6">
       <Link href="/forms" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-lg:hidden")}>
-        <ArrowLeft className="h-4 w-4" />
+        <ChevronLeft className="h-4 w-4" />
         {t("back")}
       </Link>
       <PageHeader title={t("title")} subtitle={t("description")} primaryAction={newButton} />
@@ -160,7 +160,7 @@ export default function WebFormsPage() {
                       </Button>
                       {canManage && (
                         <Button variant="ghost" size="icon-sm" aria-label={t("delete")} disabled={busyId === form.id}
-                          onClick={() => void remove(form)} className="text-destructive">
+                          onClick={() => void remove(form)}>
                           {busyId === form.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
                         </Button>
                       )}

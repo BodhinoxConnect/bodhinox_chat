@@ -639,7 +639,7 @@
       "noCustomerMessages": "没有客户消息"
     },
     "composer": {
-      "draftHint": "点按 ✨ 让 AI 起草回复，发送前可以编辑",
+      "draftHint": "点按 AI 按钮起草回复，发送前可以编辑",
       "sessionExpiredHint": "24 小时会话已过期。请使用模板重新联系。",
       "templates": "模板",
       "readOnlyPlaceholder": "只读：查看者可以浏览但不能回复",

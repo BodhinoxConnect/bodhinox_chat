@@ -36,7 +36,8 @@ describe('layout', () => {
   });
 
   it('changes sides with a neighbour when both fit', () => {
-    expect(at(place(row, { ...row[0], x: 11 }))).toEqual({ b: [0, 0], a: [11, 20], c: [0, 40] });
+    // One column short of its place, there is no room for the other: that one moves down instead.
+    expect(at(place(row, { ...row[0], x: 11 }))).toEqual({ a: [11, 0], b: [12, 20], c: [0, 40] });
     expect(at(place(row, { ...row[0], x: 12 }))).toEqual({ b: [0, 0], a: [12, 0], c: [0, 20] });
     const uneven = [box('a', 0, 0, 6, 20), box('b', 6, 0, 8, 20)];
     expect(at(place(uneven, { ...uneven[1], x: 0 }))).toEqual({ b: [0, 0], a: [8, 0] });

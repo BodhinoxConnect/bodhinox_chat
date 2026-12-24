@@ -550,7 +550,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {!notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
+      {canSend && !notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">

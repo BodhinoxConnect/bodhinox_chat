@@ -196,7 +196,7 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0, on
                 <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="truncate font-medium text-foreground">{mine ? t("you") : author}</span>
                   <time dateTime={note.created_at} title={format.dateTime(new Date(note.created_at), { dateStyle: "medium", timeStyle: "short" })}>
-                    {format.relativeTime(new Date(note.created_at))}
+                    {format.relativeTime(new Date(note.created_at), new Date())}
                   </time>
                   {note.edited_at && <span>{t("edited")}</span>}
                   {canWrite && editing !== note.id && (

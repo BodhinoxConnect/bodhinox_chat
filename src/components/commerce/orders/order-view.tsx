@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Banknote, Check, ExternalLink, Link2, Loader2, MessageSquare, MoreHorizontal, PackageCheck, Send, Truck, Undo2, User, X,
+  ChevronLeft, Banknote, Check, ExternalLink, Link2, Loader2, MessageSquare, MoreHorizontal, PackageCheck, Send, Truck, Undo2, User, X,
 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
@@ -283,7 +283,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const back = variant === "page" && (
     <Link href="/commerce/orders" className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-lg:hidden">
-      <ArrowLeft className="h-4 w-4" /> {tOrders("detail.back")}
+      <ChevronLeft className="h-4 w-4" /> {tOrders("detail.back")}
     </Link>
   );
 

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ChevronLeft, ArrowUp, Copy, Loader2, Plus, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -186,7 +186,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/forms/web" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={t("back")}>
-            <ArrowLeft />
+            <ChevronLeft />
           </Link>
           <h1 className="truncate text-lg font-semibold text-foreground">{form.name}</h1>
           <WebFormStatusBadge status={form.status} />

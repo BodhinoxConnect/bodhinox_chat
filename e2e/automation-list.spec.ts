@@ -44,7 +44,7 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Empty flow ${runId}`);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
   await page.goto('/automation?channel=whatsapp');
   await page.getByPlaceholder('Search automations').fill(`Empty flow ${runId}`);

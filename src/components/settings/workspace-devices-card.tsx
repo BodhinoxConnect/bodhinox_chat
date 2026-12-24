@@ -120,7 +120,7 @@ export function MemberSessionsCard() {
             </p>
             <p className="text-muted-foreground text-xs">
               {tDevices('activity', {
-                lastUsed: format.relativeTime(new Date(session.lastUsedAt)),
+                lastUsed: format.relativeTime(new Date(session.lastUsedAt), new Date()),
                 signedIn: format.dateTime(new Date(session.createdAt), { dateStyle: 'medium' }),
               })}
             </p>

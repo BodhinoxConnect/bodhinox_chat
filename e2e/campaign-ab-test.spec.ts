@@ -101,9 +101,9 @@ test('an agent sets up an A/B test, reopens it as a draft, schedules it and read
   const tomorrow = new Date(Date.now() + 86_400_000);
   const local = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
   await page.getByLabel('Send at').fill(local);
-  await page.getByRole('button', { name: 'Schedule Broadcast' }).click();
+  await page.getByRole('button', { name: 'Schedule campaign' }).click();
   await expect(page.getByRole('dialog')).toContainText(`Half of these people get ${A} and half get ${B}.`);
-  await page.getByRole('dialog').getByRole('button', { name: 'Schedule Broadcast' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Schedule campaign' }).click();
   await expect(page).toHaveURL(/\/broadcasts\/[0-9a-f-]{36}$/);
 
   // Results per version, the message of each version, and who got which in the table and the CSV.

@@ -17,7 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  ArrowLeft,
+  ChevronLeft,
   ChevronRight,
   Copy,
   ExternalLink,
@@ -625,7 +625,7 @@ export function TemplatePicker({
                 onClick={resetSelection}
                 className="rounded-full"
               >
-                <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+                <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
                 {t("back")}
               </Button>
               <Button

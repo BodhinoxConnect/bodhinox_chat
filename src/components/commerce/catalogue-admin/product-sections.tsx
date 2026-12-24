@@ -62,7 +62,7 @@ function AllRowsInput({ form, update, ctx, k, label, error, ...input }: SectionP
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
-      <Input {...input} value={value} readOnly={ctx.readOnly} placeholder={varies ? t("varies") : input.placeholder}
+      <Input {...input} aria-label={label} value={value} readOnly={ctx.readOnly} placeholder={varies ? t("varies") : input.placeholder}
         onChange={(e) => setAll(update, { [k]: e.target.value })} />
       {rowsHave(form, ctx.errors, [error]) && <p className="text-xs text-destructive">{t(`invalid.${error}`)}</p>}
     </div>

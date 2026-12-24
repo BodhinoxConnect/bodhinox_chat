@@ -238,6 +238,9 @@ html[data-mode="dark"] {
 
 :root,
 html[data-mode="light"] {
+  /* Coloured small text, one shade deeper than Tailwind's, so it reads on white and on its own tint. */
+  --color-amber-600: #b34700; --color-orange-600: #b94700; --color-emerald-600: #007a45; --color-green-600: #007f30; --color-sky-600: #006da8; --color-red-600: #d0000e;
+  --color-amber-700: #a34000; --color-emerald-700: #006b3f; --color-teal-700: #00655e;
   --background: #ffffff;
   --foreground: #1d1d1f;
   --card: #ffffff;
@@ -248,7 +251,7 @@ html[data-mode="light"] {
   --secondary: #f2f2f4;
   --secondary-foreground: #1d1d1f;
   --muted: #f2f2f4;
-  --muted-foreground: #6e6e73;
+  --muted-foreground: #606065;
   --accent: #ececef;
   --accent-foreground: #1d1d1f;
   --destructive: #d70015;
@@ -429,6 +432,8 @@ html[data-theme="rose"] {
   html {
     @apply font-sans;
   }
+  /* No single word left alone on the last line. */
+  p { text-wrap: pretty; }
 }
 
 /* Public shop (store plan Phase 8, batch 7): a visible keyboard focus ring in the shop's own text color (it always contrasts with the page). */

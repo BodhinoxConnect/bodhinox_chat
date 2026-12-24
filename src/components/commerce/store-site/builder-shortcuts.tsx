@@ -13,7 +13,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-md">
         <DialogHeader><DialogTitle>{t("title")}</DialogTitle></DialogHeader>
-        <div tabIndex={0} className="min-h-0 space-y-4 overflow-y-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div tabIndex={0} data-skip-first-focus="" className="min-h-0 space-y-4 overflow-y-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {shortcutGroups().map((group) => (
             <section key={group.id}>
               <h3 className="pb-1.5 text-xs font-medium text-muted-foreground">{t(`groups.${group.id}`)}</h3>

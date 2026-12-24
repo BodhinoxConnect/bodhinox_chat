@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  ArrowLeft,
+  ChevronLeft,
   History,
   Loader2,
   SearchX,
@@ -166,7 +166,7 @@ export function FlowRuns({ failedOnly = false }: { failedOnly?: boolean }) {
         onClick={() => router.push(`/flows/${flow.id}`)}
         className="mb-2 inline-flex items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-3 w-3 shrink-0" />
+        <ChevronLeft className="h-3 w-3 shrink-0" />
         {flow.name}
       </button>
       <PageHeader title={t("title")} subtitle={t("description")} className="mb-4">

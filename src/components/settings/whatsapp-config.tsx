@@ -440,7 +440,7 @@ function WhatsAppConfigBody() {
         <div className="border-border bg-card/60 space-y-1.5 rounded border px-3 py-2">
           <p className="text-foreground font-medium">
             {t('diagnosticLastRun')}
-            <span className={registrationProbe.live ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-500'}>
+            <span className={registrationProbe.live ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
               {registrationProbe.live ? t('live') : t('notLive')}
             </span>
           </p>

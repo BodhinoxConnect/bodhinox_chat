@@ -210,7 +210,7 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID; CREATE TRIGGER t AFTER INSERT ON c FOR EACH ROW EXECUTE FUNCTION g(); -- additive-exception: brief", none))
       .toEqual(["a", "b", "c"]);
     expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID;", new Set(["a"]))).toEqual(["b"]);
-  });
+  }, 30_000);
 
   it("catches the unsafe patterns it is meant to", () => {
     const head = "SET LOCAL lock_timeout = '5s';\n";

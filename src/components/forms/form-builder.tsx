@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Copy, ExternalLink, Loader2, Lock, Plus, Save, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ChevronLeft, ArrowUp, Copy, ExternalLink, Loader2, Lock, Plus, Save, Send, Trash2 } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -245,7 +245,7 @@ export function FormBuilder({
       <header data-support-area="forms.builder.header" className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full">
           <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "max-lg:hidden" })}>
-            <ArrowLeft />
+            <ChevronLeft />
           </Link>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">

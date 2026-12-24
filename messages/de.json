@@ -639,7 +639,7 @@
       "noCustomerMessages": "Keine Kundennachrichten"
     },
     "composer": {
-      "draftHint": "Tippen Sie auf ✨, um eine Antwort mit KI zu entwerfen. Sie können sie vor dem Senden bearbeiten",
+      "draftHint": "Tippen Sie auf die KI-Schaltfläche, um eine Antwort zu entwerfen. Sie können sie vor dem Senden bearbeiten",
       "sessionExpiredHint": "Die 24-Stunden-Sitzung ist abgelaufen. Nutzen Sie eine Vorlage, um wieder Kontakt aufzunehmen.",
       "templates": "Vorlagen",
       "readOnlyPlaceholder": "Schreibgeschützt: Betrachter können lesen, aber nicht antworten",

@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
-  ArrowLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
+  ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -497,7 +497,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     <div data-support-redact="" data-support-area="contacts.profile" className={cn('@container min-w-0 space-y-6', embedded && 'p-4 sm:p-5')} data-contact-embedded={embedded || undefined}>
       {/* Below 1024px the top bar has its own way back. */}
       {!embedded && <Link href="/contacts" className="inline-flex items-center max-lg:hidden gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />
+        <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
         {t('profile.backToPeople')}
       </Link>}
 

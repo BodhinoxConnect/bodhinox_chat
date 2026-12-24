@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, GalleryHorizontal, Loader2, MousePointerClick, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
+import { ChevronLeft, GalleryHorizontal, Loader2, MousePointerClick, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -172,7 +172,7 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
           <div className="flex items-center gap-2">
             {draft && (
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} onClick={() => setDraft(null)}>
-                <ArrowLeft className="size-4 rtl:-scale-x-100" />
+                <ChevronLeft className="size-4 rtl:-scale-x-100" />
               </Button>
             )}
             <DialogTitle>{draft ? (draft.id ? t('editTitle') : t('newTitle')) : t('title')}</DialogTitle>

@@ -97,7 +97,7 @@ describe('groups', () => {
     await run({ group: 'product' });
     const { text } = last();
     expect(text).toMatch(/FROM paid p LEFT JOIN order_items i ON i\.account_id=\$\d+::uuid AND i\.order_id=p\.id/);
-    expect(text).toContain('p.net * p.weight / NULLIF(sum(p.weight) OVER (PARTITION BY p.id), 0)');
+    expect(text).toContain('w.net * w.weight / NULLIF(sum(w.weight) OVER (PARTITION BY w.id), 0)');
     expect(text).toContain("'n:' || COALESCE(p.line_name, p.sku), 'none') AS key");
     // The totals stay those of the orders.
     expect(text).toMatch(/totals AS \(SELECT [^)]+.*? FROM paid f\)/);

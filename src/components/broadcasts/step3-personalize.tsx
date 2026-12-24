@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-react';
+import { ChevronLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
@@ -492,7 +492,7 @@ export function Step3Personalize({
           onClick={onBack}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button

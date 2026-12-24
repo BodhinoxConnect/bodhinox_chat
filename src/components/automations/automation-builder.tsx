@@ -10,6 +10,8 @@ import {
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import {
+  cloneElement,
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -21,8 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
-  ArrowRight,
+    ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1179,7 +1180,7 @@ export function AutomationBuilder({
           className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-sm:mr-auto"
           aria-label={t('backToAutomations')}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
         {/* Read-only: an automation stays on its channel (duplicate it to use another). */}
         <span
@@ -1299,6 +1300,7 @@ function TriggerCard({
   const triggerLabel = (value: AutomationTriggerType) =>
     value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
+  const tHours = useTranslations('Settings.workingHours');
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
   useEffect(() => {
@@ -1409,6 +1411,7 @@ function TriggerCard({
                     {t('schedule')}
                   </label>
                   <Input
+                    aria-label={t('schedule')}
                     placeholder={t('schedulePlaceholder')}
                     value={(config.schedule as string) ?? ''}
                     onChange={(e) =>
@@ -1421,7 +1424,7 @@ function TriggerCard({
                   </p>
                 </div>
                 <label className="text-muted-foreground block space-y-1 text-xs">
-                  <span>Timezone</span>
+                  <span>{tHours('timezone')}</span>
                   <Input
                     value={
                       typeof config.timezone === 'string'
@@ -1678,6 +1681,7 @@ function KeywordMatchConfig({
               commit();
             }
           }}
+          aria-label={t('keywords')}
           placeholder={t('keywordsHint')}
           className="bg-muted text-foreground"
         />
@@ -1753,6 +1757,7 @@ function InteractiveReplyConfig({
             commit();
           }
         }}
+        aria-label={t('replyIds')}
         placeholder={t('replyIdsHint')}
         className="bg-muted text-foreground font-mono"
       />
@@ -1803,6 +1808,7 @@ function AdClickConfig({
             commit();
           }
         }}
+        aria-label={t('adIds')}
         placeholder={t('adIdsHint')}
         inputMode="numeric"
         className="bg-muted text-foreground font-mono"
@@ -2603,7 +2609,8 @@ function FieldBlock({
       <label className="text-muted-foreground mb-1 block text-xs font-medium">
         {label}
       </label>
-      {children}
+      {isValidElement<{ 'aria-label'?: string }>(children) && (children.type === Input || children.type === Textarea)
+        ? cloneElement(children, { 'aria-label': label }) : children}
     </div>
   );
 }

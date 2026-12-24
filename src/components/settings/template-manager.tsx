@@ -44,6 +44,7 @@ import {
 import { PILL_TONES, PillTabs, SearchField, type PillTone } from '@/components/broadcasts/campaign-ui';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
 import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
@@ -53,7 +54,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from '@/components/ui/dialog';
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
@@ -784,47 +784,19 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       {/* Confirm-delete dialog. Surfacing the meta_template_id case
           separately so users understand a real Meta delete is happening,
           not just a local cleanup. */}
-      <Dialog
+      <ConfirmDialog
         open={templateToDelete !== null}
         onOpenChange={(open) => {
           if (!open) setTemplateToDelete(null);
         }}
-      >
-        <DialogContent className="bg-popover border-border sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">{t('deleteDialogTitle')}</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              {templateToDelete?.meta_template_id
-                ? t('deleteMetaDesc', { name: templateToDelete.name })
-                : t('deleteLocalDesc', { name: templateToDelete?.name || '' })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button
-              variant="outline"
-              onClick={() => setTemplateToDelete(null)}
-              disabled={deletingId !== null}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              onClick={confirmDelete}
-              disabled={deletingId !== null}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              {deletingId !== null ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('deleting')}
-                </>
-              ) : (
-                t('delete')
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title={t('deleteDialogTitle')}
+        body={templateToDelete?.meta_template_id
+          ? t('deleteMetaDesc', { name: templateToDelete.name })
+          : t('deleteLocalDesc', { name: templateToDelete?.name || '' })}
+        confirmLabel={t('delete')}
+        destructive
+        onConfirm={confirmDelete}
+      />
     </section>
   );
 }

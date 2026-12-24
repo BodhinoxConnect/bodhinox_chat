@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Truck, User, Users, X, type LucideIcon,
+  ChevronLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Truck, User, Users, X, type LucideIcon,
 } from "lucide-react";
 import { AiSparkles } from "@/components/ui/ai-sparkles";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -43,7 +43,7 @@ export function PanelHeader({ title, naming, hint, onBack, backLabel, children }
   return (
     <header className="shrink-0 border-b border-border px-4 py-3">
       <div className="flex min-h-8 items-center gap-2">
-        {onBack && <Button type="button" size="icon-sm" variant="ghost" className="-ml-1.5" aria-label={backLabel} onClick={onBack}><ArrowLeft /></Button>}
+        {onBack && <Button type="button" size="icon-sm" variant="ghost" className="-ml-1.5" aria-label={backLabel} onClick={onBack}><ChevronLeft /></Button>}
         {naming ?? <h2 ref={name} tabIndex={-1} data-panel-title title={title} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>}
         {children}
       </div>

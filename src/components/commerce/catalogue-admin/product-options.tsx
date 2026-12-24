@@ -8,7 +8,7 @@
  * seller confirms first (they are archived, never deleted). Each row opens for
  * the rest of its settings (old price, tax, HSN, weight, picture, pre-order).
  */
-import { Fragment, useState } from "react";
+import { Fragment, cloneElement, isValidElement, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -221,7 +221,7 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
   const field = (key: RowErrorKey, label: string, input: React.ReactNode) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      {input}
+      {isValidElement<{ "aria-label"?: string }>(input) && input.type === Input ? cloneElement(input, { "aria-label": label }) : input}
       {errors.has(key) && <p className="text-xs text-destructive">{t(`invalid.${key}`)}</p>}
     </div>
   );

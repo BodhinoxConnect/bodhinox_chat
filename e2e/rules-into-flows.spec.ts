@@ -33,7 +33,7 @@ test.describe('Rules into Flows in the flow builder with AUTOMATION_RULES_INTO_F
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: /Start from scratch/ }).click();
     await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Rules picker ${fixtures().runId}`);
-    await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+    await dialog.getByRole('button', { name: 'Add blank flow' }).click();
     await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
     // The simple builder's trigger menu lists every offered trigger.
     await page.getByTestId('editor-more').click();
