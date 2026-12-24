@@ -36,7 +36,7 @@ function UrlInput({ id, value, onChange, placeholder }: { id: string; value: str
     <>
       <Input id={id} type="url" inputMode="url" value={value} placeholder={placeholder ?? "https://"} aria-invalid={bad || undefined}
         maxLength={INSTAGRAM_LIMITS.urlChars} onChange={(e) => onChange(e.target.value.trim())} className="bg-muted" />
-      {bad && <p className="mt-1 text-[10px] text-amber-500">{tc("urlInvalid")}</p>}
+      {bad && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{tc("urlInvalid")}</p>}
     </>
   );
 }
@@ -66,7 +66,7 @@ function CardFields({ id, card, used, allNodes, currentKey, onChange, t }: {
           <label htmlFor={`${id}-title`} className={label}>{tc("title")}</label>
           <Input id={`${id}-title`} value={card.title} aria-invalid={!card.title.trim() || undefined}
             onChange={(e) => set({ title: e.target.value })} className="bg-muted" />
-          {!card.title.trim() && <p className="mt-1 text-[10px] text-amber-500">{tc("titleRequired")}</p>}
+          {!card.title.trim() && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{tc("titleRequired")}</p>}
         </div>
         <div>
           <label htmlFor={`${id}-subtitle`} className={label}>{tc("subtitle")}</label>

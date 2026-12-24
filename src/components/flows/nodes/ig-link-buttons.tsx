@@ -41,7 +41,7 @@ export function IgLinkButtons({ value, replyButtons, onChange, removeLabel }: {
                 <Input type="url" inputMode="url" value={link.url} aria-label={tc("buttonUrl")} placeholder="https://" className="bg-muted"
                   aria-invalid={bad || undefined} maxLength={INSTAGRAM_LIMITS.urlChars}
                   onChange={(e) => set(links.map((l, j) => (j === i ? { ...l, url: e.target.value.trim() } : l)))} />
-                {bad && <p className="mt-1 text-[10px] text-amber-500">{tc("urlInvalid")}</p>}
+                {bad && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{tc("urlInvalid")}</p>}
               </div>
               <Button type="button" variant="ghost" size="sm" aria-label={removeLabel} onClick={() => set(links.filter((_, j) => j !== i))}
                 className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">

@@ -171,7 +171,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
           </li>
         ))}
       </ol>
-      {actions.length === 0 && !allowEmpty && <p className="text-xs text-amber-500">{t("empty")}</p>}
+      {actions.length === 0 && !allowEmpty && <p className="text-xs text-amber-700 dark:text-amber-400">{t("empty")}</p>}
       <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => setPicking(true)}>
         <Plus className="size-3.5" />{t("add")}
       </Button>
@@ -298,7 +298,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
         <div>
           {picker(action.flow_id, flows.filter((f) => f.id !== flow.id).map((f) => ({ id: f.id, name: f.name })),
             (flow_id) => onChange({ ...action, flow_id }), t(`types.${action.type}`))}
-          {action.flow_id === flow.id ? <p className="mt-1 text-[10px] text-amber-500">{t("selfFlow")}</p> : <p className={help}>{t("selfFlow")}</p>}
+          {action.flow_id === flow.id ? <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{t("selfFlow")}</p> : <p className={help}>{t("selfFlow")}</p>}
         </div>
       );
     case "pause_automations":

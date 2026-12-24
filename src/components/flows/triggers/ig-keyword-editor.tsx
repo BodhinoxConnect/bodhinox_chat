@@ -66,7 +66,7 @@ export function IgKeywordEditor({ id, label, help, keywords, mode, onChange }: {
           onChange={(m) => onChange({ keywords, mode: m })} />
       </div>
       {full ? (
-        <p className="mt-1 text-[10px] text-amber-500">{t("tooManyKeywords", { max: IG_TRIGGER_LIMITS.keywords })}</p>
+        <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{t("tooManyKeywords", { max: IG_TRIGGER_LIMITS.keywords })}</p>
       ) : help ? (
         <p className="text-muted-foreground mt-1 text-[10px]">{help}</p>
       ) : null}

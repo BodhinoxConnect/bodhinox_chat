@@ -78,7 +78,7 @@ export function TemplateLanguageSelect({
                 onClick={() => choose(l.code)}
                 className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
               >
-                <span className="truncate">{l.label}</span>
+                <span className="min-w-0 break-words">{l.label}</span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   {l.code}
                   {l.code === value && <CheckIcon className="size-3.5 text-primary" aria-hidden />}

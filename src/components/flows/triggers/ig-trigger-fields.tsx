@@ -520,7 +520,7 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
             placeholder={refs.length ? "" : t("keysPlaceholder")}
             className="min-w-24 flex-1 bg-transparent px-1 font-mono text-sm outline-none" />
         </div>
-        <p className={full ? "mt-1 text-[10px] text-amber-500" : help}>
+        <p className={full ? "mt-1 text-[10px] text-amber-700 dark:text-amber-400" : help}>
           {full ? t("tooManyKeys", { max: IG_TRIGGER_LIMITS.refs }) : t("keysHelp", { max: IG_TRIGGER_LIMITS.refs })}
         </p>
       </div>

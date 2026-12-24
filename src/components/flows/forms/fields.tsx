@@ -109,7 +109,7 @@ export function TextRow({
               <VariablePicker id={`${id}-vars`} nodes={variables.nodes} currentKey={variables.currentKey} onInsert={insert}
                 triggerClassName="inline-flex h-6 items-center px-1.5 text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary" />
             )}
-            <span id={`${id}-count`} title={counted} className={cn("px-1.5 text-[11px] tabular-nums", left !== null && left < 0 && "text-red-700 dark:text-red-300")}>
+            <span id={`${id}-count`} title={counted} className={cn("px-1.5 text-[11px] tabular-nums", left !== null && left < 0 && "text-red-300")}>
               <span aria-hidden>{left ?? used}</span>
               <span className="sr-only">{counted}</span>
             </span>

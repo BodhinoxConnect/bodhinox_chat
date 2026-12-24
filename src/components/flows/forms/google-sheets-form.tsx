@@ -46,7 +46,7 @@ export function GoogleSheetsForm({ node, allNodes, onUpdateConfig }: { node: Bui
   const text = (field: "spreadsheet_id" | "sheet") => (typeof cfg[field] === "string" ? (cfg[field] as string) : "");
   return (
     <>
-      {caps && !caps.sheets && <p className="text-xs text-amber-500">{t("notConnected")}</p>}
+      {caps && !caps.sheets && <p className="text-xs text-amber-700 dark:text-amber-400">{t("notConnected")}</p>}
       <div>
         <label htmlFor={id("op")} className={label}>{t("title")}</label>
         <Select value={op} onValueChange={(next) => onUpdateConfig(next === "insert_row" ? { op: next, match: undefined, var_map: undefined } : { op: next })}>

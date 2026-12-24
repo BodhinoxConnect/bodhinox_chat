@@ -139,7 +139,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
               </SelectContent>
             </Select>
           </div>
-          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-500">{t("max")}</p>}
+          {!delayWithinLimit(cfg) && <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("max")}</p>}
         </div>
       ) : (
         <div className="space-y-2">

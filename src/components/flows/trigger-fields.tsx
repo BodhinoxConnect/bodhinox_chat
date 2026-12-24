@@ -110,8 +110,8 @@ function IntentFields({ config, onChange }: { config: Config; onChange: (c: Conf
       <Textarea id="trigger-intent" rows={2} value={intent} placeholder={ti("placeholder")} aria-invalid={tooLong || undefined}
         onChange={(e) => onChange({ ...config, intent: e.target.value })} className="bg-muted" />
       <p className="mt-1 text-[10px] text-muted-foreground">{intent.length}/{FLOW_TRIGGER_LIMITS.intentChars} · {ti("help")}</p>
-      {tooLong && <p className="mt-1 text-[10px] text-amber-500">{ti("tooLong")}</p>}
-      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-500">{ti("needsAi")}</p>}
+      {tooLong && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("tooLong")}</p>}
+      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("needsAi")}</p>}
     </div>
   );
 }

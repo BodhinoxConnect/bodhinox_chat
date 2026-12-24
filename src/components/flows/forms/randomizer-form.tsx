@@ -100,7 +100,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
           </div>
         ))}
       </div>
-      <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-500"} aria-live="polite">
+      <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-700 dark:text-amber-400"} aria-live="polite">
         {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax ? t("limit") : t("totalInvalid")}`}
       </p>
       <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax}
