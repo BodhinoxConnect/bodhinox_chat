@@ -212,7 +212,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     return () => clearTimeout(timer);
   }, [awaited, synced, load]);
 
-  const primaryCurrency = view?.currency ?? null;
+  const primaryCurrency = view?.primaryCurrency ?? null;
   const canChange = canManage && !!view?.manageEnabled && (view?.missingScopes.length ?? 1) === 0;
   const openChange = useMemo(() => {
     const map = new Map<string, AdChangeDto>();
@@ -269,7 +269,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     return () => { live = false; };
   }, [askAccounts]);
 
-  const currencyOf = (c: AdChangeDto) => here.get(c.objectId) ?? accountOf.get(c.objectId)?.currency ?? null;
+  const currencyOf = (c: AdChangeDto) => here.get(c.objectId) ?? accountOf.get(c.objectId)?.currency ?? c.currency ?? null;
 
   const startEdit = (next: Edit) => {
     setEdit(next);

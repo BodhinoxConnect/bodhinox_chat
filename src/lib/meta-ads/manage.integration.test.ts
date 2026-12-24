@@ -226,12 +226,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ad management on PostgreSQL
         (VALUES ($2, $3), ($4, $5)) AS x(ad_account, id) WHERE c.account_id=$1`, [accountA, second, yen, `79${seed}`, unlinked]);
     const currencies = async (chosen: string | null) => {
       const shown = await getAdManageView(viewer, chosen);
-      return [shown.currency, Object.fromEntries(shown.objects.filter((o) => o.level === 'campaign').map((o) => [o.id, o.currency]))];
+      return [shown.currency, shown.primaryCurrency, Object.fromEntries(shown.objects.filter((o) => o.level === 'campaign').map((o) => [o.id, o.currency]))];
     };
-    expect(await currencies(null)).toEqual(['INR', { [CAMPAIGN]: 'INR', [yen]: 'JPY', [unlinked]: null }]);
-    expect(await currencies(second)).toEqual(['INR', { [yen]: 'JPY' }]);
+    expect(await currencies(null)).toEqual(['INR', 'INR', { [CAMPAIGN]: 'INR', [yen]: 'JPY', [unlinked]: null }]);
+    expect(await currencies(second)).toEqual(['JPY', 'INR', { [yen]: 'JPY' }]);
     const sent = await requestAdChange(asA, { objectId: yen, field: 'daily_budget', value: '6000' });
     expect(sent).toMatchObject({ fromValue: '5000', toValue: '6000' });
     expect(await failure(requestAdChange(asA, { objectId: unlinked, field: 'daily_budget', value: '6000' }))).toBe('currency_not_supported');
+
+    // Deleted at Meta: its change is in the currency of its stored insights, or in none.
+    const changed = async () => (await getAdManageView(viewer)).changes.find((c) => c.id === sent.id)?.currency;
+    await owner.query('DELETE FROM meta_ad_objects WHERE account_id=$1 AND object_id=$2', [accountA, yen]);
+    expect(await changed()).toBeNull();
+    await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, day, spend, currency)
+      SELECT account_id, id, $2, 'campaign', $3, current_date, 100, 'JPY' FROM meta_ad_connections WHERE account_id=$1`, [accountA, second, yen]);
+    expect(await changed()).toBe('JPY');
   });
 });

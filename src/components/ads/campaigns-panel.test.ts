@@ -42,6 +42,10 @@ it('shows and reads each budget in its own ad account currency, and the cap in t
   // Unknown: a plain number, never in the primary currency, and no amount can be sent.
   expect(budgetShown(unknown.object)?.amount).toBe((5000).toLocaleString());
   expect(editedAmount(unknown, '6000', 'INR')).toBeNull();
+  // The same for a server that does not send the currencies yet.
+  const old = { kind: 'daily_budget', object: { ...budget(null, 5000), currency: undefined } as unknown as AdObjectDto } as const;
+  expect(budgetShown(old.object)?.amount).toBe((5000).toLocaleString());
+  expect([amountDraft(5000, editCurrency(old, 'INR')), editedAmount(old, '6000', 'INR'), editedAmount({ kind: 'cap' }, '6000', null)]).toEqual(['', null, null]);
 });
 
 it('starts empty without an amount or a currency', () => {

@@ -229,6 +229,8 @@ export interface AdChangeDto {
   toValue: string;
   status: AdChangeStatus;
   lastErrorCode: string | null;
+  /** In the view: of the object's stored insights, for a budget of an object no longer listed. Null when not known. */
+  currency: string | null;
   createdAt: string;
   appliedAt: string | null;
 }
@@ -236,8 +238,10 @@ export interface AdChangeDto {
 export interface AdManageView {
   objects: AdObjectDto[];
   changes: AdChangeDto[];
-  /** The primary ad account's, whichever one is shown: the cap is in it. */
+  /** The chosen ad account's, else the primary one's. Only for tabs opened before each object had its own. */
   currency: string | null;
+  /** The primary ad account's, whichever one is shown: the cap is in it. */
+  primaryCurrency: string | null;
   syncedAt: string | null;
   /** Workspace cap on any daily budget (minor units); null when none is set. */
   maxDailyBudget: number | null;
@@ -254,12 +258,12 @@ export interface AdManageView {
 interface ChangeRow {
   id: string; level: AdObjectLevel; object_id: string; object_name: string | null; field: AdChangeField;
   from_value: string | null; to_value: string; status: AdChangeStatus; last_error_code: string | null;
-  created_at: Date; applied_at: Date | null;
+  created_at: Date; applied_at: Date | null; currency?: string | null;
 }
 
 const changeDto = (r: ChangeRow): AdChangeDto => ({
   id: r.id, level: r.level, objectId: r.object_id, objectName: r.object_name, field: r.field, fromValue: r.from_value,
-  toValue: r.to_value, status: r.status, lastErrorCode: r.last_error_code, createdAt: r.created_at.toISOString(),
+  toValue: r.to_value, status: r.status, lastErrorCode: r.last_error_code, currency: r.currency ?? null, createdAt: r.created_at.toISOString(),
   appliedAt: r.applied_at?.toISOString() ?? null,
 });
 
@@ -303,12 +307,17 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       WHERE o.account_id=${accountId}::uuid ${filter}
       ORDER BY CASE o.level WHEN 'campaign' THEN 0 WHEN 'adset' THEN 1 ELSE 2 END, o.name NULLS LAST, o.object_id
       LIMIT ${MAX_OBJECTS}`;
+    // One ad account shown: its own currency (linked accounts may differ).
+    const accountCurrency = adAccountId ? (await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
+      WHERE account_id=${accountId}::uuid AND ad_account_id=${adAccountId}`)[0]?.currency ?? null : null;
     const changes = await tx.$queryRaw<ChangeRow[]>`
+      SELECT c.*, (SELECT i.currency FROM meta_ad_insights i WHERE i.account_id=${accountId}::uuid AND i.level=c.level
+        AND i.object_id=c.object_id AND i.currency IS NOT NULL ORDER BY i.day DESC LIMIT 1) AS currency FROM (
       (SELECT ${CHANGE_COLUMNS} FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND status IN ('queued','unknown'))
       UNION ALL
       (SELECT ${CHANGE_COLUMNS} FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND status NOT IN ('queued','unknown')
         ORDER BY created_at DESC LIMIT 20)
-      ORDER BY created_at DESC`;
+      ) c ORDER BY c.created_at DESC`;
     return {
       objects: objects.map((o) => ({
         level: o.level, id: o.object_id, campaignId: o.campaign_id, adsetId: o.adset_id, name: o.name, status: o.status,
@@ -320,7 +329,8 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
         ctaType: o.cta_type, reviewFeedback: o.review_feedback,
       })),
       changes: changes.map(changeDto),
-      currency: connection?.ad_account_currency ?? null,
+      currency: accountCurrency ?? connection?.ad_account_currency ?? null,
+      primaryCurrency: connection?.ad_account_currency ?? null,
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),
