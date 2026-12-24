@@ -266,7 +266,8 @@ function NewRuleDialog({ canPause, from, onClose, onCreated }: { canPause: boole
           </div>
           <div className="space-y-1">
             <Label htmlFor="rule-min">{t('minSpend')}</Label>
-            <Input id="rule-min" inputMode="decimal" value={minSpend} onChange={(e) => setMinSpend(e.target.value)} placeholder="0" />
+            <Input id="rule-min" inputMode="decimal" value={minSpend} onChange={(e) => setMinSpend(e.target.value)}
+              placeholder={metric === 'cost_per_result' && operator === 'gt' ? threshold.trim() || '200' : '0'} />
           </div>
           <div className="space-y-1">
             <Label>{t('then')}</Label>

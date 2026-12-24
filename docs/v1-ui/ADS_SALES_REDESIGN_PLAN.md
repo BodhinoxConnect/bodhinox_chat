@@ -21,7 +21,7 @@ Campaigns, Results, Rules, Conversions: being fixed in a second pass.
 
 ### Needs server work (System A)
 - Results counts only chats and leads: sales and traffic campaigns look like they got nothing (`getAdsOverview` must also return purchases and use the Ads list's rule).
-- Rules: a "cost per result" pause rule can match every website-traffic ad, because link clicks are never results (`src/lib/meta-ads/rules.ts`). Urgent: it pauses live ads.
+- Done (2026-12-24): a "cost per result" pause rule counts link clicks for website-traffic ads, and only alerts about ads it cannot measure (`src/lib/meta-ads/rules.ts`).
 - Campaigns "30 days" includes today, Ads and Results end yesterday (`src/lib/meta-ads/manage.ts`).
 - Campaigns returns one currency for all accounts (`manage.ts`): wrong when accounts bill differently.
 - Cost per lead and per conversation need the spend of the ads bought for that result; the two lines are gone until then.
