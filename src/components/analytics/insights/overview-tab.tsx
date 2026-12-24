@@ -127,7 +127,7 @@ export function OverviewTab() {
   const empty = <Empty title={te('title')} text={te('text')} />;
   const trendState = { loading: trends.loading, refreshing: trends.refreshing, error: trends.error, onRetry: trends.retry };
 
-  const highlights = o && tr ? buildHighlights({ overview: o, trend: tr.trend, compare }) : [];
+  const highlights = o && tr ? buildHighlights({ overview: o, trend: tr.trend, compare, measure }) : [];
   const split = (tr?.trend.channels ?? []).map((c) => ({ key: c.key, name: tc(c.key as ChannelKey), color: CHART_COLORS[c.key as ChannelKey], value: c.newC, fixed: c.key === 'webchat' }));
   const hours = tr?.trend.hours ?? [];
   const busiest = hours.length ? hours.indexOf(Math.max(...hours)) : 0;

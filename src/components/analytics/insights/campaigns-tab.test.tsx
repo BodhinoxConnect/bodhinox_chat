@@ -1,0 +1,54 @@
+// Analytics > Campaigns by role: orders are closed to viewers, so nothing on the screen may say there were none.
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ role: 'owner', reports: {} as Record<string, unknown> }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: h.role }) }));
+vi.mock('@/components/analytics/shared', async (original) => ({
+  ...(await original<typeof import('@/components/analytics/shared')>()),
+  useReport: (path: string) => ({ data: h.reports[path] ?? null, error: false, loading: false, refreshing: false, retry: () => {} }),
+}));
+
+import en from '../../../../messages/en.json';
+import { CampaignsTab } from './campaigns-tab';
+import { AnalyticsFiltersProvider } from './context';
+import { MessageCostsCard } from './message-costs-card';
+
+const words = en.Analytics.insights.campaigns;
+const range = { startDay: '2026-10-01', endDay: '2026-10-31', days: 31, timezone: 'UTC' };
+const counts = { sent: 10, delivered: 9, read: 5, replied: 1, clicked: 1, failed: 1 };
+const render = (role: string, node = <CampaignsTab />) => {
+  h.role = role;
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={en} onError={() => {}}>
+      <AnalyticsFiltersProvider>{node}</AnalyticsFiltersProvider>
+    </NextIntlClientProvider>,
+  );
+};
+
+describe('campaign results', () => {
+  it('leaves orders and revenue out for a viewer and keeps them from agent up', () => {
+    const broadcast = { id: 'b1', name: 'Diwali', templateName: 'offer', at: '2026-10-05T05:00:00Z', ...counts };
+    h.reports = { campaigns: { range, funnel: { totals: counts, broadcasts: [broadcast] }, previous: { totals: counts, count: 1 } } };
+    const texts = [words.ordered, words.cols.orders, words.cols.revenue];
+    const viewer = render('viewer'), agent = render('agent');
+    expect(viewer).toContain('Diwali');
+    for (const text of texts) {
+      expect(viewer, text).not.toContain(`>${text}<`);
+      expect(agent, text).toContain(`>${text}<`);
+    }
+    expect(viewer).not.toContain(words.salesNone);
+  });
+});
+
+describe('message costs', () => {
+  const card = (firstDay: string | null) => {
+    h.reports = { 'message-costs': { range, costs: { categories: [], totals: [], free: { customerService: 0, entryPoint: 0, other: 0 }, syncedAt: null, firstDay, billingUrl: 'https://x.test' } } };
+    return render('owner', <MessageCostsCard query="" />);
+  };
+  it('says from which day Meta figures are stored when the period starts earlier', () => {
+    expect(card('2026-10-12')).toContain('Meta figures from Oct 12, 2026');
+    for (const day of ['2026-10-01', '2026-09-20', null]) expect(card(day)).not.toContain('Meta figures from');
+  });
+});

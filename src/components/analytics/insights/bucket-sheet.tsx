@@ -10,6 +10,7 @@ import { useDuration } from '@/components/analytics/shared';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { GroupRow, TrendReport } from '@/lib/analytics/insights';
+import { useAnalyticsFilters } from './context';
 import { MiniToggle } from './parts';
 import { PointChats } from './point-sheet';
 
@@ -28,6 +29,9 @@ export function BucketSheet({ row, label, bucket, before, onClose }: {
   const format = useFormatter();
   const duration = useDuration();
   const tp = useTranslations('Analytics.point');
+  const tm = useTranslations('Analytics.insights.replyMeasure');
+  const open = useAnalyticsFilters().measure === 'open';
+  const named = (name: string) => (open ? tm('named', { name }) : name);
   const [picked, setPicked] = useState<'new' | 'resolved' | 'failed'>('new');
   // Only the figures this point has any chats for.
   const metrics = row ? ([['new', row.newC], ['resolved', row.resolved], ['failed', row.failed]] as const).filter(([, v]) => v > 0) : [];
@@ -56,8 +60,8 @@ export function BucketSheet({ row, label, bucket, before, onClose }: {
               {lines([
                 [tc('cols.new'), n(row.newC)],
                 [tc('cols.resolved'), n(row.resolved)],
-                [to('stats.firstResponse'), duration(row.frtMedian)],
-                [tc('stats.slowest'), duration(row.frtP90)],
+                [named(to('stats.firstResponse')), duration(open ? row.frtOpenMedian : row.frtMedian)],
+                [named(tc('stats.slowest')), duration(open ? row.frtOpenP90 : row.frtP90)],
                 [to('stats.resolution'), duration(row.resMedian)],
                 [to('stats.messages'), n(row.msgs)],
                 [tc('cols.failed'), n(row.failed)],

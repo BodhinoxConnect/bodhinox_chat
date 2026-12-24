@@ -23,8 +23,10 @@ export function MessageCostsCard({ query }: { query: string }) {
   const t = useTranslations('Analytics.messageCosts');
   const format = useFormatter();
   const locale = useLocale();
-  const report = useReport<{ costs: MessageCostSummary }>('message-costs', query, true, true);
+  const report = useReport<{ range: { startDay: string }; costs: MessageCostSummary }>('message-costs', query, true, true);
   const costs = report.data?.costs;
+  // Nothing older is stored, so the figures cover less than the period picked.
+  const from = report.data && costs?.firstDay && costs.firstDay > report.data.range.startDay ? costs.firstDay : null;
   const n = (v: number) => format.number(v);
   const money = (cost: number | null, currency: string | null) => (cost === null || !currency ? t('costNotReported') : formatMajor(cost, currency, locale));
   const categoryName = (c: string) => (KNOWN_CATEGORIES.has(c) ? t(`categories.${c}`) : c);
@@ -41,6 +43,7 @@ export function MessageCostsCard({ query }: { query: string }) {
       )}>
       {costs && (
         <div className="space-y-3 text-sm" data-testid="message-costs-card">
+          {from && <p className="text-xs font-medium text-muted-foreground">{t('figuresFrom', { date: format.dateTime(new Date(`${from}T00:00:00Z`), { dateStyle: 'medium', timeZone: 'UTC' }) })}</p>}
           <div className="flex flex-wrap gap-6">
             {costs.totals.map((total) => (
               <div key={total.currency ?? 'none'}>

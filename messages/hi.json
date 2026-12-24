@@ -16358,6 +16358,7 @@
       "costNotReported": "बताया नहीं गया",
       "noData": "इस अवधि में Meta से शुल्क वाला कोई मैसेज नहीं।",
       "syncedAt": "Meta के आँकड़े {time} अपडेट हुए",
+      "figuresFrom": "{date} से Meta के आँकड़े",
       "notSynced": "नंबर कनेक्ट होने के बाद Meta के आँकड़े दिन में एक बार आते हैं।",
       "billingLink": "Billing Hub खोलें",
       "categories": {
@@ -17106,8 +17107,7 @@
           "none": "पता नहीं"
         },
         "callStatus": {
-          "completed": "पूरी हुई",
-          "accepted": "जारी",
+          "answered": "जवाब मिला",
           "ringing": "घंटी बज रही",
           "dialing": "डायल हो रही",
           "missed": "छूटी हुई",

@@ -17802,6 +17802,7 @@
       "costNotReported": "보고 없음",
       "noData": "이 기간에 Meta에서 보고된 과금 메시지가 없습니다.",
       "syncedAt": "Meta 수치 업데이트: {time}",
+      "figuresFrom": "{date}부터의 Meta 수치",
       "notSynced": "번호를 연결하면 Meta 수치가 하루에 한 번 들어옵니다.",
       "billingLink": "Billing Hub 열기",
       "categories": {
@@ -18550,8 +18551,7 @@
           "none": "알 수 없음"
         },
         "callStatus": {
-          "completed": "완료",
-          "accepted": "통화 중",
+          "answered": "받은 통화",
           "ringing": "벨 울림",
           "dialing": "연결 중",
           "missed": "부재중",

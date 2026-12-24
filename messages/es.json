@@ -17802,6 +17802,7 @@
       "costNotReported": "Sin datos",
       "noData": "Meta no ha informado de mensajes facturables en este periodo.",
       "syncedAt": "Cifras de Meta actualizadas {time}",
+      "figuresFrom": "Cifras de Meta desde el {date}",
       "notSynced": "Las cifras de Meta llegan una vez al día después de conectar un número.",
       "billingLink": "Abrir Billing Hub",
       "categories": {
@@ -18550,8 +18551,7 @@
           "none": "Se desconoce"
         },
         "callStatus": {
-          "completed": "Completadas",
-          "accepted": "En curso",
+          "answered": "Atendidas",
           "ringing": "Sonando",
           "dialing": "Marcando",
           "missed": "Perdidas",

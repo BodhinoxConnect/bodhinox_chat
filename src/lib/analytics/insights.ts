@@ -496,7 +496,7 @@ export async function teamFirstReply(tx: TenantTransaction, accountId: string, r
   filters: InsightFilters = {}): Promise<number | null> {
   assertFilters(filters);
   const rows = await tx.$queryRaw<{ total: GroupRow[] }[]>(Prisma.sql`
-    WITH ${factsSql(accountId, range, filters, true)}
+    WITH ${factsSql(accountId, range, filters, true, ['frt'])}
     SELECT ${groupedJson(accountId, null, range, Prisma.sql`${channelWhere(filters)}
       AND f.member IN (SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid)`)} AS total`);
   return rows[0]?.total[0]?.frtMedian ?? null;

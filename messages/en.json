@@ -17802,6 +17802,7 @@
       "costNotReported": "Not reported",
       "noData": "No billable messages from Meta in this period.",
       "syncedAt": "Meta figures updated {time}",
+      "figuresFrom": "Meta figures from {date}",
       "notSynced": "Meta figures arrive once a day after a number is connected.",
       "billingLink": "Open Billing Hub",
       "categories": {
@@ -18550,8 +18551,7 @@
           "none": "Not known"
         },
         "callStatus": {
-          "completed": "Completed",
-          "accepted": "In progress",
+          "answered": "Answered",
           "ringing": "Ringing",
           "dialing": "Dialing",
           "missed": "Missed",

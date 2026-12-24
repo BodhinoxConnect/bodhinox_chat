@@ -19,22 +19,33 @@ const keys = (...args: Parameters<typeof buildHighlights>) => buildHighlights(..
 
 describe('what changed', () => {
   it('needs 20 replies in both periods and a change of 10%', () => {
-    expect(keys({ overview: overview(stats(20, 90, 0), stats(20, 100, 0)), trend: trend([0]), compare: true })).toEqual(['faster']);
-    expect(keys({ overview: overview(stats(20, 120, 0), stats(20, 100, 0)), trend: trend([0]), compare: true })).toEqual(['slower']);
-    expect(keys({ overview: overview(stats(19, 50, 0), stats(20, 100, 0)), trend: trend([0]), compare: true })).toEqual([]);
-    expect(keys({ overview: overview(stats(20, 91, 0), stats(20, 100, 0)), trend: trend([0]), compare: true })).toEqual([]);
+    expect(keys({ overview: overview(stats(20, 90, 0), stats(20, 100, 0)), trend: trend([0]), compare: true, measure: 'clock' })).toEqual(['faster']);
+    expect(keys({ overview: overview(stats(20, 120, 0), stats(20, 100, 0)), trend: trend([0]), compare: true, measure: 'clock' })).toEqual(['slower']);
+    expect(keys({ overview: overview(stats(19, 50, 0), stats(20, 100, 0)), trend: trend([0]), compare: true, measure: 'clock' })).toEqual([]);
+    expect(keys({ overview: overview(stats(20, 91, 0), stats(20, 100, 0)), trend: trend([0]), compare: true, measure: 'clock' })).toEqual([]);
+  });
+
+  it('compares business hours when those are chosen', () => {
+    const open = (seconds: number, openCount = 20) => {
+      const s = stats(20, 100, 0);
+      return { ...s, firstResponse: { ...s.firstResponse, openCount, openMedianSeconds: seconds } };
+    };
+    const args = { overview: overview(open(50), open(100)), trend: trend([0]), compare: true };
+    expect(keys({ ...args, measure: 'open' })).toEqual(['faster']);
+    expect(keys({ ...args, measure: 'clock' })).toEqual([]);
+    expect(keys({ ...args, overview: overview(open(50, 19), open(100)), measure: 'open' })).toEqual([]);
   });
 
   it('makes no comparison when the switch is off', () => {
-    expect(keys({ overview: overview(stats(50, 50, 80), stats(50, 100, 40)), trend: trend([0]), compare: false })).toEqual([]);
+    expect(keys({ overview: overview(stats(50, 50, 80), stats(50, 100, 40)), trend: trend([0]), compare: false, measure: 'clock' })).toEqual([]);
   });
 
   it('names the busiest day and the leading channel from 20 conversations, three lines at most', () => {
     const channels = [{ key: 'instagram', newC: 5 }, { key: 'whatsapp', newC: 15 }];
-    expect(buildHighlights({ overview: overview(stats(0, 0, 20), stats(0, 0, 0)), trend: trend([5, 15], channels), compare: true }))
+    expect(buildHighlights({ overview: overview(stats(0, 0, 20), stats(0, 0, 0)), trend: trend([5, 15], channels), compare: true, measure: 'clock' }))
       .toEqual([{ key: 'busiestDay', day: '2026-12-02', count: 15 }, { key: 'channelLead', channel: 'whatsapp', share: 0.75 }]);
-    expect(keys({ overview: overview(stats(0, 0, 19), stats(0, 0, 0)), trend: trend([4, 15], channels), compare: true })).toEqual([]);
-    expect(keys({ overview: overview(stats(20, 50, 20, 2), stats(20, 100, 40)), trend: trend([5, 15], channels), compare: true }))
+    expect(keys({ overview: overview(stats(0, 0, 19), stats(0, 0, 0)), trend: trend([4, 15], channels), compare: true, measure: 'clock' })).toEqual([]);
+    expect(keys({ overview: overview(stats(20, 50, 20, 2), stats(20, 100, 40)), trend: trend([5, 15], channels), compare: true, measure: 'clock' }))
       .toEqual(['faster', 'down', 'unanswered']);
   });
 });

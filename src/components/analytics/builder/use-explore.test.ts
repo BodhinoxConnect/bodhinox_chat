@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { newCard } from '@/lib/analytics/explore/dashboard-ops';
 import { MAX_CARDS } from '@/lib/analytics/explore/catalogue';
-import { batchesOf, queryOf, questionKey, withChannel } from './use-explore';
+import { batchesNow, batchesOf, MAX_RUNNING, queryOf, questionKey, withChannel } from './use-explore';
 
 const card = (id: string, patch = {}) => queryOf(newCard(id, patch));
 
@@ -44,6 +44,17 @@ describe('questionKey', () => {
   it('ignores who asks and how it is drawn', () => {
     expect(questionKey(card('a', { kind: 'area', w: 24 }))).toBe(questionKey(card('b')));
     expect(questionKey(card('a', { channel: 'instagram' }))).not.toBe(questionKey(card('a')));
+  });
+});
+
+describe('batchesNow', () => {
+  it('keeps two requests running and sends the rest as they end', () => {
+    const queries = Array.from({ length: 24 }, (_, i) => ({ ...card(`c${i}`), where: [{ group: 'label' as const, keys: [`k${i}`] }] }));
+    const all = batchesOf(queries, () => false);
+    expect(all.length).toBeGreaterThan(MAX_RUNNING);
+    expect(batchesNow(queries, () => false, 0)).toEqual(all.slice(0, 2));
+    expect(batchesNow(queries, () => false, 1)).toEqual(all.slice(0, 1));
+    expect(batchesNow(queries, () => false, 2)).toEqual([]);
   });
 });
 
