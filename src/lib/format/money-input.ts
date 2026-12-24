@@ -78,7 +78,8 @@ export function parseMajorInput(text: string): number {
   }
 }
 
-/** What a parseMajorInput field starts with. */
+/** What a parseMajorInput field starts with; empty when the number is too large to write exactly (from about 900 billion). */
 export function majorInputText(value: number): string {
-  return withoutExtraZeros(moneyInputText(Math.round(value * 10_000), ANY_CURRENCY));
+  const minor = Math.round(value * 10_000);
+  return Number.isSafeInteger(minor) ? withoutExtraZeros(moneyInputText(minor, ANY_CURRENCY)) : '';
 }

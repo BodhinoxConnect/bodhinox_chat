@@ -21,8 +21,9 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
-import { syncedAdAccountsTx } from './accounts';
+import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
 import { missingCreateScopes } from './create';
+import { moneyMatchesMeta } from './currency';
 import {
   getAdObject, isMetaThrottle, isMetaTokenInvalid, listAdObjects, metaErrorCode, updateAdObject,
   type AdObjectLevel, type MetaAdObject,
@@ -411,6 +412,14 @@ export function exceedsCap(cap: number | null, budget: { daily: number | null; l
   return false;
 }
 
+/** Whether a change to this object may be sent: a budget only where our minor units are Meta's (currency.ts). Pausing, resuming, dates and names always may. */
+async function changeMoneyMatchesTx(tx: TenantTransaction, accountId: string, objectId: string, field: AdChangeField): Promise<boolean> {
+  if (field !== 'daily_budget' && field !== 'lifetime_budget') return true;
+  const [row] = await tx.$queryRaw<{ ad_account_id: string | null }[]>`SELECT ad_account_id FROM meta_ad_objects
+    WHERE account_id=${accountId}::uuid AND object_id=${objectId}`;
+  return moneyMatchesMeta(await adAccountCurrencyTx(tx, accountId, row?.ad_account_id ?? null));
+}
+
 /** The Graph fields for one change. */
 export function changeFields(field: AdChangeField, value: string): Record<string, string> {
   return { [field]: value };
@@ -436,6 +445,7 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
           WHERE o.account_id=${actor.accountId}::uuid AND o.object_id=${input.objectId})`;
     const object = objects.find((o) => o.object_id === input.objectId);
     if (!object) throw new MetaAdsError('not_found');
+    if (!(await changeMoneyMatchesTx(tx, actor.accountId, object.object_id, input.field))) throw new MetaAdsError('currency_not_supported');
     const cap = num(connection.max_daily_budget_minor);
     const daily = num(object.daily_budget_minor);
     const lifetime = num(object.lifetime_budget_minor);
@@ -576,6 +586,8 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
     // Every earlier attempt failed before claiming a send: nothing reached Meta.
     if (lastAttempt) return { kind: 'settle', change, status: 'failed' };
     if (!metaAdsManageEnabled() || missingScopes(conn.scopes, 'manage').length) return { kind: 'settle', change, status: 'failed' };
+    // Queued before this was refused. The error column takes Meta's numeric codes only, so the screen works out the reason.
+    if (!(await changeMoneyMatchesTx(tx, accountId, change.object_id, change.field))) return { kind: 'settle', change, status: 'failed' };
     return { kind: 'send', change, token: conn.userToken, connectionId: conn.id };
   });
   if (plan.kind === 'noop') return;

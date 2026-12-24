@@ -74,7 +74,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
       const res = await authFetch('/api/meta-ads/drafts', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, id: draft.id }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error);
       const next = ((await res.json()) as { draft: AdDraftDto }).draft;
       if (action === 'duplicate') {
         setDrafts((list) => [next, ...(list ?? [])]);
@@ -83,8 +83,8 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
       }
       setDrafts((list) => list?.map((d) => (d.id === next.id ? next : d)) ?? null);
       if (action === 'recheck') toast.message(next.status === 'unknown' ? t('stillUnknown') : t('found'));
-    } catch {
-      toast.error(t('actionFailed'));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === 'currency_not_supported' ? tAds('create.errors.currency_not_supported') : t('actionFailed'));
     } finally {
       setBusy(null);
     }

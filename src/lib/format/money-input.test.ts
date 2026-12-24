@@ -87,6 +87,8 @@ describe('a number of no single currency', () => {
     }
     choose('de-DE');
     expect(majorInputText(12.5)).toBe('12,5');
+    expect(majorInputText(900_000_000_000)).toBe('900000000000');
+    for (const value of [999_999_999_999, Infinity, NaN]) expect(majorInputText(value)).toBe('');
     // Could be 1234 or 1.234.
     expect(parseMajorInput('1.234')).toBeNaN();
   });

@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { safePictureUrl } from './ad-image';
+import { useHeldPictures } from './picture-holds';
 
 export function AdVariantDialog({ source, onClose, onCreated, replace = false }: {
   source: AdDraftDto;
@@ -33,6 +34,7 @@ export function AdVariantDialog({ source, onClose, onCreated, replace = false }:
   // Not a field here: an edit keeps the running ad's own.
   const [description, setDescription] = useState<string | null>(null);
   const [image, setImage] = useState<{ hash: string; url: string | null; preview: string } | null>(null);
+  useHeldPictures([image]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -88,11 +90,11 @@ export function AdVariantDialog({ source, onClose, onCreated, replace = false }:
           headline: headline.trim() || null, description, imageHash: image.hash, imageUrl: image.url, replace,
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error);
       toast.success(t('created'));
       onCreated(((await res.json()) as { draft: AdDraftDto }).draft);
-    } catch {
-      toast.error(t('failed'));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === 'currency_not_supported' ? tAds('create.errors.currency_not_supported') : t('failed'));
     } finally {
       setBusy(false);
     }

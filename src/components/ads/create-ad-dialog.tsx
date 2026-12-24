@@ -42,6 +42,7 @@ import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
 import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
+import { useHeldPictures } from './picture-holds';
 import { AdPreview } from './ad-preview';
 import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
 import { amountText, plainAmount, startsNewAd } from './ads-shared';
@@ -108,7 +109,7 @@ const ALL_COUNTRIES = (
 const AGES = Array.from({ length: 48 }, (_, i) => 18 + i);
 const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 type Step = (typeof SECTIONS)[number];
-const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'token_invalid', 'manage_not_enabled',
+const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'currency_not_supported', 'token_invalid', 'manage_not_enabled',
   'not_connected', 'rate_limited', 'meta_error']);
 
 const HTTPS = /^https:\/\/\S+$/;
@@ -209,6 +210,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [video, setVideo] = useState<{ id: string; name: string } | null>(null);
   const [videoUploading, setVideoUploading] = useState(false);
   const [cards, setCards] = useState<Card[]>(NO_CARDS);
+  useHeldPictures([image, startFrom?.image, ...cards.map((c) => c.image)]);
   const [cardUploading, setCardUploading] = useState<number | null>(null);
   const [chosenPlacements, setPlacements] = useState<PlacementOption[]>([]);
   // Status only fits some goals; the choice is kept, so it is back when the goal is.

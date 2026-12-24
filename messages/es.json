@@ -11070,6 +11070,7 @@
       "manageNotEnabled": "Cambiar anuncios desde Bodhinox aún no está activado.",
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
+      "currencyNotSupported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
       "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
       "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
@@ -18476,6 +18477,7 @@
         "invalid_choice": "Elige una cuenta publicitaria vinculada.",
         "missing_scope": "Vuelve a conectar en Puesta en marcha para permitir crear anuncios.",
         "over_budget_cap": "El presupuesto diario supera el límite de tu espacio de trabajo.",
+        "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
         "token_invalid": "La conexión con Facebook caducó. Vuelve a conectar en Puesta en marcha.",
         "manage_not_enabled": "La creación de anuncios aún no está activada.",
         "not_connected": "Primero conecta Facebook en Puesta en marcha.",
@@ -18702,6 +18704,7 @@
         "video_error": "Meta no pudo procesar el video",
         "video_not_ready": "El video no estuvo listo a tiempo",
         "instagram_not_linked": "No hay una cuenta de Instagram vinculada a la página",
+        "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
         "other": "No se pudo crear este anuncio"
       }
     },

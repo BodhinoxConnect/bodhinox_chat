@@ -38,6 +38,7 @@ import { formatMoney } from '@/lib/format/money';
 import { moneyInputExample, moneyInputText, parseMoneyInput } from '@/lib/format/money-input';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdChangeDto, AdChangeField, AdManageView, AdObjectDto } from '@/lib/meta-ads/manage';
+import { moneyMatchesMeta } from '@/lib/meta-ads/currency';
 import { cn } from '@/lib/utils';
 
 type Edit =
@@ -68,6 +69,10 @@ const POLL_LIMIT = 30;
 
 const money = (minor: number | null, currency: string | null) =>
   minor === null ? '-' : currency && isCurrencyCode(currency) ? formatMoney(minor, currency, { locale: 'en' }) : minor.toLocaleString();
+
+/** A budget change that failed with no code from Meta, in a currency we do not send: the worker stopped it. */
+export const currencyRefused = (c: Pick<AdChangeDto, 'status' | 'field' | 'lastErrorCode'>, currency: string | null) =>
+  c.status === 'failed' && !c.lastErrorCode && (c.field === 'daily_budget' || c.field === 'lifetime_budget') && !!currency && !moneyMatchesMeta(currency);
 
 /** What a budget field starts with: the region's own decimal mark, without grouping; parseMoneyInput reads it back. */
 export const amountDraft = (minor: number | null | undefined, currency: string | null | undefined) =>
@@ -588,7 +593,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               leading={<AdsIcon icon={c.field === 'status' && c.toValue === 'PAUSED' ? Pause : CHANGE_ICONS[c.field]} />}
               name={c.objectName ?? c.objectId}
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
-              note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span> : undefined}
+              note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span>
+                : currencyRefused(c, currency) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span> : undefined}
               value={(
                 <>
                   <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'

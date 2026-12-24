@@ -11070,6 +11070,7 @@
       "manageNotEnabled": "Bodhinox에서 광고를 변경하는 기능이 아직 켜지지 않았습니다.",
       "changePending": "이 항목에 대한 변경이 이미 Meta로 전송 중입니다. 완료될 때까지 기다려 주세요.",
       "overBudgetCap": "워크스페이스의 일일 예산 한도보다 하루에 더 많이 지출하게 됩니다.",
+      "currencyNotSupported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
       "nameTaken": "이 광고 계정에 같은 이름의 타겟이 이미 있습니다.",
       "limitReached": "이 워크스페이스의 타겟 수가 한도에 도달했습니다. 먼저 하나를 삭제하세요.",
       "followupConsentRequired": "켜기 전에 양식이 WhatsApp 메시지를 안내하는지 확인해 주세요",
@@ -18476,6 +18477,7 @@
         "invalid_choice": "연결된 광고 계정을 선택하세요.",
         "missing_scope": "초기 설정에서 다시 연결해 광고 만들기를 허용하세요.",
         "over_budget_cap": "일일 예산이 워크스페이스 한도를 넘습니다.",
+        "currency_not_supported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
         "token_invalid": "Facebook 연결이 만료되었습니다. 초기 설정에서 다시 연결하세요.",
         "manage_not_enabled": "광고 만들기가 아직 켜져 있지 않습니다.",
         "not_connected": "먼저 초기 설정에서 Facebook을 연결하세요.",
@@ -18702,6 +18704,7 @@
         "video_error": "Meta가 동영상을 처리하지 못했습니다",
         "video_not_ready": "동영상이 제시간에 준비되지 않았습니다",
         "instagram_not_linked": "페이지에 연결된 Instagram 계정이 없습니다",
+        "currency_not_supported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
         "other": "이 광고를 만들 수 없었습니다"
       }
     },

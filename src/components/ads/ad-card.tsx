@@ -20,6 +20,7 @@ import { isTypedAmount, stepMoneyInput } from '@/lib/format/money-input';
 import { cn } from '@/lib/utils';
 import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
 import type { AdStart, WriterKind } from './ad-writer';
+import { useHeldPictures } from './picture-holds';
 
 export interface WrittenAd { primaryText: string; headline: string; description: string }
 
@@ -42,6 +43,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
   const [budget, setBudget] = useState('');
   /** With the ad account it was sent to: another account cannot use it. */
   const [picture, setPicture] = useState<{ account: string; image: UploadedImage } | null>(null);
+  useHeldPictures([picture?.image]);
   const [busy, setBusy] = useState<'make' | 'upload' | null>(null);
   const [editing, setEditing] = useState(false);
   const [all, setAll] = useState(false);

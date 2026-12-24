@@ -11070,6 +11070,7 @@
       "manageNotEnabled": "Changing ads from Bodhinox is not turned on yet.",
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
+      "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
       "nameTaken": "An audience with this name already exists in this ad account.",
       "limitReached": "This workspace has reached its audience limit. Remove one first.",
       "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
@@ -18476,6 +18477,7 @@
         "invalid_choice": "Choose a linked ad account.",
         "missing_scope": "Reconnect in Setup to allow creating ads.",
         "over_budget_cap": "The daily budget is above your workspace’s limit.",
+        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
         "manage_not_enabled": "Creating ads is not turned on yet.",
         "not_connected": "Connect Facebook in Setup first.",
@@ -18702,6 +18704,7 @@
         "video_error": "Meta could not process the video",
         "video_not_ready": "The video was not ready in time",
         "instagram_not_linked": "No Instagram account is linked to the Page",
+        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "other": "This ad could not be created"
       }
     },

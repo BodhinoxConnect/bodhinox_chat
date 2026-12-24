@@ -6,7 +6,7 @@ import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import type { AdObjectDto } from '@/lib/meta-ads/manage';
-import { amountDraft, narrowTree, refreshState, resultShown } from './campaigns-panel';
+import { amountDraft, currencyRefused, narrowTree, refreshState, resultShown } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -62,4 +62,13 @@ it('says when it waits for newer data, and when none came', () => {
   expect(refreshState({ from: 't1', tries: 0 }, 't1')).toBe('refreshing');
   expect(refreshState({ from: 't1', tries: 30 }, 't1')).toBe('refreshNothing');
   expect(refreshState({ from: 't1', tries: 30 }, 't2')).toBeNull();
+});
+
+it('says why the worker stopped a budget change, only where it did', () => {
+  const failed = { status: 'failed', field: 'daily_budget', lastErrorCode: null } as const;
+  expect(currencyRefused(failed, 'HUF')).toBe(true);
+  expect(currencyRefused(failed, 'INR')).toBe(false);
+  expect(currencyRefused(failed, null)).toBe(false);
+  expect(currencyRefused({ ...failed, lastErrorCode: '100' }, 'HUF')).toBe(false);
+  expect(currencyRefused({ ...failed, field: 'status' }, 'HUF')).toBe(false);
 });

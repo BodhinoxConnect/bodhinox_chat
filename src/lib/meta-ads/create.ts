@@ -24,7 +24,9 @@ import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adAccountCurrencyTx } from './accounts';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { moneyMatchesMeta } from './currency';
 import {
   AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
   createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_FORM_BUTTONS, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
@@ -390,6 +392,10 @@ async function resolveAudiencesTx(tx: TenantTransaction, accountId: string, adAc
   return { include: include.map((i) => byId.get(i)!), exclude: exclude.map((i) => byId.get(i)!) };
 }
 
+/** Whether the draft's budget and cost cap mean the same to Meta (currency.ts): the ad account's currency, else the one stored with it. */
+const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, draft: Pick<DraftRow, 'ad_account_id' | 'currency'>) =>
+  moneyMatchesMeta((await adAccountCurrencyTx(tx, accountId, draft.ad_account_id)) ?? draft.currency);
+
 /** Records the draft and queues its creation (admin). */
 export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput): Promise<AdDraftDto> {
   requireCreator(actor);
@@ -405,6 +411,7 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
     const [account] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
+    if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
     const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
     if (cap !== null && input.dailyBudgetMinor > cap) throw new MetaAdsError('over_budget_cap');
     const audiences = await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds);
@@ -600,10 +607,10 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
       const conn = await loadActiveConnectionTx(tx, accountId);
-      return { draft, step, intent: intent?.status ?? null, conn };
+      return { draft, step, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
     });
     if (!state) return;
-    const { draft, step, intent, conn } = state;
+    const { draft, step, intent, conn, moneyMatches } = state;
     const key = `adcreate:${draftId}:${step}`;
     // 'dispatching' or 'unknown': a send may have reached Meta. 'accepted': dispatchOnce returns its result.
     const claimed = intent === 'dispatching' || intent === 'unknown';
@@ -619,6 +626,9 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
         return settle(accountId, draftId, 'unknown', null);
       }
     }
+    // A draft stored before this was refused: nothing more is sent, so no ad ever runs on a wrong budget. A step Meta
+    // already accepted is still recorded first.
+    if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.
     if (lastAttempt && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'attempts_exhausted');
     if (!metaAdsManageEnabled() || missingCreateScopes(conn.scopes).length) return settle(accountId, draftId, 'failed', 'missing_scope');
@@ -887,6 +897,7 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
+    if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
     if (cap !== null && Number(source.daily_budget_minor) > cap) throw new MetaAdsError('over_budget_cap');
     const name = `${source.name} (copy)`.slice(0, 200);
@@ -948,6 +959,7 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
+    if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     if (source.status !== 'created' || !source.campaign_id || !source.adset_id) throw new MetaAdsError('invalid_choice');
     if (source.format !== 'image') throw new MetaAdsError('invalid_choice');
     if (input.replace && !source.ad_id) throw new MetaAdsError('invalid_choice');
