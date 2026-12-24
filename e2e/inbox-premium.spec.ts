@@ -156,26 +156,15 @@ test.describe('inbox premium', () => {
     await login(page, users.admin);
     await page.goto('/settings?tab=inbox');
 
-    // The hours and the time zone are saved from the page's Save bar.
+    // Time zone, the days and Save sit in separate groups of the one working-hours section.
     const card = page.getByTestId('working-hours');
     await expect(card.locator('#inbox-timezone')).toBeEditable();
     await card.locator('#inbox-timezone').fill('Asia/Kolkata');
-    await card.getByRole('option', { name: /^Asia\/Kolkata/ }).click();
     const monday = card.getByRole('switch', { name: label('Open on Monday', 'Settings.workingHours.openOn') }).first();
     if ((await monday.getAttribute('aria-checked')) !== 'true') await monday.click();
-    // A day's time pickers open under its row from its Edit button.
-    await card.getByRole('button', { name: label('Edit hours for Monday', 'Settings.workingHours.editDay') }).click();
-    // The wheels are hour, minute and AM/PM: a typed digit, Home (first) and End (last) set them.
-    for (const [name, keys, shown] of [['Opens on Monday', ['8', 'Home', 'Home'], /8:00\sAM$/], ['Closes on Monday', ['6', 'Home', 'End'], /6:00\sPM$/]] as const) {
-      const time = card.getByRole('button', { name: new RegExp(`^${name}: `) }).first();
-      await time.click();
-      const picker = page.locator('[data-slot="popover-content"]').filter({ hasText: name });
-      for (const [i, key] of keys.entries()) await picker.getByRole('spinbutton').nth(i).press(key);
-      await expect(time).toHaveText(shown);
-      await picker.getByRole('button', { name: 'Done', exact: true }).click();
-      await expect(picker).toHaveCount(0);
-    }
-    await page.getByRole('button', { name: label('Save', 'SettingsRedesign.saveBar.save'), exact: true }).click();
+    await card.getByLabel(label('Opens on Monday', 'Settings.workingHours.opensAt')).first().fill('08:00');
+    await card.getByLabel(label('Closes on Monday', 'Settings.workingHours.closesAt')).first().fill('18:00');
+    await card.getByRole('button', { name: label('Save', 'Settings.workingHours.save') }).click();
 
     const db = await testDatabase();
     try {
