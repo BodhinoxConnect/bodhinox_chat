@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-9);
 const ID = { adAccount: `51${seed}`, page: `53${seed}`, camp: `54${seed}`, set: `55${seed}`, ad: `56${seed}`, video: `57${seed}` };
 const graph = vi.hoisted(() => ({
-  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(),
+  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(), reach: vi.fn(),
 }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
@@ -26,12 +26,13 @@ vi.mock('./graph', async (original) => ({
   createCreative: graph.createCreative,
   createAd: graph.createAd,
   getVideoStatus: graph.video,
+  getReachEstimate: graph.reach,
   findCreatedByName: vi.fn(async () => []),
 }));
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { finishConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
-import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, requestAdVariant } from './create';
+import { duplicateAdDraft, estimateAdReach, handleAdCreateJob, parseAdCreateInput, parseAdReachInput, requestAdCreate, requestAdVariant, getAdDraftSetup } from './create';
 import { handleAdObjectsSyncJob } from './manage';
 import { createAdRule, deleteAdRule, handleAdRulesJob, listAdRules, setAdRuleEnabled } from './rules';
 
@@ -143,9 +144,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect(graph.createCampaign).toHaveBeenCalledTimes(1);
     expect((await draftRow(copy.id)).status).toBe('created');
 
-    const source = await draftRow(created);
-    const variant = await requestAdVariant(asA, { sourceId: created, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
-    expect(variant.variantOf).toBe(created);
+    // Only an image ad takes a variant (the copy carries one image).
+    const image = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: image.id }, attempt);
+    const source = await draftRow(image.id);
+    const variant = await requestAdVariant(asA, { sourceId: image.id, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
+    expect(variant.variantOf).toBe(image.id);
     expect(await draftRow(variant.id)).toMatchObject({ step: 'creative', campaign_id: source.campaign_id, adset_id: source.adset_id });
     vi.clearAllMocks();
     makeAll();
@@ -158,6 +162,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const queued = await requestAdCreate(asA, input());
     expect(await failure(requestAdVariant(asA, { sourceId: queued.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false })))
       .toBe('invalid_choice');
+  });
+
+  it('keeps the cost cap on a copy, and never turns a video ad into an image one', async () => {
+    const capped = await requestAdCreate(asA, input({ bidCapMinor: 1000 }));
+    const copy = await duplicateAdDraft(asA, capped.id);
+    const cap = async (id: string) => String((await owner.query('SELECT bid_cap_minor FROM meta_ad_drafts WHERE id=$1', [id])).rows[0].bid_cap_minor);
+    expect(await cap(copy.id)).toBe('1000');
+    const video = await requestAdCreate(asA, input({ format: 'video', videoId: ID.video }));
+    await owner.query("UPDATE meta_ad_drafts SET status='created', step='done', campaign_id=$2, adset_id=$3, ad_id=$4 WHERE id=$1", [video.id, ID.camp, ID.set, ID.ad]);
+    expect(await failure(requestAdVariant(asA, { sourceId: video.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: true })))
+      .toBe('invalid_choice');
+  });
+
+  it('reads an earlier ad to start from: admins of the same workspace only', async () => {
+    const source = await requestAdCreate(asA, input());
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ kind: 'whatsapp', format: 'image' });
+    expect(await failure(getAdDraftSetup(viewer, source.id))).toBe('forbidden');
+    expect(await failure(getAdDraftSetup(asB, source.id))).toBe('not_found');
   });
 
   const object = (over: Record<string, unknown> = {}) => ({
@@ -311,6 +333,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect((await listAdsWithInsights(viewer, { level: 'ad', ...range })).rows.find((r) => r.id === ID.ad)?.revenue).toBeNull();
     expect((await getAdsOverview(viewer, range)).revenueByCurrency).toEqual([]);
     expect((await getAdsOverview(asB, range)).revenueByCurrency).toEqual([]);
+  });
+
+  it("sizes an audience for admins of the linked ad account only, and never with another workspace's audience", async () => {
+    graph.reach.mockResolvedValue({ low: 1000, high: 2000 });
+    const who = (over: Record<string, unknown> = {}) => parseAdReachInput({ adAccountId: ID.adAccount, countries: ['IN'], ...over })!;
+    const audienceFor = async (accountId: string, userId: string, name: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$1 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, ID.adAccount, name, metaId, userId])).rows[0].id as string;
+    expect(await failure(estimateAdReach(asB, who()))).toBe('not_connected');
+    await startConnection(asB, 'login-token');
+    const [own, foreign] = [await audienceFor(accountA, adminA, 'Reach A', nextId()), await audienceFor(accountB, adminB, 'Reach B', nextId())];
+
+    expect(await failure(estimateAdReach(viewer, who()))).toBe('forbidden');
+    expect(await failure(estimateAdReach(asA, who({ adAccountId: '999' })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ audienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ excludedAudienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(graph.reach).not.toHaveBeenCalled();
+
+    expect(await estimateAdReach(asA, who({ audienceIds: [own] }))).toEqual({ low: 1000, high: 2000 });
+    expect(graph.reach).toHaveBeenCalledTimes(1);
+    expect(graph.reach.mock.calls[0][0]).toBe(ID.adAccount);
+    expect(graph.reach.mock.calls[0][2].audienceIds).toEqual([expect.stringMatching(/^\d+$/)]);
   });
 
   it('the app role cannot write rules or their actions', async () => {

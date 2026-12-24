@@ -7815,7 +7815,8 @@
         "dataset": "Dataset {id}",
         "saved": "Conversions API settings saved",
         "saveNumber": "Save number",
-        "dealEvents": "Send lead stages: a lead opened counts as a qualified lead and a lead won as a Purchase (its value), for contacts who came from an ad."
+        "dealEventsTitle": "Report lead stages",
+        "dealEventsHint": "Sends opened and won leads from ads to Meta."
       },
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect Meta ads? Lead ads stop arriving and no more conversions are sent. Stored results and leads are kept.",
@@ -7842,7 +7843,10 @@
       "sdkFailed": "Could not load Facebook login. Allow pop-ups and facebook.com, then try again.",
       "loginCancelled": "Facebook login was cancelled.",
       "leadsNotSubscribed": "Lead ads are not subscribed for this Page yet. Disconnect and connect again to retry.",
-      "lastError": "Last Meta error code: {code}"
+      "lastError": "Last Meta error code: {code}",
+      "reconnect": "Reconnect",
+      "reconnectConfirm": "Reconnect to Facebook?",
+      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept."
     },
     "zoom": {
       "title": "Zoom meetings",
@@ -15453,6 +15457,11 @@
     },
     "orderEdit": {
       "balanceLinkDescription": "Balance for order {reference}"
+    },
+    "filters": {
+      "title": "Filters",
+      "clear": "Clear filters",
+      "remove": "Remove {name}"
     }
   },
   "Payments": {
@@ -17975,9 +17984,8 @@
   "Ads": {
     "title": "Ads",
     "description": "Click-to-WhatsApp ads, lead ads and conversions reported to Meta.",
-    "createInAdsManager": "Create a click-to-WhatsApp ad in Ads Manager",
+    "createInAdsManager": "Add ad on Meta",
     "retarget": "Retarget",
-    "broadcastLeads": "Broadcast to these leads",
     "exportCsv": "Export CSV",
     "loadFailed": "Could not load ads data.",
     "retry": "Retry",
@@ -17989,11 +17997,13 @@
       "leads": "Leads",
       "conversions": "Conversions",
       "campaigns": "Campaigns",
-      "overview": "Overview",
       "audiences": "Audiences",
       "rules": "Rules",
       "automation": "Automation",
-      "forms": "Forms"
+      "forms": "Forms",
+      "results": "Results",
+      "setup": "Setup",
+      "agent": "Ads agent"
     },
     "table": {
       "level": "Show",
@@ -18016,7 +18026,7 @@
       "from": "From",
       "to": "To",
       "syncFailed": "Could not queue a sync. Try again.",
-      "retargetSaved": "Segment saved. Choose it as the audience of a broadcast.",
+      "retargetSaved": "Segment saved. Choose it as the audience of a campaign.",
       "openDetails": "Open details for {name}",
       "adset": "Ad set",
       "levelAdset": "Ad sets",
@@ -18044,8 +18054,23 @@
         "impressions": "How many times the ad was shown, counting repeats.",
         "results": "What the ad was bought for: chats, leads, link clicks or purchases.",
         "costPerResult": "Spend divided by results. Lower is better.",
-        "roas": "Return on ad spend: revenue from ad clicks divided by spend. 2.0x means 2 earned for every 1 spent."
-      }
+        "roas": "Return on ad spend: revenue from ad clicks divided by spend. 2.0x means 2 earned for every 1 spent.",
+        "costPerClick": "Spend divided by clicks. Lower is better.",
+        "cpm": "What you pay for your ad to be shown 1,000 times.",
+        "frequency": "How many times each person saw the ad, on average."
+      },
+      "search": "Search by name",
+      "searchEmpty": "Nothing matches this search.",
+      "costPerClick": "Cost per click",
+      "autoReply": "WhatsApp reply",
+      "autoReplyName": "Reply to ad: {ad}",
+      "autoReplyFailed": "Could not create the WhatsApp reply. Try again.",
+      "retargetName": "Clicked {name}",
+      "cpm": "Cost per 1,000 views",
+      "frequency": "Frequency",
+      "linkClicks": "Link clicks",
+      "statusAll": "All statuses",
+      "statusOther": "Ended or other"
     },
     "leads": {
       "empty": "No leads yet.",
@@ -18068,7 +18093,7 @@
       "deleteLead": "Delete lead",
       "deleteConfirm": "Delete this lead and its answers? This cannot be undone.",
       "deleted": "Lead deleted",
-      "notOptedIn": "Leads are not opted in to WhatsApp automatically. Broadcasts to them use templates and respect opt-outs.",
+      "notOptedIn": "Leads are not opted in to WhatsApp automatically. Campaigns to them use templates and respect opt-outs.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
       "segmentFailed": "Could not create a segment for these leads.",
@@ -18113,6 +18138,15 @@
           "outcome_unknown": "it may have arrived; check Needs review in Settings",
           "error": "something went wrong on our side; nothing was sent"
         }
+      },
+      "openContact": "Open contact",
+      "campaignNarrowed": "A campaign goes to everyone who sent the form. Clear the ad and date filters to send one.",
+      "emptyHelp": "Answers to your Meta lead forms show up here.",
+      "noMatch": "No leads match these filters",
+      "newLead": "New lead",
+      "statusHelp": {
+        "pending": "Getting the answers from Facebook",
+        "failed": "Facebook did not send the answers. They are still in Meta’s Leads Center."
       }
     },
     "conversions": {
@@ -18140,7 +18174,8 @@
         "payment_link": "Payment link",
         "order": "Order",
         "form": "Form",
-        "flow": "Flow"
+        "flow": "Flow",
+        "deal": "Lead"
       },
       "reviewTitle": "Outcome unknown",
       "reviewHelp": "Meta did not confirm these events, so they are never re-sent automatically. Check Events Manager, then record what happened.",
@@ -18168,13 +18203,17 @@
         "OrderCreated": "Order created"
       },
       "loadMore": "Load more",
-      "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here."
+      "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here.",
+      "reviewCount": "{count, plural, one {# conversion needs your answer} other {# conversions need your answer}}",
+      "reviewCountMore": "More than {count} conversions need your answer",
+      "search": "Search by contact or event",
+      "searchLoaded": "Nothing matches in the events loaded so far.",
+      "noneWithStatus": "No events have this status."
     },
-    "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
-    "openSettings": "Open Settings > Ads",
+    "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Setup.",
     "manage": {
       "manageOff": "You can see your campaigns here. Pausing, resuming and changing budgets from Bodhinox turns on once Meta approves ad management for this app.",
-      "missingScopes": "Reconnect your ad account in Settings → Ads to allow ad management (missing: {scopes}).",
+      "missingScopes": "<link>Reconnect your ad account</link> to allow ad management (missing: {scopes}).",
       "syncedAt": "Updated {time}",
       "neverSynced": "Not loaded from Meta yet",
       "capIs": "Daily budget cap: {amount}",
@@ -18183,7 +18222,7 @@
       "refresh": "Refresh",
       "refreshQueued": "Refreshing from Meta. This takes a minute.",
       "unknownTitle": "Meta's answer was unclear",
-      "unknownHelp": "These changes may or may not have reached Meta. Check again, or look in Ads Manager and dismiss.",
+      "unknownHelp": "These changes may or may not have reached Meta. Check again, or look in Meta Ads Manager and dismiss.",
       "changeLine": "{name}: {field} {from} → {to}",
       "recheck": "Check with Meta",
       "recheckApplied": "Meta shows the change. It is applied.",
@@ -18244,8 +18283,8 @@
       "resume": "Resume",
       "pause": "Pause",
       "sendChange": "Send change",
-      "collapse": "Collapse",
-      "expand": "Expand",
+      "collapse": "Collapse {name}",
+      "expand": "Expand {name}",
       "more": "More actions",
       "changeDaily": "Change daily budget",
       "changeLifetime": "Change total budget",
@@ -18264,11 +18303,21 @@
         "MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP": "Messaging apps"
       },
       "reviewReason": "Meta: {reason}",
-      "emptyBody": "Campaigns made here or in Ads Manager show up after the next sync."
+      "emptyBody": "Campaigns made here or in Meta Ads Manager show up after the next sync.",
+      "endDate": "End date",
+      "noEndDate": "There is no end date now.",
+      "metaRefused": "Meta did not accept it (code {code})",
+      "otherAccount": "In another ad account",
+      "inAccount": "In {account}",
+      "leads30": "Leads (30 days)",
+      "linkClicks30": "Link clicks (30 days)",
+      "purchases30": "Purchases (30 days)",
+      "refreshing": "Refreshing…",
+      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes."
     },
-    "openAdsManager": "Open Ads Manager",
-    "createAd": "Create ad",
-    "createNeedsScopes": "To create ads from Bodhinox, reconnect in Settings > Ads and allow: {scopes}.",
+    "openAdsManager": "Open Meta Ads Manager",
+    "createAd": "Add ad",
+    "createNeedsScopes": "To create ads from Bodhinox, reconnect in Setup and allow: {scopes}.",
     "toolbar": {
       "account": "Ad account",
       "allAccounts": "All ad accounts",
@@ -18293,9 +18342,7 @@
       "clicks": "{count, plural, =1 {# click} other {# clicks}}",
       "conversations": "Conversations started",
       "inBodhinox": "{count, plural, =1 {# chat seen in Bodhinox} other {# chats seen in Bodhinox}}",
-      "costPerConversation": "Cost per conversation",
       "leads": "Leads",
-      "costPer": "{value} per lead",
       "linkClicks": "Link clicks",
       "cpm": "CPM {value}",
       "empty": "No ad results yet for this range. Figures appear after the hourly sync once your ads have run.",
@@ -18313,10 +18360,9 @@
       "platformsHint": "Share of impressions by platform",
       "noPlatforms": "No platform split yet.",
       "platform": "Platform",
-      "results": "Results",
       "topCampaigns": "Top campaigns by spend",
       "noCampaigns": "No campaign spend in this range.",
-      "campaignResults": "{results, plural, =1 {# result} other {# results}} · {cost} each",
+      "campaignResults": "{results, plural, =1 {# chat or lead} other {# chats and leads}} · {cost} each",
       "syncedAt": "Updated {time}",
       "neverSynced": "Not synced yet",
       "revenue": "Revenue from ads",
@@ -18325,7 +18371,13 @@
       "roasValue": "{value}×",
       "roasHint": "Revenue ÷ amount spent",
       "changeUp": "▲ {value}% vs previous period",
-      "changeDown": "▼ {value}% vs previous period"
+      "changeDown": "▼ {value}% vs previous period",
+      "moreMetrics": "More metrics",
+      "fewerMetrics": "Fewer metrics",
+      "performance": "Performance",
+      "trendMixed": "Your ad accounts use different currencies. Choose one account above to see spend by day.",
+      "reachOneAccount": "Choose one ad account to see reach",
+      "chatsAndLeads": "Chats and leads"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -18337,16 +18389,16 @@
       "unknown": "Other"
     },
     "create": {
-      "title": "Create an ad",
+      "title": "Add an ad",
       "description": "Make a new ad on Meta from Bodhinox.",
       "descriptionPage": "Make a new ad that runs from your Page {page}.",
       "steps": {
-        "goal": "Goal",
-        "audience": "Audience & budget",
-        "ad": "Ad",
+        "goal": "Ad type",
+        "audience": "People and budget",
+        "ad": "Your ad",
         "review": "Review"
       },
-      "goal": "Goal",
+      "goal": "What should the ad do?",
       "kinds": {
         "whatsapp": {
           "title": "WhatsApp chats",
@@ -18367,13 +18419,16 @@
         "messenger": {
           "title": "Messenger chats",
           "body": "People tap the ad to message your Facebook Page on Messenger."
+        },
+        "status": {
+          "title": "WhatsApp Status",
+          "body": "A full-screen ad between people’s Status updates. A tap starts a WhatsApp chat with you."
         }
       },
       "adAccount": "Ad account",
       "instagramNote": "Your Facebook Page needs an Instagram professional account linked to it.",
-      "whatsappNote": "Your Facebook Page needs your WhatsApp Business number linked to it (Page settings > Linked accounts).",
+      "whatsappNote": "First link your WhatsApp Business number to your Facebook Page (Page settings > Linked accounts).",
       "name": "Name",
-      "namePlaceholder": "Diwali offer – WhatsApp",
       "dailyBudget": "Daily budget ({currency})",
       "budgetInvalid": "Enter an amount above 0.",
       "gender": "Gender",
@@ -18385,11 +18440,8 @@
       "start": "Starts",
       "end": "Ends (optional)",
       "endHint": "At least one day after the start. Leave empty to run until you pause it.",
-      "ageMin": "Minimum age",
-      "ageMax": "Maximum age",
       "countries": "Countries",
       "removeCountry": "Remove {country}",
-      "countryPlaceholder": "Code, e.g. IN",
       "primaryText": "Primary text",
       "primaryTextPlaceholder": "What should people know? Keep it short and clear.",
       "headline": "Headline (optional)",
@@ -18413,20 +18465,20 @@
       "schedule": "Schedule",
       "noEnd": "no end date",
       "audience": "Audience",
-      "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Create paused” makes it without spending; turn it on later in Campaigns.",
+      "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Save paused” saves it without spending; turn it on later in Campaigns.",
       "next": "Next",
-      "createPaused": "Create paused",
+      "createPaused": "Save paused",
       "publish": "Publish",
       "publishedToast": "Your ad is being created and sent for review.",
       "createdToast": "Your ad is being created (paused).",
       "errors": {
         "invalid_request": "Check the details and try again.",
         "invalid_choice": "Choose a linked ad account.",
-        "missing_scope": "Reconnect in Settings > Ads to allow creating ads.",
+        "missing_scope": "Reconnect in Setup to allow creating ads.",
         "over_budget_cap": "The daily budget is above your workspace’s limit.",
-        "token_invalid": "The Facebook connection expired. Reconnect in Settings > Ads.",
+        "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
         "manage_not_enabled": "Creating ads is not turned on yet.",
-        "not_connected": "Connect Meta ads in Settings > Ads first.",
+        "not_connected": "Connect Facebook in Setup first.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "meta_error": "Meta did not accept this. Try again in a moment.",
         "generic": "Something went wrong. Try again."
@@ -18471,7 +18523,7 @@
         "help": "Two to ten cards. People swipe through them; square images work best."
       },
       "placements": {
-        "title": "Placements",
+        "title": "Where your ad shows",
         "automatic": "Automatic",
         "facebook": "Facebook",
         "instagram": "Instagram",
@@ -18480,7 +18532,17 @@
         "whatsapp_status": "WhatsApp Status",
         "automaticHelp": "Meta shows the ad wherever it performs best (recommended).",
         "manualHelp": "The ad runs only where you chose. Messenger and Audience Network also run on Facebook.",
-        "statusHelp": "WhatsApp Status also needs Instagram Stories, so Bodhinox adds it. Status ads do not run in the EU or UK."
+        "statusHelp": "WhatsApp Status also needs Instagram Stories, so Bodhinox adds it. Status ads do not run in the EU or UK.",
+        "statusOnly": "WhatsApp Status and Instagram Stories",
+        "statusOnlyHelp": "Meta always runs the two together, so an ad cannot be in Status alone.",
+        "manual": "Choose the places",
+        "statusNotIn": "Status ads do not show in: {countries}.",
+        "statusTips": {
+          "shape": "Use a tall picture or video (9:16, at least 720 × 1280).",
+          "video": "Keep videos under 3 minutes and put any words in the video: captions do not show.",
+          "where": "Meta is adding Status ads account by account, so yours may not have them yet. They do not run in the EU or UK."
+        },
+        "statusAges": "WhatsApp often does not know a person’s age, so a narrower age range can make your ad reach far fewer people on Status."
       },
       "targeting": {
         "places": "Cities and regions",
@@ -18516,7 +18578,7 @@
         "imagePrompt": "Image description",
         "imagePromptPlaceholder": "e.g. Brass diya lamps on a festive table with marigolds",
         "generateImage": "Generate image",
-        "imageHelp": "Square, no text in the image. Uses your AI plan.",
+        "imageHelp": "No text in the image. Uses your AI plan. Tall is best for Status and Stories.",
         "errors": {
           "ai_not_configured": "Set up an AI provider in AI → Setup first.",
           "image_not_supported": "Your AI provider cannot make images. Use Gemini or OpenAI.",
@@ -18525,10 +18587,20 @@
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
           "generic": "That did not work. Try again."
+        },
+        "shape": "Image shape",
+        "shapes": {
+          "square": "Square",
+          "portrait": "Portrait",
+          "tall": "Tall"
+        },
+        "tone": "Tone",
+        "tones": {
+          "direct": "Direct",
+          "warm": "Warm",
+          "urgent": "Urgent"
         }
       },
-      "moreTargeting": "More targeting",
-      "moreTargetingHint": "Audiences, places, interests, languages, placements",
       "moreTargetingCount": "{count, plural, one {# choice} other {# choices}}",
       "messengerNote": "Messenger chats arrive in your Facebook Page inbox. Bodhinox does not show Messenger conversations yet.",
       "page": "Facebook Page",
@@ -18539,9 +18611,46 @@
       "bidCapPlain": "Cost cap per result",
       "bidCapHelp": "Meta tries to keep the average cost per result at or under this. Leave empty for the lowest cost.",
       "bidCapInvalid": "Enter an amount above zero and no higher than the daily budget.",
-      "newForm": "New form",
+      "newForm": "Add form",
       "sectionDone": "Done",
-      "finishSections": "Complete steps 1–3 to create the ad."
+      "totalSpend": "About {total} in total over {days, plural, one {# day} other {# days}}.",
+      "reach": {
+        "title": "Audience size",
+        "check": "Check size",
+        "range": "About {low} to {high} people.",
+        "none": "Meta has no size for this audience. The ad can still run."
+      },
+      "missing": {
+        "account": "Choose an ad account.",
+        "budget": "Add a daily budget to continue.",
+        "country": "Add a country to continue.",
+        "dates": "Check the dates.",
+        "cap": "Check the cost cap under More options.",
+        "text": "Write the ad text to continue.",
+        "link": "Add a website address that starts with https://.",
+        "form": "Choose a form to continue.",
+        "image": "Add an image to continue.",
+        "video": "Add a video and its thumbnail to continue.",
+        "cards": "Add an image to every card to continue.",
+        "cardLink": "Card links must start with https://."
+      },
+      "stepsLabel": "Steps",
+      "back": "Back",
+      "goalPlain": "Ad type",
+      "age": "Age",
+      "ageFrom": "Youngest age",
+      "ageTo": "Oldest age",
+      "ageJoin": "to",
+      "addCountry": "Add a country",
+      "peopleTitle": "Who sees it",
+      "budgetTitle": "Budget and dates",
+      "moreOptions": "More options",
+      "moreAudienceHint": "Cities, interests, languages, cost cap",
+      "moreAdHint": "Description, phone number, first message",
+      "moreAdHintShort": "Description",
+      "nameHelp": "Only your team sees this name.",
+      "fromLibrary": "Media library",
+      "peopleAsked": "You asked for: {people}. Choose the age, gender and places below."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -18552,7 +18661,8 @@
         "whatsapp": "WhatsApp chats",
         "instagram_direct": "Instagram messages",
         "lead_form": "Leads",
-        "website": "Website visits"
+        "website": "Website visits",
+        "messenger": "Messenger chats"
       },
       "perDay": "{amount} a day",
       "making": "Creating: {step}",
@@ -18563,25 +18673,37 @@
         "ad": "ad",
         "done": "done"
       },
-      "createdLive": "Created · in review",
+      "createdLive": "Sent to Meta",
       "createdPaused": "Created · paused",
-      "failed": "Failed ({code})",
       "status": {
         "queued": "Queued",
         "created": "Created",
         "failed": "Failed",
         "unknown": "Needs a check",
-        "discarded": "Discarded"
+        "discarded": "Removed"
       },
-      "openInAdsManager": "Ads Manager",
+      "openInAdsManager": "Meta Ads Manager",
       "recheck": "Re-check",
-      "discard": "Discard",
-      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Ads Manager and discard it.",
+      "discard": "Remove",
+      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Meta Ads Manager and remove it.",
       "duplicate": "Duplicate",
       "duplicated": "Copy queued (paused).",
       "variant": "A/B variant",
       "variantBadge": "Variant",
-      "edit": "Edit"
+      "edit": "Edit",
+      "empty": "No ads made here yet",
+      "emptyBody": "Ads you create in Bodhinox show up here.",
+      "failedWhy": "Meta did not accept this ad (code {code})",
+      "tryAgain": "Edit and try again",
+      "failedReasons": {
+        "not_connected": "Your Meta account is not connected",
+        "missing_scope": "Meta permission is missing, reconnect",
+        "attempts_exhausted": "We tried several times without success",
+        "video_error": "Meta could not process the video",
+        "video_not_ready": "The video was not ready in time",
+        "instagram_not_linked": "No Instagram account is linked to the Page",
+        "other": "This ad could not be created"
+      }
     },
     "accounts": {
       "title": "Ad accounts",
@@ -18607,7 +18729,7 @@
     "audiences": {
       "title": "Audiences",
       "description": "Turn a contact segment into a Meta audience to retarget customers or find people like them.",
-      "new": "New audience",
+      "new": "Add audience",
       "emptyTitle": "No audiences yet",
       "emptyBody": "Create one from a contact segment (for example \"Paid customers\"). Bodhinox keeps it up to date, and you can build a lookalike from it.",
       "fromSegment": "Customer list from “{segment}”",
@@ -18628,18 +18750,18 @@
       "makeLookalike": "Make lookalike",
       "recheck": "Re-check",
       "remove": "Remove {name}",
-      "stillUnknown": "Still not found at Meta. Look in Ads Manager, then remove it if it is not there.",
+      "stillUnknown": "Still not found at Meta. Look in Meta Ads Manager, then remove it if it is not there.",
       "found": "Found at Meta. Uploading now.",
       "actionFailed": "That did not work. Try again.",
       "created": "Audience created. Uploading to Meta…",
       "acceptTerms": "Accept the terms",
-      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Ads Manager.",
-      "privacy": "Phone numbers and emails are hashed (SHA-256) before they leave Bodhinox. Blocked and opted-out contacts are never uploaded.",
+      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Meta Ads Manager.",
+      "privacy": "Phone numbers and emails are scrambled before they leave Bodhinox, so Meta can only match people it already knows. Blocked and opted-out contacts are never uploaded.",
       "errors": {
         "terms_not_accepted": "This ad account has not accepted Meta’s Custom Audience terms.",
         "segment_missing": "The segment was deleted. Remove this audience or make a new one.",
         "empty_segment": "The segment has no contacts with a phone or email right now, so Meta kept the last upload.",
-        "missing_scope": "Reconnect Meta in Settings → Ads to allow ad management.",
+        "missing_scope": "Reconnect in Setup to allow ad management.",
         "not_connected": "Meta is not connected.",
         "origin_missing": "The source audience is missing.",
         "attempts_exhausted": "Meta did not answer after several tries.",
@@ -18647,9 +18769,8 @@
         "limit_reached": "You have reached the audience limit (50).",
         "generic": "Meta refused it (code {code})."
       },
-      "newTitle": "New audience from a segment",
-      "newDescription": "Contacts in the segment are uploaded to Meta (hashed) and kept in sync every 6 hours.",
-      "newLookalikeTitle": "New lookalike audience",
+      "newDescription": "The contacts in the segment are sent to Meta and updated every 6 hours.",
+      "newLookalikeTitle": "Add lookalike audience",
       "newLookalikeDescription": "Meta finds people similar to “{name}”.",
       "segment": "Segment",
       "chooseSegment": "Choose a segment",
@@ -18664,24 +18785,24 @@
       "lookalikeName": "{name} · lookalike {percent}%",
       "autoSyncHelp": "Keep it in sync every 6 hours",
       "cancel": "Cancel",
-      "create": "Create audience",
+      "create": "Add audience",
       "source": "Who to reach",
       "sources": {
         "contacts": {
           "title": "Your contacts",
-          "body": "A contact segment, uploaded hashed and kept in sync."
+          "body": "People in one of your contact segments."
         },
         "page": {
-          "title": "Facebook Page engagers",
-          "body": "People who engaged with your connected Page."
+          "title": "People active on your Page",
+          "body": "They liked, commented on or messaged your Facebook Page."
         },
         "instagram": {
-          "title": "Instagram engagers",
-          "body": "People who engaged with the Page's Instagram account."
+          "title": "People active on your Instagram",
+          "body": "They liked, commented on or messaged the Instagram account of your Page."
         },
         "pixel": {
           "title": "Website visitors",
-          "body": "People your Meta pixel saw on your website."
+          "body": "People who visited your website, counted by your Meta pixel (Meta’s tracking code)."
         }
       },
       "pixel": "Meta pixel ID",
@@ -18689,15 +18810,19 @@
       "retention": "Include people from the last",
       "days": "{days} days",
       "ruleOf": {
-        "page": "Facebook Page engagers · {days} days",
-        "instagram": "Instagram engagers · {days} days",
+        "page": "Active on your Page · {days} days",
+        "instagram": "Active on your Instagram · {days} days",
         "pixel": "Website visitors · {days} days"
       },
-      "newRuleTitle": "New audience",
-      "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox."
+      "newRuleDescription": "Meta keeps this audience up to date itself. Nothing is uploaded from Bodhinox.",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
+      "removeAction": "Remove",
+      "needsAttention": "Needs your attention",
+      "others": "Your other audiences"
     },
     "variant": {
-      "title": "New A/B variant",
+      "title": "Add A/B variant",
       "description": "A second ad with a different image and text in the ad set of “{name}”. Meta shares the budget and favours the better one.",
       "name": "Name",
       "primaryText": "Primary text",
@@ -18710,7 +18835,7 @@
       "created": "Variant queued.",
       "failed": "That did not work. Try again.",
       "cancel": "Cancel",
-      "create": "Create variant",
+      "create": "Add variant",
       "editTitle": "Edit ad",
       "editDescription": "A new version of “{name}” with new text or image. The current ad is paused once the new one is live (Meta does not change a running ad in place).",
       "editCreate": "Make new version"
@@ -18718,7 +18843,7 @@
     "rules": {
       "title": "Automated rules",
       "description": "Checked every hour against your ad results. Each ad is acted on at most once a day per rule.",
-      "new": "New rule",
+      "new": "Add rule",
       "emptyTitle": "No rules yet",
       "emptyBody": "For example: pause any ad set whose cost per result is above 200 over the last 3 days.",
       "sentence": "{action} any active {level} when {metric} is {operator} {threshold} over the last {days, plural, one {day} other {# days}}.",
@@ -18754,11 +18879,11 @@
         "lt": "below"
       },
       "outcomes": {
-        "queued": "Pausing",
+        "queued": "Pause sent",
         "notified": "Alerted",
         "skipped": "Could not pause"
       },
-      "newTitle": "New rule",
+      "newTitle": "Add rule",
       "newDescription": "Pick what to watch and what to do.",
       "name": "Name",
       "namePlaceholder": "Stop expensive ad sets",
@@ -18769,11 +18894,17 @@
       "percent": "Percent",
       "amount": "Amount",
       "over": "Over the last",
-      "days": "{days, plural, one {day} other {# days}}",
+      "days": "{days, plural, one {# day} other {# days}}",
       "minSpend": "After spending at least",
       "currencyHelp": "Amounts are in each ad account’s own currency.",
       "cancel": "Cancel",
-      "create": "Create rule"
+      "create": "Add rule",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Bodhinox stops checking it. Ads it already paused stay paused.",
+      "deleteAction": "Delete",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)",
+      "alertMe": "Alert me"
     },
     "preview": {
       "title": "Preview",
@@ -18797,7 +18928,6 @@
       "manage": "Manage"
     },
     "moreActions": "More actions",
-    "conversionsTitle": "Conversions sent to Meta",
     "conversionsBlurb": "Leads and purchases from your chats, reported back to Meta so it finds people like your customers.",
     "setup": {
       "title": "Finish setting up ads",
@@ -18832,7 +18962,7 @@
         },
         "page": {
           "title": "Choose a Facebook Page",
-          "hint": "New ads run from this Page.",
+          "hint": "New ads run from this Page. For ads that open WhatsApp, also link your WhatsApp number to this Page in its Facebook settings.",
           "action": "Choose"
         },
         "manage": {
@@ -18844,6 +18974,31 @@
           "hint": "Reconnect Meta and allow managing ads and the Page's ads.",
           "action": "Reconnect"
         }
+      },
+      "allDone": "Ads are set up",
+      "page": {
+        "connect": "Connect your Facebook account",
+        "connectHint": "Bodhinox reads your ad results, leads and conversions through it. When Facebook asks, allow all your businesses and Pages.",
+        "account": "Choose your ad account",
+        "accountHint": "New ads run from this account and Meta bills it.",
+        "page": "Choose your Facebook Page",
+        "pageHint": "New ads run from this Page.",
+        "pageChange": "New ads run from this Page. To use another one, disconnect and connect again.",
+        "refresh": "Refresh list",
+        "terms": "Accept the lead form terms",
+        "termsHint": "Facebook asks for this once per Page before lead form ads can run. Bodhinox cannot see whether it is done.",
+        "termsAction": "Open on Facebook",
+        "number": "Link your WhatsApp number",
+        "numberHint": "{count, plural, one {Chats from your ads arrive on this number. Link it} other {Chats from your ads arrive on these numbers. Link them}} to your Page too, in the Page’s settings on Facebook.",
+        "numberAction": "Connect a number",
+        "numberChange": "Manage",
+        "allowed": "Allowed",
+        "allowedHint": "You can make, pause and edit ads from Bodhinox.",
+        "create": "Create your ad",
+        "createHint": "Start getting chats and leads from Facebook and Instagram.",
+        "expired": "Facebook access expired. Results and leads are no longer updated.",
+        "noAccounts": "This Facebook account has no ad account yet. Make one in Meta Business Settings, then refresh the list.",
+        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list."
       }
     },
     "loading": "Loading",
@@ -18878,10 +19033,11 @@
       "empty": "No results in this range.",
       "note": "Results count chats, leads and purchases together. Meta hides very small groups.",
       "errors": {
-        "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
+        "token_invalid": "The Meta login has expired. <link>Reconnect in Setup</link>.",
         "rate_limited": "Meta is busy. Try again in a minute.",
-        "not_connected": "Connect Meta in Settings > Ads first."
-      }
+        "not_connected": "<link>Connect Meta in Setup</link> first."
+      },
+      "onlyAccount": "This shows {account} only. Choose another ad account above to see its people."
     },
     "quality": {
       "title": "From ad to customer",
@@ -18902,9 +19058,9 @@
       }
     },
     "setups": {
-      "startFrom": "Start from a saved setup",
+      "startFrom": "Start from a setup or an earlier ad",
       "choose": "Choose…",
-      "applied": "Setup filled in. Add the image and check the rest.",
+      "applied": "Filled in. Check each step before you publish.",
       "name": "Setup name",
       "namePlaceholder": "Save this setup as…",
       "save": "Save setup",
@@ -18913,10 +19069,17 @@
         "name_taken": "A setup with that name already exists.",
         "limit_reached": "You have 50 saved setups. Delete one first.",
         "generic": "Could not save the setup."
-      }
+      },
+      "groupSaved": "Saved setups",
+      "groupEarlier": "Earlier ads",
+      "audiencesGone": "Filled in, but some audiences are gone or belong to another ad account. Check who sees the ad.",
+      "earlierFailed": "Could not open that ad. Try again.",
+      "language": "Language {id}",
+      "sameVideo": "Video from the earlier ad",
+      "otherCurrency": "Filled in without the budget, because it was in another currency. Type the daily budget again."
     },
     "leadForm": {
-      "title": "New lead form",
+      "title": "Add lead form",
       "description": "An instant form on your Facebook Page. People fill it in without leaving Facebook or Instagram.",
       "name": "Form name",
       "namePlaceholder": "Diwali offer form",
@@ -18940,17 +19103,70 @@
       "thankYou": "Thank-you message",
       "thankYouPlaceholder": "We will contact you soon.",
       "cancel": "Cancel",
-      "create": "Create form",
+      "create": "Add form",
       "created": "Form created.",
       "errors": {
         "name_taken": "Your Page already has a form with that name.",
         "missing_scope": "Reconnect Meta and allow managing the Page's ads.",
-        "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
-        "generic": "Meta did not create the form. Try again."
-      }
+        "token_invalid": "The Facebook connection expired. Reconnect in Setup.",
+        "generic": "Meta did not create the form. Try again.",
+        "whatsapp": "Meta did not create the form. Check that your Facebook Page is linked to a WhatsApp Business number, then try again."
+      },
+      "privacySection": "Privacy",
+      "privacyText": "Link text (optional)",
+      "privacyTextPlaceholder": "Privacy policy",
+      "thankYouSection": "Thank-you screen",
+      "thankYouHelp": "What people see after they send the form.",
+      "thankYouTitle": "Heading (optional)",
+      "thankYouTitlePlaceholder": "Thanks, we will be in touch",
+      "websiteUrl": "Website link",
+      "websiteHelp": "Adds a \"Visit website\" button that opens this page.",
+      "websiteInvalid": "Use a link that starts with https://",
+      "steps": {
+        "questions": "Questions",
+        "privacy": "Privacy",
+        "thanks": "Thank-you"
+      },
+      "missing": {
+        "name": "Add a form name to continue.",
+        "contact": "Choose Phone or Email to continue.",
+        "custom": "Fill in or remove the empty question.",
+        "privacy": "Add a privacy link that starts with https://.",
+        "website": "Add a website link that starts with https://.",
+        "intro": "Fill in or remove the intro.",
+        "options": "Give each question at least two different choices."
+      },
+      "submit": "Submit",
+      "visitWebsite": "Visit website",
+      "privacyLine": "Your details are used as described in the <link>{text}</link>.",
+      "goal": "What matters more",
+      "goalMore": "More leads",
+      "goalBetter": "Better leads",
+      "goalMoreHelp": "People send the form right away.",
+      "goalBetterHelp": "People check their answers before sending.",
+      "addIntro": "Add an intro",
+      "removeIntro": "Remove intro",
+      "introTitle": "Intro headline",
+      "introTitlePlaceholder": "Our festival offer",
+      "introText": "Intro text",
+      "introTextPlaceholder": "Tell us what you need and we will call you.",
+      "answerType": "Answer type",
+      "shortAnswer": "Short answer",
+      "multipleChoice": "Multiple choice",
+      "optionLabel": "Choice {n}",
+      "addOption": "Add a choice",
+      "removeOption": "Remove choice",
+      "terms": "Your Page admin needs to accept Meta's lead ad terms once.",
+      "termsLink": "Read the terms",
+      "checkNote": "You check your answers before sending.",
+      "button": "Button",
+      "buttonNone": "None",
+      "buttonWebsite": "Website",
+      "chatOnWhatsApp": "Chat on WhatsApp",
+      "whatsappHelp": "People tap it to message you first. It opens the main WhatsApp Business number linked to your Facebook Page. Chats reach your inbox only if that number is connected here."
     },
     "forms": {
-      "new": "New form",
+      "new": "Add form",
       "loadFailed": "Could not load forms.",
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
@@ -18992,7 +19208,95 @@
           "ad_name": "Ad name",
           "campaign_name": "Campaign name"
         }
-      }
+      },
+      "search": "Search forms",
+      "searchEmpty": "No forms match."
+    },
+    "tabsLabel": "Ads views",
+    "actionsFor": "Actions for {name}",
+    "writer": {
+      "title": "Get an ad ready in minutes",
+      "subtitle": "Khaga writes three versions and you pick one.",
+      "ask": "What do you want to advertise?",
+      "write": "Write 3 ads",
+      "labels": {
+        "business": "What the ad is for",
+        "offer": "Offer",
+        "people": "People to reach",
+        "website": "Website address"
+      },
+      "chooseProduct": "Choose a product",
+      "ideas": {
+        "festival": {
+          "label": "Festival offer",
+          "text": "a special festival offer"
+        },
+        "newProduct": {
+          "label": "New product",
+          "text": "our new product, just arrived"
+        },
+        "freeDelivery": {
+          "label": "Free delivery",
+          "text": "free delivery on orders"
+        },
+        "visit": {
+          "label": "Book a visit",
+          "text": "book a visit with us"
+        }
+      },
+      "blanks": {
+        "business": "your product or business",
+        "offer": "your offer",
+        "people": "who should see it",
+        "website": "website address"
+      },
+      "sentence": "Create an ad for <business></business>. The offer is <offer></offer>. Show it to <people></people>.",
+      "sentenceWebsite": "Create an ad for <business></business>. The offer is <offer></offer>. Show it to <people></people>. My website is <website></website>.",
+      "moreChoices": "More choices",
+      "checkFacts": "Khaga follows Meta ad rules. Check the facts before you run an ad.",
+      "ready": "3 ads ready for {about}",
+      "seeMore": "See more",
+      "seeLess": "See less",
+      "makePicture": "Make a picture",
+      "choosePicture": "Choose a picture",
+      "changePicture": "Change",
+      "budget": "Daily budget {currency}",
+      "less": "Lower the daily budget",
+      "more": "Raise the daily budget",
+      "edit": "Quick edits",
+      "editDone": "Done",
+      "run": "Run ad",
+      "inAccount": "Pictures and ads go to {account}."
+    },
+    "chatLeads": {
+      "sourceLabel": "Where leads came from",
+      "fromForms": "From forms",
+      "fromChats": "From chats",
+      "message": "Message these people",
+      "segmentName": "People from chat ads",
+      "empty": "No one has messaged you from an ad yet.",
+      "emptyAd": "No chats from this ad are recorded here yet.",
+      "noName": "No name",
+      "new": "New",
+      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}"
+    },
+    "tabGroups": {
+      "people": "People",
+      "tools": "More tools"
+    },
+    "links": {
+      "openCampaigns": "Open in Campaigns",
+      "adWithAudience": "Create an ad for this audience",
+      "adWithForm": "Create an ad with this form"
+    },
+    "adsFrom": {
+      "label": "Which ads",
+      "all": "All ads",
+      "made": "Made in Bodhinox"
+    },
+    "conversionsView": {
+      "log": "Overview",
+      "setup": "Setup"
     }
   },
   "Appointments": {
@@ -23410,7 +23714,6 @@
     "blurbs": {
       "broadcasts": "Send one message to many people at once.",
       "templates": "Messages WhatsApp has approved, so you can write to people first.",
-      "ads": "Ads that open a chat on WhatsApp or Instagram.",
       "forms": "Short forms people fill in without leaving WhatsApp."
     },
     "textMessage": "Text message",
@@ -23587,7 +23890,7 @@
       "loading": "Loading daily figures…",
       "chartLabel": "{metric} per day for the last 14 days, {total} in total",
       "total": "Total {total}",
-      "openInAdsManager": "Open in Ads Manager",
+      "openInAdsManager": "Open in Meta Ads Manager",
       "adset": "Ad set",
       "results": "Results",
       "costPerResult": "Cost per result",
@@ -24844,6 +25147,10 @@
         "file_missing": "Not sent: this file was deleted.",
         "unsupported_file": "Not sent: the AI cannot send this type of file."
       }
+    },
+    "alive": {
+      "listening": "I'm listening.",
+      "thinking": "Let me think."
     }
   },
   "SettingsRedesign": {

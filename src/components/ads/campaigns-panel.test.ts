@@ -1,10 +1,12 @@
+// The Campaigns tab's own rules: what a search leaves of the tree, which result a line shows, and what Refresh says.
 // A budget or cap opened for editing and saved untouched keeps its amount, whatever number format the region uses.
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
-import { amountDraft } from './campaigns-panel';
+import type { AdObjectDto } from '@/lib/meta-ads/manage';
+import { amountDraft, narrowTree, refreshState, resultShown } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -27,4 +29,37 @@ it('uses dot decimals with no region, and refuses a comma one', () => {
 
 it('starts empty without an amount or a currency', () => {
   expect([amountDraft(null, 'INR'), amountDraft(undefined, 'INR'), amountDraft(100, null)]).toEqual(['', '', '']);
+});
+
+const line = (id: string, name: string, status = 'ACTIVE') => ({ id, name, status, effectiveStatus: status }) as AdObjectDto;
+const tree = [
+  { campaign: line('c1', 'Festive sale'), adsets: [
+    { adset: line('s1', 'Metros'), ads: [line('a1', 'Kurta carousel'), line('a2', 'Story', 'DISAPPROVED')] },
+    { adset: line('s2', 'Towns'), ads: [line('a3', 'Reel')] }] },
+  { campaign: line('c2', 'Bulk orders', 'PAUSED'), adsets: [] },
+];
+
+it('keeps everything under a match, and only the way to a match below', () => {
+  expect(narrowTree(tree, '', 'all')).toEqual({ tree, leading: new Set() });
+  expect(narrowTree(tree, 'festive', 'all')).toEqual({ tree: [tree[0]], leading: new Set() });
+  expect(narrowTree(tree, 'KURTA', 'all')).toEqual({
+    tree: [{ campaign: tree[0].campaign, adsets: [{ adset: tree[0].adsets[0].adset, ads: [tree[0].adsets[0].ads[0]] }] }], leading: new Set(['s1', 'c1']),
+  });
+  const rejected = narrowTree(tree, '', 'rejected');
+  expect(rejected.tree[0].adsets[0].ads.map((a) => a.id)).toEqual(['a2']);
+  expect(narrowTree(tree, 'festive', 'paused').tree).toEqual([]);
+});
+
+it('shows the result a campaign is for, and never a 0 for one that is not in the data', () => {
+  expect(resultShown({ conversationsStarted: 0, leads: 7 }, 'leads')).toEqual({ label: 'leads30', value: 7 });
+  expect(resultShown({ conversationsStarted: 0, leads: 0 }, 'conversations')).toEqual({ label: 'chats30', value: 0 });
+  expect(resultShown({ conversationsStarted: 0, leads: 0 }, 'purchases')).toEqual({ label: 'purchases30', value: null });
+  expect(resultShown({ conversationsStarted: 4, leads: 0 }, 'link_clicks')).toEqual({ label: 'chats30', value: 4 });
+});
+
+it('says when it waits for newer data, and when none came', () => {
+  expect(refreshState(null, 't1')).toBeNull();
+  expect(refreshState({ from: 't1', tries: 0 }, 't1')).toBe('refreshing');
+  expect(refreshState({ from: 't1', tries: 30 }, 't1')).toBe('refreshNothing');
+  expect(refreshState({ from: 't1', tries: 30 }, 't2')).toBeNull();
 });

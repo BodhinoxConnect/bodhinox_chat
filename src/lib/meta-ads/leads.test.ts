@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   getLead: vi.fn(),
   listLeadForms: vi.fn(),
   listFormLeads: vi.fn(),
+  notify: vi.fn(),
   tenants: [] as unknown[],
 }));
 const sqlText = (strings: TemplateStringsArray) => strings.join('?');
@@ -28,6 +29,7 @@ vi.mock('@/lib/db/tenant', () => ({
     return op(client);
   },
 }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyNewAdLead: h.notify }));
 vi.mock('./connection', () => ({ loadActiveConnectionTx: h.connection }));
 vi.mock('./graph', async (orig) => ({
   ...(await orig<typeof import('./graph')>()),
@@ -167,8 +169,10 @@ describe('handleLeadgenFetchJob', () => {
     if (sql.includes('FROM meta_leads')) return [{ status: 'pending', connection_id: CONNECTION, page_id: '111' }];
     if (sql.includes('FROM contacts')) return [];
     if (sql.includes('INSERT INTO contacts')) return [{ id: 'contact-1' }];
+    if (sql.includes('INSERT INTO meta_leads')) return [STORED];
     return [];
   });
+  const STORED = { id: 'lead-row', form_id: '555', lead_created_at: null };
 
   it('stores the answers and the created contact, never opting it in', async () => {
     enable();
@@ -181,6 +185,28 @@ describe('handleLeadgenFetchJob', () => {
     expect(contactInsert?.[0]).not.toMatch(/opt/i);
     const store = h.queryRaw.mock.calls.find(([sql]) => (sql as string).includes('INSERT INTO meta_leads'));
     expect(store?.[1]).toEqual(expect.arrayContaining(['contact-1', JSON.stringify(lead.fieldData)]));
+    // The webhook announced it, so the admins are told however long the fetch waited; nothing about the person is passed on.
+    expect(h.notify.mock.calls.map((c) => c.slice(1))).toEqual([[ACCOUNT, { leadgenId: '999', adName: 'Ad' }]]);
+  });
+
+  it('alerts for a lead only the backfill found while it is new, and not for an old one or a lost race', async () => {
+    const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+    const store = (createdTime: string | null) => storeFetchedLeadTx(client as never, ACCOUNT, CONNECTION, '111', { ...lead, createdTime });
+    const rows = (stored: unknown[], current: unknown[] = []) => h.queryRaw.mockImplementation(async (sql: string) =>
+      sql.includes('INSERT INTO meta_leads') ? stored : sql.includes('FROM meta_leads') ? current : []);
+    rows([STORED]);
+    await store(hoursAgo(2));
+    await store(null);
+    rows([]); // another run stored it first
+    await store(hoursAgo(0));
+    expect(h.notify).not.toHaveBeenCalled();
+    rows([STORED]);
+    await store(hoursAgo(0));
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    // Its webhook recorded it and the fetch failed: whoever reads it later still alerts.
+    rows([STORED], [{ status: 'failed' }]);
+    await store(hoursAgo(48));
+    expect(h.notify).toHaveBeenCalledTimes(2);
   });
 
   it('skips without a network call when the lead is gone or leads scopes are missing', async () => {
@@ -309,6 +335,7 @@ describe('review fixes', () => {
       await storeFetchedLeadTx(client as never, ACCOUNT, CONNECTION, '111', lead);
       expect(sqls().some((q) => q.includes('contacts'))).toBe(false);
       expect(h.executeRaw).not.toHaveBeenCalled();
+      expect(h.notify).not.toHaveBeenCalled();
       expect(h.queryRaw.mock.calls[0][0]).toContain('FOR UPDATE');
     }
     // A new lead still stores, and the upsert never overwrites a tombstone.

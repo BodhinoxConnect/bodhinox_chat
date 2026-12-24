@@ -130,6 +130,7 @@ export function SegmentBuilderDialog({
   customFields,
   onSaved,
   initialConditions,
+  initialName,
   rfmOn = false,
   toolsOn = false,
 }: {
@@ -145,6 +146,8 @@ export function SegmentBuilderDialog({
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
   initialConditions?: AudienceCondition[];
+  /** Starting name for a new segment (e.g. from an ad). */
+  initialName?: string;
   /** Offer the automatic best-customer groups (v1.4-i): the server says whether they are on and calculated. */
   rfmOn?: boolean;
   /** Offer "tapped a campaign button" and "answered a form question" (v3.1-b): the server says whether they are on. */
@@ -212,11 +215,11 @@ export function SegmentBuilderDialog({
   useEffect(() => {
     if (!open) return;
     const prefill = JSON.parse(initialKey) as AudienceCondition[] | null;
-    setName(segment?.name ?? '');
+    setName(segment?.name ?? initialName?.slice(0, 100) ?? '');
     setConditions(segment?.filter.conditions ?? (prefill?.length ? prefill.slice(0, 20) : [blank('tags')]));
     setMatch(segment?.filter.match ?? 'all');
     setCount(null);
-  }, [open, segment, initialKey]);
+  }, [open, segment, initialKey, initialName]);
 
   const ready = conditions.length > 0 && conditions.every(complete);
   // 'all' is sent as no `match` key, exactly the filter every earlier segment saved.
