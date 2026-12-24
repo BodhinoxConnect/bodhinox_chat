@@ -509,7 +509,7 @@ export function ContactSidebar({
                         <li
                           key={tag.id}
                           className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
-                          style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
+                          style={{ backgroundColor: `${tag.color}1f`, color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))` }}
                         >
                           <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
                           <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>

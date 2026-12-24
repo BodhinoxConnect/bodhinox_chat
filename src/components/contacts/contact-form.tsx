@@ -447,7 +447,7 @@ export function ContactForm({
                           )}
                           style={
                             selected
-                              ? { backgroundColor: tag.color + '20', color: tag.color, borderColor: tag.color }
+                              ? { backgroundColor: tag.color + '20', color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))`, borderColor: tag.color }
                               : undefined
                           }
                         >

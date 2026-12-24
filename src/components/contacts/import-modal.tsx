@@ -130,7 +130,7 @@ function ImportPreviewTags({
             className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-medium"
             style={{
               backgroundColor: `${color}18`,
-              color,
+              color: `color-mix(in srgb, ${color} 55%, var(--foreground))`,
               border: `1px solid ${color}${isKnown ? '55' : '30'}`,
             }}
             title={isKnown ? name : t('willBeCreated', { name })}
