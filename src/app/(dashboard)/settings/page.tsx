@@ -182,10 +182,10 @@ function SettingsPageInner() {
   const openApp = (tab: 'integrations' | 'payments') => (app: string) => {
     window.history.pushState(null, '', `/settings?tab=${tab}&app=${app}`);
   };
-  /** Opens a section. Resolves false when the person chose to stay (unsaved changes). */
-  const go = async (next: SettingsSection | ExtraSection): Promise<boolean> => {
+  /** Opens a section. Resolves false when the person chose to stay (unsaved changes). `saved`: the page was just saved, so do not ask. */
+  const go = async (next: SettingsSection | ExtraSection, saved = false): Promise<boolean> => {
     const current = extra ?? section;
-    if ((next !== current || openedApp) && !(await mayLeave())) return false;
+    if (!saved && (next !== current || openedApp) && !(await mayLeave())) return false;
     // A section that lives on its own page (Templates) opens that page.
     const href = next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
@@ -317,7 +317,8 @@ function SettingsPageInner() {
         <BillingSection view="details" onDetailsSaved={() => {
           if (!backToPlans.current) return;
           backToPlans.current = false;
-          select('plan');
+          // The form still counts as changed until its next render.
+          void go('plan', true);
         }} />
       </div>
     ),

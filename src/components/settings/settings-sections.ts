@@ -280,6 +280,8 @@ export function resolveSection(raw: string | null): SettingsSection {
   if (raw === 'tags' || raw === 'custom-fields') return 'fields';
   if (raw === 'appearance') return 'profile';
   if (raw === 'channels') return 'whatsapp';
+  // Billing notices already sent link to ?tab=billing.
+  if (raw === 'billing') return 'plan';
   if (isSection(raw)) return raw;
   return DEFAULT_SECTION;
 }

@@ -102,6 +102,8 @@ interface NumbersListProps {
   /** The number whose reconnect steps the page already shows above the list: its row says only that it is needed. */
   explainedId?: string;
   canEdit: boolean;
+  /** A PIN generated while reconnecting; the page shows it once. */
+  onPin: (pin: string) => void;
   onSelect: (id: string) => void;
   /** After a change: reload the list (and the form when the selected number went away). */
   onChanged: (change: { removedId?: string }) => Promise<void> | void;
@@ -109,7 +111,7 @@ interface NumbersListProps {
   action?: ReactNode;
 }
 
-export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelect, onChanged, action }: NumbersListProps) {
+export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelect, onChanged, onPin, action }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -197,7 +199,7 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
       footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
     >
         {canEdit && canReconnect && anyNeedsReconnect && (
-          <EmbeddedSignupButton canEdit onConnected={() => void onChanged({})} openRef={reconnectRef} />
+          <EmbeddedSignupButton canEdit onConnected={() => void onChanged({})} onPin={onPin} openRef={reconnectRef} />
         )}
         {numbers.length === 0 && <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{t('settings.empty')}</div>}
         {numbers.map((n) => {

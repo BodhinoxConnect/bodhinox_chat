@@ -50,8 +50,9 @@ export function runWhatsAppChoice(
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected, onAddManually, manualAllowed = false, label }: {
+export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manualAllowed = false, label }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
+  onPin: (pin: string) => void;
   onAddManually: () => void;
   /** The caller may connect with an access token (owners and platform admins; GET /api/whatsapp/numbers). */
   manualAllowed?: boolean;
@@ -79,7 +80,7 @@ export function WhatsAppConnectChooser({ onConnected, onAddManually, manualAllow
   return (
     <>
       <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{label ?? t('title')}</Button>
-      <EmbeddedSignupButton canEdit onConnected={onConnected} openRef={startSignup} openBizAppRef={startBizApp} />
+      <EmbeddedSignupButton canEdit onConnected={onConnected} onPin={onPin} openRef={startSignup} openBizAppRef={startBizApp} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
           <DialogHeader>

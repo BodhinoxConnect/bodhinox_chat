@@ -43,7 +43,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { SettingsAdvanced, SettingsGroup, SettingsLoading, SettingsRow } from './settings-row';
 import { SettingsHero } from './settings-hero';
 import { CopyValue } from './numbers/number-summary-card';
-import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
+import { useReloadWhenSaved, useSettingsDraft, useUnsavedSections } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
 import { WorkspaceActions } from './workspace-actions';
 
@@ -258,6 +258,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
     setShowErrors(false);
   }, [saved]);
 
+  const unsaved = useUnsavedSections();
   useSettingsDraft('workspace', { dirty, saving, save, discard });
 
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
@@ -384,8 +385,8 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             <SettingsRow label={tHours('hours')}>
               <div className="flex flex-col items-start">
                 <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
-                  // Leaving General with unsaved edits drops them; ask first, like the rail does.
-                  if (!dirty) return;
+                  // Leaving General with unsaved edits (this form's or the currency row's) drops them; ask first, like the rail does.
+                  if (!dirty && unsaved.size === 0) return;
                   event.preventDefault();
                   void confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })
                     .then((leave) => { if (leave) router.push('/settings?tab=inbox'); });

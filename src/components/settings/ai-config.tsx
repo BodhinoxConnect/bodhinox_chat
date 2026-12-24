@@ -11,6 +11,7 @@ import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, Check, KeyRound }
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
+import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -97,6 +98,8 @@ export function AiConfig() {
   const confirm = useConfirm();
 
   const [loading, setLoading] = useState(true);
+  // The setup could not be read: no form, because saving its defaults would replace the real setup.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   // The last "Test connection" answer, shown in words under the button.
@@ -108,6 +111,8 @@ export function AiConfig() {
   const [configured, setConfigured] = useState(false);
   // Bodhinox AI (the default: nothing to enter) or the workspace's own provider and key.
   const [keyMode, setKeyMode] = useState<KeyMode>('managed');
+  // Saved on an own key that is no longer stored: Bodhinox AI is offered instead, and is not saved yet.
+  const [modeUnsaved, setModeUnsaved] = useState(false);
   const [managed, setManaged] = useState<ManagedView | null>(null);
   const [provider, setProvider] = useState<AiProvider>('openai');
   const [savedProvider, setSavedProvider] = useState<AiProvider | null>(null);
@@ -150,11 +155,12 @@ export function AiConfig() {
 
   const fetchConfig = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await authFetch('/api/ai/config');
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error ?? t('loadFailed'));
+        setLoadFailed(true);
         return;
       }
       setSemanticSearch(data.semantic_search === true);
@@ -163,6 +169,7 @@ export function AiConfig() {
       setKeyAlert(data.key_alert ?? null);
       // A saved own key stays on it; anything else (never set up, no usable key) starts on Bodhinox AI.
       setKeyMode(data.configured && data.key_mode !== 'managed' && data.has_key ? 'own' : 'managed');
+      setModeUnsaved(data.configured === true && data.key_mode !== 'managed' && !data.has_key);
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
@@ -183,11 +190,11 @@ export function AiConfig() {
         setKeyEdited(false);
       }
     } catch {
-      toast.error(t('loadFailed'));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
@@ -337,10 +344,11 @@ export function AiConfig() {
     }
   };
 
-  // Changes to a saved setup wait for the page's Save bar. A first setup has its own button below: keeping the
-  // offered choice is not a change, but it still has to be saved.
+  // Changes to a saved setup wait for the page's Save bar. A first setup, and an offered switch to Bodhinox AI,
+  // have their own button below: keeping the offered choice is not a change, but it still has to be saved.
+  const dirty = canEdit && configured && !loadFailed && savedJson !== null && bodyJson !== savedJson;
   useSettingsDraft('ai-setup:provider', {
-    dirty: canEdit && configured && savedJson !== null && bodyJson !== savedJson,
+    dirty,
     saving, save: handleSave, discard: () => { void fetchConfig(); },
   });
 
@@ -358,6 +366,7 @@ export function AiConfig() {
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setConfigured(false);
+        setModeUnsaved(false);
         setKeyMode('managed');
         setSavedProvider(null);
         setBaseUrl('');
@@ -385,6 +394,8 @@ export function AiConfig() {
       <SettingsLoading rows={5} />
     );
   }
+
+  if (loadFailed) return <InlineError message={t('loadFailed')} onRetry={() => void fetchConfig()} />;
 
   const disabled = !canEdit || saving;
   // The provider that reads customer messages: the platform's (a sub-processor) or the one the workspace picks.
@@ -683,7 +694,7 @@ export function AiConfig() {
           semanticSearch={semanticSearch}
         />
 
-        {canEdit && !configured && (
+        {canEdit && (!configured || (modeUnsaved && !dirty)) && (
           <div className="flex justify-end">
             <Button onClick={handleSave} disabled={disabled} className="min-h-11 w-full sm:min-h-9 sm:w-auto sm:min-w-32">
               {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}

@@ -49,6 +49,10 @@ describe('settings sections per channel', () => {
     expect(SETTINGS_SECTIONS).not.toContain('appearance');
     expect(resolveSection('appearance')).toBe('profile');
   });
+
+  it('opens Plan & billing for the link in billing notices', () => {
+    expect(resolveSection('billing')).toBe('plan');
+  });
 });
 
 describe('SettingsRail', () => {

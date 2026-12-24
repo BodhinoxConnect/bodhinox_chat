@@ -292,6 +292,10 @@ function ContactFieldRows({ rows, customFields, readOnly, onChange }: {
 
 type ConditionKind = "keywords" | "tags" | "channel" | "number" | "hours";
 
+/** An added words or tags condition with nothing in it would be left out, and the rule would match every new chat. */
+export const conditionsComplete = (shown: readonly ConditionKind[], words: readonly string[], tagIds: readonly string[]): boolean =>
+  (!shown.includes("keywords") || words.length > 0) && (!shown.includes("tags") || tagIds.length > 0);
+
 /** One plain line for a rule's conditions: "New chats · mention refund · on WhatsApp". */
 function describeConditions(
   c: RoutingRule["conditions"],
@@ -563,7 +567,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
         </div>
         <SettingsSheetFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button>
-          <Button type="button" onClick={save} disabled={saving || !ready || !fieldRowsComplete(fieldRows)}>
+          <Button type="button" onClick={save} disabled={saving || !ready || !conditionsComplete(shown, words, tagIds) || !fieldRowsComplete(fieldRows)}>
             {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
           </Button>
         </SettingsSheetFooter>

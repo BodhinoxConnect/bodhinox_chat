@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -36,7 +37,7 @@ import { ConsentKeywordsCard } from './consent-keywords-card';
 import { SendGuardCard } from './send-guard-card';
 import { ConsentPolicySection } from './consent-policy-section';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
-import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
+import { SignupPinDialog, type EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
 import { TrackedLinksCard } from './numbers/tracked-links-card';
@@ -94,6 +95,9 @@ function useWhatsAppTab() {
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const enabled = useChannelEnabled('whatsapp');
+  // The two-step PIN is shown once. It lives here, above the loading and tab branches of the body,
+  // because connecting a number reloads the body.
+  const [pin, setPin] = useState<string | null>(null);
   return (
     <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
@@ -104,17 +108,19 @@ export function WhatsAppConfig() {
       <div className="space-y-6">
         <ChannelEnableRow channel="whatsapp" />
         {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
-        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody /> : null}
+        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody onPin={setPin} /> : null}
       </div>
+      <SignupPinDialog pin={pin} onClose={() => setPin(null)} />
     </section>
   );
 }
 
-function WhatsAppConfigBody() {
+function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
   const confirm = useConfirm();
   const [tab, setTab] = useWhatsAppTab();
+  const { formatWith } = useWorkspaceTime();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
   // account_id). The list at the top picks which one the page shows.
@@ -434,12 +440,14 @@ function WhatsAppConfigBody() {
   // The page's header button: once a number exists it reads "Add number".
   const addAction = tn('chooser.addNumber');
 
-  // Not registered: one short reason under the Registration pill; the long hint, Meta's error and the
-  // last check's results fold under Details in the summary card.
-  const registrationNote = isRegistered ? null : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
-  const registrationDetails = isRegistered ? null : (
+  // One short line under Registration; the long hint, Meta's error and the last check's results fold
+  // under Details in the summary card. "Verify with Meta" is offered in both states.
+  const registrationNote = isRegistered
+    ? t('subscribedSince', { date: config?.registered_at ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' }) : t('unknownDate') })
+    : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
+  const registrationDetails = isRegistered && !registrationProbe ? null : (
     <div className="space-y-2 text-xs leading-relaxed">
-      <p className="text-muted-foreground">
+      {!isRegistered && <p className="text-muted-foreground">
         {lastRegistrationError ? (
           <>
             {t('lastAttemptFailed')}
@@ -449,7 +457,7 @@ function WhatsAppConfigBody() {
         ) : (
           t('noRegistrationHint', { action: addAction })
         )}
-      </p>
+      </p>}
       {registrationProbe && (
         <div className="border-border bg-card/60 space-y-1.5 rounded border px-3 py-2">
           <p className="text-foreground font-medium">
@@ -510,7 +518,8 @@ function WhatsAppConfigBody() {
         if (accountId) void fetchConfig(accountId, id);
       }}
       onChanged={handleNumbersChanged}
-      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+      onPin={onPin}
+      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
     />
   );
 
