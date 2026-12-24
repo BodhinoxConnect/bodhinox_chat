@@ -266,7 +266,7 @@ export function CounterSale() {
         <Input aria-label={t("reference")} placeholder={method === "upi" ? t("referenceUpi") : t("reference")} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
       </section>
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-background p-3">
+      <div data-bulk-bar className="fixed inset-x-0 bottom-0 border-t border-border bg-background p-3">
         <div className="mx-auto flex max-w-2xl items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">{t("estimate")}</p>

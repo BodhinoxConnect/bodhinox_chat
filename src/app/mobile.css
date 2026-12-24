@@ -58,7 +58,7 @@
   /* In the dark those lists are true black too, like the bars around them. */
   html[data-mode="dark"] :is(.studio-inbox, .studio-fill.bg-card) { --card: #000000; }
   /* On the grey page a card is white with no outline and no shadow. */
-  .studio-shell .studio-main :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border:not([data-slot="button"], [role="checkbox"]), .bg-grouped-surface.border) { border-color: transparent !important; }
+  .studio-shell .studio-main :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border:not([data-slot="button"], [role="checkbox"], :focus-visible, [class^="border-primary"], [class*=" border-primary"], [class^="border-destructive"], [class*=" border-destructive"]), .bg-grouped-surface.border:not(:focus-visible, [class^="border-primary"], [class*=" border-primary"], [class^="border-destructive"], [class*=" border-destructive"])) { border-color: transparent !important; }
 
   :root {
     --glass: color-mix(in srgb, #fff 62%, transparent);
@@ -159,14 +159,15 @@
 @layer base {
   @media (max-width: 639px) {
     /* In the base layer, so a leading-* class on the element still wins. */
-    .text-\[12px\], .text-\[12\.5px\] { line-height: 18px; }
-    .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { line-height: 20px; }
-    .text-\[15px\], .text-\[16px\], .text-\[17px\] { line-height: 22px; }
+    :where(:root:has(.studio-shell)) :is(.text-\[12px\], .text-\[12\.5px\]) { line-height: 18px; }
+    :where(:root:has(.studio-shell)) :is(.text-\[13px\], .text-\[13\.5px\], .text-\[14px\]) { line-height: 20px; }
+    :where(:root:has(.studio-shell)) :is(.text-\[15px\], .text-\[16px\], .text-\[17px\]) { line-height: 22px; }
   }
 }
 
 @media (max-width: 639px) {
-  :root {
+  /* The app only: shops, booking pages and the website chat keep their own sizes. */
+  :root:has(.studio-shell) {
     --text-xs: 13px; --text-xs--line-height: 18px;
     --text-sm: 15px; --text-sm--line-height: 20px;
     --text-base: 17px; --text-base--line-height: 22px;
@@ -181,9 +182,9 @@
     --text-footnote: 13px; --text-footnote--line-height: 18px;
   }
   .studio-shell { letter-spacing: -.011em; }
-  .text-\[12px\], .text-\[12\.5px\] { font-size: 13px; }
-  .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { font-size: 15px; }
-  .text-\[15px\], .text-\[16px\] { font-size: 17px; }
+  :where(:root:has(.studio-shell)) :is(.text-\[12px\], .text-\[12\.5px\]) { font-size: 13px; }
+  :where(:root:has(.studio-shell)) :is(.text-\[13px\], .text-\[13\.5px\], .text-\[14px\]) { font-size: 15px; }
+  :where(:root:has(.studio-shell)) :is(.text-\[15px\], .text-\[16px\]) { font-size: 17px; }
 }
 /* San Francisco spaces its own letters at every size; extra spacing would be counted twice. */
 @supports (font: -apple-system-body) {

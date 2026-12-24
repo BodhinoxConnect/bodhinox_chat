@@ -91,8 +91,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="card"], [data-slot="grouped-list-group"] { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); --tw-ring-shadow: 0 0 #0000; }
 /* A sidebar stays flat, as in macOS. */
 .settings-sidebar :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border, .bg-grouped-surface.border) { box-shadow: none !important; }
-/* The same for hand-built white boxes on a page; a box inside another box stays flat. */
-.studio-main :is(.bg-card, .bg-grouped-surface).border:not([data-slot="button"], :is(.bg-card, .bg-grouped-surface, [data-slot="card"], [data-slot="grouped-list-group"]) *) { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); }
+/* The same for hand-built white boxes on a page; a box inside another box stays flat, and one that is focused, chosen or in error keeps its own border and ring. */
+.studio-main :is(.bg-card, .bg-grouped-surface).border:not([data-slot="button"], :focus-visible, [class^="border-primary"], [class*=" border-primary"], [class^="border-destructive"], [class*=" border-destructive"], :is(.bg-card, .bg-grouped-surface, [data-slot="card"], [data-slot="grouped-list-group"]) *) { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); }
 .studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *) { transition: box-shadow 220ms var(--studio-ease), transform 420ms var(--spring-snappy), background-color 150ms; }
 @media (hover: hover) {
   .studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }

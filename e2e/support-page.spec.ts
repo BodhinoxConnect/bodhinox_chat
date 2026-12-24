@@ -94,12 +94,12 @@ test('Messages in sections, then the /support page with search, filters, details
   await expect(tabs.locator('.bg-red-500')).toHaveCount(0);
   await expect(panel.getByText(subject.d)).toHaveCount(0);
 
-  // 2. Expand: the /support page, the panel closed, and the header names the page.
+  // 2. Expand: the /support page, the panel closed, and the page's own title names it (the header no longer repeats it).
   await panel.getByTestId('khaga-expand').click();
   await expect(page).toHaveURL(/\/support$/);
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Support' })).toBeVisible();
-  await expect(page.locator('[data-support-area="shell.header"]')).toContainText('Support');
+  await expect(page.locator('[data-support-area="shell.header"]')).toBeVisible();
 
   // 3. The same groups; another workspace's thread is nowhere.
   const list = page.locator('[data-support-area="support.list"]');

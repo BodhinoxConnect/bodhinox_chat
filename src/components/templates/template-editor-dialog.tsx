@@ -85,7 +85,6 @@ import {
 
 const inputCls =
   'bg-muted border-border text-foreground placeholder:text-muted-foreground';
-const itemCls = 'text-popover-foreground focus:bg-muted focus:text-popover-foreground';
 
 export interface TemplateEditorDialogProps {
   open: boolean;
@@ -449,7 +448,7 @@ export function TemplateEditorDialog({
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
                     {categories.map((cat) => (
-                      <SelectItem key={cat} value={cat} className={itemCls}>
+                      <SelectItem key={cat} value={cat}>
                         {categoryLabel(cat)}
                       </SelectItem>
                     ))}
@@ -526,7 +525,7 @@ export function TemplateEditorDialog({
                       </SelectTrigger>
                       <SelectContent className="bg-popover border-border">
                         {headerFormats.map((type) => (
-                          <SelectItem key={type} value={type} className={itemCls}>
+                          <SelectItem key={type} value={type}>
                             {headerLabel[type]}
                           </SelectItem>
                         ))}
@@ -928,7 +927,7 @@ function ButtonFields({
           </SelectTrigger>
           <SelectContent className="bg-popover border-border">
             {types.map((type) => (
-              <SelectItem key={type} value={type} className={itemCls}>
+              <SelectItem key={type} value={type}>
                 {typeLabel[type]}
               </SelectItem>
             ))}
@@ -1033,7 +1032,7 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
         </SelectTrigger>
         <SelectContent className="bg-popover border-border">
           {forms.map((f) => (
-            <SelectItem key={f.id} value={f.id} className={itemCls}>{f.name}</SelectItem>
+            <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
           ))}
         </SelectContent>
       </Select>
@@ -1276,10 +1275,10 @@ function CarouselFields({
               <SelectValue>{format === 'image' ? t('headerImage') : t('headerVideo')}</SelectValue>
             </SelectTrigger>
             <SelectContent className="bg-popover border-border">
-              <SelectItem value="image" className={itemCls}>
+              <SelectItem value="image">
                 {t('headerImage')}
               </SelectItem>
-              <SelectItem value="video" className={itemCls}>
+              <SelectItem value="video">
                 {t('headerVideo')}
               </SelectItem>
             </SelectContent>
@@ -1355,7 +1354,7 @@ function CarouselFields({
               </SelectTrigger>
               <SelectContent className="bg-popover border-border">
                 {CARD_BUTTON_TYPES.map((type) => (
-                  <SelectItem key={type} value={type} className={itemCls}>
+                  <SelectItem key={type} value={type}>
                     {type === 'QUICK_REPLY'
                       ? t('btnQuickReply')
                       : type === 'URL'
@@ -1501,11 +1500,11 @@ export function TtlField({
           <SelectValue>{label(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent className="bg-popover border-border">
-          <SelectItem value="default" className={itemCls}>
+          <SelectItem value="default">
             {label(null)}
           </SelectItem>
           {options.map((seconds) => (
-            <SelectItem key={seconds} value={String(seconds)} className={itemCls}>
+            <SelectItem key={seconds} value={String(seconds)}>
               {label(seconds)}
             </SelectItem>
           ))}

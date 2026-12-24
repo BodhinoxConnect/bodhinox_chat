@@ -53,7 +53,7 @@ export function CallWatchListView({ calls, canAnswer, error, expanded, onToggle,
   return (
     <div
       data-testid="call-watch-list"
-      className="fixed right-4 bottom-4 z-40 flex w-[min(92vw,20rem)] flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
+      className="fixed right-4 bottom-4 max-lg:bottom-[calc(var(--mobile-tabs,8px)+8px)] z-40 flex w-[min(92vw,20rem)] flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
     >
       <div className="flex items-center gap-2">
         <PhoneForwarded aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

@@ -83,11 +83,15 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
                 <ChevronDown className="size-3.5" aria-hidden />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="bg-popover border-border min-w-44">
-                {overflow.map((tab) => (
+                {overflow.map((tab) => {
+                  const feature = featureForPath(tab.href);
+                  return (
                   <DropdownMenuItem key={tab.href} render={<Link href={tab.href} aria-current={current?.href === tab.href ? 'page' : undefined} />}>
                     {label(tab)}
+                    {feature && !planAllows(plan, feature) && <span className="ms-auto"><UpgradePill /></span>}
                   </DropdownMenuItem>
-                ))}
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           </li>
