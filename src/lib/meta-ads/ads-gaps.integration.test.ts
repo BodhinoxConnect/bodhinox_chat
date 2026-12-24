@@ -194,6 +194,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
         SELECT $1, id, $2, 'adset', $3, $4, $3, 'India 18-35', $5::date, 300, 'INR', 10000, 50, 0, 0 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
       [accountA, ID.adAccount, ID.set, ID.camp, day(ago)]);
     }
+    // A zero is only a real zero for an ad set bought for chats.
+    await owner.query("UPDATE meta_ad_objects SET optimization_goal='CONVERSATIONS' WHERE account_id=$1 AND object_id=$2", [accountA, ID.set]);
     const rule = { name: 'Stop costly', level: 'adset' as const, metric: 'cost_per_result' as const, operator: 'gt' as const, threshold: 100, windowDays: 3, minSpend: 500 };
     expect(await failure(createAdRule(viewer, { ...rule, action: 'pause' }))).toBe('forbidden');
     const pause = await createAdRule(asA, { ...rule, action: 'pause' });
@@ -226,6 +228,54 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect((await listAdRules(asA)).actions.find((a) => a.ruleId === demoted.id)?.outcome).toBe('skipped');
     expect(await changes()).toEqual([]);
     expect((await listAdRules(asB)).rules).toEqual([]);
+  });
+
+  it('a cost-per-result rule counts link clicks for traffic ads, only alerts about ads it cannot measure, and waits for the minimum spend', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    // Rules left on by the test above would pause these first.
+    await owner.query('DELETE FROM meta_ad_rules WHERE account_id=$1', [accountA]);
+    // name, objective, goal, spend, link clicks, chats
+    const cases = [
+      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100, 0], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2, 0],
+      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1, 0], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5, 1],
+      ['Traffic for chats', 'OUTCOME_TRAFFIC', 'CONVERSATIONS', 600, 100, 0],
+      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90, 0],
+    ] as const;
+    const names = new Map<string, string>();
+    for (const [name, objective, goal, spend, linkClicks, chats] of cases) {
+      const [camp, set, ad, old] = [nextId(), nextId(), nextId(), nextId()];
+      for (const id of [camp, set, ad, old]) names.set(id, name);
+      for (const [level, id] of [['campaign', camp], ['adset', set], ['ad', ad]]) {
+        await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, adset_id, name, status, effective_status, optimization_goal)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, 'ACTIVE', 'ACTIVE', $8 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, level === 'campaign' ? null : set, name, level === 'adset' ? goal : null]);
+        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks, conversations_started)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10, $11 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks, chats]);
+      }
+      // A long-paused ad set with another goal and no spend does not decide for its campaign.
+      await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, effective_status, optimization_goal)
+        SELECT $1, id, $2, 'adset', $3, $4, 'Old', 'PAUSED', 'PAUSED', 'REACH' FROM meta_ad_connections WHERE account_id=$1 AND status='active'`, [accountA, ID.adAccount, old, camp]);
+    }
+    try {
+      for (const level of ['campaign', 'adset', 'ad'] as const) {
+        const rule = await createAdRule(asA, { name: `Cost ${level}`, level, metric: 'cost_per_result', operator: 'gt', threshold: 100, windowDays: 1, minSpend: 500, action: 'pause' });
+        await handleAdRulesJob(accountA);
+        const acted = (await listAdRules(asA)).actions.filter((a) => a.ruleId === rule.id && names.has(a.objectId));
+        expect(acted.map((a) => [names.get(a.objectId), a.outcome]).sort(), level).toEqual([
+          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Traffic for chats', 'queued'], ['Video views', 'notified'],
+        ]);
+        await deleteAdRule(asA, rule.id);
+      }
+      const paused = (await owner.query("SELECT object_id FROM meta_ad_changes WHERE account_id=$1 AND to_value='PAUSED'", [accountA])).rows.map((r) => names.get(r.object_id));
+      expect(paused).not.toContain('Video views');
+      expect(paused).not.toContain('Traffic cheap');
+      expect((await notes()).find((r) => r.title === 'Rule "Cost ad": the ad "Video views" needs a look')?.body).toContain('cannot measure');
+    } finally {
+      const ids = [...names.keys()];
+      for (const table of ['meta_ad_changes', 'meta_ad_insights', 'meta_ad_objects'])
+        await owner.query(`DELETE FROM ${table} WHERE account_id=$1 AND object_id=ANY($2::text[])`, [accountA, ids]);
+    }
   });
 
   it("credits paid orders (net of refunds) and payment links to the contact's latest ad click within 28 days", async () => {
