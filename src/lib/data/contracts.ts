@@ -637,7 +637,8 @@ export function validateWrite(
       throw new ContractError(`Field ${field} is server-managed`);
     // v3.0-a: a chat is archived and taken out of the archive only through POST /api/conversations/[id]/archive and the
     // bulk route (both audited).
-    if (browser && name === 'conversations' && field === 'archived_at')
+    // Tags too: readable so pickers can leave archived ones out.
+    if (browser && (name === 'conversations' || name === 'tags') && field === 'archived_at')
       throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
