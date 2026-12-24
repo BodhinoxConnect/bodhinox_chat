@@ -1202,6 +1202,19 @@ export function MessageThread({
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
+  // An alert or link can open another chat under an open window: what it was opened for must never reach the next customer.
+  const [windowsFor, setWindowsFor] = useState(conversationId);
+  if (windowsFor !== conversationId) {
+    setWindowsFor(conversationId);
+    setTemplateModalOpen(false);
+    setIgTemplatesOpen(false);
+    setReminderOpen(false);
+    setExportOpen(false);
+    setBlockOpen(false);
+    setHideFor(null);
+    setTaskFor(null);
+    setTicketFor(null);
+  }
   const handleOpenTemplates = useCallback(() => {
     if (isWebchat) return;
     if (isInstagram) setIgTemplatesOpen(true);
@@ -2397,6 +2410,8 @@ export function MessageThread({
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
+        // A new composer for each chat: its text, attached file, recording and windows belong to one customer.
+        key={conversation.id}
         conversationId={conversation.id}
         collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
@@ -2453,6 +2468,7 @@ export function MessageThread({
       </div>
 
       <TemplatePicker
+        key={conversation.id}
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
