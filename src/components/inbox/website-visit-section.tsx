@@ -6,6 +6,7 @@
 // v1.2-w5: also what the visitor gave in the pre-chat form. A phone typed there is not verified; when it
 // belongs to another contact, an admin may link the two (the existing, audited contact merge).
 import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { toast } from 'sonner';
@@ -111,30 +112,44 @@ export function WebsiteVisitFacts({ visit, onLink, className }: {
   add('typedPhone', t('typedPhone'), details?.typed_phone ? t('notVerified', { phone: details.typed_phone }) : null);
   const match = details?.phone_match;
 
+  const heading = (
+    <>
+      <ChannelGlyph channel="webchat" className="size-6 rounded-md" />
+      <span className="min-w-0 flex-1">
+        <h3 className="truncate text-[13px] leading-[18px] font-semibold">{t('title')}</h3>
+        {visit.widget_name && <span className="text-muted-foreground block truncate text-[12px] leading-4">{visit.widget_name}</span>}
+      </span>
+    </>
+  );
+  const box = 'bg-card ring-border/80 overflow-hidden rounded-xl ring-1';
+  const head = 'flex min-h-12 min-w-0 items-center gap-2 px-3 py-1.5';
+
+  // A box like Automation's, folded to its heading; open from the start when there is a contact to link.
   return (
-    <section className={cn('space-y-2.5', className)} aria-label={t('title')} data-panel-section="website-visit">
-      <div className="flex min-w-0 items-center gap-3">
-        <ChannelGlyph channel="webchat" className="size-8 rounded-lg" />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[13px] leading-5 font-semibold">{t('title')}</h3>
-          {visit.widget_name && <p className="text-muted-foreground truncate text-[12px] leading-4">{visit.widget_name}</p>}
-        </div>
-      </div>
-      {rows.length > 0 && (
-        <dl className="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 ps-11 text-[12px] leading-4">
-          {rows.map((row) => (
-            <div key={row.key} className="contents" data-visit-fact={row.key}>
-              <dt>{row.label}</dt>
-              <dd className="text-foreground min-w-0">{row.value}</dd>
+    <section className={cn('!py-2.5', className)} aria-label={t('title')} data-panel-section="website-visit">
+      {rows.length === 0 && !match ? <div className={cn(box, head)}>{heading}</div> : (
+        <details className={cn('group/visit', box)} open={!!match}>
+          <summary className={cn(head, 'hover:bg-muted/60 focus-visible:ring-ring/50 cursor-pointer list-none transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-inset [&::-webkit-details-marker]:hidden')}>
+            {heading}
+            <ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open/visit:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          {rows.length > 0 && (
+            <dl className="text-muted-foreground text-[12px] leading-4">
+              {rows.map((row) => (
+                <div key={row.key} className="border-border/70 flex items-baseline justify-between gap-4 border-t px-3 py-2" data-visit-fact={row.key}>
+                  <dt className="shrink-0">{row.label}</dt>
+                  <dd className="text-foreground min-w-0 text-end">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {match && (
+            <div className="border-border/70 space-y-1.5 border-t px-3 py-2.5 text-[12px] leading-4" data-testid="visit-phone-match">
+              <p>{match.name ? t('phoneMatch', { name: match.name }) : t('phoneMatchUnnamed')}</p>
+              {onLink && <Button type="button" size="sm" variant="outline" onClick={onLink} data-testid="visit-link-contact">{t('link')}</Button>}
             </div>
-          ))}
-        </dl>
-      )}
-      {match && (
-        <div className="space-y-1.5 ps-11 text-[12px] leading-4" data-testid="visit-phone-match">
-          <p>{match.name ? t('phoneMatch', { name: match.name }) : t('phoneMatchUnnamed')}</p>
-          {onLink && <Button type="button" size="sm" variant="outline" onClick={onLink} data-testid="visit-link-contact">{t('link')}</Button>}
-        </div>
+          )}
+        </details>
       )}
     </section>
   );

@@ -218,7 +218,7 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
 }
 
 function sessionSql(query: InboxListQuery): Prisma.Sql {
-  if (query.session === 'active') return WINDOW_OPEN;
+  if (query.session === 'active' || query.session === 'current') return WINDOW_OPEN;
   if (query.session === 'expired') return Prisma.sql`NOT ${WINDOW_OPEN}`;
   return TRUE;
 }
@@ -409,7 +409,7 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
       ? { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram, webchat: view.webchat }
       : { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
     windows,
-    total: query.session === 'active' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
+    total: query.session === 'active' || query.session === 'current' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
   };
 }
 

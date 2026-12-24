@@ -1,12 +1,13 @@
 "use client"
 
 import Link from 'next/link'
-import { UserPlus, Briefcase, Radio, Zap, House } from 'lucide-react'
+import { UserPlus, Briefcase, Radio, Zap, Inbox } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { useTranslations } from 'next-intl'
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit'
+import { cn } from '@/lib/utils'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels'
-import { channelPath } from '@/lib/channels/routes'
 
 // Quick-action shortcuts. Each navigates to the page that owns the
 // relevant "create" flow. We deliberately don't try to auto-open any
@@ -20,43 +21,43 @@ interface Action {
 }
 
 const ACTIONS: Action[] = [
-  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'text-primary' },
-  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'text-primary' },
-  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'text-primary' },
-  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'text-primary' },
+  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-600 text-white' },
+  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-indigo-600 text-white' },
+  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-600 text-white' },
+  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-600 text-white' },
 ]
 
-// Stage 5: the Instagram home page, for workspaces that use Instagram.
-const INSTAGRAM_HOME: Action = { labelKey: 'instagramHome', href: channelPath('instagram', 'home'), icon: House, tint: 'text-primary' }
+/** Where Home already shows the campaign banner, its shortcut gives way to the inbox. */
+const INBOX: Action = { labelKey: 'openInbox', href: '/inbox', icon: Inbox, tint: 'bg-teal-600 text-white' }
 
-export function QuickActions() {
+export function QuickActions({ campaignShown = false }: { campaignShown?: boolean }) {
   const t = useTranslations('Dashboard.quickActions')
+  const tPage = useTranslations('Dashboard.page')
   // Broadcasts are WhatsApp-only: no shortcut once the channel state says WhatsApp is not used.
   const { data: channels } = useWorkspaceChannels()
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true
-  const instagram = !!channels?.enabled.includes('instagram')
-  const actions = [
-    ...(whatsapp ? ACTIONS : ACTIONS.filter((a) => a.labelKey !== 'newBroadcast')),
-    ...(instagram ? [INSTAGRAM_HOME] : []),
-  ]
+  const actions = whatsapp && !campaignShown ? ACTIONS : ACTIONS.map((a) => (a.labelKey === 'newBroadcast' ? (whatsapp ? INBOX : null) : a)).filter((a): a is Action => a !== null)
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2.5" data-support-area="home.quick-actions">
-      {actions.map((a) => {
-        const Icon = a.icon
-        return (
-          <Link
-            key={a.href}
-            href={a.href}
-            className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60"
-          >
-            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 ${a.tint}`}>
-              <Icon className="h-4 w-4" />
-            </div>
-            <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>
-          </Link>
-        )
-      })}
+    <div className="@container" data-support-area="home.quick-actions">
+      <div className={cn('grid grid-cols-2 gap-3', actions.length === 4 ? '@min-[54rem]:grid-cols-4' : '@2xl:grid-cols-3')}>
+        {actions.map((a) => {
+          const Icon = a.icon
+          return (
+            <Link
+              key={a.href}
+              href={a.href}
+              data-slot="grouped-list-group"
+              className={cn(GROUP_SURFACE, 'flex min-h-14 flex-col items-start gap-2.5 px-3.5 py-3 outline-none @md:flex-row @md:items-center @md:gap-3 transition duration-150 hover:bg-muted/40 active:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 last:odd:col-span-2 @2xl:last:odd:col-span-1')}
+            >
+              <div className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
+                <Icon className="size-[18px]" />
+              </div>
+              <span className="line-clamp-2 wrap-break-word min-w-0 max-w-full @md:flex-1 text-[15px] leading-tight font-semibold text-foreground">{a === INBOX ? tPage('openInbox') : t(a.labelKey as string)}</span>
+            </Link>
+          )
+        })}
+      </div>
     </div>
   )
 }

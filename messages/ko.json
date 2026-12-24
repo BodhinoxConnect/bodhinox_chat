@@ -202,7 +202,8 @@
     "leads": "리드",
     "allCampaigns": "모든 캠페인",
     "allProducts": "모든 상품",
-    "alwaysOn": "상시 응답"
+    "alwaysOn": "상시 응답",
+    "callHistory": "통화 기록"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -280,13 +281,18 @@
       "heroDescription": "대화, 관계, 기회를 한곳에서.",
       "openInbox": "받은 편지함 열기",
       "aiLabel": "BODHINOX / 인텔리전스",
-      "greeting": "{name}님, 안녕하세요"
+      "greeting": "{name}님, Bodhinox에 오신 것을 환영합니다",
+      "seeAnalytics": "분석 보기",
+      "channels": "채널",
+      "workspace": "워크스페이스",
+      "help": "도움말 및 분석",
+      "setupGuide": "설정 가이드"
     },
     "quickActions": {
-      "newContact": "새 연락처",
-      "newDeal": "새 리드",
-      "newBroadcast": "새 브로드캐스트",
-      "newAutomation": "새 자동화",
+      "newContact": "연락처 추가",
+      "newDeal": "리드 추가",
+      "newBroadcast": "캠페인 추가",
+      "newAutomation": "자동화 추가",
       "instagramHome": "Instagram 홈"
     },
     "activityFeed": {
@@ -321,15 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "기간별 대화 추이",
-      "days": "{count}일",
-      "rangeLabel": "기간 범위",
+      "title": "기간별 메시지 추이",
       "noActivity": "이 기간에는 메시지 활동이 없습니다",
       "incoming": "수신",
-      "outgoing": "발신",
-      "tooltipIncoming": "수신 {count}건",
-      "tooltipOutgoing": "발신 {count}건",
-      "ariaLabel": "일별 대화 수"
+      "outgoing": "발신"
     },
     "pipelineDonut": {
       "title": "파이프라인 금액",
@@ -338,21 +339,11 @@
       "total": "합계",
       "ariaLabel": "단계별 파이프라인 금액"
     },
-    "responseTimeChart": {
-      "title": "평균 첫 응답 시간",
-      "target": "목표 {minutes}분",
-      "thisWeek": "이번 주:",
-      "lastWeek": "지난 주:",
-      "noReplies": "아직 기록된 응답이 없습니다",
-      "avgMinutes": "평균 시간(분)"
-    },
     "emptyState": {
       "title": "아직 데이터가 충분하지 않습니다"
     },
     "operations": {
       "title": "운영 현황",
-      "range": "기간",
-      "days": "최근 {count}일",
       "error": "운영 현황을 새로 고칠 수 없습니다. 이전 데이터는 최신 상태가 아닐 수 있습니다.",
       "retry": "다시 시도",
       "loading": "운영 현황 로딩 중…",
@@ -396,39 +387,48 @@
       "topFailingFlow": "실패가 가장 많은 플로우: {name}",
       "automations": "자동화",
       "flows": "플로우",
-      "latestBroadcast": "최근 브로드캐스트",
+      "latestBroadcast": "최근 캠페인",
       "delivered": "전달됨",
       "read": "읽음",
       "replied": "응답함",
-      "broadcastEmpty": "브로드캐스트가 없습니다.",
+      "broadcastEmpty": "아직 캠페인이 없습니다.",
       "health": {
         "connected": "연결됨",
         "disconnected": "연결 끊김",
         "unavailable": "상태 확인 불가",
         "loading": "연결 확인 중…",
-        "quality": "품질: {value}",
-        "limit": "메시지 한도: {value}",
         "perDay": "하루 {count}개",
         "unlimited": "무제한",
         "unknown": "알 수 없음",
-        "settings": "연결 설정",
         "retry": "다시 시도",
         "ratings": {
           "GREEN": "좋음",
           "YELLOW": "보통",
           "RED": "낮음",
           "UNKNOWN": "알 수 없음"
-        }
-      }
+        },
+        "connectHint": "비즈니스 번호를 연결하고 대화를 시작하세요.",
+        "connect": "연결",
+        "manage": "관리",
+        "qualityLabel": "품질 등급",
+        "limitLabel": "메시지 한도",
+        "attention": "확인 필요",
+        "notConnected": "연결 안 됨",
+        "instagramHint": "계정을 연결하고 메시지와 댓글에 답하세요.",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "사용 중",
+        "currentPlan": "현재 요금제:",
+        "viewPlans": "요금제 보기"
+      },
+      "period": "모든 채널, 최근 {count}일"
     },
     "onboarding": {
-      "title": "시작하기",
       "progress": "{total}개 중 {done}개 완료",
       "dismiss": "체크리스트 숨기기",
       "steps": {
         "whatsapp": "WhatsApp 번호 연결",
         "contacts": "연락처 추가 또는 가져오기",
-        "templates": "메시지 템플릿 만들기",
+        "templates": "메시지 템플릿 추가",
         "automation": "플로우 또는 자동화 만들기",
         "team": "팀원 초대"
       },
@@ -437,7 +437,46 @@
         "allowMessages": "Instagram에서 \"메시지 액세스 허용\" 켜기",
         "firstCommentAutomation": "첫 댓글 자동화 만들기"
       },
-      "channel": "채널"
+      "channel": "채널",
+      "done": "완료",
+      "hints": {
+        "whatsapp": "고객이 메시지를 보내는 번호를 연결하면 대화가 여기로 들어옵니다.",
+        "contacts": "한 명씩 추가하거나 파일을 가져오세요.",
+        "templates": "먼저 메시지를 보내려면 승인된 WhatsApp 템플릿이 필요합니다.",
+        "instagramConnect": "Instagram 메시지와 댓글이 받은편지함으로 들어옵니다.",
+        "instagramAllowMessages": "Instagram 앱에 있는 설정입니다. 켜지 않으면 메시지가 받은편지함에 들어오지 않습니다.",
+        "instagramCommentAutomation": "댓글에 자동으로 답하고 비공개 메시지로 이어가세요.",
+        "automation": "자리를 비운 동안 자주 묻는 질문에 자동으로 답하세요.",
+        "team": "받은편지함을 함께 쓰고 대화를 서로 배정하세요."
+      },
+      "actions": {
+        "whatsapp": "연결",
+        "contacts": "연락처 추가",
+        "templates": "템플릿 추가",
+        "instagramConnect": "연결",
+        "instagramAllowMessages": "설정 열기",
+        "instagramCommentAutomation": "자동화 추가",
+        "automation": "자동화 추가",
+        "team": "초대"
+      },
+      "titles": {
+        "whatsapp": "WhatsApp Business 계정 설정",
+        "instagram": "Instagram 계정 설정"
+      },
+      "left": "{count}단계 남음",
+      "allSteps": "모든 단계",
+      "guide": "설정 가이드",
+      "need": "필요한 것:",
+      "needs": {
+        "whatsapp": "비즈니스용 전화번호와 Facebook 로그인.",
+        "contacts": "이름과 전화번호 또는 CSV 파일.",
+        "templates": "보낼 문구. 이후 WhatsApp이 검토합니다.",
+        "instagramConnect": "Instagram 프로페셔널 계정과 로그인 정보.",
+        "instagramAllowMessages": "Instagram 앱이 설치된 휴대폰.",
+        "instagramCommentAutomation": "찾을 단어와 보낼 답변.",
+        "automation": "고객이 자주 묻는 질문 하나와 그 답변.",
+        "team": "팀원의 이메일 주소."
+      }
     },
     "nextMoves": {
       "title": "다음 할 일",
@@ -460,11 +499,58 @@
       "adSpendNone": "광고비를 보려면 Meta 광고를 연결하세요",
       "aiHandled": "오늘 Khaga AI가 처리",
       "aiHandledSub": "7일간 {week}건, 사람 없이 종료",
-      "failed": "비즈니스 수치를 불러오지 못했습니다."
+      "failed": "비즈니스 수치를 불러오지 못했습니다.",
+      "title": "내 비즈니스",
+      "profile": "비즈니스 프로필 보기",
+      "settings": "워크스페이스 설정"
     },
     "templates": {
       "seeAll": "모두 보기",
       "title": "템플릿으로 시작하기"
+    },
+    "usage": {
+      "title": "요금제 사용량",
+      "seeAll": "모두 보기",
+      "upgrade": "요금제 업그레이드"
+    },
+    "tools": {
+      "title": "도구",
+      "link": {
+        "title": "WhatsApp 링크와 QR 코드",
+        "sub": "어디든 공유해 대화를 시작하세요."
+      },
+      "website": {
+        "title": "웹사이트 채팅 버튼",
+        "sub": "방문자가 사이트에서 바로 메시지를 보내게 하세요."
+      },
+      "store": {
+        "title": "온라인 스토어",
+        "sub": "나만의 쇼핑 페이지에서 판매하세요."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "여러 고객에게 메시지 보내기",
+        "sub": "선택한 그룹에 혜택이나 소식을 WhatsApp으로 전하세요.",
+        "action": "캠페인 추가",
+        "message": "신상품: 가죽 토트백",
+        "cta": "지금 구매",
+        "reply": "이거 살게요",
+        "reply2": "재고 있나요?",
+        "reply3": "다른 색도 있나요?"
+      },
+      "ads": {
+        "title": "WhatsApp 대화로 이어지는 광고",
+        "sub": "고객이 Facebook이나 Instagram 광고를 눌러 메시지를 보냅니다.",
+        "action": "광고 열기",
+        "sponsored": "광고",
+        "cta": "WhatsApp으로 채팅",
+        "business": "내 비즈니스",
+        "ask": "안녕하세요! 광고 봤어요. 구매할 수 있나요?",
+        "answer": "네! 사진을 더 보여드릴까요?"
+      },
+      "pause": "애니메이션 일시정지",
+      "play": "애니메이션 재생"
     }
   },
   "Inbox": {
@@ -483,7 +569,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
-      "openConversationFailed": "대화를 열 수 없습니다. 다시 시도해 주세요."
+      "openConversationFailed": "대화를 열 수 없습니다. 다시 시도해 주세요.",
+      "moreBanners": "{count}개 더",
+      "fewerBanners": "접기"
     },
     "conversationList": {
       "viewingDot": "팀원이 이 채팅을 열어 두었습니다",
@@ -613,7 +701,8 @@
       "customFieldContains": "포함",
       "customFieldSet": "값 있음",
       "customFieldValue": "값",
-      "applyFilter": "적용"
+      "applyFilter": "적용",
+      "olderInHistory": "지난 24시간 동안 메시지가 없습니다. 이전 채팅은 지난 대화에 있습니다."
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -660,8 +749,8 @@
       "resolveFailed": "대화를 업데이트할 수 없습니다. 다시 시도해 주세요.",
       "senderAi": "Khaga AI",
       "senderAutomation": "자동화",
-      "senderBroadcast": "브로드캐스트",
-      "senderBroadcastNamed": "브로드캐스트 · {name}",
+      "senderBroadcast": "캠페인",
+      "senderBroadcastNamed": "캠페인 · {name}",
       "senderTeam": "우리 팀",
       "senderPhoneApp": "휴대폰 앱에서 보냄",
       "senderFormerMember": "이전 멤버",
@@ -725,10 +814,10 @@
       "draftHint": "✨를 눌러 AI로 답장 초안을 작성하세요 — 보내기 전에 수정할 수 있습니다",
       "sessionExpiredHint": "24시간 세션이 만료되었습니다. 다시 연결하려면 템플릿을 사용하세요.",
       "templates": "템플릿",
-      "readOnlyPlaceholder": "읽기 전용 — 뷰어는 열람만 가능하고 답장할 수 없습니다",
-      "sessionExpiredPlaceholder": "창 닫힘: 템플릿을 보내 연락하세요",
+      "readOnlyPlaceholder": "읽기 전용: 뷰어는 열람만 가능하고 답장할 수 없습니다",
+      "sessionExpiredPlaceholder": "템플릿을 보내 연락하세요",
       "typeMessagePlaceholder": "메시지를 입력하거나 /로 빠른 답장을 찾으세요",
-      "readOnlyTitle": "읽기 전용 — 현재 역할로는 메시지를 보낼 수 없습니다",
+      "readOnlyTitle": "읽기 전용: 현재 역할로는 메시지를 보낼 수 없습니다",
       "recording": "녹음 중… {current} / {max}",
       "cancel": "취소",
       "stopAndAttach": "중지하고 첨부",
@@ -737,16 +826,16 @@
       "video": "동영상",
       "document": "문서",
       "voiceNote": "음성 메모",
-      "sendTemplate": "템플릿 보내기",
+      "sendTemplate": "템플릿",
       "menuSend": "보내기",
       "menuCompose": "작성",
       "menuFollowUp": "후속 조치",
-      "menuCreate": "만들기",
+      "menuCreate": "추가",
       "createOrder": "주문",
       "createQuote": "견적",
       "createDeal": "리드",
       "createBooking": "예약",
-      "aiNotConfigured": "AI가 아직 설정되지 않았습니다 — 설정 → AI 어시스턴트에서 활성화하세요.",
+      "aiNotConfigured": "AI가 아직 설정되지 않았습니다. 설정 › AI 설정에서 켜세요.",
       "draftFailed": "답장 초안을 작성하지 못했습니다.",
       "draftEmpty": "어시스턴트가 답장을 반환하지 않았습니다.",
       "aiUnreachable": "Khaga에 연결할 수 없어요. 잠시 후 다시 시도하세요.",
@@ -771,7 +860,7 @@
       "quickReplyNamePrompt": "이 빠른 답장의 이름을 지정하세요:",
       "quickReplySaved": "빠른 답장으로 저장되었습니다.",
       "quickReplySaveError": "빠른 답장을 저장하지 못했습니다.",
-      "fileTooLarge": "파일 크기가 {size}MB입니다 — {kind} 제한은 {max}MB입니다.",
+      "fileTooLarge": "파일 크기가 {size}MB입니다. {kind} 제한은 {max}MB입니다.",
       "mediaKind": {
         "image": "이미지",
         "video": "동영상",
@@ -779,11 +868,11 @@
         "audio": "오디오"
       },
       "uploadFailed": "업로드에 실패했습니다.",
-      "sendForm": "양식 보내기",
-      "sendProducts": "상품 보내기",
-      "sendPaymentLink": "결제 링크 보내기",
+      "sendForm": "양식",
+      "sendProducts": "상품",
+      "sendPaymentLink": "결제 링크",
       "mediaLibrary": "미디어 라이브러리",
-      "sendStorefrontLink": "스토어 링크 보내기",
+      "sendStorefrontLink": "스토어 링크",
       "newLineHint": "줄바꿈은 Shift+Enter",
       "emoji": "이모지",
       "quickRepliesLoading": "빠른 답장을 불러오는 중…",
@@ -796,9 +885,9 @@
       "notePlaceholder": "팀을 위한 메모를 작성하세요 (고객에게는 보이지 않습니다)",
       "location": "위치",
       "addNote": "메모 추가",
-      "newOrder": "새 주문",
-      "newQuote": "새 견적",
-      "newDeal": "새 리드",
+      "newOrder": "주문 추가",
+      "newQuote": "견적 추가",
+      "newDeal": "리드 추가",
       "windowClosedShort": "24시간 창이 지났습니다",
       "useTemplate": "템플릿 사용",
       "windowOpen": "24시간 창 {time} 남음",
@@ -971,7 +1060,7 @@
       "notSet": "미설정",
       "addAddress": "주소 필드 추가",
       "manageTags": "태그 관리",
-      "noAvailableTags": "설정 → 필드 및 태그에서 먼저 태그를 만드세요.",
+      "noAvailableTags": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요.",
       "flowAnswers": "플로우 응답",
       "flowAnswersHint": "최근 플로우 응답입니다. 연락처 정보를 덮어쓰지 않습니다.",
       "flow": "플로우",
@@ -1041,7 +1130,7 @@
       "title": "양식 보내기",
       "form": "양식",
       "pickForm": "게시된 양식 선택",
-      "noForms": "아직 게시된 양식이 없습니다. 양식 메뉴에서 만들고 게시하세요.",
+      "noForms": "아직 게시된 양식이 없습니다. 양식 메뉴에서 추가하고 게시하세요.",
       "header": "머리글(선택, 최대 {max}자)",
       "body": "메시지(최대 {max}자)",
       "footer": "바닥글(선택, 최대 {max}자)",
@@ -1127,7 +1216,8 @@
       "apply": "“{name}” 보기",
       "deleteTitle": "저장된 보기를 삭제할까요?",
       "deleteBody": "“{name}” 보기가 저장된 보기에서 삭제됩니다.",
-      "deleteConfirm": "삭제"
+      "deleteConfirm": "삭제",
+      "pickFirst": "먼저 원하는 필터를 선택한 다음 +를 눌러 보기로 저장하세요."
     },
     "quickReplyFavourites": {
       "add": "{title}을(를) 즐겨찾기에 추가",
@@ -1280,7 +1370,8 @@
         "failed": "답장을 예약하지 못했습니다. 다시 시도하세요.",
         "forbidden": "현재 역할로는 답장을 예약할 수 없습니다.",
         "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
-      }
+      },
+      "message": "메시지"
     },
     "pause": {
       "running": "플로우와 AI 답장이 켜져 있습니다",
@@ -1346,7 +1437,9 @@
       "title": "폴더",
       "spam": "스팸",
       "fromAds": "광고에서 온 채팅",
-      "blocked": "차단됨"
+      "blocked": "차단됨",
+      "history": "지난 대화",
+      "historyHint": "고객이 24시간 동안 메시지를 보내지 않았습니다. WhatsApp에서는 템플릿을 보내 대화를 다시 시작하세요."
     },
     "history": {
       "title": "채팅 기록",
@@ -1384,9 +1477,9 @@
       "since": "{when}부터 · {how}",
       "noneYet": "아직 기록된 WhatsApp 수신 동의가 없습니다.",
       "hint": {
-        "opted_in": "템플릿과 브로드캐스트를 보낼 수 있습니다. 고객은 언제든 STOP으로 거부할 수 있습니다.",
-        "opted_out": "템플릿과 브로드캐스트를 보낼 수 없습니다. 24시간 창 안에서는 답장할 수 있습니다.",
-        "none": "템플릿이나 브로드캐스트를 보내기 전에 고객의 동의를 받으세요."
+        "opted_in": "템플릿과 캠페인을 보낼 수 있습니다. 고객은 언제든 STOP으로 거부할 수 있습니다.",
+        "opted_out": "템플릿과 캠페인을 보낼 수 없습니다. 24시간 창 안에서는 답장할 수 있습니다.",
+        "none": "템플릿이나 캠페인을 보내기 전에 고객의 동의를 받으세요."
       },
       "source": {
         "in": {
@@ -1409,7 +1502,7 @@
       "confirm": "네, 동의했습니다",
       "cancel": "취소",
       "failed": "수신 동의를 변경하지 못했습니다. 다시 시도하세요.",
-      "banner": "{when}에 수신 거부({how}). 템플릿과 브로드캐스트가 차단되었으며 24시간 창 안에서는 답장할 수 있습니다.",
+      "banner": "{when}에 수신 거부({how}). 템플릿과 캠페인이 차단되었으며 24시간 창 안에서는 답장할 수 있습니다.",
       "filter": "수신 동의",
       "any": "모든 동의 상태",
       "updated": "수신 동의 변경됨: {status}",
@@ -1531,18 +1624,24 @@
       "title": "위치 보내기",
       "description": "고객은 WhatsApp에서 열 수 있는 지도 핀을 받습니다.",
       "name": "장소 이름 (선택)",
-      "namePlaceholder": "예: 강남역 매장",
       "address": "주소 (선택)",
-      "addressPlaceholder": "도로명, 지역, 도시",
-      "latitude": "위도",
-      "longitude": "경도",
-      "latitudeError": "-90에서 90 사이의 위도를 입력하세요.",
-      "longitudeError": "-180에서 180 사이의 경도를 입력하세요.",
       "useCurrent": "현재 위치 사용",
       "locateUnsupported": "이 브라우저는 위치를 공유할 수 없습니다.",
       "locateFailed": "위치를 읽지 못했습니다. 위치 접근을 허용하거나 좌표를 입력하세요.",
       "cancel": "취소",
-      "send": "위치 보내기"
+      "send": "위치 보내기",
+      "savedPlaces": "저장된 장소",
+      "savedHint": "이 워크스페이스용으로 이 브라우저에 저장됩니다.",
+      "newPlace": "새 장소",
+      "save": "장소 저장",
+      "saved": "장소를 저장했습니다",
+      "saveFailed": "장소를 저장하지 못했습니다.",
+      "remove": "{name} 삭제",
+      "point": "Google 지도 링크 또는 좌표",
+      "pointHint": "컴퓨터의 Google 지도에서 매장을 열고 링크를 여기에 붙여넣으세요.",
+      "pointError": "전체 Google 지도 링크나 17.4126, 78.4482 같은 좌표를 붙여넣으세요.",
+      "nameNeeded": "저장하려면 장소 이름을 입력하세요.",
+      "checkOnMap": "Google 지도에서 확인"
     },
     "contactPanel": {
       "aiSummary": "Khaga 요약",
@@ -1812,7 +1911,7 @@
       "lists": {
         "selectLabel": "목록",
         "none": "목록 없음",
-        "newList": "새 목록",
+        "newList": "목록 추가",
         "deleteList": "목록 삭제",
         "deleted": "목록이 삭제되었습니다",
         "deleteFailed": "목록을 삭제할 수 없습니다",
@@ -1840,7 +1939,7 @@
     },
     "form": {
       "addTitle": "연락처 추가",
-      "addDesc": "새 연락처를 만듭니다. 이름은 필수입니다.",
+      "addDesc": "전화번호는 필수입니다.",
       "editTitle": "연락처 수정",
       "editDesc": "연락처 정보와 태그를 업데이트합니다.",
       "nameLabel": "이름",
@@ -1859,16 +1958,16 @@
       "cancel": "취소",
       "save": "연락처 저장",
       "update": "업데이트",
-      "create": "만들기",
-      "toastSuccessAdd": "연락처가 생성되었습니다",
-      "toastSuccessEdit": "연락처가 업데이트되었습니다",
+      "create": "연락처 추가",
+      "toastSuccessAdd": "연락처를 추가했습니다",
+      "toastSuccessEdit": "연락처를 저장했습니다",
       "toastError": "연락처를 저장하지 못했습니다",
       "toastConflict": "이 전화번호를 가진 연락처가 이미 있습니다",
       "viewExisting": "{name} 보기",
       "dupExact": "이 전화번호를 가진 연락처가 이미 있습니다.",
       "dupSimilar": "매우 유사한 번호를 가진 연락처가 이미 있습니다.",
       "loadingTags": "태그를 불러오는 중...",
-      "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요.",
+      "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요.",
       "phoneRequired": "전화번호는 필수입니다",
       "phoneNeedsCountryCode": "국가 코드를 포함하세요. 번호는 +로 시작해야 합니다 (예: +14155550123)",
       "notAuthenticated": "인증되지 않았습니다",
@@ -1920,7 +2019,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "태그를 클릭해 이 연락처에 추가하거나 제거하세요.",
-        "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요."
+        "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요."
       },
       "sendTemplateBtn": "템플릿 보내기",
       "saveChangesBtn": "변경 사항 저장",
@@ -1998,7 +2097,7 @@
       "toastImported_plural": "연락처 {count}개를 가져왔습니다",
       "toastTagsAssigned": "태그 지정 {count}건을 적용했습니다",
       "toastTagsAssigned_plural": "태그 지정 {count}건을 적용했습니다",
-      "toastTagsSkipped": "알 수 없는 태그를 건너뛰었습니다 (설정에서 먼저 만드세요): {sample}{more}",
+      "toastTagsSkipped": "알 수 없는 태그를 건너뛰었습니다(먼저 연락처의 태그에서 추가하세요): {sample}{more}",
       "toastSkipped": "중복 {count}건을 건너뛰었습니다",
       "toastSkipped_plural": "중복 {count}건을 건너뛰었습니다",
       "toastInvalidPhone": "연락처 {count}개에 사용할 수 있는 전화번호가 없었습니다",
@@ -2029,7 +2128,7 @@
       "toastDeleted": "\"{name}\"을(를) 삭제했습니다."
     },
     "segments": {
-      "newTitle": "새 세그먼트",
+      "newTitle": "세그먼트 추가",
       "editTitle": "세그먼트 편집",
       "builderDesc": "연락처가 바뀌면 자동으로 갱신되는 저장된 필터입니다.",
       "nameLabel": "이름",
@@ -2043,7 +2142,6 @@
       "noTags": "아직 태그가 없습니다",
       "addCondition": "조건 추가",
       "removeCondition": "조건 삭제",
-      "allMustMatch": "연락처는 모든 조건을 충족해야 합니다.",
       "matchCount": "{total}명 일치 · {sendable}명 마케팅 수신 가능",
       "counting": "계산 중…",
       "incomplete": "수를 보려면 모든 조건을 완성하세요.",
@@ -2122,7 +2220,10 @@
         "replied": "답장함",
         "failed": "수신 실패",
         "not_read": "받았지만 읽지 않음",
-        "not_received": "받지 않음"
+        "not_received": "받지 않음",
+        "read_not_replied": "읽었지만 답장하지 않음",
+        "delivered_not_read": "전달됐지만 읽지 않음",
+        "clicked": "링크를 클릭함"
       },
       "olderCampaign": "(이전 캠페인)",
       "adIdsLabel": "광고 ID",
@@ -2142,8 +2243,8 @@
       "followersLabel": "팔로워 수",
       "igFreshness": "인스타그램 정보는 약 일주일에 한 번 백그라운드에서 새로 고쳐지므로 조금 오래된 내용일 수 있습니다.",
       "shopOrdersLabel": "주문 수",
-      "shopSpendLabel": "총 구매 금액(최소 화폐 단위)",
-      "shopSpendHint": "환불 후 금액이며 최소 화폐 단위로 입력합니다(50000 = 500.00).",
+      "shopSpendLabel": "총 구매 금액",
+      "shopSpendHint": "스토어 통화 기준이며 환불을 뺀 금액입니다.",
       "shopCounted": "결제 완료되고 취소되지 않은 주문입니다.",
       "shopWhichLabel": "대상 주문",
       "shopFirstOrder": "첫 주문",
@@ -2191,7 +2292,22 @@
       "chooseQuestion": "질문 선택",
       "chooseAnswer": "답변 선택",
       "buttonTapped": "\"{button}\" 버튼을 누름",
-      "notListed": "(더 이상 목록에 없음)"
+      "notListed": "(더 이상 목록에 없음)",
+      "add": "세그먼트 추가",
+      "fieldGroups": {
+        "tags": "태그 및 목록",
+        "source": "캠페인 및 광고",
+        "details": "연락처 정보",
+        "permission": "메시지 수신 동의",
+        "channels": "WhatsApp 및 Instagram",
+        "shop": "상점"
+      },
+      "and": "그리고",
+      "or": "또는",
+      "addAnother": "더 추가",
+      "typeId": "ID 입력",
+      "removeItem": "{name} 제거",
+      "nameHint": "저장하려면 이름을 입력하세요."
     },
     "identity": {
       "title": "채널 ID",
@@ -2234,7 +2350,6 @@
       "instagramSubscriptionField": "Instagram 구독",
       "hasNoWhatsApp": "WhatsApp 번호 없음",
       "matchLabel": "조건 결합 방식",
-      "anyMustMatch": "조건 중 하나라도 맞으면 해당 연락처가 포함됩니다.",
       "consentField": "기록된 동의",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp 수신 동의",
@@ -2256,7 +2371,7 @@
       "field": "사용자 지정 필드",
       "chooseField": "필드 선택",
       "value": "값",
-      "apply": "적용"
+      "apply": "완료"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2281,7 +2396,7 @@
       "cancel": "취소",
       "tabs": {
         "label": "연락처 섹션",
-        "people": "사람",
+        "people": "모든 연락처",
         "segments": "세그먼트",
         "fields": "사용자 지정 필드"
       },
@@ -2323,7 +2438,11 @@
         "clear": "지우기",
         "clearAll": "검색어와 필터 지우기",
         "title": "필터",
-        "saveSegment": "세그먼트로 저장"
+        "saveSegment": "세그먼트로 저장",
+        "anyScore": "모든 점수",
+        "done": "완료",
+        "openSegments": "세그먼트 페이지에서 편집",
+        "openLists": "리스트 페이지 열기"
       },
       "sort": {
         "label": "정렬: {order}",
@@ -2350,7 +2469,7 @@
         "at": "{day} {time}"
       },
       "profile": {
-        "backToPeople": "사람",
+        "backToPeople": "모든 연락처",
         "added": "{date}에 추가됨",
         "lastSeen": "최근 활동 {when}",
         "more": "작업 더 보기",
@@ -2370,7 +2489,7 @@
         "noCustomFields": "아직 사용자 지정 필드가 없습니다. 추가 정보를 여기에 보관하려면 필드를 만드세요.",
         "notes": "메모",
         "notesHint": "메모는 팀만 볼 수 있습니다.",
-        "newNote": "새 메모",
+        "newNote": "메모 추가",
         "notePlaceholder": "{name}님에 대한 메모 작성",
         "addNote": "메모 추가",
         "deleteNoteTitle": "이 메모를 삭제할까요?",
@@ -2379,10 +2498,10 @@
         "noEvents": "아직 기록이 없습니다.",
         "showAll": "{count}개 모두 보기",
         "showLess": "간단히 보기",
-        "labels": "라벨",
-        "addLabel": "라벨 추가",
+        "labels": "태그",
+        "addLabel": "태그 추가",
         "removeLabel": "{name} 삭제",
-        "noLabels": "라벨이 없습니다.",
+        "noLabels": "태그가 없습니다.",
         "messaging": "메시지",
         "conversations": "대화",
         "noConversations": "아직 대화가 없습니다.",
@@ -2441,9 +2560,9 @@
         "created": "연락처 추가됨",
         "conversation": "{channel}으로 메시지를 보냄",
         "order": "주문함",
-        "tagAdded": "라벨 \"{name}\" 추가됨",
-        "tagRemoved": "라벨 \"{name}\" 삭제됨",
-        "tagRemovedDeleted": "라벨이 삭제됨",
+        "tagAdded": "태그 \"{name}\" 추가됨",
+        "tagRemoved": "태그 \"{name}\" 삭제됨",
+        "tagRemovedDeleted": "태그가 삭제됨",
         "note": "메모 추가됨",
         "fieldChanged": "{field} 변경됨",
         "customSet": "{field} 설정됨",
@@ -2491,7 +2610,7 @@
         "deleted": "세그먼트를 삭제했습니다",
         "deleteFailed": "세그먼트를 삭제하지 못했습니다",
         "exportFailed": "세그먼트를 내보내지 못했습니다",
-        "broken": "이 세그먼트가 사용하는 라벨, 목록, 필드 또는 캠페인이 삭제되었습니다. 다시 사용하려면 세그먼트를 수정하세요.",
+        "broken": "이 세그먼트가 사용하는 태그, 목록, 필드 또는 캠페인이 삭제되었습니다. 다시 사용하려면 세그먼트를 수정하세요.",
         "deletedItem": "삭제된 항목",
         "subscribed": "구독 중",
         "unsubscribed": "구독 취소",
@@ -2499,7 +2618,8 @@
         "frozenDone": "\"{name}\" 목록을 {count, plural, other {#명}}으로 만들었습니다",
         "frozenQueued": "\"{name}\" 목록으로 사람들을 복사하고 있습니다. 곧 준비됩니다.",
         "freezeFailed": "세그먼트를 고정하지 못했습니다",
-        "openLists": "목록 열기"
+        "openLists": "목록 열기",
+        "saved": "저장된 세그먼트"
       },
       "listsTab": {
         "emptyTitle": "아직 목록이 없습니다",
@@ -2509,8 +2629,8 @@
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
-        "newField": "새 필드",
-        "newTitle": "새 필드",
+        "newField": "필드 추가",
+        "newTitle": "필드 추가",
         "editTitle": "필드 수정",
         "dialogDesc": "요금제, 팀 규모, 갱신일 같은 정보를 연락처마다 보관하세요.",
         "name": "이름",
@@ -2531,7 +2651,7 @@
           "date": "날짜",
           "choice": "선택"
         },
-        "create": "필드 만들기",
+        "create": "필드 추가",
         "save": "저장",
         "created": "\"{name}\" 필드를 만들었습니다",
         "saved": "필드를 저장했습니다",
@@ -2601,8 +2721,8 @@
           "no_phone": "열 하나를 전화번호에 연결하세요.",
           "duplicate": "두 열이 같은 필드에 저장됩니다. 하나를 바꾸세요."
         },
-        "everyoneTag": "가져온 모든 사람에게 라벨 추가",
-        "noTag": "라벨 없음",
+        "everyoneTag": "가져온 모든 사람에게 태그 추가",
+        "noTag": "태그 없음",
         "back": "뒤로",
         "again": "다른 파일 가져오기",
         "done": "완료",
@@ -2619,7 +2739,13 @@
         "listedCount": "{count, plural, other {#명}}을 \"{name}\"에 추가했습니다",
         "listCreateFailed": "목록을 만들지 못했습니다"
       },
-      "whatsappUser": "WhatsApp 사용자"
+      "whatsappUser": "WhatsApp 사용자",
+      "view": "View",
+      "sortBy": "Sort by",
+      "layoutTable": "표",
+      "layoutList": "목록",
+      "countLabel": "연락처 {count}개",
+      "selectContact": "연락처를 선택하세요"
     },
     "activity": {
       "title": "활동",
@@ -2736,20 +2862,20 @@
       "managePipelines": "파이프라인 관리",
       "addPipeline": "파이프라인 추가",
       "addDeal": "리드 추가",
-      "createToStartTracking": "파이프라인을 만들어 리드 추적을 시작하세요",
-      "createPipeline": "파이프라인 만들기",
-      "newPipeline": "새 파이프라인",
+      "createToStartTracking": "파이프라인을 추가해 리드 추적을 시작하세요",
+      "createPipeline": "파이프라인 추가",
+      "newPipeline": "파이프라인 추가",
       "pipelineName": "파이프라인 이름",
-      "pipelineNamePlaceholder": "예: 기업 영업",
-      "defaultStagesDesc": "기본 단계(신규 리드 → 성사)가 자동으로 생성됩니다.",
+      "pipelineNamePlaceholder": "예: 도매",
+      "defaultStagesDesc": "기본 단계(신규 리드 → 성사)가 자동으로 추가됩니다.",
       "cancel": "취소",
-      "creating": "만드는 중...",
-      "createPipelineBtn": "파이프라인 만들기",
+      "creating": "추가하는 중...",
+      "createPipelineBtn": "파이프라인 추가",
       "toastFailedLoadPipelines": "파이프라인을 불러오지 못했습니다",
       "toastFailedLoadDeals": "리드를 불러오지 못했습니다",
       "toastFailedMoveDeal": "리드를 이동하지 못했습니다",
-      "toastFailedCreatePipeline": "파이프라인을 만들지 못했습니다",
-      "toastPipelineCreated": "파이프라인이 생성되었습니다",
+      "toastFailedCreatePipeline": "파이프라인을 추가하지 못했습니다",
+      "toastPipelineCreated": "파이프라인을 추가했습니다",
       "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
       "defaultPipelineName": "영업 파이프라인",
       "defaultStages": {
@@ -2763,7 +2889,8 @@
     "board": {
       "dropDealHere": "여기에 리드를 놓으세요",
       "addDeal": "리드 추가",
-      "loadMore": "{count}개 더 보기"
+      "loadMore": "{count}개 더 보기",
+      "addDealTo": "{stage}에 리드 추가"
     },
     "card": {
       "noContact": "연락처 없음",
@@ -2773,20 +2900,19 @@
     },
     "form": {
       "editDeal": "리드 수정",
-      "newDeal": "새 리드",
+      "newDeal": "리드 추가",
       "title": "제목",
       "titlePlaceholder": "리드 제목",
       "contact": "연락처",
-      "selectContact": "연락처 선택",
       "linkToConversation": "대화에 연결",
       "value": "금액",
       "currency": "통화",
-      "expectedCloseDate": "예상 마감일",
+      "expectedCloseDate": "마감일",
       "stage": "단계",
       "assignedTo": "담당자",
       "unassigned": "담당자 없음",
       "notes": "메모",
-      "notesPlaceholder": "메모 추가...",
+      "notesPlaceholder": "이 리드에 대한 설명",
       "status": "상태",
       "markAsWon": "성사로 표시",
       "markAsLost": "실패로 표시",
@@ -2794,7 +2920,7 @@
       "cancel": "취소",
       "saving": "저장 중...",
       "saveChanges": "변경 사항 저장",
-      "createDeal": "리드 만들기",
+      "createDeal": "리드 추가",
       "deletePrompt": "이 리드를 삭제하시겠습니까?",
       "confirm": "확인",
       "deleting": "삭제 중...",
@@ -2825,7 +2951,6 @@
       "stages": "단계",
       "newStageNamePlaceholder": "새 단계 이름",
       "add": "추가",
-      "createNewPipeline": "새 파이프라인 만들기",
       "saving": "저장 중...",
       "saveChanges": "변경 사항 저장",
       "dragToReorder": "드래그하여 순서 변경",
@@ -2845,22 +2970,23 @@
         "off": "끄기",
         "sameDay": "당일",
         "days": "{count}일 전"
-      }
+      },
+      "stageName": "단계 이름"
     },
     "analytics": {
       "totalDeals": "전체 리드",
-      "totalDealsTooltip": "실패로 표시되지 않은, 이 파이프라인의 모든 리드 수입니다. 성사된 리드도 포함됩니다.",
+      "totalDealsTooltip": "진행 중 및 성사된 리드입니다. 실패한 리드는 제외됩니다.",
       "pipelineValue": "파이프라인 금액",
-      "pipelineValueTooltip": "실패로 표시된 리드를 제외한, 이 파이프라인 내 모든 리드 금액의 합계입니다.",
-      "avgDealSize": "평균 리드 규모",
-      "avgDealSizeTooltip": "파이프라인 금액을 전체 리드 수로 나눈 값 — 실패하지 않은 개별 리드의 평균 금액입니다.",
+      "pipelineValueTooltip": "이 리드들의 총 금액입니다.",
+      "avgDealSize": "평균 리드 금액",
+      "avgDealSizeTooltip": "파이프라인 금액을 총 리드 수로 나눈 값입니다.",
       "weightedValue": "가중 금액",
-      "weightedValueTooltip": "예상 매출: 진행 중인 각 리드의 금액 × 단계별 성사 확률. 첫 단계는 약 10%, 이후 단계는 최대 90%까지 상승하며, 성사 시 100%입니다. 실패한 리드는 제외됩니다.",
+      "weightedValueTooltip": "진행 중인 리드의 예상 수익입니다. 각 금액에 단계별 확률(첫 단계 10%, 마지막 단계 100%)을 곱합니다.",
       "wonThisMonth": "이번 달 성사",
-      "wonThisMonthTooltip": "이번 달 1일 이후 성사로 표시된 리드입니다.",
+      "wonThisMonthTooltip": "이번 달 1일부터입니다.",
       "lostThisMonth": "이번 달 실패",
-      "lostThisMonthTooltip": "이번 달 1일 이후 실패로 표시된 리드입니다.",
-      "howCalculated": "{label} 계산 방법"
+      "lostThisMonthTooltip": "이번 달 1일부터입니다.",
+      "title": "파이프라인 통계"
     }
   },
   "Broadcasts": {
@@ -6114,7 +6240,7 @@
       "tagsTitle": "태그",
       "tagsDesc": "연락처를 그룹화하고 필터링하기 위한 색상 라벨입니다.",
       "fieldsTitle": "커스텀 필드",
-      "fieldsDesc": "추가 연락처 필드입니다 (예: 우편번호, 리드 출처). 모든 연락처와 \"연락처 필드 업데이트\" 자동화 액션에 표시됩니다.",
+      "fieldsDesc": "모든 연락처에 담는 추가 정보입니다(예: 우편번호, 리드 출처). 플로우에서 사용할 수 있습니다.",
       "adminRole": "관리자",
       "failedToLoadTags": "태그를 불러오지 못했습니다",
       "nameRequired": "태그 이름은 필수입니다",
@@ -6124,7 +6250,7 @@
       "tagDeleted": "태그가 삭제되었습니다",
       "failedToDeleteTag": "태그를 삭제하지 못했습니다",
       "deleteAria": "{name} 삭제",
-      "noTags": "아직 태그가 없습니다 — 아래에서 첫 태그를 만들어보세요.",
+      "noTags": "아직 태그가 없습니다. 첫 태그를 추가하세요.",
       "placeholder": "예: 뉴스레터",
       "useColor": "{color} 사용",
       "addTag": "태그 추가",
@@ -6151,7 +6277,9 @@
       "save": "저장",
       "tagUpdated": "태그가 업데이트되었습니다",
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
-      "tagNameLabel": "태그 이름"
+      "tagNameLabel": "태그 이름",
+      "noTagsTitle": "아직 태그가 없습니다",
+      "actionsFor": "{name} 작업"
     },
     "templates": {
       "title": "메시지 템플릿",
@@ -7552,7 +7680,9 @@
       "awayMode": "운영 시간이 아닐 때",
       "awayModeCustomer": "고객에게 부재 답장 보내기",
       "awayModeNote": "채팅에 비공개 메모로 남기기(고객에게는 아무것도 보내지 않음)",
-      "awayModeHint": "WhatsApp 및 Instagram 채팅에 휴무 구간마다 한 번 적용됩니다."
+      "awayModeHint": "WhatsApp 및 Instagram 채팅에 휴무 구간마다 한 번 적용됩니다.",
+      "edit": "편집",
+      "done": "완료"
     },
     "routingRules": {
       "title": "배정 규칙",
@@ -8792,15 +8922,15 @@
     "loading": "불러오는 중"
   },
   "GatedButton": {
-    "readOnly": "읽기 전용 — 현재 역할로는 {action} 수 없습니다",
+    "readOnly": "읽기 전용: 현재 역할로는 {action} 수 없습니다",
     "reasons": {
       "createAutomations": "자동화를 만들",
       "createBroadcasts": "브로드캐스트를 만들",
       "addOrImportContacts": "연락처를 추가하거나 가져올",
       "deleteContacts": "연락처를 삭제할",
       "createFlows": "플로우를 만들",
-      "createPipelines": "파이프라인을 만들",
-      "createDeals": "리드를 만들",
+      "createPipelines": "파이프라인을 추가할",
+      "createDeals": "리드를 추가할",
       "sendMessages": "메시지를 보낼",
       "manageForms": "WhatsApp 양식 관리",
       "manageCatalogs": "카탈로그 관리",
@@ -15453,6 +15583,11 @@
     },
     "orderEdit": {
       "balanceLinkDescription": "주문 {reference} 잔액"
+    },
+    "filters": {
+      "title": "필터",
+      "clear": "필터 지우기",
+      "remove": "{name} 지우기"
     }
   },
   "Payments": {
@@ -17970,6 +18105,10 @@
         "withText": "메시지 내용 포함",
         "expires": "{date}까지 이용 가능"
       }
+    },
+    "kit": {
+      "liveTitle": "지금",
+      "liveSub": "실시간 수치입니다. 위 기간을 따르지 않습니다."
     }
   },
   "Ads": {
@@ -19052,8 +19191,7 @@
       "service": "서비스",
       "practitioner": "담당자",
       "location": "장소",
-      "when": "일시",
-      "contact": "고객",
+      "contact": "연락처",
       "openInbox": "대화 열기",
       "status": "상태",
       "source": "예약 경로",
@@ -19070,7 +19208,7 @@
       "outcomeNoteWarning": "여기에 진료 정보를 기록하지 마세요.",
       "feedbackScore": "평가 점수(1~5)",
       "staffRecorded": "직원이 기록함",
-      "createTask": "할 일 만들기",
+      "createTask": "할 일 추가",
       "markResolved": "해결됨으로 표시",
       "resolved": "해결됨",
       "confirmHoldHelp": "예약 페이지에서 들어온 예약은 고객이 WhatsApp으로 코드를 보내면 확정됩니다.",
@@ -19169,8 +19307,8 @@
       "bot_paused": "An agent paused automated messages in this chat."
     },
     "create": {
-      "title": "새 예약",
-      "contact": "고객",
+      "title": "예약 추가",
+      "contact": "연락처",
       "contactSearch": "연락처 검색",
       "service": "서비스",
       "location": "장소",
@@ -19178,8 +19316,10 @@
       "date": "날짜",
       "slot": "시간",
       "noSlots": "이 날에는 빈 시간이 없습니다.",
-      "book": "예약",
-      "booked": "예약했습니다"
+      "booked": "예약했습니다",
+      "choose": "선택",
+      "cancel": "취소",
+      "noServices": "먼저 서비스를 추가하세요: “...” 메뉴의 서비스."
     },
     "services": {
       "title": "서비스",
@@ -19386,20 +19526,20 @@
         "title": "Reminder buttons",
         "description": "Let customers confirm, reschedule or cancel from a reminder with one tap. Inside the 24-hour window the buttons always work; outside it they need the appointment_reminder_actions template approved by Meta.",
         "state": {
-          "none": "Not submitted to Meta yet",
-          "draft": "Saved but not submitted to Meta",
+          "none": "아직 검토 요청 안 함",
+          "draft": "저장됨, 검토 요청 안 함",
           "pending": "Waiting for Meta review",
           "approved": "Approved: reminders show Confirm, Reschedule and Cancel",
           "rejected": "Rejected by Meta"
         },
         "rejectedReason": "Meta said: {reason}",
         "fallback": "Until it is approved, reminders outside the 24-hour window use your reminder template with the manage link.",
-        "submit": "Submit to Meta",
-        "submitting": "Submitting",
-        "submitFailed": "Could not submit the template. Try again.",
-        "adminOnly": "An admin can submit it.",
+        "submit": "검토 요청",
+        "submitting": "보내는 중",
+        "submitFailed": "템플릿을 검토 요청하지 못했습니다. 다시 시도하세요.",
+        "adminOnly": "관리자가 검토 요청할 수 있습니다.",
         "loadFailed": "Could not load the template state.",
-        "confirmTitle": "Submit the reminder template to Meta?",
+        "confirmTitle": "리마인더 템플릿을 Meta 검토에 보낼까요?",
         "confirmBody": "Meta reviews it, usually within a day. Reminders keep using your current template until it is approved.",
         "nameTaken": "A template with this name was already submitted. Refresh to see its state."
       }
@@ -19413,7 +19553,7 @@
       "title": "Bookings",
       "upcoming": "Upcoming",
       "past": "Past and cancelled",
-      "newBooking": "New booking",
+      "newBooking": "예약 추가",
       "book": "예약",
       "empty": "No bookings yet",
       "loadFailed": "Couldn't load bookings.",
@@ -19421,10 +19561,9 @@
       "waitingForPayment": "Waiting for payment"
     },
     "screen": {
-      "newBooking": "New booking",
+      "newBooking": "예약 추가",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -19432,10 +19571,12 @@
       "attention": "Needs attention",
       "outcomeDue": "Outcome due",
       "taskDue": "Task",
-      "noBookingsToday": "No bookings today",
-      "noBookings": "No bookings in these dates",
+      "noBookingsToday": "오늘 예약이 없습니다",
+      "noBookings": "이 기간에 예약이 없습니다",
       "settingsMessages": "Messages and reminders",
-      "settingsDeals": "Leads"
+      "settingsDeals": "Leads",
+      "bookingSettings": "예약 설정",
+      "backToSchedule": "일정으로 돌아가기"
     },
     "payment": {
       "title": "Payment",
@@ -19463,7 +19604,7 @@
       "unlinkConfirm": "Unlink this lead from the booking?",
       "open": "Open lead",
       "search": "Search leads",
-      "empty": "No open leads for this customer",
+      "empty": "이 연락처의 진행 중인 리드가 없습니다",
       "loadMore": "Load more",
       "linked": "Lead linked",
       "unlinked": "Lead unlinked",
@@ -20097,7 +20238,8 @@
       "notFound": "이 대화를 사용할 수 없습니다.",
       "noMessages": "아직 참고할 고객 메시지가 없습니다.",
       "failed": "Khaga에 연결할 수 없어요. 다시 시도하세요."
-    }
+    },
+    "addAsNote": "메모로 추가"
   },
   "AiAssessment": {
     "title": "Khaga 리드 점수",
@@ -22228,7 +22370,7 @@
       "title": "어떤 채널을 사용하시나요?",
       "description": "채널마다 인박스, 플로우, 자동화가 따로 있습니다. 나중에 설정에서 바꿀 수 있습니다.",
       "whatsappTitle": "WhatsApp",
-      "whatsappDescription": "WhatsApp 번호로 채팅, 브로드캐스트, 템플릿, 양식을 사용합니다.",
+      "whatsappDescription": "WhatsApp 번호로 채팅, 캠페인, 템플릿, 양식을 사용합니다.",
       "instagramTitle": "Instagram",
       "instagramDescription": "Instagram 계정의 다이렉트 메시지, 댓글 답장, 스토리 답장을 사용합니다.",
       "bothTitle": "둘 다",
@@ -23793,10 +23935,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "진행 중인 리드",
       "won": "성사",
       "winRate": "성사율",
-      "dealsCount": "{count, plural, other {리드 #건}}",
       "lostCount": "실패 {count}건",
       "dealActions": "{title} 작업",
       "openDeal": "리드 열기",
@@ -23806,10 +23946,9 @@
       "allOwners": "모든 담당자",
       "unassigned": "담당자 없음",
       "owner": "담당자로 필터",
-      "manageStages": "단계 관리",
+      "manageStages": "파이프라인 관리",
       "searchDeals": "리드 검색",
       "moreStats": "통계 더 보기",
-      "fewerStats": "통계 줄이기",
       "noMatches": "일치하는 리드가 없습니다",
       "deleteTitle": "이 리드를 삭제할까요?",
       "deleteBody": "\"{title}\" 리드가 파이프라인에서 삭제됩니다.",
@@ -23820,8 +23959,8 @@
       "viewWon": "성사",
       "viewLost": "실패",
       "loadFailed": "리드를 불러오지 못했습니다.",
-      "retry": "다시 시도",
-      "dealNotFound": "이 워크스페이스에서 해당 리드를 찾을 수 없습니다"
+      "dealNotFound": "이 워크스페이스에서 해당 리드를 찾을 수 없습니다",
+      "closeDatePassed": "마감일이 지났습니다"
     },
     "deal": {
       "clearDate": "날짜 지우기",
@@ -23829,11 +23968,9 @@
       "saved": "저장됨",
       "autosaveHint": "변경 사항은 바로 저장됩니다.",
       "saveFailed": "변경 사항을 저장하지 못했습니다",
-      "contactButton": "연락처",
       "chatButton": "채팅",
       "summary": "요약",
       "teamNotes": "팀 메모",
-      "noNotes": "아직 메모가 없습니다.",
       "teamMember": "팀원",
       "deleteNote": "메모 삭제",
       "notePlaceholder": "팀을 위한 메모를 남기세요",
@@ -23854,8 +23991,8 @@
       "lostBody": "원하면 사유를 남기세요. 나중에 리드를 다시 열 수 있습니다.",
       "lostReason": "사유(선택)",
       "lostReasonPlaceholder": "예: 다른 공급업체를 선택함",
-      "contactSearchPlaceholder": "이름 또는 전화번호로 검색",
-      "contactSearchFailed": "연락처를 검색할 수 없습니다"
+      "profileButton": "프로필",
+      "createLink": "링크 만들기"
     },
     "paymentLink": {
       "sendNow": "지금 고객에게 보내기",
@@ -25530,7 +25667,10 @@
     "empty": "연락처를 찾을 수 없습니다.",
     "error": "연락처를 불러오지 못했습니다.",
     "retry": "다시 시도",
-    "loadMore": "더 보기"
+    "loadMore": "더 보기",
+    "change": "변경",
+    "cancel": "취소",
+    "none": "연락처 없음"
   },
   "NeedsReview": {
     "railLabel": "검토 필요",
@@ -27349,7 +27489,7 @@
       "noDate": "날짜 없음"
     },
     "empty": "여기에는 할 일이 없습니다.",
-    "add": "새 할 일",
+    "add": "할 일 추가",
     "edit": "할 일 편집",
     "markDone": "완료로 표시",
     "cancel": "할 일 취소",
@@ -28650,6 +28790,7 @@
     "previousMonth": "이전 달",
     "nextMonth": "다음 달",
     "time": "시간",
-    "done": "완료"
+    "done": "완료",
+    "anyDate": "모든 날짜"
   }
 }

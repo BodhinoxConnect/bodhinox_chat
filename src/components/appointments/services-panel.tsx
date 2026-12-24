@@ -9,11 +9,12 @@
  * ready (field payment_required, detail price_required / payments_not_ready).
  */
 import { formatMoney } from '@/lib/format/money';
-import { Briefcase } from 'lucide-react';
+import { Briefcase, Plus } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -71,7 +72,11 @@ export function serviceBody(d: ServiceDraft): { body: Record<string, unknown> } 
   };
 }
 
-export function ServicesPanel({ config, canEdit, onChanged }: { config: AppointmentConfig; canEdit: boolean; onChanged: () => void }) {
+export function ServicesPanel({ config, canEdit, onChanged, head }: {
+  config: AppointmentConfig; canEdit: boolean; onChanged: () => void;
+  /** The page's header, with this page's own Add button in it. */
+  head: (primaryAction?: ReactNode) => ReactNode;
+}) {
   const t = useTranslations('Appointments');
   const tDay = useTranslations('Weekdays');
   const locale = useLocale();
@@ -115,19 +120,19 @@ export function ServicesPanel({ config, canEdit, onChanged }: { config: Appointm
 
   // The service being edited, read from the live config so the offerings and intake form show saved changes.
   const current = editing && editing !== 'new' ? config.services.find((x) => x.id === editing.id) ?? editing : null;
+  const minutes = new Intl.NumberFormat(locale, { style: 'unit', unit: 'minute', unitDisplay: 'short' });
+  // 1 January 2024 is a Monday, day 1.
+  const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const facts = (s: ServiceDto) => [
     t(`services.modes.${s.mode}`),
-    `${s.duration_minutes}′`,
+    minutes.format(s.duration_minutes),
     (s.price_minor != null && s.currency ? formatMoney(s.price_minor, s.currency, { locale }) : '') || t('services.free'),
-    ...(s.allowed_weekdays ? [s.allowed_weekdays.map((d) => tDay(WEEKDAYS[d - 1])).join(', ')] : []),
+    ...(s.allowed_weekdays ? [s.allowed_weekdays.map((d) => shortDay.format(new Date(Date.UTC(2024, 0, d)))).join(', ')] : []),
   ].join(' · ');
 
   return (
     <div data-support-area="appointments.services" className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold tracking-tight">{t('services.title')}</h2>
-        {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => open('new')}>{t('services.add')}</Button>}
-      </div>
+      {head(canEdit ? <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => open('new')}><Plus className="size-4" aria-hidden />{t('services.add')}</Button> : undefined)}
       {config.services.length === 0 && <EmptyState icon={Briefcase} title={t('services.empty')} />}
       {config.services.length > 0 && (
         <GroupedList>
@@ -150,38 +155,47 @@ export function ServicesPanel({ config, canEdit, onChanged }: { config: Appointm
         <SheetContent size="lg" className="overflow-y-auto">
           <SheetHeader className="pr-12"><SheetTitle>{editing === 'new' ? t('services.add') : current?.name ?? t('services.title')}</SheetTitle></SheetHeader>
           <div className="space-y-5 px-4 pb-4">
-          <fieldset disabled={!canEdit} className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
-            <Field label={t('services.name')} id="svc-name" wide>
-              <Input id="svc-name" maxLength={120} value={draft.name} onChange={(e) => set('name')(e.target.value)} />
-            </Field>
-            <Field label={t('services.mode')} id="svc-mode">
-              <SegmentedControl<ServiceDraft['mode']> aria-label={t('services.mode')} value={draft.mode} onValueChange={set('mode')}
-                options={[{ value: 'offline', label: t('services.modes.offline') }, { value: 'online', label: t('services.modes.online') }]} />
-            </Field>
-            <Field label={t('services.duration')} id="svc-duration">
-              <Input id="svc-duration" type="number" min={5} max={480} value={draft.duration} onChange={(e) => set('duration')(e.target.value)} />
-            </Field>
-            <Field label={t('services.buffer')} id="svc-buffer">
-              <Input id="svc-buffer" type="number" min={0} max={240} value={draft.buffer} onChange={(e) => set('buffer')(e.target.value)} />
-            </Field>
-            <Field label={t('services.step')} id="svc-step" help={t('services.stepHelp')}>
-              <Input id="svc-step" type="number" min={5} max={480} value={draft.step} onChange={(e) => set('step')(e.target.value)} />
-            </Field>
-            <Field label={t('services.capacity')} id="svc-capacity">
-              <Input id="svc-capacity" type="number" min={1} max={200} value={draft.capacity} onChange={(e) => set('capacity')(e.target.value)} />
-            </Field>
-            <Field label={t('services.price')} id="svc-price">
-              <Input id="svc-price" inputMode="decimal" placeholder={t('services.free')} value={draft.price} onChange={(e) => set('price')(e.target.value)} />
-            </Field>
-            <Field label={t('services.currency')} id="svc-currency">
-              <Input id="svc-currency" maxLength={3} placeholder="INR" value={draft.currency} onChange={(e) => set('currency')(e.target.value.toUpperCase())} />
-            </Field>
-            {draft.mode === 'online' && (
-              <Field label={t('services.meetingUrl')} id="svc-meeting" help={t('services.meetingUrlHelp')} wide>
-                <Input id="svc-meeting" type="url" placeholder="https://" maxLength={2048} value={draft.meetingUrl} onChange={(e) => set('meetingUrl')(e.target.value)} />
-              </Field>
-            )}
-            <div className="space-y-2 sm:col-span-2">
+          <fieldset disabled={!canEdit} className="min-w-0 space-y-4 text-sm">
+            <FormRows>
+              <FormRow label={t('services.name')} htmlFor="svc-name">
+                <Input id="svc-name" maxLength={120} className="w-56 max-w-full" value={draft.name} onChange={(e) => set('name')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.mode')}>
+                <SegmentedControl<ServiceDraft['mode']> aria-label={t('services.mode')} value={draft.mode} onValueChange={set('mode')}
+                  options={[{ value: 'offline', label: t('services.modes.offline') }, { value: 'online', label: t('services.modes.online') }]} />
+              </FormRow>
+              {draft.mode === 'online' && (
+                <FormRow label={t('services.meetingUrl')} htmlFor="svc-meeting" help={t('services.meetingUrlHelp')}>
+                  <Input id="svc-meeting" type="url" placeholder="https://" maxLength={2048} className="w-56 max-w-full" value={draft.meetingUrl} onChange={(e) => set('meetingUrl')(e.target.value)} />
+                </FormRow>
+              )}
+            </FormRows>
+            <FormRows>
+              <FormRow label={t('services.duration')} htmlFor="svc-duration">
+                <Input id="svc-duration" type="number" min={5} max={480} className="w-28 text-right tabular-nums" value={draft.duration} onChange={(e) => set('duration')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.buffer')} htmlFor="svc-buffer">
+                <Input id="svc-buffer" type="number" min={0} max={240} className="w-28 text-right tabular-nums" value={draft.buffer} onChange={(e) => set('buffer')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.step')} htmlFor="svc-step" help={t('services.stepHelp')}>
+                <Input id="svc-step" type="number" min={5} max={480} className="w-28 text-right tabular-nums" value={draft.step} onChange={(e) => set('step')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.capacity')} htmlFor="svc-capacity">
+                <Input id="svc-capacity" type="number" min={1} max={200} className="w-28 text-right tabular-nums" value={draft.capacity} onChange={(e) => set('capacity')(e.target.value)} />
+              </FormRow>
+            </FormRows>
+            <FormRows>
+              <FormRow label={t('services.price')} htmlFor="svc-price">
+                <Input id="svc-price" inputMode="decimal" placeholder={t('services.free')} className="w-28 text-right tabular-nums" value={draft.price} onChange={(e) => set('price')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.currency')} htmlFor="svc-currency">
+                <Input id="svc-currency" maxLength={3} placeholder="INR" className="w-20 text-center uppercase" value={draft.currency} onChange={(e) => set('currency')(e.target.value.toUpperCase())} />
+              </FormRow>
+              <FormRow label={t('services.paymentRequired')} help={t('services.paymentRequiredHelp')}>
+                <Switch checked={draft.paymentRequired} onCheckedChange={(v) => set('paymentRequired')(!!v)} aria-label={t('services.paymentRequired')} />
+              </FormRow>
+            </FormRows>
+            <div className="space-y-2">
               <Label>{t('services.allowedWeekdays')}</Label>
               <div className="flex flex-wrap gap-3">
                 {WEEKDAYS.map((day, i) => (
@@ -199,19 +213,14 @@ export function ServicesPanel({ config, canEdit, onChanged }: { config: Appointm
                 </Button>
               </div>
             </div>
-            <Field label={t('services.feedbackDelay')} id="svc-feedback">
-              <Input id="svc-feedback" type="number" min={0} max={10080} value={draft.feedbackDelay} onChange={(e) => set('feedbackDelay')(e.target.value)} />
-            </Field>
-            <Field label={t('services.rebookAfter')} id="svc-rebook">
-              <Input id="svc-rebook" type="number" min={1} max={365} value={draft.rebookAfter} onChange={(e) => set('rebookAfter')(e.target.value)} />
-            </Field>
-            <div className="space-y-1 sm:col-span-2">
-              <label className="flex items-center gap-2">
-                <Switch checked={draft.paymentRequired} onCheckedChange={(v) => set('paymentRequired')(!!v)} aria-label={t('services.paymentRequired')} />
-                {t('services.paymentRequired')}
-              </label>
-              <p className="text-[11px] text-muted-foreground">{t('services.paymentRequiredHelp')}</p>
-            </div>
+            <FormRows>
+              <FormRow label={t('services.feedbackDelay')} htmlFor="svc-feedback">
+                <Input id="svc-feedback" type="number" min={0} max={10080} className="w-28 text-right tabular-nums" value={draft.feedbackDelay} onChange={(e) => set('feedbackDelay')(e.target.value)} />
+              </FormRow>
+              <FormRow label={t('services.rebookAfter')} htmlFor="svc-rebook">
+                <Input id="svc-rebook" type="number" min={1} max={365} className="w-28 text-right tabular-nums" value={draft.rebookAfter} onChange={(e) => set('rebookAfter')(e.target.value)} />
+              </FormRow>
+            </FormRows>
           </fieldset>
           {current && <OfferingsEditor service={current} config={config} canEdit={canEdit} onChanged={onChanged} />}
           {current && canEdit && (
@@ -222,25 +231,16 @@ export function ServicesPanel({ config, canEdit, onChanged }: { config: Appointm
           {canEdit && (
             <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
               {current && (
-                <Button type="button" variant="outline" disabled={busy} onClick={() => { void archive(current, true); setEditing(null); }}>
+                <Button type="button" variant="ghost" className="me-auto" disabled={busy} onClick={() => { void archive(current, true); setEditing(null); }}>
                   {t('services.archive')}
                 </Button>
               )}
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t('create.cancel')}</Button>
               <Button type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()}>{t('sheet.save')}</Button>
             </SheetFooter>
           )}
         </SheetContent>
       </Sheet>
-    </div>
-  );
-}
-
-function Field({ label, id, help, wide, children }: { label: string; id: string; help?: string; wide?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={wide ? 'space-y-1 sm:col-span-2' : 'space-y-1'}>
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {help && <p className="text-[11px] text-muted-foreground">{help}</p>}
     </div>
   );
 }

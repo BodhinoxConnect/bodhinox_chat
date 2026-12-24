@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activeTab, breadcrumbFor, buildSections, featureForPath, MAX_TABS, pageLockForPath, sectionFor, sidebarGroups } from './sections';
 
 const both = buildSections(['whatsapp', 'instagram']);
@@ -6,7 +6,17 @@ const section = (path: string) => sectionFor(path, both)?.id ?? null;
 const tab = (path: string) => { const s = sectionFor(path, both); return s ? activeTab(path, s)?.href ?? null : null; };
 const crumbs = (path: string, sections = both) => breadcrumbFor(path, sections);
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('sections', () => {
+  it('lists Call history under Contacts only while calling is on, and Contacts draws its own tab list', () => {
+    const contacts = () => buildSections(['whatsapp', 'instagram']).find((s) => s.id === 'contacts')!;
+    expect(contacts()).toMatchObject({ framed: true, railTabs: true });
+    expect(contacts().tabs.map((t) => t.href)).not.toContain('/contacts/calls');
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    expect(contacts().tabs.at(-1)).toEqual({ href: '/contacts/calls', labelKey: 'callHistory', more: true });
+  });
+
   it('has Home first and Settings last, in sidebar order', () => {
     expect(both.map((s) => s.id)).toEqual(
       ['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ads', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
@@ -104,6 +114,7 @@ describe('sections', () => {
     // Contacts: People, Segments, Lists, Tags, Custom fields in the shared tab bar.
     expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields']);
     expect(tab('/contacts')).toBe('/contacts');
+    expect(section('/contacts/calls')).toBe('contacts');
     expect(tab('/contacts/123')).toBe('/contacts');
     expect(tab('/contacts/segments')).toBe('/contacts/segments');
     expect(tab('/contacts/fields')).toBe('/contacts/fields');

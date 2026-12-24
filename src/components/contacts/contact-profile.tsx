@@ -1,11 +1,12 @@
 'use client';
 
-// The full-page contact profile (/contacts/[id]). Header with Message, Edit,
-// Delete and More (copy, export, block). Left: Details and Custom fields that
-// save one field at a time as they are edited, Notes and the Timeline. Right:
-// Labels, Messaging consent per channel (plus Instagram identities), the
-// contact's Conversations, Orders and Deals. Keeps every capability of the old
+// The full-page contact profile (/contacts/[id]), laid out like a card in Apple's
+// Contacts. Header: who it is, their labels, Message, Edit and More (copy,
+// export, block, delete). Left: Details and Custom fields that save one field at
+// a time as they are edited, Notes and the Timeline. Right: Messaging consent per
+// channel (plus Instagram identities), the contact's Conversations, Orders and Deals. Keeps every capability of the old
 // side panel: consent, erase, send a template, deals, tags, notes, custom fields.
+import { isOrderStatus } from '@/lib/commerce/order-format';
 import { orderRef } from '@/lib/commerce/order-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -14,19 +15,18 @@ import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
-  ArrowLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
-  Trash2, UserRound, X, Inbox, FileText, ShieldCheck, Upload, CircleDot, CalendarDays,
+  ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
+  Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { GROUP_SURFACE, ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
+import { GroupedListRow, groupedControl } from '@/components/ui/grouped-list';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
@@ -61,6 +61,7 @@ import { InstagramFacts } from './instagram-facts';
 import { ContactPayments } from './contact-payments';
 import { ContactShopStats } from './contact-shop-stats';
 import { ContactTimeline } from './contact-timeline';
+import { ActivityRow, AskWindow, EmptyLine, FieldRow, MoreRow, ProfileSection, ROW_CONTROL } from './profile-section';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
 import { bookingTimelineEvent } from '@/lib/appointments/contact-bookings';
 import { CustomFieldInput } from './custom-field-input';
@@ -70,20 +71,27 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { downloadContactsCsv, memberName, saveContactField, useContactMembers, useCustomFields } from './contacts-client';
 import { formatDay, formatLastSeen, formatWhen } from './format';
 
-const CARD = 'min-w-0 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-5';
-const CARD_TITLE = 'text-[15px] font-semibold text-foreground';
-const INLINE = 'h-9 border-transparent bg-muted text-sm text-foreground transition-colors duration-150 hover:border-border focus-visible:bg-card';
 const TIMELINE_PREVIEW = 5;
 
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
-/** shopStats: CONTACT_SHOP_STATS_ENABLED, read on the server; off, the shop figures are never requested. */
-export function ContactProfile({ contactId, shopStats }: { contactId: string; shopStats: boolean }) {
+/**
+ * One contact's profile. Full page at /contacts/[id]; `embedded` is the Contacts screen's right-hand panel
+ * (no back link, one column, the panel scrolls). `onChanged` tells the list a row changed or went away.
+ */
+export function ContactProfile({ contactId, shopStats = false, embedded = false, onChanged }: {
+  contactId: string;
+  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off (and in the embedded panel), the shop figures are never requested. */
+  shopStats?: boolean;
+  embedded?: boolean;
+  onChanged?: () => void;
+}) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
+  const tOrder = useTranslations('Commerce.orders.statuses');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const router = useRouter();
@@ -192,7 +200,8 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
 
   const refreshAfterChange = useCallback(() => {
     void loadOverview();
-  }, [loadOverview]);
+    onChanged?.();
+  }, [loadOverview, onChanged]);
 
   const errorText = (code: string) => {
     const known = ['too_long', 'invalid_email', 'invalid_phone', 'duplicate_phone', 'phone_masked', 'phone_required', 'not_member',
@@ -420,6 +429,7 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
       return;
     }
     toast.success(tp('toastDeleted'));
+    onChanged?.();
     router.push('/contacts');
   }
 
@@ -433,6 +443,7 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
       return;
     }
     toast.success(tp('toastEraseQueued'));
+    onChanged?.();
     router.push('/contacts');
   }
 
@@ -478,35 +489,67 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
   const hasWhatsApp = !!(contact.phone || contact.wa_user_id);
   const hasInstagram = overview?.has_instagram ?? false;
 
-  return (
-    // data-support-redact: the contact's details stay out of Khaga Support notes and screenshots.
-    <div className="min-w-0 space-y-5" data-support-redact="" data-support-area="contacts.profile">
-      <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />
-        {t('profile.backToPeople')}
-      </Link>
+  const picture = (size: string) => (
+    <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-full font-semibold', size, avatarTone(contact.name || displayName))}>
+      {initials(safeName(contact.name))}
+    </span>
+  );
+  const pill = 'rounded-full px-2 py-0.5 text-[12px] font-medium';
 
-      {/* Header */}
-      <header className="flex flex-wrap items-center gap-4" data-support-area="contacts.profile.header">
-        <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4">
-          <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(contact.name || displayName))}>
-            {initials(safeName(contact.name))}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]"><Bdi>{displayName}</Bdi></h1>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale, timeZone) }),
-                lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, timeZone, t) }) : null].filter(Boolean).join(' · ')}
-            </p>
-            {(contact.opted_out_at || contact.blocked_at) && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {contact.opted_out_at && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{t('badges.optedOut')}</span>}
-                {contact.blocked_at && <span data-testid="contact-blocked-badge" className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">{t('badges.blocked')}</span>}
-              </div>
+  return (
+    <div data-support-redact="" data-support-area="contacts.profile" className={cn('@container min-w-0 space-y-6', embedded && 'p-4 sm:p-5')} data-contact-embedded={embedded || undefined}>
+      {/* Below 1024px the top bar has its own way back. */}
+      {!embedded && <Link href="/contacts" className="inline-flex items-center max-lg:hidden gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
+        {t('profile.backToPeople')}
+      </Link>}
+
+      {/* Header: who this is and their labels, then what to do. Centred where it is narrow, like a contact card on a phone. */}
+      <header className="flex flex-col items-center gap-4 text-center @2xl:flex-row @2xl:gap-5 @2xl:text-start" data-support-area="contacts.profile.header">
+        {picture('size-20 text-[28px]')}
+        <div className="w-full min-w-0 @2xl:w-auto @2xl:flex-1">
+          <h1 className="text-[26px] leading-tight font-bold tracking-tight text-foreground [overflow-wrap:anywhere]"><Bdi>{displayName}</Bdi></h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale, timeZone) }),
+              lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, timeZone, t) }) : null].filter(Boolean).join(' · ')}
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @2xl:justify-start" role="group" aria-label={t('profile.labels')} data-support-area="contacts.profile.labels">
+            {contact.opted_out_at && <span className={cn(pill, 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>{t('badges.optedOut')}</span>}
+            {contact.blocked_at && <span data-testid="contact-blocked-badge" className={cn(pill, 'bg-destructive/10 text-destructive')}>{t('badges.blocked')}</span>}
+            {contactTags.map((tag) => (
+              <span key={tag.id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+                <span className="truncate"><Bdi>{tag.name}</Bdi></span>
+                {canEdit && (
+                  <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
+                    className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                    <X className="size-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+            {canEdit && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<button type="button" className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[13px] font-medium text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />}>
+                  <Plus className="size-3.5" />
+                  {t('profile.addLabel')}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="slim-scroll max-h-72 w-auto min-w-48 overflow-y-auto">
+                  {allTags.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-muted-foreground">{td('tagsTab.noTagsAvailable')}</p>
+                  ) : allTags.map((tag) => (
+                    <DropdownMenuCheckboxItem key={tag.id} checked={tagIds.includes(tag.id)} disabled={savingTag} onCheckedChange={() => void toggleTag(tag.id)}>
+                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                      {tag.name}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
+            {!canEdit && contactTags.length === 0 && <p className="text-[13px] text-muted-foreground">{t('profile.noLabels')}</p>}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-center gap-2">
           {canEdit && (
             <Button onClick={() => message()} disabled={sending}>
               {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
@@ -514,22 +557,16 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
             </Button>
           )}
           {canEdit && (
-            <Button variant="ghost" onClick={() => setEditOpen(true)}>
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
               <Pencil className="size-4" />
               {tp('editAction')}
             </Button>
           )}
-          {canEdit && (
-            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDeleteOpen(true)}>
-              <Trash2 className="size-4" />
-              {tp('deleteAction')}
-            </Button>
-          )}
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={t('profile.more')} />}>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label={t('profile.more')} />}>
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-popover border-border">
+            <DropdownMenuContent align="end" className="w-auto min-w-52">
               <DropdownMenuItem onClick={() => void copyHandle()}>
                 <Copy className="size-4" />
                 {t('profile.copyHandle')}
@@ -546,339 +583,233 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
                   {contact.blocked_at ? t('profile.unblock') : t('profile.block')}
                 </DropdownMenuItem>
               )}
+              {canEdit && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
+                    <Trash2 className="size-4" />
+                    {tp('deleteAction')}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {/* Details */}
-          <section className={CARD} aria-labelledby="ct-details" data-support-area="contacts.profile.details">
-            <h2 id="ct-details" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.details')}</h2>
-            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-              {DETAIL_KEYS.map((key) => (
-                <div key={key} className="min-w-0 space-y-1">
-                  <Label htmlFor={`ct-${key}`} className="text-xs text-muted-foreground">{t(`fields.${key}`)}</Label>
-                  <Input
-                    id={`ct-${key}`}
-                    type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'}
-                    value={draft[key]}
-                    placeholder={t('profile.add')}
-                    readOnly={!canEdit || (key === 'phone' && phoneMasked)}
-                    title={key === 'phone' && phoneMasked ? td('phoneMaskedHint') : undefined}
-                    aria-invalid={!!fieldErrors[key]}
-                    aria-describedby={fieldErrors[key] ? `ct-${key}-error` : undefined}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={() => void saveDetail(key)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                      if (e.key === 'Escape') setDraft((prev) => ({ ...prev, [key]: contact[key] ?? '' }));
-                    }}
-                    className={INLINE}
-                  />
-                  {fieldErrors[key] && <p id={`ct-${key}-error`} className="text-xs font-medium text-destructive">{fieldErrors[key]}</p>}
-                </div>
-              ))}
-              <div className="min-w-0 space-y-1">
-                <Label htmlFor="ct-owner" className="text-xs text-muted-foreground">{t('fields.owner')}</Label>
-                <OptionSelect
-                  id="ct-owner"
-                  value={contact.owner_id ?? ''}
-                  disabled={!canEdit}
-                  onValueChange={(v) => void saveOwner(v)}
-                  className="h-9 border-transparent bg-muted"
-                  options={[
-                    { value: '', label: t('owner.noOne') },
-                    ...members.map((m) => ({ value: m.user_id, label: m.full_name || t('owner.unnamedMember') })),
-                    ...(ownerOptionMissing ? [{ value: contact.owner_id!, label: t('owner.formerMember') }] : []),
-                  ]}
+      <div className={cn('grid grid-cols-1 items-start gap-x-5 gap-y-7', !embedded && '@4xl:grid-cols-[minmax(0,1fr)_360px]')}>
+        <div className="flex min-w-0 flex-col gap-7">
+          <ProfileSection id="ct-details" title={t('profile.details')} area="contacts.profile.details">
+            {DETAIL_KEYS.map((key) => (
+              <FieldRow key={key} htmlFor={`ct-${key}`} label={t(`fields.${key}`)} error={fieldErrors[key]} errorId={`ct-${key}-error`}>
+                <Input
+                  id={`ct-${key}`}
+                  type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'}
+                  value={draft[key]}
+                  placeholder={t('profile.add')}
+                  readOnly={!canEdit || (key === 'phone' && phoneMasked)}
+                  title={key === 'phone' && phoneMasked ? td('phoneMaskedHint') : undefined}
+                  aria-invalid={!!fieldErrors[key]}
+                  aria-describedby={fieldErrors[key] ? `ct-${key}-error` : undefined}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, [key]: e.target.value }))}
+                  onBlur={() => void saveDetail(key)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    if (e.key === 'Escape') setDraft((prev) => ({ ...prev, [key]: contact[key] ?? '' }));
+                  }}
+                  className={ROW_CONTROL}
                 />
-                {fieldErrors.owner && <p className="text-xs font-medium text-destructive">{fieldErrors.owner}</p>}
-              </div>
-            </div>
-          </section>
+              </FieldRow>
+            ))}
+            <FieldRow htmlFor="ct-owner" label={t('fields.owner')} error={fieldErrors.owner}>
+              <OptionSelect
+                id="ct-owner"
+                value={contact.owner_id ?? ''}
+                disabled={!canEdit}
+                onValueChange={(v) => void saveOwner(v)}
+                className={ROW_CONTROL}
+                options={[
+                  { value: '', label: t('owner.noOne') },
+                  ...members.map((m) => ({ value: m.user_id, label: m.full_name || t('owner.unnamedMember') })),
+                  ...(ownerOptionMissing ? [{ value: contact.owner_id!, label: t('owner.formerMember') }] : []),
+                ]}
+              />
+            </FieldRow>
+          </ProfileSection>
 
-          {/* Custom fields */}
-          <section className={CARD} aria-labelledby="ct-custom" data-support-area="contacts.profile.custom-fields">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 id="ct-custom" className={CARD_TITLE}>{t('profile.customFields')}</h2>
-              <Link href="/contacts/fields" className="rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                {t('profile.manageFields')}
-              </Link>
-            </div>
-            {customFields.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">{t('profile.noCustomFields')}</p>
-            ) : (
-              <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-                {customFields.map((f) => (
-                  <div key={f.id} className="min-w-0 space-y-1">
-                    <Label htmlFor={`cf-${f.id}`} className="text-xs text-muted-foreground">{f.field_name}</Label>
-                    <CustomFieldInput
-                      id={`cf-${f.id}`}
-                      type={f.field_type}
-                      choices={f.choices}
-                      value={values[f.id] ?? ''}
-                      disabled={!canEdit}
-                      onChange={(v) => setValues((prev) => ({ ...prev, [f.id]: v }))}
-                      onCommit={(v) => void saveValue(f.id, v)}
-                      className={f.field_type === 'choice' ? 'border-transparent bg-muted' : INLINE}
-                    />
-                    {valueErrors[f.id] && <p className="text-xs font-medium text-destructive">{valueErrors[f.id]}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <ProfileSection id="ct-custom" title={t('profile.customFields')} area="contacts.profile.custom-fields" action={
+            <Link href="/contacts/fields" className="shrink-0 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              {t('profile.manageFields')}
+            </Link>
+          }>
+            {customFields.length === 0 ? <EmptyLine>{t('profile.noCustomFields')}</EmptyLine> : customFields.map((f) => (
+              <FieldRow key={f.id} htmlFor={`cf-${f.id}`} label={f.field_name} error={valueErrors[f.id]}>
+                <CustomFieldInput
+                  id={`cf-${f.id}`}
+                  type={f.field_type}
+                  choices={f.choices}
+                  value={values[f.id] ?? ''}
+                  disabled={!canEdit}
+                  onChange={(v) => setValues((prev) => ({ ...prev, [f.id]: v }))}
+                  onCommit={(v) => void saveValue(f.id, v)}
+                  className={ROW_CONTROL}
+                />
+              </FieldRow>
+            ))}
+          </ProfileSection>
 
-          {/* Notes */}
-          <section className={CARD} aria-labelledby="ct-notes" data-support-area="contacts.profile.notes">
-            <h2 id="ct-notes" className={CARD_TITLE}>{t('profile.notes')}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.notesHint')}</p>
+          <ProfileSection id="ct-notes" title={t('profile.notes')} hint={t('profile.notesHint')} area="contacts.profile.notes">
             {canEdit && (
-              <div className="mt-3 flex items-end gap-2">
+              <div className="flex flex-col items-end gap-2 px-4 py-3">
                 <Textarea
                   value={newNote}
                   rows={2}
                   aria-label={t('profile.newNote')}
                   placeholder={t('profile.notePlaceholder', { name: firstName })}
                   onChange={(e) => setNewNote(e.target.value)}
-                  className="min-h-[40px] min-w-0 flex-1 resize-y border-border bg-card text-sm"
+                  className={cn(groupedControl, '-mx-2 min-h-[44px] w-[calc(100%+1rem)] resize-none rounded-[8px] px-2 py-1.5 text-[15px] md:text-[15px]')}
                 />
-                <Button onClick={() => void addNote()} disabled={!newNote.trim() || savingNote} className="shrink-0">
+                <Button size="sm" onClick={() => void addNote()} disabled={!newNote.trim() || savingNote}>
                   {savingNote ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                   {t('profile.addNote')}
                 </Button>
               </div>
             )}
-            <div className="mt-3 space-y-2">
-              {notes.map((note) => (
-                <div key={note.id} className="rounded-xl bg-amber-500/10 p-3">
-                  <p className="text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{note.note_text}</p>
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <small className="text-xs text-muted-foreground">
-                      {[memberName(members, note.user_id), formatWhen(note.created_at, locale, timeZone, t)].filter(Boolean).join(' · ')}
-                    </small>
-                    {canEdit && (
-                      <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-destructive" aria-label={td('deleteNote')} onClick={() => setNoteToDelete(note.id)}>
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
+            {notes.map((note) => (
+              <div key={note.id} className={cn(ROW_HAIRLINE, 'flex items-start gap-3 px-4 py-3')}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{note.note_text}</p>
+                  <small className="mt-1 block text-xs text-muted-foreground">
+                    {[memberName(members, note.user_id), formatWhen(note.created_at, locale, timeZone, t)].filter(Boolean).join(' · ')}
+                  </small>
                 </div>
-              ))}
-            </div>
-          </section>
+                {canEdit && (
+                  <Button variant="ghost" size="icon-sm" className="-me-2 text-muted-foreground hover:text-destructive" aria-label={td('deleteNote')} onClick={() => setNoteToDelete(note.id)}>
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </ProfileSection>
 
-          {/* Timeline */}
-          <section className={CARD} aria-labelledby="ct-timeline" data-support-area="contacts.profile.timeline">
-            <h2 id="ct-timeline" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.timeline')}</h2>
-            {timeline.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">{overview ? t('profile.noEvents') : t('loading')}</p>
-            ) : (
-              <ul className="flex flex-col gap-3">
+          <ProfileSection id="ct-timeline" title={t('profile.timeline')} area="contacts.profile.timeline">
+            {timeline.length === 0 ? <EmptyLine>{overview ? t('profile.noEvents') : t('loading')}</EmptyLine> : (
+              <ul className="px-4 py-3.5">
                 {shownEvents.map((event, i) => (
-                  <li key={`${event.kind}-${event.at}-${i}`} className="flex items-start gap-2.5">
-                    <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <EventIcon kind={event.kind} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">{describeEvent(event)}</p>
-                      <small className="text-xs text-muted-foreground">{formatWhen(event.at, locale, timeZone, t)}</small>
-                    </div>
-                  </li>
+                  <ActivityRow key={`${event.kind}-${event.at}-${i}`} icon={<EventIcon kind={event.kind} />} text={describeEvent(event)} when={formatWhen(event.at, locale, timeZone, t)} />
                 ))}
               </ul>
             )}
             {timeline.length > TIMELINE_PREVIEW && (
-              <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-3 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                {showAll ? t('profile.showLess') : t('profile.showAll', { count: timeline.length })}
-              </button>
+              <MoreRow onClick={() => setShowAll((v) => !v)}>{showAll ? t('profile.showLess') : t('profile.showAll', { count: timeline.length })}</MoreRow>
             )}
-          </section>
-          <ContactTimeline contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />
+          </ProfileSection>
+          <ContactTimeline contactId={contactId} />
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4" data-support-area="contacts.profile.sidebar">
-          {/* Labels */}
-          <section className={CARD} aria-labelledby="ct-labels" data-support-area="contacts.profile.labels">
-            <h2 id="ct-labels" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.labels')}</h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {contactTags.map((tag) => (
-                <span key={tag.id} className="inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
-                  <span className="truncate"><Bdi>{tag.name}</Bdi></span>
-                  {canEdit && (
-                    <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
-                      className="rounded-full opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </span>
-              ))}
-              {canEdit && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger render={<button type="button" className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />}>
-                    <Plus className="size-3" />
-                    {t('profile.addLabel')}
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto bg-popover border-border">
-                    {allTags.length === 0 ? (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">{td('tagsTab.noTagsAvailable')}</p>
-                    ) : allTags.map((tag) => (
-                      <DropdownMenuCheckboxItem key={tag.id} checked={tagIds.includes(tag.id)} disabled={savingTag} onCheckedChange={() => void toggleTag(tag.id)}>
-                        <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
-                        {tag.name}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {!canEdit && contactTags.length === 0 && <p className="text-[13px] text-muted-foreground">{t('profile.noLabels')}</p>}
-            </div>
-          </section>
-
+        <aside className="flex min-w-0 flex-col gap-7" data-support-area="contacts.profile.sidebar">
           {/* Messaging consent, one switch per channel */}
-          <section className={CARD} aria-labelledby="ct-messaging" data-support-area="contacts.profile.messaging">
-            <h2 id="ct-messaging" className={cn(CARD_TITLE, 'mb-1')}>{t('profile.messaging')}</h2>
-            <div className="divide-y divide-border">
-              <div className="flex items-center gap-3 py-2.5">
-                <span aria-hidden className="size-2 shrink-0 rounded-full bg-emerald-500" />
-                <div className="min-w-0 flex-1">
-                  <strong className="block text-[13px] font-semibold text-foreground">WhatsApp</strong>
-                  <small className="block text-xs text-muted-foreground">
-                    {!hasWhatsApp ? t('profile.consent.notConnected')
-                      : contact.opted_out_at ? t('profile.consent.optedOut')
-                        : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale, timeZone) })
-                          : t('profile.consent.noRecord')}
-                  </small>
-                </div>
-                <Switch
-                  checked={hasWhatsApp && !contact.opted_out_at}
-                  disabled={!hasWhatsApp || !canEdit || savingConsent !== null}
-                  aria-label={t('profile.consent.whatsappLabel')}
-                  onCheckedChange={(on) => (on ? setOptInAsk(true) : void setConsent('whatsapp', 'opted_out'))}
-                />
+          <ProfileSection id="ct-messaging" title={t('profile.messaging')} area="contacts.profile.messaging">
+            <div className={cn(ROW_HAIRLINE, 'flex min-h-14 items-center gap-3 px-4 py-2.5')}>
+              <ChannelGlyph channel="whatsapp" className="size-7" />
+              <div className="min-w-0 flex-1">
+                <strong className="block text-[15px] font-normal text-foreground">WhatsApp</strong>
+                <small className="block text-xs text-muted-foreground">
+                  {!hasWhatsApp ? t('profile.consent.notConnected')
+                    : contact.opted_out_at ? t('profile.consent.optedOut')
+                      : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale, timeZone) })
+                        : t('profile.consent.noRecord')}
+                </small>
               </div>
-              <div className="flex items-center gap-3 py-2.5">
-                <span aria-hidden className="size-2 shrink-0 rounded-full bg-pink-500" />
-                <div className="min-w-0 flex-1">
-                  <strong className="block text-[13px] font-semibold text-foreground">Instagram</strong>
-                  <small className="block text-xs text-muted-foreground">
-                    {!hasInstagram ? t('profile.consent.notConnected')
-                      : contact.instagram_opted_out_at ? t('profile.consent.optedOut') : t('profile.consent.subscribed')}
-                  </small>
-                </div>
-                <Switch
-                  checked={hasInstagram && !contact.instagram_opted_out_at}
-                  disabled={!hasInstagram || !canEdit || savingConsent !== null}
-                  aria-label={t('profile.consent.instagramLabel')}
-                  onCheckedChange={(on) => void setConsent('instagram', on ? 'opted_in' : 'opted_out')}
-                />
-              </div>
+              <Switch
+                checked={hasWhatsApp && !contact.opted_out_at}
+                disabled={!hasWhatsApp || !canEdit || savingConsent !== null}
+                aria-label={t('profile.consent.whatsappLabel')}
+                onCheckedChange={(on) => (on ? setOptInAsk(true) : void setConsent('whatsapp', 'opted_out'))}
+              />
             </div>
-            <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
-            <div className="mt-2 space-y-3">
+            <div className={cn(ROW_HAIRLINE, 'flex min-h-14 items-center gap-3 px-4 py-2.5 before:start-14!')}>
+              <ChannelGlyph channel="instagram" className="size-7" />
+              <div className="min-w-0 flex-1">
+                <strong className="block text-[15px] font-normal text-foreground">Instagram</strong>
+                <small className="block text-xs text-muted-foreground">
+                  {!hasInstagram ? t('profile.consent.notConnected')
+                    : contact.instagram_opted_out_at ? t('profile.consent.optedOut') : t('profile.consent.subscribed')}
+                </small>
+              </div>
+              <Switch
+                checked={hasInstagram && !contact.instagram_opted_out_at}
+                disabled={!hasInstagram || !canEdit || savingConsent !== null}
+                aria-label={t('profile.consent.instagramLabel')}
+                onCheckedChange={(on) => void setConsent('instagram', on ? 'opted_in' : 'opted_out')}
+              />
+            </div>
+            <div className="border-t border-separator px-4 pb-1.5 empty:hidden">
+              <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
+            </div>
+            <div className="space-y-3 px-4 pb-3 empty:hidden">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />
-              <InstagramFacts contactId={contact.id} className="border-t border-border pt-3" />
+              <InstagramFacts contactId={contact.id} className="border-t border-separator pt-3" />
             </div>
-          </section>
+          </ProfileSection>
 
-          {/* Conversations */}
-          <section className={CARD} aria-labelledby="ct-convos" data-support-area="contacts.profile.conversations">
-            <h2 id="ct-convos" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.conversations')}</h2>
-            {overview && overview.conversations.length > 0 ? (
-              <ul className="-mx-2 flex flex-col gap-0.5">
-                {overview.conversations.map((c) => (
-                  <li key={c.id}>
-                    <Link href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
-                      className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
-                      <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
-                        <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          <span className="shrink-0">
-                            {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
-                          </span>
-                          {c.channel === 'instagram'
-                            ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
-                            : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
-                        </small>
-                      </span>
-                      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
-                        c.status === 'closed' ? 'bg-muted text-muted-foreground' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300')}>
-                        {c.status === 'closed' ? t('profile.closed') : t('profile.open')}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <>
-                <p className="text-[13px] text-muted-foreground">{t('profile.noConversations')}</p>
-                {canEdit && (
-                  <Button variant="outline" size="sm" className="mt-2" onClick={() => message()}>
-                    <MessageSquare className="size-3.5" />
-                    {t('profile.startConversation')}
-                  </Button>
-                )}
-              </>
+          <ProfileSection id="ct-convos" title={t('profile.conversations')} area="contacts.profile.conversations">
+            {overview && overview.conversations.length > 0 ? overview.conversations.map((c) => (
+              <GroupedListRow
+                key={c.id}
+                href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
+                leading={<ChannelGlyph channel={c.channel === 'instagram' ? 'instagram' : c.channel === 'webchat' ? 'webchat' : 'whatsapp'} className="size-7" />}
+                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}
+                subtitle={
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs">
+                    <span className="shrink-0">
+                      {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
+                    </span>
+                    {c.channel === 'instagram'
+                      ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
+                      : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
+                  </span>
+                }
+                trailing={
+                  <span className={cn(pill, c.status === 'closed' ? 'bg-muted text-muted-foreground' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300')}>
+                    {c.status === 'closed' ? t('profile.closed') : t('profile.open')}
+                  </span>
+                }
+              />
+            )) : (
+              <EmptyLine action={canEdit ? (
+                <Button variant="outline" size="sm" onClick={() => message()}>
+                  <MessageSquare className="size-3.5" />
+                  {t('profile.startConversation')}
+                </Button>
+              ) : null}>{t('profile.noConversations')}</EmptyLine>
             )}
-          </section>
+          </ProfileSection>
 
-          {/* Orders */}
-          <section className={CARD} aria-labelledby="ct-orders" data-support-area="contacts.profile.orders">
-            <h2 id="ct-orders" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.orders')}</h2>
-            {shopStats && canEdit && <ContactShopStats contactId={contactId} />}
-            {overview && overview.orders.length > 0 ? (
-              <ul className="-mx-2 flex flex-col gap-0.5">
-                {overview.orders.map((o) => (
-                  <li key={o.id}>
-                    <Link href={`/commerce/orders/${o.id}`} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{t('profile.orderName', { ref: orderRef(o) })}</strong>
-                        <small className="block text-xs text-muted-foreground">{formatDay(o.created_at, locale, timeZone)} · {o.status}</small>
-                      </span>
-                      <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{formatMoney(o.total_minor, o.currency, { locale })}</b>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">{t('profile.noOrders')}</p>
-            )}
-          </section>
+          <ProfileSection id="ct-orders" title={t('profile.orders')} area="contacts.profile.orders">
+            {shopStats && canEdit && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
+            {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
+              <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
+                subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}
+                trailing={<span className="tabular-nums text-foreground">{formatMoney(o.total_minor, o.currency, { locale })}</span>} />
+            )) : <EmptyLine>{t('profile.noOrders')}</EmptyLine>}
+          </ProfileSection>
 
           {/* Payments (agents and above, like orders) */}
-          {canEdit && <ContactPayments contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />}
+          {canEdit && <ContactPayments contactId={contactId} />}
 
           <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
 
           {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
-          <CrmSection key={contact.id} contactId={contact.id} variant="card" className={CARD} titleClassName={CARD_TITLE} />
+          <CrmSection key={contact.id} contactId={contact.id} variant="card" titleClassName="text-headline px-4 text-foreground" cardClassName={cn(GROUP_SURFACE, 'p-4')} />
 
-          {/* Deals */}
-          <section className={CARD} aria-labelledby="ct-deals" data-support-area="contacts.profile.deals">
-            <h2 id="ct-deals" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.deals')}</h2>
-            {deals.length > 0 ? (
-              <ul className="-mx-2 flex flex-col gap-0.5">
-                {deals.map((deal) => (
-                  <li key={deal.id}>
-                    <Link href={`/pipelines?deal=${encodeURIComponent(deal.id)}`} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{deal.title}</strong>
-                        <small className="block truncate text-xs text-muted-foreground">
-                          {[deal.stage?.name, deal.status && deal.status !== 'open' ? deal.status : null].filter(Boolean).join(' · ')}
-                        </small>
-                      </span>
-                      <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{formatCurrency(deal.value ?? 0, deal.currency || defaultCurrency)}</b>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">{td('dealsTab.noDeals')}</p>
-            )}
-          </section>
+          <ProfileSection id="ct-deals" title={t('profile.deals')} area="contacts.profile.deals">
+            {deals.length > 0 ? deals.map((deal) => (
+              <GroupedListRow key={deal.id} href={`/pipelines?deal=${encodeURIComponent(deal.id)}`} title={deal.title}
+                subtitle={[deal.stage?.name, deal.status && deal.status !== 'open' ? deal.status : null].filter(Boolean).join(' · ')}
+                trailing={<span className="tabular-nums text-foreground">{formatCurrency(deal.value ?? 0, deal.currency || defaultCurrency)}</span>} />
+            )) : <EmptyLine>{td('dealsTab.noDeals')}</EmptyLine>}
+          </ProfileSection>
         </aside>
       </div>
 
@@ -897,75 +828,40 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
       <TemplatePicker open={pickerOpen} onOpenChange={setPickerOpen} onSelect={(tpl, v) => void sendTemplate(tpl, v)} />
 
       {/* Instagram only lets a business reply */}
-      <Dialog open={igOnlyOpen} onOpenChange={setIgOnlyOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('profile.message.igOnlyTitle')}</DialogTitle>
-            <DialogDescription>{t('profile.message.igOnlyText', { name: firstName })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button onClick={() => setIgOnlyOpen(false)}>{t('profile.ok')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={igOnlyOpen} onOpenChange={setIgOnlyOpen} picture={<ChannelGlyph channel="instagram" className="size-12 [&_svg]:size-6" />}
+        title={t('profile.message.igOnlyTitle')} text={t('profile.message.igOnlyText', { name: firstName })}>
+        <Button onClick={() => setIgOnlyOpen(false)}>{t('profile.ok')}</Button>
+      </AskWindow>
 
       {/* Turning WhatsApp messages on: record an opt-in, or only remove the opt-out */}
-      <Dialog open={optInAsk} onOpenChange={setOptInAsk}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('profile.consent.askTitle', { name: firstName })}</DialogTitle>
-            <DialogDescription>{t('profile.consent.askText')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 bg-popover border-border sm:flex-row">
-            <Button variant="outline" onClick={() => setOptInAsk(false)}>{t('cancel')}</Button>
-            {contact.opted_out_at && (
-              <Button variant="outline" onClick={() => { setOptInAsk(false); void setConsent('whatsapp', 'cleared'); }}>
-                {t('profile.consent.onlyClear')}
-              </Button>
-            )}
-            <Button onClick={() => { setOptInAsk(false); void setConsent('whatsapp', 'opted_in'); }}>
-              <ShieldCheck className="size-4" />
-              {t('profile.consent.yesAgreed')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={optInAsk} onOpenChange={setOptInAsk} picture={<ChannelGlyph channel="whatsapp" className="size-12 [&_svg]:size-6" />}
+        title={t('profile.consent.askTitle', { name: firstName })} text={t('profile.consent.askText')}>
+        <Button onClick={() => { setOptInAsk(false); void setConsent('whatsapp', 'opted_in'); }}>{t('profile.consent.yesAgreed')}</Button>
+        {contact.opted_out_at && (
+          <Button variant="outline" onClick={() => { setOptInAsk(false); void setConsent('whatsapp', 'cleared'); }}>{t('profile.consent.onlyClear')}</Button>
+        )}
+        <Button variant="outline" onClick={() => setOptInAsk(false)} data-ask-cancel>{t('cancel')}</Button>
+      </AskWindow>
 
       {/* Delete, or (admins) erase everything stored about the person */}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{tp('deleteContactTitle')}</DialogTitle>
-            <DialogDescription>{tp('deleteContactDesc', { name: displayName })}</DialogDescription>
-            {canEditSettings && <p className="text-xs text-muted-foreground">{tp('eraseHint')}</p>}
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button variant="outline" onClick={() => setDeleteOpen(false)}>{tp('cancel')}</Button>
-            {canEditSettings && (
-              <Button variant="outline" onClick={() => void handleErase()} disabled={deleting} className="border-destructive text-destructive">
-                {tp('eraseBtn')}
-              </Button>
-            )}
-            <Button variant="destructive" onClick={() => void handleDelete()} disabled={deleting}>
-              {deleting && <Loader2 className="size-4 animate-spin" />}
-              {tp('deleteBtn')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={deleteOpen} onOpenChange={setDeleteOpen} picture={picture('size-12 text-[17px]')}
+        title={tp('deleteContactTitle')} text={tp('deleteContactDesc', { name: displayName })} note={canEditSettings ? tp('eraseHint') : undefined}>
+        <Button variant="destructive" onClick={() => void handleDelete()} disabled={deleting}>
+          {deleting && <Loader2 className="size-4 animate-spin" />}
+          {tp('deleteBtn')}
+        </Button>
+        {canEditSettings && (
+          <Button variant="outline" onClick={() => void handleErase()} disabled={deleting} className="text-destructive hover:text-destructive">{tp('eraseBtn')}</Button>
+        )}
+        <Button variant="outline" onClick={() => setDeleteOpen(false)} data-ask-cancel>{tp('cancel')}</Button>
+      </AskWindow>
 
-      <Dialog open={noteToDelete !== null} onOpenChange={(open) => !open && setNoteToDelete(null)}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('profile.deleteNoteTitle')}</DialogTitle>
-            <DialogDescription>{t('profile.deleteNoteText')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button variant="outline" onClick={() => setNoteToDelete(null)}>{t('cancel')}</Button>
-            <Button variant="destructive" onClick={() => void deleteNote()}>{tp('deleteBtn')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AskWindow open={noteToDelete !== null} onOpenChange={(open) => !open && setNoteToDelete(null)}
+        picture={<span className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive"><Trash2 className="size-5" /></span>}
+        title={t('profile.deleteNoteTitle')} text={t('profile.deleteNoteText')}>
+        <Button variant="destructive" onClick={() => void deleteNote()}>{tp('deleteBtn')}</Button>
+        <Button variant="outline" onClick={() => setNoteToDelete(null)} data-ask-cancel>{t('cancel')}</Button>
+      </AskWindow>
     </div>
   );
 

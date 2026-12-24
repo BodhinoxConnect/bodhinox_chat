@@ -51,7 +51,7 @@ export interface FilterSave {
  * handler, so the picker holds no filter state of its own. With `onClear` and
  * `save` a footer clears the filters in use or saves them (a view, a segment).
  */
-export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start', triggerClassName }: {
+export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start', triggerClassName, label, doneLabel }: {
   categories: FilterCategory[];
   activeCount: number;
   /** A square icon button (the list header); the label stays its accessible name. */
@@ -62,6 +62,10 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
   align?: 'start' | 'end';
   /** Extra trigger classes (the inbox toolbar's square-cornered pills). */
   triggerClassName?: string;
+  /** The trigger's words in place of "+ Filter" (a list page's one "Filters" button). */
+  label?: string;
+  /** A footer button that closes the picker (picking several tags keeps it open). */
+  doneLabel?: string;
 }) {
   const t = useTranslations('Inbox.conversationList');
   const [open, setOpen] = useState(false);
@@ -129,8 +133,8 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
           triggerClassName
         )}
       >
-        {iconOnly ? <ListFilter className="size-4" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-        {!iconOnly && t('addFilter')}
+        {iconOnly || label ? <ListFilter className={iconOnly ? 'size-4' : 'size-3.5'} aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+        {!iconOnly && (label ?? t('addFilter'))}
         {activeCount > 0 && iconOnly && (
           <span className="bg-primary text-primary-foreground absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
             {activeCount}
@@ -156,9 +160,9 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
             className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none! [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
-        <div className="flex h-72">
+        <div className="flex h-80">
           {!matches && (
-            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
+            <ul className="bg-muted/40 border-border w-32 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
                 const count = c.activeCount ?? c.options.filter((o) => o.selected && !o.reset).length;
@@ -169,12 +173,12 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                       aria-pressed={on}
                       onClick={() => setPicked(c.id)}
                       className={cn(
-                        'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
+                        'flex min-h-9 w-full py-1 items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
                         on ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                       )}
                     >
-                      <span className={cn('shrink-0 [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
-                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                      <span className={cn('shrink-0 max-sm:hidden [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
+                      <span className="min-w-0 flex-1 break-words">{c.label}</span>
                       {count > 0 && (
                         <span className="bg-primary text-primary-foreground flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
                           {count}
@@ -201,21 +205,21 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   aria-pressed={option.selected}
                   onClick={() => choose(option, option.multi)}
                   className={cn(
-                    'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
+                    'flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-start text-[13px] transition-colors duration-150',
                     option.selected ? 'bg-primary/10 text-primary font-medium' : 'text-foreground hover:bg-muted'
                   )}
                 >
                   {option.mark}
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {option.hint && <span className={cn('text-xs tabular-nums', option.selected ? 'text-primary/70' : 'text-muted-foreground')}>{option.hint}</span>}
-                  <Check className={cn('size-4 shrink-0', !option.selected && 'invisible')} aria-hidden />
+                  <span className="min-w-0 flex-1 break-words">{option.label}</span>
+                  {option.hint && <span className={cn('text-xs tabular-nums', option.selected ? 'text-primary' : 'text-muted-foreground')}>{option.hint}</span>}
+                  <Check className={cn('size-4 shrink-0', !option.selected && 'invisible max-sm:hidden')} aria-hidden />
                 </button>
               </li>
             ))}
           </ul>
           )}
         </div>
-        {(canClear || save) && (
+        {(canClear || save || doneLabel) && (
           <div className="border-border flex min-h-11 items-center gap-2 border-t px-2 py-1.5" data-filter-picker-footer>
             {saveName !== null && save?.onSaveNamed ? (
               <form
@@ -270,6 +274,16 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   >
                     <Bookmark className="size-3.5" aria-hidden />
                     {save.label}
+                  </button>
+                )}
+                {doneLabel && (
+                  <button
+                    type="button"
+                    data-filter-done
+                    onClick={() => setOpen(false)}
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors duration-150"
+                  >
+                    {doneLabel}
                   </button>
                 )}
               </>

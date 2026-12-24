@@ -6,8 +6,9 @@
 // health or other sensitive question shows "route to qualified staff"
 // instead of any text. Output is rendered as plain text.
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
@@ -116,12 +117,12 @@ export function AiReplySuggestionsView({
   };
 
   return (
-    <section aria-label={t("suggestionsTitle")} data-ai-suggestions className="bg-muted/40 relative mb-2 rounded-lg p-3 text-sm">
+    <section aria-label={t("suggestionsTitle")} data-ai-suggestions data-ai={state.kind === "loading" ? "busy" : ""} className="relative mb-2 rounded-2xl p-3 text-sm">
       <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 end-2">
         <X className="h-4 w-4" />
       </button>
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
-        <Sparkles className="h-3.5 w-3.5" />
+        <AiSparkles className="h-3.5 w-3.5" />
         {t("suggestionsTitle")}
       </p>
       {state.kind === "loading" && (
