@@ -185,7 +185,7 @@ export function StoreSettingsScreen({ settings, loadError, canEdit, savedVersion
                           active ? "md:bg-muted md:font-medium md:text-foreground" : "md:text-muted-foreground",
                         )}>
                         <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">{ts(`${id}.title`)}</span>
+                        <span className="min-w-0 flex-1 break-words md:py-1.5">{ts(`${id}.title`)}</span>
                         <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
                       </button>
                     </li>

@@ -102,12 +102,12 @@ export function ShopFooterView({ shop, base, t, preview }: {
   const language = (shop.languages?.length ?? 0) > 1 && <div className={centered ? '' : '@2xl:col-span-full'}><LanguagePicker languages={shop.languages!} base={base} label={t('language')} preview={preview} /></div>;
 
   return centered ? (
-    <footer data-part="footer" className="border-t border-black/5">
+    <footer data-part="footer" className="sticky top-[100vh] border-t border-black/5">
       <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-10 text-center text-sm">{drawn}{language}{payLine}</div>
     </footer>
   ) : (
     // columns, or the dark band (page text color as the background: the template's text/background pair keeps its contrast).
-    <footer data-part="footer" className={layout.footer === 'dark' ? 'bg-[var(--shop-text)] text-[var(--shop-bg)]' : 'border-t border-black/5 bg-[var(--shop-surface)]'}>
+    <footer data-part="footer" className={`sticky top-[100vh] ${layout.footer === 'dark' ? 'bg-[var(--shop-text)] text-[var(--shop-bg)]' : 'border-t border-black/5 bg-[var(--shop-surface)]'}`}>
       <div className="mx-auto grid max-w-[var(--shop-width)] gap-6 px-4 py-8 text-sm @2xl:grid-cols-2 @5xl:grid-cols-4">{drawn}{language}{payLine}</div>
     </footer>
   );

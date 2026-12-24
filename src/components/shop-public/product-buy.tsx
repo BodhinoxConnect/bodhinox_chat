@@ -294,7 +294,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // Phones that show the number, dots or the edge of the next photo have no small photos.
   const onlyWide = photos.phone ? ' @max-3xl:hidden' : '';
   const smallPhotos = !allPhotos && photos.show !== 'none' && photos.show !== 'dots' && images.length > 1 && (
-    <div className={atSide ? 'flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] @3xl:absolute @3xl:inset-0 @3xl:flex-col @3xl:overflow-x-hidden @3xl:overflow-y-auto' : `flex gap-2 overflow-x-auto pb-1${onlyWide}`}>
+    <div className={atSide ? 'flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] @3xl:absolute @3xl:inset-0 @3xl:flex-col @3xl:overflow-x-hidden @3xl:overflow-y-auto' : `-m-0.5 flex gap-2 overflow-x-auto p-0.5 pb-1${onlyWide}`}>
       {images.map((src, i) => (
         <button key={src} type="button" onClick={() => showPhoto(i)} aria-label={t('imageN', { n: i + 1 })} aria-pressed={i === at}
           className={`${photos.small ? 'size-[var(--shop-photo-small)]' : 'size-16'} shrink-0 overflow-hidden rounded-[var(--shop-radius)] ring-2 ${i === at ? 'ring-[var(--shop-primary)]' : 'ring-transparent'}`}>

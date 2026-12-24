@@ -38,7 +38,7 @@ import { paymentLinkAction } from "@/components/commerce/payments/payment-api";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_LIMITS, type OrderStatus } from "@/lib/commerce/order-format";
 import {
-  allowedActions, amountDue, amountRefundable, canStartReturn, COD_CONFIRM_TONE, isUnpaidCodOrder, fulfilmentState, nextStep, nextStepAction,
+  allowedActions, amountDue, amountRefundable, canStartReturn, closedUnpaid, COD_CONFIRM_TONE, isUnpaidCodOrder, fulfilmentState, nextStep, nextStepAction,
   orderRef, PAYMENT_TONE, paymentState, selectableStatuses, STATE_LABELS, STATUS_TONE, updateTextKey, type OrderAction,
 } from "@/lib/commerce/order-state";
 import { formatShipDate } from "@/lib/commerce/selling-rules";
@@ -426,7 +426,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
     <div className="flex flex-wrap items-center gap-1.5">
       <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>
       {/* A paid order that is not shipped yet has "Paid" for both: said once. */}
-      {tPay(pay) !== tStatus(order.status) && <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>}
+      {tPay(pay) !== tStatus(order.status) && !closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>}
       {order.cod_confirmation && (
         <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{tOrders(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
       )}

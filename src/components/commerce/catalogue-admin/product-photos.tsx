@@ -83,7 +83,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
             onDragOver={(e) => { if (dragFrom !== null) e.preventDefault(); }}
             onDrop={(e) => { if (dragFrom === null) return; e.preventDefault(); e.stopPropagation(); move(dragFrom, i); setDragFrom(null); }}
             onDragEnd={() => setDragFrom(null)}
-            className={`group relative h-24 w-24 overflow-hidden rounded-lg border border-border bg-muted ${dragFrom === i ? "opacity-50" : ""}`}>
+            className={`group relative h-24 w-24 pointer-coarse:size-35 overflow-hidden rounded-lg border border-border bg-muted ${dragFrom === i ? "opacity-50" : ""}`}>
             {img.display
               // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
               ? <img src={img.display} alt="" className="size-full object-cover" referrerPolicy="no-referrer" loading="lazy" />
@@ -106,7 +106,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
           </li>
         ))}
         {Array.from({ length: uploading }, (_, i) => (
-          <li key={`up-${i}`} className="flex h-24 w-24 animate-pulse items-center justify-center rounded-lg bg-muted" aria-label={t("uploading")}>
+          <li key={`up-${i}`} className="flex h-24 w-24 pointer-coarse:size-35 animate-pulse items-center justify-center rounded-lg bg-muted" aria-label={t("uploading")}>
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </li>
         ))}
