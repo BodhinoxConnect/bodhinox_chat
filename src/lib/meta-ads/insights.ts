@@ -405,7 +405,9 @@ export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, 
       )
       SELECT ids.id, coalesce(i.ad_account_id, latest.ad_account_id) AS ad_account_id,
         coalesce(i.campaign_id, latest.campaign_id) AS campaign_id, coalesce(i.adset_id, latest.adset_id) AS adset_id,
-        coalesce(i.name, latest.name, o.name) AS name, coalesce(i.status, latest.status, o.status) AS status,
+        coalesce(i.name, latest.name, o.name) AS name,
+        -- The real delivery state first (rejected, in review), as Campaigns shows it; status alone is only on or off.
+        coalesce(o.effective_status, i.status, latest.status, o.status) AS status,
         coalesce(i.objective, latest.objective) AS objective, coalesce(i.currency, latest.currency) AS currency,
         i.spend, i.impressions, i.clicks, i.link_clicks, i.conversations_started, i.leads, i.meta_purchases,
         rc.reach, rc.frequency, coalesce(refs.n, 0) AS conversations_in_bodhinox, coalesce(buys.n, 0) AS purchases,

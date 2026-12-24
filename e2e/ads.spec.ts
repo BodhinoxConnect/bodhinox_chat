@@ -16,15 +16,14 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
   test('the Ads page shows the setup checklist, waiting on ads being switched on', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/ads');
-    // The page is named after its section, "Khaga Ads Manager" (the dashboard header also has an h1, so look in the page content only).
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Khaga Ads Manager', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Ads', exact: true })).toBeVisible();
     const setup = page.getByTestId('ads-setup');
     await expect(setup).toBeVisible();
     await expect(setup.getByText('Ads switched on')).toBeVisible();
-    await expect(page.getByTestId('ads-setup-enable')).toHaveAttribute('data-status', 'todo');
+    await expect(page.getByTestId('ads-setup-enable')).toContainText('Pending approval');
     // Connecting Meta waits on ads being switched on, so it offers no button yet; the checklist cannot be hidden.
-    await expect(page.getByTestId('ads-setup-connect')).toHaveAttribute('data-status', 'blocked');
-    await expect(page.getByTestId('ads-setup-connect').getByRole('link')).toHaveCount(0);
+    await expect(page.getByTestId('ads-setup-connect')).toContainText('Needs an earlier step');
+    await expect(page.getByTestId('ads-setup-connect').getByRole('button')).toHaveCount(0);
     await expect(setup.getByRole('button', { name: 'Hide setup' })).toHaveCount(0);
   });
 

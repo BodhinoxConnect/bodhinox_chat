@@ -48,7 +48,7 @@ describe('auto-reply (AD_LEAD_FOLLOWUP_ENABLED)', () => {
 
   it('fits a phone: the state sits under the name and both buttons are named icons below sm', () => {
     const html = wrap(<LeadFormsList forms={forms.slice(0, 1)} onViewLeads={() => {}} followup={{ isOn: () => true, onOpen: () => {} }} />);
-    const [text, trailing] = html.split('shrink-0 text-subhead');
+    const [text, trailing] = html.split('relative z-1 flex flex-wrap');
     expect(text).toContain('Ads.forms.followup.on<');
     expect(trailing).not.toContain('Ads.forms.followup.on<');
     const buttons = trailing.match(/<button.*?<\/button>/g)!;
@@ -111,7 +111,7 @@ describe('daily limit of the auto-replies', () => {
 
 describe('LeadFormsPanel', () => {
   it('starts loading the forms, with no rows or New form yet', () => {
-    const member = wrap(<LeadFormsPanel canCreate={false} onViewLeads={() => {}} />);
+    const member = wrap(<LeadFormsPanel canCreate={false} adding={false} onAddingChange={() => {}} onViewLeads={() => {}} />);
     expect(member).toContain('data-testid="ads-forms"');
     expect(member).not.toContain('ads-new-form');
   });

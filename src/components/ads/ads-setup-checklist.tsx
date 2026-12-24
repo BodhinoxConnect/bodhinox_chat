@@ -1,20 +1,22 @@
 'use client';
 
 // The Ads setup checklist: every step ads need, each with its status and a
-// button to where it is done. While ads cannot run at all (switched off on
-// this deployment, or Meta not connected) it is the whole page and cannot be
-// hidden. Once ads report, it sits above the tabs for admins until every step
-// is done, and an admin can hide it for this browser.
+// button to where it is done. It sits above the views of the Ads page for
+// admins until every step is done, and an admin can hide it for this browser;
+// Settings > Ads shows it too, without that. The steps themselves are done in
+// the Setup view (ads-setup-page.tsx).
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Check, Circle, Lock, X } from 'lucide-react';
+import {
+  Check, CreditCard, Flag, Link2, type LucideIcon, MessageCircle, PencilLine, Power, ShieldCheck, X,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { InfoHint } from '@/components/ui/info-hint';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import { cn } from '@/lib/utils';
+import { AdsIcon } from './ads-ui';
 
 export type SetupStepKey = 'enable' | 'whatsapp' | 'connect' | 'adAccount' | 'page' | 'manage' | 'permissions';
 
@@ -41,7 +43,7 @@ export interface SetupInput {
 
 /** The setup steps from what the Ads page already knows. Pure, so it is tested on its own. */
 export function setupSteps(input: SetupInput): SetupStep[] {
-  const ads = '/settings?tab=ads';
+  const ads = '/ads?tab=setup';
   return [
     { key: 'enable', done: input.enabled, blocked: false, href: null },
     { key: 'whatsapp', done: input.whatsappNumbers > 0, blocked: false, href: channelSettingsPath('whatsapp') },
@@ -57,6 +59,16 @@ export function setupSteps(input: SetupInput): SetupStep[] {
     },
   ];
 }
+
+const STEP_ICONS: Record<SetupStepKey, LucideIcon> = {
+  enable: Power,
+  whatsapp: MessageCircle,
+  connect: Link2,
+  adAccount: CreditCard,
+  page: Flag,
+  manage: PencilLine,
+  permissions: ShieldCheck,
+};
 
 const HIDE_KEY = 'bodhinox.ads.setup.hidden';
 
@@ -83,13 +95,15 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
     setHidden(true);
     try { window.localStorage.setItem(HIDE_KEY, '1'); } catch { /* storage blocked: hidden for this view only */ }
   };
+  // Only the first step an admin can act on gets the blue button.
+  const next = canFix ? steps.find((s) => !s.done && !s.blocked && s.href) : undefined;
   const hint = (key: SetupStepKey) => (key === 'enable' && disabledReason ? t(`steps.enable.${disabledReason}`) : t(`steps.${key}.hint`));
 
   return (
     <section data-support-area="ads.setup" className="rounded-group border border-separator bg-grouped-surface" aria-labelledby="ads-setup-title" data-testid="ads-setup">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
         <div className="min-w-0">
-          <h2 id="ads-setup-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
+          <h2 id="ads-setup-title" className="text-sm font-semibold text-foreground">{t(done === steps.length ? 'allDone' : 'title')}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t('progress', { done, total: steps.length })}</p>
         </div>
         {dismissible && (
@@ -99,33 +113,45 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
           </button>
         )}
       </div>
-      <div className="mx-4 mt-3 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
+      <div className="mx-4 mt-3 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div className="h-full rounded-full bg-primary origin-left transition-transform rtl:origin-right" style={{ transform: `scaleX(${done / steps.length})` }} />
       </div>
       <ol className="mt-3">
         {steps.map((s) => {
           const status = s.done ? 'done' : s.blocked ? 'blocked' : 'todo';
           return (
             <li key={s.key} data-testid={`ads-setup-${s.key}`} data-status={status}
-              className="relative flex min-h-12 items-center gap-3 px-4 py-2.5 before:absolute before:top-0 before:right-0 before:left-11 before:h-px before:bg-separator">
-              {s.done
-                ? <Check className="size-4 shrink-0 text-primary" aria-label={t('done')} />
-                : s.blocked
-                  ? <Lock className="size-4 shrink-0 text-muted-foreground/70" aria-label={t('blocked')} />
-                  : <Circle className="size-4 shrink-0 text-muted-foreground" aria-label={t('todo')} />}
-              <span className="flex min-w-0 flex-1 items-center gap-0.5">
-                <span className={cn('text-sm font-medium', s.done || s.blocked ? 'text-muted-foreground' : 'text-foreground')}>
-                  {t(`steps.${s.key}.title`)}
-                </span>
-                {!s.done && <InfoHint text={hint(s.key)} />}
-              </span>
-              {!s.done && !s.blocked && (canFix && s.href ? (
-                <Button size="sm" variant="outline" render={<Link href={s.href} />} nativeButton={false}>
-                  {t(`steps.${s.key}.action`)}
-                </Button>
-              ) : (
-                <span className="shrink-0 text-xs text-muted-foreground">{s.href ? t('askAdmin') : t('waiting')}</span>
-              ))}
+              className="relative flex min-h-14 min-w-0 items-center gap-3 px-4 py-2.5 before:absolute before:start-17 before:end-0 before:top-0 before:h-px before:bg-separator">
+              <AdsIcon icon={STEP_ICONS[s.key]} />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className={cn('text-[15px] font-semibold wrap-break-word', s.done || s.blocked ? 'text-muted-foreground' : 'text-foreground')}>
+                    {t(`steps.${s.key}.title`)}
+                  </p>
+                  {!s.done && <p className="text-[13px] wrap-break-word text-muted-foreground">{hint(s.key)}</p>}
+                </div>
+                {s.done ? (
+                  <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                    {t('done')}
+                    <span aria-hidden className="grid size-5 place-items-center rounded-full text-white" style={{ background: 'var(--tile-green)' }}>
+                      <Check className="size-3.5" strokeWidth={3} />
+                    </span>
+                  </span>
+                ) : s.blocked ? (
+                  <span className="text-xs text-muted-foreground">{t('blocked')}</span>
+                ) : (
+                  <span className="flex items-center">
+                    <span className="sr-only">{t('todo')}</span>
+                    {canFix && s.href ? (
+                      <Button size="sm" variant={s === next ? 'default' : 'outline'} render={<Link href={s.href} />} nativeButton={false}>
+                        {t(`steps.${s.key}.action`)}
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{s.href ? t('askAdmin') : t('waiting')}</span>
+                    )}
+                  </span>
+                )}
+              </div>
             </li>
           );
         })}

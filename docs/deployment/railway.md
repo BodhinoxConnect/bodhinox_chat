@@ -2604,3 +2604,11 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
 - **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
 - **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.
+
+Khaga Ads Manager redesign (P4 part 5): no migration. New switch `META_ADS_STATUS_IDENTITY_ENABLED`, default off.
+
+- **Off (default):** the creative of a WhatsApp Status ad is sent to Meta without `wamo_whatsapp_identity_spec`, as before.
+- **Turning it on:** `true` on Bodhinox-Worker first, then Bodhinox-Web, after `META_ADS_MANAGE_ENABLED`. First make one **paused** WhatsApp Status ad from an internal workspace and check in Meta Ads Manager that it was accepted and shows the right name.
+- **Watch:** ads that fail at the creative step (Ads → Made in Bodhinox shows Meta's code).
+- **Rollback:** unset it on both services and redeploy. Ads already made keep what they were made with.
+- **Daily budget cap:** connecting the same ad account again keeps the workspace's cap; another ad account starts without one, so set it again in Ads → Campaigns.
