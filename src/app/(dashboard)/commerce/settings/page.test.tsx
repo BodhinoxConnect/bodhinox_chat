@@ -29,7 +29,8 @@ describe("store settings page", () => {
   });
 
   it("leaves no link to a settings tab that does not exist", () => {
-    const tabs: readonly string[] = [...SETTINGS_SECTIONS, "ai", "needs-review"];
+    // "channels" is the old "All channels" page, which opens WhatsApp (resolveSection).
+    const tabs: readonly string[] = [...SETTINGS_SECTIONS, "ai", "needs-review", "channels"];
     const found = links("/settings?tab=");
     expect(found.length).toBeGreaterThan(50);
     // One that is a variable as a whole is checked where its values are (settings-index.test.ts, lib/channels).
