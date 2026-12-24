@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAdVideo, parseAdCreateInput, parseAdVariantInput } from './create';
 import { adSetForm, creativeSpec, placementTargeting, reviewFeedbackOf, searchTargeting, type AdSetInput, type CreativeInput } from './graph';
-import { parseAdRuleInput, ruleMatches, ruleValue } from './rules';
+import { parseAdRuleInput, ruleMatches, ruleResults, ruleValue } from './rules';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
 const HASH = 'abcdef0123456789abcdef0123456789';
@@ -178,6 +178,27 @@ describe('rules', () => {
     expect(ruleValue('cpm', totals)).toBe(30);
     expect(ruleValue('cost_per_result', { ...totals, results: 0 })).toBe(Number.POSITIVE_INFINITY);
     expect(ruleValue('ctr', { ...totals, impressions: 0 })).toBeNull();
+  });
+
+  it('counts link clicks for website-traffic ads, and nothing is known unless the goal is one we store', () => {
+    const none = { linkClicks: 40, results: 0, countedGoal: false, someCountedGoal: false };
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC' })).toBe(40);
+    expect(ruleResults({ ...none, objective: 'LINK_CLICKS', linkClicks: 0 })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT' })).toBeNull();
+    expect(ruleResults({ ...none, objective: null })).toBeNull();
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true, someCountedGoal: true })).toBe(0);
+    // One stray chat does not make a video-view ad measurable.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 1 })).toBeNull();
+    // Traffic bought for chats counts chats; mixed with link-click ad sets, neither.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', countedGoal: true, someCountedGoal: true })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', someCountedGoal: true })).toBeNull();
+  });
+
+  it('without a minimum spend, no result counts only after spending what one result may cost', () => {
+    const rule = { operator: 'gt' as const, threshold: 150, minSpend: 0 };
+    expect(ruleMatches(rule, 149, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(ruleMatches(rule, 150, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(ruleMatches({ ...rule, minSpend: 50 }, 60, Number.POSITIVE_INFINITY)).toBe(true);
   });
 
   it('acts only past the threshold and after the minimum spend', () => {
