@@ -6,9 +6,9 @@ import { useTranslations } from 'next-intl';
 import { CalendarDays } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export type Preset = 'today' | '7d' | '30d' | '90d' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 export interface RangeValue {
@@ -24,7 +24,7 @@ const CALENDAR_PRESETS: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week',
 /** Select value standing for "no option picked" (base-ui Select has no clean empty value). */
 export const NONE = '__none';
 /** A filter menu in a toolbar: a 44px row on phones, compact from 640px. */
-export const filterTrigger = 'min-h-11 w-full sm:min-h-9 sm:w-auto';
+export const filterTrigger = 'min-h-11 w-auto max-w-full sm:min-h-9';
 
 /** Range query values for a report request. */
 export function rangeParams(value: RangeValue) {
@@ -93,11 +93,11 @@ export function RangePicker({
         >
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             {t('from')}
-            <Input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-8 w-40" required />
+            <DatePicker label={t('from')} value={from} onChange={(v) => setFrom(v)} max={to || today} className="w-40" />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             {t('to')}
-            <Input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className="h-8 w-40" required />
+            <DatePicker label={t('to')} value={to} onChange={(v) => setTo(v)} min={from} max={today} className="w-40" />
           </label>
           <Button size="sm" type="submit" disabled={!valid}>
             {t('apply')}

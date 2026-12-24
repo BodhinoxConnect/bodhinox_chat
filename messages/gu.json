@@ -15726,7 +15726,6 @@
           "shareOfSent": "મોકલાયામાંથી હિસ્સો"
         },
         "openBroadcast": "{name}નું ફનલ ખોલો",
-        "fileName": "broadcasts",
         "whatsappOnly": "બ્રોડકાસ્ટના આંકડા ફક્ત WhatsAppના છે. ઓટોમેશન પસંદ કરેલી ચેનલ માટે દેખાય છે.",
         "funnelTitle": "બ્રોડકાસ્ટનું પ્રદર્શન",
         "funnelSub": "આ શ્રેણીમાં {count, plural, one {# બ્રોડકાસ્ટ} other {# બ્રોડકાસ્ટ}}",

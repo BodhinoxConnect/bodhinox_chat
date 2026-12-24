@@ -118,6 +118,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('message costs on PostgreSQL
       { category: 'marketing', currency: 'INR', billable: 10, cost: 8.5 },
       { category: 'utility', currency: 'INR', billable: 5, cost: 0.75 },
     ]);
+    expect(summary.firstDay).toBe(TODAY);
     expect(summary.totals).toEqual([{ currency: 'INR', billable: 15, cost: 9.25 }]);
     expect(summary.free).toEqual({ customerService: 1, entryPoint: 0, other: 0 });
     expect(summary.syncedAt).not.toBeNull();

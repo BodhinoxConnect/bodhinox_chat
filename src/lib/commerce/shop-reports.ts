@@ -50,7 +50,8 @@ export interface SalesReport {
 
 const COHORT_STATUS = Prisma.sql`o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled') AND ${countsAsRevenueSql}`;
 
-export async function salesReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<SalesReport> {
+/** Net sales and paid orders per local day and currency (the By day part of salesReport). */
+export async function salesByDay(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<SalesDayRow[]> {
   const byDay = await tx.$queryRaw<{ day: string; currency: string; orders: number; net: bigint }[]>(Prisma.sql`
     WITH cohort AS (
       SELECT o.currency, o.paid_at,
@@ -62,6 +63,11 @@ export async function salesReport(tx: TenantTransaction, accountId: string, rang
     SELECT (paid_at AT TIME ZONE ${range.timezone})::date::text AS day, currency, count(*)::int AS orders,
       sum(merch - LEAST(refunded, merch))::bigint AS net
     FROM cohort GROUP BY 1, 2 ORDER BY 1, 2`);
+  return byDay.map((r) => ({ day: r.day, currency: r.currency, orders: r.orders, netMinor: n(r.net) }));
+}
+
+export async function salesReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<SalesReport> {
+  const byDay = await salesByDay(tx, accountId, range);
 
   const byChannel = await tx.$queryRaw<{ channel: string; currency: string; orders: number; net: bigint }[]>(Prisma.sql`
     WITH cohort AS (
@@ -108,7 +114,7 @@ export async function salesReport(tx: TenantTransaction, accountId: string, rang
       netMinor: n(r.gross) - n(r.refunds),
     })),
     productsTruncated: byProduct.length > REPORT_PRODUCT_ROWS,
-    byDay: byDay.map((r) => ({ day: r.day, currency: r.currency, orders: r.orders, netMinor: n(r.net) })),
+    byDay,
     byChannel: byChannel.map((r) => ({ channel: r.channel, currency: r.currency, orders: r.orders, netMinor: n(r.net) })),
   };
 }

@@ -4,7 +4,7 @@
 // that show tracked links, runs by kind, and the previous period's total.
 // Automation names and counts only.
 
-import { analyticsReport, previousRange } from '@/lib/analytics/http';
+import { analyticsReport, previousRange, rangeSummary } from '@/lib/analytics/http';
 import { insightFilters } from '@/lib/analytics/insight-filters';
 import { automationStats } from '@/lib/analytics/insights';
 
@@ -12,7 +12,8 @@ export async function GET(request: Request) {
   return analyticsReport(request, 'viewer', async ({ tx, accountId, range, params }) => {
     const filters = insightFilters(params);
     const current = await automationStats(tx, accountId, range, filters);
-    const before = await automationStats(tx, accountId, previousRange(range), filters);
-    return { automations: current, previousTotal: before.total };
+    const earlier = previousRange(range);
+    const before = await automationStats(tx, accountId, earlier, filters);
+    return { previousRange: rangeSummary(earlier), automations: current, previousTotal: before.total };
   });
 }

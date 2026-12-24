@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * The workspace cards that used to be on Home, now in Analytics. today's
- * figures, the business cards, messages in and out per day, the live queue, the
- * open pipeline and recent activity. They
+ * The workspace cards that used to be on Home, now in Analytics. Overview: today's
+ * figures (behind "More metrics"), the open pipeline and recent activity.
+ * Conversations: messages in and out per day and the live queue. They
  * cover the whole workspace, and where a period applies they use the 7, 30 or 90
  * days up to today that are closest to the range picked in the header.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { DollarSign, MessageSquare, Send, UserPlus } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
@@ -19,6 +19,7 @@ import { OperationsPanel } from '@/components/dashboard/operations-panel';
 import { PipelineDonut } from '@/components/dashboard/pipeline-donut';
 import { SkeletonCard } from '@/components/dashboard/skeleton';
 import { SectionHead } from '@/components/ai/kit/page-kit';
+import { Block } from '@/components/analytics/kit/block';
 import type { RangeValue } from '@/components/analytics/range-picker';
 import { InlineError } from '@/components/ui/inline-error';
 import { useAuth } from '@/hooks/use-auth';
@@ -28,7 +29,7 @@ import { createClient } from '@/lib/data/client';
 import { CHART_COLORS, Legend, XYChart } from './charts';
 import { useAnalyticsFilters } from './context';
 import { useBucketLabels } from './format';
-import { Empty, InsightCard, Loadable } from './parts';
+import { Empty } from './parts';
 
 export type WidgetDays = 7 | 30 | 90;
 
@@ -79,6 +80,30 @@ function deltaLabel(delta: number, suffix: string, noChange: string): string {
   return delta === 0 ? noChange : `${delta > 0 ? '+' : ''}${delta.toLocaleString()} ${suffix}`;
 }
 
+/** "More metrics": the page's extra headline tiles (`extra`), today's activity tiles, then revenue, bookings, ad spend and AI handled. */
+export function MoreMetrics({ extra }: { extra?: ReactNode } = {}) {
+  const tMore = useTranslations('Ads.overview');
+  const [open, setOpen] = useState(false);
+  const { defaultCurrency } = useAuth();
+  return (
+    <div className="space-y-3">
+      {open && (
+        <>
+          {extra}
+          <TodayTiles />
+          <BusinessCards currency={defaultCurrency} />
+        </>
+      )}
+      <div className="flex justify-center">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+          {open ? tMore('fewerMetrics') : tMore('moreMetrics')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function TodayTiles() {
   const t = useTranslations('Dashboard.page');
   const { defaultCurrency, accountId } = useAuth();
@@ -111,7 +136,7 @@ function TodayTiles() {
 }
 
 /** The open pipeline beside the workspace's most recent activity. */
-function PipelineAndActivity() {
+export function PipelineAndActivity() {
   const { defaultCurrency, accountId } = useAuth();
   const pipeline = useWidget(accountId && `pipeline:${accountId}`, () => loadPipelineDonut(createClient(), fetchDashboardCharts(7)));
   // Up to 50, the feed's largest page size, so changing the size needs no request.
@@ -129,13 +154,13 @@ function PipelineAndActivity() {
 }
 
 /** The title over figures that show the workspace as it is now, whatever period is picked. */
-function LiveHead() {
+export function LiveHead() {
   const t = useTranslations('Analytics.kit');
   return <SectionHead title={t('liveTitle')} body={t('liveSub')} className="px-1" />;
 }
 
 /** Messages in and out per day, then the live queue. */
-function LiveOperations() {
+export function LiveOperations() {
   const t = useTranslations('Dashboard.conversationsChart');
   const tPeriod = useTranslations('Dashboard.operations');
   const format = useFormatter();
@@ -153,31 +178,15 @@ function LiveOperations() {
   return (
     <div className="space-y-7">
       <div data-support-area="analytics.message-volume">
-        <InsightCard title={t('title')} sub={tPeriod('period', { count: days })}
+        <Block title={t('title')} sub={tPeriod('period', { count: days })} height="h-[220px]" loading={!data && !failed} error={failed} onRetry={retry}
           tools={<Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
-          <Loadable loading={!data && !failed} error={failed} onRetry={retry} height="h-[220px]">
-            {points.every((p) => !p.incoming && !p.outgoing) ? <Empty title={t('noActivity')} /> : (
-              <XYChart label={t('title')} labels={points.map((p) => labels.short(p.day, 'day'))} long={points.map((p) => labels.long(p.day, 'day'))}
-                series={series.filter((s) => !hidden.has(s.key))} format={(v) => format.number(v ?? 0)} />
-            )}
-          </Loadable>
-        </InsightCard>
+          {points.every((p) => !p.incoming && !p.outgoing) ? <Empty title={t('noActivity')} /> : (
+            <XYChart label={t('title')} labels={points.map((p) => labels.short(p.day, 'day'))} long={points.map((p) => labels.long(p.day, 'day'))}
+              series={series.filter((s) => !hidden.has(s.key))} format={(v) => format.number(v ?? 0)} />
+          )}
+        </Block>
       </div>
       <OperationsPanel days={days} />
-    </div>
-  );
-}
-
-/** Everything Home used to show, under the Analytics overview. */
-export function WorkspaceFigures() {
-  const { defaultCurrency } = useAuth();
-  return (
-    <div className="mt-8 space-y-4">
-      <LiveHead />
-      <TodayTiles />
-      <BusinessCards currency={defaultCurrency} />
-      <LiveOperations />
-      <PipelineAndActivity />
     </div>
   );
 }

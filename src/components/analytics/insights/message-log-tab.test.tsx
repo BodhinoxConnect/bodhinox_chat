@@ -37,10 +37,34 @@ describe('MessageLogView', () => {
     expect(html).not.toContain('131047');
   });
 
+  it('splits the rows shown by status, with everything unfinished as Other', () => {
+    const html = render(view({ messages: [item(), item({ id: 'm2', status: 'sending' })] }));
+    expect(html).toContain('<section aria-label="Of the 2 messages shown"');
+    expect(html).toContain('>Other</span>');
+    expect(html).not.toContain('>Failed</span>');
+    expect(html).toContain('>50%<');
+    expect(render(view({ messages: [] }))).not.toContain('messages shown');
+  });
+
+  it('keeps the old rows on screen but offers no further page while new filters load', () => {
+    const html = render(view({ hasMore: true, refreshing: true }));
+    expect(html).toContain('data-refreshing="true"');
+    expect(html).toContain('href="/inbox?c=c1"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Load more/);
+  });
+
   it('has a label for every source, status, channel and unlisted type, in English and Hindi', () => {
     const rows = [...MESSAGE_LOG_SOURCES.map((source) => item({ id: source, source })), ...MESSAGE_LOG_STATUSES.map((status) => item({ id: status, status })),
       item({ id: 'w', channel: 'webchat' }), item({ id: 'i', channel: 'instagram', type: 'story_reply' })];
     for (const locale of ['en', 'hi'] as const) expect(render(view({ messages: rows }), locale).match(/<tr/g)).toHaveLength(rows.length + 1);
+  });
+
+  it('labels each value for the phone layout and leaves out the empty ones there', () => {
+    const html = render(view());
+    for (const col of ['time', 'channel', 'number', 'source', 'type'] as const)
+      expect(html).toContain(`data-label="${en.Analytics.messageLog.cols[col]}"`);
+    expect(html.match(/<td[^>]*max-sm:hidden/g)).toHaveLength(2); // no failure reason, no price
+    expect(html).toContain('role="columnheader"');
   });
 
   it('hides the number search from members who see masked numbers', () => {

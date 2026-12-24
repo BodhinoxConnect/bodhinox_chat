@@ -144,6 +144,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       id: 'analytics', href: '/analytics', labelKey: 'analytics',
       tabs: [
         { href: '/analytics', labelKey: 'analyticsOverview' },
+        { href: '/analytics/custom', labelKey: 'analyticsCustom' },
         { href: '/analytics/conversations', labelKey: 'analyticsConversations' },
         { href: '/commerce/insights', labelKey: 'store' },
         { href: '/analytics/campaigns', labelKey: 'campaignResults', more: true },

@@ -37,6 +37,9 @@ interface AnalyticsFilters {
   setNumber: (value: string) => void;
   numbers: { id: string; label: string | null; isDefault: boolean }[];
   setNumbers: (value: { id: string; label: string | null; isDefault: boolean }[]) => void;
+  /** Show changes and "before" lines against the equal period before. Client only: it changes no request. */
+  compare: boolean;
+  setCompare: (value: boolean) => void;
   shown: ShownRange | null;
   setShown: (value: ShownRange | null) => void;
   /** The range only, for reports that take no filters. */
@@ -58,8 +61,12 @@ interface AnalyticsFilters {
 
 const Context = createContext<AnalyticsFilters | null>(null);
 
+/** The period and the compare switch, kept for this visit so Store and the /analytics screens share them. Written in the browser only. */
+const remembered: { range: RangeValue; compare: boolean } = { range: { preset: '30d' }, compare: true };
+
 export function AnalyticsFiltersProvider({ children }: { children: ReactNode }) {
-  const [range, setRange] = useState<RangeValue>({ preset: '30d' });
+  const [range, setRangeState] = useState<RangeValue>(remembered.range);
+  const [compare, setCompareState] = useState(remembered.compare);
   const [channel, setChannel] = useState<ChannelFilterValue>('');
   const [number, setNumber] = useState('');
   const [numbers, setNumbers] = useState<AnalyticsFilters['numbers']>([]);
@@ -73,14 +80,16 @@ export function AnalyticsFiltersProvider({ children }: { children: ReactNode }) 
     const replyTime = loaded?.replyTime ? savedReplyTime ?? loaded.replyTime : null;
     const measuring = Boolean(replyTime?.since);
     return {
-      range, setRange, channel, setChannel, number, setNumber, numbers, setNumbers, shown, setShown,
+      range, channel, setChannel, number, setNumber, numbers, setNumbers, compare, shown, setShown,
+      setRange: (next) => { remembered.range = next; setRangeState(next); },
+      setCompare: (next) => { remembered.compare = next; setCompareState(next); },
       rangeQuery: reportQuery(params),
       query: reportQuery({ ...params, channel, number: whatsappNumber }),
       channelQuery: reportQuery({ ...params, channel }),
       options: loaded ? { ...loaded, replyTime } : null, setReplyTime, measuring,
       measure: measuring ? chosen ?? replyTime!.defaultMeasure : 'clock', setMeasure,
     };
-  }, [range, channel, number, numbers, shown, loaded, savedReplyTime, chosen]);
+  }, [range, channel, number, numbers, compare, shown, loaded, savedReplyTime, chosen]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
