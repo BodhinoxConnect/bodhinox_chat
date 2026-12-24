@@ -12,6 +12,7 @@ import { ChevronLeft, EllipsisVertical, Globe, Loader2, Mail, MapPin, Store, Upl
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
+import { safePictureUrl } from "@/components/ads/ad-image";
 import { Handset, PHONE_SKIN } from "@/components/flows/phone-frame";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -147,7 +148,7 @@ export function BusinessProfileDialog({
 
   const verticalLabel = (v: string | null) => (v ? t(`verticals.${v as (typeof BUSINESS_VERTICALS)[number]}`) : t("verticalNone"));
 
-  const photoSrc = photoUrl ?? profile?.profile_picture_url;
+  const photoSrc = safePictureUrl(photoUrl ?? profile?.profile_picture_url);
   const avatar = (size: string) =>
     photoSrc ? (
       // eslint-disable-next-line @next/next/no-img-element
