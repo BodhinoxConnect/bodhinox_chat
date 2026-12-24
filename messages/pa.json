@@ -154,7 +154,8 @@
     "basic": "ਬੁਨਿਆਦੀ",
     "myAutomations": "ਮੇਰੀਆਂ ਆਟੋਮੇਸ਼ਨਾਂ",
     "keywords": "ਕੀਵਰਡ",
-    "support": "ਸਹਾਇਤਾ"
+    "support": "ਸਹਾਇਤਾ",
+    "callHistory": "ਕਾਲ ਇਤਿਹਾਸ"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {ਸੂਚਨਾਵਾਂ, 1 ਅਣਪੜ੍ਹੀ} other {ਸੂਚਨਾਵਾਂ, # ਅਣਪੜ੍ਹੀਆਂ}}",
@@ -232,7 +233,12 @@
       "heroDescription": "ਤੁਹਾਡੀਆਂ ਗੱਲਬਾਤਾਂ, ਰਿਸ਼ਤੇ ਅਤੇ ਮੌਕੇ, ਇੱਕੋ ਥਾਂ 'ਤੇ।",
       "openInbox": "ਇਨਬਾਕਸ ਖੋਲ੍ਹੋ",
       "aiLabel": "BODHINOX / ਇੰਟੈਲੀਜੈਂਸ",
-      "greeting": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, {name}"
+      "greeting": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ {name}, Bodhinox ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ",
+      "seeAnalytics": "ਐਨਾਲਿਟਿਕਸ ਦੇਖੋ",
+      "channels": "ਚੈਨਲ",
+      "workspace": "ਵਰਕਸਪੇਸ",
+      "help": "ਮਦਦ ਅਤੇ ਐਨਾਲਿਟਿਕਸ",
+      "setupGuide": "ਸੈੱਟਅੱਪ ਗਾਈਡ"
     },
     "quickActions": {
       "newContact": "ਨਵਾਂ ਸੰਪਰਕ",
@@ -274,14 +280,9 @@
     },
     "conversationsChart": {
       "title": "ਸਮੇਂ ਦੇ ਨਾਲ ਗੱਲਬਾਤਾਂ",
-      "days": "{count} ਦਿਨ",
-      "rangeLabel": "ਤਾਰੀਖਾਂ ਦੀ ਰੇਂਜ",
       "noActivity": "ਇਸ ਰੇਂਜ ਵਿੱਚ ਕੋਈ ਮੈਸੇਜ ਸਰਗਰਮੀ ਨਹੀਂ",
       "incoming": "ਆਉਣ ਵਾਲੇ",
-      "outgoing": "ਜਾਣ ਵਾਲੇ",
-      "tooltipIncoming": "{count} ਆਏ",
-      "tooltipOutgoing": "{count} ਭੇਜੇ",
-      "ariaLabel": "ਹਰ ਦਿਨ ਦੀਆਂ ਗੱਲਬਾਤਾਂ"
+      "outgoing": "ਜਾਣ ਵਾਲੇ"
     },
     "pipelineDonut": {
       "title": "ਪਾਈਪਲਾਈਨ ਦੀ ਕੀਮਤ",
@@ -290,21 +291,11 @@
       "total": "ਕੁੱਲ",
       "ariaLabel": "ਪੜਾਅ ਮੁਤਾਬਕ ਪਾਈਪਲਾਈਨ ਦੀ ਕੀਮਤ"
     },
-    "responseTimeChart": {
-      "title": "ਪਹਿਲੇ ਜਵਾਬ ਦਾ ਮੀਡੀਅਨ",
-      "target": "ਟੀਚਾ {minutes} ਮਿੰਟ",
-      "thisWeek": "ਇਸ ਹਫ਼ਤੇ:",
-      "lastWeek": "ਪਿਛਲੇ ਹਫ਼ਤੇ:",
-      "noReplies": "ਅਜੇ ਕੋਈ ਜਵਾਬ ਦਰਜ ਨਹੀਂ",
-      "avgMinutes": "ਮੀਡੀਅਨ ਮਿੰਟ"
-    },
     "emptyState": {
       "title": "ਅਜੇ ਕਾਫ਼ੀ ਡਾਟਾ ਨਹੀਂ"
     },
     "operations": {
       "title": "ਕੰਮਕਾਜ",
-      "range": "ਸਮਾਂ",
-      "days": "ਪਿਛਲੇ {count} ਦਿਨ",
       "error": "ਕੰਮਕਾਜ ਰਿਫ੍ਰੈੱਸ਼ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਪਹਿਲਾਂ ਲੋਡ ਕੀਤਾ ਡਾਟਾ ਪੁਰਾਣਾ ਹੋ ਸਕਦਾ ਹੈ।",
       "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
       "loading": "ਕੰਮਕਾਜ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
@@ -358,23 +349,32 @@
         "disconnected": "ਡਿਸਕਨੈਕਟ ਹੈ",
         "unavailable": "ਸਥਿਤੀ ਉਪਲਬਧ ਨਹੀਂ",
         "loading": "ਕਨੈਕਸ਼ਨ ਜਾਂਚਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
-        "quality": "ਕੁਆਲਿਟੀ: {value}",
-        "limit": "ਮੈਸੇਜਿੰਗ ਸੀਮਾ: {value}",
         "perDay": "{count} / ਦਿਨ",
         "unlimited": "ਅਸੀਮਤ",
         "unknown": "ਅਣਜਾਣ",
-        "settings": "ਕਨੈਕਸ਼ਨ ਸੈਟਿੰਗਾਂ",
         "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
         "ratings": {
           "GREEN": "ਵਧੀਆ",
           "YELLOW": "ਦਰਮਿਆਨੀ",
           "RED": "ਘੱਟ",
           "UNKNOWN": "ਅਣਜਾਣ"
-        }
-      }
+        },
+        "connectHint": "ਚੈਟ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਆਪਣਾ ਕਾਰੋਬਾਰੀ ਨੰਬਰ ਕਨੈਕਟ ਕਰੋ।",
+        "connect": "ਕਨੈਕਟ ਕਰੋ",
+        "manage": "ਪ੍ਰਬੰਧ ਕਰੋ",
+        "qualityLabel": "ਕੁਆਲਿਟੀ ਰੇਟਿੰਗ",
+        "limitLabel": "ਮੈਸੇਜ ਸੀਮਾ",
+        "attention": "ਧਿਆਨ ਦੀ ਲੋੜ ਹੈ",
+        "notConnected": "ਕਨੈਕਟ ਨਹੀਂ ਹੈ",
+        "instagramHint": "ਮੈਸੇਜਾਂ ਅਤੇ ਕਮੈਂਟਾਂ ਦਾ ਜਵਾਬ ਦੇਣ ਲਈ ਖਾਤਾ ਕਨੈਕਟ ਕਰੋ।",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "ਲਾਈਵ",
+        "currentPlan": "ਮੌਜੂਦਾ ਪਲਾਨ:",
+        "viewPlans": "ਪਲਾਨ ਦੇਖੋ"
+      },
+      "period": "ਸਾਰੇ ਚੈਨਲ, ਪਿਛਲੇ {count} ਦਿਨ"
     },
     "onboarding": {
-      "title": "ਸ਼ੁਰੂ ਕਰੋ",
       "progress": "{total} ਵਿੱਚੋਂ {done} ਪੂਰੇ",
       "dismiss": "ਚੈੱਕਲਿਸਟ ਲੁਕਾਓ",
       "steps": {
@@ -389,7 +389,39 @@
         "allowMessages": "Instagram ਵਿੱਚ \"Allow access to messages\" ਚਾਲੂ ਕਰੋ",
         "firstCommentAutomation": "ਆਪਣੀ ਪਹਿਲੀ ਕਮੈਂਟ ਆਟੋਮੇਸ਼ਨ ਬਣਾਓ"
       },
-      "channel": "ਚੈਨਲ"
+      "channel": "ਚੈਨਲ",
+      "done": "ਪੂਰਾ",
+      "hints": {
+        "contacts": "ਇੱਕ-ਇੱਕ ਕਰਕੇ ਲੋਕ ਜੋੜੋ, ਜਾਂ ਫਾਈਲ ਇੰਪੋਰਟ ਕਰੋ।",
+        "automation": "ਜਦੋਂ ਤੁਸੀਂ ਨਾ ਹੋਵੋ, ਆਮ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਜਾਣ ਦਿਓ।",
+        "team": "ਇਨਬਾਕਸ ਸਾਂਝਾ ਕਰੋ ਅਤੇ ਇੱਕ ਦੂਜੇ ਨੂੰ ਚੈਟਾਂ ਅਸਾਈਨ ਕਰੋ।"
+      },
+      "actions": {
+        "whatsapp": "ਕਨੈਕਟ ਕਰੋ",
+        "contacts": "ਸੰਪਰਕ ਜੋੜੋ",
+        "templates": "ਟੈਮਪਲੇਟ ਜੋੜੋ",
+        "instagramConnect": "ਕਨੈਕਟ ਕਰੋ",
+        "instagramAllowMessages": "ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ",
+        "instagramCommentAutomation": "ਆਟੋਮੇਸ਼ਨ ਜੋੜੋ",
+        "automation": "ਆਟੋਮੇਸ਼ਨ ਜੋੜੋ",
+        "team": "ਸੱਦਾ ਦਿਓ"
+      },
+      "titles": {
+        "whatsapp": "ਆਪਣਾ WhatsApp Business ਖਾਤਾ ਸੈੱਟ ਕਰੋ",
+        "instagram": "ਆਪਣਾ Instagram ਖਾਤਾ ਸੈੱਟ ਕਰੋ"
+      },
+      "allSteps": "ਸਾਰੇ ਕਦਮ",
+      "guide": "ਸੈੱਟਅੱਪ ਗਾਈਡ",
+      "need": "ਤੁਹਾਨੂੰ ਕੀ ਚਾਹੀਦਾ ਹੈ:",
+      "needs": {
+        "whatsapp": "ਤੁਹਾਡੇ ਕਾਰੋਬਾਰ ਲਈ ਫ਼ੋਨ ਨੰਬਰ ਅਤੇ Facebook ਲੌਗਇਨ।",
+        "contacts": "ਫ਼ੋਨ ਨੰਬਰਾਂ ਨਾਲ ਨਾਮ, ਜਾਂ CSV ਫਾਈਲ।",
+        "templates": "ਉਹ ਸ਼ਬਦ ਜੋ ਤੁਸੀਂ ਭੇਜਣਾ ਚਾਹੁੰਦੇ ਹੋ। ਫਿਰ WhatsApp ਉਨ੍ਹਾਂ ਦੀ ਜਾਂਚ ਕਰਦਾ ਹੈ।",
+        "instagramConnect": "Instagram ਪ੍ਰੋਫੈਸ਼ਨਲ ਖਾਤਾ ਅਤੇ ਉਸ ਦਾ ਲੌਗਇਨ।",
+        "instagramAllowMessages": "ਉਹ ਫ਼ੋਨ ਜਿਸ ਵਿੱਚ ਤੁਹਾਡੀ Instagram ਐਪ ਹੈ।",
+        "instagramCommentAutomation": "ਲੱਭਣ ਵਾਲਾ ਸ਼ਬਦ ਅਤੇ ਭੇਜਣ ਵਾਲਾ ਜਵਾਬ।",
+        "team": "ਤੁਹਾਡੇ ਟੀਮ ਮੈਂਬਰ ਦਾ ਈਮੇਲ ਪਤਾ।"
+      }
     },
     "nextMoves": {
       "title": "ਅਗਲੇ ਕਦਮ",
@@ -412,11 +444,56 @@
       "adSpendNone": "ਖਰਚ ਦੇਖਣ ਲਈ Meta ਇਸ਼ਤਿਹਾਰ ਕਨੈਕਟ ਕਰੋ",
       "aiHandled": "ਅੱਜ Khaga AI ਨੇ ਸੰਭਾਲੀਆਂ",
       "aiHandledSub": "7 ਦਿਨਾਂ ਵਿੱਚ {week}, ਬਿਨਾਂ ਕਿਸੇ ਵਿਅਕਤੀ ਦੇ ਬੰਦ",
-      "failed": "ਬਿਜ਼ਨਸ ਦੇ ਅੰਕੜੇ ਲੋਡ ਨਹੀਂ ਹੋਏ।"
+      "failed": "ਬਿਜ਼ਨਸ ਦੇ ਅੰਕੜੇ ਲੋਡ ਨਹੀਂ ਹੋਏ।",
+      "title": "ਤੁਹਾਡਾ ਕਾਰੋਬਾਰ",
+      "profile": "ਕਾਰੋਬਾਰੀ ਪ੍ਰੋਫਾਈਲ ਦੇਖੋ",
+      "settings": "ਵਰਕਸਪੇਸ ਸੈਟਿੰਗਾਂ"
     },
     "templates": {
       "seeAll": "ਸਭ ਦੇਖੋ",
       "title": "ਟੈਮਪਲੇਟ ਤੋਂ ਸ਼ੁਰੂ ਕਰੋ"
+    },
+    "usage": {
+      "title": "ਪਲਾਨ ਦੀ ਵਰਤੋਂ",
+      "seeAll": "ਸਭ ਦੇਖੋ",
+      "upgrade": "ਪਲਾਨ ਅੱਪਗ੍ਰੇਡ ਕਰੋ"
+    },
+    "tools": {
+      "title": "ਟੂਲ",
+      "link": {
+        "title": "WhatsApp ਲਿੰਕ ਅਤੇ QR ਕੋਡ",
+        "sub": "ਚੈਟ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇਸ ਨੂੰ ਕਿਤੇ ਵੀ ਸਾਂਝਾ ਕਰੋ।"
+      },
+      "website": {
+        "title": "ਵੈੱਬਸਾਈਟ ਚੈਟ ਬਟਨ",
+        "sub": "ਵਿਜ਼ਿਟਰਾਂ ਨੂੰ ਆਪਣੀ ਸਾਈਟ ਤੋਂ ਮੈਸੇਜ ਕਰਨ ਦਿਓ।"
+      },
+      "store": {
+        "title": "ਔਨਲਾਈਨ ਸਟੋਰ",
+        "sub": "ਆਪਣੇ ਸ਼ੌਪ ਪੇਜ ਤੋਂ ਵੇਚੋ।"
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "ਬਹੁਤ ਸਾਰੇ ਗਾਹਕਾਂ ਨੂੰ ਮੈਸੇਜ ਭੇਜੋ",
+        "action": "ਕੈਂਪੇਨ ਜੋੜੋ",
+        "message": "ਨਵਾਂ ਆਇਆ: ਲੈਦਰ ਟੋਟ",
+        "cta": "ਹੁਣੇ ਖਰੀਦੋ",
+        "reply": "ਮੈਂ ਇਹ ਖਰੀਦਣਾ ਚਾਹੁੰਦਾ ਹਾਂ",
+        "reply2": "ਕੀ ਇਹ ਸਟਾਕ ਵਿੱਚ ਹੈ?",
+        "reply3": "ਕੋਈ ਹੋਰ ਰੰਗ ਹਨ?"
+      },
+      "ads": {
+        "title": "WhatsApp ਚੈਟ ਖੋਲ੍ਹਣ ਵਾਲੇ ਇਸ਼ਤਿਹਾਰ",
+        "action": "ਇਸ਼ਤਿਹਾਰ ਖੋਲ੍ਹੋ",
+        "sponsored": "ਸਪਾਂਸਰਡ",
+        "cta": "WhatsApp 'ਤੇ ਚੈਟ ਕਰੋ",
+        "business": "ਤੁਹਾਡਾ ਕਾਰੋਬਾਰ",
+        "ask": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ ਇਸ਼ਤਿਹਾਰ ਦੇਖਿਆ। ਕੀ ਇਹ ਉਪਲਬਧ ਹੈ?",
+        "answer": "ਹਾਂ, ਹੈ! ਹੋਰ ਫੋਟੋਆਂ ਦੇਖਣੀਆਂ ਹਨ?"
+      },
+      "pause": "ਐਨੀਮੇਸ਼ਨ ਰੋਕੋ",
+      "play": "ਐਨੀਮੇਸ਼ਨ ਚਲਾਓ"
     }
   },
   "Inbox": {
@@ -435,7 +512,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® ਕਨੈਕਟ ਨਹੀਂ ਹੈ। ਆਪਣਾ ਖਾਤਾ ਕਨੈਕਟ ਕਰਨ ਲਈ ਸੈਟਿੰਗਾਂ 'ਤੇ ਜਾਓ।",
-      "openConversationFailed": "ਉਹ ਗੱਲਬਾਤ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+      "openConversationFailed": "ਉਹ ਗੱਲਬਾਤ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+      "moreBanners": "{count} ਹੋਰ",
+      "fewerBanners": "ਘੱਟ ਦਿਖਾਓ"
     },
     "conversationList": {
       "viewingDot": "ਇੱਕ ਟੀਮ ਮੈਂਬਰ ਨੇ ਇਹ ਚੈਟ ਖੋਲ੍ਹੀ ਹੋਈ ਹੈ",
@@ -1208,7 +1287,8 @@
         "failed": "ਜਵਾਬ ਸ਼ੈਡਿਊਲ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "forbidden": "ਤੁਹਾਡੀ ਭੂਮਿਕਾ ਜਵਾਬ ਸ਼ੈਡਿਊਲ ਨਹੀਂ ਕਰ ਸਕਦੀ।",
         "demo_workspace": "ਇਹ ਡੈਮੋ ਵਰਕਸਪੇਸ ਹੈ, ਇਸ ਲਈ ਇਹ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ।"
-      }
+      },
+      "message": "ਮੈਸੇਜ"
     },
     "pause": {
       "running": "ਫਲੋ ਅਤੇ AI ਜਵਾਬ ਚਾਲੂ ਹਨ",
@@ -1273,7 +1353,8 @@
       "failed": "ਅਸਫਲ",
       "title": "ਫੋਲਡਰ",
       "spam": "ਸਪੈਮ",
-      "fromAds": "ਇਸ਼ਤਿਹਾਰਾਂ ਤੋਂ"
+      "fromAds": "ਇਸ਼ਤਿਹਾਰਾਂ ਤੋਂ",
+      "history": "ਇਤਿਹਾਸ"
     },
     "history": {
       "title": "ਚੈਟ ਇਤਿਹਾਸ",
@@ -1457,18 +1538,22 @@
       "title": "ਲੋਕੇਸ਼ਨ ਭੇਜੋ",
       "description": "ਗਾਹਕ ਨੂੰ ਮੈਪ ਪਿੰਨ ਮਿਲਦਾ ਹੈ ਜਿਸਨੂੰ ਉਹ WhatsApp ਵਿੱਚ ਖੋਲ੍ਹ ਸਕਦੇ ਹਨ।",
       "name": "ਥਾਂ ਦਾ ਨਾਮ (ਵਿਕਲਪਿਕ)",
-      "namePlaceholder": "ਜਿਵੇਂ, ਬੰਜਾਰਾ ਹਿਲਜ਼ ਵਿੱਚ ਸਾਡਾ ਸਟੋਰ",
       "address": "ਪਤਾ (ਵਿਕਲਪਿਕ)",
-      "addressPlaceholder": "ਗਲੀ, ਇਲਾਕਾ, ਸ਼ਹਿਰ",
-      "latitude": "ਵਿਥਕਾਰ",
-      "longitude": "ਲੰਬਕਾਰ",
-      "latitudeError": "-90 ਅਤੇ 90 ਵਿਚਕਾਰ ਵਿਥਕਾਰ ਭਰੋ।",
-      "longitudeError": "-180 ਅਤੇ 180 ਵਿਚਕਾਰ ਲੰਬਕਾਰ ਭਰੋ।",
       "useCurrent": "ਮੇਰੀ ਮੌਜੂਦਾ ਲੋਕੇਸ਼ਨ ਵਰਤੋ",
       "locateUnsupported": "ਇਹ ਬ੍ਰਾਊਜ਼ਰ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਸਾਂਝੀ ਨਹੀਂ ਕਰ ਸਕਦਾ।",
       "locateFailed": "ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਲੋਕੇਸ਼ਨ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ ਜਾਂ ਥਾਂ ਖੁਦ ਟਾਈਪ ਕਰੋ।",
       "cancel": "ਰੱਦ ਕਰੋ",
-      "send": "ਲੋਕੇਸ਼ਨ ਭੇਜੋ"
+      "send": "ਲੋਕੇਸ਼ਨ ਭੇਜੋ",
+      "savedPlaces": "ਸੇਵ ਕੀਤੀਆਂ ਥਾਵਾਂ",
+      "savedHint": "ਇਸ ਵਰਕਸਪੇਸ ਲਈ, ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਸੇਵ ਹੈ।",
+      "newPlace": "ਨਵੀਂ ਥਾਂ",
+      "save": "ਥਾਂ ਸੇਵ ਕਰੋ",
+      "saved": "ਥਾਂ ਸੇਵ ਹੋ ਗਈ",
+      "saveFailed": "ਥਾਂ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੀ।",
+      "remove": "{name} ਹਟਾਓ",
+      "point": "Google Maps ਲਿੰਕ ਜਾਂ ਨਕਸ਼ੇ ਦੀ ਥਾਂ",
+      "nameNeeded": "ਸੇਵ ਕਰਨ ਲਈ ਥਾਂ ਨੂੰ ਨਾਮ ਦਿਓ।",
+      "checkOnMap": "Google Maps 'ਤੇ ਦੇਖੋ"
     },
     "contactPanel": {
       "aiSummary": "Khaga ਸਾਰ",
@@ -1908,7 +1993,6 @@
       "noTags": "ਅਜੇ ਕੋਈ ਟੈਗ ਨਹੀਂ",
       "addCondition": "ਸ਼ਰਤ ਸ਼ਾਮਲ ਕਰੋ",
       "removeCondition": "ਸ਼ਰਤ ਹਟਾਓ",
-      "allMustMatch": "ਸੰਪਰਕ ਹਰ ਸ਼ਰਤ ਨਾਲ ਮਿਲਣੇ ਚਾਹੀਦੇ ਹਨ।",
       "matchCount": "{total} ਸੰਪਰਕ ਮਿਲਦੇ ਹਨ · {sendable} ਨੂੰ ਮਾਰਕੀਟਿੰਗ ਭੇਜੀ ਜਾ ਸਕਦੀ ਹੈ",
       "counting": "ਗਿਣਤੀ ਹੋ ਰਹੀ ਹੈ…",
       "incomplete": "ਗਿਣਤੀ ਦੇਖਣ ਲਈ ਹਰ ਸ਼ਰਤ ਪੂਰੀ ਕਰੋ।",
@@ -1983,7 +2067,10 @@
         "replied": "ਇਸਦਾ ਜਵਾਬ ਦਿੱਤਾ",
         "failed": "ਨੂੰ ਨਹੀਂ ਪਹੁੰਚ ਸਕਿਆ",
         "not_read": "ਇਹ ਮਿਲਿਆ ਪਰ ਪੜ੍ਹਿਆ ਨਹੀਂ",
-        "not_received": "ਇਹ ਨਹੀਂ ਮਿਲਿਆ"
+        "not_received": "ਇਹ ਨਹੀਂ ਮਿਲਿਆ",
+        "read_not_replied": "ਪੜ੍ਹਿਆ ਪਰ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ",
+        "delivered_not_read": "ਉਨ੍ਹਾਂ ਨੂੰ ਪਹੁੰਚਿਆ ਪਰ ਪੜ੍ਹਿਆ ਨਹੀਂ",
+        "clicked": "ਇਸ ਦੇ ਲਿੰਕ 'ਤੇ ਕਲਿੱਕ ਕੀਤਾ"
       },
       "olderCampaign": "(ਇੱਕ ਪੁਰਾਣਾ ਕੈਂਪੇਨ)",
       "adIdsLabel": "ਇਸ਼ਤਿਹਾਰ ID",
@@ -2003,7 +2090,7 @@
       "followersLabel": "ਫਾਲੋਅਰ",
       "igFreshness": "Instagram ਵੇਰਵੇ ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਲਗਭਗ ਹਫ਼ਤੇ ਵਿੱਚ ਇੱਕ ਵਾਰ ਤਾਜ਼ਾ ਹੁੰਦੇ ਹਨ, ਇਸ ਲਈ ਇਹ ਥੋੜ੍ਹੇ ਪੁਰਾਣੇ ਹੋ ਸਕਦੇ ਹਨ।",
       "shopOrdersLabel": "ਆਰਡਰਾਂ ਦੀ ਗਿਣਤੀ",
-      "shopSpendLabel": "ਛੋਟੀ ਇਕਾਈ ਵਿੱਚ ਕੁੱਲ ਖਰਚ",
+      "shopSpendLabel": "ਕੁੱਲ ਖਰਚਾ",
       "shopSpendHint": "ਕਰੰਸੀ ਦੀ ਸਭ ਤੋਂ ਛੋਟੀ ਇਕਾਈ ਵਿੱਚ, ਰਿਫੰਡ ਤੋਂ ਬਾਅਦ (50000 = 500.00)।",
       "shopCounted": "ਪੇਮੈਂਟ ਵਾਲੇ ਆਰਡਰ ਜੋ ਰੱਦ ਨਹੀਂ ਹੋਏ।",
       "shopWhichLabel": "ਕਿਹੜਾ ਆਰਡਰ",
@@ -2045,7 +2132,22 @@
           "lost": "ਇਨ੍ਹਾਂ ਨੇ ਬਹੁਤ ਪਹਿਲਾਂ ਇੱਕ ਵਾਰ ਖਰੀਦਿਆ ਸੀ। ਵਾਪਸ ਲਿਆਉਣ ਲਈ ਇੱਕ ਆਫ਼ਰ ਅਜ਼ਮਾਓ, ਫਿਰ ਇਨ੍ਹਾਂ ਨੂੰ ਤੰਗ ਨਾ ਕਰੋ।",
           "big_spenders": "ਇਹ ਸਭ ਤੋਂ ਵੱਧ ਖਰਚ ਕਰਦੇ ਹਨ। ਛੋਟ ਦੀ ਬਜਾਏ ਪਹਿਲਾਂ ਪਹੁੰਚ ਜਾਂ ਪ੍ਰੀਮੀਅਮ ਰੇਂਜ ਦੀ ਪੇਸ਼ਕਸ਼ ਕਰੋ।"
         }
-      }
+      },
+      "add": "ਸੈਗਮੈਂਟ ਜੋੜੋ",
+      "fieldGroups": {
+        "tags": "ਟੈਗ ਅਤੇ ਲਿਸਟਾਂ",
+        "source": "ਕੈਂਪੇਨ ਅਤੇ ਇਸ਼ਤਿਹਾਰ",
+        "details": "ਸੰਪਰਕ ਦੇ ਵੇਰਵੇ",
+        "permission": "ਮੈਸੇਜ ਭੇਜਣ ਦੀ ਇਜਾਜ਼ਤ",
+        "channels": "WhatsApp ਅਤੇ Instagram",
+        "shop": "ਸ਼ੌਪ"
+      },
+      "and": "ਅਤੇ",
+      "or": "ਜਾਂ",
+      "addAnother": "ਇੱਕ ਹੋਰ ਜੋੜੋ",
+      "typeId": "ID ਭਰੋ",
+      "removeItem": "{name} ਹਟਾਓ",
+      "nameHint": "ਸੇਵ ਕਰਨ ਲਈ ਨਾਮ ਜੋੜੋ।"
     },
     "identity": {
       "title": "ਚੈਨਲ ਪਛਾਣਾਂ",
@@ -2088,7 +2190,6 @@
       "instagramSubscriptionField": "Instagram ਸਬਸਕ੍ਰਿਪਸ਼ਨ",
       "hasNoWhatsApp": "WhatsApp ਨੰਬਰ ਨਹੀਂ ਹੈ",
       "matchLabel": "ਸ਼ਰਤਾਂ ਕਿਵੇਂ ਜੁੜਨ",
-      "anyMustMatch": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਸ਼ਰਤ ਸਹੀ ਹੋਣ 'ਤੇ ਸੰਪਰਕ ਮਿਲਦਾ ਹੈ।",
       "consentField": "ਦਰਜ ਸਹਿਮਤੀ",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp ਔਪਟ-ਇਨ",
@@ -2177,7 +2278,11 @@
         "clear": "ਸਾਫ਼ ਕਰੋ",
         "clearAll": "ਖੋਜ ਅਤੇ ਫਿਲਟਰ ਸਾਫ਼ ਕਰੋ",
         "title": "ਫਿਲਟਰ",
-        "saveSegment": "ਸੈਗਮੈਂਟ ਵਜੋਂ ਸੇਵ ਕਰੋ"
+        "saveSegment": "ਸੈਗਮੈਂਟ ਵਜੋਂ ਸੇਵ ਕਰੋ",
+        "anyScore": "ਕੋਈ ਵੀ ਸਕੋਰ",
+        "done": "ਹੋ ਗਿਆ",
+        "openSegments": "ਸੈਗਮੈਂਟਾਂ ਦੇ ਪੇਜ 'ਤੇ ਸੋਧੋ",
+        "openLists": "ਲਿਸਟਾਂ ਦਾ ਪੇਜ ਖੋਲ੍ਹੋ"
       },
       "sort": {
         "label": "ਕ੍ਰਮ: {order}",
@@ -2348,7 +2453,8 @@
         "broken": "ਇਸ ਸੈਗਮੈਂਟ ਵਿੱਚ ਵਰਤਿਆ ਕੋਈ ਲੇਬਲ, ਲਿਸਟ, ਫੀਲਡ ਜਾਂ ਕੈਂਪੇਨ ਮਿਟਾ ਦਿੱਤਾ ਗਿਆ ਹੈ। ਇਸਨੂੰ ਦੁਬਾਰਾ ਵਰਤਣ ਲਈ ਸੈਗਮੈਂਟ ਸੋਧੋ।",
         "deletedItem": "ਇੱਕ ਮਿਟਾਈ ਗਈ ਚੀਜ਼",
         "subscribed": "ਸਬਸਕ੍ਰਾਈਬ",
-        "unsubscribed": "ਅਨਸਬਸਕ੍ਰਾਈਬ"
+        "unsubscribed": "ਅਨਸਬਸਕ੍ਰਾਈਬ",
+        "saved": "ਸੇਵ ਕੀਤੇ ਸੈਗਮੈਂਟ"
       },
       "listsTab": {
         "emptyTitle": "ਅਜੇ ਕੋਈ ਲਿਸਟ ਨਹੀਂ",
@@ -2460,7 +2566,13 @@
         },
         "fieldsRejected": "{count, plural, one {# ਕਸਟਮ ਵੈਲਯੂ ਆਪਣੇ ਫੀਲਡ ਵਿੱਚ ਫਿੱਟ ਨਹੀਂ ਹੋਈ ਅਤੇ ਛੱਡ ਦਿੱਤੀ ਗਈ} other {# ਕਸਟਮ ਵੈਲਯੂਆਂ ਆਪਣੇ ਫੀਲਡਾਂ ਵਿੱਚ ਫਿੱਟ ਨਹੀਂ ਹੋਈਆਂ ਅਤੇ ਛੱਡ ਦਿੱਤੀਆਂ ਗਈਆਂ}}"
       },
-      "whatsappUser": "WhatsApp ਯੂਜ਼ਰ"
+      "whatsappUser": "WhatsApp ਯੂਜ਼ਰ",
+      "view": "ਦੇਖੋ",
+      "sortBy": "ਤਰਤੀਬ",
+      "layoutTable": "ਟੇਬਲ",
+      "layoutList": "ਲਿਸਟ",
+      "countLabel": "{count, plural, one {# ਸੰਪਰਕ} other {# ਸੰਪਰਕ}}",
+      "selectContact": "ਇੱਕ ਸੰਪਰਕ ਚੁਣੋ"
     },
     "activity": {
       "title": "ਸਰਗਰਮੀ",
@@ -2618,7 +2730,6 @@
       "title": "ਸਿਰਲੇਖ",
       "titlePlaceholder": "ਲੀਡ ਦਾ ਸਿਰਲੇਖ",
       "contact": "ਸੰਪਰਕ",
-      "selectContact": "ਸੰਪਰਕ ਚੁਣੋ",
       "linkToConversation": "ਗੱਲਬਾਤ ਨਾਲ ਜੋੜੋ",
       "value": "ਵੈਲਯੂ",
       "currency": "ਕਰੰਸੀ",
@@ -2666,7 +2777,6 @@
       "stages": "ਪੜਾਅ",
       "newStageNamePlaceholder": "ਨਵੇਂ ਪੜਾਅ ਦਾ ਨਾਮ",
       "add": "ਸ਼ਾਮਲ ਕਰੋ",
-      "createNewPipeline": "ਨਵੀਂ ਪਾਈਪਲਾਈਨ ਬਣਾਓ",
       "saving": "ਸੇਵ ਹੋ ਰਿਹਾ ਹੈ...",
       "saveChanges": "ਬਦਲਾਅ ਸੇਵ ਕਰੋ",
       "dragToReorder": "ਕ੍ਰਮ ਬਦਲਣ ਲਈ ਖਿੱਚੋ",
@@ -2700,8 +2810,7 @@
       "wonThisMonth": "ਇਸ ਮਹੀਨੇ ਜਿੱਤੀਆਂ",
       "wonThisMonthTooltip": "ਮੌਜੂਦਾ ਮਹੀਨੇ ਦੇ ਪਹਿਲੇ ਦਿਨ ਤੋਂ ਜਿੱਤੀ ਵਜੋਂ ਮਾਰਕ ਕੀਤੀਆਂ ਲੀਡਾਂ।",
       "lostThisMonth": "ਇਸ ਮਹੀਨੇ ਹਾਰੀਆਂ",
-      "lostThisMonthTooltip": "ਮੌਜੂਦਾ ਮਹੀਨੇ ਦੇ ਪਹਿਲੇ ਦਿਨ ਤੋਂ ਹਾਰੀ ਵਜੋਂ ਮਾਰਕ ਕੀਤੀਆਂ ਲੀਡਾਂ।",
-      "howCalculated": "{label} ਦਾ ਹਿਸਾਬ ਕਿਵੇਂ ਲੱਗਦਾ ਹੈ"
+      "lostThisMonthTooltip": "ਮੌਜੂਦਾ ਮਹੀਨੇ ਦੇ ਪਹਿਲੇ ਦਿਨ ਤੋਂ ਹਾਰੀ ਵਜੋਂ ਮਾਰਕ ਕੀਤੀਆਂ ਲੀਡਾਂ।"
     }
   },
   "Broadcasts": {
@@ -17073,7 +17182,6 @@
       "service": "ਸੇਵਾ",
       "practitioner": "ਮਾਹਰ",
       "location": "ਲੋਕੇਸ਼ਨ",
-      "when": "ਕਦੋਂ",
       "contact": "ਗਾਹਕ",
       "openInbox": "ਗੱਲਬਾਤ ਖੋਲ੍ਹੋ",
       "status": "ਸਥਿਤੀ",
@@ -17198,7 +17306,6 @@
       "date": "ਤਾਰੀਖ",
       "slot": "ਸਮਾਂ",
       "noSlots": "ਇਸ ਦਿਨ ਕੋਈ ਖਾਲੀ ਸਮਾਂ ਨਹੀਂ।",
-      "book": "ਬੁੱਕ ਕਰੋ",
       "booked": "ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਹੋ ਗਈ"
     },
     "services": {
@@ -17442,7 +17549,6 @@
       "newBooking": "ਨਵੀਂ ਬੁਕਿੰਗ",
       "bookingLink": "ਬੁਕਿੰਗ ਲਿੰਕ",
       "viewsLabel": "ਸ਼ੈਡਿਊਲ ਵਿਊ",
-      "viewToday": "ਅੱਜ",
       "viewWeek": "ਹਫ਼ਤਾ",
       "viewList": "ਲਿਸਟ",
       "truncated": "ਪਹਿਲੀਆਂ {count} ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ। ਤਾਰੀਖਾਂ ਘਟਾਓ ਜਾਂ ਹੋਰ ਲੋਡ ਕਰੋ।",
@@ -21447,10 +21553,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "ਖੁੱਲ੍ਹੀਆਂ ਲੀਡਾਂ",
       "won": "ਜਿੱਤੀਆਂ",
       "winRate": "ਜਿੱਤ ਦੀ ਦਰ",
-      "dealsCount": "{count, plural, one {# ਲੀਡ} other {# ਲੀਡਾਂ}}",
       "lostCount": "{count} ਹਾਰੀਆਂ",
       "dealActions": "{title} ਲਈ ਕਾਰਵਾਈਆਂ",
       "openDeal": "ਲੀਡ ਖੋਲ੍ਹੋ",
@@ -21463,7 +21567,6 @@
       "manageStages": "ਪੜਾਅ ਪ੍ਰਬੰਧ ਕਰੋ",
       "searchDeals": "ਲੀਡ ਖੋਜੋ",
       "moreStats": "ਹੋਰ ਅੰਕੜੇ",
-      "fewerStats": "ਘੱਟ ਅੰਕੜੇ",
       "noMatches": "ਕੋਈ ਮੇਲ ਖਾਂਦੀ ਲੀਡ ਨਹੀਂ",
       "deleteTitle": "ਕੀ ਇਹ ਲੀਡ ਮਿਟਾਉਣੀ ਹੈ?",
       "deleteBody": "\"{title}\" ਪਾਈਪਲਾਈਨ ਵਿੱਚੋਂ ਹਟਾ ਦਿੱਤੀ ਜਾਵੇਗੀ।",
@@ -21474,7 +21577,6 @@
       "viewWon": "ਜਿੱਤੀਆਂ",
       "viewLost": "ਹਾਰੀਆਂ",
       "loadFailed": "ਲੀਡਾਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ।",
-      "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
       "dealNotFound": "ਉਹ ਲੀਡ ਇਸ ਵਰਕਸਪੇਸ ਵਿੱਚ ਨਹੀਂ ਮਿਲੀ"
     },
     "deal": {
@@ -21483,11 +21585,9 @@
       "saved": "ਸੇਵ ਹੋ ਗਿਆ",
       "autosaveHint": "ਬਦਲਾਅ ਨਾਲ-ਨਾਲ ਸੇਵ ਹੁੰਦੇ ਹਨ।",
       "saveFailed": "ਉਹ ਬਦਲਾਅ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ",
-      "contactButton": "ਸੰਪਰਕ",
       "chatButton": "ਚੈਟ",
       "summary": "ਸਾਰ",
       "teamNotes": "ਟੀਮ ਨੋਟ",
-      "noNotes": "ਅਜੇ ਕੋਈ ਨੋਟ ਨਹੀਂ।",
       "teamMember": "ਟੀਮ ਮੈਂਬਰ",
       "deleteNote": "ਨੋਟ ਮਿਟਾਓ",
       "notePlaceholder": "ਆਪਣੀ ਟੀਮ ਲਈ ਨੋਟ ਸ਼ਾਮਲ ਕਰੋ",
@@ -21507,9 +21607,7 @@
       "lostTitle": "ਕੀ ਇਸ ਲੀਡ ਨੂੰ ਹਾਰੀ ਵਜੋਂ ਮਾਰਕ ਕਰਨਾ ਹੈ?",
       "lostBody": "ਜੇ ਚਾਹੋ ਤਾਂ ਕਾਰਨ ਲਿਖੋ। ਤੁਸੀਂ ਲੀਡ ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਖੋਲ੍ਹ ਸਕਦੇ ਹੋ।",
       "lostReason": "ਕਾਰਨ (ਵਿਕਲਪਿਕ)",
-      "lostReasonPlaceholder": "ਉਦਾਹਰਨ ਲਈ, ਕੋਈ ਹੋਰ ਸਪਲਾਇਰ ਚੁਣ ਲਿਆ",
-      "contactSearchPlaceholder": "ਨਾਮ ਜਾਂ ਫੋਨ ਨਾਲ ਖੋਜੋ",
-      "contactSearchFailed": "ਸੰਪਰਕ ਨਹੀਂ ਖੋਜੇ ਜਾ ਸਕੇ"
+      "lostReasonPlaceholder": "ਉਦਾਹਰਨ ਲਈ, ਕੋਈ ਹੋਰ ਸਪਲਾਇਰ ਚੁਣ ਲਿਆ"
     },
     "paymentLink": {
       "sendNow": "ਹੁਣੇ ਗਾਹਕ ਨੂੰ ਭੇਜੋ",
@@ -23143,7 +23241,10 @@
     "empty": "ਕੋਈ ਸੰਪਰਕ ਨਹੀਂ ਮਿਲਿਆ।",
     "error": "ਸੰਪਰਕ ਲੋਡ ਨਹੀਂ ਹੋਏ।",
     "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
-    "loadMore": "ਹੋਰ ਲੋਡ ਕਰੋ"
+    "loadMore": "ਹੋਰ ਲੋਡ ਕਰੋ",
+    "change": "ਬਦਲੋ",
+    "cancel": "ਰੱਦ ਕਰੋ",
+    "none": "ਕੋਈ ਸੰਪਰਕ ਨਹੀਂ"
   },
   "NeedsReview": {
     "railLabel": "ਜਾਂਚ ਬਾਕੀ",

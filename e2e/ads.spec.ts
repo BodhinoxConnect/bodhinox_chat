@@ -75,21 +75,21 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
 
   test('an agent saves a segment of contacts who clicked an ad and broadcasts to it', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    // Segments live on their own tab (Contacts > Segments) as cards.
+    // Segments live on their own tab (Contacts > Segments) as rows.
     await page.goto('/contacts/segments');
-    await page.getByRole('button', { name: 'New segment' }).first().click();
+    await page.getByRole('button', { name: 'Add segment' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Ad clickers ${fixtures().runId}`);
     const row = dialog.getByTestId('segment-condition');
     await pickOption(page, row.getByLabel('Field'), 'Clicked an ad');
     await expect(dialog.getByTestId('segment-count')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Save segment' }).click();
+    await dialog.getByRole('button', { name: 'Add segment' }).click();
     await expect(dialog).toBeHidden();
-    // View people opens the People tab filtered by the new segment.
-    const card = page.locator('article').filter({ hasText: `Ad clickers ${fixtures().runId}` });
-    await card.getByRole('button', { name: 'View people' }).click();
+    // The segment's name opens the people in it.
+    const segmentRow = page.locator('[data-segment-row]').filter({ hasText: `Ad clickers ${fixtures().runId}` });
+    await segmentRow.getByRole('link', { name: new RegExp(`Ad clickers ${fixtures().runId}`) }).click();
     await expect(page).toHaveURL(/\/contacts\?segment=/);
-    await expect(page.getByLabel('Segment', { exact: true })).toContainText(`Ad clickers ${fixtures().runId}`);
+    await expect(page.locator('[data-active-filters]')).toContainText(`Segment: Ad clickers ${fixtures().runId}`);
     const segmentId = new URL(page.url()).searchParams.get('segment')!;
 
     // "Broadcast to these leads" opens /broadcasts/new?segmentId=...; the

@@ -202,7 +202,8 @@
     "leads": "Leads",
     "allCampaigns": "All campaigns",
     "allProducts": "All products",
-    "alwaysOn": "Always-on replies"
+    "alwaysOn": "Always-on replies",
+    "callHistory": "Call history"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -266,10 +267,10 @@
   "Dashboard": {
     "page": {
       "title": "Dashboard",
-      "activeConversations": "Active Conversations",
-      "newContactsToday": "New Contacts Today",
-      "openDealsValue": "Open Leads Value",
-      "messagesSentToday": "Messages Sent Today",
+      "activeConversations": "Active conversations",
+      "newContactsToday": "New contacts today",
+      "openDealsValue": "Open leads value",
+      "messagesSentToday": "Messages sent today",
       "newTodayVsYesterday": "new today vs yesterday",
       "vsYesterday": "vs yesterday",
       "openDeals": "{count} open {count, plural, =1 {lead} other {leads}}",
@@ -280,13 +281,18 @@
       "heroDescription": "Your conversations, relationships and opportunities, in one place.",
       "openInbox": "Open inbox",
       "aiLabel": "BODHINOX / INTELLIGENCE",
-      "greeting": "Hello, {name}"
+      "greeting": "Hey {name}, welcome to Bodhinox",
+      "seeAnalytics": "See analytics",
+      "channels": "Channels",
+      "workspace": "Workspace",
+      "help": "Help and analytics",
+      "setupGuide": "Setup guide"
     },
     "quickActions": {
-      "newContact": "New Contact",
-      "newDeal": "New lead",
-      "newBroadcast": "New Broadcast",
-      "newAutomation": "New Automation",
+      "newContact": "Add contact",
+      "newDeal": "Add lead",
+      "newBroadcast": "Add campaign",
+      "newAutomation": "Add automation",
       "instagramHome": "Instagram home"
     },
     "activityFeed": {
@@ -321,15 +327,10 @@
       }
     },
     "conversationsChart": {
-      "title": "Conversations Over Time",
-      "days": "{count} days",
-      "rangeLabel": "Date range",
+      "title": "Messages over time",
       "noActivity": "No message activity in this range",
       "incoming": "Incoming",
-      "outgoing": "Outgoing",
-      "tooltipIncoming": "{count} incoming",
-      "tooltipOutgoing": "{count} outgoing",
-      "ariaLabel": "Conversations per day"
+      "outgoing": "Outgoing"
     },
     "pipelineDonut": {
       "title": "Pipeline Value",
@@ -338,21 +339,11 @@
       "total": "Total",
       "ariaLabel": "Pipeline value by stage"
     },
-    "responseTimeChart": {
-      "title": "Median first reply",
-      "target": "target {minutes}m",
-      "thisWeek": "This week:",
-      "lastWeek": "Last week:",
-      "noReplies": "No replies recorded yet",
-      "avgMinutes": "Median minutes"
-    },
     "emptyState": {
       "title": "Not enough data yet"
     },
     "operations": {
       "title": "Operations",
-      "range": "Period",
-      "days": "Last {count} days",
       "error": "Could not refresh operations. Previously loaded data may be out of date.",
       "retry": "Retry",
       "loading": "Loading operations…",
@@ -396,39 +387,48 @@
       "topFailingFlow": "Most failing flow: {name}",
       "automations": "Automations",
       "flows": "Flows",
-      "latestBroadcast": "Latest broadcast",
+      "latestBroadcast": "Latest campaign",
       "delivered": "Delivered",
       "read": "Read",
       "replied": "Replied",
-      "broadcastEmpty": "No broadcasts yet.",
+      "broadcastEmpty": "No campaigns yet.",
       "health": {
         "connected": "Connected",
         "disconnected": "Disconnected",
         "unavailable": "Status unavailable",
         "loading": "Checking connection…",
-        "quality": "Quality: {value}",
-        "limit": "Messaging limit: {value}",
         "perDay": "{count} / day",
         "unlimited": "Unlimited",
         "unknown": "Unknown",
-        "settings": "Connection settings",
         "retry": "Retry",
         "ratings": {
           "GREEN": "Good",
           "YELLOW": "Medium",
           "RED": "Low",
           "UNKNOWN": "Unknown"
-        }
-      }
+        },
+        "connectHint": "Connect your business number to start chatting.",
+        "connect": "Connect",
+        "manage": "Manage",
+        "qualityLabel": "Quality rating",
+        "limitLabel": "Messaging limit",
+        "attention": "Needs attention",
+        "notConnected": "Not connected",
+        "instagramHint": "Connect an account to answer messages and comments.",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "Live",
+        "currentPlan": "Current plan:",
+        "viewPlans": "View plans"
+      },
+      "period": "All channels, last {count} days"
     },
     "onboarding": {
-      "title": "Get started",
       "progress": "{done} of {total} done",
       "dismiss": "Hide checklist",
       "steps": {
         "whatsapp": "Connect a WhatsApp number",
         "contacts": "Add or import contacts",
-        "templates": "Create a message template",
+        "templates": "Add a message template",
         "automation": "Build a flow or automation",
         "team": "Invite a teammate"
       },
@@ -437,7 +437,46 @@
         "allowMessages": "Turn on \"Allow access to messages\" in Instagram",
         "firstCommentAutomation": "Create your first comment automation"
       },
-      "channel": "Channel"
+      "channel": "Channel",
+      "done": "done",
+      "hints": {
+        "whatsapp": "Link the number your customers write to, so chats arrive here.",
+        "contacts": "Add people one by one, or import a file.",
+        "templates": "WhatsApp needs an approved template before you can write first.",
+        "instagramConnect": "Messages and comments from Instagram then arrive in your inbox.",
+        "instagramAllowMessages": "It is a switch in the Instagram app. Without it, messages cannot reach your inbox.",
+        "instagramCommentAutomation": "Answer a comment by itself and carry on in a private message.",
+        "automation": "Let common questions be answered while you are away.",
+        "team": "Share the inbox and assign chats to each other."
+      },
+      "actions": {
+        "whatsapp": "Connect",
+        "contacts": "Add contacts",
+        "templates": "Add template",
+        "instagramConnect": "Connect",
+        "instagramAllowMessages": "Open settings",
+        "instagramCommentAutomation": "Add automation",
+        "automation": "Add automation",
+        "team": "Invite"
+      },
+      "titles": {
+        "whatsapp": "Set up your WhatsApp Business account",
+        "instagram": "Set up your Instagram account"
+      },
+      "left": "{count, plural, one {# step left} other {# steps left}}",
+      "allSteps": "All steps",
+      "guide": "Setup guide",
+      "need": "What you need:",
+      "needs": {
+        "whatsapp": "a phone number for your business and a Facebook login.",
+        "contacts": "names with phone numbers, or a CSV file.",
+        "templates": "the words you want to send. WhatsApp then checks them.",
+        "instagramConnect": "an Instagram professional account and its login.",
+        "instagramAllowMessages": "the phone with your Instagram app.",
+        "instagramCommentAutomation": "a word to look for and the reply to send.",
+        "automation": "one question your customers often ask, and its answer.",
+        "team": "your teammate’s email address."
+      }
     },
     "nextMoves": {
       "title": "Next moves",
@@ -460,11 +499,58 @@
       "adSpendNone": "Connect Meta ads to see spend",
       "aiHandled": "Khaga AI handled today",
       "aiHandledSub": "{week} in 7 days, closed without a person",
-      "failed": "Business figures didn't load."
+      "failed": "Business figures didn't load.",
+      "title": "Your business",
+      "profile": "View business profile",
+      "settings": "Workspace settings"
     },
     "templates": {
       "seeAll": "See all",
       "title": "Start from a template"
+    },
+    "usage": {
+      "title": "Plan usage",
+      "seeAll": "See all",
+      "upgrade": "Upgrade plan"
+    },
+    "tools": {
+      "title": "Tools",
+      "link": {
+        "title": "WhatsApp link and QR code",
+        "sub": "Share it anywhere to start a chat."
+      },
+      "website": {
+        "title": "Website chat button",
+        "sub": "Let visitors message you from your site."
+      },
+      "store": {
+        "title": "Online store",
+        "sub": "Sell from your own shop page."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "Send a message to many customers",
+        "sub": "Share an offer or news with a chosen group on WhatsApp.",
+        "action": "Add campaign",
+        "message": "New in: the Leather Tote",
+        "cta": "Shop now",
+        "reply": "I want to buy this",
+        "reply2": "Is it in stock?",
+        "reply3": "Any other colors?"
+      },
+      "ads": {
+        "title": "Ads that open a WhatsApp chat",
+        "sub": "People tap your Facebook or Instagram ad and write to you.",
+        "action": "Open ads",
+        "sponsored": "Sponsored",
+        "cta": "Chat on WhatsApp",
+        "business": "Your business",
+        "ask": "Hi! I saw your ad. Is it available?",
+        "answer": "Yes, it is! Want to see more photos?"
+      },
+      "pause": "Pause animation",
+      "play": "Play animation"
     }
   },
   "Inbox": {
@@ -483,7 +569,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
-      "openConversationFailed": "Couldn't open that conversation. Try again."
+      "openConversationFailed": "Couldn't open that conversation. Try again.",
+      "moreBanners": "{count} more",
+      "fewerBanners": "Show less"
     },
     "conversationList": {
       "viewingDot": "A teammate has this chat open",
@@ -515,7 +603,7 @@
       "slaDueIn": "Reply in {value}{unit, select, m {m} h {h} other {d}}",
       "slaOverdue": "Overdue {value}{unit, select, m {m} h {h} other {d}}",
       "filterMyTeam": "My team",
-      "addFilter": "Filter",
+      "addFilter": "Filters",
       "filterStatus": "Status",
       "saveAsView": "Save as view",
       "saveView": "Save",
@@ -573,8 +661,8 @@
       "done": "Done",
       "selectRow": "Select {name}",
       "selectedCount": "{count, plural, =0 {Select conversations} one {# selected} other {# selected}}",
-      "selectAllLoaded": "Select All",
-      "deselectAll": "Deselect All",
+      "selectAllLoaded": "Select all",
+      "deselectAll": "Deselect all",
       "selectAllMatching": "Select all {count}",
       "bulkActions": "Actions for selected conversations",
       "bulkAssign": "Assign",
@@ -613,7 +701,8 @@
       "customFieldContains": "Contains",
       "customFieldSet": "Has a value",
       "customFieldValue": "Value",
-      "applyFilter": "Apply"
+      "applyFilter": "Apply",
+      "olderInHistory": "No messages in the last 24 hours. Older chats are in History."
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -660,8 +749,8 @@
       "resolveFailed": "Couldn't update the conversation. Try again.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automation",
-      "senderBroadcast": "Broadcast",
-      "senderBroadcastNamed": "Broadcast · {name}",
+      "senderBroadcast": "Campaign",
+      "senderBroadcastNamed": "Campaign · {name}",
       "senderTeam": "Your team",
       "senderPhoneApp": "Sent from phone app",
       "senderFormerMember": "Former member",
@@ -725,10 +814,10 @@
       "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
-      "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
-      "sessionExpiredPlaceholder": "Window closed: send a template to reach them",
+      "readOnlyPlaceholder": "Read-only: viewers can browse but not reply",
+      "sessionExpiredPlaceholder": "Send a template to reach them",
       "typeMessagePlaceholder": "Type a message, or / for quick replies",
-      "readOnlyTitle": "Read-only — your role can't send messages",
+      "readOnlyTitle": "Read-only: your role can't send messages",
       "recording": "Recording… {current} / {max}",
       "cancel": "Cancel",
       "stopAndAttach": "Stop and attach",
@@ -737,16 +826,16 @@
       "video": "Video",
       "document": "Document",
       "voiceNote": "Voice note",
-      "sendTemplate": "Send template",
+      "sendTemplate": "Template",
       "menuSend": "Send",
       "menuCompose": "Compose",
       "menuFollowUp": "Follow-up",
-      "menuCreate": "Create",
+      "menuCreate": "Add",
       "createOrder": "Order",
       "createQuote": "Quote",
       "createDeal": "Lead",
       "createBooking": "Booking",
-      "aiNotConfigured": "AI isn't set up yet — enable it in Settings → AI Assistant.",
+      "aiNotConfigured": "AI isn't set up yet. Turn it on in Settings › AI setup.",
       "draftFailed": "Couldn't draft a reply.",
       "draftEmpty": "The assistant didn't return a reply.",
       "aiUnreachable": "Couldn't reach Khaga. Try again in a moment.",
@@ -771,7 +860,7 @@
       "quickReplyNamePrompt": "Name this quick reply:",
       "quickReplySaved": "Saved as a quick reply.",
       "quickReplySaveError": "Couldn't save the quick reply.",
-      "fileTooLarge": "File is {size} MB — {kind} limit is {max} MB.",
+      "fileTooLarge": "File is {size} MB. {kind} limit is {max} MB.",
       "mediaKind": {
         "image": "image",
         "video": "video",
@@ -779,11 +868,11 @@
         "audio": "audio"
       },
       "uploadFailed": "Upload failed.",
-      "sendForm": "Send form",
-      "sendProducts": "Send products",
-      "sendPaymentLink": "Send payment link",
+      "sendForm": "Form",
+      "sendProducts": "Products",
+      "sendPaymentLink": "Payment link",
       "mediaLibrary": "Media library",
-      "sendStorefrontLink": "Send storefront link",
+      "sendStorefrontLink": "Storefront link",
       "newLineHint": "Shift+Enter for a new line",
       "emoji": "Emoji",
       "quickRepliesLoading": "Loading quick replies…",
@@ -796,9 +885,9 @@
       "notePlaceholder": "Write a note for your team (the customer never sees it)",
       "location": "Location",
       "addNote": "Add note",
-      "newOrder": "New order",
-      "newQuote": "New quote",
-      "newDeal": "New lead",
+      "newOrder": "Add order",
+      "newQuote": "Add quote",
+      "newDeal": "Add lead",
       "windowClosedShort": "Outside the 24-hour window",
       "useTemplate": "Use template",
       "windowOpen": "{time} left in the 24-hour window",
@@ -971,7 +1060,7 @@
       "notSet": "Not set",
       "addAddress": "Add address field",
       "manageTags": "Manage tags",
-      "noAvailableTags": "Create tags in Settings → Fields & tags first.",
+      "noAvailableTags": "No tags yet. Add them in Contacts, under Tags.",
       "flowAnswers": "Flow answers",
       "flowAnswersHint": "Recent answers collected by flows. These do not overwrite contact details.",
       "flow": "Flow",
@@ -1041,7 +1130,7 @@
       "title": "Send a form",
       "form": "Form",
       "pickForm": "Pick a published form",
-      "noForms": "No published forms yet. Create and publish one under Forms.",
+      "noForms": "No published forms yet. Add and publish one under Forms.",
       "header": "Header (optional, up to {max} characters)",
       "body": "Message (up to {max} characters)",
       "footer": "Footer (optional, up to {max} characters)",
@@ -1127,7 +1216,8 @@
       "apply": "Show “{name}”",
       "deleteTitle": "Delete saved view?",
       "deleteBody": "“{name}” will be removed from your saved views.",
-      "deleteConfirm": "Delete"
+      "deleteConfirm": "Delete",
+      "pickFirst": "Pick the filters you want first, then press + to save them as a view."
     },
     "quickReplyFavourites": {
       "add": "Add {title} to favourites",
@@ -1280,7 +1370,8 @@
         "failed": "Could not schedule the reply. Try again.",
         "forbidden": "Your role cannot schedule replies.",
         "demo_workspace": "This is a demo workspace, so this is not sent."
-      }
+      },
+      "message": "Message"
     },
     "pause": {
       "running": "Flows and AI replies are on",
@@ -1346,7 +1437,9 @@
       "title": "Folders",
       "spam": "Spam",
       "fromAds": "From ads",
-      "blocked": "Blocked"
+      "blocked": "Blocked",
+      "history": "History",
+      "historyHint": "The customer has not written for 24 hours. On WhatsApp, send a template to start the chat again."
     },
     "history": {
       "title": "Chat history",
@@ -1384,9 +1477,9 @@
       "since": "Since {when} · {how}",
       "noneYet": "No opt-in recorded for WhatsApp yet.",
       "hint": {
-        "opted_in": "Templates and broadcasts are allowed. The customer can reply STOP at any time.",
-        "opted_out": "No templates or broadcasts. You can still reply inside the 24-hour window.",
-        "none": "Get the customer's agreement before sending templates or broadcasts."
+        "opted_in": "Templates and campaigns are allowed. The customer can reply STOP at any time.",
+        "opted_out": "No templates or campaigns. You can still reply inside the 24-hour window.",
+        "none": "Get the customer's agreement before sending templates or campaigns."
       },
       "source": {
         "in": {
@@ -1409,7 +1502,7 @@
       "confirm": "Yes, they agreed",
       "cancel": "Cancel",
       "failed": "Couldn't update consent. Try again.",
-      "banner": "Opted out on {when} ({how}). Templates and broadcasts are blocked; you can still reply within the 24-hour window.",
+      "banner": "Opted out on {when} ({how}). Templates and campaigns are blocked; you can still reply within the 24-hour window.",
       "filter": "Consent",
       "any": "Any consent",
       "updated": "Consent updated: {status}",
@@ -1531,18 +1624,24 @@
       "title": "Send a location",
       "description": "The customer gets a map pin they can open in WhatsApp.",
       "name": "Place name (optional)",
-      "namePlaceholder": "For example, our store in Banjara Hills",
       "address": "Address (optional)",
-      "addressPlaceholder": "Street, area, city",
-      "latitude": "Latitude",
-      "longitude": "Longitude",
-      "latitudeError": "Enter a latitude between -90 and 90.",
-      "longitudeError": "Enter a longitude between -180 and 180.",
       "useCurrent": "Use my current location",
       "locateUnsupported": "This browser cannot share your location.",
       "locateFailed": "Could not read your location. Allow location access or type the point.",
       "cancel": "Cancel",
-      "send": "Send location"
+      "send": "Send location",
+      "savedPlaces": "Saved places",
+      "savedHint": "Saved in this browser, for this workspace.",
+      "newPlace": "New place",
+      "save": "Save place",
+      "saved": "Place saved",
+      "saveFailed": "Could not save the place.",
+      "remove": "Remove {name}",
+      "point": "Google Maps link or map point",
+      "pointHint": "Open your shop in Google Maps on a computer and paste the link here.",
+      "pointError": "Paste the full Google Maps link, or a point like 17.4126, 78.4482.",
+      "nameNeeded": "Give the place a name to save it.",
+      "checkOnMap": "Check on Google Maps"
     },
     "contactPanel": {
       "aiSummary": "Khaga summary",
@@ -1745,7 +1844,7 @@
       "customFieldsBtn": "Custom fields",
       "selectAllOnPage": "Select all contacts on this page",
       "importBtn": "Import",
-      "addContactBtn": "Add Contact",
+      "addContactBtn": "Add contact",
       "searchPlaceholder": "Search by name, phone, or email...",
       "filterByTags": "Filter by tags",
       "clearAll": "Clear all",
@@ -1776,7 +1875,7 @@
       "deleteAction": "Delete",
       "showingPagination": "Showing {start}-{end} of {total}",
       "pageCount": "Page {page} of {total}",
-      "deleteContactTitle": "Delete Contact",
+      "deleteContactTitle": "Delete contact",
       "deleteContactDesc": "Are you sure you want to delete {name}? This action cannot be undone.",
       "cancel": "Cancel",
       "deleteBtn": "Delete",
@@ -1784,7 +1883,7 @@
       "eraseBtn": "Erase all data",
       "toastEraseQueued": "Erasure started. The contact disappears once it completes.",
       "toastEraseFailed": "Failed to start the erasure",
-      "deleteBulkTitle": "Delete Contacts",
+      "deleteBulkTitle": "Delete contacts",
       "deleteBulkDesc": "Are you sure you want to delete {count} selected contacts? This action cannot be undone.",
       "toastFailedLoad": "Failed to load contacts",
       "toastFailedDelete": "Failed to delete contact",
@@ -1812,7 +1911,7 @@
       "lists": {
         "selectLabel": "List",
         "none": "No list",
-        "newList": "New list",
+        "newList": "Add list",
         "deleteList": "Delete list",
         "deleted": "List deleted",
         "deleteFailed": "Could not delete the list",
@@ -1839,13 +1938,13 @@
       "goToPage": "Page {page}"
     },
     "form": {
-      "addTitle": "Add Contact",
-      "addDesc": "Create a new contact. Name is required.",
-      "editTitle": "Edit Contact",
+      "addTitle": "Add contact",
+      "addDesc": "A phone number is required.",
+      "editTitle": "Edit contact",
       "editDesc": "Update contact details and tags.",
       "nameLabel": "Name",
       "namePlaceholder": "Jane Doe",
-      "phoneLabel": "Phone Number",
+      "phoneLabel": "Phone number",
       "phonePlaceholder": "+1234567890",
       "phoneHint": "Include country code, e.g. +1 for US",
       "emailLabel": "Email",
@@ -1857,20 +1956,20 @@
       "noTagsFound": "No tags found.",
       "createTagAction": "Create tag \"{value}\"",
       "cancel": "Cancel",
-      "save": "Save Contact",
+      "save": "Save contact",
       "update": "Update",
-      "create": "Create",
-      "toastSuccessAdd": "Contact created successfully",
-      "toastSuccessEdit": "Contact updated successfully",
+      "create": "Add contact",
+      "toastSuccessAdd": "Contact added",
+      "toastSuccessEdit": "Contact saved",
       "toastError": "Failed to save contact",
       "toastConflict": "A contact with this phone number already exists",
       "viewExisting": "View {name}",
       "dupExact": "A contact with this phone number already exists.",
       "dupSimilar": "A contact with a very similar number already exists.",
       "loadingTags": "Loading tags...",
-      "noTagsAvailable": "No tags available. Create tags in Settings.",
+      "noTagsAvailable": "No tags yet. Add them in Contacts, under Tags.",
       "phoneRequired": "Phone number is required",
-      "phoneNeedsCountryCode": "Include the country code — the number must start with + (e.g. +14155550123)",
+      "phoneNeedsCountryCode": "Include the country code. The number must start with + (e.g. +14155550123)",
       "notAuthenticated": "Not authenticated",
       "notLinkedToAccount": "Your profile is not linked to an account.",
       "phoneMasked": "Phone numbers are hidden for your account, so you can't add or change a number. Ask an admin.",
@@ -1881,7 +1980,7 @@
         "details": "Details",
         "activity": "Activity",
         "notes": "Notes",
-        "custom": "Custom Fields",
+        "custom": "Custom fields",
         "deals": "Leads",
         "tags": "Tags",
         "noTags": "No tags",
@@ -1901,16 +2000,16 @@
       "email": "Email",
       "company": "Company",
       "createdAt": "Created At",
-      "customFields": "Custom Fields",
+      "customFields": "Custom fields",
       "noCustomFields": "No custom fields defined. Create them in Settings.",
       "manageFields": "Manage fields",
       "enterCustomField": "Enter {name}...",
       "activityTab": {
-        "title": "Activity History",
+        "title": "Activity history",
         "noActivity": "No activity yet."
       },
       "notesTab": {
-        "title": "Internal Notes",
+        "title": "Internal notes",
         "placeholder": "Write a note...",
         "save": "Add Note",
         "noNotes": "No notes yet."
@@ -1920,7 +2019,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Click a tag to add or remove it from this contact.",
-        "noTagsAvailable": "No tags available. Create tags in Settings."
+        "noTagsAvailable": "No tags yet. Add them in Contacts, under Tags."
       },
       "sendTemplateBtn": "Send template",
       "saveChangesBtn": "Save Changes",
@@ -1950,7 +2049,7 @@
       "deleteNote": "Delete note"
     },
     "importModal": {
-      "title": "Import Contacts",
+      "title": "Import contacts",
       "desc": "Upload a CSV with a required <phoneCode>phone</phoneCode> column. Optional: <nameCode>name</nameCode>, <emailCode>email</emailCode>, <companyCode>company</companyCode>, <tagsCode>tags</tagsCode> (comma-separated; quote multi-tag cells).",
       "uploadDropzone": "Click to choose a CSV file",
       "uploadHint": ".csv up to your browser limit",
@@ -1998,7 +2097,7 @@
       "toastImported_plural": "{count} contacts imported",
       "toastTagsAssigned": "{count} tag assignment applied",
       "toastTagsAssigned_plural": "{count} tag assignments applied",
-      "toastTagsSkipped": "Unknown tags skipped (create them in Settings first): {sample}{more}",
+      "toastTagsSkipped": "Unknown tags skipped (add them in Contacts, under Tags, first): {sample}{more}",
       "toastSkipped": "{count} duplicate skipped",
       "toastSkipped_plural": "{count} duplicates skipped",
       "toastInvalidPhone": "{count} contact had no usable phone number",
@@ -2029,7 +2128,7 @@
       "toastDeleted": "Deleted \"{name}\"."
     },
     "segments": {
-      "newTitle": "New segment",
+      "newTitle": "Add segment",
       "editTitle": "Edit segment",
       "builderDesc": "A saved filter that stays up to date as contacts change.",
       "nameLabel": "Name",
@@ -2043,7 +2142,6 @@
       "noTags": "No tags yet",
       "addCondition": "Add condition",
       "removeCondition": "Remove condition",
-      "allMustMatch": "Contacts must match every condition.",
       "matchCount": "{total} contacts match · {sendable} can receive marketing",
       "counting": "Counting…",
       "incomplete": "Complete every condition to see the count.",
@@ -2122,7 +2220,10 @@
         "replied": "replied to it",
         "failed": "failed to get it",
         "not_read": "received it but did not read it",
-        "not_received": "did not receive it"
+        "not_received": "did not receive it",
+        "read_not_replied": "read it but did not reply",
+        "delivered_not_read": "had it delivered but did not read it",
+        "clicked": "clicked its link"
       },
       "olderCampaign": "(an older campaign)",
       "adIdsLabel": "Ad IDs",
@@ -2142,8 +2243,8 @@
       "followersLabel": "Followers",
       "igFreshness": "Instagram details are refreshed in the background about once a week, so they can be a little out of date.",
       "shopOrdersLabel": "Number of orders",
-      "shopSpendLabel": "Total spend in minor units",
-      "shopSpendHint": "In the smallest currency unit, after refunds (50000 = 500.00).",
+      "shopSpendLabel": "Total spend",
+      "shopSpendHint": "In your shop's currency, after refunds.",
       "shopCounted": "Paid orders that were not cancelled.",
       "shopWhichLabel": "Which order",
       "shopFirstOrder": "First order",
@@ -2191,7 +2292,22 @@
       "chooseQuestion": "Choose a question",
       "chooseAnswer": "Choose an answer",
       "buttonTapped": "tapped \"{button}\"",
-      "notListed": "(no longer listed)"
+      "notListed": "(no longer listed)",
+      "add": "Add segment",
+      "fieldGroups": {
+        "tags": "Tags and lists",
+        "source": "Campaigns and ads",
+        "details": "Contact details",
+        "permission": "Permission to message",
+        "channels": "WhatsApp and Instagram",
+        "shop": "Shop"
+      },
+      "and": "and",
+      "or": "or",
+      "addAnother": "Add another",
+      "typeId": "Enter an ID",
+      "removeItem": "Remove {name}",
+      "nameHint": "Add a name to save it."
     },
     "identity": {
       "title": "Channel identities",
@@ -2234,7 +2350,6 @@
       "instagramSubscriptionField": "Instagram subscription",
       "hasNoWhatsApp": "Has no WhatsApp number",
       "matchLabel": "How conditions combine",
-      "anyMustMatch": "A contact matches when at least one condition is true.",
       "consentField": "Consent on record",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp opt-in",
@@ -2256,7 +2371,7 @@
       "field": "Custom field",
       "chooseField": "Choose a field",
       "value": "Value",
-      "apply": "Apply"
+      "apply": "Done"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2281,7 +2396,7 @@
       "cancel": "Cancel",
       "tabs": {
         "label": "Contacts sections",
-        "people": "People",
+        "people": "All contacts",
         "segments": "Segments",
         "fields": "Custom fields"
       },
@@ -2323,7 +2438,11 @@
         "clear": "Clear",
         "clearAll": "Clear search and filters",
         "title": "Filters",
-        "saveSegment": "Save as segment"
+        "saveSegment": "Save as segment",
+        "anyScore": "Any score",
+        "done": "Done",
+        "openSegments": "Edit on the Segments page",
+        "openLists": "Open the Lists page"
       },
       "sort": {
         "label": "Sort: {order}",
@@ -2350,7 +2469,7 @@
         "at": "{day}, {time}"
       },
       "profile": {
-        "backToPeople": "People",
+        "backToPeople": "All contacts",
         "added": "Added {date}",
         "lastSeen": "Last active {when}",
         "more": "More actions",
@@ -2370,7 +2489,7 @@
         "noCustomFields": "No custom fields yet. Add one to keep extra details here.",
         "notes": "Notes",
         "notesHint": "Only your team sees notes.",
-        "newNote": "New note",
+        "newNote": "Add note",
         "notePlaceholder": "Write a note about {name}",
         "addNote": "Add note",
         "deleteNoteTitle": "Delete this note?",
@@ -2379,10 +2498,10 @@
         "noEvents": "Nothing has happened yet.",
         "showAll": "Show all {count}",
         "showLess": "Show less",
-        "labels": "Labels",
-        "addLabel": "Add label",
+        "labels": "Tags",
+        "addLabel": "Add tag",
         "removeLabel": "Remove {name}",
-        "noLabels": "No labels.",
+        "noLabels": "No tags.",
         "messaging": "Messaging",
         "conversations": "Conversations",
         "noConversations": "No conversations yet.",
@@ -2441,9 +2560,9 @@
         "created": "Contact added",
         "conversation": "Messaged you on {channel}",
         "order": "Placed an order",
-        "tagAdded": "Label \"{name}\" added",
-        "tagRemoved": "Label \"{name}\" removed",
-        "tagRemovedDeleted": "A label was removed",
+        "tagAdded": "Tag \"{name}\" added",
+        "tagRemoved": "Tag \"{name}\" removed",
+        "tagRemovedDeleted": "A tag was removed",
         "note": "Note added",
         "fieldChanged": "{field} changed",
         "customSet": "{field} set",
@@ -2491,7 +2610,7 @@
         "deleted": "Segment deleted",
         "deleteFailed": "Could not delete the segment",
         "exportFailed": "Could not export the segment",
-        "broken": "A label, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
+        "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",
@@ -2499,7 +2618,8 @@
         "frozenDone": "List \"{name}\" created with {count, plural, one {# person} other {# people}}",
         "frozenQueued": "Copying people into \"{name}\". It will be ready shortly.",
         "freezeFailed": "Could not freeze the segment",
-        "openLists": "Open lists"
+        "openLists": "Open lists",
+        "saved": "Saved segments"
       },
       "listsTab": {
         "emptyTitle": "No lists yet",
@@ -2509,8 +2629,8 @@
       },
       "fieldsTab": {
         "hint": "Custom fields show on every contact and can be used in segments.",
-        "newField": "New field",
-        "newTitle": "New field",
+        "newField": "Add field",
+        "newTitle": "Add field",
         "editTitle": "Edit field",
         "dialogDesc": "Keep details like plan, team size or renewal date on each contact.",
         "name": "Name",
@@ -2531,7 +2651,7 @@
           "date": "Date",
           "choice": "Choice"
         },
-        "create": "Create field",
+        "create": "Add field",
         "save": "Save",
         "created": "Field \"{name}\" created",
         "saved": "Field saved",
@@ -2601,8 +2721,8 @@
           "no_phone": "Match one column to Phone.",
           "duplicate": "Two columns are saved to the same field. Change one of them."
         },
-        "everyoneTag": "Add a label to everyone imported",
-        "noTag": "No label",
+        "everyoneTag": "Add a tag to everyone imported",
+        "noTag": "No tag",
         "back": "Back",
         "again": "Import another file",
         "done": "Done",
@@ -2619,7 +2739,13 @@
         "listedCount": "{count, plural, one {# person} other {# people}} added to \"{name}\"",
         "listCreateFailed": "Could not create the list"
       },
-      "whatsappUser": "WhatsApp user"
+      "whatsappUser": "WhatsApp user",
+      "view": "View",
+      "sortBy": "Sort by",
+      "layoutTable": "Table",
+      "layoutList": "List",
+      "countLabel": "{count, plural, one {# contact} other {# contacts}}",
+      "selectContact": "Select a contact"
     },
     "activity": {
       "title": "Activity",
@@ -2731,31 +2857,31 @@
   },
   "Pipelines": {
     "page": {
-      "selectPipeline": "Select Pipeline",
+      "selectPipeline": "Select pipeline",
       "noPipelinesYet": "No pipelines yet",
       "managePipelines": "Manage Pipelines",
-      "addPipeline": "Add Pipeline",
+      "addPipeline": "Add pipeline",
       "addDeal": "Add lead",
-      "createToStartTracking": "Create a pipeline to start tracking leads",
-      "createPipeline": "Create Pipeline",
-      "newPipeline": "New Pipeline",
-      "pipelineName": "Pipeline Name",
-      "pipelineNamePlaceholder": "e.g., Enterprise Sales",
-      "defaultStagesDesc": "Default stages (New Lead → Won) will be created automatically.",
+      "createToStartTracking": "Add a pipeline to start tracking leads",
+      "createPipeline": "Add pipeline",
+      "newPipeline": "Add pipeline",
+      "pipelineName": "Pipeline name",
+      "pipelineNamePlaceholder": "For example, wholesale",
+      "defaultStagesDesc": "Default stages (New lead → Won) are added automatically.",
       "cancel": "Cancel",
-      "creating": "Creating...",
-      "createPipelineBtn": "Create Pipeline",
+      "creating": "Adding...",
+      "createPipelineBtn": "Add pipeline",
       "toastFailedLoadPipelines": "Failed to load pipelines",
       "toastFailedLoadDeals": "Failed to load leads",
       "toastFailedMoveDeal": "Failed to move lead",
-      "toastFailedCreatePipeline": "Failed to create pipeline",
-      "toastPipelineCreated": "Pipeline created",
+      "toastFailedCreatePipeline": "Failed to add pipeline",
+      "toastPipelineCreated": "Pipeline added",
       "toastNotLinkedToAccount": "Your profile is not linked to an account.",
-      "defaultPipelineName": "Sales Pipeline",
+      "defaultPipelineName": "Sales pipeline",
       "defaultStages": {
-        "newLead": "New Lead",
+        "newLead": "New lead",
         "qualified": "Qualified",
-        "proposalSent": "Proposal Sent",
+        "proposalSent": "Proposal sent",
         "negotiation": "Negotiation",
         "won": "Won"
       }
@@ -2763,7 +2889,8 @@
     "board": {
       "dropDealHere": "Drop a lead here",
       "addDeal": "Add lead",
-      "loadMore": "Show {count} more"
+      "loadMore": "Show {count} more",
+      "addDealTo": "Add lead to {stage}"
     },
     "card": {
       "noContact": "No contact",
@@ -2773,28 +2900,27 @@
     },
     "form": {
       "editDeal": "Edit lead",
-      "newDeal": "New lead",
+      "newDeal": "Add lead",
       "title": "Title",
       "titlePlaceholder": "Lead title",
       "contact": "Contact",
-      "selectContact": "Select a contact",
       "linkToConversation": "Link to Conversation",
       "value": "Value",
       "currency": "Currency",
-      "expectedCloseDate": "Expected Close Date",
+      "expectedCloseDate": "Close date",
       "stage": "Stage",
-      "assignedTo": "Assigned To",
+      "assignedTo": "Assigned to",
       "unassigned": "Unassigned",
       "notes": "Notes",
-      "notesPlaceholder": "Add notes...",
+      "notesPlaceholder": "What this lead is about",
       "status": "Status",
       "markAsWon": "Mark as Won",
       "markAsLost": "Mark as Lost",
       "reopenDeal": "Reopen lead",
       "cancel": "Cancel",
       "saving": "Saving...",
-      "saveChanges": "Save Changes",
-      "createDeal": "Create lead",
+      "saveChanges": "Save changes",
+      "createDeal": "Add lead",
       "deletePrompt": "Delete this lead?",
       "confirm": "Confirm",
       "deleting": "Deleting...",
@@ -2815,19 +2941,18 @@
       "tasks": "Tasks"
     },
     "settings": {
-      "managePipeline": "Manage Pipeline",
-      "deletePipeline": "Delete Pipeline",
+      "managePipeline": "Manage pipeline",
+      "deletePipeline": "Delete pipeline",
       "deletePipelineDesc": "This permanently deletes the pipeline and all its leads, including won leads. This can’t be undone.",
       "cancel": "Cancel",
       "deleting": "Deleting...",
       "deletePipelineBtn": "Delete permanently",
-      "pipelineName": "Pipeline Name",
+      "pipelineName": "Pipeline name",
       "stages": "Stages",
       "newStageNamePlaceholder": "New stage name",
       "add": "Add",
-      "createNewPipeline": "Create a new pipeline",
       "saving": "Saving...",
-      "saveChanges": "Save Changes",
+      "saveChanges": "Save changes",
       "dragToReorder": "Drag to reorder",
       "changeColor": "Change color",
       "toastFailedSave": "Failed to save pipeline",
@@ -2845,22 +2970,23 @@
         "off": "Off",
         "sameDay": "On the day",
         "days": "{count, plural, one {# day before} other {# days before}}"
-      }
+      },
+      "stageName": "Stage name"
     },
     "analytics": {
-      "totalDeals": "Total Leads",
-      "totalDealsTooltip": "Count of every lead in this pipeline that isn't marked as Lost. Won leads are still included.",
-      "pipelineValue": "Pipeline Value",
-      "pipelineValueTooltip": "Sum of the values of all leads in this pipeline, excluding leads marked as Lost.",
-      "avgDealSize": "Avg Lead Size",
-      "avgDealSizeTooltip": "Pipeline Value divided by Total Leads — the average value of a single non-lost lead.",
-      "weightedValue": "Weighted Value",
-      "weightedValueTooltip": "Expected revenue: each open lead's value × its stage probability. First stage ≈ 10%, stages progress up to 90%, Won = 100%. Lost leads are excluded.",
-      "wonThisMonth": "Won This Month",
-      "wonThisMonthTooltip": "Leads marked as Won since the first day of the current month.",
-      "lostThisMonth": "Lost This Month",
-      "lostThisMonthTooltip": "Leads marked as Lost since the first day of the current month.",
-      "howCalculated": "How {label} is calculated"
+      "totalDeals": "Total leads",
+      "totalDealsTooltip": "Open and won leads. Lost leads are left out.",
+      "pipelineValue": "Pipeline value",
+      "pipelineValueTooltip": "What those leads are worth together.",
+      "avgDealSize": "Average lead",
+      "avgDealSizeTooltip": "Pipeline value divided by total leads.",
+      "weightedValue": "Weighted value",
+      "weightedValueTooltip": "What open leads are likely to bring: each value times the chance of its stage, from 10% in the first to 100% in the last.",
+      "wonThisMonth": "Won this month",
+      "wonThisMonthTooltip": "Since the 1st of this month.",
+      "lostThisMonth": "Lost this month",
+      "lostThisMonthTooltip": "Since the 1st of this month.",
+      "title": "Pipeline stats"
     }
   },
   "Broadcasts": {
@@ -6145,7 +6271,7 @@
       "tagsTitle": "Tags",
       "tagsDesc": "Colour-coded labels for grouping and filtering contacts.",
       "fieldsTitle": "Custom fields",
-      "fieldsDesc": "Extra contact fields (e.g. ZIP code, lead source). They appear on every contact and in the “Update Contact Field” automation action.",
+      "fieldsDesc": "Extra details on every contact, like ZIP code or lead source. Use them in flows.",
       "adminRole": "Admin",
       "failedToLoadTags": "Failed to load tags",
       "nameRequired": "Tag name is required",
@@ -6155,7 +6281,7 @@
       "tagDeleted": "Tag deleted",
       "failedToDeleteTag": "Failed to delete tag",
       "deleteAria": "Delete {name}",
-      "noTags": "No tags yet — create your first one below.",
+      "noTags": "No tags yet. Add your first one.",
       "placeholder": "e.g. Newsletter",
       "useColor": "Use {color}",
       "addTag": "Add tag",
@@ -6182,7 +6308,9 @@
       "save": "Save",
       "tagUpdated": "Tag updated",
       "failedToUpdateTag": "Could not update the tag",
-      "tagNameLabel": "Tag name"
+      "tagNameLabel": "Tag name",
+      "noTagsTitle": "No tags yet",
+      "actionsFor": "Actions for {name}"
     },
     "templates": {
       "title": "Message templates",
@@ -8833,8 +8961,8 @@
       "addOrImportContacts": "add or import contacts",
       "deleteContacts": "delete contacts",
       "createFlows": "create flows",
-      "createPipelines": "create pipelines",
-      "createDeals": "create leads",
+      "createPipelines": "add pipelines",
+      "createDeals": "add leads",
       "sendMessages": "send messages",
       "manageForms": "manage WhatsApp forms",
       "manageCatalogs": "manage catalogues",
@@ -18015,6 +18143,10 @@
         "withText": "with message text",
         "expires": "Available until {date}"
       }
+    },
+    "kit": {
+      "liveTitle": "Right now",
+      "liveSub": "These figures show the workspace now. Messages and operations cover the last 7, 30 or 90 days, whichever is closest to the period above."
     }
   },
   "Ads": {
@@ -19097,8 +19229,7 @@
       "service": "Service",
       "practitioner": "Practitioner",
       "location": "Location",
-      "when": "When",
-      "contact": "Customer",
+      "contact": "Contact",
       "openInbox": "Open conversation",
       "status": "Status",
       "source": "Booked from",
@@ -19115,7 +19246,7 @@
       "outcomeNoteWarning": "Do not record clinical details here.",
       "feedbackScore": "Feedback score (1 to 5)",
       "staffRecorded": "Recorded by staff",
-      "createTask": "Create task",
+      "createTask": "Add task",
       "markResolved": "Mark resolved",
       "resolved": "Resolved",
       "confirmHoldHelp": "Bookings from the booking page are confirmed when the customer sends their code on WhatsApp.",
@@ -19214,8 +19345,8 @@
       "bot_paused": "An agent paused automated messages in this chat."
     },
     "create": {
-      "title": "New appointment",
-      "contact": "Customer",
+      "title": "Add appointment",
+      "contact": "Contact",
       "contactSearch": "Search contacts",
       "service": "Service",
       "location": "Location",
@@ -19223,8 +19354,10 @@
       "date": "Date",
       "slot": "Time",
       "noSlots": "No free times on this day.",
-      "book": "Book",
-      "booked": "Appointment booked"
+      "booked": "Appointment booked",
+      "choose": "Choose",
+      "cancel": "Cancel",
+      "noServices": "Add a service first: the “...” menu, then Services."
     },
     "services": {
       "title": "Services",
@@ -19431,20 +19564,20 @@
         "title": "Reminder buttons",
         "description": "Let customers confirm, reschedule or cancel from a reminder with one tap. Inside the 24-hour window the buttons always work; outside it they need the appointment_reminder_actions template approved by Meta.",
         "state": {
-          "none": "Not submitted to Meta yet",
-          "draft": "Saved but not submitted to Meta",
+          "none": "Not sent for review yet",
+          "draft": "Saved but not sent for review",
           "pending": "Waiting for Meta review",
           "approved": "Approved: reminders show Confirm, Reschedule and Cancel",
           "rejected": "Rejected by Meta"
         },
         "rejectedReason": "Meta said: {reason}",
         "fallback": "Until it is approved, reminders outside the 24-hour window use your reminder template with the manage link.",
-        "submit": "Submit to Meta",
-        "submitting": "Submitting",
-        "submitFailed": "Could not submit the template. Try again.",
-        "adminOnly": "An admin can submit it.",
+        "submit": "Send for review",
+        "submitting": "Sending",
+        "submitFailed": "Could not send the template for review. Try again.",
+        "adminOnly": "An admin can send it for review.",
         "loadFailed": "Could not load the template state.",
-        "confirmTitle": "Submit the reminder template to Meta?",
+        "confirmTitle": "Send the reminder template to Meta for review?",
         "confirmBody": "Meta reviews it, usually within a day. Reminders keep using your current template until it is approved.",
         "nameTaken": "A template with this name was already submitted. Refresh to see its state."
       }
@@ -19458,7 +19591,7 @@
       "title": "Bookings",
       "upcoming": "Upcoming",
       "past": "Past and cancelled",
-      "newBooking": "New booking",
+      "newBooking": "Add appointment",
       "book": "Book",
       "empty": "No bookings yet",
       "loadFailed": "Couldn't load bookings.",
@@ -19466,10 +19599,9 @@
       "waitingForPayment": "Waiting for payment"
     },
     "screen": {
-      "newBooking": "New booking",
+      "newBooking": "Add appointment",
       "bookingLink": "Booking links",
       "viewsLabel": "Schedule view",
-      "viewToday": "Today",
       "viewWeek": "Week",
       "viewList": "List",
       "truncated": "Showing the first {count}. Narrow the dates or load more.",
@@ -19477,10 +19609,12 @@
       "attention": "Needs attention",
       "outcomeDue": "Outcome due",
       "taskDue": "Task",
-      "noBookingsToday": "No bookings today",
-      "noBookings": "No bookings in these dates",
+      "noBookingsToday": "No appointments today",
+      "noBookings": "No appointments in these dates",
       "settingsMessages": "Messages and reminders",
-      "settingsDeals": "Leads"
+      "settingsDeals": "Leads",
+      "bookingSettings": "Booking settings",
+      "backToSchedule": "Back to schedule"
     },
     "payment": {
       "title": "Payment",
@@ -19508,7 +19642,7 @@
       "unlinkConfirm": "Unlink this lead from the booking?",
       "open": "Open lead",
       "search": "Search leads",
-      "empty": "No open leads for this customer",
+      "empty": "No open leads for this contact",
       "loadMore": "Load more",
       "linked": "Lead linked",
       "unlinked": "Lead unlinked",
@@ -20142,7 +20276,8 @@
       "notFound": "This conversation is not available.",
       "noMessages": "There is no customer message to work from yet.",
       "failed": "Couldn't reach Khaga. Try again."
-    }
+    },
+    "addAsNote": "Add as note"
   },
   "AiAssessment": {
     "title": "Khaga lead score",
@@ -22273,7 +22408,7 @@
       "title": "Which channels do you use?",
       "description": "Each channel gets its own inbox, flows and automations. You can change this later in Settings.",
       "whatsappTitle": "WhatsApp",
-      "whatsappDescription": "Chats, broadcasts, templates and forms on your WhatsApp number.",
+      "whatsappDescription": "Chats, campaigns, templates and forms on your WhatsApp number.",
       "instagramTitle": "Instagram",
       "instagramDescription": "Direct messages, comment replies and story replies on your Instagram account.",
       "bothTitle": "Both",
@@ -23842,10 +23977,8 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "Open leads",
       "won": "Won",
       "winRate": "Win rate",
-      "dealsCount": "{count, plural, one {# lead} other {# leads}}",
       "lostCount": "{count} lost",
       "dealActions": "Actions for {title}",
       "openDeal": "Open lead",
@@ -23855,10 +23988,9 @@
       "allOwners": "All owners",
       "unassigned": "Unassigned",
       "owner": "Filter by owner",
-      "manageStages": "Manage stages",
+      "manageStages": "Manage pipeline",
       "searchDeals": "Search leads",
       "moreStats": "More stats",
-      "fewerStats": "Fewer stats",
       "noMatches": "No matching leads",
       "deleteTitle": "Delete this lead?",
       "deleteBody": "\"{title}\" will be removed from the pipeline.",
@@ -23869,8 +24001,8 @@
       "viewWon": "Won",
       "viewLost": "Lost",
       "loadFailed": "The leads could not be loaded.",
-      "retry": "Retry",
-      "dealNotFound": "That lead was not found in this workspace"
+      "dealNotFound": "That lead was not found in this workspace",
+      "closeDatePassed": "Close date has passed"
     },
     "deal": {
       "clearDate": "Clear date",
@@ -23878,11 +24010,9 @@
       "saved": "Saved",
       "autosaveHint": "Changes save as you go.",
       "saveFailed": "That change could not be saved",
-      "contactButton": "Contact",
       "chatButton": "Chat",
       "summary": "Summary",
       "teamNotes": "Team notes",
-      "noNotes": "No notes yet.",
       "teamMember": "Team member",
       "deleteNote": "Delete note",
       "notePlaceholder": "Add a note for your team",
@@ -23903,8 +24033,8 @@
       "lostBody": "Add a reason if you like. You can reopen the lead later.",
       "lostReason": "Reason (optional)",
       "lostReasonPlaceholder": "For example, chose another supplier",
-      "contactSearchPlaceholder": "Search by name or phone",
-      "contactSearchFailed": "Couldn’t search contacts"
+      "profileButton": "Profile",
+      "createLink": "Create link"
     },
     "paymentLink": {
       "sendNow": "Send it to the customer now",
@@ -25579,7 +25709,10 @@
     "empty": "No contacts found.",
     "error": "Contacts didn't load.",
     "retry": "Retry",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "change": "Change",
+    "cancel": "Cancel",
+    "none": "No contact"
   },
   "NeedsReview": {
     "railLabel": "Needs review",
@@ -27398,7 +27531,7 @@
       "noDate": "No date"
     },
     "empty": "No tasks here.",
-    "add": "New task",
+    "add": "Add task",
     "edit": "Edit task",
     "markDone": "Mark done",
     "cancel": "Cancel task",
@@ -28713,6 +28846,7 @@
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
     "time": "Time",
-    "done": "Done"
+    "done": "Done",
+    "anyDate": "Any date"
   }
 }

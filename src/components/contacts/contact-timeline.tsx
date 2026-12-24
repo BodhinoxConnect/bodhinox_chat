@@ -22,8 +22,8 @@ import type { DomainEventType } from '@/lib/events/types';
 import type { TimelineItem, TimelinePage } from '@/lib/events/timeline';
 import { formatMajor, formatMoney } from '@/lib/format/money';
 import { CONTACT_RECORDS_CHANGED } from '@/lib/inbox/panel-reload';
-import { cn } from '@/lib/utils';
 import { formatWhen } from './format';
+import { ActivityRow, EmptyLine, MoreRow, ProfileSection } from './profile-section';
 
 const ICONS: Record<DomainEventType, LucideIcon> = {
   'order.created': ShoppingBag,
@@ -57,7 +57,7 @@ export function mergeTimeline(events: readonly TimelineItem[], calls: readonly C
   return calls.length ? entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : entries;
 }
 
-export function ContactTimeline({ contactId, className, titleClassName }: { contactId: string; className?: string; titleClassName?: string }) {
+export function ContactTimeline({ contactId }: { contactId: string }) {
   const t = useTranslations('Contacts.activity');
   const tDates = useTranslations('Contacts.redesign');
   const tCall = useTranslations('Calls.line');
@@ -135,69 +135,49 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
   };
 
   return (
-    <section className={className} aria-labelledby="ct-activity" data-support-area="contacts.profile.activity">
-      <h2 id="ct-activity" className={cn(titleClassName, 'mb-3')}>{t('title')}</h2>
+    <ProfileSection id="ct-activity" title={t('title')} area="contacts.profile.activity">
       {failed && !events ? (
-        <div role="alert" className="text-[13px] text-muted-foreground">
+        <div role="alert" className="px-4 py-3 text-[13px] text-muted-foreground">
           {t('failed')}{' '}
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void load(null)}>{t('retry')}</Button>
         </div>
       ) : !events ? (
-        <div aria-hidden className="space-y-3">
+        <div aria-hidden className="space-y-3 px-4 py-3.5">
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
         </div>
       ) : events.length + calls.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">{t('empty')}</p>
+        <EmptyLine>{t('empty')}</EmptyLine>
       ) : (
         <>
-          <ul className="flex flex-col gap-3">
+          <ul className="px-4 py-3.5">
             {mergeTimeline(events, calls).map(({ event, call }) => {
               if (call) {
                 return (
-                  <li key={`call-${call.id}`} data-call-line={call.status} className="flex items-start gap-2.5">
-                    <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <CallIcon call={call} className="size-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">{callSentence(call, tCall)}</p>
-                      <small className="text-xs text-muted-foreground">{formatWhen(call.started_at, locale, timeZone, tDates)}</small>
-                    </div>
-                  </li>
+                  <ActivityRow key={`call-${call.id}`} data-call-line={call.status} icon={<CallIcon call={call} className="size-3.5" />}
+                    text={callSentence(call, tCall)} when={formatWhen(call.started_at, locale, timeZone, tDates)} />
                 );
               }
               const Icon = ICONS[event.type] ?? ShoppingBag;
               const href = orderHref(event);
               const line = describe(event);
               return (
-                <li key={event.id} className="flex items-start gap-2.5">
-                  <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <Icon className="size-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">
-                      {href ? <Link href={href} className="hover:underline">{line}</Link> : line}
-                    </p>
-                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, timeZone, tDates)}</small>
-                  </div>
-                </li>
+                <ActivityRow key={event.id} icon={<Icon className="size-3.5" />}
+                  text={href ? <Link href={href} className="hover:underline">{line}</Link> : line} when={formatWhen(event.occurred_at, locale, timeZone, tDates)} />
               );
             })}
           </ul>
           {failed && (
-            <div role="alert" className="mt-3 text-[13px] text-muted-foreground">
+            <div role="alert" className="border-t border-separator px-4 py-3 text-[13px] text-muted-foreground">
               {t('failed')}{' '}
               <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void load(cursor)}>{t('retry')}</Button>
             </div>
           )}
           {cursor && !failed && (
-            <button type="button" disabled={loadingMore} onClick={() => void load(cursor)}
-              className="mt-3 min-h-11 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 sm:min-h-0">
-              {t('loadMore')}
-            </button>
+            <MoreRow disabled={loadingMore} onClick={() => void load(cursor)}>{t('loadMore')}</MoreRow>
           )}
         </>
       )}
-    </section>
+    </ProfileSection>
   );
 }

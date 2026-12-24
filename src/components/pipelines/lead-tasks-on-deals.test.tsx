@@ -36,7 +36,7 @@ const render = (node: React.ReactNode) => renderToStaticMarkup(
 beforeEach(() => { Object.assign(h, { tasksOn: true, buttons: [], sheet: null, leadTasks: null, select: null, updates: [] }); });
 
 it.each([[undefined, false], [0, false], [2, true]])('the card with %s open tasks has a badge: %s', (open_tasks, badge) => {
-  const html = render(<DealCard deal={{ ...deal, open_tasks }} stage={null} onEdit={() => {}} />);
+  const html = render(<DealCard deal={{ ...deal, open_tasks }} onEdit={() => {}} />);
   expect(html.includes('deal-open-tasks')).toBe(badge);
   expect(html.includes('2 open tasks')).toBe(badge);
 });
@@ -69,7 +69,7 @@ describe('DealForm', () => {
 describe('PipelineSettings', () => {
   const save = async (closing_reminder_days: number | null) => {
     render(<PipelineSettings open onOpenChange={() => {}} pipeline={{ id: 'p', name: 'Sales', closing_reminder_days } as Pipeline} stages={[]}
-      onPipelinesChanged={() => {}} onStagesChanged={() => {}} onCreateNewPipeline={() => {}} />);
+      onPipelinesChanged={() => {}} onStagesChanged={() => {}} />);
     await (h.buttons.find((b) => b.children === messages.Pipelines.settings.saveChanges)!.onClick as () => Promise<void>)();
   };
   it.each([[null, ''], [0, '0'], [7, '7'], [14, '14']])('shows and saves %s days', async (days, value) => {
