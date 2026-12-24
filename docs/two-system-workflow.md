@@ -1,6 +1,17 @@
-# Working from two computers (System A and System B)
+# Working from several computers (Systems A, B, C and D)
 
-GitHub (`BodhinoxConnect/bodhinox_chat`) is the only place the two computers share code.
+| System | Work |
+|---|---|
+| A | All waves except the calling agent and the phone apps |
+| B | Helps A, on a wave the owner names |
+| C | AI Calling Agent |
+| D | Android and iPhone apps |
+
+Where each one is now, the plans and the rules for Claude: the `bodhinox-docs` folder in
+your user folder (`BodhinoxConnect/bodhinox-docs`). Steps below that say "both computers"
+mean all of them.
+
+GitHub (`BodhinoxConnect/bodhinox_chat`) is the only place the computers share code.
 Nothing syncs by itself: you **push** from the computer you worked on and **pull**
 on the other one. Follow the steps below exactly and you will not get conflicts.
 
@@ -58,6 +69,28 @@ on the other one. Follow the steps below exactly and you will not get conflicts.
   own PR. Run `npx prisma generate` if Prisma types are missing.
 - **`node -v` still shows an old version.** Close and reopen the terminal (or VS Code)
   after installing Node.
+
+---
+
+### Claude on a new computer
+
+Run these one after another and sign in as `bodhinoxtech`:
+
+```powershell
+gh auth login
+```
+
+```powershell
+gh auth setup-git
+```
+
+```powershell
+claude plugin install bodhinox-usage --marketplace BodhinoxConnect/bodhinox-usage
+```
+
+Then start a Claude session in this repo and type `/system a` (or b, c, d). It names the
+computer and takes old model rules out of its Claude settings, with a copy of every
+changed file. From the next session the plugin brings the rules and project documents by itself.
 
 ---
 
@@ -204,11 +237,11 @@ Stuck mid-merge and want to start over: `git merge --abort`.
 
 ---
 
-## 10. Rules for Claude Code on either computer
+## 10. Rules for Claude Code on every computer
 
-Claude Code runs on both computers with the same GitHub and Claude account, so
+Claude Code runs on all computers with the same GitHub and Claude account, so
 each computer's Claude cannot see the other's local branches, worktrees, notes or
-memory. GitHub is the only shared state. Claude on either computer must:
+memory. GitHub is the only shared state. Claude on every computer must:
 
 1. **Start from GitHub, not from the local copy.** Before any branch, run
    `git fetch --prune` and branch from a fresh `origin/main`. A
@@ -236,8 +269,8 @@ memory. GitHub is the only shared state. Claude on either computer must:
 8. **After a merge:** on this computer, `git switch main; git pull`, delete the
    merged local branch, and say so. The other computer pulls when it next starts.
 9. **Shared rules live in the repo.** Each computer's Claude memory is local and is
-   not synced. Put any rule both computers must follow in `CLAUDE.md` or this file,
-   through a PR, not only in memory.
+   not synced. Code and security rules go in `CLAUDE.md` or this file through a PR.
+   Working rules, plans and status go in `bodhinox-docs`, not only in memory.
 
 ---
 
