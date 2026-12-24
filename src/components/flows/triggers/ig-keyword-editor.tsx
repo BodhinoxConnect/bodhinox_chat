@@ -42,7 +42,7 @@ export function IgKeywordEditor({ id, label, help, keywords, mode, onChange }: {
         {keywords.map((k) => (
           <span key={k} className={chip}>
             {k}
-            <button type="button" aria-label={tb("removeKeyword", { keyword: k })}
+            <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={tb("removeKeyword", { keyword: k })}
               onClick={() => onChange({ keywords: keywords.filter((x) => x !== k), mode })}>
               <X className="size-3" />
             </button>

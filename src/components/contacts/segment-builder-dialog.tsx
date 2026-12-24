@@ -552,8 +552,10 @@ export function SegmentBuilderDialog({
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                       options={[{ value: 'at_least', label: t('ops.at_least') }, { value: 'at_most', label: t('ops.at_most') }]} />
-                    <Input aria-label={c.field === 'shop_orders' ? t('shopOrdersLabel') : t('shopSpendLabel')} type="number" min={0} className="w-32" value={c.value}
-                      onChange={(e) => update(index, { ...c, value: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+                    <Input aria-label={c.field === 'shop_orders' ? t('shopOrdersLabel') : t('shopSpendLabel')} type="number" min={0} step={c.field === 'shop_spend' ? 0.01 : 1} className="w-32"
+                      // Spend is stored in hundredths and typed as normal money.
+                      value={c.field === 'shop_spend' ? c.value / 100 : c.value}
+                      onChange={(e) => update(index, { ...c, value: Math.max(0, Math.round((Number(e.target.value) || 0) * (c.field === 'shop_spend' ? 100 : 1))) })} />
                     <span className="text-xs text-muted-foreground">{c.field === 'shop_spend' ? t('shopSpendHint') : t('shopCounted')}</span>
                   </>
                 )}

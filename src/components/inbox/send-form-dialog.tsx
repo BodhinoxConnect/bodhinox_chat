@@ -129,7 +129,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   const row = "flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]";
   const rowLabel = "text-muted-foreground w-20 shrink-0 text-[13px]";
   const bare = "h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground";
-  const count = "text-muted-foreground/70 shrink-0 text-[11px] tabular-nums";
+  const count = "text-muted-foreground shrink-0 text-[11px] tabular-nums";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-3xl">

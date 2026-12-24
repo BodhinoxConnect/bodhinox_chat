@@ -29,7 +29,7 @@ import { authFetch } from '@/lib/auth/client';
 const GROUP = 'bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl';
 const ROW = 'flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]';
 const BARE = 'h-10 min-w-0 flex-1 rounded-none border-0 !bg-transparent px-0 text-[13px] !shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:outline-none';
-const COUNT = 'text-muted-foreground/70 shrink-0 text-[11px] tabular-nums';
+const COUNT = 'text-muted-foreground shrink-0 text-[11px] tabular-nums';
 const ADD_ROW = 'text-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.05] focus-visible:bg-black/[0.04] dark:focus-visible:bg-white/[0.05] flex h-10 w-full items-center gap-2.5 px-3 text-[13px] font-medium outline-none transition-colors';
 
 function RemoveDot({ label, onClick }: { label: string; onClick: () => void }) {
@@ -836,7 +836,7 @@ function Field({
       <div className="mb-1 flex items-center justify-between px-1">
         <label className="text-muted-foreground text-xs font-semibold">{label}</label>
         {counter && (
-          <span className="text-muted-foreground/70 text-[11px] tabular-nums">{counter}</span>
+          <span className="text-muted-foreground text-[11px] tabular-nums">{counter}</span>
         )}
       </div>
       {children}

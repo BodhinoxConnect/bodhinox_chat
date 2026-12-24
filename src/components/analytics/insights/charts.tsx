@@ -708,7 +708,9 @@ export function BarList({ rows, max, low = 0, label, limit }: { rows: BarRow[]; 
   const both = low < 0;
   const top = both ? Math.max(0, ...rows.map((r) => r.value)) : max || Math.max(1, ...rows.map((r) => r.value));
   // On a phone the bar goes under its name, so the name has room to be read.
-  const cls = 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-start text-[13px] pointer-coarse:min-h-11 sm:grid-cols-[minmax(96px,30%)_minmax(0,1fr)_auto]';
+  // A mark before the name (a flow, a rule) takes part of its column, so that column is wider.
+  const cls = cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-start text-[13px] pointer-coarse:min-h-11',
+    rows.some((r) => r.lead) ? 'sm:grid-cols-[minmax(96px,55%)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(96px,30%)_minmax(0,1fr)_auto]');
   const interactive = 'transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50';
   return (
     <>
@@ -717,7 +719,7 @@ export function BarList({ rows, max, low = 0, label, limit }: { rows: BarRow[]; 
         const span = both ? barSpan(r.value, low, top) : null;
         const inner = (
           <>
-            <span className="flex min-w-0 items-center gap-2">{r.lead}<span className="truncate">{r.name}</span></span>
+            <span className="flex min-w-0 items-center gap-2">{r.lead}<span className="truncate" title={typeof r.name === 'string' ? r.name : undefined}>{r.name}</span></span>
             <span className={cn('order-last col-span-2 h-2 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1', both && 'relative')} aria-hidden>
               <i className={cn('viz-grow-x block h-full rounded-full transition-[width] duration-300', (both ? r.value !== 0 : r.value > 0) && 'min-w-[2px]')}
                 style={{ marginInlineStart: span ? `${span.start.toFixed(1)}%` : undefined, width: `${(span?.width ?? Math.max(0, Math.min(100, (r.value / top) * 100))).toFixed(1)}%`, background: r.color ?? CHART_COLORS.primary, '--i': Math.min(i, 16) } as CSSProperties} />

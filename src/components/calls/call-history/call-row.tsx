@@ -65,7 +65,7 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
       </span>
       <span className="shrink-0 text-end tabular-nums max-[359px]:hidden">
         <span className="text-muted-foreground block text-[13px]">{time}</span>
-        {duration && <span className="text-muted-foreground/80 hidden text-xs sm:block">{duration}</span>}
+        {duration && <span className="text-muted-foreground hidden text-xs sm:block">{duration}</span>}
       </span>
       {chatHref ? (
         <Link

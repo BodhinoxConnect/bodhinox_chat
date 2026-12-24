@@ -444,9 +444,11 @@ export function Step2SelectAudience({
                 const isSelected = audience.tagIds?.includes(tag.id);
                 return (
                   <button
+                    type="button"
+                    aria-pressed={isSelected}
                     key={tag.id}
                     onClick={() => toggleTag(tag.id)}
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       isSelected
                         ? 'border-primary/30 bg-primary/10 text-primary'
                         : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -593,9 +595,11 @@ export function Step2SelectAudience({
               const isExcluded = audience.excludeTagIds?.includes(tag.id);
               return (
                 <button
+                  type="button"
+                  aria-pressed={isExcluded}
                   key={tag.id}
                   onClick={() => toggleExcludeTag(tag.id)}
-                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     isExcluded
                       ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                       : 'border-border bg-muted text-muted-foreground hover:border-border'

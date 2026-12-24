@@ -227,7 +227,7 @@ function StepRow({ result }: { result: AutomationLogStepResult }) {
       </span>
       <span className="shrink-0 text-foreground">{tSteps.has(result.step_type) ? tSteps(result.step_type) : result.step_type}</span>
       {result.detail && (
-        <span className="truncate text-muted-foreground">— {result.detail}</span>
+        <span className="truncate text-muted-foreground">{result.detail}</span>
       )}
     </li>
   )

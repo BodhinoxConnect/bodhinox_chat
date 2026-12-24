@@ -1188,7 +1188,7 @@ const STATUS_TONE: Record<ItemStatus, string> = {
   testing: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
   paused: "bg-amber-500/14 text-amber-700 dark:text-amber-300",
   draft: "bg-muted text-muted-foreground",
-  archived: "bg-muted text-muted-foreground/80",
+  archived: "bg-muted text-muted-foreground",
 };
 
 function StatusPill({ status, label }: { status: ItemStatus; label: string }) {

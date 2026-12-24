@@ -405,7 +405,7 @@ export function TemplatePicker({
                         {String(tpl.category).toLowerCase()}
                       </span>
                       {tpl.language && (
-                        <span className="text-muted-foreground shrink-0 text-[12px] font-medium uppercase">{tpl.language.replace("_", "-")}</span>
+                        <span className="text-muted-foreground shrink-0 text-[12px] font-medium">{tpl.language.replace("_", "-")}</span>
                       )}
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>

@@ -94,7 +94,7 @@ export function InboxFolderBar({
     >
       {color && <LabelDot color={color} />}
       <span className="max-w-28 truncate">{text}</span>
-      {count !== undefined && <span className="tabular-nums opacity-70">{count}</span>}
+      {count !== undefined && <span className="tabular-nums">{count}</span>}
     </button>
   );
   const entryChip = (entry: FolderEntry) =>

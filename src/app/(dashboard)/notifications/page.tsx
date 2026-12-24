@@ -228,14 +228,14 @@ export default function NotificationsPage() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-2">
-                            <span className={cn("customer-text min-w-0 flex-1 truncate text-[14px]", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
+                            <span className={cn("customer-text min-w-0 flex-1 text-[14px] break-words", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
                               {stripBidi(n.title)}
                             </span>
                             <span className="text-muted-foreground shrink-0 text-[12px] tabular-nums">
                               {group.day === "earlier" ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" }) : format.dateTime(new Date(n.created_at), { hour: "numeric", minute: "2-digit" })}
                             </span>
                           </span>
-                          {n.body && <span className="customer-text text-muted-foreground mt-0.5 block truncate text-[13px]">{stripBidi(n.body)}</span>}
+                          {n.body && <span className="customer-text text-muted-foreground mt-0.5 line-clamp-2 text-[13px]">{stripBidi(n.body)}</span>}
                         </span>
                         {isUnread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
                       </button>
