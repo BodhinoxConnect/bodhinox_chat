@@ -1,7 +1,7 @@
 /**
  * Sales for the custom charts. The cohort and net merchandise are those of the Revenue card (commerce.ts): verified paid
  * orders by paid_at, less discounts, inclusive tax and processed refunds. One statement answers a card: one row per order,
- * grouped. orders is readable by agents and above only (RLS), so the catalogue asks for agent.
+ * grouped. The catalogue asks for admin, like the shop sales report; orders itself is closed to viewers (RLS).
  */
 
 import { Prisma } from '@prisma/client';
