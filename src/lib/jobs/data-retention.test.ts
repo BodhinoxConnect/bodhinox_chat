@@ -299,6 +299,15 @@ describe('[SEC-01] data retention sweep', () => {
     expect(result.doneJobs).toBe(DATA_RETENTION.maxBatches * DATA_RETENTION.batchSize);
   });
 
+  it('stops the session step after its time limit, and leaves the rest to the next hour', async () => {
+    let now = Date.now();
+    // Every look at the clock is 25 s later: the start, then after each batch.
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 25_000));
+    h.results.set('sessions', Array(10).fill(DATA_RETENTION.sessionBatchSize));
+    const result = await runDataRetentionSweep().finally(() => clock.mockRestore());
+    expect(result.authSessions).toBe(3 * DATA_RETENTION.sessionBatchSize);
+  });
+
   it('counts files of deleted messages, per workspace (v1.1-r)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
     revoked.sweep.mockClear().mockResolvedValueOnce(1).mockResolvedValueOnce(2);

@@ -99,6 +99,8 @@ export const DATA_RETENTION = {
   // One phone app session can take about 17,000 refresh token rows with it, so few per statement; as many an hour as the others.
   sessionBatchSize: 100,
   sessionMaxBatches: 1000,
+  /** After a switch-off every older phone session ends at once: the next hourly run goes on, so other timers do not wait. */
+  sessionMaxMs: 60_000,
 } as const;
 
 /** Recurring per-workspace scheduler jobs: their done rows are kept DATA_RETENTION.scheduleJobDays. */
@@ -136,14 +138,15 @@ export function resetDataRetentionScheduleForTests(): void {
   lastSchedule = Number.NEGATIVE_INFINITY;
 }
 
-/** Runs `step` until it removes less than a full batch or the per-run cap is reached. */
+/** Runs `step` until it removes less than a full batch, or the per-run cap or time limit is reached. */
 async function inBatches(step: () => Promise<number>, batchSize: number = DATA_RETENTION.batchSize,
-  maxBatches: number = DATA_RETENTION.maxBatches): Promise<number> {
+  maxBatches: number = DATA_RETENTION.maxBatches, maxMs: number = Infinity): Promise<number> {
+  const end = Date.now() + maxMs;
   let removed = 0;
   for (let i = 0; i < maxBatches; i++) {
     const n = await step();
     removed += n;
-    if (n < batchSize) break;
+    if (n < batchSize || Date.now() >= end) break;
   }
   return removed;
 }
@@ -337,7 +340,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // Identity tables: the auth role. A session past expires_at, or revoked, can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() OR revoked_at < now() - make_interval(days => ${DATA_RETENTION.revokedSessionDays}::int)
-    LIMIT ${DATA_RETENTION.sessionBatchSize})`, DATA_RETENTION.sessionBatchSize, DATA_RETENTION.sessionMaxBatches));
+    LIMIT ${DATA_RETENTION.sessionBatchSize})`, DATA_RETENTION.sessionBatchSize, DATA_RETENTION.sessionMaxBatches, DATA_RETENTION.sessionMaxMs));
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
