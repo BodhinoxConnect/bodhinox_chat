@@ -29,6 +29,7 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { STORY_REPLY_PREFIX } from '@/lib/ai/context';
 import { removeCountedMessages } from '@/lib/billing/usage';
 import { getT } from '@/lib/i18n/translate';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from '@/lib/instagram/webhook';
@@ -61,6 +62,8 @@ const MEDIA_BUCKET = 'chat-media';
 /** Raw Instagram deliveries are kept about this long (data retention). */
 const RECEIPT_DAYS = 31;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Stored step results that can hold text of the chat; part 3 of the key is the flow run. The goal steps answer under a prefix of their own. */
+const RUN_RESULTS = ['flow', 'flow-ai', 'flow-ai-goal', 'flow-api', 'ai-goal-extract'];
 const ENDED_REASON = { clear: 'chat_cleared', delete: 'chat_deleted' } as const;
 
 interface Request {
@@ -358,19 +361,26 @@ async function failedWebhookPayloads(r: Request): Promise<string[]> {
   }).map((row) => row.id);
 }
 
-/** What stays of the chat: the messages newer than the cut-off. */
-interface Left { reopened: number; oldest: Date | null; ids: string[]; providerIds: string[]; newest: { preview: string; at: Date } | null }
+/**
+ * What stays of the chat: the messages newer than the cut-off. `oldest` and `asked` (the texts, spaces collapsed) are the
+ * customer's only: an answer to a removed message can be stored after the cut-off.
+ */
+interface Left { reopened: number; oldest: Date | null; asked: string[]; ids: string[]; providerIds: string[]; newest: { preview: string; at: Date } | null }
 
 /** Locks the chat, so no message arrives meanwhile, and reads what stays of it. Null when the chat is gone. */
 async function lockChat(tx: TenantTransaction, r: Request): Promise<Left | null> {
   const [row] = await tx.$queryRaw<{ reopened: number }[]>`SELECT COALESCE(reopened_count,0)::int AS reopened FROM conversations
     WHERE account_id=${r.accountId}::uuid AND id=${r.conversationId}::uuid FOR UPDATE`;
   if (!row) return null;
-  const kept = await tx.$queryRaw<{ id: string; message_id: string | null; at: Date; preview: string }[]>`SELECT id::text AS id, message_id, created_at AS at,
+  const kept = await tx.$queryRaw<{ id: string; message_id: string | null; at: Date; preview: string; customer: boolean; story: boolean; content: string }[]>`SELECT id::text AS id, message_id, created_at AS at,
+      sender_type='customer' AS customer, content_type='story_reply' AS story, concat_ws(' ', content_text, (SELECT t.text FROM message_transcripts t
+        WHERE t.account_id=messages.account_id AND t.message_id=messages.id)) AS content,
       CASE WHEN hidden_at IS NOT NULL THEN ${HIDDEN_PREVIEW} ELSE COALESCE(NULLIF(content_text,''),'[' || content_type || ']') END AS preview
     FROM messages WHERE account_id=${r.accountId}::uuid AND conversation_id=${r.conversationId}::uuid AND arrival_sequence>${r.cutoff}::bigint
     ORDER BY created_at DESC, arrival_sequence DESC`;
-  return { reopened: row.reopened, oldest: kept.at(-1)?.at ?? null, ids: kept.map((m) => m.id), providerIds: kept.flatMap((m) => (m.message_id ? [m.message_id] : [])),
+  const customer = kept.filter((m) => m.customer);
+  return { reopened: row.reopened, oldest: customer.at(-1)?.at ?? null,
+    asked: customer.map((m) => `${m.story ? STORY_REPLY_PREFIX : ''}${m.content}`.replace(/\s+/g, ' ')), ids: kept.map((m) => m.id), providerIds: kept.flatMap((m) => (m.message_id ? [m.message_id] : [])),
     newest: kept[0] ? { preview: kept[0].preview, at: kept[0].at } : null };
 }
 
@@ -380,7 +390,7 @@ const notKept = (value: Prisma.Sql, kept: string[]) => Prisma.sql`COALESCE(${val
 /** SQL: not written after the late look's limit (always true for the job itself). */
 const inTime = (r: Request, column = Prisma.sql`created_at`) => Prisma.sql`COALESCE(${column} < ${r.until ?? null}::timestamptz, true)`;
 
-/** SQL: also written before the first message that stays, which arrived after the request whatever its own time says. */
+/** SQL: also written before the customer's first message that stays, which arrived after the request whatever its own time says. */
 const beforeKept = (r: Request, left: Left, column: Prisma.Sql) => Prisma.sql`(${inTime(r, column)}
   AND (${left.oldest}::timestamptz IS NULL OR ${column} < GREATEST(${left.oldest}::timestamptz, ${r.requestedAt}::timestamptz)))`;
 
@@ -393,8 +403,9 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   // What the AI kept.
   await tx.$executeRaw`DELETE FROM ai_suggestions WHERE ${chat} AND ${inTime(r)}`;
   await tx.$executeRaw`DELETE FROM ai_assessments WHERE ${chat} AND ${inTime(r)}`;
-  // A question asked again holds the newest words.
-  await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${chat} AND ${beforeKept(r, left, Prisma.sql`last_asked_at`)}`;
+  // A question stays only when a customer message that stays holds its words (recordUnanswered collapses the spaces).
+  await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${chat} AND ${inTime(r, Prisma.sql`last_asked_at`)}
+    AND NOT EXISTS (SELECT 1 FROM unnest(${left.asked}::text[]) AS k(text) WHERE strpos(k.text,question)>0)`;
   await tx.$executeRaw`DELETE FROM ai_reply_events WHERE ${chat} AND ${notKept(Prisma.sql`inbound_message_id`, left.providerIds)}`;
   await tx.$executeRaw`DELETE FROM conversation_notes WHERE ${chat} AND ${inTime(r)} AND id=ANY(${
     Array.from({ length: left.reopened + 1 }, (_, cycle) => summaryNoteId(accountId, conversationId, cycle))}::uuid[])`;
@@ -402,9 +413,7 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','sending')`;
 
   // Flow answers and automation contexts. A failed run cannot be replayed without its answers.
-  await tx.$executeRaw`UPDATE outbound_intents SET result=result - 'text' WHERE account_id=${accountId}::uuid
-    AND split_part(idempotency_key,':',2)='flow' AND jsonb_typeof(result)='object' AND result->>'text' IS NOT NULL
-    AND split_part(idempotency_key,':',3) IN (SELECT id::text FROM flow_runs WHERE ${chat} AND status<>'active' AND started_at<=${r.requestedAt}::timestamptz)`;
+  await removeStepResults(tx, r);
   await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb, end_reason=CASE WHEN status='failed' THEN ${ENDED_REASON[r.action]} ELSE end_reason END
     WHERE ${chat} AND status<>'active' AND started_at<=${r.requestedAt}::timestamptz`;
   await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE account_id=${accountId}::uuid
@@ -417,6 +426,28 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM notifications WHERE account_id=${accountId}::uuid AND id IN (${alerts})`;
   await removeJobCopies(tx, r, left, jobId);
   if (failedPayloads.length) await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid AND id=ANY(${failedPayloads}::uuid[])`;
+}
+
+/**
+ * What the chat's flow, AI and rule steps sent, extracted or got from an API, kept in outbound_intents so a repeated step
+ * reuses it. Only those values go; the row, its key and its state stay, so nothing is sent or asked twice.
+ */
+async function removeStepResults(tx: TenantTransaction, r: Request): Promise<void> {
+  const { accountId, conversationId } = r;
+  const goals = `${accountId}:ai-goal-extract:conv:${conversationId}:`;
+  // A rule's log names only its contact: it is this chat's when the rule waited here, or when the contact has no other chat.
+  await tx.$executeRaw`WITH runs AS MATERIALIZED (SELECT id::text AS id FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND status<>'active' AND started_at<=${r.requestedAt}::timestamptz),
+    logs AS MATERIALIZED (SELECT l.id::text AS id FROM automation_pending_executions p JOIN automation_logs l ON l.account_id=p.account_id AND l.id=p.log_id
+        WHERE p.account_id=${accountId}::uuid AND p.context->>'conversation_id'=${conversationId} AND l.created_at<=${r.requestedAt}::timestamptz
+      UNION SELECT l.id::text FROM automation_logs l JOIN conversations c ON c.account_id=l.account_id AND c.contact_id=l.contact_id
+        WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND l.created_at<=${r.requestedAt}::timestamptz
+          AND NOT EXISTS (SELECT 1 FROM conversations o WHERE o.account_id=c.account_id AND o.contact_id=c.contact_id AND o.id<>c.id))
+    UPDATE outbound_intents i SET result=i.result - ARRAY['text','mapped','values'] WHERE i.account_id=${accountId}::uuid
+      AND jsonb_typeof(i.result)='object' AND i.result ?| ARRAY['text','mapped','values'] AND (
+        (split_part(i.idempotency_key,':',2)=ANY(${RUN_RESULTS}::text[]) AND split_part(i.idempotency_key,':',3) IN (SELECT id FROM runs))
+        OR left(i.idempotency_key,${goals.length}::int)=${goals}
+        OR (split_part(i.idempotency_key,':',2)='auto-webhook' AND split_part(i.idempotency_key,':',3) IN (SELECT id FROM logs)))`;
 }
 
 /** Jobs that hold the text or would still answer a removed message. A webhook names its message by Meta's id, on the website chat by ours. */

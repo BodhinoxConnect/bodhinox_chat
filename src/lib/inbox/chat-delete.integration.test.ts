@@ -421,9 +421,9 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     await message(c.id);
     await requestChatDelete(asAdmin, c.id, 'clear');
     await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question) VALUES($1,$2,$3,$3)", [A, c.id, SECRET]);
-    await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body) VALUES($1,$2,'automation_notice',$3,'Notice',$4)", [A, adminA, c.id, SECRET]);
-    await arrive(c, 'Hi again');
-    const fresh = (await one("SELECT id FROM messages WHERE conversation_id=$1 AND content_text='Hi again'", [c.id])).id as string;
+    await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body,created_at) VALUES($1,$2,'automation_notice',$3,'Notice',$4,now() - interval '5 seconds')", [A, adminA, c.id, SECRET]);
+    await arrive(c, 'Hi  again,\nplease');
+    const fresh = (await one("SELECT id FROM messages WHERE conversation_id=$1 AND content_text LIKE 'Hi  again%'", [c.id])).id as string;
     const rows = async () => Object.fromEntries(await Promise.all([
       ['hook', "jobs WHERE tenant_id=$2 AND type='webhook.delivery' AND strpos(payload->>'payload',$1::text)>0"],
       ['reply', 'scheduled_replies WHERE account_id=$2 AND conversation_id=$1::uuid'],
@@ -442,7 +442,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     const hook = JSON.stringify({ event: 'message.received', data: { conversation_id: c.id, webchat_message_id: fresh, text: 'Hi again' } });
     await q("INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('webhook.delivery',$1,$2,$3)", [A, JSON.stringify({ endpointId: randomUUID(), event: 'message.received', payload: hook }), `hook:${fresh}`]);
     await q("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status) VALUES($1,$2,'whatsapp',$3,'New reply',now(),'cancelled')", [A, c.id, adminA]);
-    await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question,created_at,last_asked_at) VALUES($1,$2,'New question',$3,now() - interval '1 day',now() + interval '1 second')", [A, c.id, `new ${seed}`]);
+    await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question,created_at,last_asked_at) VALUES($1,$2,'Hi again',$3,now() - interval '1 day',now() + interval '1 second')", [A, c.id, `new ${seed}`]);
     await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body,created_at) VALUES($1,$2,'automation_notice',$3,'Notice','New notice',now() + interval '1 second')", [A, adminA, c.id]);
     expect(await work(c.id)).toBe('cleared');
     expect(await whereIsSecret()).toEqual([]);
@@ -464,6 +464,79 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     expect(await rows()).toEqual({ ...kept, suggestion: 1, assessment: 1, note: 1, export: 1, log: 1, failed: 1, handover: 1 });
     await q('DELETE FROM webhook_failed_payloads WHERE account_id=$1', [A]);
     await q('DELETE FROM report_runs WHERE account_id=$1', [A]);
+  });
+
+  it('empties the stored results of the chat’s flow, AI and rule steps, and keeps the records', async () => {
+    const flow = (await one("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'F','manual') RETURNING id", [A, adminA])).id;
+    const automation = (await one("INSERT INTO automations(account_id,user_id,name,trigger_type) VALUES($1,$2,'Webhook','keyword_match') RETURNING id", [A, adminA])).id;
+    const other = await chat();
+    /** One finished step of every kind in the chat; returns the rows' keys. */
+    const steps = async (c: { id: string; contactId: string }, text: string) => {
+      const run = (await one("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status) VALUES($1,$2,$3,$4,$5,'completed') RETURNING id", [A, flow, adminA, c.contactId, c.id])).id;
+      const logs: string[] = [];
+      for (let i = 0; i < 2; i++) logs.push((await one("INSERT INTO automation_logs(account_id,automation_id,user_id,contact_id,trigger_event,status) VALUES($1,$2,$3,$4,'keyword_match','success') RETURNING id", [A, automation, adminA, c.contactId])).id);
+      // Only a rule that waited names its chat.
+      await q("INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,log_id,next_step_position,context,status,run_at) VALUES($1,$2,$3,$4,$5,1,$6,'done',now())", [A, automation, adminA, c.contactId, logs[0], JSON.stringify({ conversation_id: c.id })]);
+      const rows: [string, object][] = [
+        [`flow:${run}:ask:0:0`, { text }], [`flow-ai:${run}:wamid.1`, { text, score: 1 }], [`flow-ai:${run}:wamid.1:generation`, { decision: 'answer', text }],
+        [`flow-ai-goal:${run}:goal:wamid.1:generation`, { decision: 'answer', text }], [`flow-api:${run}:api:0:0`, { status: 200, mapped: { city: text } }],
+        [`ai-goal-extract:${run}:wamid.1`, { values: { name: text }, refused: false }], [`ai-goal-extract:conv:${c.id}:wamid.1`, { values: { company: text }, refused: false }],
+        ...logs.map((log): [string, object] => [`auto-webhook:${log}:${randomUUID()}`, { status: 200, mapped: { city: text } }]),
+      ];
+      for (const [key, result] of rows) await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,'accepted',$3)", [A, `${A}:${key}`, JSON.stringify(result)]);
+      // Without a result: still going out, or unclear.
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown'),($1,$3,'dispatching')", [A, `${A}:flow-api:${run}:api:1:0`, `${A}:flow-ai:${run}:wamid.2`]);
+      return rows.map(([key]) => `${A}:${key}`);
+    };
+    await steps(other, 'Another chat');
+    for (const action of ['clear', 'delete'] as const) {
+      const c = await chat();
+      await message(c.id);
+      const keys = await steps(c, SECRET);
+      await requestChatDelete(asAdmin, c.id, action);
+      expect(await work(c.id)).toBe(action === 'clear' ? 'cleared' : 'deleted');
+      const { rows } = await q('SELECT idempotency_key, status, result FROM outbound_intents WHERE idempotency_key=ANY($1::text[])', [keys]);
+      // The keys and the state stay, so nothing is sent or asked twice.
+      expect(rows.map((row) => row.idempotency_key).sort()).toEqual([...keys].sort());
+      expect(rows.every((row) => row.status === 'accepted')).toBe(true);
+      expect(rows.filter((row) => JSON.stringify(row.result).includes(SECRET)).map((row) => row.idempotency_key)).toEqual([]);
+      expect(rows.filter((row) => row.result.status === 200)).toHaveLength(3);
+    }
+    expect(await count("outbound_intents WHERE account_id=$1 AND strpos(result::text,'Another chat')>0", [A])).toBe(9);
+
+    // With a second chat of the contact, a rule that never waited cannot be tied to one of them: its result stays.
+    const c = await chat();
+    await q('UPDATE conversations SET contact_id=$2 WHERE id=$1', [(await chat('instagram')).id, c.contactId]);
+    const keys = await steps(c, SECRET);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    await work(c.id);
+    expect((await q('SELECT idempotency_key AS k FROM outbound_intents WHERE strpos(result::text,$1)>0', [SECRET])).rows.map((row) => row.k)).toEqual([keys.at(-1)]);
+    await q('DELETE FROM outbound_intents WHERE account_id=$1', [A]);
+  });
+
+  it('removes a question and a notice about an old message, also when a reply or a new message came before them', async () => {
+    const late = async (c: { id: string }) => {
+      await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question,last_asked_at) VALUES($1,$2,$3,$3,now() + interval '2 seconds')", [A, c.id, SECRET]);
+    };
+    const answered = await chat();
+    await message(answered.id);
+    await requestChatDelete(asAdmin, answered.id, 'clear');
+    // The bot's answer to the old message is the only one that stays.
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,message_id) VALUES($1,$2,'bot','text','One moment','sent',$3)", [A, answered.id, `wamid.${seed}.${++serial}`]);
+    await late(answered);
+    await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body,created_at) VALUES($1,$2,'automation_notice',$3,'Notice',$4,now() + interval '2 seconds')", [A, adminA, answered.id, SECRET]);
+    expect(await work(answered.id)).toBe('cleared');
+    expect(await whereIsSecret()).toEqual([]);
+    expect(await count('messages WHERE conversation_id=$1', [answered.id])).toBe(1);
+
+    const goesOn = await chat();
+    await message(goesOn.id);
+    await requestChatDelete(asAdmin, goesOn.id, 'clear');
+    await arrive(goesOn, 'Something new');
+    await late(goesOn);
+    await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question) VALUES($1,$2,'Something new',$3)", [A, goesOn.id, `something ${seed}`]);
+    expect(await work(goesOn.id)).toBe('cleared');
+    expect((await q('SELECT question FROM ai_unanswered_questions WHERE conversation_id=$1', [goesOn.id])).rows).toEqual([{ question: 'Something new' }]);
   });
 
   it('a late look that fails for good says nothing: the chat was cleared', async () => {
