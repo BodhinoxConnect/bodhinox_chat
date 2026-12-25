@@ -4861,6 +4861,7 @@
       "triggerOrderReturnedTitle": "ఆర్డర్ రిటర్న్ అయింది",
       "triggerPaymentReceivedTitle": "పేమెంట్ అందింది",
       "triggerPaymentFailedTitle": "పేమెంట్ విఫలమైంది",
+      "triggerPaymentFailedHint": "అదే చాట్‌లో మరో ఫ్లో ఇంకా నడుస్తుంటే ఈ ఫ్లో మొదలవదు, ఉదాహరణకు పేమెంట్ లింక్ పంపి పేమెంట్ కోసం ఎదురుచూస్తున్న ఫ్లో. అప్పుడు కూడా మెసేజ్ వెళ్లాలంటే నియమాన్ని వాడండి.",
       "triggerRefundCompletedTitle": "రీఫండ్ పూర్తయింది",
       "triggerFormSubmittedTitle": "ఫారమ్ సబ్మిట్ అయింది",
       "triggerDealStageChangedTitle": "లీడ్ స్టేజ్ మారింది",

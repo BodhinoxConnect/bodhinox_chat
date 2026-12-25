@@ -69,10 +69,11 @@ export const FAILED_PAYMENT_JOB = 'payments.failed_check';
 /** The customer's time to try again before a "payment failed" message. */
 const FAILED_PAYMENT_DELAY_MINUTES = 10;
 
-/** Queues that check in the transaction that claims the verified delivery; once per receipt. */
-export async function queueFailedPaymentCheckTx(tx: Pick<TenantTransaction, '$executeRaw'>, accountId: string, receiptId: string): Promise<void> {
+/** Queues that check in the transaction that claims the verified delivery; once per receipt, and once per numbered re-check of it. */
+export async function queueFailedPaymentCheckTx(tx: Pick<TenantTransaction, '$executeRaw'>, accountId: string, receiptId: string, recheck = 0): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-    VALUES(${FAILED_PAYMENT_JOB},${accountId}::uuid,${JSON.stringify({ receiptId })}::jsonb,${`payment-failed:${receiptId}`},
+    VALUES(${FAILED_PAYMENT_JOB},${accountId}::uuid,${JSON.stringify(recheck ? { receiptId, recheck } : { receiptId })}::jsonb,
+      ${recheck ? `payment-failed:${receiptId}:${recheck}` : `payment-failed:${receiptId}`},
       now() + make_interval(mins => ${FAILED_PAYMENT_DELAY_MINUTES}::int))
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }

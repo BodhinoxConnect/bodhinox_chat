@@ -388,6 +388,14 @@ export async function fetchOrder(args: RazorpayCredentials & { id: string }): Pr
   };
 }
 
+/** The status of every payment attempt on an order (created | authorized | captured | refunded | failed). Throws RazorpayError. */
+export async function fetchOrderPaymentStatuses(args: RazorpayCredentials & { id: string }): Promise<string[]> {
+  if (!ORDER_ID.test(args.id)) throw new RazorpayError('invalid_request', null);
+  const { items } = await call(args, `/orders/${args.id}/payments`);
+  if (!Array.isArray(items)) throw new RazorpayError('unknown', null);
+  return items.map((p: { status?: unknown } | null) => (typeof p?.status === 'string' ? p.status.slice(0, 32) : 'unknown'));
+}
+
 /** A captured payment, including one refunded later (Razorpay then reports status 'refunded' with captured true). */
 export function isCaptured(payment: Pick<RazorpayPayment, 'status' | 'captured'>): boolean {
   return payment.status === 'captured' || (payment.status === 'refunded' && payment.captured);

@@ -4861,6 +4861,7 @@
       "triggerOrderReturnedTitle": "ऑर्डर परत आली",
       "triggerPaymentReceivedTitle": "पेमेंट मिळाले",
       "triggerPaymentFailedTitle": "पेमेंट अयशस्वी झाले",
+      "triggerPaymentFailedHint": "त्याच चॅटमध्ये दुसरा फ्लो अजून चालू असेल तर हा फ्लो सुरू होत नाही, उदाहरणार्थ ज्या फ्लोने पेमेंट लिंक पाठवली आणि जो पेमेंटची वाट पाहत आहे. तेव्हाही मेसेज पाठवायचा असेल तर नियम वापरा.",
       "triggerRefundCompletedTitle": "रिफंड पूर्ण झाला",
       "triggerFormSubmittedTitle": "फॉर्म सबमिट झाला",
       "triggerDealStageChangedTitle": "लीडचा टप्पा बदलला",

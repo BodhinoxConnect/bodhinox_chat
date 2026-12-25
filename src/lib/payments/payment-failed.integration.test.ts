@@ -29,6 +29,8 @@ const SECRET = 'test-only-hook';
 const seed = String(Date.now()).slice(-8);
 let owner: pg.Client;
 let n = 0;
+/** The live flows that listen on the two events, by trigger. */
+const flows: Record<string, string> = {};
 
 type Raw = Record<string, unknown>;
 const gateway = new Map<string, Raw>();
@@ -42,7 +44,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (url.hostname === 'api.razorpay.com') {
     const body = gateway.get(url.pathname.replace('/v1', ''));
     if (body === undefined) return Response.json({ error: { code: 'BAD_REQUEST_ERROR' } }, { status: 404 });
-    return Response.json(body, { status: body.down ? 503 : 200 });
+    return Response.json(body, { status: body.down ? 503 : body.refused ? 400 : 200 });
   }
   if (url.hostname === 'graph.facebook.com') {
     sent.push(String(init?.body ?? ''));
@@ -64,8 +66,12 @@ async function link(account = A) {
     VALUES($1,'razorpay',$2,$3,'https://rzp.io/i/x',50000,'INR',$4,$5,'created',now() + interval '1 day') RETURNING id`, [account, plink, reference, contact, conversation]);
   gateway.set(`/orders/${order}`, { id: order, amount: 50000, currency: 'INR', status: 'attempted', receipt: reference, notes: [] });
   gateway.set(`/payment_links/${plink}`, { id: plink, reference_id: reference, status: 'created', amount: 50000, amount_paid: 0, currency: 'INR', short_url: 'https://rzp.io/i/x', payments: [] });
+  attempts(order, 'failed');
   return { contact, conversation, linkId, plink, order, reference, k };
 }
+/** Every payment attempt the gateway knows on an order. */
+const attempts = (order: string, ...statuses: string[]) => gateway.set(`/orders/${order}/payments`, { items: statuses.map((status) => ({ status })) });
+const runs = (contact: string) => q('SELECT flow_id, conversation_id, status FROM flow_runs WHERE contact_id=$1 ORDER BY started_at', [contact]);
 type Made = Awaited<ReturnType<typeof link>>;
 
 /** One payment.failed delivery through the real route. */
@@ -116,6 +122,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
     for (const [trigger, text] of [['payment_failed', 'Try again'], ['refund_completed', 'Refunded {{vars.event_amount_minor}}']]) {
       const rule = await id("INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel) VALUES($1,$2,$3,$3,'{}',true,'whatsapp') RETURNING id", [A, adminA, trigger]);
       await q("INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'send_message',$3,0)", [A, rule, JSON.stringify({ text })]);
+      const flow = flows[trigger] = await id("INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,entry_node_id) VALUES($1,$2,$3,$3,'{}','whatsapp','start') RETURNING id", [A, adminA, trigger]);
+      const version = await id(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+        VALUES($1,$2,1,$3,'{}','start','{}','whatsapp',$4,$5) RETURNING id`, [A, flow, trigger, JSON.stringify([
+        { node_key: 'start', node_type: 'start', config: { next_node_key: 'done' } }, { node_key: 'done', node_type: 'end', config: {} }]), adminA]);
+      await q("UPDATE flows SET published_version_id=$1, status='active' WHERE id=$2", [version, flow]);
     }
   });
   beforeEach(() => {
@@ -135,7 +146,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
     await disconnectDatabases();
   });
 
-  it('five failures of one link give one event and one message, ten minutes later', async () => {
+  it('five failures of one link give one event, one message and one flow run, ten minutes later', async () => {
     const made = await link();
     for (let i = 0; i < 5; i++) expect(await fail(made.order, `F${made.k}a${i}`)).toBe(200);
     expect(await fail(made.order, `F${made.k}a0`)).toBe(200); // the same delivery again
@@ -144,12 +155,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
     // All five at once, as several workers would.
     expect((await runChecks()).sort()).toEqual(['already_recorded', 'already_recorded', 'already_recorded', 'already_recorded', 'recorded']);
     expect(await events(made.linkId)).toEqual([{ type: 'payment.failed', subject_kind: 'payment_link', contact_id: made.contact,
-      data: { payment_link_id: made.linkId, order_id: null, appointment_id: null, amount_minor: 50000, currency: 'INR', source: 'razorpay' } }]);
+      data: { payment_link_id: made.linkId, order_id: null, appointment_id: null, conversation_id: made.conversation, amount_minor: 50000, currency: 'INR', source: 'razorpay' } }]);
     expect(await failedAt(made)).not.toBeNull();
     expect((await q('SELECT status FROM payment_links WHERE id=$1', [made.linkId]))[0].status).toBe('created');
     expect(await dispatchAll()).toBe(1);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('Try again');
+    expect(await runs(made.contact)).toEqual([{ flow_id: flows.payment_failed, conversation_id: made.conversation, status: 'completed' }]);
     expect((await q("SELECT DISTINCT status FROM webhook_receipts WHERE dedupe_key LIKE $1", [`razorpay:${A}:evt_F${made.k}%`]))).toEqual([{ status: 'processed' }]);
   });
 
@@ -164,6 +176,80 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
     expect((await q('SELECT status FROM payment_links WHERE id=$1', [made.linkId]))[0].status).toBe('paid');
     expect((await events(made.linkId)).length + (await dispatchAll())).toBe(0);
     expect([sent, await failedAt(made)]).toEqual([[], null]);
+  });
+
+  it('waits while another attempt is under way, and records the event once that one failed too', async () => {
+    const made = await link();
+    await fail(made.order, `F${made.k}`);
+    for (const status of ['created', 'authorized']) {
+      attempts(made.order, 'failed', status);
+      expect(await runChecks(), status).toEqual(['pending']);
+    }
+    expect((await checks()).map((job) => [job.payload.recheck, job.delay])).toEqual([[2, 600]]);
+    expect([await events(made.linkId), await failedAt(made)]).toEqual([[], null]);
+    attempts(made.order, 'failed', 'failed');
+    expect(await runChecks()).toEqual(['recorded']);
+    await dispatchAll();
+  });
+
+  it('stops silently after three more looks when an attempt, or the state of the link, stays unclear', async () => {
+    const pending = await link(), unknown = await link();
+    attempts(pending.order, 'failed', 'created');
+    gateway.set(`/payment_links/${unknown.plink}`, { ...gateway.get(`/payment_links/${unknown.plink}`)!, status: 'something_new' });
+    for (const made of [pending, unknown]) {
+      await fail(made.order, `F${made.k}`);
+      const results: string[] = [];
+      while ((await checks()).length) results.push(...await runChecks());
+      expect(results).toEqual(['pending', 'pending', 'pending', 'still_pending']);
+      expect([await events(made.linkId), await failedAt(made)]).toEqual([[], null]);
+    }
+  });
+
+  it('a link or an order paid between the event and its dispatch starts no rule and no flow', async () => {
+    const byLink = await link(), byOrder = await link();
+    const order = await id("INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,total_minor,status) VALUES($1,'manual',$2,'INR',50000,50000,'awaiting_payment') RETURNING id", [A, byOrder.contact]);
+    await q('UPDATE payment_links SET order_id=$2 WHERE id=$1', [byOrder.linkId, order]);
+    for (const made of [byLink, byOrder]) await fail(made.order, `F${made.k}`);
+    expect(await runChecks()).toEqual(['recorded', 'recorded']);
+    await q("UPDATE payment_links SET status='paid', paid_at=now() WHERE id=$1", [byLink.linkId]);
+    await q("UPDATE orders SET status='paid', paid_at=now(), amount_paid_minor=50000 WHERE id=$1", [order]);
+    expect(await dispatchAll()).toBe(2);
+    expect([sent, await runs(byLink.contact), await runs(byOrder.contact)]).toEqual([[], [], []]);
+  });
+
+  it('the message goes to the chat the link was sent in, not to a newer one on another number', async () => {
+    const made = await link();
+    const second = await id("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default) VALUES($1,$2,$3,$4,'connected',false) RETURNING id", [A, adminA, `pn2-${A}`, encrypt('test-token')]);
+    const newer = await id("INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,updated_at) VALUES($1,$2,$3,$4,now() + interval '1 hour') RETURNING id", [A, adminA, made.contact, second]);
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','hi')", [A, newer]);
+    await fail(made.order, `F${made.k}`);
+    expect(await runChecks()).toEqual(['recorded']);
+    await dispatchAll();
+    expect(await q("SELECT conversation_id FROM messages WHERE conversation_id = ANY($1::uuid[]) AND sender_type<>'customer'", [[made.conversation, newer]])).toEqual([{ conversation_id: made.conversation }]);
+    expect((await runs(made.contact)).map((run) => run.conversation_id)).toEqual([made.conversation]);
+  });
+
+  it('known limit: while another flow waits in the chat the flow does not start, the rule still sends', async () => {
+    const made = await link();
+    await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq)
+      VALUES($1,$2,$3,$4,$5,'active','start',1)`, [A, flows.refund_completed, adminA, made.contact, made.conversation]);
+    await fail(made.order, `F${made.k}`);
+    expect(await runChecks()).toEqual(['recorded']);
+    await dispatchAll();
+    expect((await runs(made.contact)).map((run) => run.flow_id)).toEqual([flows.refund_completed]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a request the gateway refuses (4xx) ends the check instead of retrying it', async () => {
+    const made = await link();
+    for (const path of [`/orders/${made.order}`, `/payment_links/${made.plink}`, `/orders/${made.order}/payments`]) {
+      const body = gateway.get(path)!;
+      gateway.set(path, { refused: true, error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' } });
+      await fail(made.order, `F${made.k}${path.length}`);
+      expect(await runChecks(), path).toEqual(['not_ours']);
+      gateway.set(path, body);
+    }
+    expect([await checks(), await events(made.linkId)]).toEqual([[], []]);
   });
 
   it('an order paid another way, or a link that has expired, gives no event', async () => {
@@ -256,6 +342,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
       [made.contact, 5000, made.linkId, 'external'], [made.contact, 10000, made.linkId, 'external']]);
     await dispatchAll();
     expect(sent.map((body) => /Refunded \d+/.exec(body)?.[0]).sort()).toEqual(['Refunded 10000', 'Refunded 5000']);
+    expect(await runs(made.contact)).toEqual([1, 2].map(() => ({ flow_id: flows.refund_completed, conversation_id: made.conversation, status: 'completed' })));
   });
 
   it('a refund while the switch is off is recorded silently and never fires later', async () => {

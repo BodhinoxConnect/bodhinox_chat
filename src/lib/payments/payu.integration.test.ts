@@ -241,13 +241,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     expect(await deliver(accountA, failure())).toBe(200);
     expect(await checks()).toEqual([]);
     vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+    const events = async () => (await owner.query("SELECT data->>'source' AS source, data->>'order_id' AS order_id FROM domain_events WHERE type='payment.failed' AND subject_id=$1", [link.id])).rows;
+    const attempt = { paymentId: `payu_${++mihpay}`, amountMinor: 10000, status: 'other' };
+    h.links.get(link.reference_id)!.payments.push(attempt);
     for (let i = 0; i < 2; i++) expect(await deliver(accountA, failure())).toBe(200);
     await runPayuJobs();
     const results: string[] = [];
     for (const { payload } of await checks()) results.push(await withJobScope({ accountId: accountA, role: 'owner' }, () => handleFailedPaymentJob(accountA, payload)));
+    // The customer tried again and that attempt is still under way: looked at again later, then recorded once it failed too.
+    expect([results, (await events()).length]).toEqual([['pending', 'pending'], 0]);
+    attempt.status = 'failed';
+    results.length = 0;
+    for (const { payload } of await checks()) results.push(await withJobScope({ accountId: accountA, role: 'owner' }, () => handleFailedPaymentJob(accountA, payload)));
     expect(results).toEqual(['recorded', 'already_recorded']);
-    expect((await owner.query("SELECT data->>'source' AS source, data->>'order_id' AS order_id FROM domain_events WHERE type='payment.failed' AND subject_id=$1", [link.id])).rows)
-      .toEqual([{ source: 'payu', order_id: order }]);
+    expect(await events()).toEqual([{ source: 'payu', order_id: order }]);
     vi.unstubAllEnvs();
   });
 
