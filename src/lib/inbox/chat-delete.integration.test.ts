@@ -22,6 +22,12 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { mediaObjectUrl } from '@/lib/storage/client';
+import { outboundMessagesCommitted } from '@/lib/billing/limits';
+import { monthlyActiveContacts, outboundMessagesThisMonth, resetOutboundCacheForTests } from '@/lib/billing/usage';
+import { mergeContacts, previewMerge } from '@/lib/contacts/merge';
+import { handleJob } from '@/lib/jobs/handlers';
+import { runLockKey } from '@/lib/jobs/lanes';
+import { listNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { CHAT_DELETE_JOB, requestChatDelete, runChatDelete } from './chat-delete-job';
@@ -70,15 +76,23 @@ const arrive = (c: { id: string; contactId: string }, text: string) => withTenan
 }), getWorkerPrisma());
 const jobsOf = async (conversationId: string) => (await q(`SELECT id, payload, dedupe_key, run_at > now() AS later FROM jobs
   WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3 AND status='pending' ORDER BY created_at, id`, [A, CHAT_DELETE_JOB, conversationId])).rows;
-/** Runs the queued job, and the ones it queues to go on, as the worker would. */
+/** Runs the queued job, and the ones it queues to go on, as the worker would once they are due. The late look is not one of them. */
 async function work(conversationId: string) {
   let result = null;
   for (let i = 0; i < 5; i++) {
-    const [job] = (await jobsOf(conversationId)).filter((row) => !row.later);
+    const [job] = (await jobsOf(conversationId)).filter((row) => row.payload.step !== 'tidy');
     if (!job) break;
     result = await runChatDelete(A, job.payload, job.id);
     await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
   }
+  return result;
+}
+/** Runs the look for late copies that a finished job leaves in the queue. */
+async function tidy(conversationId: string) {
+  const [job] = (await jobsOf(conversationId)).filter((row) => row.payload.step === 'tidy');
+  expect(job?.later).toBe(true);
+  const result = await runChatDelete(A, job.payload, job.id);
+  await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
   return result;
 }
 const file = async (name: string, inLibrary = false) => {
@@ -225,6 +239,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     expect(await runChatDelete(A, job.payload, job.id)).toBe('deleted');
     expect(h.removed).toEqual([first.key, first.key, second.key]);
     expect(await runChatDelete(A, job.payload, job.id)).toBe('gone');
+    expect(await tidy(c.id)).toBe('gone');
     expect(await count("audit_logs WHERE resource_id=$1 AND action='inbox.chat_deleted'", [c.id])).toBe(1);
   });
 
@@ -233,10 +248,10 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     await message(c.id);
     await requestChatDelete(asAdmin, c.id, 'clear');
     const [job] = await jobsOf(c.id);
-    expect(await runChatDelete(A, job.payload, job.id, () => {}, 0)).toBe('continued');
-    expect(await runChatDelete(A, job.payload, job.id, () => {}, 0)).toBe('continued');
+    expect(await runChatDelete(A, job.payload, job.id, () => {}, { budgetMs: 0 })).toBe('continued');
+    expect(await runChatDelete(A, job.payload, job.id, () => {}, { budgetMs: 0 })).toBe('continued');
     const queued = await jobsOf(c.id);
-    expect(queued.map((row) => row.payload)).toEqual([job.payload, job.payload]);
+    expect(queued.map((row) => row.payload)).toEqual([job.payload, { ...job.payload, step: 'more' }]);
     expect(await work(c.id)).toBe('cleared');
     // The second job repeated the whole clear: still one finished row.
     expect(await count("audit_logs WHERE resource_id=$1 AND action='inbox.chat_cleared'", [c.id])).toBe(1);
@@ -305,6 +320,168 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     // The record of the send stays, so nothing sends it a second time.
     expect(await one('SELECT status, conversation_id FROM outbound_intents WHERE id=$1', [intent])).toEqual({ status: 'dispatching', conversation_id: null });
     await q('DELETE FROM jobs WHERE id=$1', [next.id]);
+  });
+
+  it('starts a minute later, in a lane of its own that holds back nothing else of the chat', async () => {
+    const c = await chat();
+    await message(c.id);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    const job = await one(`SELECT type, lane_key, extract(epoch FROM run_at - created_at)::int AS wait FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3`, [A, CHAT_DELETE_JOB, c.id]);
+    // A WhatsApp send stores its message only after Meta took it: by then it has.
+    expect(job).toMatchObject({ lane_key: `chat-delete:${c.id}`, wait: 60 });
+    expect(runLockKey(job)).toBeNull();
+  });
+
+  it('a contact merge waits for the job, and a request for a running merge', async () => {
+    const keep = await chat(), other = await chat();
+    // The same number written with a trunk 0: the merge folds one WhatsApp chat into the other.
+    await q('UPDATE contacts SET phone=$2 WHERE id=$1', [other.contactId, (await one('SELECT phone FROM contacts WHERE id=$1', [keep.contactId])).phone.replace(/^91/, '910')]);
+    await message(keep.id);
+    const moved = await message(other.id);
+    const busy = { code: 'contact_busy' };
+    for (const asked of [keep, other]) {
+      await requestChatDelete(asAdmin, asked.id, 'clear');
+      await expect(previewMerge(asAdmin, keep.contactId, other.contactId)).rejects.toMatchObject(busy);
+      await expect(mergeContacts(asAdmin, keep.contactId, other.contactId)).rejects.toMatchObject(busy);
+      await q("DELETE FROM jobs WHERE tenant_id=$1 AND type=$2", [A, CHAT_DELETE_JOB]);
+    }
+    expect(await count('messages WHERE conversation_id=$1', [other.id])).toBe(1);
+
+    // The merge is under way (held at the contact's row) when an admin asks to clear the chat it moves messages into.
+    const holder = new pg.Client({ connectionString: ownerUrl });
+    await holder.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [keep.contactId]);
+      const merging = mergeContacts(asAdmin, keep.contactId, other.contactId);
+      await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%crm_merge_contacts%' AND pid<>pg_backend_pid()"), { timeout: 10_000 }).toBe(1);
+      await expect(requestChatDelete(asAdmin, keep.id, 'clear')).rejects.toMatchObject({ code: 'chat_busy', status: 409 });
+      await holder.query('COMMIT');
+      expect(await merging).toMatchObject({ combinedConversations: 1 });
+    } finally {
+      await holder.end();
+    }
+    expect(await jobsOf(keep.id)).toEqual([]);
+    expect((await one('SELECT conversation_id FROM messages WHERE id=$1', [moved.id])).conversation_id).toBe(keep.id);
+    expect(await requestChatDelete(asAdmin, keep.id, 'clear')).toBe(true);
+  });
+
+  it('looks once more for what was written late: a preview, an AI draft, a job', async () => {
+    for (const action of ['clear', 'delete'] as const) {
+      const c = await chat();
+      const m = await message(c.id);
+      await requestChatDelete(asAdmin, c.id, action);
+      await work(c.id);
+      expect(await whereIsSecret()).toEqual([]);
+      if (action === 'clear') {
+        await q('UPDATE conversations SET last_message_text=$2 WHERE id=$1', [c.id, SECRET]);
+        await q("INSERT INTO ai_suggestions(account_id,conversation_id,kind,prompt_version,created_by,output) VALUES($1,$2,'reply','v1',$3,$4)", [A, c.id, adminA, JSON.stringify({ text: SECRET })]);
+      }
+      await q("INSERT INTO jobs(type,tenant_id,payload,dedupe_key,status) VALUES('inbound.actions',$1,$2,$3,'done')",
+        [A, JSON.stringify({ kind: 'message', conversationId: c.id, messageId: m.id, contentText: SECRET }), `inbound:${m.id}`]);
+      expect(await whereIsSecret()).not.toEqual([]);
+      const chatEvents = "outbox_events WHERE account_id=$1 AND event_type IN ('messages.DELETE','conversations.DELETE') AND COALESCE(payload->'old'->>'conversation_id',payload->'old'->>'id')=$2";
+      const before = await count(chatEvents, [A, c.id]);
+      expect(await tidy(c.id)).toBe(action === 'clear' ? 'cleared' : 'gone');
+      expect(await whereIsSecret()).toEqual([]);
+      // An open chat does not load itself again, and nothing is queued or audited twice.
+      expect(await count(chatEvents, [A, c.id])).toBe(before);
+      expect(await jobsOf(c.id)).toEqual([]);
+      expect(await count("audit_logs WHERE resource_id=$1 AND action IN ('inbox.chat_cleared','inbox.chat_deleted')", [c.id])).toBe(1);
+    }
+  });
+
+  it('counts removed messages and their customers until the month ends', async () => {
+    const read = async () => {
+      resetOutboundCacheForTests();
+      await q("UPDATE usage_counters SET updated_at='2020-01-01' WHERE account_id=$1 AND metric='monthly_active_contacts'", [A]);
+      return withTenant(asAdmin, async (tx) => [await outboundMessagesCommitted(tx, A), await outboundMessagesThisMonth(tx, A), await monthlyActiveContacts(tx, A)]);
+    };
+    const start = await read();
+    const cleared = await chat(), deleted = await chat();
+    for (const c of [cleared, deleted]) {
+      await message(c.id, { sender: 'agent', minutesAgo: 0 });
+      await message(c.id, { sender: 'bot', minutesAgo: 0 });
+      await message(c.id, { minutesAgo: 0 });
+      await message(c.id, { sender: 'agent', minutesAgo: 60 * 24 * 40 });
+    }
+    const full = start.map((n, i) => n + (i === 2 ? 2 : 4));
+    expect(await read()).toEqual(full);
+    await requestChatDelete(asAdmin, cleared.id, 'clear');
+    const [job] = await jobsOf(cleared.id);
+    await work(cleared.id);
+    expect(await read()).toEqual(full);
+    // A repeated job counts nothing twice.
+    await runChatDelete(A, job.payload, job.id);
+    await requestChatDelete(asAdmin, deleted.id, 'delete');
+    await work(deleted.id);
+    expect(await read()).toEqual(full);
+    // The customer writes again: still one active contact.
+    await arrive(cleared, 'Hi');
+    expect(await read()).toEqual(full);
+  });
+
+  it('removes the copies first; when it gives up, the member who asked is told and it is audited', async () => {
+    const c = await chat();
+    const photo = await file('inbound/gives-up.png');
+    await message(c.id, { media: photo.url });
+    await q("INSERT INTO ai_suggestions(account_id,conversation_id,kind,prompt_version,created_by,output) VALUES($1,$2,'reply','v1',$3,$4)", [A, c.id, adminA, JSON.stringify({ text: SECRET })]);
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    const [job] = await jobsOf(c.id);
+    h.failOn = 'gives-up';
+    const attempt = (attempts: number) => handleJob({ id: job.id, type: CHAT_DELETE_JOB, tenant_id: A, payload: job.payload, attempts, max_attempts: 8, lease_token: randomUUID() });
+    const told = () => q("SELECT title, body, link FROM notifications WHERE account_id=$1 AND user_id=$2 AND conversation_id=$3", [A, adminA, c.id]);
+    await expect(attempt(7)).rejects.toThrow('storage down');
+    expect((await told()).rows).toEqual([]);
+    // Only the message itself still has the text.
+    expect(await whereIsSecret()).toEqual(['messages']);
+    expect(await one('SELECT last_message_text, ai_handoff_summary, unread_count FROM conversations WHERE id=$1', [c.id])).toEqual({ last_message_text: null, ai_handoff_summary: null, unread_count: 0 });
+    await expect(attempt(8)).rejects.toThrow('storage down');
+    expect((await told()).rows).toEqual([{ title: 'A chat could not be deleted completely', body: expect.stringContaining('Ask for it once more'), link: `/inbox?c=${c.id}` }]);
+    expect((await q("SELECT user_id, metadata FROM audit_logs WHERE resource_id=$1 AND action='inbox.chat_delete_failed'", [c.id])).rows)
+      .toEqual([{ user_id: adminA, metadata: { requested_at: job.payload.requestedAt } }]);
+    // Asked again with storage back: the notice goes with the chat.
+    h.failOn = null;
+    await q("UPDATE jobs SET status='failed' WHERE id=$1", [job.id]);
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    expect(await work(c.id)).toBe('deleted');
+    expect((await told()).rows).toEqual([]);
+  });
+
+  it('Needs review still knows the customer of an unclear send', async () => {
+    for (const action of ['clear', 'delete'] as const) {
+      const c = await chat();
+      const m = await message(c.id);
+      const reply = await one("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status,claimed_at) VALUES($1,$2,'whatsapp',$3,'Later',now(),'unknown',now()) RETURNING id", [A, c.id, adminA]);
+      const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`, `scheduled-reply:${reply.id}`];
+      const ids = [];
+      for (const key of keys) ids.push((await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown') RETURNING id", [A, `${A}:${key}`])).id);
+      const listed = async () => {
+        const { items } = await listNeedsReview(asAdmin, { pageSize: 50 });
+        return ids.map((id) => { const item = items.find((i) => i.id === id); return [item?.contact?.id, item?.conversation_id]; });
+      };
+      await requestChatDelete(asAdmin, c.id, action);
+      await work(c.id);
+      expect(await listed()).toEqual(keys.map(() => [c.contactId, action === 'clear' ? c.id : null]));
+      expect(await whereIsSecret()).toEqual([]);
+    }
+  });
+
+  it('removes a file that only two chats cleared together use, and keeps one a product delivers', async () => {
+    const first = await chat(), second = await chat();
+    const shared = await file('both.png'), card = await file('both-card.png'), paid = await file('ebook.pdf');
+    for (const c of [first, second]) {
+      await message(c.id, { sender: 'agent', media: shared.url });
+      await message(c.id, { sender: 'agent', payload: { header: { image: { link: card.url } } } });
+    }
+    await message(first.id, { sender: 'agent', media: paid.url });
+    await q(`INSERT INTO shop_products(account_id,name,slug,is_digital,digital_media_id) SELECT $1,'E-book',$3,true,id FROM media_objects WHERE account_id=$1 AND object_key=$2`, [A, paid.key, `ebook-${seed}`]);
+    await requestChatDelete(asAdmin, first.id, 'clear');
+    await requestChatDelete(asAdmin, second.id, 'clear');
+    await work(first.id);
+    // Not left for the other one: both may be at their files at the same moment.
+    expect([...h.removed].sort()).toEqual([card.key, shared.key].sort());
+    expect(await work(second.id)).toBe('cleared');
   });
 
   it('empties the raw Instagram deliveries of the removed messages only', async () => {

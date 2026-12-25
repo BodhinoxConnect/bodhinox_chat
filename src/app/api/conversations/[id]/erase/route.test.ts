@@ -6,7 +6,7 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const CHAT = '33333333-3333-4333-8333-333333333333';
 
-const h = vi.hoisted(() => ({ role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, calls: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, calls: [] as unknown[][] }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -22,7 +22,11 @@ vi.mock('@/lib/rate-limit', async (original) => ({
   checkRateLimit: async () => ({ success: h.allowed, limit: 1, remaining: 0, reset: Date.now() + 1000 }),
 }));
 vi.mock('@/lib/inbox/chat-delete-job', () => ({
-  requestChatDelete: async (...args: unknown[]) => { h.calls.push(args); return h.found; },
+  requestChatDelete: async (...args: unknown[]) => {
+    h.calls.push(args);
+    if (h.busy) throw new (await import('@/lib/inbox/chat-delete-guard')).ChatBusyError();
+    return h.found;
+  },
 }));
 
 import { POST } from './route';
@@ -32,7 +36,7 @@ const call = (body: unknown = { action: 'clear' }, id = CHAT) => POST(new Reques
 
 beforeEach(() => {
   vi.stubEnv('INBOX_CHAT_DELETE_ENABLED', 'true');
-  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, calls: [] });
+  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, calls: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -78,5 +82,11 @@ describe('POST /api/conversations/[id]/erase', () => {
     expect(h.calls).toEqual([]);
     h.found = false;
     expect((await call()).status).toBe(404);
+  });
+
+  it('answers 409 while a contact merge moves the chat', async () => {
+    h.busy = true;
+    const res = await call();
+    expect([res.status, await res.json()]).toEqual([409, { error: 'chat_busy' }]);
   });
 });

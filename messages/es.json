@@ -1787,12 +1787,15 @@
       "clear": "Vaciar mensajes",
       "delete": "Eliminar chat",
       "clearTitle": "¿Vaciar todos los mensajes?",
-      "clearBody": "Se eliminan todos los mensajes y archivos de este chat para todo tu equipo. Es permanente y no se puede deshacer. El contacto, las notas, las etiquetas, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Podrás volver a escribir libremente cuando el cliente envíe un mensaje nuevo.",
+      "clearBody": "Se eliminan todos los mensajes y archivos de este chat para todo tu equipo. Es permanente y no se puede deshacer. El contacto, las notas, las etiquetas, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Podrás volver a escribir libremente cuando el cliente envíe un mensaje nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
       "deleteTitle": "¿Eliminar este chat?",
-      "deleteBody": "El chat se elimina para todo tu equipo con sus mensajes, archivos, notas, etiquetas, recordatorios y respuestas programadas. Es permanente y no se puede deshacer. El contacto, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Un mensaje nuevo del cliente abre un chat nuevo.",
-      "clearStarted": "Quitando los mensajes. Puede tardar un momento.",
-      "deleteStarted": "Eliminando el chat. Puede tardar un momento.",
-      "failed": "No ha funcionado. Inténtalo de nuevo."
+      "deleteBody": "El chat se elimina para todo tu equipo con sus mensajes, archivos, notas, etiquetas, recordatorios y respuestas programadas. Es permanente y no se puede deshacer. El contacto, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Un mensaje nuevo del cliente abre un chat nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
+      "clearStarted": "Los mensajes se eliminarán en unos minutos.",
+      "deleteStarted": "El chat se eliminará en unos minutos.",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "clearFailedTitle": "No se pudo vaciar un chat por completo",
+      "deleteFailedTitle": "No se pudo eliminar un chat por completo",
+      "failedBody": "Aún quedan algunos mensajes o archivos. Vuelve a pedirlo en el menú del chat."
     },
     "chatExport": {
       "title": "Exportar chat",

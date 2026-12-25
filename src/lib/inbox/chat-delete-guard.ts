@@ -1,0 +1,34 @@
+// A01 225: a chat being cleared or deleted and a contact merge never overlap. The job removes messages by their arrival
+// number, so messages a merge moves into the chat (or out of it) would be lost or survive. A merge holds a lock per chat
+// it may move and refuses while a job names one of them; a request for such a chat is refused while the merge runs.
+import type { TenantTransaction } from '@/lib/db/tenant';
+
+export const CHAT_DELETE_JOB = 'inbox.chat_delete';
+
+/** A contact merge is moving this chat's messages right now: ask again in a moment. */
+export class ChatBusyError extends Error {
+  readonly code = 'chat_busy';
+  readonly status = 409;
+  constructor() { super('This chat is being merged. Try again in a moment.'); this.name = 'ChatBusyError'; }
+}
+
+const lockKey = (conversationId: string) => `chat-move:${conversationId.toLowerCase()}`;
+
+/** For a merge, before it takes any other lock. Held until its transaction ends; in one order, so two merges cannot block each other. */
+export async function lockChatsForMove(tx: TenantTransaction, conversationIds: string[]): Promise<void> {
+  for (const id of [...conversationIds].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey(id)},0))`;
+}
+
+/** For a clear or delete request, before it waits for the conversation's row. */
+export async function assertChatNotMoving(tx: TenantTransaction, conversationId: string): Promise<void> {
+  const [row] = await tx.$queryRaw<{ free: boolean }[]>`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${lockKey(conversationId)},0)) AS free`;
+  if (!row?.free) throw new ChatBusyError();
+}
+
+/** True while a clear or delete of one of these chats is waiting or running. */
+export async function chatDeletePending(tx: TenantTransaction, accountId: string, conversationIds: string[]): Promise<boolean> {
+  if (!conversationIds.length) return false;
+  const [row] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type=${CHAT_DELETE_JOB}
+    AND status IN ('pending','running') AND payload->>'conversationId'=ANY(${conversationIds}::text[])) AS found`;
+  return row?.found === true;
+}
