@@ -4362,6 +4362,11 @@
       "autoHideSaved": "Regeln gespeichert.",
       "autoHiddenLastDay": "{count, plural, one {# Kommentar in den letzten 24 Stunden automatisch verborgen} other {# Kommentare in den letzten 24 Stunden automatisch verborgen}}",
       "autoHideFooter": "Ein verborgener Kommentar startet keine Automatisierung. Unter „Moderate“ können Sie ihn wieder anzeigen. In einem Live-Video werden Kommentare nicht wegen Links oder Wörtern verborgen."
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook hat diese Anmeldung für die Seite abgelehnt. Starte neu mit dem Facebook-Konto, das Ads verbunden hat, und akzeptiere alle Berechtigungen."
+      }
     }
   },
   "FailureReasons": {
@@ -5361,6 +5366,11 @@
     "notice": {
       "title": "Das Formular \"{form}\" wurde ausgefüllt",
       "body": "Öffnen Sie die Antworten, um sie zu sehen."
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Eine andere Änderung an dieser Facebook-Seite läuft noch; versuche es in einer Minute erneut"
     }
   }
 }

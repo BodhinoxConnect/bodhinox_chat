@@ -7,9 +7,11 @@
 //
 // Another workspace is only ever asked "does a live connection of yours use this Page, and for what": its token is
 // never read, and neither the caller nor a log learns that it exists. Logs carry Meta's codes only.
-// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action).
+// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action); one at a
+// time per process, so a burst of connects and disconnects never takes the pool webhooks and jobs share.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { InstagramError } from '@/lib/instagram/errors';
 import { isMetaTokenInvalid, metaErrorCode, pageSubscribedFields, subscribePage, unsubscribePage } from '@/lib/instagram/graph';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
@@ -19,11 +21,11 @@ const FIELDS = {
   facebook_page: ['messages', 'messaging_postbacks'],
   unified: ['feed'],
 } as const satisfies Record<string, readonly string[]>;
-/** What ends with a connection. Instagram: both kinds, as an account can have moved from one login to the other. */
-const ENDING: Record<'leads' | 'instagram', readonly string[]> = {
-  leads: FIELDS.leads,
-  instagram: [...FIELDS.facebook_page, ...FIELDS.unified],
-};
+/**
+ * Fields only a connection we know of can need: every release drops them when none does, whichever connection ends,
+ * because one that ended with a dead token could not give up its own.
+ */
+const KNOWN_USE: readonly string[] = [...FIELDS.leads, ...FIELDS.facebook_page];
 
 export interface PageAccess { pageId: string; pageToken: string }
 
@@ -31,12 +33,45 @@ const LOCK_TIMEOUT_MS = 120_000;
 /** crm_instagram_accounts_for_sweep() returns at most this many workspaces: a full answer may be incomplete. */
 const SWEEP_LIMIT = 5_000;
 
+/** How long a call waits for its turn in this process before it answers `page_busy` (try again). */
+const SLOT_WAIT_MS = 20_000;
+let slot: Promise<void> = Promise.resolve();
+
+/** Runs `work` when every earlier call of this process has ended, in order. */
+async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const before = slot;
+  let done = () => {};
+  const mine = new Promise<void>((resolve) => { done = resolve; });
+  slot = before.then(() => mine);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const free = await Promise.race([before.then(() => true),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), SLOT_WAIT_MS); })]);
+    if (!free) throw new InstagramError('page_busy');
+    return await work();
+  } finally {
+    clearTimeout(timer);
+    done();
+  }
+}
+
 function underPageLock<T>(accountId: string, pageId: string, work: () => Promise<T>): Promise<T> {
-  return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    await tx.$executeRaw`SELECT set_config('lock_timeout', '30s', true)`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`meta-page:${pageId}`}, 0))`;
-    return work();
-  }, getWorkerPrisma(), { timeoutMs: LOCK_TIMEOUT_MS });
+  return oneAtATime(async () => {
+    let locked = false;
+    try {
+      return await withTenant({ accountId, role: 'owner' }, async (tx) => {
+        await tx.$executeRaw`SELECT set_config('lock_timeout', '30s', true)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`meta-page:${pageId}`}, 0))`;
+        locked = true;
+        return work();
+      }, getWorkerPrisma(), { timeoutMs: LOCK_TIMEOUT_MS });
+    } catch (error) {
+      if (locked) throw error;
+      // Another process holds this Page, or no connection was free: nothing was changed.
+      console.error('[meta] Page lock not taken', error instanceof Error ? error.name : 'unknown');
+      throw new InstagramError('page_busy');
+    }
+  });
 }
 
 /** The fields this Page sends our app now, or null when Meta's answer does not tell. A dead token is the caller's to handle. */
@@ -73,7 +108,7 @@ async function neededFields(accountId: string, pageId: string, ending: { leads: 
 }
 
 /** Meta refused the call because this token may not ask for one of the fields (codes 10 and 200 to 299). */
-const isPermissionRefusal = (error: unknown): boolean =>
+export const isPermissionRefusal = (error: unknown): boolean =>
   error instanceof MetaApiError && error.code !== null && (error.code === 10 || (error.code >= 200 && error.code < 300));
 
 /** Writes the whole list and reads it back, once more when a field is missing. Returns what Meta says at the end (null = unclear). */
@@ -110,6 +145,10 @@ export async function subscribePageFor(accountId: string, page: PageAccess, use:
  * A connection ends, or its connect failed: gives up its fields. When in doubt the Page stays as it is, because an
  * unused field is ignored on arrival while a missing one stops somebody's leads or messages.
  * Throws when Meta could not be reached; the caller decides whether that stops the disconnect.
+ *
+ * `feed` goes only with an Instagram connection. When ads end and `feed` is all that is left, with no connection known
+ * to need it, the app stays on the Page: a Unified Login account connected before 2026-12-03 has no facebook_page_id
+ * and its Page was subscribed by hand, so its direct messages would stop without anyone seeing why.
  */
 export async function releasePageFor(accountId: string, page: PageAccess, ending: 'leads' | 'instagram',
   instagramAccountId: string | null = null): Promise<void> {
@@ -118,12 +157,15 @@ export async function releasePageFor(accountId: string, page: PageAccess, ending
     if (current && !current.length) return; // Our app is not on this Page.
     const needed = await neededFields(accountId, page.pageId, { leads: ending === 'leads', instagramAccountId });
     if (!current && needed.size) return;
-    let next = (current ?? []).filter((f) => needed.has(f) || !ENDING[ending].includes(f));
+    let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
     if (!next.length) next = [...needed];
     if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
     if (current && next.length === current.length && next.every((f) => current.includes(f))) return;
     try {
-      await writeFields(page, next);
+      const after = await writeFields(page, next);
+      // Meta kept what we left out, so a shorter list cannot be written: with no connection left the app goes. While
+      // somebody needs the Page (or may, `feed` above), the extra fields stay.
+      if (!needed.size && !next.includes('feed') && after?.some((f) => !next.includes(f))) await unsubscribePage(page.pageId, page.pageToken);
     } catch (error) {
       // This token may not ask for the other connection's fields: leave the list as it is.
       if (!isPermissionRefusal(error)) throw error;

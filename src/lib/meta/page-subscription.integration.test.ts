@@ -1,6 +1,6 @@
 // One Facebook Page used for lead forms (Meta Ads) and Instagram, through the real connect and disconnect code on
 // PostgreSQL: in either order, in one workspace or two, what the other connection receives never stops. Meta is a
-// stubbed fetch that keeps one field list per Page and replaces it on every write.
+// stubbed fetch that keeps one field list per Page and replaces it on every write (or adds to it, in `adds` mode).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -20,7 +20,7 @@ const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** The Page at Meta: our app's fields (null = not on the Page) and the tokens that asked. */
-const meta = { fields: null as string[] | null, tokens: [] as string[], readFails: false };
+const meta = { fields: null as string[] | null, tokens: [] as string[], readFails: false, adds: false };
 const onPage = () => meta.fields && [...meta.fields].sort();
 
 describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on PostgreSQL', { timeout: 120_000 }, () => {
@@ -62,7 +62,7 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
       INSTAGRAM_APP_ID: '1234567890', INSTAGRAM_APP_SECRET: 'test-only-ig-secret', INSTAGRAM_PAGE_LOGIN_ENABLED: 'true',
       META_ADS_ENABLED: 'true', META_ADS_LOGIN_CONFIG_ID: '444555666',
     })) vi.stubEnv(key, value);
-    Object.assign(meta, { fields: null, tokens: [], readFails: false });
+    Object.assign(meta, { fields: null, tokens: [], readFails: false, adds: false });
     fetchMock.mockReset().mockImplementation(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input)), method = init?.method ?? 'GET';
       const bearer = String((init?.headers as Record<string, string>)?.Authorization ?? '').replace('Bearer ', '');
@@ -73,7 +73,8 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
         meta.tokens.push(bearer);
         if (method === 'GET') return meta.readFails ? json({ error: { code: 2 } }, 500)
           : json({ data: meta.fields ? [{ id: APP, name: 'Ours', subscribed_fields: meta.fields }] : [] });
-        meta.fields = method === 'DELETE' ? null : url.searchParams.get('subscribed_fields')!.split(',');
+        const sent = url.searchParams.get('subscribed_fields')?.split(',') ?? [];
+        meta.fields = method === 'DELETE' ? null : [...new Set([...(meta.adds ? meta.fields ?? [] : []), ...sent])];
         return json({ success: true });
       }
       if (url.pathname.endsWith(`/${IG}/subscribed_apps`)) return json({ success: true });
@@ -115,6 +116,24 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
     const answer = JSON.stringify(await disconnect.ads(pair.a));
     expect(onPage()).toEqual(['feed']);
     expect(answer).not.toContain(pair.b.accountId);
+    await disconnect.instagram(pair.b);
+    expect(meta.fields).toBeNull();
+  });
+
+  it('fields left by a connection that ended with a dead token go with the next disconnect', async () => {
+    await connect.page(pair.b);
+    await connect.ads(pair.a);
+    await fixtureOwnerPool().query("UPDATE instagram_accounts SET status='disconnected', access_token_enc=NULL WHERE account_id=$1", [pair.b.accountId]);
+    await disconnect.ads(pair.a);
+    expect(meta.fields).toBeNull();
+  });
+
+  it.each(['unified', 'page'] as const)('when Meta only ever adds fields, a %s login keeps the Page until the last disconnect', async (kind) => {
+    meta.adds = true;
+    await connect.ads(pair.a);
+    await connect[kind](pair.b);
+    await disconnect.ads(pair.a);
+    expect(onPage()).toEqual(expect.arrayContaining(FIELDS[kind]));
     await disconnect.instagram(pair.b);
     expect(meta.fields).toBeNull();
   });

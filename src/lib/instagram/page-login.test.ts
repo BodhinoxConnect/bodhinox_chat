@@ -232,6 +232,17 @@ describe('when enabled', () => {
       expect(JSON.stringify(result)).not.toMatch(/EAAG/);
     });
 
+    it('names a refusal for this Page as a missing permission, and any other failure as Meta\'s, saving nothing', async () => {
+      for (const [error, status, code] of [[{ code: 200 }, 403, 'instagram_permission_missing'], [{ code: 2 }, 500, 'meta_error']] as const) {
+        meta();
+        const answer = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (input: string | URL, init?: RequestInit) =>
+          (String(input).includes('/subscribed_apps') && init?.method === 'POST' ? json({ error }, status) : answer(input, init)));
+        expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' }))).toBe(code);
+      }
+      expect(conn.saveConnection).not.toHaveBeenCalled();
+    });
+
     it('refuses an account the person\'s Pages do not link, a malformed id, a stale cookie, and subscribes nothing', async () => {
       meta();
       expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841499999999999' }))).toBe('not_found');

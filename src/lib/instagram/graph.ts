@@ -917,7 +917,7 @@ export async function subscribePage(pageId: string, pageToken: string, fields: r
  */
 export async function pageSubscribedFields(pageId: string, pageToken: string): Promise<string[] | null> {
   const appId = process.env.META_APP_ID?.trim() || process.env.NEXT_PUBLIC_META_APP_ID?.trim();
-  const result = await call<{ data?: unknown }>('GET', withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { limit: 100 }), pageToken);
+  const result = await call<{ data?: unknown }>('GET', withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { fields: 'id,subscribed_fields', limit: 100 }), pageToken);
   if (!appId || !Array.isArray(result.data)) return null;
   const app = (result.data as ({ id?: unknown; subscribed_fields?: unknown } | null)[]).find((row) => String(row?.id) === appId);
   if (!app) return [];

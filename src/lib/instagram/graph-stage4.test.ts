@@ -142,6 +142,7 @@ describe('Facebook Page login', () => {
       .toEqual(['leadgen', 'feed']);
     expect(call(0).init.method).toBe('GET');
     expect(call(0).url.pathname).toBe(`/${INSTAGRAM_GRAPH_VERSION}/100/subscribed_apps`);
+    expect(call(0).url.searchParams.get('fields')).toBe('id,subscribed_fields');
     expect(call(0).headers.Authorization).toBe(`Bearer ${PAGE_TOKEN}`);
     expect(await read({ data: [{ id: '901', subscribed_fields: ['messages'] }] })).toEqual([]);
     // Our app is there without its fields, or the answer has another shape.

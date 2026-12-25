@@ -26,7 +26,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
-import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { isPermissionRefusal, releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
@@ -269,6 +269,8 @@ export async function connectPageAccount(actor: InstagramActor,
   try {
     await subscribePageFor(actor.accountId, link, 'facebook_page');
   } catch (error) {
+    // This person's sign-in may not ask for every field the Page carries, for example the lead forms of an Ads connection.
+    if (isPermissionRefusal(error)) throw new InstagramError('instagram_permission_missing');
     throw metaFailure(error);
   }
   const id = await saveConnection(actor, {

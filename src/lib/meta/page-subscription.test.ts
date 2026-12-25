@@ -1,21 +1,34 @@
 // What page-subscription.ts writes to Meta when an answer is missing, refused or changed on the way. The connect and
 // disconnect orders with real workspaces are in page-subscription.integration.test.ts.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 const graph = vi.hoisted(() => ({ pageSubscribedFields: vi.fn(), subscribePage: vi.fn(), unsubscribePage: vi.fn() }));
 /** Live connections by workspace: `owner` holds the Page for lead forms, `kinds` are the Instagram logins using it. */
-const db = vi.hoisted(() => ({ owner: null as string | null, workspaces: {} as Record<string, string[]>, locks: [] as string[], sweepSize: 0 }));
+const db = vi.hoisted(() => ({ owner: null as string | null, workspaces: {} as Record<string, string[]>, locks: [] as string[], sweepSize: 0,
+  open: 0, mostOpen: 0, lockFails: false }));
 
 vi.mock('@/lib/instagram/graph', async (original) => ({ ...(await original<typeof import('@/lib/instagram/graph')>()), ...graph }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({
   $queryRaw: async (sql: TemplateStringsArray) => (/crm_page_owner_account/.test(sql.join('?')) ? [{ owner: db.owner }]
     : db.sweepSize ? Array.from({ length: db.sweepSize }, () => ({ id: 'x' })) : Object.keys(db.workspaces).map((id) => ({ id }))),
 }) }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: { accountId: string }, work: (tx: unknown) => unknown) => work({
-  $queryRaw: async () => (db.workspaces[ctx.accountId] ?? []).map((kind) => ({ kind })),
-  $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => { if (/pg_advisory_xact_lock/.test(sql.join('?'))) db.locks.push(String(values[0])); return 1; },
-}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: { accountId: string }, work: (tx: unknown) => unknown, _db: unknown, options?: { timeoutMs?: number }) => {
+  // Only the lock transaction asks for its own timeout.
+  if (options?.timeoutMs) db.mostOpen = Math.max(db.mostOpen, ++db.open);
+  try {
+    return await work({
+      $queryRaw: async () => (db.workspaces[ctx.accountId] ?? []).map((kind) => ({ kind })),
+      $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
+        if (!/pg_advisory_xact_lock/.test(sql.join('?'))) return 1;
+        if (db.lockFails) throw new Error('canceling statement due to lock timeout');
+        return db.locks.push(String(values[0]));
+      },
+    });
+  } finally {
+    if (options?.timeoutMs) db.open--;
+  }
+} }));
 
 import { releasePageFor, subscribePageFor } from './page-subscription';
 
@@ -38,9 +51,10 @@ function atMeta(fields: string[], mode: 'replace' | 'add' = 'replace') {
 
 beforeEach(() => {
   for (const fn of Object.values(graph)) fn.mockReset();
-  Object.assign(db, { owner: null, workspaces: {}, locks: [], sweepSize: 0 });
+  Object.assign(db, { owner: null, workspaces: {}, locks: [], sweepSize: 0, open: 0, mostOpen: 0, lockFails: false });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
+afterEach(() => vi.useRealTimers());
 
 describe('subscribePageFor', () => {
   it.each(['replace', 'add'] as const)('keeps the fields that are there, under the lock of the Page (writes %s)', async (mode) => {
@@ -143,6 +157,7 @@ describe('releasePageFor', () => {
 
   it('keeps a field a second Instagram account on the same Page still needs', async () => {
     atMeta(['feed', 'leadgen']);
+    db.owner = OTHER;
     db.workspaces = { [ME]: ['unified'] };
     await releasePageFor(ME, page, 'instagram', '44444444-4444-4444-8444-444444444444');
     expect(graph.subscribePage).not.toHaveBeenCalled();
@@ -155,12 +170,91 @@ describe('releasePageFor', () => {
   });
 
   it('a refused shorter list leaves the Page alone without blocking the disconnect; any other failure is thrown', async () => {
-    const state = atMeta(['leadgen', 'messages']);
+    const state = atMeta(['leadgen', 'messages', 'messaging_postbacks']);
+    db.workspaces = { [OTHER]: ['facebook_page'] };
     graph.subscribePage.mockRejectedValue(refused);
     await releasePageFor(ME, page, 'leads');
-    expect(state.fields).toEqual(['leadgen', 'messages']);
+    expect(state.fields).toEqual(['leadgen', 'messages', 'messaging_postbacks']);
     expect(graph.unsubscribePage).not.toHaveBeenCalled();
     graph.subscribePage.mockRejectedValue(down);
     await expect(releasePageFor(ME, page, 'leads')).rejects.toBe(down);
+  });
+
+  // Meta's documentation does not say whether a write replaces the list or adds to it.
+  describe.each(['replace', 'add'] as const)('writes %s', (mode) => {
+    it('drops fields an earlier connection left behind, whichever connection ends', async () => {
+      atMeta(['leadgen', 'messages', 'messaging_postbacks'], mode);
+      await releasePageFor(ME, page, 'leads');
+      expect(graph.unsubscribePage).toHaveBeenCalledTimes(1);
+      atMeta(['leadgen', 'messages', 'messaging_postbacks', 'feed'], mode);
+      await releasePageFor(ME, page, 'instagram');
+      expect(graph.unsubscribePage).toHaveBeenCalledTimes(2);
+      expect(graph.subscribePage).not.toHaveBeenCalled();
+    });
+
+    it('drops them while somebody still needs another field, and never takes that one', async () => {
+      const state = atMeta(['leadgen', 'messages', 'messaging_postbacks', 'feed'], mode);
+      db.workspaces = { [OTHER]: ['unified'] };
+      await releasePageFor(ME, page, 'leads');
+      expect(written()).toEqual([['feed']]);
+      expect(state.fields).toEqual(mode === 'replace' ? ['feed'] : ['leadgen', 'messages', 'messaging_postbacks', 'feed']);
+      expect(graph.unsubscribePage).not.toHaveBeenCalled();
+    });
+
+    it('keeps a lone feed when ads end: an account subscribed by hand may need it', async () => {
+      const state = atMeta(['leadgen', 'feed'], mode);
+      await releasePageFor(ME, page, 'leads');
+      expect(state.fields).toContain('feed');
+      if (mode === 'replace') expect(state.fields).toEqual(['feed']);
+      expect(graph.unsubscribePage).not.toHaveBeenCalled();
+      // The Instagram connection itself gives it up.
+      await releasePageFor(ME, page, 'instagram');
+      expect(graph.unsubscribePage).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the app off when Meta keeps what was left out and nobody needs the Page', async () => {
+      const state = atMeta(['leadgen', 'mention'], mode);
+      await releasePageFor(ME, page, 'leads');
+      expect(written()).toEqual([['mention']]);
+      expect(graph.unsubscribePage).toHaveBeenCalledTimes(mode === 'add' ? 1 : 0);
+      expect(state.fields).toEqual(mode === 'add' ? [] : ['mention']);
+    });
+  });
+});
+
+describe('one at a time per process', () => {
+  it('many releases at once never hold more than one lock transaction', async () => {
+    atMeta([]);
+    graph.pageSubscribedFields.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(['leadgen']), 2)));
+    await Promise.all(Array.from({ length: 25 }, (_, i) => releasePageFor(ME, { ...page, pageId: String(600 + i) }, 'leads')));
+    expect(db.mostOpen).toBe(1);
+    expect(db.locks).toEqual(Array.from({ length: 25 }, (_, i) => `meta-page:${600 + i}`));
+    expect(graph.unsubscribePage).toHaveBeenCalledTimes(25);
+  });
+
+  it('answers page_busy after 20 seconds without touching Meta, and the next call goes on', async () => {
+    vi.useFakeTimers();
+    atMeta(['leadgen']);
+    let answer: (fields: string[]) => void = () => undefined;
+    graph.pageSubscribedFields.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const slow = releasePageFor(ME, page, 'leads');
+    const waiting = expect(releasePageFor(ME, page, 'leads')).rejects.toMatchObject({ code: 'page_busy', status: 409 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await waiting;
+    expect(db.locks).toHaveLength(1);
+    const third = releasePageFor(ME, page, 'leads');
+    answer(['leadgen']);
+    await Promise.all([slow, third]);
+    expect(db.locks).toHaveLength(2);
+  });
+
+  it('a lock another process holds is page_busy too, and a failed call frees the turn', async () => {
+    atMeta(['leadgen']);
+    db.lockFails = true;
+    await expect(releasePageFor(ME, page, 'leads')).rejects.toMatchObject({ code: 'page_busy' });
+    expect(graph.pageSubscribedFields).not.toHaveBeenCalled();
+    db.lockFails = false;
+    await releasePageFor(ME, page, 'leads');
+    expect(graph.unsubscribePage).toHaveBeenCalledTimes(1);
   });
 });

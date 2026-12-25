@@ -480,14 +480,17 @@ export async function disconnect(actor: InstagramActor, instagramAccountId: stri
       // and Unified Login also the linked Page when the login shared it (its Page token is read again here).
       // A Page gives up only what no other connection on it needs (page-subscription.ts).
       const kind = kindOf(row.connection_kind);
-      const undo = kind === 'facebook_page' && row.facebook_page_id
-        ? releasePageFor(actor.accountId, { pageId: row.facebook_page_id, pageToken: token }, 'instagram', row.id)
-        : onConnection(kind, () => unsubscribe(row.ig_user_id, token));
-      await undo.catch(() => undefined);
-      if (kind === 'unified' && row.facebook_page_id) {
-        await linkedPage(token, row.ig_user_id)
-          .then((page) => (page?.pageId === row.facebook_page_id ? releasePageFor(actor.accountId, page, 'instagram', row.id) : undefined))
-          .catch(() => undefined);
+      // The Page goes first: when it is busy, nothing has changed yet and the admin tries again.
+      const bestEffort = (error: unknown) => { if (error instanceof InstagramError && error.code === 'page_busy') throw error; };
+      if (kind === 'facebook_page' && row.facebook_page_id) {
+        await releasePageFor(actor.accountId, { pageId: row.facebook_page_id, pageToken: token }, 'instagram', row.id).catch(bestEffort);
+      } else {
+        if (kind === 'unified' && row.facebook_page_id) {
+          await linkedPage(token, row.ig_user_id)
+            .then((page) => (page?.pageId === row.facebook_page_id ? releasePageFor(actor.accountId, page, 'instagram', row.id) : undefined))
+            .catch(bestEffort);
+        }
+        await onConnection(kind, () => unsubscribe(row.ig_user_id, token)).catch(() => undefined);
       }
     }
     await asWorker(actor.accountId, async (tx) => {
