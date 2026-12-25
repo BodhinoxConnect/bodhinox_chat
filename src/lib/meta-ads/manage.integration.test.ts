@@ -9,14 +9,13 @@ const graph = vi.hoisted(() => ({
   update: vi.fn(async (): Promise<{ success: boolean }> => ({ success: true })),
   read: vi.fn(async (): Promise<unknown> => null),
 }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async (_c: unknown, code: string) => ({ accessToken: `user-token-${code}` })),
   getGrantedScopes: vi.fn(async () => ['ads_read', 'ads_management']),
   listAdAccounts: vi.fn(async () => [{ id: process.env.IT_M_ACCOUNT, name: 'Acct', currency: 'INR', businessId: null }]),
   listPages: vi.fn(async () => [{ id: process.env.IT_M_PAGE, name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
-  unsubscribePage: vi.fn(async () => {}),
   listAdObjects: vi.fn(async () => [
     { level: 'campaign', id: process.env.IT_M_CAMPAIGN, campaignId: process.env.IT_M_CAMPAIGN, adsetId: null, name: 'Diwali',
       status: 'ACTIVE', effectiveStatus: 'ACTIVE', objective: 'OUTCOME_ENGAGEMENT', dailyBudgetMinor: 50000, lifetimeBudgetMinor: null,

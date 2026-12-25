@@ -19,6 +19,8 @@ export const INSTAGRAM_ERROR_CODES = [
   'identity_busy',
   'state_mismatch',
   'meta_error',
+  // Another change to the same Facebook Page is still running (page-subscription.ts).
+  'page_busy',
   // v2.4-a comment catch-up.
   'catchup_in_progress',
   'catchup_expired',
@@ -44,6 +46,7 @@ const STATUS: Record<InstagramErrorCode, number> = {
   identity_busy: 409,
   state_mismatch: 400,
   meta_error: 502,
+  page_busy: 409,
   catchup_in_progress: 409,
   catchup_expired: 409,
   flow_not_eligible: 409,

@@ -11,13 +11,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-9);
 const ID = { adAccount: `71${seed}`, page: `72${seed}`, camp: `73${seed}`, set: `74${seed}`, ad: `75${seed}` };
 const graph = vi.hoisted(() => ({ breakdown: vi.fn(), preview: vi.fn() }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async () => ({ accessToken: 'user-token' })),
   getGrantedScopes: vi.fn(async () => ['ads_read', 'ads_management', 'pages_manage_ads', 'pages_show_list', 'business_management']),
   listAdAccounts: vi.fn(async () => [{ id: ID.adAccount, name: 'Main', currency: 'INR', businessId: null }]),
   listPages: vi.fn(async () => [{ id: ID.page, name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
   listCampaigns: vi.fn(async () => []),
   getBreakdownInsights: graph.breakdown,
   getAdPreview: graph.preview,
