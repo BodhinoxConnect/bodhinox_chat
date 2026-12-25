@@ -12,6 +12,7 @@ import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_O
 import { audienceToolsEnabled } from './tools-flag';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
+import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
@@ -141,8 +142,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
     case 'campaign': {
       // Switched off: match nobody, so an audience never widens.
       if (isPaymentGroup(c.op)) return campaignPaymentResultsEnabled() ? inPaymentGroup(accountId, c.broadcastId, c.op) : Prisma.sql`FALSE`;
+      // Somebody skipped because they paid (backlog 347) is stored as failed, but is no failure to follow up: not in
+      // "failed", nor in "not received" (the negation, so there they count as reached).
+      const skippedPayer = c.op === 'failed' ? Prisma.sql` AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`
+        : c.op === 'not_received' ? Prisma.sql` OR (r.status='failed' AND r.error_code=${ALREADY_PAID_SKIP_CODE}::int)` : Prisma.empty;
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
-        AND r.broadcast_id=${c.broadcastId}::uuid AND r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
+        AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${skippedPayer})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
       // A deleted campaign must match nobody, or "did not receive X" would match every contact.
       const exists = Prisma.sql`EXISTS(SELECT 1 FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${c.broadcastId}::uuid)`;
       return c.op === 'not_received' ? Prisma.sql`(${exists} AND NOT ${outcome})` : outcome;
@@ -351,6 +356,12 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (broadcastIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
+  }
+  const paymentIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' && isPaymentGroup(c.op) ? [c.broadcastId] : [])))];
+  if (paymentIds.length) {
+    const instagram = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM broadcasts
+      WHERE account_id=${accountId}::uuid AND id IN (${ids(paymentIds)}) AND channel='instagram' LIMIT 1`);
+    if (instagram.length) throw new AudienceFilterError('Payment results are available for WhatsApp campaigns only');
   }
   await assertFormAnswers(tx, accountId, filter);
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];

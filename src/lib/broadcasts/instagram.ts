@@ -179,7 +179,6 @@ export async function broadcastChannel(accountId: string, broadcastId: string): 
 
 interface PendingRow {
   id: string;
-  contact_id: string | null;
   conversation_id: string | null;
   template_params: unknown;
   retry_generation: number;
@@ -208,7 +207,7 @@ async function markFailed(accountId: string, rowId: string, reason: string, unce
 /**
  * One worker pass of an Instagram campaign. `scope` 'pending' sends the rows
  * not yet tried; 'failed' / 'all' also retry failed rows (never the uncertain
- * ones). Status counts stay trigger-owned; the caller finalises the status.
+ * ones, nor people skipped because they paid). Status counts stay trigger-owned; the caller finalises the status.
  */
 export async function deliverInstagramBroadcast(accountId: string, broadcastId: string, scope: 'pending' | 'failed' | 'all', options: {
   assertLease: () => void;
@@ -224,11 +223,13 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
     if (!b || b.channel !== 'instagram') return { text: null, name: null, unpaid: null, rows: [] as PendingRow[], inScope: 0 };
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL`;
-    const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.contact_id::text AS contact_id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
+      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL
+        AND error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`;
+    const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
+        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
     return { text: b.message_text, name: b.name, unpaid: storedUnpaidSources(b.audience_filter), rows, inScope: n };
   });
@@ -257,8 +258,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     };
     if (row.opted_out) { await fail(IG_FAILURE.optedOut); continue; }
     // Backlog 347: made for people who had not paid, and this one has since. As in deliverBroadcast.
-    const { contact_id: contactId } = row;
-    if (unpaid && contactId && await tenant(accountId, (tx) => alreadyPaid(tx, accountId, { broadcastId, contactId, sources: unpaid,
+    if (unpaid && await tenant(accountId, (tx) => alreadyPaid(tx, accountId, { recipientId: row.id, sources: unpaid,
       intentKeys: [broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation)] }))) {
       await fail(ALREADY_PAID_SKIP_MESSAGE, false, ALREADY_PAID_SKIP_CODE);
       continue;

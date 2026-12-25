@@ -35,6 +35,8 @@ import { RfmCards } from './rfm-cards';
 import { SegmentBuilderDialog } from './segment-builder-dialog';
 
 interface SegmentCard extends SegmentSummary {
+  /** The count failed or took too long: no number, but the segment is not broken. */
+  unavailable?: true;
   total: number | null;
   sendable: number | null;
   sample: { id: string; name: string | null }[];
@@ -281,7 +283,7 @@ export function SegmentsTab() {
                   name={card.name}
                   title={card.name}
                   href={`/contacts?segment=${card.id}`}
-                  detail={card.total === null ? (
+                  detail={card.total === null && !card.unavailable ? (
                     <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{t('segmentsTab.broken')}</p>
                   ) : (
                     <p className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal" title={summary}>{summary}</p>

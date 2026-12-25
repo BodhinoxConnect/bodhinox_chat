@@ -639,10 +639,15 @@ export async function deliverBroadcast(
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     // Backlog 347: a campaign to people who had not paid leaves out who has since, read last, right before their send.
-    if (options && plan.unpaidSources && recipient.contactId) {
-      const input = { broadcastId: plan.broadcastId, contactId: recipient.contactId, sources: plan.unpaidSources,
+    if (options && plan.unpaidSources) {
+      const input = { recipientId: recipient.recipientRowId, sources: plan.unpaidSources,
         intentKeys: variants.map((variant) => broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration)) };
       if (await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => alreadyPaid(tx, options.accountId, input), getWorkerPrisma())) {
+        // Paused or cancelled meanwhile: this person and the rest stay as they are.
+        if (await options.shouldStop?.()) {
+          if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+          return done({ throttled: false, sent, stopped: true });
+        }
         options.assertLease();
         if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
         guardSkipped = true;
