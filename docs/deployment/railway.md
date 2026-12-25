@@ -2576,6 +2576,16 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
 - **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
 
+### Who paid after a campaign and who did not (backlog 347), off by default
+
+- **Migration (additive, one):** `20270401130000_whatsapp_pay_requests_contact_index` builds an index on `whatsapp_pay_requests` with `CREATE INDEX CONCURRENTLY`. If a deploy is interrupted while it builds, drop the invalid index (`DROP INDEX CONCURRENTLY whatsapp_pay_requests_contact_idx;`), run `prisma migrate resolve --rolled-back` for it and deploy again. No job type, dependency, provider call or Meta permission.
+- **Turning it on:** `CAMPAIGN_PAYMENT_RESULTS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough.
+- **Payment failed stays at 0** until `PAYMENT_EVENT_TRIGGERS_ENABLED` (backlog 348) is on too; until then those people are in Payment pending.
+- **Check:** as an agent, open a sent campaign: **Payments after this campaign** shows four numbers. Open one, compare the list, choose **Create segment** and start a campaign to it. Pay as one of those people before it is sent: the report shows them as failed with "Already paid", and they get no message.
+- **Limits to tell the team:** payment is checked again only for a WhatsApp or Instagram campaign made straight from such a segment. A campaign to a **list frozen from the segment**, and a **shop email campaign**, do not check again, so somebody who paid in between still gets the message. Payments made outside Bodhinox are only known when the store's orders are connected.
+- **Load:** the counts and each page of a list look at every recipient of the campaign. With 40,000 recipients that took 1.1 to 1.4 seconds on a laptop.
+- **Rollback:** unset the variable on web, then on the worker. Saved segments with a payment group then match nobody. **Before rolling the code back,** delete them (`SELECT id FROM segments WHERE filter::text ~ '"(paid|payment_pending|payment_failed|did_not_buy)"';`): older code cannot read these filters. Let campaigns made from them finish first, or cancel them: older code does not check payment again. Leave the migration in place.
+
 ### AI help for templates (v3.1-e, feat/v3-1-e), off by default
 
 - **No migration, no job, no worker part, no build variable.**
