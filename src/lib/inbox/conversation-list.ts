@@ -16,11 +16,11 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getResource } from '@/lib/data/contracts';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
-import { labelOfFilter, showsSnoozed, type InboxFilter, type InboxListQuery } from './inbox-filters';
+import { labelOfFilter, listOrder, showsSnoozed, type InboxFilter, type InboxListQuery, type ListOrder } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { chatToolsEnabled } from './chat-tools-flag';
 import { hideMessagesEnabled } from './hidden-message';
-import { MEMBER_STATE_COLUMNS } from './member-state';
+import { MEMBER_STATE_COLUMNS, UNREAD_FOR_ME } from './member-state';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { messageSearchVector, transcriptSearchVector } from './message-search';
@@ -99,7 +99,8 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
     case 'closed':
       return Prisma.sql`c.status = 'closed'`;
     case 'unread':
-      return Prisma.sql`c.unread_count > 0`;
+      // A01: also the chats the member marked unread for themselves.
+      return chatToolsEnabled() ? Prisma.sql`(c.unread_count > 0 OR ${UNREAD_FOR_ME})` : Prisma.sql`c.unread_count > 0`;
     case 'waiting':
       return WAITING;
     case 'unassigned':
@@ -267,24 +268,36 @@ export function listWhere(accountId: string, query: InboxListQuery, maskPhones: 
 
 // ---------------------------------------------------------------- rows
 
-type Sort = 'recent' | 'window';
-const sortOf = (query: InboxListQuery): Sort => (query.session === 'active' ? 'window' : 'recent');
+/** A01: the chosen sorts. Each has a key per chat; a chat without one comes after all that have one, newest first. */
+type RankedSort = Exclude<ListOrder, 'recent' | 'window'>;
+/** Waiting since: the first customer message after the latest reply. A chat has one exactly when it is WAITING. */
+const WAITING_SINCE = Prisma.sql`(CASE WHEN c.status <> 'closed' THEN (SELECT min(ws.created_at) FROM messages ws
+  WHERE ws.account_id = c.account_id AND ws.conversation_id = c.id AND ws.sender_type = 'customer'
+    AND ws.created_at > COALESCE(${LAST_REPLY}, '-infinity'::timestamptz)) END)`;
+const OPEN_SINCE = Prisma.sql`(CASE WHEN c.status <> 'closed' THEN COALESCE(c.reopened_at, c.created_at) END)`;
+const SORT_KEY: Record<RankedSort, Prisma.Sql> = {
+  oldest: Prisma.sql`c.last_message_at`,
+  waiting: WAITING_SINCE,
+  open: OPEN_SINCE,
+};
+const isRanked = (sort: ListOrder): sort is RankedSort => Object.hasOwn(SORT_KEY, sort);
 
-/** A keyset position: the sort value (microseconds kept as text) and the id. */
-interface Cursor { s: Sort; at: string | null; id: string }
+/** A keyset position: the sort value (microseconds kept as text) and the id; `rest`: among the chats without a sort key. */
+interface Cursor { s: ListOrder; at: string | null; id: string; rest?: true }
 
 export function encodeListCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify(cursor)).toString('base64url');
 }
 
-export function decodeListCursor(value: string, sort: Sort): Cursor {
+export function decodeListCursor(value: string, sort: ListOrder): Cursor {
   try {
     if (value.length > 300 || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error();
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Partial<Cursor>;
     if (parsed.s !== sort || typeof parsed.id !== 'string' || !UUID.test(parsed.id)) throw new Error();
     if (parsed.at !== null && (typeof parsed.at !== 'string' || !STAMP.test(parsed.at))) throw new Error();
-    if (sort === 'window' && parsed.at === null) throw new Error();
-    return { s: sort, at: parsed.at, id: parsed.id };
+    const rest = isRanked(sort) && parsed.rest === true;
+    if ((sort === 'window' || (isRanked(sort) && !rest)) && parsed.at === null) throw new Error();
+    return { s: sort, at: parsed.at, id: parsed.id, ...(rest ? { rest } : {}) };
   } catch {
     throw new InboxListError('invalid_cursor');
   }
@@ -320,13 +333,14 @@ const pick = (row: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(keys.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]));
 
 /** The row columns: the conversation, its computed times, its contact with tags; in the From ads view also the free window's
- * times; A01: muted and unread_for_me (the member's own) only while the chat tools are on. */
-const ROW_SELECT = (filter: InboxFilter) => Prisma.sql`${columns().conversation},
+ * times; A01: muted and unread_for_me (the member's own) only while the chat tools are on, and sort_at in the waiting and
+ * open sorts. */
+const ROW_SELECT = ({ filter, sort }: InboxListQuery) => Prisma.sql`${columns().conversation},
   ${LAST_CUSTOMER} AS last_customer_message_at, ${LAST_REPLY} AS last_reply_at,
   CASE WHEN ct.id IS NULL THEN NULL ELSE to_jsonb(ct) END AS contact_json,
   (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.name, t.id), '[]'::jsonb) FROM contact_tags x
     JOIN tags t ON t.account_id = x.account_id AND t.id = x.tag_id
-    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}${chatToolsEnabled() ? Prisma.sql`, ${MEMBER_STATE_COLUMNS}` : Prisma.empty}`;
+    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}${chatToolsEnabled() ? Prisma.sql`, ${MEMBER_STATE_COLUMNS}` : Prisma.empty}${sort === 'waiting' || sort === 'open' ? Prisma.sql`, ${SORT_KEY[sort]} AS sort_at` : Prisma.empty}`;
 
 type RawRow = Record<string, unknown> & { contact_json: Record<string, unknown> | null; tags_json: Record<string, unknown>[] | null };
 
@@ -334,7 +348,7 @@ type RawRow = Record<string, unknown> & { contact_json: Record<string, unknown> 
 export type ListRow = Record<string, unknown> & { id: string };
 
 /** Columns of the raw row that are query plumbing, not part of the list row. */
-const PLUMBING = new Set(['contact_json', 'tags_json', 'cursor_at', 'matches']);
+const PLUMBING = new Set(['contact_json', 'tags_json', 'cursor_at', 'cursor_rest', 'matches']);
 
 function toListRow(raw: RawRow, maskPhones: boolean): ListRow {
   const conversation: Record<string, unknown> = {};
@@ -347,7 +361,8 @@ function toListRow(raw: RawRow, maskPhones: boolean): ListRow {
 }
 
 async function prepare(tx: TenantTransaction, ctx: TenantContext): Promise<boolean> {
-  await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true)`;
+  // jit off: compiling these queries took ten times as long as running them (50,000 chats: 2 s instead of 0.2 s a page).
+  await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true), set_config('jit', 'off', true)`;
   return loadPhoneMask(tx, ctx);
 }
 
@@ -431,9 +446,9 @@ const RECENT_ORDER = Prisma.sql`c.last_message_at DESC NULLS LAST, c.id`;
  * index for the dated rows (`<= at`, the ties at `at` past the cursor's id),
  * merged with the undated rows that follow every dated one; after an undated
  * cursor, the undated rows past its id. The open-window queue sorts the few
- * conversations of the last day by their latest customer message.
+ * conversations of the last day by their latest customer message. The other sorts: rankedIdsSql.
  */
-function pageIdsSql(where: Prisma.Sql, sort: Sort, cursor: Cursor | null, take: number): Prisma.Sql {
+function pageIdsSql(where: Prisma.Sql, sort: 'recent' | 'window', cursor: Cursor | null, take: number): Prisma.Sql {
   const select = (key: Prisma.Sql) => Prisma.sql`SELECT c.id, ${key} AS k FROM ${FROM}`;
   if (sort === 'window') {
     const keyset = cursor
@@ -453,6 +468,29 @@ function pageIdsSql(where: Prisma.Sql, sort: Sort, cursor: Cursor | null, take: 
       ORDER BY k DESC NULLS LAST, id LIMIT ${take}`;
 }
 
+const RANKED_ORDER = Prisma.sql`page.rest, CASE WHEN NOT page.rest THEN page.k END, page.k DESC NULLS LAST, page.id`;
+
+/**
+ * A01: a page of a chosen sort: the chats with a sort key, oldest first, then (only when they do not fill the page) the
+ * rest, newest first. 'oldest' reads conversations_list_order_idx backwards; the other keys are worked out for every
+ * matching chat (once each: OFFSET 0) and sorted.
+ */
+function rankedIdsSql(where: Prisma.Sql, sort: RankedSort, cursor: Cursor | null, take: number): Prisma.Sql {
+  const key = SORT_KEY[sort];
+  const rest = (from: Cursor | null, gate: Prisma.Sql) =>
+    Prisma.sql`SELECT r.id, r.k, true AS rest FROM (${pageIdsSql(Prisma.sql`${where} AND ${key} IS NULL${gate}`, 'recent', from, take)}) r`;
+  if (cursor?.rest) return rest(cursor, Prisma.empty);
+  const after = cursor
+    ? Prisma.sql`AND x.k >= ${cursor.at}::timestamptz AND (x.k > ${cursor.at}::timestamptz OR x.id > ${cursor.id}::uuid)`
+    : Prisma.empty;
+  return Prisma.sql`WITH ranked AS MATERIALIZED (
+      SELECT x.id, x.k FROM (SELECT c.id, ${key} AS k FROM ${FROM} WHERE ${where}${sort === 'oldest' ? Prisma.empty : Prisma.sql` OFFSET 0`}) x
+      WHERE x.k IS NOT NULL ${after} ORDER BY x.k ASC NULLS FIRST, x.id LIMIT ${take})
+    SELECT page.id, page.k, page.rest FROM (SELECT id, k, false AS rest FROM ranked
+      UNION ALL ${rest(null, Prisma.sql` AND (SELECT count(*) FROM ranked) < ${take}`)}) page
+    ORDER BY ${RANKED_ORDER} LIMIT ${take}`;
+}
+
 /**
  * One page of the list. The first page (no cursor) also carries the counts and
  * the company choices.
@@ -462,16 +500,18 @@ export async function listInboxConversations(
   query: InboxListQuery,
   page: { cursor?: string | null; limit?: number } = {},
 ): Promise<InboxListPage> {
-  const sort = sortOf(query);
+  const sort = listOrder(query);
   const cursor = page.cursor ? decodeListCursor(page.cursor, sort) : null;
   const limit = Math.min(Math.max(Math.trunc(page.limit ?? INBOX_PAGE_SIZE), 1), MAX_INBOX_PAGE_SIZE);
   return withTenant(ctx, async (tx) => {
     const maskPhones = await prepare(tx, ctx);
     const where = listWhere(ctx.accountId, query, maskPhones);
-    const order = sort === 'window' ? Prisma.sql`page.k ASC, page.id` : Prisma.sql`page.k DESC NULLS LAST, page.id`;
-    const raw = await tx.$queryRaw<(RawRow & { cursor_at: string | null })[]>(Prisma.sql`
-      WITH page AS MATERIALIZED (${pageIdsSql(where, sort, cursor, limit + 1)})
-      SELECT ${ROW_SELECT(query.filter)}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+    const ranked = isRanked(sort);
+    const order = sort === 'window' ? Prisma.sql`page.k ASC, page.id`
+      : ranked ? RANKED_ORDER : Prisma.sql`page.k DESC NULLS LAST, page.id`;
+    const raw = await tx.$queryRaw<(RawRow & { cursor_at: string | null; cursor_rest?: boolean })[]>(Prisma.sql`
+      WITH page AS MATERIALIZED (${ranked ? rankedIdsSql(where, sort, cursor, limit + 1) : pageIdsSql(where, sort, cursor, limit + 1)})
+      SELECT ${ROW_SELECT(query)}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at${ranked ? Prisma.sql`, page.rest AS cursor_rest` : Prisma.empty}
       FROM page JOIN conversations c ON c.account_id = ${ctx.accountId}::uuid AND c.id = page.id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
       ORDER BY ${order}`);
@@ -480,7 +520,7 @@ export async function listInboxConversations(
     const last = rows[rows.length - 1];
     const result: InboxListPage = {
       conversations: rows.map((row) => toListRow(row, maskPhones)),
-      nextCursor: more && last ? encodeListCursor({ s: sort, at: last.cursor_at, id: String(last.id) }) : null,
+      nextCursor: more && last ? encodeListCursor({ s: sort, at: last.cursor_at, id: String(last.id), ...(last.cursor_rest ? { rest: true } : {}) }) : null,
     };
     if (!cursor) {
       result.counts = await countsFor(tx, ctx.accountId, query, maskPhones);
@@ -541,7 +581,7 @@ export async function matchInboxConversations(
     const matches = and([snoozeSql(query), folderSql(query.filter), narrowingSql(query, maskPhones), sessionSql(query),
       query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : []), ...(archive ? [archive] : [])]);
     const raw = await tx.$queryRaw<(RawRow & { matches: boolean })[]>(Prisma.sql`
-      SELECT ${ROW_SELECT(query.filter)}, (${matches}) AS matches FROM ${FROM}
+      SELECT ${ROW_SELECT(query)}, (${matches}) AS matches FROM ${FROM}
       WHERE c.account_id = ${ctx.accountId}::uuid AND ${Prisma.raw(conversationVisibleSql('c'))} AND ${pickRows}
       ORDER BY c.updated_at DESC, c.id LIMIT ${limit + 1}`);
     const overflow = raw.length > limit;

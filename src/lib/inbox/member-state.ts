@@ -77,5 +77,7 @@ export async function clearUnreadForMe(tx: TenantTransaction, accountId: string,
 
 const has = (column: MemberStateField) => `EXISTS (SELECT 1 FROM conversation_member_state cms
   WHERE cms.account_id = c.account_id AND cms.user_id = app_user_id() AND cms.conversation_id = c.id AND cms.${column} IS NOT NULL)`;
+/** The member of this transaction marked the chat (`c`) unread for themselves. */
+export const UNREAD_FOR_ME = Prisma.raw(has('unread_marked_at'));
 /** The two per-member columns of a chat list row (`c` is the conversation), for the member of this transaction. */
 export const MEMBER_STATE_COLUMNS = Prisma.raw(`${has('muted_at')} AS muted, ${has('unread_marked_at')} AS unread_for_me`);
