@@ -30,7 +30,7 @@ describe('the address for code without the request (v3.2-a)', () => {
   it('is always ours on the forwarded request, also when the caller sent one', async () => {
     mocks.resolve.mockResolvedValue({ userId: 'user' });
     for (const path of ['/api/contacts', '/inbox', '/s/my-shop', '/api/public/booking/clinic', '/api/auth/session', '/pricing'])
-      for (const headers of [{}, { [ROUTE_HEADER]: forged }, { [ROUTE_HEADER.toUpperCase()]: forged }]) {
+      for (const headers of [{}, { [ROUTE_HEADER]: forged }, { [ROUTE_HEADER.toUpperCase()]: forged }] as Record<string, string>[]) {
         const response = await proxy(new NextRequest(`https://crm.test${path}?x=1`, { headers: { cookie: 'bnx_access=jwt', ...headers } }));
         const sent = new Headers({ [ROUTE_HEADER]: response.headers.get(`x-middleware-request-${ROUTE_HEADER}`) ?? '' });
         expect(readRouteHeader(sent), path).toBe(path);
