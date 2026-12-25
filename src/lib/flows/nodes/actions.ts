@@ -241,7 +241,7 @@ async function createDiscountCode(run: FlowRunRow, action: Extract<FlowAction, {
     if (!setting || typeof action.var_key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,99}$/.test(action.var_key)) return refuse('discount_code_invalid');
     // The contact was deleted meanwhile: nobody to give it to, and nothing to count it by.
     if (!row.contact_id) return refuse('discount_code_no_contact');
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`flow-code:${accountId}:${row.contact_id}:${marker}`}, 0))`);
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`coupon-step:${accountId}:${row.contact_id}:${marker}`}, 0))`);
     // Read after the lock, so a code another run just made is seen. A released redemption (order given up) is not a use.
     const [last] = await tx.$queryRaw<{ code: string; used: boolean }[]>(Prisma.sql`SELECT c.code,
         EXISTS (SELECT 1 FROM coupon_redemptions d WHERE d.account_id=c.account_id AND d.coupon_id=c.id AND d.status<>'released') AS used

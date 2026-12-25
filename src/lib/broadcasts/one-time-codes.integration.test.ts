@@ -18,6 +18,7 @@ import { broadcastIntentKey } from '@/lib/whatsapp/broadcast-core';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { reconcileBroadcastRecipients } from './reconcile';
 import { chooseAbWinner } from './ab-winner';
 import { releaseAwaitingCampaignNow } from './awaiting-template';
 import { createCampaign } from './create-campaign';
@@ -175,6 +176,22 @@ describe.skipIf(!fixtureDatabaseUrls())('one-time codes in a campaign on Postgre
     await pass(id).catch(() => undefined);
     expect((await rows(id))[c].code).toBe(code);
     expect(sent.whatsapp).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the same code again after staff marked an unclear send as not sent', async () => {
+    const [c] = await people(1);
+    const id = await create([c]);
+    sent.whatsapp.mockImplementation(async () => { throw new TypeError('fetch failed'); });
+    await pass(id).catch(() => undefined);
+    const unclear = (await rows(id))[c];
+    const before = await made();
+    expect(await withTenant(owner(), (tx) => reconcileBroadcastRecipients(tx, { accountId: pair.a.accountId, userId: pair.a.users.owner.userId,
+      broadcastId: id, recipientIds: [unclear.id], resolution: 'not_sent' }))).toEqual({ resolved: 1 });
+    accept();
+    await pass(id, { scope: 'failed', retryId: randomUUID() });
+    expect((await rows(id))[c]).toMatchObject({ status: 'sent', code: unclear.code });
+    expect(sentTo().at(-1)).toContain(unclear.code);
+    expect(await made()).toBe(before);
   });
 
   it('makes no code for a person who is left out, and none when the checkout was turned off meanwhile', async () => {

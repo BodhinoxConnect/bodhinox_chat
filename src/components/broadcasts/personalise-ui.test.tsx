@@ -66,3 +66,13 @@ it('sends fallback texts only while they are on, and never a blank one or one on
   expect(sentMappings(mixed, true)).toEqual({ ...bare, '1': mixed['1'] });
   expect(sentMappings(mixed, false)).toEqual(bare);
 });
+
+it('says that one code per person does not go with duplicate numbers, and does not go on (backlog 341)', () => {
+  const disabled = (out: string) => (out.match(/ disabled=""/g) ?? []).length;
+  const sendExtras = { oneTimeCode: { percent: 10, hours: 24 } };
+  const refused = step3({ sendExtras, duplicatesAllowed: true }), fine = step3({ sendExtras });
+  expect(refused).toContain('personalize.oneTimeDuplicates');
+  expect(disabled(refused)).toBe(disabled(fine) + 1);
+  expect(fine).not.toContain('personalize.oneTimeDuplicates');
+  expect(step3({ duplicatesAllowed: true })).not.toContain('personalize.oneTimeDuplicates');
+});
