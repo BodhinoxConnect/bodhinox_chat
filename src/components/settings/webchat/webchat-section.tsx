@@ -23,6 +23,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { authFetch } from '@/lib/auth/client';
 import { parseAllowedDomain, WIDGET_NAME_MAX } from '@/lib/webchat/config';
 import type { WebWidgetDetail, WebWidgetSummary } from '@/lib/webchat/widgets';
+import { SettingsPanelHead } from '../settings-panel-head';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
 import { WebchatFlowsCard } from './flows-card';
 import { createBody, createWidgetRequest, loadWidgetRequest } from './webchat-actions';
@@ -43,7 +44,8 @@ export function WebchatSection() {
   if (!canEdit) {
     return (
       <div data-support-area="settings.webchat">
-        <SettingsGroup title={t('title')} footer={t('description')}>
+        <SettingsPanelHead title={t('title')} />
+        <SettingsGroup footer={t('description')}>
           <SettingsBlock><p className="text-sm text-muted-foreground" data-testid="webchat-admin-only">{t('adminOnly')}</p></SettingsBlock>
         </SettingsGroup>
       </div>
@@ -106,10 +108,10 @@ export function WebchatAdmin({ available, initial = null, flows = false }: { ava
   if (selected && list) {
     return (
       <div className="space-y-6" data-support-area="settings.webchat">
+        <SettingsPanelHead title={selected.name} className="mb-0" />
         <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(null)}>
           <ChevronLeft className="size-4" aria-hidden />{t('back')}
         </Button>
-        <h2 className="text-lg font-semibold text-foreground">{selected.name}</h2>
         <WidgetTabs key={selected.id} widget={selected} canEdit embedOrigin={list.embedOrigin} available={available}
           canUnbrand={list.unbranded === true}
           onSaved={(widget) => { setSelected(widget); void load(); }}
@@ -120,9 +122,11 @@ export function WebchatAdmin({ available, initial = null, flows = false }: { ava
   }
 
   return (
-    <div className="space-y-10" data-support-area="settings.webchat">
+    <div data-support-area="settings.webchat">
+      <SettingsPanelHead title={t('title')} />
+      <div className="space-y-8">
       {!available && (
-        <SettingsGroup title={t('title')}>
+        <SettingsGroup>
           <SettingsBlock className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 text-sm text-muted-foreground" data-testid="webchat-plan-locked">{t('planLocked')}</p>
             <Link href={PLAN_PATH} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{t('upgrade')}</Link>
@@ -152,7 +156,7 @@ export function WebchatAdmin({ available, initial = null, flows = false }: { ava
               {domainInvalid && <p role="alert" className="text-xs text-destructive">{t('domainInvalid')}</p>}
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setCreating(false)}>{t('cancel')}</Button>
+              <Button type="button" variant="outline" onClick={() => setCreating(false)}>{t('cancel')}</Button>
               <Button type="button" onClick={() => void create()} disabled={busy || !body}>
                 {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('create')}
               </Button>
@@ -175,6 +179,7 @@ export function WebchatAdmin({ available, initial = null, flows = false }: { ava
         ))}
       </SettingsGroup>
       {flows && <WebchatFlowsCard canCreate={available} />}
+      </div>
     </div>
   );
 }

@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Pencil, Plus, Tag as TagIcon, X } from 'lucide-react';
+import { Hash, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
+import { EmptyState } from '@/components/ui/empty-state';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -18,11 +20,11 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { GroupedListRow } from '@/components/ui/grouped-list';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
+import { DeletePicture, ManageGroup, ManageRow } from '@/components/contacts/manage-rows';
+import { AskWindow } from '@/components/contacts/profile-section';
 import { SettingsBlock, SettingsGroup } from './settings-row';
 
 const PRESET_COLORS = [
@@ -37,11 +39,18 @@ const PRESET_COLORS = [
 ];
 
 /**
- * Tags card — colour-coded contact labels. "Add tag" opens a sheet
- * (name, category, colour); deletion goes through a confirmation
- * dialog since it detaches the tag from every contact.
+ * Colour-coded contact labels. "Add tag" opens a window (name, category,
+ * colour); deletion goes through a confirmation dialog since it detaches the
+ * tag from every contact. `variant="card"` (Settings) is a settings card of
+ * chips with its own Add tag; `variant="page"` (Contacts › Tags) is a list of
+ * rows, each with one "..." menu, and an empty state, while the page's own
+ * filled Add tag button opens the window through `addOpen`/`onAddOpenChange`.
  */
-export function TagManager() {
+export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
+  variant?: 'card' | 'page';
+  addOpen?: boolean;
+  onAddOpenChange?: (open: boolean) => void;
+} = {}) {
   const t = useTranslations('Settings.tagsAndFields');
   const db = createClient();
   const { user, accountId, loading: authLoading } = useAuth();
@@ -57,7 +66,9 @@ export function TagManager() {
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[3].value);
   const [editTag, setEditTag] = useState<Tag | null>(null);
   const [editCategory, setEditCategory] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [addingLocal, setAddingLocal] = useState(false);
+  const adding = addOpen ?? addingLocal;
+  const setAdding = (open: boolean) => (onAddOpenChange ? onAddOpenChange(open) : setAddingLocal(open));
   const categories = [...new Set(tags.map((tag) => tag.category).filter((c): c is string => !!c))].sort();
 
   useEffect(() => {
@@ -175,89 +186,18 @@ export function TagManager() {
     }
   }
 
-  return (
-    <SettingsGroup title={<><TagIcon className="size-4 text-primary" />
-          {t('tagsTitle')}</>} footer={t('tagsDesc')}>
-      {loading ? (
-        <SettingsBlock><PageLoading rows={4} /></SettingsBlock>
-      ) : (
-        <>
-          {/* The tags themselves: a chip cloud grouped by category, not a form. */}
-          <SettingsBlock>
-            {tags.length > 0 ? (
-              <div className="space-y-3">
-                {groupTagsByCategory(tags).map((group, _, groups) => (
-                  <div key={group.category ?? ''} className="space-y-1.5">
-                    {groups.length > 1 && (
-                      <p className="text-xs font-semibold text-muted-foreground">
-                        {group.category ?? t('uncategorized')}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {group.tags.map((tag) => (
-                        <span
-                          key={tag.id}
-                          className="group inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors"
-                          style={{
-                            backgroundColor: `${tag.color}20`,
-                            color: tag.color,
-                            border: `1px solid ${tag.color}40`,
-                          }}
-                        >
-                          <span
-                            className="size-2 rounded-full"
-                            style={{ backgroundColor: tag.color }}
-                          />
-                          {tag.name}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditTag(tag);
-                              setEditCategory(tag.category ?? '');
-                            }}
-                            aria-label={t('editAria', { name: tag.name })}
-                            className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
-                          >
-                            <Pencil className="size-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => confirmDelete(tag)}
-                            aria-label={t('deleteAria', { name: tag.name })}
-                            className="rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('noTags')}
-              </p>
-            )}
-
-          </SettingsBlock>
-          <GroupedListRow
-            leading={<Plus className="size-4 text-primary" aria-hidden />}
-            title={<span className="text-primary">{t('addTag')}</span>}
-            onClick={() => setAdding(true)}
-          />
-        </>
-      )}
+  const dialogs = (
+    <>
       <datalist id="tag-categories">
         {categories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      <Sheet open={adding} onOpenChange={setAdding}>
-        <SheetContent size="sm" className="w-full gap-4 overflow-y-auto p-4">
-          <SheetHeader className="p-0 pr-8">
-            <SheetTitle>{t('addTag')}</SheetTitle>
-            <SheetDescription>{t('tagsDesc')}</SheetDescription>
-          </SheetHeader>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto p-4 sm:max-w-sm">
+          <DialogHeader className="p-0 pr-8">
+            <DialogTitle>{t('addTag')}</DialogTitle>
+            <DialogDescription>{t('tagsDesc')}</DialogDescription>
+          </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="new-tag-name">{t('tagNameLabel')}</Label>
@@ -305,8 +245,8 @@ export function TagManager() {
               {t('addTag')}
             </Button>
           </form>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit category */}
       <Dialog open={editTag !== null} onOpenChange={(open) => !open && setEditTag(null)}>
@@ -339,39 +279,150 @@ export function TagManager() {
       </Dialog>
 
       {/* Delete confirmation */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('deleteTag')}</DialogTitle>
-            <DialogDescription>
-              {tagToDelete ? t('deleteConfirm', { name: tagToDelete.name }) : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setDeleteDialogOpen(false)}
-              disabled={deleting}
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('deleting')}
-                </>
-              ) : (
-                t('deleteTag')
+      <AskWindow open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen} picture={<DeletePicture />}
+        title={t('deleteTag')} text={tagToDelete ? t('deleteConfirm', { name: tagToDelete.name }) : null}>
+        <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+          {deleting && <Loader2 className="size-4 animate-spin" />}
+          {deleting ? t('deleting') : t('deleteTag')}
+        </Button>
+        <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleting} data-ask-cancel>{t('cancel')}</Button>
+      </AskWindow>
+    </>
+  );
+
+  if (variant === 'page') {
+    const groups = groupTagsByCategory(tags);
+    return (
+      <>
+        {loading ? (
+          <PageLoading rows={4} />
+        ) : tags.length === 0 ? (
+          <EmptyState
+            icon={Hash}
+            title={t('noTagsTitle')}
+            body={t('tagsDesc')}
+            className="rounded-group border border-border bg-card py-16"
+            action={
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <Plus className="size-4" aria-hidden />
+                {t('addTag')}
+              </Button>
+            }
+          />
+        ) : (
+          groups.map((group) => (
+            <section key={group.category ?? ''} className="space-y-2" data-tag-group>
+              {groups.length > 1 && (
+                <h2 className="px-4 text-headline text-foreground">{group.category ?? t('uncategorized')}</h2>
               )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <ManageGroup>
+                {group.tags.map((tag) => (
+                  <ManageRow
+                    key={tag.id}
+                    data-tag-row
+                    icon={<span className="size-3 rounded-full" style={{ backgroundColor: tag.color }} />}
+                    name={tag.name}
+                    title={tag.name}
+                    onOpen={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}
+                    menuLabel={t('actionsFor', { name: tag.name })}
+                    menu={
+                      <>
+                        <DropdownMenuItem onClick={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}>
+                          <Pencil className="size-4" />
+                          {t('editTag')}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-border" />
+                        <DropdownMenuItem variant="destructive" onClick={() => confirmDelete(tag)}>
+                          <Trash2 className="size-4" />
+                          {t('deleteTag')}
+                        </DropdownMenuItem>
+                      </>
+                    }
+                  />
+                ))}
+              </ManageGroup>
+            </section>
+          ))
+        )}
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <SettingsGroup title={t('tagsTitle')} footer={t('tagsDesc')}
+      action={loading ? undefined : (
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>
+          <Plus className="size-4" aria-hidden />
+          {t('addTag')}
+        </Button>
+      )}>
+      {loading ? (
+        <SettingsBlock><PageLoading rows={4} /></SettingsBlock>
+      ) : (
+        <>
+          {/* The tags themselves: a chip cloud grouped by category, not a form. */}
+          <SettingsBlock>
+            {tags.length > 0 ? (
+              <div className="space-y-3">
+                {groupTagsByCategory(tags).map((group, _, groups) => (
+                  <div key={group.category ?? ''} className="space-y-1.5">
+                    {groups.length > 1 && (
+                      <p className="text-xs font-semibold text-muted-foreground">
+                        {group.category ?? t('uncategorized')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {group.tags.map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="group inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors"
+                          style={{
+                            backgroundColor: `${tag.color}20`,
+                            color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))`,
+                            border: `1px solid ${tag.color}40`,
+                          }}
+                        >
+                          <span
+                            className="size-2 rounded-full"
+                            style={{ backgroundColor: tag.color }}
+                          />
+                          {tag.name}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditTag(tag);
+                              setEditCategory(tag.category ?? '');
+                            }}
+                            aria-label={t('editAria', { name: tag.name })}
+                            className="-m-1 ml-0 rounded-full p-1.5 opacity-70 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                          >
+                            <Pencil className="size-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => confirmDelete(tag)}
+                            aria-label={t('deleteAria', { name: tag.name })}
+                            className="-m-1 rounded-full p-1.5 opacity-70 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t('noTags')}
+              </p>
+            )}
+
+          </SettingsBlock>
+        </>
+      )}
+      {dialogs}
     </SettingsGroup>
   );
 }

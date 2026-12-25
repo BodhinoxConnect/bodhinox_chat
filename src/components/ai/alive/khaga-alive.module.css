@@ -1,0 +1,93 @@
+/* Khaga, alive (khaga-orb.tsx, khaga-mini.tsx, khaga-stage.tsx). */
+@property --khaga-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+/* The large 3D sun (a canvas drawn by khaga-3d.ts) over its own warm light and a soft shadow on the ground. */
+.orb { position: relative; display: block; aspect-ratio: 1; }
+.orb::before {
+  content: ''; position: absolute; inset: -14%; border-radius: 50%; opacity: var(--khaga-glow, .8);
+  background: radial-gradient(closest-side, rgb(255 150 50 / .42), rgb(255 120 30 / .16) 55%, transparent);
+}
+/* The shadow gets smaller and fainter as Khaga hops up. */
+.orb::after {
+  content: ''; position: absolute; left: 24%; right: 24%; bottom: -3.5%; height: 7%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(138 58 6 / .34), rgb(138 58 6 / .12) 55%, transparent);
+  opacity: calc(1 - var(--khaga-lift, 0)); scale: calc(1 - var(--khaga-lift, 0) * .5);
+}
+.body, .body canvas { position: absolute; display: block; }
+.body { z-index: 1; inset: -9.5%; pointer-events: none; }
+.body canvas { inset: 0; width: 100%; height: 100%; }
+
+/* The stage: no box round it; its light falls on the page. The drifting light is cut at the sides, so the page never scrolls sideways. */
+.stage { position: relative; isolation: isolate; overflow-x: clip; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pool {
+  position: absolute; z-index: -1; pointer-events: none; top: 20px; left: 50%; width: min(1080px, 100%); height: 430px; translate: -50% 0;
+  background:
+    radial-gradient(34% 44% at 38% 50%, rgb(255 138 40 / .20), rgb(255 138 40 / .07) 50%, transparent),
+    radial-gradient(36% 46% at 62% 52%, rgb(255 96 60 / .16), rgb(255 96 60 / .05) 50%, transparent),
+    radial-gradient(30% 32% at 50% 66%, rgb(255 176 60 / .14), transparent);
+  opacity: .22; transition: opacity 1.4s cubic-bezier(.32, .72, 0, 1); animation: drift 14s ease-in-out infinite alternate;
+}
+.stage[data-awake] .pool { opacity: 1; }
+.poke { width: 284px; margin: -52px 0 8px; border-radius: 50%; outline: none; cursor: pointer; transition: scale 420ms cubic-bezier(.34, 1.4, .5, 1); }
+.poke:active { scale: .94; }
+.poke:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+
+/* Its words arrive one after another, out of focus first. */
+.words { min-height: 2.5em; max-width: 24ch; font-size: 28px; line-height: 1.22; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+.words span { display: inline-block; white-space: pre; animation: word 520ms cubic-bezier(.2, .7, .2, 1) both; }
+
+/* The ask field: a capsule whose edge lights up while Khaga listens. */
+.ask { position: relative; width: 100%; max-width: 540px; border-radius: 999px; }
+.ask::before, .ask::after, .edge::after {
+  content: ''; position: absolute; inset: -1.5px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 420ms ease;
+  background: conic-gradient(from var(--khaga-turn), #ff8a1f, #ffd27a, #4fd8ff, #2f7bff, #9a4dff, #ff4f7b, #ff8a1f);
+}
+.ask::before { z-index: -1; filter: blur(16px); }
+.ask::after, .edge::after {
+  padding: 2px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+.ask:focus-within::before { opacity: .42; }
+.ask:focus-within::after { opacity: 1; }
+.ask:focus-within::before, .ask:focus-within::after { animation: turn 5s linear infinite; }
+/* The test chat while an answer is on its way. */
+.edge::after { inset: 0; z-index: 2; }
+.edge[data-thinking]::after { opacity: 1; animation: turn 2.4s linear infinite; }
+
+/* ---- Small Khaga ---- */
+.mini { position: relative; display: inline-block; flex-shrink: 0; width: 40px; height: 40px; }
+.flat { position: absolute; inset: 4%; width: 92%; height: 92%; }
+.mini :global(.khaga-sun) { transition: filter 700ms ease; }
+.mini :global(.khaga-sun-eyes) { animation-delay: var(--khaga-offset); }
+.mini[data-state='asleep'] :global(.khaga-sun) { animation: none; filter: brightness(.62) saturate(.8); }
+.mini[data-state='asleep'] :global(.khaga-sun-petals) { animation: none; scale: .88; }
+.mini[data-state='asleep'] :global(.khaga-sun-eyes) { animation: none; scale: 1 .14; }
+.mini[data-state='thinking'] :global(.khaga-sun-petals) { animation-duration: 3s; }
+.mini[data-state='thinking'] :global(.khaga-sun-eyes) { animation: look 1.6s ease-in-out infinite; }
+
+/* ---- Khaga on an agent's card (khaga-portrait.tsx): a still 3D picture that floats ---- */
+.portrait { position: relative; display: block; flex-shrink: 0; width: 88px; height: 88px; }
+.portrait::before {
+  content: ''; position: absolute; inset: -6%; border-radius: 50%; transition: opacity 600ms ease;
+  background: radial-gradient(closest-side, rgb(255 150 50 / .30), rgb(255 120 30 / .10) 60%, transparent);
+}
+.portrait[data-state='asleep']::before { opacity: 0; }
+.float { position: absolute; inset: 0; display: block; animation: float 6s ease-in-out var(--khaga-offset, 0s) infinite; }
+.portrait[data-state='asleep'] .float { animation-duration: 9s; }
+.portrait[data-state='thinking'] .float { animation-duration: 1.6s; }
+
+@keyframes float { 0%, 100% { translate: 0 1.5px; rotate: -2deg; } 50% { translate: 0 -2.5px; rotate: 2deg; } }
+@keyframes turn { to { --khaga-turn: 360deg; } }
+@keyframes look { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+@keyframes drift { from { transform: translateX(-3%) scale(.96); } to { transform: translateX(3%) scale(1.05); } }
+@keyframes word { from { opacity: 0; filter: blur(9px); transform: translateY(6px); } to { opacity: 1; filter: blur(0); transform: none; } }
+
+@media (max-width: 639px) {
+  .poke { width: 236px; margin: 4px 0 10px; }
+  .words { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pool, .float, .words span, .ask::before, .ask::after, .edge::after { animation: none !important; }
+  .poke, .mini :global(.khaga-sun) { transition: none; }
+  .mini :global(.khaga-sun-eyes) { animation: none !important; }
+}

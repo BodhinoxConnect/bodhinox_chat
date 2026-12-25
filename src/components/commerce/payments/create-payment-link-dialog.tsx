@@ -15,10 +15,10 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { useAuth } from "@/hooks/use-auth";
 import { isCurrencyCode, MoneyError, parseMoney } from "@/lib/commerce/money";
 import { canonicalAmount, moneyInputExample, moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
@@ -153,39 +153,36 @@ export function CreatePaymentLinkDialog({
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
-              <div>
-                <Label htmlFor="new-link-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount")}</Label>
-                <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={isCurrencyCode(currency) ? moneyInputExample(currency) : "499.00"} onChange={(e) => setAmount(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="new-link-currency" className="mb-1 block text-xs text-muted-foreground">{t("currency")}</Label>
-                <Input id="new-link-currency" value={currency} maxLength={3} className="font-mono uppercase"
-                  onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="new-link-description" className="mb-1 block text-xs text-muted-foreground">{t("description")}</Label>
-              <Input id="new-link-description" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} />
-            </div>
+          <FormRows>
+            <FormRow label={t("amount")} htmlFor="new-link-amount">
+              <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={isCurrencyCode(currency) ? moneyInputExample(currency) : "499.00"} className="w-40 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => setAmount(e.target.value)} />
+            </FormRow>
+            <FormRow label={t("currency")} htmlFor="new-link-currency">
+              <Input id="new-link-currency" value={currency} maxLength={3} className="w-20 border-transparent bg-card text-center uppercase"
+                onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
+            </FormRow>
+            <FormRow label={t("description")} htmlFor="new-link-description">
+              <Input id="new-link-description" value={description} maxLength={200} className="w-56 max-w-full border-transparent bg-card" onChange={(e) => setDescription(e.target.value)} />
+            </FormRow>
             {conversationId && (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={sendNow} onCheckedChange={(v) => setSendNow(v === true)} />
-                <span>{ts("sendNow")}</span>
-              </label>
+              <FormRow label={ts("sendNow")}>
+                <Switch aria-label={ts("sendNow")} checked={sendNow} onCheckedChange={setSendNow} />
+              </FormRow>
             )}
-          </div>
+          </FormRows>
         )}
         </div>
         <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           {created ? (
             <Button variant="outline" onClick={() => onOpenChange(false)}>{t("done")}</Button>
           ) : (
+            <>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
             <Button onClick={() => void submit()} disabled={busy || !amount.trim() || !/^[A-Z]{3}$/.test(currency) || !requestId}>
               {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("submit")}
             </Button>
+            </>
           )}
         </SheetFooter>
       </SheetContent>

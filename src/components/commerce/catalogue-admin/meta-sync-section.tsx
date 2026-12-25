@@ -70,10 +70,10 @@ export function MetaSyncSection({ canManage }: { canManage: boolean }) {
   const reason = (code: string | null) => (code && t.has(`reasons.${code}`) ? t(`reasons.${code}`) : t("reasons.generic"));
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-base font-semibold tracking-tight text-foreground">{t("title")}</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t("title")}</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">{t("description")}</p>
         </div>
         {view.connected && (
@@ -111,11 +111,11 @@ export function MetaSyncSection({ canManage }: { canManage: boolean }) {
             <div className="space-y-2">
               <h3 className="text-sm font-semibold text-foreground">{t("problems", { count: view.problems.length })}</h3>
               <p className="text-xs text-muted-foreground">{t("uncertainHint")}</p>
-              <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+              <ul className="divide-y divide-separator rounded-2xl border border-border text-sm">
                 {view.problems.map((p) => (
                   <li key={p.variant_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                     <StateBadge tone={TONES[p.status]}>{t(`statuses.${p.status}`)}</StateBadge>
-                    <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>
+                    <span className="text-xs text-muted-foreground">{p.sku}</span>
                     <span className="text-foreground">{p.product_name}</span>
                     <span className="text-xs text-muted-foreground">
                       {reason(p.error_code)}{p.error_detail ? ` (${t("metaCode", { code: p.error_detail })})` : ""}
@@ -134,7 +134,7 @@ export function MetaSyncSection({ canManage }: { canManage: boolean }) {
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-foreground">{t("products", { count: view.products.length })}</h3>
             {view.products.length === 0 ? <p className="text-sm text-muted-foreground">{t("noProducts")}</p> : (
-              <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+              <ul className="divide-y divide-separator rounded-2xl border border-border text-sm">
                 {view.products.map((p) => {
                   const covered = view.scope === "all" || p.selected;
                   return (

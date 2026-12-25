@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanWishlist, readWishlist, toggleWishlist, writeWishlist, WISHLIST_LIMIT } from './wishlist-store';
+import { cleanWishlist, markWishlistSent, readWishlist, toggleWishlist, unsentWishlist, writeWishlist, WISHLIST_LIMIT } from './wishlist-store';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -33,11 +33,29 @@ describe('the browser wishlist', () => {
     writeWishlist([]);
     expect(store.size).toBe(0);
   });
+  it('stays in the browser once a contact holds it, and gives each entry to one contact only', () => {
+    writeWishlist([A, B]);
+    expect(unsentWishlist()).toEqual([A, B]);
+    markWishlistSent([A]);
+    expect(readWishlist()).toEqual([A, B]);
+    // B was skipped (off sale), so only B is tried again; A never goes to the next contact.
+    expect(unsentWishlist()).toEqual([B]);
+    markWishlistSent([B]);
+    expect(unsentWishlist()).toEqual([]);
+    // Taken out and saved again: a new entry.
+    toggleWishlist(A);
+    toggleWishlist(A);
+    expect(unsentWishlist()).toEqual([A]);
+    writeWishlist([]);
+    expect(store.size).toBe(0);
+  });
   it('survives a corrupt stored value and blocked storage', () => {
     store.set('bodhinox-wishlist', '{not json');
     expect(readWishlist()).toEqual([]);
     vi.stubGlobal('window', { localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} }, dispatchEvent: () => true });
     writeWishlist([A]);
     expect(readWishlist()).toEqual([A]);
+    markWishlistSent([A]);
+    expect(unsentWishlist()).toEqual([]);
   });
 });

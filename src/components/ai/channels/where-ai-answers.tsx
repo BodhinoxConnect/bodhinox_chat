@@ -9,10 +9,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { Globe, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import { GROUP_SURFACE, ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
+import { ChannelBadge } from '@/components/inbox/channel-badge';
 import { Button } from '@/components/ui/button';
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import { GroupedList } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -21,8 +25,14 @@ import {
   accountState, accountStateText, agentCovers, BINDING_CHANNELS, coveringAgents, switchesBlocked,
   type AiChannelsView, type BindingChannel, type ChannelAccountView,
 } from '@/lib/ai/agent-accounts-view';
+import { cn } from '@/lib/utils';
 
 const SETTINGS_TAB: Record<BindingChannel, string> = { whatsapp: '/settings?tab=whatsapp', instagram: '/settings?tab=instagram' };
+/** A row with a 28px mark at its start; its hairline begins after the mark. */
+const ROW = cn(ROW_HAIRLINE, 'flex min-h-11 items-start gap-3 px-4 py-3 not-first:before:start-14');
+const ACTION = 'inline-flex min-h-11 items-center text-[13px] font-medium text-primary sm:min-h-8';
+/** The channel's own mark, drawn at the size of a list icon. */
+const MARK = 'size-7 justify-center rounded-[8px] p-0 [&_svg]:size-4';
 
 /** Loads the view once; `onChange` hears every fresh view (after a save too). */
 export function useAiChannels(onChange?: (view: AiChannelsView) => void) {
@@ -49,10 +59,10 @@ export function useAiChannels(onChange?: (view: AiChannelsView) => void) {
 }
 
 export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
-  /** Set inside the agent editor: the switches are this agent's. Unset: the whole workspace (Channels tab). */
+  /** Set inside the agent editor: the switches are this agent's. Unset: the whole workspace (Settings › AI channels). */
   agentId?: string;
   onChange?: (view: AiChannelsView) => void;
-  /** Opens AI → Setup (the "Not set up" action). */
+  /** Opens Settings › AI setup (the "Not set up" action). */
   onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio.where');
@@ -147,41 +157,50 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
       status = t(`state.${text.key}`, text.values);
     }
     const chosen = covering[0]?.id ?? realAgents.find((a) => a.is_default)?.id ?? realAgents[0]?.id ?? '';
-    const subtitle = (
-      <>
-        {account.detail && <span className="block truncate">{account.detail}</span>}
-        <span className="block truncate" data-testid="ai-account-status">{status}</span>
-        {account.channel === 'instagram' && account.needs_page && !disconnected && (
-          <span className="block whitespace-normal">
-            {t('needsPage')}{' '}
-            <Link className="font-medium text-primary underline-offset-2 hover:underline" href={SETTINGS_TAB.instagram}>{t('needsPageLink')}</Link>
-          </span>
-        )}
-      </>
-    );
+    const dot = disconnected || state.kind === 'not_set_up' || state.kind === 'no_agent' ? 'bg-amber-500'
+      : state.kind === 'on' && (!agent || (checked && agent.enabled)) ? 'bg-emerald-500' : 'bg-muted-foreground/40';
     return (
-      <GroupedListRow key={account.id} title={account.name} subtitle={subtitle}
-        trailing={(
-          <span className="flex items-center gap-2">
+      <div key={account.id} className={ROW}>
+        <ChannelBadge channel={account.channel} showWhatsApp compact className={MARK} />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-[1_1_10rem] break-words">
+            <span className="block text-body">{account.name}</span>
+            {account.detail && <span className="block text-footnote text-muted-foreground">{account.detail}</span>}
+            <span className="flex items-start gap-1.5 text-footnote text-muted-foreground">
+              <span aria-hidden className={cn('mt-[5px] size-2 shrink-0 rounded-full', dot)} />
+              <span className="min-w-0" data-testid="ai-account-status">{status}</span>
+            </span>
+            {account.channel === 'instagram' && account.needs_page && !disconnected && (
+              <span className="mt-1 block text-footnote text-muted-foreground">
+                {t('needsPage')}{' '}
+                <Link className="font-medium text-primary underline-offset-2 hover:underline" href={SETTINGS_TAB.instagram}>{t('needsPageLink')}</Link>
+              </span>
+            )}
+          </div>
+          <div className="ms-auto flex min-w-0 max-w-full items-center gap-3">
             {!agent && checked && agentOptions.length > 1 && (
-              <OptionSelect fit size="sm" value={chosen} options={agentOptions} disabled={disabled}
+              <OptionSelect fit size="sm" className="min-w-0 max-w-full" value={chosen} options={agentOptions} disabled={disabled}
                 aria-label={t('pickAgent', { name: account.name })}
                 onValueChange={(next) => { if (next && next !== chosen) void onSave(account, next); }} />
             )}
             <Switch checked={checked} disabled={disabled} aria-label={t('toggle', { name: account.name })}
               onCheckedChange={(on: boolean) => void onSave(account, on ? (agent?.id ?? chosen) : null)} />
-          </span>
-        )} />
+          </div>
+        </div>
+      </div>
     );
   };
 
   return (
     <div className="space-y-5">
       {blocked && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-group border border-separator bg-grouped-surface px-4 py-3 text-subhead" role="status">
-          <span>{t(`blocked.${blocked}`)}</span>
-          {blocked === 'not_set_up' && onOpenSetup && <Button type="button" size="sm" variant="outline" onClick={onOpenSetup}>{t('openSetup')}</Button>}
-          {blocked === 'plan' && <Link className="text-subhead font-medium text-primary" href="/settings?tab=plan">{t('seePlans')}</Link>}
+        <div className={cn(GROUP_SURFACE, 'flex items-start gap-3 px-4 py-3')} role="status">
+          <AppIcon icon={TriangleAlert} tone="orange" />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <span className="min-w-0 flex-[1_1_10rem] text-body">{t(`blocked.${blocked}`)}</span>
+            {blocked === 'not_set_up' && onOpenSetup && <Button type="button" size="sm" variant="outline" className="ms-auto min-h-11 sm:min-h-8" onClick={onOpenSetup}>{t('openSetup')}</Button>}
+            {blocked === 'plan' && <Link className={cn(ACTION, 'ms-auto')} href="/settings?tab=plan">{t('seePlans')}</Link>}
+          </div>
         </div>
       )}
       {BINDING_CHANNELS.map((channel) => {
@@ -189,33 +208,50 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
         if (channel === 'instagram' && !view.instagram_available && accounts.length === 0) {
           return (
             <GroupedList key={channel} header={t(channel)}>
-              <GroupedListRow title={t('instagramPlan')} trailing={<Link className="font-medium text-primary" href="/settings?tab=plan">{t('seePlans')}</Link>} />
+              <EmptyRow channel={channel} text={t('instagramPlan')}
+                action={<Link className={ACTION} href="/settings?tab=plan">{t('seePlans')}</Link>} />
             </GroupedList>
           );
         }
         return (
           <GroupedList key={channel} header={t(channel)}>
             {accounts.length ? accounts.map(row) : (
-              <GroupedListRow title={t(channel === 'whatsapp' ? 'noWhatsapp' : 'noInstagram')}
-                trailing={view.can_edit ? <Link className="font-medium text-primary" href={SETTINGS_TAB[channel]}>{t('connect')}</Link> : undefined} />
+              <EmptyRow channel={channel} text={t(channel === 'whatsapp' ? 'noWhatsapp' : 'noInstagram')}
+                action={view.can_edit ? <Link className={ACTION} href={SETTINGS_TAB[channel]}>{t('connect')}</Link> : null} />
             )}
           </GroupedList>
         );
       })}
       {!agent && onWebchat && view.webchat?.available && (
         <GroupedList header={t('webchat.title')}>
-          <GroupedListRow title={t('webchat.switch')}
-            subtitle={(
-              <span className="block whitespace-normal">
+          <div className={ROW}>
+            <AppIcon icon={Globe} tone="blue" />
+            <div className="min-w-0 flex-1">
+              <span className="block text-body">{t('webchat.switch')}</span>
+              <span className="block text-footnote text-muted-foreground">
                 {t('webchat.description')}{' '}
                 <Link className="font-medium text-primary underline-offset-2 hover:underline" href="/settings?tab=webchat">{t('webchat.settingsLink')}</Link>
               </span>
-            )}
-            trailing={<Switch checked={view.webchat.on} disabled={!view.can_edit || pending === 'webchat' || (blocked !== null && !view.webchat.on)}
-              aria-label={t('webchat.switch')} onCheckedChange={(on: boolean) => void onWebchat(on)} />} />
+            </div>
+            <Switch className="self-center" checked={view.webchat.on} disabled={!view.can_edit || pending === 'webchat' || (blocked !== null && !view.webchat.on)}
+              aria-label={t('webchat.switch')} onCheckedChange={(on: boolean) => void onWebchat(on)} />
+          </div>
         </GroupedList>
       )}
       <p className="px-4 text-footnote text-muted-foreground">{t(agent ? 'agentDefaultNote' : 'defaultNote')}</p>
+    </div>
+  );
+}
+
+/** A channel with nothing to switch: its mark, one line that says why, and at most one link. */
+function EmptyRow({ channel, text, action }: { channel: BindingChannel; text: string; action: React.ReactNode }) {
+  return (
+    <div className={cn(ROW, 'items-center')}>
+      <ChannelBadge channel={channel} showWhatsApp compact className={MARK} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+        <span className="min-w-0 text-body">{text}</span>
+        {action}
+      </div>
     </div>
   );
 }

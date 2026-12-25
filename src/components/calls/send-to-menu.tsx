@@ -39,8 +39,8 @@ export function TargetList({ targets, onPick }: { targets: Target[] | null | und
   );
 }
 
-export function SendToMenu({ callId, label, icon, disabled, testId, onPick }: {
-  callId: string; label: string; icon: React.ReactNode; disabled?: boolean; testId: string; onPick: (target: Target) => void;
+export function SendToMenu({ callId, label, icon, disabled, testId, className, onPick }: {
+  callId: string; label: string; icon: React.ReactNode; disabled?: boolean; testId: string; className?: string; onPick: (target: Target) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [targets, setTargets] = useState<Target[] | null | undefined>(undefined);
@@ -58,7 +58,7 @@ export function SendToMenu({ callId, label, icon, disabled, testId, onPick }: {
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={<Button variant="outline" size="sm" data-testid={testId} disabled={disabled} />}>{icon}{label}</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="outline" size="sm" className={className} data-testid={testId} disabled={disabled} />}>{icon}{label}</PopoverTrigger>
       <PopoverContent className="w-60 p-1.5" aria-label={label}>
         <TargetList targets={targets} onPick={(target) => { setOpen(false); onPick(target); }} />
       </PopoverContent>

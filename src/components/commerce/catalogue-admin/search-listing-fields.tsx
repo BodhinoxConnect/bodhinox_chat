@@ -40,9 +40,9 @@ export function searchListingValid(v: SearchListingValues): boolean {
   return (!p.slug || isShopSlug(p.slug)) && (p.seo_title ?? "").length <= SEO_TITLE_MAX && (p.seo_description ?? "").length <= SEO_DESCRIPTION_MAX;
 }
 
-export function SearchListingFields({ value, onChange, images, readOnly }: {
+export function SearchListingFields({ value, onChange, images, readOnly, hint, addressHint }: {
   value: SearchListingValues; onChange: (next: SearchListingValues) => void;
-  images: ShopProduct["images"]; readOnly: boolean;
+  images: ShopProduct["images"]; readOnly: boolean; /** In place of the product's own words. */ hint?: string; addressHint?: string;
 }) {
   const t = useTranslations("Commerce.catalogue.editor.searchListing");
   const set = (k: keyof SearchListingValues) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
@@ -50,22 +50,22 @@ export function SearchListingFields({ value, onChange, images, readOnly }: {
   const slugBad = !!slug && !isShopSlug(slug.toLowerCase());
   return (
     <div className="space-y-3">
-        <p className="text-xs text-muted-foreground">{t("hint")}</p>
+        <p className="text-xs text-muted-foreground">{hint ?? t("hint")}</p>
         <div className="space-y-1">
           <Label htmlFor="p-slug">{t("address")}</Label>
           <Input id="p-slug" value={value.slug} maxLength={60} readOnly={readOnly} onChange={set("slug")} placeholder={t("addressPlaceholder")}
             aria-invalid={slugBad} autoCapitalize="none" spellCheck={false} />
-          <p className={`text-xs ${slugBad ? "text-destructive" : "text-muted-foreground"}`}>{slugBad ? t("addressInvalid") : t("addressHint")}</p>
+          <p className={`text-xs ${slugBad ? "text-destructive" : "text-muted-foreground"}`}>{slugBad ? t("addressInvalid") : (addressHint ?? t("addressHint"))}</p>
         </div>
         <div className="space-y-1">
           <Label htmlFor="p-seo-title">{t("seoTitle")}</Label>
           <Input id="p-seo-title" value={value.seoTitle} maxLength={SEO_TITLE_MAX} readOnly={readOnly} onChange={set("seoTitle")} />
-          <p className="text-xs text-muted-foreground">{t("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>
+          {value.seoTitle.trim() && <p className="text-xs text-muted-foreground">{t("count", { count: value.seoTitle.trim().length, max: SEO_TITLE_MAX })}</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor="p-seo-desc">{t("seoDescription")}</Label>
           <Textarea id="p-seo-desc" rows={3} value={value.seoDescription} maxLength={SEO_DESCRIPTION_MAX} readOnly={readOnly} onChange={set("seoDescription")} />
-          <p className="text-xs text-muted-foreground">{t("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>
+          {value.seoDescription.trim() && <p className="text-xs text-muted-foreground">{t("count", { count: value.seoDescription.trim().length, max: SEO_DESCRIPTION_MAX })}</p>}
         </div>
         {images.length > 0 && (
           <div className="space-y-1">

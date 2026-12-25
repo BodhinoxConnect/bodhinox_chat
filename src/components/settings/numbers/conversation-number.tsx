@@ -55,7 +55,7 @@ export function ConversationNumberBadge({ conversation, numbers, className }: Co
   const label = number ? numberLabel(number, t) : t('picker.noNumber');
   return (
     <span
-      className={cn('text-muted-foreground inline-flex max-w-full min-w-0 items-center gap-1 text-[10px]', className)}
+      className={cn('text-muted-foreground inline-flex max-w-full min-w-0 items-center gap-1 text-xs', className)}
       title={t('picker.onNumber', { name: label })}
     >
       <Phone className="size-2.5 shrink-0" aria-hidden />

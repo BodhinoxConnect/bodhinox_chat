@@ -79,6 +79,8 @@ describe('calls report route', () => {
     expect(body.calls.series).toHaveLength(7);
     expect(body.calls.byHour.incoming).toHaveLength(24);
     expect(body.calls.byWeekday.missed).toHaveLength(7);
+    expect(body.calls.byWeekHour.incoming).toHaveLength(7);
+    expect(body.calls.byWeekHour.missed[0]).toHaveLength(24);
     expect(h.calls[0][0]).toBe(A);
     expect(h.calls[0][3]).toEqual({ whatsappConfigId: null });
   });

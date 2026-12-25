@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, Loader2, PackagePlus, RotateCcw, Truck, X } from "lucide-react";
+import { ExternalLink, FileText, Loader2, PackagePlus, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -207,14 +207,20 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
     }
   };
 
+  // A courier's own number stays; our codes are shown in words.
+  const failedLine = (key: "stateFailed" | "awbFailed", stored: string | null) => {
+    const code = stored?.replace(/^http_/, "") ?? "";
+    if (/^\d+$/.test(code)) return t(key, { code });
+    return t.has(`failedReasons.${code}`) ? t(`failedReasons.${code}`) : t("failedReasons.other");
+  };
   const stateLine = (s: OrderShipmentView): string | null => {
     if (s.create_state === "creating") return t("stateCreating");
     if (s.create_state === "unknown") return t("stateUnknown");
-    if (s.create_state === "failed") return t("stateFailed", { code: s.last_error_code ?? "" });
+    if (s.create_state === "failed") return failedLine("stateFailed", s.last_error_code);
     if (s.create_state === "cancelled") return t("stateCancelled");
     if (s.awb_state === "none" || s.awb_state === "assigning") return t("awbAssigning");
     if (s.awb_state === "unknown") return t("awbUnknown");
-    if (s.awb_state === "failed") return t("awbFailed", { code: s.last_error_code ?? "" });
+    if (s.awb_state === "failed") return failedLine("awbFailed", s.last_error_code);
     return null;
   };
   const statusLabel = (s: OrderShipmentView) =>
@@ -224,12 +230,8 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
   const shown = anyLive ? shipments.filter(isLive) : shipments.slice(0, 1);
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Truck className="h-4 w-4" />
-        {t("title")}
-        {shown.length > 1 && <Badge variant="outline">{t("parcels", { count: shown.length })}</Badge>}
-      </div>
+    <div className="space-y-3">
+      {shown.length > 1 && <p className="text-sm font-medium">{t("parcels", { count: shown.length })}</p>}
 
       {shown.map((shipment, index) => {
         const live = isLive(shipment);
@@ -255,8 +257,8 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
                 <dd className="font-mono">{shipment.awb}</dd>
                 {shipment.provider && shipment.provider !== "shiprocket" && (<><dt className="text-muted-foreground">{t("bookedWith")}</dt><dd>{shipment.provider === "delhivery" ? "Delhivery" : "Shipway"}</dd></>)}
                 {shipment.courier_name && (<><dt className="text-muted-foreground">{t("courier")}</dt><dd>{shipment.courier_name}</dd></>)}
-                <dt className="text-muted-foreground">{t("status")}</dt>
-                <dd>{statusLabel(shipment)}</dd>
+                {/* A live shipment's badge above already says this. */}
+                {!(live && shipment.awb_state === "assigned") && (<><dt className="text-muted-foreground">{t("status")}</dt><dd>{statusLabel(shipment)}</dd></>)}
               </dl>
             )}
             {shipment.awb_state === "assigned" && shipment.last_error_code === "pickup_failed" && (

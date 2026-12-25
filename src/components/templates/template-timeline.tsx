@@ -94,7 +94,7 @@ export function TemplateTimeline({ templateId }: { templateId: string }) {
                 title={format.dateTime(at, { dateStyle: 'medium', timeStyle: 'short' })}
                 className="text-xs text-muted-foreground"
               >
-                {format.relativeTime(at)}
+                {format.relativeTime(at, new Date())}
               </time>
             </div>
             {ev.reason && <p className="mt-1 text-sm">{ev.reason}</p>}

@@ -5,7 +5,7 @@
 // USAGE_ALERT_SETTINGS_ENABLED is off (404), for anyone who may not see it (403) or when it cannot be read.
 
 import { useEffect, useState } from 'react';
-import { Loader2, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { authFetch } from '@/lib/auth/client';
 import { formatMajor } from '@/lib/format/money';
+import { useSettingsDraft } from '../settings-draft';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
 
 const ENDPOINT = '/api/account/alert-settings/usage';
@@ -68,13 +69,12 @@ export async function saveUsageAlerts(draft: UsageAlertsDraft): Promise<UsageAle
   return response.ok ? json : ERROR_KEYS[json.code ?? ''] ?? 'failed';
 }
 
-export function UsageAlertsForm({ view, draft, error, saving, onChange, onSave }: {
+export function UsageAlertsForm({ view, draft, error, saving, onChange }: {
   view: UsageAlertsView;
   draft: UsageAlertsDraft;
   error: UsageAlertsError | null;
   saving: boolean;
   onChange: (next: Partial<UsageAlertsDraft>) => void;
-  onSave: () => void;
 }) {
   const t = useTranslations('UsageAlerts');
   const locale = useLocale();
@@ -160,12 +160,7 @@ export function UsageAlertsForm({ view, draft, error, saving, onChange, onSave }
         {problem('invalidAmount')}
       </SettingsBlock>
 
-      <SettingsBlock className="flex items-center justify-end gap-3">
-        {problem('failed', 'spendUnavailable')}
-        <Button className="min-h-11 sm:min-h-9" disabled={saving} onClick={onSave}>
-          {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('save')}
-        </Button>
-      </SettingsBlock>
+      {(error === 'failed' || error === 'spendUnavailable') && <SettingsBlock>{problem(error)}</SettingsBlock>}
     </SettingsGroup>
   );
 }
@@ -187,9 +182,8 @@ export function UsageAlertsCard() {
     return () => controller.abort();
   }, []);
 
-  if (!view || !draft) return null;
-
   const save = async () => {
+    if (!draft) return;
     setSaving(true);
     const result = await saveUsageAlerts(draft).catch((): UsageAlertsError => 'failed');
     setSaving(false);
@@ -203,7 +197,15 @@ export function UsageAlertsCard() {
     setDraft(usageAlertsDraft(result));
     toast.success(t('saved'));
   };
+  const saved = view && usageAlertsDraft(view);
+  useSettingsDraft('plan:alerts', {
+    dirty: JSON.stringify(draft) !== JSON.stringify(saved),
+    saving,
+    save,
+    discard: () => { setError(null); setDraft(saved); },
+  });
 
-  return <UsageAlertsForm view={view} draft={draft} error={error} saving={saving} onSave={() => void save()}
+  if (!view || !draft) return null;
+  return <UsageAlertsForm view={view} draft={draft} error={error} saving={saving}
     onChange={(next) => { setError(null); setDraft({ ...draft, ...next }); }} />;
 }

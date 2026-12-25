@@ -146,7 +146,7 @@ export function QuickReplyPicker({
                 return (
                   <li key={qr.id} role="presentation">
                     {heading && (
-                      <p role="presentation" className={cn("text-muted-foreground px-2.5 pb-1 text-[11px] font-semibold tracking-wide uppercase", index === 0 ? "pt-1" : "pt-3")}>{heading}</p>
+                      <p role="presentation" className={cn("text-muted-foreground px-2.5 pb-1 text-xs font-semibold", index === 0 ? "pt-1" : "pt-3")}>{heading}</p>
                     )}
                     <div
                       data-qr-index={index}

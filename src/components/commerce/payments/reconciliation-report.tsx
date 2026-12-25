@@ -13,12 +13,12 @@ import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney } from "@/lib/format/money";
 import { fetchReconciliation, type ReconciliationReport as Report } from "./customer-payments-api";
 import { PageLoading } from "@/components/ui/page-loading";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export function ReconciliationReport() {
   const t = useTranslations("Payments.reconciliation");
@@ -52,11 +52,11 @@ export function ReconciliationReport() {
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor="recon-from" className="mb-1 block text-xs text-muted-foreground">{t("from")}</Label>
-          <Input id="recon-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+          <DatePicker id="recon-from" label={t("from")} value={from} onChange={(v) => setFrom(v)} variant="field" className="w-40" />
         </div>
         <div>
           <Label htmlFor="recon-to" className="mb-1 block text-xs text-muted-foreground">{t("to")}</Label>
-          <Input id="recon-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+          <DatePicker id="recon-to" label={t("to")} value={to} onChange={(v) => setTo(v)} variant="field" className="w-40" />
         </div>
         <Button variant="outline" onClick={() => void load({ from, to })} disabled={loading || !from || !to}>{t("apply")}</Button>
       </div>
@@ -73,9 +73,9 @@ export function ReconciliationReport() {
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             {report.totals.length === 0 ? <p className="text-sm text-muted-foreground">{t("empty")}</p> : report.totals.map((total) => (
-              <div key={total.currency} className="rounded-xl border border-border p-4">
+              <div key={total.currency} className="rounded-2xl bg-muted/60 px-4 py-3">
                 <p className="text-xs text-muted-foreground">{t("net", { currency: total.currency })}</p>
-                <p className="text-xl font-semibold">{money(total.net_minor, total.currency)}</p>
+                <p className="text-xl font-semibold tabular-nums">{money(total.net_minor, total.currency)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("totals", { captured: money(total.captured_minor, total.currency), refunds: money(total.refunds_minor, total.currency) })}
                 </p>
@@ -88,20 +88,20 @@ export function ReconciliationReport() {
                 <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
                   <TableRow>
                     <TableHead>{t("colDay")}</TableHead>
-                    <TableHead>{t("colCaptured")}</TableHead>
-                    <TableHead>{t("colRefunds")}</TableHead>
-                    <TableHead>{t("colExternal")}</TableHead>
-                    <TableHead>{t("colNet")}</TableHead>
+                    <TableHead className="text-right">{t("colCaptured")}</TableHead>
+                    <TableHead className="text-right">{t("colRefunds")}</TableHead>
+                    <TableHead className="text-right">{t("colExternal")}</TableHead>
+                    <TableHead className="text-right">{t("colNet")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {report.days.map((d) => (
                     <TableRow key={`${d.day}:${d.currency}`}>
                       <TableCell className="whitespace-nowrap text-xs">{d.day}</TableCell>
-                      <TableCell>{money(d.captured_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.captured_count})</span></TableCell>
-                      <TableCell>{money(d.refunds_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.refunds_count})</span></TableCell>
-                      <TableCell>{money(d.external_refunds_minor, d.currency)}</TableCell>
-                      <TableCell className="font-medium">{money(d.net_minor, d.currency)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.captured_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.captured_count})</span></TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.refunds_minor, d.currency)} <span className="text-xs text-muted-foreground">({d.refunds_count})</span></TableCell>
+                      <TableCell className="text-right tabular-nums">{money(d.external_refunds_minor, d.currency)}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{money(d.net_minor, d.currency)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import { InlineError } from '@/components/ui/inline-error';
 import { toast } from 'sonner';
 import {
   Users,
@@ -23,7 +24,7 @@ import {
   FileText,
   Loader2,
   ArrowRight,
-  ArrowLeft,
+  ChevronLeft,
   ListFilter,
   List,
   X,
@@ -166,11 +167,17 @@ export function Step2SelectAudience({
   const [allLists, setLists] = useState<ListSummary[] | null>(null);
   const lists = allLists && pickableLists(allLists, [audience.listId]);
 
+  // The lists that could not be read, each on its own, so none of them looks like an empty one. Retry asks again.
+  const [failed, setFailed] = useState<Partial<Record<AudienceType, boolean>>>({});
+  const markFailed = useCallback((type: AudienceType, value: boolean) => setFailed((prev) => (!!prev[type] === value ? prev : { ...prev, [type]: value })), []);
+  const [attempt, setAttempt] = useState(0);
+  const loadError = (type: AudienceType) => <InlineError className="py-3" onRetry={() => { markFailed(type, false); setAttempt((n) => n + 1); }} />;
+
   // Lazy-load saved segments and lists only when that audience type is active.
   useEffect(() => {
-    if (audience.type === 'segment' && !segments) fetchSegments().then(setSegments).catch(() => setSegments([]));
-    if (audience.type === 'list' && !allLists) fetchLists().then(setLists).catch(() => setLists([]));
-  }, [audience.type, segments, allLists]);
+    if (audience.type === 'segment' && !segments) fetchSegments().then((rows) => { setSegments(rows); markFailed('segment', false); }).catch(() => markFailed('segment', true));
+    if (audience.type === 'list' && !allLists) fetchLists().then((rows) => { setLists(rows); markFailed('list', false); }).catch(() => markFailed('list', true));
+  }, [audience.type, segments, allLists, attempt, markFailed]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -226,14 +233,15 @@ export function Step2SelectAudience({
       setLoadingTags(true);
       try {
         const db = createClient();
-        const { data } = await db.from('tags').select('*').order('name');
-        setTags(data ?? []);
+        const { data, error } = await db.from('tags').select('*').order('name');
+        markFailed('tags', !!error);
+        if (!error) setTags(data ?? []);
       } finally {
         setLoadingTags(false);
       }
     }
     fetchTags();
-  }, []);
+  }, [attempt, markFailed]);
 
   // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
@@ -242,17 +250,18 @@ export function Step2SelectAudience({
       setLoadingFields(true);
       try {
         const db = createClient();
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_fields')
           .select('*')
           .order('field_name');
-        setCustomFields(data ?? []);
+        markFailed('custom_field', !!error);
+        if (!error) setCustomFields(data ?? []);
       } finally {
         setLoadingFields(false);
       }
     }
     fetchFields();
-  }, [audience.type]);
+  }, [audience.type, attempt, markFailed]);
 
   const fetchEstimatedCount = useCallback(async () => {
     setLoadingCount(true);
@@ -447,7 +456,7 @@ export function Step2SelectAudience({
               className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-colors duration-150 ${
                 isSelected
                   ? 'border-primary bg-primary/10'
-                  : 'border-border bg-card hover:bg-muted/60'
+                  : 'border-border hover:bg-muted/60'
               }`}
             >
               <div
@@ -471,11 +480,11 @@ export function Step2SelectAudience({
       </div>
 
       {audience.type === 'segment' && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <label htmlFor="audience-segment" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectSegment')}
           </label>
-          {segments === null ? (
+          {failed.segment ? loadError('segment') : segments === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : segments.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noSegments')}</p>
@@ -496,7 +505,7 @@ export function Step2SelectAudience({
       )}
 
       {pasteMode && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <label htmlFor="paste-numbers" className="block text-sm font-medium text-foreground">{t('selectAudience.paste.title')}</label>
           <Textarea
             id="paste-numbers"
@@ -529,11 +538,11 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'list' && !pasteMode && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <label htmlFor="audience-list" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectList')}
           </label>
-          {lists === null ? (
+          {failed.list ? loadError('list') : lists === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : lists.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noLists')}</p>
@@ -560,11 +569,11 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'tags' && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <p className="mb-3 text-sm font-medium text-foreground">{t('selectAudience.selectTags')}</p>
           {loadingTags ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : tags.length === 0 ? (
+          ) : failed.tags ? loadError('tags') : tags.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('selectAudience.noTagsFound')}
             </p>
@@ -574,9 +583,11 @@ export function Step2SelectAudience({
                 const isSelected = audience.tagIds?.includes(tag.id);
                 return (
                   <button
+                    type="button"
+                    aria-pressed={isSelected}
                     key={tag.id}
                     onClick={() => toggleTag(tag.id)}
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       isSelected
                         ? 'border-primary/30 bg-primary/10 text-primary'
                         : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -596,13 +607,13 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'custom_field' && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <p className="text-sm font-medium text-foreground">{t('selectAudience.method.customField')}</p>
           {loadingFields ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : customFields.length === 0 ? (
+          ) : failed.custom_field ? loadError('custom_field') : customFields.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t('selectAudience.errorLoadFields')}
+              {t('selectAudience.noFields')}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -636,7 +647,7 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'csv' && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div>
             <p className="text-sm font-medium text-foreground">
               {t('selectAudience.uploadCsv')}
@@ -725,14 +736,14 @@ export function Step2SelectAudience({
       )}
 
       {/* Exclude list — applies regardless of audience type */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         <div className="mb-3 flex items-center gap-2">
           <X className="h-4 w-4 text-red-600 dark:text-red-400" />
           <p className="text-sm font-medium text-foreground">
             {t('selectAudience.excludeTags')}
           </p>
         </div>
-        {tags.length === 0 ? (
+        {failed.tags ? loadError('tags') : tags.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t('selectAudience.noTagsFound')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -740,9 +751,11 @@ export function Step2SelectAudience({
               const isExcluded = audience.excludeTagIds?.includes(tag.id);
               return (
                 <button
+                  type="button"
+                  aria-pressed={isExcluded}
                   key={tag.id}
                   onClick={() => toggleExcludeTag(tag.id)}
-                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     isExcluded
                       ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                       : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -761,7 +774,7 @@ export function Step2SelectAudience({
       </div>
 
       {/* Frequency cap: applies to every audience type, in the count below and when sending. */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         <p id="skip-recent-label" className="text-sm font-medium text-foreground">{tc('sendControls.skipRecent')}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{tc('sendControls.skipRecentHint')}</p>
         <Select
@@ -780,7 +793,7 @@ export function Step2SelectAudience({
       </div>
 
       {/* Audience Summary */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         {loadingCount ? (
           <div className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -796,6 +809,8 @@ export function Step2SelectAudience({
               {channel === 'instagram' ? tc('wizard.instagramReach') : t('selectAudience.estimatedRecipients')}
             </span>
           </div>
+        ) : isValid ? (
+          <InlineError message={t('scheduleSend.reachFailed')} onRetry={() => void fetchEstimatedCount()} />
         ) : (
           <p className="text-xs text-muted-foreground">
             {t('selectAudience.selectTypeForEstimate')}
@@ -810,7 +825,7 @@ export function Step2SelectAudience({
           disabled={pasting}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button

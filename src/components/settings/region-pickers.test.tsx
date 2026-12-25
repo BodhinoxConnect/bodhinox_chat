@@ -43,6 +43,13 @@ const auth = { user: { id: 'u' }, profile: { full_name: 'A', email: 'a@example.t
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 const time = { formatWith: () => '', timeZone: 'UTC', format: () => '', setTimeZone: () => undefined };
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => time }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }));
+// Cards of their own under the form, tested apart.
+vi.mock('./add-workspace-card', () => ({ AddWorkspaceCard: () => null }));
+vi.mock('./email-test-card', () => ({ EmailTestCard: () => null }));
+vi.mock('./deals-settings', () => ({ CurrencyRow: () => null }));
+vi.mock('./privacy/delete-workspace-card', () => ({ DeleteWorkspaceRow: () => null }));
+vi.mock('./privacy/account-cards', () => ({ LeaveWorkspaceRow: () => null }));
 vi.mock('@/lib/data/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/auth/client', () => ({
   authFetch: async (url: string, init?: { method?: string; body?: string }) => {
@@ -60,6 +67,7 @@ vi.mock('@/lib/i18n/locale-client', () => ({
   syncLocale: async () => h.locale, saveLocale: vi.fn(), saveRegion: h.saveRegion,
 }));
 vi.mock('./settings-draft', () => ({
+  useUnsavedSections: () => new Set(),
   useSettingsDraft: (_section: string, draft: { save: () => Promise<boolean> }) => { h.save = draft.save; },
   useReloadWhenSaved: () => h.reload,
 }));

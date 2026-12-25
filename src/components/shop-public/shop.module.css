@@ -1,0 +1,380 @@
+/* The public shop's few styles that utility classes cannot say: heading size and case from the theme, the rhythm of the home
+   sections (space, full-bleed bands), the fade on scroll, the running text line, sliders, and the stack of floating controls.
+   Every size query is a container query on the shop's frame, so the builder's preview matches the live shop. */
+
+/* ---- Headings: the theme's font, size step and case ---- */
+.heading {
+  --k: var(--shop-heading-scale, 1);
+  --text-base: calc(1rem * var(--k));
+  --text-lg: calc(1.125rem * var(--k));
+  --text-xl: calc(1.25rem * var(--k));
+  --text-2xl: calc(1.5rem * var(--k));
+  --text-3xl: calc(1.875rem * var(--k));
+  --text-4xl: calc(2.25rem * var(--k));
+  --text-5xl: calc(3rem * var(--k));
+  --text-6xl: calc(3.75rem * var(--k));
+  font-family: var(--shop-font-heading);
+  text-transform: var(--shop-heading-case, none);
+  overflow-wrap: break-word;
+}
+
+/* ---- The shop's own sizes (design.text): the class of a level is on the frame when something of it is set ----
+   A level is told by the size its headings have anyway, so one that is larger than its neighbors stays so. A section's own heading size
+   still counts (--shop-heading-scale), and headings of a blank section keep the size chosen there. */
+.bodyText { font-size: var(--shop-body, revert-layer); line-height: var(--shop-body-leading, revert-layer); letter-spacing: var(--shop-body-spacing, revert-layer); }
+.bodyText .heading { letter-spacing: normal; }
+.bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner-low, 1));
+  line-height: var(--shop-banner-leading, revert-layer);
+  letter-spacing: var(--shop-banner-spacing, normal);
+  font-family: var(--shop-banner-font, var(--shop-font-heading));
+  text-transform: var(--shop-banner-case, var(--shop-heading-case, none));
+}
+.titleText h1.heading[class~='text-2xl'] {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-title-low, 1));
+  line-height: var(--shop-title-leading, revert-layer);
+  letter-spacing: var(--shop-title-spacing, normal);
+  font-family: var(--shop-title-font, var(--shop-font-heading));
+  text-transform: var(--shop-title-case, var(--shop-heading-case, none));
+}
+.sectionText h2.heading:is([class~='text-xl'], [class~='text-2xl']):not([class~='@2xl:text-4xl'], [class*='@3xl:text-']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-section-low, 1));
+  line-height: var(--shop-section-leading, revert-layer);
+  letter-spacing: var(--shop-section-spacing, normal);
+  font-family: var(--shop-section-font, var(--shop-font-heading));
+  text-transform: var(--shop-section-case, var(--shop-heading-case, none));
+}
+.smallText .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-small-low, 1));
+  line-height: var(--shop-small-leading, revert-layer);
+  letter-spacing: var(--shop-small-spacing, normal);
+  font-family: var(--shop-small-font, var(--shop-font-heading));
+  text-transform: var(--shop-small-case, var(--shop-heading-case, none));
+}
+/* The shop's font for small headings and the names on product cards (theme.font.sub); a level with a font of its own keeps that. */
+.subFont .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) { font-family: var(--shop-small-font, var(--shop-font-sub)); }
+.subFont [data-product-card] h3 { font-family: var(--shop-font-sub); }
+@container (min-width: 42rem) {
+  .bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner, 1)); }
+  .titleText h1.heading[class~='text-2xl'] { --k: calc(var(--shop-heading-scale, 1) * var(--shop-title, 1)); }
+  .sectionText h2.heading:is([class~='text-xl'], [class~='text-2xl']):not([class~='@2xl:text-4xl'], [class*='@3xl:text-']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-section, 1)); }
+  .smallText .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-small, 1)); }
+}
+
+/* ---- Marked text: paragraphs, lists and links in the words the owner wrote ---- */
+.rich { display: flex; flex-direction: column; gap: 0.9em; min-width: 0; overflow-wrap: break-word; }
+.rich ul, .rich ol { display: flex; flex-direction: column; gap: 0.3em; margin: 0; padding-left: 1.35em; text-align: start; }
+.rich ul { list-style: disc; }
+.rich ol { list-style: decimal; }
+.rich b, .rich strong { font-weight: 600; }
+.rich a { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* ---- Home sections ---- */
+.sections { --gap: 2rem; display: flex; flex-direction: column; }
+.sections[data-spacing='tight'] { --gap: 1.25rem; }
+.sections[data-spacing='roomy'] { --gap: 3rem; }
+@container (min-width: 42rem) {
+  .sections { --gap: 3rem; }
+  .sections[data-spacing='tight'] { --gap: 2rem; }
+  .sections[data-spacing='roomy'] { --gap: 4.75rem; }
+}
+
+.section { --own: var(--gap); min-width: 0; margin-block: calc(var(--own) / 2); }
+.section[data-space='none'] { --own: 0px; }
+.section[data-space='small'] { --own: calc(var(--gap) * 0.5); }
+.section[data-space='large'] { --own: calc(var(--gap) * 1.75); }
+@container (max-width: 47.99rem) {
+  .section[data-phone-space='none'] { --own: 0px; }
+  .section[data-phone-space='small'] { --own: calc(var(--gap) * 0.5); }
+  .section[data-phone-space='normal'] { --own: var(--gap); }
+  .section[data-phone-space='large'] { --own: calc(var(--gap) * 1.75); }
+}
+.section:empty { display: none; }
+.section:first-child { margin-top: 0; }
+.section:last-child { margin-bottom: 0; }
+
+/* A section with its own colors: a rounded panel at page width, a band from edge to edge at full width. */
+.painted {
+  padding: max(1rem, var(--own)) 1.25rem;
+  border-radius: var(--shop-radius);
+  background: var(--shop-bg);
+  color: var(--shop-text);
+}
+@container (min-width: 42rem) { .painted { padding-inline: 2.5rem; } }
+
+/* A section that draws its own box does not draw it again inside its own colors. */
+.painted .panel { padding: 0; background: none; box-shadow: none; }
+
+.full {
+  --inset: max(1rem, calc(50cqw - var(--shop-width, 72rem) / 2 + 1rem));
+  width: 100cqw;
+  margin-inline: calc(50% - 50cqw);
+  padding-inline: var(--inset);
+  border-radius: 0;
+}
+/* A section narrower than the page, in its middle. */
+.slim { width: 100%; max-width: 42rem; margin-inline: auto; }
+/* Pictures that run to the screen's edges; what is written on them stays at page width (.inset). */
+.bleed { padding: 0; }
+.bleed .round { border-radius: 0; }
+.bleed .inset { padding-inline: var(--inset); }
+.bleed .strip { margin-inline: 0; padding-inline: 0; padding-bottom: 0; gap: 0; }
+.bleed .slide { width: 100%; padding-inline: var(--inset); }
+.bleed .above { padding-top: max(1rem, var(--own)); }
+.bleed .below { padding-bottom: max(1rem, var(--own)); }
+
+/* Bands and edge-to-edge pictures touch each other, the header and the footer; plain sections keep a whole gap to them. */
+.flush { margin-block: 0; }
+.bleed[data-space='small'], .bleed[data-space='large'] { margin-block: calc(var(--own) / 2); }
+@container (max-width: 47.99rem) {
+  .bleed[data-phone-space='small'], .bleed[data-phone-space='large'] { margin-block: calc(var(--own) / 2); }
+  .bleed[data-phone-space='normal'] { margin-block: 0; }
+}
+.flush:first-child { margin-top: var(--shop-lead, 0px); }
+.flush:last-child { margin-bottom: var(--shop-tail, 0px); }
+.section:not(.flush):has(+ .flush) { margin-bottom: var(--own); }
+.flush + .section:not(.flush) { margin-top: var(--own); }
+
+/* ---- A section's own design (design.ts): each rule only for a section that has that field set ---- */
+/* An edge or a shadow around a plain section: it gets the room a colored one has. Around a banner it follows the banner. */
+.boxed { padding: max(1rem, var(--own)) 1.25rem; border-radius: var(--shop-radius); }
+@container (min-width: 42rem) { .boxed { padding-inline: 2.5rem; } }
+.boxed.full { padding-inline: var(--inset); border-radius: 0; }
+.hug { overflow: clip; border-radius: var(--shop-radius); }
+.section.cornered { border-radius: var(--corner); }
+.cornered:not(.painted, .boxed, .bleed) .round { border-radius: var(--corner); }
+.bleed.cornered { overflow: clip; }
+
+/* More room above and below, six tenths of it on phones: around what is inside, or inside a box that runs to the screen's edges. */
+.spaced, .within { --room-top: calc(var(--more-top) * 0.6); --room-bottom: calc(var(--more-bottom) * 0.6); }
+@container (min-width: 48rem) { .spaced, .within { --room-top: var(--more-top); --room-bottom: var(--more-bottom); } }
+.section.spaced { padding-top: calc(var(--base, 0px) + var(--room-top)); padding-bottom: calc(var(--base, 0px) + var(--room-bottom)); }
+.spaced.painted, .spaced.boxed { --base: max(1rem, var(--own)); }
+.spaced.bleed { --base: 0px; }
+.within > .round:not(.inset, a, span), .within > .inner > .round:not(.inset, a, span) { padding-block: var(--room-top) var(--room-bottom); }
+/* These have a padding of their own, so the room is an edge one can see the color through. */
+.within > .round:is(.inset, a, span), .within > .inner > .round:is(.inset, a, span) { border: 0 solid transparent; border-block-width: var(--room-top) var(--room-bottom); }
+.within .slide { padding-block: calc(1.5rem + var(--room-top)) calc(1.5rem + var(--room-bottom)); }
+@container (min-width: 42rem) { .within .slide { padding-block: calc(2.5rem + var(--room-top)) calc(2.5rem + var(--room-bottom)); } }
+
+.inner { width: 100%; min-width: 0; margin-inline: auto; }
+.section:has(> .inner:empty) { display: none; }
+.section[data-inner='medium']:not(.full) > .inner { max-width: 56rem; }
+.section[data-inner='narrow']:not(.full) > .inner { max-width: 40rem; }
+.full[data-inner='medium'] { --inset: max(1rem, calc(50cqw - 28rem)); }
+.full[data-inner='narrow'] { --inset: max(1rem, calc(50cqw - 20rem)); }
+
+/* A taller section: a banner fills it with its picture or color, with its words in the middle (or where the banner puts them). */
+.grows > .round:not(.inset, a, span) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.grows > div.inset { justify-content: center; }
+.grows > .round:is(a, span) { display: grid; align-items: center; }
+.grows .strip { height: 100%; }
+
+/* The picture behind a section. It is cut off without being something that scrolls, so its own movement can follow the page. */
+.pictured { position: relative; isolation: isolate; }
+.backing { position: absolute; inset: 0; z-index: -1; overflow: clip; border-radius: inherit; }
+/* On a color of the section's own, a banner, offer or announcement inside does not paint its color over it. */
+.backed > .round:is(.inset, a, span), .backed > .inner > .round:is(.inset, a, span) { background: none; box-shadow: none; color: inherit; }
+.worded > .round, .worded > .inner > .round, .worded .round .inset, .worded .slide { color: inherit; }
+
+/* A link to a section stops below the header, which stays on top of the page. */
+.anchor { scroll-margin-top: 5.5rem; }
+/* Phones can have a row of links under it. */
+@container (max-width: 47.99rem) {
+  .anchor { scroll-margin-top: calc(5.5rem + var(--shop-phone-links, 0px)); }
+  [data-header='minimal'] .anchor { scroll-margin-top: calc(8rem + var(--shop-phone-links, 0px)); }
+}
+@container (min-width: 48rem) { [data-header='centered'] .anchor { scroll-margin-top: 8.5rem; } }
+
+/* With a height of the shop's own; --shop-header is there when the header is measured, else this is the most it can be. */
+.ownBar[data-header] .anchor { scroll-margin-top: calc(var(--shop-header, max(var(--shop-bar, 5rem), var(--shop-logo, 0px) + 0.5rem) + 3rem) + 1.5rem); }
+@container (max-width: 47.99rem) { .ownBar[data-header] .anchor { scroll-margin-top: calc(var(--shop-header, max(var(--shop-bar, 5rem), var(--shop-logo, 0px) + 0.5rem) + 3rem + var(--shop-phone-links, 0px)) + 1.5rem); } }
+
+/* Headings larger or smaller than the shop's; a little less of it on phones, and a long word breaks before it leaves the screen. */
+.section[data-headings='small'] { --shop-heading-scale: 0.85; }
+.section[data-headings='large'] { --shop-heading-scale: 1.15; }
+.section[data-headings='huge'] { --shop-heading-scale: 1.3; }
+@container (min-width: 48rem) {
+  .section[data-headings='large'] { --shop-heading-scale: 1.25; }
+  .section[data-headings='huge'] { --shop-heading-scale: 1.5; }
+}
+.section[data-headings] .heading { overflow-wrap: anywhere; }
+
+/* ---- A block's own design (design.ts). Room and letters in pixels are smaller on phones; a long word breaks before it pushes the page ---- */
+.box, .px, .phonePx { overflow-wrap: anywhere; }
+@container (max-width: 47.99rem) { .phonePx { font-size: var(--phone-px); } }
+.pad { --room: calc(var(--pad) * 0.6); padding: calc(var(--pad-y, 0px) + var(--room)) calc(var(--pad-x, 0px) + var(--room)); }
+.lower { margin-top: calc(var(--above) * 0.6); }
+.tall { height: calc(var(--tall) * 0.6); }
+@container (min-width: 48rem) {
+  .px { font-size: var(--px); }
+  .pad { --room: var(--pad); }
+  .lower { margin-top: var(--above); }
+  .tall { height: var(--tall); }
+}
+/* Cut off at its corners, without becoming something that scrolls. */
+.clipped { overflow: clip; }
+.numbers { counter-reset: point; }
+.numbers > li { counter-increment: point; }
+.numbers > li::before { content: counter(point) '.'; flex: none; min-width: 1.25em; font-weight: 600; color: var(--mark, var(--shop-primary)); }
+/* The countdown's numbers go on a second line in a narrow column, and the block goes when its time has passed. */
+.clock [role='timer'] { flex-wrap: wrap; margin-top: 0; }
+.vanish:not(:has([role='timer'])) { display: none; }
+/* A column too narrow for two cards side by side shows one. */
+@container (max-width: 15rem) { .goods > div:not([class*=relative]) { grid-template-columns: minmax(0, 1fr); } }
+/* A slider in a narrow column keeps its arrows where there is no finger to swipe with. */
+@media (hover: hover) { .goods > div > button { display: grid; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift, .grow, .dim { transition: transform 0.25s ease, opacity 0.25s ease; }
+  .lift:hover { transform: translateY(-4px); }
+  /* Wide things grow less, so they never reach past the screen. */
+  .grow:hover { transform: scale(var(--grow, 1.02)); }
+  .dim:hover { opacity: 0.8; }
+}
+
+/* ---- How sections come into view: drawn by the browser alone. Without support, or with reduced motion, sections are simply there.
+   The theme's fade applies to every section that does not choose for itself. In the builder it plays once, when it is chosen. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .fade > .section:not(:first-child, [data-motion]) { animation-name: rise; }
+  .fade > .flush:not(:first-child, [data-motion]) { animation-name: appear; }
+  .section[data-motion='fade'] { animation-name: appear; }
+  .section[data-motion='up'] { animation-name: rise; }
+  .section[data-motion='zoom'] { animation-name: grow; }
+  .section[data-motion='left'] { animation-name: from-left; }
+  .section[data-motion='right'] { animation-name: from-right; }
+  .sections[data-preview] > .section { animation-duration: 0.7s; animation-timing-function: ease-out; }
+  .enter[data-enter='fade'] { animation-name: appear; }
+  .enter[data-enter='up'] { animation-name: rise; }
+  .enter[data-enter='zoom'] { animation-name: grow; }
+  .enter[data-enter='left'] { animation-name: from-left; }
+  .enter[data-enter='right'] { animation-name: from-right; }
+  .sections[data-preview] .enter { animation-duration: 0.7s; animation-timing-function: ease-out; }
+  /* The picture behind a section comes closer as the visitor scrolls past it, so nothing on the page moves by itself. */
+  .closer { animation-name: closer; }
+  .sections[data-preview] .closer { animation-duration: 8s; animation-timing-function: ease-in-out; animation-fill-mode: both; }
+  @supports (animation-timeline: view()) {
+    .sections:not([data-preview]) .closer { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: view(); }
+    .sections:not([data-preview]) > .section, .sections:not([data-preview]) .enter {
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes closer { to { transform: scale(1.15); } }
+@keyframes grow { from { opacity: 0; transform: scale(0.94); } }
+/* Sideways is a wipe, not a move, so a full-width section never widens the page. */
+@keyframes from-left { from { opacity: 0; clip-path: inset(0 100% 0 0); } }
+@keyframes from-right { from { opacity: 0; clip-path: inset(0 0 0 100%); } }
+
+/* ---- Product slider ---- */
+.slider {
+  display: flex;
+  gap: var(--between-low, 0.75rem);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.slider::-webkit-scrollbar { display: none; }
+.slider > * { flex: 0 0 44%; min-width: 0; scroll-snap-align: start; }
+[data-card='row'] .slider > * { flex-basis: 85%; }
+@container (min-width: 48rem) {
+  .slider { gap: var(--between, 1rem); }
+  .slider > *, [data-card='row'] .slider > * { flex-basis: calc((100% - (var(--cols) - 1) * var(--between, 1rem)) / var(--cols)); }
+}
+
+/* ---- Running line of text ---- */
+.marquee { position: relative; display: flex; overflow: hidden; }
+.run { display: flex; flex: none; min-width: 100%; align-items: center; justify-content: space-around; animation: run var(--dur, 30s) linear infinite; }
+.marquee:hover .run, .marquee:has(input:checked) .run { animation-play-state: paused; }
+.marquee:has(input:checked) .whenRunning, .marquee:not(:has(input:checked)) .whenStopped { display: none; }
+.marquee label:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: -4px; }
+@keyframes run { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .run { flex: 1 1 auto; flex-wrap: wrap; justify-content: center; animation: none !important; }
+  .run [data-again], .run[data-again], .marquee label { display: none; }
+}
+
+/* ---- Lookbook card: along the picture's edge on phones, beside its point on wide screens ---- */
+.card { position: absolute; z-index: 2; inset-inline: 0.75rem; bottom: 0.75rem; }
+.card[data-low] { top: 0.75rem; bottom: auto; }
+@container (min-width: 42rem) {
+  .card, .card[data-low] { inset: auto; top: var(--y); left: calc(var(--x) + 1.75rem); width: 17rem; transform: translateY(-20%); }
+  .card[data-right] { left: calc(var(--x) - 1.75rem); transform: translate(-100%, -20%); }
+  .card[data-low] { transform: translateY(-80%); }
+  .card[data-low][data-right] { transform: translate(-100%, -80%); }
+}
+
+/* ---- Floating controls: one zero-height strip on the screen's bottom edge (the frame's, in the preview) ---- */
+.floats { --lift: 1rem; position: fixed; right: 0; bottom: 0; left: 0; z-index: 30; height: 0; }
+.floats[data-in-frame] { position: sticky; }
+.lifted { position: absolute; bottom: var(--lift); }
+@container (max-width: 47.99rem) {
+  .floats[data-tabs] { --lift: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+/* While the product page's buy bar shows, it takes the tab bar's place and the round buttons sit above it. The bar is
+   of phones alone, of computers alone ("wide") or of "both". It measures its own height; the footer's room for it is in globals.css. */
+@media (max-width: 47.99rem) {
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .floats { --lift: calc(var(--shop-buy-bar, 4rem) + 1rem); }
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .tabs { display: none; }
+}
+@media (min-width: 48rem) {
+  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .floats { --lift: calc(var(--shop-buy-bar, 4rem) + 1rem); }
+}
+
+/* ---- Running line: letters drawn as outlines only ---- */
+.outline { -webkit-text-stroke: 0.04em currentColor; -webkit-text-fill-color: transparent; }
+
+/* ---- Shaped edges (shop-section-edges.ts cuts the shape): room as deep as the cut, so it takes nothing from what is inside.
+   An element, since the frame draws with the section's ::before. ---- */
+.edgeRoom { display: block; height: 32px; }
+
+/* ---- A slide with a video: its pause button goes to the top, away from the slideshow's own controls ---- */
+.filmed > button[data-preview-control] { top: 0.75rem; bottom: auto; }
+
+/* ---- A web form drawn in the shop's colors ---- */
+.form {
+  --card: var(--shop-surface);
+  --background: var(--shop-surface);
+  --popover: var(--shop-surface);
+  --foreground: var(--shop-text);
+  --popover-foreground: var(--shop-text);
+  --muted-foreground: color-mix(in srgb, var(--shop-text) 75%, transparent);
+  --primary: var(--shop-primary);
+  --primary-foreground: var(--shop-on-primary);
+  --border: color-mix(in srgb, var(--shop-text) 18%, transparent);
+  --input: color-mix(in srgb, var(--shop-text) 28%, transparent);
+  --ring: var(--shop-primary);
+  color: var(--shop-text);
+}
+
+/* ---- Names on the points of a lookbook ---- */
+.named button[data-item]::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: 11rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--shop-surface);
+  color: var(--shop-text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  translate: -50% 0;
+}
+.named button[data-item]:is(:hover, :focus-visible):not([aria-expanded='true'])::after { display: block; }
+.named:is([data-left~='0']) button[data-item='0']::after, .named:is([data-left~='1']) button[data-item='1']::after, .named:is([data-left~='2']) button[data-item='2']::after,
+.named:is([data-left~='3']) button[data-item='3']::after, .named:is([data-left~='4']) button[data-item='4']::after { left: 0; translate: none; }
+.named:is([data-right~='0']) button[data-item='0']::after, .named:is([data-right~='1']) button[data-item='1']::after, .named:is([data-right~='2']) button[data-item='2']::after,
+.named:is([data-right~='3']) button[data-item='3']::after, .named:is([data-right~='4']) button[data-item='4']::after { right: 0; left: auto; translate: none; }

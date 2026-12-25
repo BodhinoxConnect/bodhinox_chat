@@ -67,6 +67,8 @@ test.describe('a workspace region', () => {
     await page.goto('/settings?tab=profile');
     await expect(joined).toHaveText(/^\w+ \d{1,2}, \d{4}$/);
     expect(await regionCookie(page)).toBeUndefined();
+    // The page's own locale check has to be over: answered after the change below, it reloads and cancels the next goto.
+    await settled(page);
 
     // Changed elsewhere (an admin, another browser): the next load still has the old cookie and corrects itself.
     await setRegion('de-DE');

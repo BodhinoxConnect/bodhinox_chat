@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { Flame, ShieldAlert, Snowflake, Sun } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
+import { leadTemperature, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { cn } from '@/lib/utils';
 
 export interface LeadScoreEntry {
@@ -26,10 +27,14 @@ export interface LeadScoreEntry {
 
 const MAX_IDS = 100;
 
-/** The stored assessments of the given contacts, keyed by contact id (empty when unavailable). */
-export function useLeadScores(contactIds: readonly string[]): Record<string, LeadScoreEntry> {
+/**
+ * The stored assessments of the given contacts, keyed by contact id (empty when unavailable), and whether this member
+ * may use scores: only the server knows 'ai.assist' (a role can be restricted), so it is false until it has answered.
+ */
+export function useLeadScores(contactIds: readonly string[]): { scores: Record<string, LeadScoreEntry>; allowed: boolean } {
   const canUse = useCan('send-messages');
   const [scores, setScores] = useState<Record<string, LeadScoreEntry>>({});
+  const [allowed, setAllowed] = useState(false);
   const key = contactIds.slice(0, MAX_IDS).join(',');
   useEffect(() => {
     if (!canUse || !key) return;
@@ -37,6 +42,7 @@ export function useLeadScores(contactIds: readonly string[]): Record<string, Lea
     void (async () => {
       try {
         const res = await authFetch(`/api/ai/assess/contacts?ids=${encodeURIComponent(key)}`);
+        if (!cancelled && (res.ok || res.status === 403)) setAllowed(res.ok);
         if (!res.ok) return;
         const body = (await res.json()) as { assessments?: Record<string, LeadScoreEntry> };
         if (!cancelled) setScores(body.assessments ?? {});
@@ -46,12 +52,11 @@ export function useLeadScores(contactIds: readonly string[]): Record<string, Lea
     })();
     return () => { cancelled = true; };
   }, [canUse, key]);
-  return canUse && key ? scores : {};
+  return { scores: canUse && key ? scores : {}, allowed: canUse && allowed };
 }
 
-/** Khaga's lead temperature: hot from 70, warm from 40, cold below. Shared by the list chip and the panel ring. */
-export type LeadTemperature = 'hot' | 'warm' | 'cold';
-export const leadTemperature = (score: number): LeadTemperature => (score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold');
+export { leadTemperature, type LeadTemperature };
+/** The look of each temperature. Shared by the list chip and the panel ring. */
 export const TEMPERATURE_STYLE: Record<LeadTemperature, { chip: string; ring: string; icon: typeof Flame }> = {
   hot: { chip: 'bg-orange-500/12 text-orange-700 ring-orange-500/25 dark:text-orange-300', ring: '#f97316', icon: Flame },
   warm: { chip: 'bg-amber-400/15 text-amber-700 ring-amber-500/25 dark:text-amber-300', ring: '#f59e0b', icon: Sun },
@@ -75,7 +80,7 @@ export function LeadScoreCell({ entry }: { entry: LeadScoreEntry | undefined }) 
   return (
     <span
       data-lead-temperature={leadTemperature(entry.lead_score)}
-      className={cn('ms-2 inline-flex items-center gap-0.5 rounded-full py-0.5 pe-1.5 ps-1 align-middle text-[10px] font-semibold ring-1', temp.chip)}
+      className={cn('ms-2 inline-flex items-center gap-0.5 rounded-full py-0.5 pe-1.5 ps-1 align-middle text-xs font-semibold ring-1', temp.chip)}
       title={t('leadScoreTitle', { score: entry.lead_score, intent })}
       aria-label={t('leadScoreTitle', { score: entry.lead_score, intent })}
     >

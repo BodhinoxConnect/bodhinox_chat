@@ -82,7 +82,10 @@ export async function proxy(request: NextRequest) {
     if (shop) return shop;
   }
   const pathname = request.nextUrl.pathname;
-  const response = NextResponse.next();
+  // Which shop a page belongs to is said only below and in shop-host-proxy.ts, never by the visitor.
+  const claimed = request.headers.has('x-shop-handle');
+  if (claimed) request.headers.delete('x-shop-handle');
+  const response = claimed ? NextResponse.next({ request: { headers: new Headers(request.headers) } }) : NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
   if (isStaging()) {
@@ -147,7 +150,17 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/s/')) {
     if (!checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-    return response;
+    // The shop's not-found page gets no params from Next, so the handle goes along as a header; one sent by the client is overwritten.
+    const headers = new Headers(request.headers);
+    headers.set('x-shop-handle', pathname.split('/')[2].slice(0, 64));
+    // Only a shop's own address may name itself (shop-host-proxy.ts).
+    headers.delete('x-shop-domain');
+    const page = NextResponse.next({ request: { headers } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) page.headers.set(name, value);
+    }
+    return page;
   }
   // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. One address can be a whole edge of
   // visitors (requestIpKey), so over it nobody is refused: the route opens WhatsApp without counting, from a short cache.

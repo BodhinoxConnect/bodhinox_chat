@@ -31,7 +31,7 @@ export type StoreErrorCode =
   | 'too_many_open_orders' | 'free_order_limit' | 'cod_unavailable' | 'online_unavailable' | 'delivery_unavailable'
   // Public shop (store plan Phase 1)
   | 'handle_taken' | 'invalid_handle' | 'otp_unavailable' | 'otp_invalid' | 'otp_expired' | 'otp_locked' | 'whatsapp_order_unavailable'
-  | 'shop_not_set_up' | 'no_draft'
+  | 'shop_not_set_up' | 'no_draft' | 'other_shop'
   // Automatic discounts (store plan Phase 3)
   | 'auto_discount_limit'
   // Back-in-stock alerts (store plan Phase 3)
@@ -50,7 +50,9 @@ export type StoreErrorCode =
   // Shop insights (store plan Phase 8, batch 7)
   | 'redirect_invalid_from' | 'redirect_invalid_to' | 'redirect_same' | 'redirect_loop' | 'redirect_duplicate' | 'redirect_limit'
   // The shop's own web address (v1.4-f)
-  | 'invalid_domain' | 'domain_needs_subdomain' | 'domain_taken' | 'domain_exists';
+  | 'invalid_domain' | 'domain_needs_subdomain' | 'domain_taken' | 'domain_exists'
+  // Named drafts, preview links and planned publishing
+  | 'draft_limit' | 'preview_link_limit' | 'plan_limit' | 'plan_overlap';
 
 const STATUS: Partial<Record<StoreErrorCode, number>> = {
   not_found: 404, no_order: 404, contact_not_found: 404, conflict: 409, currency_locked: 409, coupon_code_taken: 409,
@@ -58,7 +60,7 @@ const STATUS: Partial<Record<StoreErrorCode, number>> = {
   checkout_disabled: 409, store_not_configured: 409, feature_unavailable: 403, contact_blocked: 409, outside_window: 409,
   number_unavailable: 409, too_many_open_orders: 409, free_order_limit: 409, cod_unavailable: 409, online_unavailable: 409, delivery_unavailable: 409, send_failed: 502, send_uncertain: 502, session_expired: 410,
   handle_taken: 409, otp_unavailable: 409, otp_expired: 410, otp_locked: 429, whatsapp_order_unavailable: 409,
-  shop_not_set_up: 409, no_draft: 409, auto_discount_limit: 409, in_stock: 409, signed_out: 401, address_limit: 409,
+  shop_not_set_up: 409, no_draft: 409, other_shop: 409, auto_discount_limit: 409, in_stock: 409, signed_out: 401, address_limit: 409,
   wrong_password: 403, password_required: 400,
   price_rule_limit: 409, store_credit_insufficient: 409, points_insufficient: 409,
   returns_unavailable: 409, return_window_closed: 409, return_line_open: 409, return_quantity: 409, exchange_unavailable: 409,
@@ -66,6 +68,7 @@ const STATUS: Partial<Record<StoreErrorCode, number>> = {
   email_not_connected: 409, campaign_locked: 409, no_recipients: 409, too_many_recipients: 409, sender_details_required: 409, affiliate_limit: 409,
   redirect_duplicate: 409, redirect_loop: 409, redirect_limit: 409,
   domain_taken: 409, domain_exists: 409,
+  draft_limit: 409, preview_link_limit: 409, plan_limit: 409, plan_overlap: 409,
 };
 
 export class StoreError extends Error {
@@ -171,7 +174,7 @@ export async function onlinePaymentReady(tx: TenantTransaction, accountId: strin
 
 export async function currencyInUse(tx: TenantTransaction, accountId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ used: boolean }[]>`SELECT
-      EXISTS (SELECT 1 FROM shop_variants WHERE account_id=${accountId}::uuid AND price_minor IS NOT NULL)
+      EXISTS (SELECT 1 FROM shop_variants WHERE account_id=${accountId}::uuid AND (price_minor IS NOT NULL OR cost_minor IS NOT NULL))
       OR EXISTS (SELECT 1 FROM shipping_rates WHERE account_id=${accountId}::uuid)
       OR EXISTS (SELECT 1 FROM coupons WHERE account_id=${accountId}::uuid
         AND (kind='fixed' OR min_subtotal_minor > 0 OR max_discount_minor IS NOT NULL))

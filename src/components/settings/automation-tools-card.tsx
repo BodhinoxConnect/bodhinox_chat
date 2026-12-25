@@ -14,7 +14,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import type { AutomationToolId, AutomationToolsData } from '@/lib/integrations/automation-tools/config';
 import { cn } from '@/lib/utils';
-import { SettingsPanelHead } from './settings-panel-head';
 
 /** The tools that get a ready-made app; the others connect with a webhook step and the API. */
 const APP_ICONS: Partial<Record<AutomationToolId, ComponentType<{ className?: string }>>> = { zapier: Zap, make: Workflow, n8n: Share2 };
@@ -48,7 +47,6 @@ export function AutomationToolsCard({ data, onOpenApiKeys }: { data: AutomationT
   };
   return (
     <section>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       <div className="space-y-4 rounded-group border border-separator bg-grouped-surface p-4">
         <ol className="list-decimal space-y-3 pl-5 text-sm text-foreground">
           <li>

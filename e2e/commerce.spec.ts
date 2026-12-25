@@ -98,9 +98,9 @@ test.describe('staff order journey', () => {
     const origin = new URL(baseURL as string).origin;
     await login(page, fixtures().users.owner);
     await page.goto(`/commerce/orders/${paidOrderId}`);
-    // The receipt is in the order's history, a closed section.
-    await page.getByRole('button', { name: 'History' }).click();
+    // The receipt is in the order's history, and every event there has a name in plain words.
     await expect(page.getByText(receiptNumber).first()).toBeVisible();
+    await expect(page.getByText('Payment received', { exact: true })).toBeVisible();
 
     expect((await staffPost(page, origin, `/api/commerce/orders/${paidOrderId}/dispatch`, { from: 'paid', tracking_note: 'E2E courier 42' })).status()).toBe(200);
     expect((await staffPost(page, origin, `/api/commerce/orders/${paidOrderId}/deliver`, { from: 'dispatched' })).status()).toBe(200);

@@ -105,3 +105,29 @@ export function useContactColumns(): [ReadonlySet<ContactColumn>, (column: Conta
   const toggle = useCallback((column: ContactColumn, on: boolean) => saveContactColumn(column, on), []);
   return [visible, toggle];
 }
+
+export type ContactsLayout = 'table' | 'list';
+const LAYOUT_KEY = 'contacts.layout.v1';
+
+function readLayout(): string | null {
+  try {
+    return window.localStorage.getItem(LAYOUT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Table (every detail in columns) or list with the open contact beside it; remembered in this browser. Table until the member picks. */
+export function useContactsLayout(): [ContactsLayout, (layout: ContactsLayout) => void] {
+  const raw = useSyncExternalStore(subscribe, readLayout, () => null);
+  const layout: ContactsLayout = raw === 'list' ? 'list' : 'table';
+  const choose = useCallback((next: ContactsLayout) => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Storage blocked: the page keeps its current layout.
+    }
+    listeners.forEach((listener) => listener());
+  }, []);
+  return [layout, choose];
+}

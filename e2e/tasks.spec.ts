@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
+import { pickTomorrow } from './ui';
 
 // TASKS_ON_LEADS_ENABLED is on in scripts/e2e-server.cjs; with it off the page and the tab are covered by unit tests.
 test('an agent adds a task with a reminder, opens it from its link and marks it done', async ({ page }, info) => {
@@ -12,23 +13,28 @@ test('an agent adds a task with a reminder, opens it from its link and marks it 
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByTestId('my-tasks')).toBeVisible();
 
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('button', { name: 'Add task' }).click();
   const form = page.getByTestId('task-form');
   await form.getByLabel('Title', { exact: true }).fill(title);
   await form.getByLabel('Note', { exact: true }).fill('Ask which size they need');
-  await form.getByLabel('Due date').fill('2099-01-15');
-  await form.getByLabel('Remind me on').fill('2099-01-14');
-  await form.getByLabel('Reminder time').fill('10:30');
+  const day = await pickTomorrow(page, 'Due date');
+  await pickTomorrow(page, 'Remind me on');
+  // The wheel: typed digits set the hour (the reminder starts at 9:00).
+  await form.getByRole('button', { name: /^Reminder time: / }).click();
+  await page.getByRole('spinbutton').first().press('8');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(form.getByRole('button', { name: /^Reminder time: 8:00/ })).toBeVisible();
   const created = page.waitForResponse((r) => r.url().endsWith('/api/tasks') && r.request().method() === 'POST');
   await form.getByRole('button', { name: 'Save' }).click();
   const { item } = (await (await created).json()) as { item: { id: string; due_at: string; remind_at: string } };
-  expect(item.due_at).toBe('2099-01-15T00:00:00.000Z');
+  expect(item.due_at).toBe(`${day}T00:00:00.000Z`);
 
   const upcoming = page.getByRole('region', { name: 'Upcoming' });
   await expect(upcoming.getByTestId('task-row').filter({ hasText: title })).toContainText('Ask which size they need');
 
   // Editing the note alone keeps the due day and the exact reminder.
-  await upcoming.getByTestId('task-row').filter({ hasText: title }).getByRole('button', { name: 'Edit task' }).click();
+  await upcoming.getByTestId('task-row').filter({ hasText: title }).locator('[aria-haspopup="menu"]').click();
+  await page.getByRole('menuitem', { name: 'Edit task' }).click();
   await form.getByLabel('Note', { exact: true }).fill('Size agreed');
   const edited = page.waitForResponse((r) => r.url().endsWith(`/api/tasks/${item.id}`) && r.request().method() === 'PATCH');
   await form.getByRole('button', { name: 'Save' }).click();

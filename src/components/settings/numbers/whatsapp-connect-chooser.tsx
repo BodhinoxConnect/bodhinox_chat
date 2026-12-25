@@ -50,11 +50,14 @@ export function runWhatsAppChoice(
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected, onAddManually, manualAllowed = false }: {
+export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manualAllowed = false, label }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
+  onPin: (pin: string) => void;
   onAddManually: () => void;
   /** The caller may connect with an access token (owners and platform admins; GET /api/whatsapp/numbers). */
   manualAllowed?: boolean;
+  /** The button text; "Add number" once a number is connected (the dialog keeps its own title). */
+  label?: string;
 }) {
   const t = useTranslations('whatsappNumbers.chooser');
   const [open, setOpen] = useState(false);
@@ -76,8 +79,8 @@ export function WhatsAppConnectChooser({ onConnected, onAddManually, manualAllow
 
   return (
     <>
-      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{t('title')}</Button>
-      <EmbeddedSignupButton canEdit onConnected={onConnected} openRef={startSignup} openBizAppRef={startBizApp} />
+      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{label ?? t('title')}</Button>
+      <EmbeddedSignupButton canEdit onConnected={onConnected} onPin={onPin} openRef={startSignup} openBizAppRef={startBizApp} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
           <DialogHeader>

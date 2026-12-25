@@ -1,27 +1,26 @@
 import { canEditSettings, canSendMessages, type AccountRole } from '@/lib/auth/roles';
 
-/**
- * The AI page's tabs, in order: the agents, what they know, where they answer,
- * what they used, the records, then setup (provider, helpers and the wizard).
- */
-export const AGENT_TABS = ['agents', 'knowledge', 'channels', 'usage', 'activity', 'setup'] as const;
+/** The Khaga AI page's tabs: the daily work. The set-once pages are in Settings (MOVED_TABS). */
+export const AGENT_TABS = ['agents', 'knowledge', 'activity', 'quality', 'learnings'] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 
-/** The sections inside the Activity tab, in order. */
-export const ACTIVITY_SECTIONS = ['quality', 'learnings', 'log'] as const;
-export type ActivitySection = (typeof ACTIVITY_SECTIONS)[number];
-
-/**
- * Old links keep working: /agents?tab=playground opens the agent list (each
- * agent has its test chat); Quality and Learnings are sections of the Activity
- * tab; Assistant features moved into Setup.
- */
+/** Old links keep working: /agents?tab=playground opens the agent list (each agent has its test chat). */
 const LEGACY_TABS: Record<string, AgentTab> = {
   playground: 'agents',
-  quality: 'activity',
-  learnings: 'activity',
-  features: 'setup',
 };
+
+/** Tabs that moved to Settings, and the settings section each one is now. Saved notifications still link the old way. */
+const MOVED_TABS: Record<string, string> = {
+  setup: 'ai-setup',
+  features: 'ai',
+  channels: 'ai-channels',
+  usage: 'ai-usage',
+};
+
+/** Where an old ?tab= link to a moved page goes, or null. */
+export function movedTabHref(value: string | null): string | null {
+  return value && Object.hasOwn(MOVED_TABS, value) ? `/settings?tab=${MOVED_TABS[value]}` : null;
+}
 
 /** The tab a ?tab= value asks for, or null. */
 export function requestedTab(value: string | null): AgentTab | null {
@@ -30,27 +29,14 @@ export function requestedTab(value: string | null): AgentTab | null {
   return LEGACY_TABS[value] ?? null;
 }
 
-/** The Activity section an old ?tab=quality|learnings link meant, or null. */
-export function requestedActivitySection(value: string | null): ActivitySection | null {
-  return value === 'quality' || value === 'learnings' ? value : null;
-}
-
 /**
- * The Activity sections a role sees. Quality and the activity log are for
- * admins and owners (they hold customer text); Learnings for anyone who can
- * send messages.
+ * The tabs a role sees, in order. Quality and the activity log are for admins
+ * and owners (they hold customer text); Learnings for anyone who can send messages.
  */
-export function visibleActivitySections(role: AccountRole | null): ActivitySection[] {
-  if (role === null) return [];
-  return ACTIVITY_SECTIONS.filter((section) =>
-    section === 'learnings' ? canSendMessages(role) : canEditSettings(role));
-}
-
-/** The AI tabs a role sees, in order. Usage is for admins and owners (the usage log's read policy). */
 export function visibleAgentTabs(role: AccountRole | null): AgentTab[] {
   return AGENT_TABS.filter((tab) => {
-    if (tab === 'usage') return role !== null && canEditSettings(role);
-    if (tab === 'activity') return visibleActivitySections(role).length > 0;
+    if (tab === 'learnings') return role !== null && canSendMessages(role);
+    if (tab === 'quality' || tab === 'activity') return role !== null && canEditSettings(role);
     return true;
   });
 }

@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-react';
+import { ChevronLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
@@ -30,6 +30,7 @@ import {
   templateSendNeeds,
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
+import { DatePicker } from '@/components/ui/date-picker';
 
 type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
 
@@ -274,7 +275,7 @@ export function Step3Personalize({
       </div>
 
       {mediaHeaderType && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <div className="mb-3 flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.headerImage')}</p>
@@ -332,9 +333,6 @@ export function Step3Personalize({
             placeholder={t('personalize.imageUrlPlaceholder')}
             className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
           />
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            {t('personalize.headerImageDesc')}
-          </p>
           {mediaHeaderType === 'image' &&
             headerMediaError === null &&
             headerMediaUrl.trim() && (
@@ -357,7 +355,7 @@ export function Step3Personalize({
       )}
 
       {needs.location && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.locationTitle')}</p>
@@ -388,7 +386,7 @@ export function Step3Personalize({
       )}
 
       {(needs.offerExpiration || needs.couponButtons.length > 0) && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex items-center gap-2">
             <TicketPercent className="h-4 w-4 text-primary" />
             <p className="text-sm font-medium text-foreground">{t('personalize.offerTitle')}</p>
@@ -396,7 +394,7 @@ export function Step3Personalize({
           {needs.offerExpiration && (
             <div>
               <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')} ({zoneShort})</label>
-              <Input id="campaign-offer-ends" type="datetime-local" value={offerEnds} onChange={(e) => changeOfferEnds(e.target.value)} className="border-border bg-muted text-foreground" />
+              <DatePicker id="campaign-offer-ends" time label={t('personalize.offerEnds')} value={offerEnds} onChange={(v) => changeOfferEnds(v)} variant="field" />
               <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.offerEndsDesc')}</p>
               {offerError && (
                 <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
@@ -423,7 +421,7 @@ export function Step3Personalize({
       )}
 
       {slots.length === 0 && !mediaHeaderType ? (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-xl border border-border p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t('personalize.noPreview')}
           </p>
@@ -436,7 +434,7 @@ export function Step3Personalize({
             return (
               <div
                 key={key}
-                className="rounded-xl border border-border bg-card p-4"
+                className="rounded-xl border border-border p-4"
               >
                 <div className="mb-3 flex items-center gap-2">
                   <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-mono font-medium text-primary">
@@ -593,7 +591,7 @@ export function Step3Personalize({
       )}
 
       {tracked && (
-        <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-1.5 rounded-xl border border-border p-4">
           <label htmlFor="tracked-url" className="block text-sm font-medium text-foreground">{t('personalize.trackedUrl')}</label>
           <Input
             id="tracked-url"
@@ -648,7 +646,7 @@ export function Step3Personalize({
           onClick={onBack}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button
