@@ -466,6 +466,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       expect(await whereIsSecret()).toEqual([]);
       if (action === 'clear') continue;
       const keep = await chat();
+      await q("UPDATE contacts SET phone=(SELECT regexp_replace(phone,'^91','910') FROM contacts WHERE id=$2) WHERE id=$1", [c.contactId, keep.contactId]);
       await q('DELETE FROM jobs WHERE tenant_id=$1', [A]);
       await mergeContacts(asAdmin, keep.contactId, c.contactId);
       expect(await listed()).toEqual(keys.map(() => [keep.contactId, null]));
