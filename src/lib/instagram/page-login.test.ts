@@ -10,7 +10,10 @@ const conn = vi.hoisted(() => ({
   saveConnection: vi.fn(), ownerOf: vi.fn(), asWorker: vi.fn(), requireEntitled: vi.fn(), requireRoomUnlessHeld: vi.fn(),
 }));
 vi.mock('./connection', async (original) => ({ ...(await original<typeof import('./connection')>()), ...conn }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: async () => [], $executeRaw: async () => 1 }),
+}));
 
 import { signInstagramState } from './connection';
 import { InstagramError } from './errors';
@@ -214,8 +217,9 @@ describe('when enabled', () => {
       meta();
       const result = await connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' });
       expect(result.instagramAccountId).toBe('44444444-4444-4444-8444-444444444444');
-      const subscribe = fetchMock.mock.calls.find(([url]) => String(url).includes('/subscribed_apps'))!;
+      const subscribe = fetchMock.mock.calls.find(([url, init]) => String(url).includes('/subscribed_apps') && (init as RequestInit).method === 'POST')!;
       expect(String(subscribe[0])).toContain('/501/subscribed_apps');
+      expect(new URL(String(subscribe[0])).searchParams.get('subscribed_fields')).toBe('messages,messaging_postbacks');
       expect((subscribe[1] as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${PAGE_TOKEN}` });
       const save = conn.saveConnection.mock.calls[0];
       expect(save[0]).toEqual(admin);

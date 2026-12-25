@@ -24,6 +24,7 @@
 // is subscribed to that Page), then saveConnection with kind 'unified',
 // the encrypted token, client_business_id and config_id. The token never
 // reaches a browser API, a URL or a log.
+import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
@@ -36,7 +37,7 @@ import {
 import { InstagramError } from './errors';
 import {
   buildUnifiedLoginUrl, exchangeUnifiedCode, getClientBusinessId, inspectUnifiedToken, listAssignedInstagramAccounts,
-  linkedPage, onConnection, scopesFromUnifiedPermissions, subscribe, subscribePage, unsubscribe, unsubscribePage, UNIFIED_PAGE_FIELDS,
+  linkedPage, onConnection, scopesFromUnifiedPermissions, subscribe, unsubscribe,
   type AssignedInstagramAccount, type FacebookPageLink,
 } from './graph';
 
@@ -311,7 +312,7 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
       step = 'linked_page';
       page = await linkedPage(grant.token, account.id);
       step = 'subscribe_page';
-      if (page) await subscribePage(page.pageId, page.pageToken, UNIFIED_PAGE_FIELDS);
+      if (page) await subscribePageFor(actor.accountId, page, 'unified');
     } catch (error) {
       if (subscribed) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
       const failure = metaFailure(error);
@@ -335,7 +336,7 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
     configId: grant.configId,
     release: async () => {
       await onConnection('unified', () => unsubscribe(account.id, grant.token));
-      if (linked) await unsubscribePage(linked.pageId, linked.pageToken);
+      if (linked) await releasePageFor(actor.accountId, linked, 'instagram');
     },
   });
 }

@@ -6,10 +6,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encrypt } from '@/lib/whatsapp/encryption';
 
-const graph = vi.hoisted(() => ({ getMe: vi.fn(), refreshToken: vi.fn(), unsubscribe: vi.fn(), unsubscribePage: vi.fn() }));
+const graph = vi.hoisted(() => ({ getMe: vi.fn(), refreshToken: vi.fn(), unsubscribe: vi.fn() }));
+const page = vi.hoisted(() => ({ releasePageFor: vi.fn(), subscribePageFor: vi.fn() }));
 const db = vi.hoisted(() => ({ withTenant: vi.fn(), rows: {} as Record<string, unknown[]>, executed: [] as unknown[][], queried: [] as string[] }));
 
 vi.mock('./graph', async (original) => ({ ...(await original<typeof import('./graph')>()), ...graph }));
+vi.mock('@/lib/meta/page-subscription', () => page);
 vi.mock('@/lib/db/tenant', () => ({ withTenant: db.withTenant }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/payments/ledger', () => ({ auditTx: vi.fn() }));
@@ -65,7 +67,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   enable();
   for (const fn of Object.values(graph)) fn.mockReset();
-  graph.unsubscribePage.mockResolvedValue(undefined);
+  page.releasePageFor.mockReset().mockResolvedValue(undefined);
   graph.unsubscribe.mockResolvedValue(undefined);
   db.withTenant.mockReset();
   db.executed = [];
@@ -145,14 +147,14 @@ describe('disconnect', () => {
   it('removes the Page subscription for a Page connection and the account subscription otherwise', async () => {
     route({ secret: [secretRow('facebook_page')] });
     await disconnect(admin, IG).catch(() => undefined);
-    expect(graph.unsubscribePage).toHaveBeenCalledWith('501', PAGE_TOKEN);
+    expect(page.releasePageFor).toHaveBeenCalledWith(ACCOUNT, { pageId: '501', pageToken: PAGE_TOKEN }, 'instagram', IG);
     expect(graph.unsubscribe).not.toHaveBeenCalled();
 
-    graph.unsubscribePage.mockClear();
+    page.releasePageFor.mockClear();
     route({ secret: [secretRow('instagram_login')] });
     await disconnect(admin, IG).catch(() => undefined);
     expect(graph.unsubscribe).toHaveBeenCalledWith(IG_USER, PAGE_TOKEN);
-    expect(graph.unsubscribePage).not.toHaveBeenCalled();
+    expect(page.releasePageFor).not.toHaveBeenCalled();
   });
 
   it('removes a Unified Login subscription on graph.facebook.com, then clears the token', async () => {

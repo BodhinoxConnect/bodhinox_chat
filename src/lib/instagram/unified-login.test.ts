@@ -12,7 +12,10 @@ const conn = vi.hoisted(() => ({
   saveConnection: vi.fn(), ownerOf: vi.fn(), asWorker: vi.fn(), requireEntitled: vi.fn(), requireRoomUnlessHeld: vi.fn(),
 }));
 vi.mock('./connection', async (original) => ({ ...(await original<typeof import('./connection')>()), ...conn }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: async () => [], $executeRaw: async () => 1 }),
+}));
 
 import { signInstagramState, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
@@ -246,7 +249,8 @@ describe('callback', () => {
       { id: PAGE, name: 'Shop', access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A, username: 'shop' } },
     ] });
     await callback(goodState());
-    const pageCall = fetchMock.mock.calls.find(([url]) => String(url).includes(`/${PAGE}/subscribed_apps`)) as [string, RequestInit];
+    const pageCall = fetchMock.mock.calls.find(([url, init]) => String(url).includes(`/${PAGE}/subscribed_apps`)
+      && (init as RequestInit).method === 'POST') as [string, RequestInit];
     expect(pageCall[1].method).toBe('POST');
     expect(new URL(pageCall[0]).searchParams.get('subscribed_fields')).toBe('feed');
     expect((pageCall[1].headers as Record<string, string>).Authorization).toBe(`Bearer ${PAGE_TOKEN}`);

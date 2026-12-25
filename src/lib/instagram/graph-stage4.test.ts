@@ -18,6 +18,7 @@ import {
   onConnection,
   sendText,
   subscribePage,
+  pageSubscribedFields,
   unsubscribePage,
 } from './graph';
 
@@ -132,6 +133,24 @@ describe('Facebook Page login', () => {
     expect(sent.url.searchParams.get('fields')).toBe('id,name,access_token,instagram_business_account{id,username}');
     expect(sent.headers.Authorization).toBe(`Bearer ${USER_TOKEN}`);
     expect(sent.url.toString()).not.toContain(USER_TOKEN);
+  });
+
+  it('reads only our own app from the Page subscription, and says when the answer does not tell', async () => {
+    vi.stubEnv('META_APP_ID', '900');
+    const read = (body: unknown) => { fetchMock.mockResolvedValueOnce(json(body)); return pageSubscribedFields('100', PAGE_TOKEN); };
+    expect(await read({ data: [{ id: '901', subscribed_fields: ['messages'] }, { id: '900', name: 'Ours', subscribed_fields: ['leadgen', 'feed', 7, 'x y'] }] }))
+      .toEqual(['leadgen', 'feed']);
+    expect(call(0).init.method).toBe('GET');
+    expect(call(0).url.pathname).toBe(`/${INSTAGRAM_GRAPH_VERSION}/100/subscribed_apps`);
+    expect(call(0).headers.Authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+    expect(await read({ data: [{ id: '901', subscribed_fields: ['messages'] }] })).toEqual([]);
+    // Our app is there without its fields, or the answer has another shape.
+    expect(await read({ data: [{ id: '900', name: 'Ours' }] })).toBeNull();
+    expect(await read({ success: true })).toBeNull();
+    vi.stubEnv('META_APP_ID', '');
+    vi.stubEnv('NEXT_PUBLIC_META_APP_ID', '');
+    expect(await read({ data: [{ id: '900', subscribed_fields: ['feed'] }] })).toBeNull();
+    vi.unstubAllEnvs();
   });
 
   it('subscribes and unsubscribes a Page with the Page token in the header', async () => {
