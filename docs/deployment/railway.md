@@ -2640,3 +2640,11 @@ Store builder release (V1 redesign, part 8):
 - **Worker:** the job `shop.theme_plan` publishes planned designs. Deploy web and worker together. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live. One without an end is marked failed when it is more than 24 hours late, or when a later plan has gone live already; a way back still runs late. A step whose job used up its attempts is put back in the queue once an hour, until 14 days after its time.
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
+
+Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default off.
+
+- **Off (default):** `POST /api/inbox/link-preview` answers 404 and replies are sent to WhatsApp exactly as before.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it.
+- **Check:** send a reply with a link and `link_preview: true` to a test number: WhatsApp shows the preview. Only a real number can prove this.
+- **Watch:** nothing new is logged; links and pages are never stored.
+- **Rollback:** unset it on Bodhinox-Web.
