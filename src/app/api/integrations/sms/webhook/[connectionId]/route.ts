@@ -2,14 +2,13 @@
 // The address is signed by us per SMS (src/lib/sms/reports.ts) and checked first, without the database. Answered only after the report is
 // queued; 503 lets the provider try again. 404 while SMS_ENABLED is off.
 import { UUID_RE } from '@/lib/contacts/profile';
-import { checkRateLimit, clientIpOf, rateLimitResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { smsEnabled } from '@/lib/sms/config';
 import { queueSmsReport, readReportFields, smsReportSigned } from '@/lib/sms/reports';
 
 export const runtime = 'nodejs';
 const MAX_BYTES = 32 * 1024;
-/** Per address only what is not signed counts (the provider reports for every workspace from few addresses); per connection only what is. */
-const PER_ADDRESS = { limit: 6000, windowMs: 60_000 };
+/** Only signed reports are counted: an unsigned one is refused without the database. */
 const PER_CONNECTION = { limit: 1200, windowMs: 60_000 };
 
 export async function POST(request: Request, { params }: { params: Promise<{ connectionId: string }> }) {
@@ -18,10 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ con
   try {
     const query = new URL(request.url).searchParams;
     const messageId = query.get('m');
-    if (!messageId || !smsReportSigned(connectionId, messageId, query.get('s'))) {
-      const byAddress = await checkRateLimit(`smsReport:ip:${clientIpOf(request)}`, PER_ADDRESS);
-      return byAddress.success ? Response.json({ error: 'Invalid signature' }, { status: 401 }) : rateLimitResponse(byAddress);
-    }
+    if (!messageId || !smsReportSigned(connectionId, messageId, query.get('s'))) return Response.json({ error: 'Invalid signature' }, { status: 401 });
     const byConnection = await checkRateLimit(`smsReport:${connectionId.toLowerCase()}`, PER_CONNECTION);
     if (!byConnection.success) return rateLimitResponse(byConnection);
     if (Number(request.headers.get('content-length')) > MAX_BYTES) return new Response('Payload too large', { status: 413 });
