@@ -5,7 +5,8 @@
 // pending row; listChoices offers the
 // ad accounts and Pages that token can see; finishConnection activates the
 // chosen pair (after the cross-workspace Page check) and subscribes the Page to
-// leadgen; disconnect unsubscribes the Page and clears both tokens. Every write
+// leadgen; disconnect gives up leadgen (the Page keeps what Instagram uses, see
+// src/lib/meta/page-subscription.ts) and clears both tokens. Every write
 // goes through the worker inside withTenant after the caller's admin check
 // (the app role cannot read or write the token columns). Meta is never called
 // inside an open transaction. Tokens never leave this module except to
@@ -22,9 +23,10 @@ import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { metaAdsConfig, missingScopes, type MetaAdsConfig } from './config';
 import {
   exchangeLoginToken, getGrantedScopes, getOrCreateDataset, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
-  metaErrorCode, subscribePageLeadgen, unsubscribePage,
+  metaErrorCode,
 } from './graph';
 import { setPrimaryAdAccountTx } from './accounts';
+import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 
 export interface MetaAdsActor {
   accountId: string;
@@ -364,7 +366,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
     let subscribed = false;
     let errorCode: string | null = null;
     try {
-      await subscribePageLeadgen(page.id, page.accessToken);
+      await subscribePageFor(actor.accountId, { pageId: page.id, pageToken: page.accessToken }, 'leads');
       subscribed = true;
     } catch (error) {
       errorCode = metaErrorCode(error);
@@ -382,7 +384,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
 }
 
 /**
- * Unsubscribes the Page, clears the tokens and marks the connection
+ * Gives up the Page's lead webhook, clears the tokens and marks the connection
  * disconnected. If Meta cannot be reached the connection is kept and the admin
  * retries (502 revoke_failed). A pending or token_invalid connection is
  * disconnected without a Meta call (that token cannot revoke anything).
@@ -404,7 +406,7 @@ export async function disconnect(actor: MetaAdsActor): Promise<MetaAdConnectionD
       unsubscribeSkipped = true;
     } else {
       try {
-        await unsubscribePage(current.page_id, decrypt(current.page_token_enc));
+        await releasePageFor(actor.accountId, { pageId: current.page_id, pageToken: decrypt(current.page_token_enc) }, 'leads');
       } catch (error) {
         console.error('[meta-ads] Page unsubscribe failed', metaErrorCode(error) ?? 'unknown');
         if (!isMetaTokenInvalid(error)) throw new MetaAdsError('revoke_failed');
