@@ -16,9 +16,10 @@
  * (platform Health console, event REVOKE_NOT_MATCHED): if Meta's fields differ from its reference, that count grows.
  */
 import { Prisma } from '@prisma/client';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { DELETED_PREVIEW, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { findMediaReferences } from '@/lib/inbox/media-library';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
@@ -183,30 +184,55 @@ function unused(bucket: string, key: string): Prisma.Sql {
 }
 
 /**
+ * Whether a member put the file somewhere else: a template, flow, automation, quick reply, product, form, campaign,
+ * website chat, AI agent (findMediaReferences), sequence, digital product or campaign waiting for its template.
+ */
+async function usedElsewhere(tx: TenantTransaction, accountId: string, bucket: string, key: string): Promise<boolean> {
+  const [other] = await tx.$queryRaw<{ used: boolean }[]>`SELECT
+    EXISTS (SELECT 1 FROM sequence_messages WHERE account_id=${accountId}::uuid AND strpos(wa_media_url, ${mediaObjectUrl(bucket, key)}) > 0)
+    OR EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND strpos(awaiting_header_media_url, ${mediaObjectUrl(bucket, key)}) > 0)
+    OR EXISTS (SELECT 1 FROM shop_products p JOIN media_objects o ON o.account_id=p.account_id AND o.id=p.digital_media_id
+      WHERE p.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key}) AS used`;
+  return other.used || (await findMediaReferences(tx, accountId, bucket, key, new Date(), false)).length > 0;
+}
+
+/**
  * Deletes the stored copy of a file whose message the customer deleted, unless something still uses it. Safe to run
  * twice; a storage error lets the job retry. While the switch is off, or without storage, it erases nothing and
- * sweepRevokedMedia finishes the work later.
+ * sweepRevokedMedia finishes the work later. Returns whether it deleted the file.
  */
-export async function handleRevokedMediaJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+export async function handleRevokedMediaJob(accountId: string, payload: Record<string, unknown>): Promise<boolean> {
   const { bucket, key } = payload;
-  if (!messageDeleteEnabled() || bucket !== 'chat-media' || typeof key !== 'string' || !key || key.length > 1024 || !storageConfigured()) return;
-  const found = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
-    SELECT 1 FROM media_objects o
-    WHERE o.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key} AND ${unused(bucket, key)}`, getWorkerPrisma());
-  if (found.length) await removeMedia({ accountId, role: 'owner' }, bucket, key, true);
+  if (!messageDeleteEnabled() || bucket !== 'chat-media' || typeof key !== 'string' || !key || key.length > 1024 || !storageConfigured()) return false;
+  const free = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM media_objects o
+      WHERE o.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key} AND ${unused(bucket, key)}`;
+    return found.length > 0 && !(await usedElsewhere(tx, accountId, bucket, key));
+  }, getWorkerPrisma());
+  if (free) await removeMedia({ accountId, role: 'owner' }, bucket, key, true);
+  return free;
 }
 
 /**
  * One workspace's part of the hourly data.retention_sweep: files of deleted customer messages whose job did not remove
- * them (storage was down or not set up, or the switch was off for a while). Returns files removed.
+ * them (storage was down or not set up, or the switch was off for a while), and (A01) those a forwarded copy still used
+ * then (conversation_id set, no deleted_at) and no message carries now. Returns files removed.
  */
 export async function sweepRevokedMedia(accountId: string): Promise<number> {
   if (!messageDeleteEnabled() || !storageConfigured()) return 0;
+  const inbound = Prisma.sql`o.account_id=${accountId}::uuid AND o.bucket='chat-media' AND NOT o.in_library
+      AND starts_with(o.object_key, ${`account-${accountId}/inbound/`})`;
+  // Two parts, not one OR: only so does PostgreSQL look all messages up in one pass (300,000 files: about a second, not minutes).
+  // In no fixed order: files kept because something else uses them would else fill every page.
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ object_key: string }[]>`
-    SELECT object_key FROM media_objects
-    WHERE account_id=${accountId}::uuid AND bucket='chat-media' AND deleted_at < now() - interval '1 hour' AND NOT in_library
-      AND starts_with(object_key, ${`account-${accountId}/inbound/`})
-    ORDER BY deleted_at LIMIT 200`, getWorkerPrisma());
-  for (const row of rows) await handleRevokedMediaJob(accountId, { bucket: 'chat-media', key: row.object_key });
-  return rows.length;
+    SELECT object_key FROM (
+      SELECT o.object_key FROM media_objects o WHERE ${inbound} AND o.deleted_at < now() - interval '1 hour'
+      UNION ALL
+      SELECT o.object_key FROM media_objects o WHERE ${inbound} AND o.deleted_at IS NULL AND o.conversation_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
+          AND m.media_url = ${mediaObjectUrl('chat-media', '')} || replace(o.object_key, '/', '%2F'))) f
+    ORDER BY random() LIMIT 200`, getWorkerPrisma());
+  let removed = 0;
+  for (const row of rows) if (await handleRevokedMediaJob(accountId, { bucket: 'chat-media', key: row.object_key })) removed += 1;
+  return removed;
 }
