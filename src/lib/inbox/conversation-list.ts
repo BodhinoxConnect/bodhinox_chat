@@ -18,7 +18,9 @@ import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
 import { labelOfFilter, showsSnoozed, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
+import { chatToolsEnabled } from './chat-tools-flag';
 import { hideMessagesEnabled } from './hidden-message';
+import { MEMBER_STATE_COLUMNS } from './member-state';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { messageSearchVector, transcriptSearchVector } from './message-search';
@@ -317,13 +319,14 @@ function columns() {
 const pick = (row: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(keys.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]));
 
-/** The row columns: the conversation, its computed times, its contact with tags; in the From ads view also the free window's times. */
+/** The row columns: the conversation, its computed times, its contact with tags; in the From ads view also the free window's
+ * times; A01: muted and unread_for_me (the member's own) only while the chat tools are on. */
 const ROW_SELECT = (filter: InboxFilter) => Prisma.sql`${columns().conversation},
   ${LAST_CUSTOMER} AS last_customer_message_at, ${LAST_REPLY} AS last_reply_at,
   CASE WHEN ct.id IS NULL THEN NULL ELSE to_jsonb(ct) END AS contact_json,
   (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.name, t.id), '[]'::jsonb) FROM contact_tags x
     JOIN tags t ON t.account_id = x.account_id AND t.id = x.tag_id
-    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}`;
+    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}${chatToolsEnabled() ? Prisma.sql`, ${MEMBER_STATE_COLUMNS}` : Prisma.empty}`;
 
 type RawRow = Record<string, unknown> & { contact_json: Record<string, unknown> | null; tags_json: Record<string, unknown>[] | null };
 
