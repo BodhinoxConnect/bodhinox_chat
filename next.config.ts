@@ -127,7 +127,10 @@ const nextConfig: NextConfig = {
   // the same rebuild-and-reload loop (seen as e2e logins stuck on /login).
   // The proxy (src/proxy.ts) buffers request bodies up to this size before any route runs (Next default 10 MB).
   // Ad videos need up to 30 MB; every route still enforces its own smaller limit with readBoundedBody.
-  experimental: { mcpServer: false, proxyClientMaxBodySize: '32mb' },
+  // turbopackFileSystemCacheForDev: also dev-only. After a dev-server restart, chunks restored from
+  // .next/dev/cache are reported as outdated, so the server tells every page to reload, forever
+  // (Next 16.4.5 on Windows). Without it, only the first load of each page after a restart is slower.
+  experimental: { mcpServer: false, turbopackFileSystemCacheForDev: false, proxyClientMaxBodySize: '32mb' },
 
   /**
    * Cross-origin dev access (Next.js 16).
