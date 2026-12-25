@@ -95,6 +95,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tSidebar = useTranslations('Inbox.sidebar');
   const tChannel = useTranslations('Inbox.channel');
   const tSearch = useTranslations('InboxSearch');
+  const tTools = useTranslations('ChatTools');
   const tRow = useTranslations('Inbox.rowMenu');
   const tResolve = useTranslations('InboxResolve');
   const { user, canSendMessages, accountRole } = useAuth();
@@ -116,6 +117,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
    * automatically instead of showing the empty center panel.
    */
   const deepLinkConvId = searchParams.get('c');
+  // A01: a copied link may name a message too (&m=); the thread then jumps to it.
+  const chatToolsOn = workspaceChannels?.chatTools === true;
+  const deepLinkMessageId = searchParams.get('m');
+  // The linked chat that could not be opened, and whether it was the request that failed.
+  const [deepLinkMissing, setDeepLinkMissing] = useState<{ id: string; failed: boolean } | null>(null);
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversation, setActiveConversation] =
@@ -232,6 +238,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
+  // The link's message, while its chat is the open one (jumpRequestFor checks that); a search hit picked later wins.
+  const linkJump: JumpRequest | null = chatToolsOn && deepLinkConvId && deepLinkMessageId
+    ? { conversationId: deepLinkConvId, messageId: deepLinkMessageId, nonce: 0 } : null;
 
 
   /**
@@ -696,8 +705,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         deepLinkFetchRef.current = deepLinkConvId;
         let query = createClient().from('conversations').select(CONVERSATION_SELECT).eq('id', deepLinkConvId);
         if (scope !== 'all') query = query.eq('channel', scope);
-        void query.maybeSingle().then(({ data }) => {
+        void query.maybeSingle().then(({ data, error }) => {
           if (data) resolveDeepLink([normalizeConversation(data)]);
+          else setDeepLinkMissing({ id: deepLinkConvId, failed: !!error });
         });
         return;
       }
@@ -705,6 +715,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     },
     [deepLinkConvId, resolveDeepLink, scope]
   );
+
+  // Said once the channel state is known, which may come after the chat's own answer.
+  useEffect(() => {
+    if (chatToolsOn && deepLinkMissing) toast.error(deepLinkMissing.failed ? t('openConversationFailed') : tTools('chatUnavailable'));
+  }, [chatToolsOn, deepLinkMissing, t, tTools]);
 
   // The first page of the list's filter replaces the rows; the open thread stays.
   const handleConversationsLoaded = useCallback(
@@ -789,6 +804,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // phone's back gesture can undo.
       const params = new URLSearchParams(searchParams.toString());
       params.set('c', conv.id);
+      params.delete('m');
       if (!activeConversation?.id && !window.matchMedia('(min-width: 1024px)').matches) {
         pushedForRef.current = conv.id;
         // Straight to the browser: router.push() adds the step only after the server answers.
@@ -822,6 +838,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     }
     const params = new URLSearchParams(searchParams.toString());
     params.delete('c');
+    params.delete('m');
     router.replace(`${basePath}${params.size ? `?${params}` : ''}`, {
       scroll: false,
     });
@@ -944,7 +961,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         const fetched = normalizeConversation(data);
         if (!inScope(scope, fetched)) {
           // A hit in another channel's conversation opens it in that channel's inbox.
-          router.push(conversationInboxPath(conversationChannelOf(fetched), enabledChannels ?? [], fetched.id));
+          const path = conversationInboxPath(conversationChannelOf(fetched), enabledChannels ?? [], fetched.id);
+          router.push(chatToolsOn ? `${path}&m=${encodeURIComponent(messageId)}` : path);
           return;
         }
         conv = fetched;
@@ -958,7 +976,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       jumpNonceRef.current += 1;
       setJumpRequest({ conversationId, messageId, nonce: jumpNonceRef.current });
     },
-    [conversations, handleSelectConversation, t, scope, router, enabledChannels]
+    [conversations, handleSelectConversation, t, scope, router, enabledChannels, chatToolsOn]
   );
 
   // The New message dialog opened (or started) a conversation: list and open it,
@@ -1203,7 +1221,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             resyncToken={resyncToken}
             contactPanelOpen={panelShown}
             onToggleContactPanel={handleToggleContactPanel}
-            jumpRequest={jumpRequestFor(jumpRequest, activeConversation?.id)}
+            jumpRequest={jumpRequestFor(jumpRequest ?? linkJump, activeConversation?.id)}
             instagramHumanAgent={instagramHumanAgent}
             onMarkedUnread={handleMarkedUnread}
             onContactUpdated={handleContactUpdated}
