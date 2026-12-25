@@ -793,5 +793,7 @@
   "20270401120100_refund_completed_event": "fb4121bef63de43a3ba9398944b6731787eb95c0efa5ddf88d6134be092a60cb",
   "20270401120200_flow_payment_event_triggers": "34d5abb19098d4ad7a4a086af1d23e30f65a9a5a697617b8158f201410805cbe",
   "20270401120300_flow_payment_event_triggers_validate": "86731bfb6c01cdf55b1c512d27ba372ac0dab9764b4d13a0c639e68416bcd681",
-  "20270401130000_whatsapp_pay_requests_contact_index": "769c900b65871ee826ac8a3c6d7ae7c21422212c0d48b9f615057afd481ea9ec"
+  "20270401130000_whatsapp_pay_requests_contact_index": "769c900b65871ee826ac8a3c6d7ae7c21422212c0d48b9f615057afd481ea9ec",
+  "20270401160000_broadcast_recipients_coupon_code": "689af10eadfd6468178944944efd643b6a7f7dfea3fc53d70ea1f349c7698e2d",
+  "20270401160100_broadcast_recipients_coupon_code_validate": "1a8d6f550ba7cbbf76e9c6da8266907816f6b710c049dd7edebf4d25555fc882"
 }

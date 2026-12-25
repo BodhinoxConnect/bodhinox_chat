@@ -760,6 +760,7 @@ export const FLOW_ACTION_TYPES = [
   "create_deal",
   "move_deal_stage",
   "add_to_email_list",
+  "create_discount_code",
 ] as const;
 export type FlowActionType = (typeof FLOW_ACTION_TYPES)[number];
 
@@ -783,6 +784,7 @@ export const FLOW_ACTION_GROUPS = {
   create_deal: "contact",
   move_deal_stage: "contact",
   add_to_email_list: "contact",
+  create_discount_code: "contact",
 } as const satisfies Record<FlowActionType, "contact" | "automation" | "inbox" | "ads">;
 export type FlowActionGroup = (typeof FLOW_ACTION_GROUPS)[FlowActionType];
 
@@ -820,7 +822,28 @@ export type FlowAction =
    * v2.4-g: sends the contact's email to Mailchimp only when the customer's newest message is their tap on exactly this button
    * (a send_buttons button or send_list row `reply_id`) on a message the bot sent in this run. Required: any other tap is no consent.
    */
-  | { type: "add_to_email_list"; consent_reply_id: string };
+  | { type: "add_to_email_list"; consent_reply_id: string }
+  /**
+   * Backlog 341 (ONE_TIME_CODES_ENABLED): makes a discount code that works once, for whoever enters it first, and stores it in
+   * vars[var_key]. One code per run and action: a retry or a second visit of the step gets the same one until it ends.
+   */
+  | { type: "create_discount_code"; percent: number; hours: number; var_key: string };
+
+/** The variables a step's "Create discount code" actions store their codes in. */
+export function discountCodeVars(config: unknown): string[] {
+  const cfg = (config ?? {}) as { actions?: unknown; on_success_actions?: unknown };
+  return [cfg.actions, cfg.on_success_actions].flatMap((list) => (Array.isArray(list) ? list : [])).flatMap((a) => {
+    const action = a as { type?: unknown; var_key?: unknown } | null;
+    return action?.type === "create_discount_code" && typeof action.var_key === "string" && action.var_key ? [action.var_key] : [];
+  });
+}
+
+/** Whether a step's config makes discount codes: only an admin may add or change such a step, as only admins create coupons. */
+export function makesDiscountCodes(config: unknown): boolean {
+  const cfg = (config ?? {}) as { actions?: unknown; on_success_actions?: unknown };
+  return [cfg.actions, cfg.on_success_actions].some((list) => Array.isArray(list)
+    && list.some((a) => (a as { type?: unknown } | null)?.type === "create_discount_code"));
+}
 
 /** Pause lengths an action or the inbox may choose, in minutes (null = until resumed). */
 export const PAUSE_MINUTES_CHOICES = [30, 60, 180, 360, 720, 1440, null] as const;

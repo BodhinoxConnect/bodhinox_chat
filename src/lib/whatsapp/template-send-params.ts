@@ -22,6 +22,7 @@
 
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { getT } from '@/lib/i18n/translate';
+import { ONE_TIME_CODE_LIMITS, readOneTimeCode, type OneTimeCode } from '@/lib/commerce/one-time-code-config';
 import { extractVariableIndices, templateKindOf } from './template-validators';
 import {
   AUTH_CODE_MAX_LENGTH,
@@ -368,6 +369,12 @@ export function parseSendTimeParams(
     if (offer !== undefined) out.offerExpirationTimeMs = offer;
     const coupon = unwrap(parseCouponCode(r.couponCode));
     if (coupon !== undefined) out.couponCode = coupon;
+    if (r.oneTimeCode != null) {
+      const own = readOneTimeCode(r.oneTimeCode);
+      if (!own) return { ok: false, error: t('oneTimeCodeLimits', ONE_TIME_CODE_LIMITS) };
+      if (coupon !== undefined) return { ok: false, error: t('oneTimeCodeOrFixed') };
+      out.oneTimeCode = own;
+    }
     if (r.cards != null) {
       if (!Array.isArray(r.cards)) fail('valueNotList', { field: 'cards' });
       const list = r.cards as unknown[];
@@ -403,6 +410,8 @@ export interface CampaignSendExtras {
   location?: LocationSendParams;
   offerExpirationTimeMs?: number;
   couponCode?: string;
+  /** Backlog 341: instead of one fixed code, each person's own (lib/broadcasts/one-time-codes). */
+  oneTimeCode?: OneTimeCode;
   /** Carousel cards by position; an empty entry keeps the template's own card. */
   cards?: CampaignCardExtras[];
 }
@@ -474,6 +483,8 @@ export function storedCampaignSendExtras(raw: unknown): CampaignSendExtras {
   if (typeof ms === 'number' && Number.isInteger(ms) && ms > 0) out.offerExpirationTimeMs = ms;
   const coupon = parseCouponCode(raw.couponCode);
   if (coupon.ok && coupon.value) out.couponCode = coupon.value;
+  const own = readOneTimeCode(raw.oneTimeCode);
+  if (own) out.oneTimeCode = own;
   if (Array.isArray(raw.cards)) {
     try { out.cards = raw.cards.slice(0, MAX_CARDS).map(cardExtras); } catch { /* malformed stored cards are dropped */ }
   }

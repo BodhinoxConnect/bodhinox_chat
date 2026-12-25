@@ -42,8 +42,8 @@ import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channe
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
-import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, consentStepIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
+import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
@@ -135,6 +135,8 @@ export interface FlowValidationContext {
   dateCalendarReady?: boolean;
   /** v1.1-i: CONSENT_STATUS_V2_ENABLED, given by the server and the builder. Without it a WhatsApp "Record consent" action is an error. */
   consentV2?: boolean;
+  /** Backlog 341: ONE_TIME_CODES_ENABLED, given by the server and the builder. Without it a "Create discount code" action is an error. */
+  oneTimeCodes?: boolean;
   /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
@@ -225,7 +227,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
@@ -322,6 +324,7 @@ export function validateFlowForActivation(
   // Provider-gated steps (Phase 12): unpublishable until the workspace has the provider.
   if (context.caps) {
     for (const n of nodes) {
+      issues.push(...discountCodeIssues(n, context.caps.commerce));
       const capability = nodeCapabilityBlock(n.node_type, context.caps);
       if (capability) {
         issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", code: "capabilityUnavailable", capability,
@@ -1652,6 +1655,10 @@ function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
 }
 
 function stepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
+  return [...ownStepVars(node, forms), ...discountCodeVars(node.config)];
+}
+
+function ownStepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const cfg = node.config;
   if (node.node_type === "set_attribute") return cfg.target === "var" && typeof cfg.key === "string" ? [cfg.key] : [];
   if (node.node_type === "api_request") {

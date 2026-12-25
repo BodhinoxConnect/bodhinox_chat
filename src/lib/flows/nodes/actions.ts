@@ -33,6 +33,8 @@ import { stepsWithReplyId, titlesOfReplyId } from '../stage5-validation';
 import type { Channel } from '@/lib/channels/capabilities';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
+import { checkoutOpenTx, findCouponTx, issueAutoCouponTx } from '@/lib/commerce/coupons';
+import { oneTimeCodesEnabled, readOneTimeCode } from '@/lib/commerce/one-time-code-config';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -198,6 +200,8 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
         await writeCursor(tx, run, key, index + 1);
         return written === 'written' ? ok : skip(`workspace_field_${written}`);
       });
+    } else if (action.type === 'create_discount_code') {
+      outcome = await createDiscountCode(run, action, `_code:${ctx.nodeKey}${ctx.cursorSuffix ?? ''}:${index}`, (tx) => writeCursor(tx, run, key, index + 1));
     } else {
       outcome = await runOne(ctx, action, index);
       await worker(run.account_id, (tx) => writeCursor(tx, run, key, index + 1));
@@ -210,6 +214,37 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
   await worker(run.account_id, (tx) => writeCursor(tx, run, key, null));
   setLocalCursor(run, key, null);
   return result;
+}
+
+/**
+ * Backlog 341, "Create discount code": the code, the run variable it is stored in and the cursor commit together, under the
+ * run's row lock, so a retry or a second worker finds the code made first. `marker` (a run variable) keeps the code of this
+ * step and position, also after the cursor is gone: a customer who comes back to the step gets the same code while it lasts.
+ */
+async function createDiscountCode(run: FlowRunRow, action: Extract<FlowAction, { type: 'create_discount_code' }>, marker: string,
+  finish: (tx: TenantTransaction) => Promise<void>): Promise<Outcome> {
+  const accountId = run.account_id;
+  const setting = readOneTimeCode(action);
+  const { outcome, stored } = await worker<{ outcome: Outcome; stored?: Record<string, string> }>(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ saved: string | null }[]>(Prisma.sql`SELECT vars->>${marker} AS saved FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND status='active' FOR UPDATE`);
+    if (!row) return { outcome: skip('run_ended') };
+    const refuse = async (reason: string) => { await finish(tx); return { outcome: skip(reason) }; };
+    if (!setting || typeof action.var_key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,99}$/.test(action.var_key)) return refuse('discount_code_invalid');
+    const saved = row.saved ? await findCouponTx(tx, accountId, row.saved) : null;
+    let code = saved?.ends_at && saved.ends_at > new Date() ? saved.code : null;
+    if (!code) {
+      if (!oneTimeCodesEnabled()) return refuse('discount_code_off');
+      if (!(await checkoutOpenTx(tx, accountId))) return refuse('discount_code_shop_off');
+      ({ code } = await issueAutoCouponTx(tx, accountId, { source: 'flow', percentBps: setting.percent * 100, hours: setting.hours }));
+    }
+    const vars = { [marker]: code, [action.var_key]: code };
+    await tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET vars = vars || ${JSON.stringify(vars)}::jsonb WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid`);
+    await finish(tx);
+    return { outcome: ok, stored: vars };
+  });
+  if (stored) run.vars = { ...run.vars, ...stored };
+  return outcome;
 }
 
 /** How long after the customer's button tap the step may still record their opt-in. */
