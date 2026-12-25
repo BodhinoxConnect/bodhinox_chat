@@ -106,6 +106,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta lead ads on PostgreSQL
     expect(mine.leads[0].answers).toContainEqual({ name: 'phone_number', values: ['+91 98765 43210'] });
     expect((await listLeads({ accountId: accountB, userId: ownerB, role: 'owner' }, {})).leads.map((l) => l.leadgenId)).toEqual([lead2]);
 
+    // One contact's leads; another workspace's contact id finds nothing.
+    const ofContact = async (accountId: string, userId: string, contactId: string) =>
+      (await listLeads({ accountId, userId, role: 'admin' }, parseLeadsFilter(new URLSearchParams({ contactId })))).leads.map((l) => l.leadgenId);
+    expect(await ofContact(accountA, admin, existing)).toEqual([lead1]);
+    expect(await ofContact(accountA, admin, randomUUID())).toEqual([]);
+    expect(await ofContact(accountB, ownerB, existing)).toEqual([]);
+
     await owner.query('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [accountA, agent]);
     const masked = await listLeads({ accountId: accountA, userId: agent, role: 'agent' }, {});
     expect(JSON.stringify(masked.leads)).not.toContain('98765 43210');
