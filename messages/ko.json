@@ -1039,7 +1039,9 @@
       "couponLabel": "\"{text}\" 코드",
       "couponHint": "비워 두면 템플릿에 저장된 코드를 사용합니다.",
       "cardTitle": "카드 {n}",
-      "cardBodyVarLabel": "카드 {n}, 본문 {var}"
+      "cardBodyVarLabel": "카드 {n}, 본문 {var}",
+      "recentlyUsed": "최근 사용",
+      "allTemplates": "모든 템플릿"
     },
     "sidebar": {
       "contactInfo": "연락처 정보",
@@ -29677,7 +29679,22 @@
       "search": "빠른 답장 검색",
       "noMatch": "일치하는 항목이 없습니다",
       "noMatchHint": "다른 단어로 검색해 보세요.",
-      "clear": "검색 지우기"
+      "clear": "검색 지우기",
+      "audience": "사용할 수 있는 사람",
+      "audienceTeam": "팀 전체",
+      "audienceMe": "나만",
+      "audienceTeamHint": "팀의 모든 사람이 사용할 수 있습니다. 나중에 비공개로 바꿀 수 없습니다.",
+      "audienceMeHint": "나만 보고 사용할 수 있습니다. 나중에 공유할 수 있습니다.",
+      "files": "파일",
+      "filesHint": "최대 {max}개. 파일마다 별도의 메시지로 전송됩니다.",
+      "addFile": "파일 추가",
+      "fileGone": "더 이상 사용할 수 없음",
+      "fileUp": "{name} 위로 이동",
+      "fileDown": "{name} 아래로 이동",
+      "fileMoved": "{name}: {count}개 중 {position}번째",
+      "filesChanged": "파일 하나가 라이브러리에 더 이상 없습니다. 제거한 후 다시 저장하세요.",
+      "fileCount": "파일: {count}",
+      "filesGone": "파일을 더 이상 사용할 수 없음"
     },
     "languages": {
       "en": "영어 (English)",

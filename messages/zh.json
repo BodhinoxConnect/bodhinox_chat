@@ -1039,7 +1039,9 @@
       "couponLabel": "“{text}”的代码",
       "couponHint": "留空则使用模板中保存的代码。",
       "cardTitle": "卡片 {n}",
-      "cardBodyVarLabel": "卡片 {n}，正文 {var}"
+      "cardBodyVarLabel": "卡片 {n}，正文 {var}",
+      "recentlyUsed": "最近使用",
+      "allTemplates": "所有模板"
     },
     "sidebar": {
       "contactInfo": "联系人信息",
@@ -3970,7 +3972,22 @@
       "search": "搜索快捷回复",
       "noMatch": "没有匹配项",
       "noMatchHint": "请尝试其他词语。",
-      "clear": "清除搜索"
+      "clear": "清除搜索",
+      "audience": "谁可以使用",
+      "audienceTeam": "整个团队",
+      "audienceMe": "仅自己",
+      "audienceTeamHint": "团队中的所有人都可以使用。之后无法再改为私密。",
+      "audienceMeHint": "只有您可以查看和使用。之后可以共享。",
+      "files": "文件",
+      "filesHint": "最多 {max} 个。每个文件作为一条单独的消息发送。",
+      "addFile": "添加文件",
+      "fileGone": "已不可用",
+      "fileUp": "上移 {name}",
+      "fileDown": "下移 {name}",
+      "fileMoved": "{name}：第 {position} 个，共 {count} 个",
+      "filesChanged": "有文件已不在媒体库中。请移除后重新保存。",
+      "fileCount": "文件：{count}",
+      "filesGone": "文件已不可用"
     },
     "languages": {
       "en": "英语 (English)",

@@ -1039,7 +1039,9 @@
       "couponLabel": "Código para \"{text}\"",
       "couponHint": "Déjalo vacío para usar el código guardado en la plantilla.",
       "cardTitle": "Tarjeta {n}",
-      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}"
+      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}",
+      "recentlyUsed": "Usadas recientemente",
+      "allTemplates": "Todas las plantillas"
     },
     "sidebar": {
       "contactInfo": "Información del contacto",
@@ -29677,7 +29679,22 @@
       "search": "Buscar respuestas rápidas",
       "noMatch": "No hay coincidencias",
       "noMatchHint": "Prueba con otra palabra.",
-      "clear": "Borrar búsqueda"
+      "clear": "Borrar búsqueda",
+      "audience": "Quién puede usarla",
+      "audienceTeam": "Todo el equipo",
+      "audienceMe": "Solo yo",
+      "audienceTeamHint": "Todo el equipo puede usarla. Después no podrás hacerla privada.",
+      "audienceMeHint": "Solo tú puedes verla y usarla. Puedes compartirla más tarde.",
+      "files": "Archivos",
+      "filesHint": "Hasta {max}. Cada archivo se envía como un mensaje aparte.",
+      "addFile": "Añadir archivo",
+      "fileGone": "Ya no está disponible",
+      "fileUp": "Subir {name}",
+      "fileDown": "Bajar {name}",
+      "fileMoved": "{name}: {position} de {count}",
+      "filesChanged": "Un archivo ya no está en la biblioteca. Quítalo y guarda de nuevo.",
+      "fileCount": "Archivos: {count}",
+      "filesGone": "Los archivos ya no están disponibles"
     },
     "languages": {
       "en": "Inglés (English)",

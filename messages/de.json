@@ -1039,7 +1039,9 @@
       "couponLabel": "Code für „{text}“",
       "couponHint": "Leer lassen, um den in der Vorlage gespeicherten Code zu verwenden.",
       "cardTitle": "Karte {n}",
-      "cardBodyVarLabel": "Karte {n}, Text {var}"
+      "cardBodyVarLabel": "Karte {n}, Text {var}",
+      "recentlyUsed": "Zuletzt verwendet",
+      "allTemplates": "Alle Vorlagen"
     },
     "sidebar": {
       "contactInfo": "Kontaktinfos",
@@ -3970,7 +3972,22 @@
       "search": "Schnellantworten suchen",
       "noMatch": "Keine Treffer",
       "noMatchHint": "Versuchen Sie ein anderes Wort.",
-      "clear": "Suche löschen"
+      "clear": "Suche löschen",
+      "audience": "Wer sie nutzen kann",
+      "audienceTeam": "Ganzes Team",
+      "audienceMe": "Nur ich",
+      "audienceTeamHint": "Alle im Team können sie nutzen. Sie lässt sich später nicht mehr privat machen.",
+      "audienceMeHint": "Nur du kannst sie sehen und nutzen. Du kannst sie später teilen.",
+      "files": "Dateien",
+      "filesHint": "Bis zu {max}. Jede Datei wird als eigene Nachricht gesendet.",
+      "addFile": "Datei hinzufügen",
+      "fileGone": "Nicht mehr verfügbar",
+      "fileUp": "{name} nach oben",
+      "fileDown": "{name} nach unten",
+      "fileMoved": "{name}: {position} von {count}",
+      "filesChanged": "Eine Datei ist nicht mehr in der Bibliothek. Entferne sie und speichere erneut.",
+      "fileCount": "Dateien: {count}",
+      "filesGone": "Dateien nicht mehr verfügbar"
     },
     "languages": {
       "en": "Englisch (English)",

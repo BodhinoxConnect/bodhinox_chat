@@ -16,11 +16,14 @@ import {
   useFavouritesFirst,
   useQuickReplyFavourites,
 } from "./quick-replies/favourite-toggle";
+import { PrivateMark, QuickReplyLine, quickReplyText } from "./quick-replies/reply-details";
 
 interface QuickReplyPickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (qr: QuickReply) => void;
+  /** A02: shows a reply's files and marks a private one. */
+  composerTools?: boolean;
 }
 
 /**
@@ -32,6 +35,7 @@ export function QuickReplyPicker({
   open,
   onOpenChange,
   onPick,
+  composerTools = false,
 }: QuickReplyPickerProps) {
   const t = useTranslations("Inbox.composer");
   const [items, setItems] = useState<QuickReply[]>([]);
@@ -42,7 +46,7 @@ export function QuickReplyPicker({
   const sorted = useFavouritesFirst(items, favourites);
   const [query, setQuery] = useState("");
   const previewOf = (qr: QuickReply) =>
-    qr.kind === "interactive" && qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : (qr.content_text ?? "");
+    composerTools ? quickReplyText(qr) : qr.kind === "interactive" && qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : (qr.content_text ?? "");
   const q = query.trim().toLowerCase();
   const shown = q ? sorted.filter((qr) => `${qr.title} ${previewOf(qr)}`.toLowerCase().includes(q)) : sorted;
   // Spotlight-style: one row is active (↑ ↓ or the pointer moves it) and Enter inserts it.
@@ -169,8 +173,20 @@ export function QuickReplyPicker({
                           className="size-8 rounded-[10px]"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="text-foreground block truncate text-[13.5px] leading-5 font-medium">{qr.title}</span>
-                          <span className="text-muted-foreground block truncate text-[12px] leading-4">{previewOf(qr)}</span>
+                          {composerTools ? (
+                            <>
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span className="text-foreground truncate text-[13.5px] leading-5 font-medium">{qr.title}</span>
+                                <PrivateMark qr={qr} />
+                              </span>
+                              <QuickReplyLine qr={qr} className="text-[12px] leading-4" />
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-foreground block truncate text-[13.5px] leading-5 font-medium">{qr.title}</span>
+                              <span className="text-muted-foreground block truncate text-[12px] leading-4">{previewOf(qr)}</span>
+                            </>
+                          )}
                         </span>
                       </button>
                       {/* The active row shows ↵ (Enter inserts it); a starred row keeps its star. */}

@@ -1039,7 +1039,9 @@
       "couponLabel": "Code for \"{text}\"",
       "couponHint": "Leave empty to use the code saved with the template.",
       "cardTitle": "Card {n}",
-      "cardBodyVarLabel": "Card {n}, body {var}"
+      "cardBodyVarLabel": "Card {n}, body {var}",
+      "recentlyUsed": "Recently used",
+      "allTemplates": "All templates"
     },
     "sidebar": {
       "contactInfo": "Contact info",
@@ -29677,7 +29679,22 @@
       "search": "Search quick replies",
       "noMatch": "Nothing matches",
       "noMatchHint": "Try a different word.",
-      "clear": "Clear search"
+      "clear": "Clear search",
+      "audience": "Who can use it",
+      "audienceTeam": "Whole team",
+      "audienceMe": "Only me",
+      "audienceTeamHint": "Everyone on the team can use it. You can't make it private later.",
+      "audienceMeHint": "Only you can see and use it. You can share it later.",
+      "files": "Files",
+      "filesHint": "Up to {max}. Each file is sent as its own message.",
+      "addFile": "Add file",
+      "fileGone": "No longer available",
+      "fileUp": "Move {name} up",
+      "fileDown": "Move {name} down",
+      "fileMoved": "{name}: {position} of {count}",
+      "filesChanged": "A file is no longer in the library. Remove it and save again.",
+      "fileCount": "Files: {count}",
+      "filesGone": "Files no longer available"
     },
     "languages": {
       "en": "English",

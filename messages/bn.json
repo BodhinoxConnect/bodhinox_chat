@@ -1039,7 +1039,9 @@
       "couponLabel": "\"{text}\"-এর কোড",
       "couponHint": "টেমপ্লেটে সেভ করা কোড নিতে ফাঁকা রাখুন।",
       "cardTitle": "কার্ড {n}",
-      "cardBodyVarLabel": "কার্ড {n}, মূল লেখা {var}"
+      "cardBodyVarLabel": "কার্ড {n}, মূল লেখা {var}",
+      "recentlyUsed": "সম্প্রতি ব্যবহৃত",
+      "allTemplates": "সব টেমপ্লেট"
     },
     "sidebar": {
       "contactInfo": "কনট্যাক্টের তথ্য",
@@ -27825,7 +27827,22 @@
       "search": "কুইক রিপ্লাই খুঁজুন",
       "noMatch": "কিছু মেলেনি",
       "noMatchHint": "অন্য শব্দ দিয়ে দেখুন।",
-      "clear": "খোঁজা মুছুন"
+      "clear": "খোঁজা মুছুন",
+      "audience": "কে এটি ব্যবহার করতে পারবে",
+      "audienceTeam": "পুরো টিম",
+      "audienceMe": "শুধু আমি",
+      "audienceTeamHint": "টিমের সবাই এটি ব্যবহার করতে পারবে। পরে এটি ব্যক্তিগত করা যাবে না।",
+      "audienceMeHint": "শুধু আপনি এটি দেখতে ও ব্যবহার করতে পারবেন। পরে শেয়ার করতে পারবেন।",
+      "files": "ফাইল",
+      "filesHint": "সর্বোচ্চ {max}টি। প্রতিটি ফাইল আলাদা মেসেজ হিসেবে পাঠানো হয়।",
+      "addFile": "ফাইল যোগ করুন",
+      "fileGone": "আর পাওয়া যাচ্ছে না",
+      "fileUp": "{name} উপরে সরান",
+      "fileDown": "{name} নিচে সরান",
+      "fileMoved": "{name}: {count}টির মধ্যে {position}",
+      "filesChanged": "একটি ফাইল আর লাইব্রেরিতে নেই। সেটি সরিয়ে আবার সেভ করুন।",
+      "fileCount": "ফাইল: {count}",
+      "filesGone": "ফাইলগুলি আর পাওয়া যাচ্ছে না"
     },
     "languages": {
       "en": "ইংরেজি",

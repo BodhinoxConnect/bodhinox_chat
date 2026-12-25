@@ -1039,7 +1039,9 @@
       "couponLabel": "\"{text}\" साठी कोड",
       "couponHint": "टेम्पलेटसोबत सेव्ह केलेला कोड वापरण्यासाठी रिकामे ठेवा.",
       "cardTitle": "कार्ड {n}",
-      "cardBodyVarLabel": "कार्ड {n}, मुख्य मजकूर {var}"
+      "cardBodyVarLabel": "कार्ड {n}, मुख्य मजकूर {var}",
+      "recentlyUsed": "अलीकडे वापरलेले",
+      "allTemplates": "सर्व टेम्पलेट"
     },
     "sidebar": {
       "contactInfo": "संपर्काची माहिती",
@@ -27825,7 +27827,22 @@
       "search": "क्विक रिप्लाय शोधा",
       "noMatch": "काहीही जुळत नाही",
       "noMatchHint": "वेगळा शब्द वापरून पाहा.",
-      "clear": "शोध काढा"
+      "clear": "शोध काढा",
+      "audience": "हे कोण वापरू शकते",
+      "audienceTeam": "संपूर्ण टीम",
+      "audienceMe": "फक्त मी",
+      "audienceTeamHint": "टीममधील प्रत्येकजण हे वापरू शकतो. नंतर ते खाजगी करता येणार नाही.",
+      "audienceMeHint": "फक्त तुम्ही हे पाहू आणि वापरू शकता. नंतर शेअर करू शकता.",
+      "files": "फाइल्स",
+      "filesHint": "जास्तीत जास्त {max}. प्रत्येक फाइल स्वतंत्र मेसेज म्हणून पाठवली जाते.",
+      "addFile": "फाइल जोडा",
+      "fileGone": "आता उपलब्ध नाही",
+      "fileUp": "{name} वर हलवा",
+      "fileDown": "{name} खाली हलवा",
+      "fileMoved": "{name}: {count} पैकी {position}",
+      "filesChanged": "एक फाइल आता लायब्ररीत नाही. ती काढा आणि पुन्हा सेव्ह करा.",
+      "fileCount": "फाइल्स: {count}",
+      "filesGone": "फाइल्स आता उपलब्ध नाहीत"
     },
     "languages": {
       "en": "इंग्रजी",

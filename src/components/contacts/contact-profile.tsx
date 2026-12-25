@@ -29,6 +29,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
+import { reportTemplateUsed } from '@/components/inbox/template-state';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -405,6 +406,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         return;
       }
       toast.success(td('toastTemplateSent', { name: template.name }));
+      if (channels?.composerTools) void reportTemplateUsed(template.id);
       // Jump to the chat the send opened (the reload also shows the send on the timeline).
       const fresh = await loadOverview();
       // The most recent WhatsApp chat: the one the send just wrote to.

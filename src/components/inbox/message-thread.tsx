@@ -148,6 +148,7 @@ import {
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
+import { reportTemplateUsed } from './template-state';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import type { InboxFeatures } from './inbox-list-api';
@@ -1335,6 +1336,7 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (workspaceChannels?.composerTools) void reportTemplateUsed(template.id);
       } catch (err) {
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
@@ -1342,7 +1344,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t, workspaceChannels?.composerTools]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without

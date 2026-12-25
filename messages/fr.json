@@ -1039,7 +1039,9 @@
       "couponLabel": "Code pour « {text} »",
       "couponHint": "Laissez vide pour utiliser le code enregistré avec le modèle.",
       "cardTitle": "Carte {n}",
-      "cardBodyVarLabel": "Carte {n}, corps {var}"
+      "cardBodyVarLabel": "Carte {n}, corps {var}",
+      "recentlyUsed": "Utilisés récemment",
+      "allTemplates": "Tous les modèles"
     },
     "sidebar": {
       "contactInfo": "Infos du contact",
@@ -3970,7 +3972,22 @@
       "search": "Rechercher des réponses rapides",
       "noMatch": "Aucun résultat",
       "noMatchHint": "Essayez un autre mot.",
-      "clear": "Effacer la recherche"
+      "clear": "Effacer la recherche",
+      "audience": "Qui peut l’utiliser",
+      "audienceTeam": "Toute l’équipe",
+      "audienceMe": "Moi uniquement",
+      "audienceTeamHint": "Toute l’équipe peut l’utiliser. Vous ne pourrez plus la rendre privée.",
+      "audienceMeHint": "Vous seul pouvez la voir et l’utiliser. Vous pourrez la partager plus tard.",
+      "files": "Fichiers",
+      "filesHint": "Jusqu’à {max}. Chaque fichier est envoyé dans un message séparé.",
+      "addFile": "Ajouter un fichier",
+      "fileGone": "N’est plus disponible",
+      "fileUp": "Monter {name}",
+      "fileDown": "Descendre {name}",
+      "fileMoved": "{name} : {position} sur {count}",
+      "filesChanged": "Un fichier n’est plus dans la bibliothèque. Retirez-le et enregistrez à nouveau.",
+      "fileCount": "Fichiers : {count}",
+      "filesGone": "Fichiers plus disponibles"
     },
     "languages": {
       "en": "Anglais (English)",

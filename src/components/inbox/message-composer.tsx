@@ -1321,6 +1321,7 @@ export function MessageComposer({
               activeIndex={Math.min(slashIndex, Math.max(0, slashMatches.length - 1))}
               onPick={(qr) => pickSlashRef.current(qr)}
               onHover={setSlashIndex}
+              composerTools={composerTools}
             />
           )}
           <textarea
@@ -1698,6 +1699,7 @@ export function MessageComposer({
         open={quickReplyOpen}
         onOpenChange={setQuickReplyOpen}
         onPick={handlePickQuickReply}
+        composerTools={composerTools}
       />
     </div>
   );

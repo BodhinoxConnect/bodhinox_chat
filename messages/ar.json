@@ -1039,7 +1039,9 @@
       "couponLabel": "رمز «{text}»",
       "couponHint": "اتركه فارغًا لاستخدام الرمز المحفوظ مع القالب.",
       "cardTitle": "البطاقة {n}",
-      "cardBodyVarLabel": "البطاقة {n}، النص {var}"
+      "cardBodyVarLabel": "البطاقة {n}، النص {var}",
+      "recentlyUsed": "المستخدمة مؤخرًا",
+      "allTemplates": "كل القوالب"
     },
     "sidebar": {
       "contactInfo": "معلومات جهة الاتصال",
@@ -3969,7 +3971,22 @@
       "search": "البحث في الردود السريعة",
       "noMatch": "لا شيء مطابق",
       "noMatchHint": "جرّب كلمة مختلفة.",
-      "clear": "مسح البحث"
+      "clear": "مسح البحث",
+      "audience": "من يمكنه استخدامه",
+      "audienceTeam": "الفريق كله",
+      "audienceMe": "أنا فقط",
+      "audienceTeamHint": "يمكن لكل أعضاء الفريق استخدامه. لا يمكنك جعله خاصًا لاحقًا.",
+      "audienceMeHint": "أنت فقط من يمكنه رؤيته واستخدامه. يمكنك مشاركته لاحقًا.",
+      "files": "الملفات",
+      "filesHint": "حتى {max}. يُرسل كل ملف في رسالة مستقلة.",
+      "addFile": "إضافة ملف",
+      "fileGone": "لم يعد متاحًا",
+      "fileUp": "نقل {name} إلى أعلى",
+      "fileDown": "نقل {name} إلى أسفل",
+      "fileMoved": "{name}: {position} من {count}",
+      "filesChanged": "لم يعد أحد الملفات في المكتبة. أزله ثم احفظ مرة أخرى.",
+      "fileCount": "الملفات: {count}",
+      "filesGone": "لم تعد الملفات متاحة"
     },
     "languages": {
       "en": "الإنجليزية (English)",

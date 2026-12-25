@@ -1039,7 +1039,9 @@
       "couponLabel": "\"{text}\" ਲਈ ਕੋਡ",
       "couponHint": "ਟੈਮਪਲੇਟ ਨਾਲ ਸੇਵ ਕੋਡ ਵਰਤਣ ਲਈ ਖਾਲੀ ਛੱਡੋ।",
       "cardTitle": "ਕਾਰਡ {n}",
-      "cardBodyVarLabel": "ਕਾਰਡ {n}, ਮੁੱਖ ਟੈਕਸਟ {var}"
+      "cardBodyVarLabel": "ਕਾਰਡ {n}, ਮੁੱਖ ਟੈਕਸਟ {var}",
+      "recentlyUsed": "ਹਾਲ ਹੀ ਵਿੱਚ ਵਰਤੇ ਗਏ",
+      "allTemplates": "ਸਾਰੇ ਟੈਮਪਲੇਟ"
     },
     "sidebar": {
       "contactInfo": "ਸੰਪਰਕ ਜਾਣਕਾਰੀ",
@@ -27825,7 +27827,22 @@
       "search": "ਕੁਇੱਕ ਰਿਪਲਾਈ ਖੋਜੋ",
       "noMatch": "ਕੁਝ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ",
       "noMatchHint": "ਕੋਈ ਹੋਰ ਸ਼ਬਦ ਅਜ਼ਮਾਓ।",
-      "clear": "ਖੋਜ ਸਾਫ਼ ਕਰੋ"
+      "clear": "ਖੋਜ ਸਾਫ਼ ਕਰੋ",
+      "audience": "ਇਸਨੂੰ ਕੌਣ ਵਰਤ ਸਕਦਾ ਹੈ",
+      "audienceTeam": "ਪੂਰੀ ਟੀਮ",
+      "audienceMe": "ਸਿਰਫ਼ ਮੈਂ",
+      "audienceTeamHint": "ਟੀਮ ਦਾ ਹਰ ਮੈਂਬਰ ਇਸਨੂੰ ਵਰਤ ਸਕਦਾ ਹੈ। ਬਾਅਦ ਵਿੱਚ ਇਸਨੂੰ ਨਿੱਜੀ ਨਹੀਂ ਬਣਾਇਆ ਜਾ ਸਕਦਾ।",
+      "audienceMeHint": "ਸਿਰਫ਼ ਤੁਸੀਂ ਇਸਨੂੰ ਦੇਖ ਅਤੇ ਵਰਤ ਸਕਦੇ ਹੋ। ਬਾਅਦ ਵਿੱਚ ਇਸਨੂੰ ਸਾਂਝਾ ਕਰ ਸਕਦੇ ਹੋ।",
+      "files": "ਫ਼ਾਈਲਾਂ",
+      "filesHint": "ਵੱਧ ਤੋਂ ਵੱਧ {max}। ਹਰ ਫ਼ਾਈਲ ਵੱਖਰੇ ਮੈਸੇਜ ਵਜੋਂ ਭੇਜੀ ਜਾਂਦੀ ਹੈ।",
+      "addFile": "ਫ਼ਾਈਲ ਜੋੜੋ",
+      "fileGone": "ਹੁਣ ਉਪਲਬਧ ਨਹੀਂ ਹੈ",
+      "fileUp": "{name} ਉੱਪਰ ਲਿਜਾਓ",
+      "fileDown": "{name} ਹੇਠਾਂ ਲਿਜਾਓ",
+      "fileMoved": "{name}: {count} ਵਿੱਚੋਂ {position}",
+      "filesChanged": "ਇੱਕ ਫ਼ਾਈਲ ਹੁਣ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਉਸਨੂੰ ਹਟਾਓ ਅਤੇ ਦੁਬਾਰਾ ਸੇਵ ਕਰੋ।",
+      "fileCount": "ਫ਼ਾਈਲਾਂ: {count}",
+      "filesGone": "ਫ਼ਾਈਲਾਂ ਹੁਣ ਉਪਲਬਧ ਨਹੀਂ ਹਨ"
     },
     "languages": {
       "en": "English",
