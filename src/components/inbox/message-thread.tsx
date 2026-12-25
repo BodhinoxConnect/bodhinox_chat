@@ -2252,7 +2252,7 @@ export function MessageThread({
       </div>
 
       {chatToolsOn && searchOpen && (
-        <ChatSearchBar key={conversation.id} conversationId={conversation.id} onJump={jumpInChat} onClose={closeSearch} />
+        <ChatSearchBar key={`search-${conversation.id}`} conversationId={conversation.id} onJump={jumpInChat} onClose={closeSearch} />
       )}
 
       {/* Banners at the top of the chat: blocked, the follow-up reminder, automation paused. */}
@@ -2361,6 +2361,9 @@ export function MessageThread({
         onScroll={(e) => {
           followBottomRef.current = isNearBottom(e.currentTarget);
         }}
+        onKeyDown={selected ? (e) => {
+          if (e.key === 'Escape') endForward();
+        } : undefined}
         className="studio-messages flex-1 overflow-y-auto px-3 py-5 @2xl:px-6"
         data-support-area="inbox.thread.messages"
       >
@@ -2676,7 +2679,7 @@ export function MessageThread({
         />
       )}
       {chatToolsOn && toolPanel === 'files' && (
-        <FilesPanel key={conversation.id} conversationId={conversation.id} contactLabel={contactDisplayName} onShowInChat={jumpInChat} onClose={closeToolPanel} />
+        <FilesPanel key={`files-${conversation.id}`} conversationId={conversation.id} contactLabel={contactDisplayName} onShowInChat={jumpInChat} onClose={closeToolPanel} />
       )}
       </div>
 
