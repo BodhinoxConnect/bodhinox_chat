@@ -31553,6 +31553,10 @@
       "campaign_media_link": {
         "title": "Pulado: não foi possível usar a imagem ou o arquivo",
         "advice": "O link desta pessoa estava ausente, não era público ou não era um arquivo aceito pelo WhatsApp. Corrija o link no seu CSV e envie uma nova campanha para essas pessoas."
+      },
+      "campaign_already_paid": {
+        "title": "Já pagou",
+        "advice": "Esta pessoa pagou antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
       }
     },
     "retry": {

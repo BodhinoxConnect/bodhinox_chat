@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALREADY_PAID_SKIP_CODE,
   finalRecipientMessage,
   FINAL_RECIPIENT_CODES,
   MEDIA_LINK_SKIP_CODE,
@@ -36,8 +37,8 @@ describe('Meta send refusals', () => {
   });
 
   it("keeps Bodhinox's own skips out of Retry failed too (v3.1-a)", () => {
-    expect([MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]).toEqual([-4701, -4702]);
-    for (const code of [MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]) {
+    expect([MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE]).toEqual([-4701, -4702, -4703]);
+    for (const code of [MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE]) {
       expect(FINAL_RECIPIENT_CODES.has(code)).toBe(true);
       expect(RETRYABLE_RECIPIENT_FILTER).toContain(`error_code.neq.${code}`);
       expect(finalRecipientMessage(code)).toBeNull();

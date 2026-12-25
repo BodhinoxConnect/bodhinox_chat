@@ -31553,6 +31553,10 @@
       "campaign_media_link": {
         "title": "Omitido: no se pudo usar su imagen o archivo",
         "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
+      },
+      "campaign_already_paid": {
+        "title": "Ya pagó",
+        "advice": "Esta persona pagó antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
       }
     },
     "retry": {

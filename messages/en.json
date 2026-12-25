@@ -31553,6 +31553,10 @@
       "campaign_media_link": {
         "title": "Skipped: their picture or file could not be used",
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
+      },
+      "campaign_already_paid": {
+        "title": "Already paid",
+        "advice": "This person paid before their turn, so the reminder was not sent. Nothing to do."
       }
     },
     "retry": {
