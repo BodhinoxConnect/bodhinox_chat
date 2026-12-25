@@ -92,6 +92,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
+  // v2.3-a: one SMS, and one delivery report about one (both inserted directly by lib/sms).
+  'sms.send', 'sms.report',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
   'tickets.event', 'tickets.solved_message',
   // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).

@@ -53,7 +53,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -140,6 +140,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
+  // sms:<sms_messages id> (v2.3-a)
+  if (head === 'sms') return { ...base, kind: 'sms' };
   return { ...base, kind: 'other' };
 }
 
@@ -153,6 +155,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     WHEN t.head = 'crm' THEN 'crm'
+    WHEN t.head = 'sms' THEN 'sms'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -215,9 +218,12 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN ticket_customer_notices tn ON r.head = 'ticket-solved' AND tn.account_id = ${accountId}::uuid AND tn.ticket_id = r.ref1 AND tn.event_id = r.ref2
     LEFT JOIN conversations tv ON tv.account_id = tn.account_id AND tv.id = tn.conversation_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
+    LEFT JOIN sms_messages sm ON r.head = 'sms' AND sm.account_id = ${accountId}::uuid AND sm.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
+      -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
+      AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
@@ -299,6 +305,9 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (message) await resolveMessage(tx, accountId, userId, message.id);
     } else if (key.kind === 'store_event' && key.ref1) {
       await resolveCommerceEventTx(tx, ctx, key.ref1, 'sent');
+    } else if (key.kind === 'sms' && key.ref1) {
+      await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL, accepted_at = COALESCE(accepted_at, now())
+        WHERE account_id = ${accountId}::uuid AND id = ${key.ref1}::uuid AND status IN ('queued','unclear')`;
     } else if (key.kind === 'crm' && key.ref1 && key.ref2 && key.subKind) {
       await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
         WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid

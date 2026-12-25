@@ -7448,7 +7448,8 @@
         "web_chat_unbranded": "Website chat without Bodhinox branding",
         "shop_unbranded": "Shop without Bodhinox branding",
         "link_page_plus": "Link page: more links",
-        "link_page": "Link page without a shop"
+        "link_page": "Link page without a shop",
+        "sms": "SMS"
       },
       "limits": {
         "seats": "Team members and open invitations",
@@ -30402,6 +30403,7 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
+      "sms": "SMS",
       "other": "Message"
     },
     "reasons": {

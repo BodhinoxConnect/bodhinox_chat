@@ -1045,6 +1045,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'email_tools.push')
       // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
       await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.send')
+      // v2.3-a: one SMS (its row's id); the row and its outbound intent make a retry harmless, an unclear answer waits for an admin.
+      await (await import('@/lib/sms/send')).handleSmsSendJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.report')
+      // v2.3-a: one signed delivery report, already reduced to ids and codes; a repeated or late one changes nothing.
+      await (await import('@/lib/sms/reports')).handleSmsReportJob(accountId, job.payload);
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);
