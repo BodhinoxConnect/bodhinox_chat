@@ -82,12 +82,13 @@ export const wholeTokenPattern = (value: string): string =>
 /**
  * v1.3-n: a message log export can name the contact and cannot be searched, so all the workspace's built (or being
  * built) ones expire now: a download is refused at once and the hourly report sweep deletes the files. Best effort:
- * never fails the erasure; a missed one still ends at its own 7 days.
+ * never fails the erasure; a missed one still ends at its own 7 days. With `before`, only the ones asked for earlier.
  */
-export async function expireMessageLogExports(accountId: string): Promise<void> {
+export async function expireMessageLogExports(accountId: string, before: string | null = null): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE report_runs SET expires_at=now()
-      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()`, getWorkerPrisma());
+      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()
+        AND COALESCE(created_at < ${before}::timestamptz, true)`, getWorkerPrisma());
   } catch (error) {
     console.error('[contact-erasure] message log exports not expired', error instanceof Error ? error.name : 'unknown');
   }

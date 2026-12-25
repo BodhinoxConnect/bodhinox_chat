@@ -10,8 +10,9 @@
 // stored files nothing else uses, then the rows with their reactions and transcripts (cascade). A pass is cut after
 // BUDGET_MS and goes on as a new job (step 'more'). Every step repeats safely, so a retry goes on where a crash stopped.
 // The last transaction removes the copies again, then resets the chat's preview (clear) or deletes the chat (delete), and
-// queues one more look (step 'tidy') for what was written meanwhile: a late preview, an AI answer, a job. When the last
-// attempt fails, the member who asked is told and it is audited.
+// queues one more look (step 'tidy') for what was written meanwhile: a late preview, an AI answer, a job. That look may be
+// tried again for hours, so it takes only what was written up to `until`. When the last attempt fails, the member who asked
+// is told and it is audited; not for the late look: the chat was cleared by then.
 //
 // It has a lane key of its own: two requests for a chat run one after the other, and the chat's inbound.actions never wait
 // for them. A contact merge does (chat-delete-guard.ts).
@@ -69,6 +70,8 @@ interface Request {
   requestedAt: string; requestedBy: string | null;
   /** 'more': goes on with the messages; 'tidy': only looks for copies written late. Absent: the first job. */
   step?: 'more' | 'tidy';
+  /** With 'tidy': copies written from this moment on belong to newer messages. */
+  until?: string;
 }
 
 /** Queues the request in one transaction. False when the chat is not in this workspace; ChatBusyError while a contact merge moves it. */
@@ -113,13 +116,16 @@ async function stopRunning(tx: TenantTransaction, r: Request): Promise<void> {
     FROM expired e WHERE l.account_id=${r.accountId}::uuid AND l.id=e.log_id`;
 }
 
+/** A moment as PostgreSQL writes it. */
+const isTime = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2} [\d:.+-]+$/.test(value);
+
 function parseRequest(accountId: string, p: Record<string, unknown>): Request {
   if (!UUID.test(accountId) || typeof p.conversationId !== 'string' || !UUID.test(p.conversationId) || !isChatDeleteAction(p.action)
-    || typeof p.cutoff !== 'string' || !/^\d{1,19}$/.test(p.cutoff) || typeof p.requestedAt !== 'string' || !/^\d{4}-\d{2}-\d{2} [\d:.+-]+$/.test(p.requestedAt))
+    || typeof p.cutoff !== 'string' || !/^\d{1,19}$/.test(p.cutoff) || !isTime(p.requestedAt) || (p.step === 'tidy' && !isTime(p.until)))
     throw new Error('Invalid chat delete job');
   return { accountId, conversationId: p.conversationId, action: p.action, cutoff: p.cutoff, requestedAt: p.requestedAt,
     requestedBy: typeof p.requestedBy === 'string' && UUID.test(p.requestedBy) ? p.requestedBy : null,
-    ...(p.step === 'more' || p.step === 'tidy' ? { step: p.step } : {}) };
+    ...(p.step === 'more' || p.step === 'tidy' ? { step: p.step } : {}), ...(p.step === 'tidy' ? { until: p.until as string } : {}) };
 }
 
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>, timeoutMs?: number): Promise<T> =>
@@ -138,7 +144,7 @@ export async function runChatDelete(accountId: string, payload: Record<string, u
   try {
     return await run(r, jobId, assertLease, options.budgetMs ?? BUDGET_MS);
   } catch (error) {
-    if (options.lastAttempt) await reportFailure(r, jobId).catch((e) => console.error('[chat-delete] failure notice not written', { jobId, category: e instanceof Error ? e.name : 'Error' }));
+    if (options.lastAttempt && r.step !== 'tidy') await reportFailure(r, jobId).catch((e) => console.error('[chat-delete] failure notice not written', { jobId, category: e instanceof Error ? e.name : 'Error' }));
     throw error;
   }
 }
@@ -338,22 +344,22 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
 
 /** Prepared files that can quote the chat expire: its own exports and the workspace's message log exports. Returns the failed webhook bodies to remove. */
 async function expirePreparedFiles(r: Request): Promise<string[]> {
-  if (await removeChatExportsOfDeletedChats(r.accountId, r.conversationId)) console.error('[chat-delete] chat export files left for the sweep');
-  await expireMessageLogExports(r.accountId);
+  if (await removeChatExportsOfDeletedChats(r.accountId, r.conversationId, r.until)) console.error('[chat-delete] chat export files left for the sweep');
+  await expireMessageLogExports(r.accountId, r.until);
   return failedWebhookPayloads(r);
 }
 
 /** Failed webhook bodies are encrypted: the ones naming this chat are found by reading them. Ids only leave here. */
 async function failedWebhookPayloads(r: Request): Promise<string[]> {
   const rows = await worker(r.accountId, (tx) => tx.$queryRaw<{ id: string; payload_encrypted: string }[]>`
-    SELECT id::text AS id, payload_encrypted FROM webhook_failed_payloads WHERE account_id=${r.accountId}::uuid`);
+    SELECT id::text AS id, payload_encrypted FROM webhook_failed_payloads WHERE account_id=${r.accountId}::uuid AND ${inTime(r)}`);
   return rows.filter((row) => {
     try { return decrypt(row.payload_encrypted).includes(r.conversationId); } catch { return false; }
   }).map((row) => row.id);
 }
 
 /** What stays of the chat: the messages newer than the cut-off. */
-interface Left { reopened: number; ids: string[]; providerIds: string[]; newest: { preview: string; at: Date } | null }
+interface Left { reopened: number; oldest: Date | null; ids: string[]; providerIds: string[]; newest: { preview: string; at: Date } | null }
 
 /** Locks the chat, so no message arrives meanwhile, and reads what stays of it. Null when the chat is gone. */
 async function lockChat(tx: TenantTransaction, r: Request): Promise<Left | null> {
@@ -364,12 +370,19 @@ async function lockChat(tx: TenantTransaction, r: Request): Promise<Left | null>
       CASE WHEN hidden_at IS NOT NULL THEN ${HIDDEN_PREVIEW} ELSE COALESCE(NULLIF(content_text,''),'[' || content_type || ']') END AS preview
     FROM messages WHERE account_id=${r.accountId}::uuid AND conversation_id=${r.conversationId}::uuid AND arrival_sequence>${r.cutoff}::bigint
     ORDER BY created_at DESC, arrival_sequence DESC`;
-  return { reopened: row.reopened, ids: kept.map((m) => m.id), providerIds: kept.flatMap((m) => (m.message_id ? [m.message_id] : [])),
+  return { reopened: row.reopened, oldest: kept.at(-1)?.at ?? null, ids: kept.map((m) => m.id), providerIds: kept.flatMap((m) => (m.message_id ? [m.message_id] : [])),
     newest: kept[0] ? { preview: kept[0].preview, at: kept[0].at } : null };
 }
 
 /** SQL: `value` names no message that stays. */
 const notKept = (value: Prisma.Sql, kept: string[]) => Prisma.sql`COALESCE(${value},'')<>ALL(${kept}::text[])`;
+
+/** SQL: not written after the late look's limit (always true for the job itself). */
+const inTime = (r: Request, column = Prisma.sql`created_at`) => Prisma.sql`COALESCE(${column} < ${r.until ?? null}::timestamptz, true)`;
+
+/** SQL: also written before the first message that stays, which arrived after the request whatever its own time says. */
+const beforeKept = (r: Request, left: Left, column: Prisma.Sql) => Prisma.sql`(${inTime(r, column)}
+  AND (${left.oldest}::timestamptz IS NULL OR ${column} < GREATEST(${left.oldest}::timestamptz, ${r.requestedAt}::timestamptz)))`;
 
 /** The copies of the text in other tables, except realtime events. */
 async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId: string, failedPayloads: string[]): Promise<void> {
@@ -378,14 +391,15 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await noteCustomerOnIntents(tx, r);
 
   // What the AI kept.
-  await tx.$executeRaw`DELETE FROM ai_suggestions WHERE ${chat}`;
-  await tx.$executeRaw`DELETE FROM ai_assessments WHERE ${chat}`;
-  await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${chat}`;
+  await tx.$executeRaw`DELETE FROM ai_suggestions WHERE ${chat} AND ${inTime(r)}`;
+  await tx.$executeRaw`DELETE FROM ai_assessments WHERE ${chat} AND ${inTime(r)}`;
+  // A question asked again holds the newest words.
+  await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${chat} AND ${beforeKept(r, left, Prisma.sql`last_asked_at`)}`;
   await tx.$executeRaw`DELETE FROM ai_reply_events WHERE ${chat} AND ${notKept(Prisma.sql`inbound_message_id`, left.providerIds)}`;
-  await tx.$executeRaw`DELETE FROM conversation_notes WHERE ${chat} AND id=ANY(${
+  await tx.$executeRaw`DELETE FROM conversation_notes WHERE ${chat} AND ${inTime(r)} AND id=ANY(${
     Array.from({ length: left.reopened + 1 }, (_, cycle) => summaryNoteId(accountId, conversationId, cycle))}::uuid[])`;
   // Scheduled replies that are over hold their text; one still waiting stays with a cleared chat.
-  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND status NOT IN ('pending','sending')`;
+  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','sending')`;
 
   // Flow answers and automation contexts. A failed run cannot be replayed without its answers.
   await tx.$executeRaw`UPDATE outbound_intents SET result=result - 'text' WHERE account_id=${accountId}::uuid
@@ -394,10 +408,10 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb, end_reason=CASE WHEN status='failed' THEN ${ENDED_REASON[r.action]} ELSE end_reason END
     WHERE ${chat} AND status<>'active' AND started_at<=${r.requestedAt}::timestamptz`;
   await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE account_id=${accountId}::uuid
-    AND context->>'conversation_id'=${conversationId} AND status NOT IN ('pending','running','awaiting_reply')`;
+    AND context->>'conversation_id'=${conversationId} AND ${inTime(r)} AND status NOT IN ('pending','running','awaiting_reply')`;
 
   // Alerts: an automation's notice can quote the customer. A deleted chat's alerts all go; so do their queued copies.
-  const alerts = Prisma.sql`SELECT id FROM notifications WHERE ${chat} ${r.action === 'clear' || left.newest ? Prisma.sql`AND type='automation_notice'` : Prisma.empty}`;
+  const alerts = Prisma.sql`SELECT id FROM notifications WHERE ${chat} AND ${beforeKept(r, left, Prisma.sql`created_at`)} ${r.action === 'clear' || left.newest ? Prisma.sql`AND type='automation_notice'` : Prisma.empty}`;
   await tx.$executeRaw`DELETE FROM notification_email_queue WHERE account_id=${accountId}::uuid AND notification_id IN (${alerts})`;
   await tx.$executeRaw`DELETE FROM notification_push_queue WHERE account_id=${accountId}::uuid AND notification_id IN (${alerts})`;
   await tx.$executeRaw`DELETE FROM notifications WHERE account_id=${accountId}::uuid AND id IN (${alerts})`;
@@ -405,20 +419,20 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   if (failedPayloads.length) await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid AND id=ANY(${failedPayloads}::uuid[])`;
 }
 
-/** Jobs that hold the text or would still answer a removed message. */
+/** Jobs that hold the text or would still answer a removed message. A webhook names its message by Meta's id, on the website chat by ours. */
 async function removeJobCopies(tx: TenantTransaction, r: Request, left: Pick<Left, 'ids' | 'providerIds'>, jobId: string): Promise<void> {
   await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${r.accountId}::uuid AND status<>'running' AND id<>${jobId}::uuid AND (
     (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup') AND payload->>'conversationId'=${r.conversationId}
       AND ${notKept(Prisma.sql`payload->>'messageId'`, left.ids)})
     OR (type='webhook.delivery' AND strpos(COALESCE(payload->>'payload',''),${r.conversationId})>0 AND (
       (payload->>'event'='flow.completed' AND created_at<=${r.requestedAt}::timestamptz)
-      OR (payload->>'event'='message.received' AND NOT EXISTS (SELECT 1 FROM unnest(${left.providerIds}::text[]) AS k(id) WHERE strpos(jobs.payload->>'payload',k.id)>0)))))`;
+      OR (payload->>'event'='message.received' AND NOT EXISTS (SELECT 1 FROM unnest(${[...left.providerIds, ...left.ids]}::text[]) AS k(id) WHERE strpos(jobs.payload->>'payload',k.id)>0)))))`;
 }
 
 /** The chat list's line, hand-over note and unread count, as what stays of the chat makes them. */
 async function resetPreview(tx: TenantTransaction, r: Request, left: Left): Promise<void> {
   await tx.$executeRaw`UPDATE conversations SET last_message_text=${left.newest?.preview ?? null}, last_message_at=COALESCE(${left.newest?.at ?? null}::timestamptz,last_message_at),
-    ai_handoff_summary=NULL, updated_at=now(),
+    ai_handoff_summary=CASE WHEN ${inTime(r, Prisma.sql`ai_handoff_at`)} THEN NULL ELSE ai_handoff_summary END, updated_at=now(),
     unread_count=LEAST(COALESCE(unread_count,0),(SELECT count(*)::int FROM messages WHERE account_id=${r.accountId}::uuid AND conversation_id=${r.conversationId}::uuid
       AND sender_type='customer' AND arrival_sequence>${r.cutoff}::bigint))
     WHERE account_id=${r.accountId}::uuid AND id=${r.conversationId}::uuid`;
@@ -434,7 +448,8 @@ async function removeRealtimeCopies(tx: TenantTransaction, r: Request, left: Pic
   await tx.$executeRaw`DELETE FROM outbox_events WHERE account_id=${accountId}::uuid AND (
     (split_part(event_type,'.',1)='conversations' AND ${field('id')}=${conversationId})
     OR (${field('conversation_id')}=${conversationId} AND (${deleted}
-      OR split_part(event_type,'.',1)='notifications'
+      OR (split_part(event_type,'.',1)='notifications' AND NOT EXISTS (SELECT 1 FROM notifications n
+        WHERE n.account_id=${accountId}::uuid AND n.id::text=${field('id')}))
       OR (split_part(event_type,'.',1)='messages' AND ${notKept(field('id'), left.ids)})
       OR (split_part(event_type,'.',1)='message_reactions' AND ${notKept(field('message_id'), left.ids)})
       OR (split_part(event_type,'.',1)='conversation_notes' AND NOT EXISTS (SELECT 1 FROM conversation_notes n
@@ -494,7 +509,8 @@ async function finish(tx: TenantTransaction, r: Request, jobId: string, failedPa
   }
   if (r.step === 'tidy') return result;
 
-  await queue(tx, { ...r, step: 'tidy' }, TIDY_DELAY_SECONDS, `chat-delete:${jobId}:tidy`);
+  const [late] = await tx.$queryRaw<{ until: string }[]>`SELECT (now() + make_interval(secs => ${TIDY_DELAY_SECONDS}::int))::text AS until`;
+  await queue(tx, { ...r, step: 'tidy', until: late.until }, TIDY_DELAY_SECONDS, `chat-delete:${jobId}:tidy`);
   const metadata = { requested_at: r.requestedAt, ...(result === 'kept_new_messages' ? { kept_new_messages: true } : {}) };
   // A job repeated after this commit writes no second row.
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

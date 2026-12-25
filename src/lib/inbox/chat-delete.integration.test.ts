@@ -7,7 +7,14 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ removed: [] as string[], failOn: null as string | null }));
+const h = vi.hoisted(() => ({ removed: [] as string[], failOn: null as string | null, failExports: false }));
+vi.mock('./chat-export-storage', async (original) => {
+  const real = await original<typeof import('./chat-export-storage')>();
+  return { ...real, removeChatExportsOfDeletedChats: (...args: Parameters<typeof real.removeChatExportsOfDeletedChats>) => {
+    if (h.failExports) throw new Error('database down');
+    return real.removeChatExportsOfDeletedChats(...args);
+  } };
+});
 vi.mock('@/lib/storage/server', async (original) => ({
   ...(await original<typeof import('@/lib/storage/server')>()),
   storageConfigured: () => true,
@@ -31,6 +38,7 @@ import { listNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { CHAT_DELETE_JOB, requestChatDelete, runChatDelete } from './chat-delete-job';
+import { summaryNoteId } from './resolve-summary';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -123,7 +131,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Erase A',$2),($3,'Erase B',$4)", [A, adminA, B, ownerB]);
     await q(`INSERT INTO account_memberships(account_id,user_id,role) VALUES ($1,$2,'owner'),($1,$3,'agent'),($4,$5,'owner')`, [A, adminA, agentA, B, ownerB]);
   });
-  beforeEach(() => { h.removed = []; h.failOn = null; SECRET = `zq${seed}secret${++serial}x`; });
+  beforeEach(() => { h.removed = []; h.failOn = null; h.failExports = false; SECRET = `zq${seed}secret${++serial}x`; });
   afterAll(async () => {
     vi.unstubAllEnvs();
     if (owner) {
@@ -347,6 +355,23 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
     expect(await count('messages WHERE conversation_id=$1', [other.id])).toBe(1);
 
+    // Refused before the merge touches a row: the running job holds the chat's row and wants the contact's.
+    const running = new pg.Client({ connectionString: ownerUrl });
+    await running.connect();
+    try {
+      await requestChatDelete(asAdmin, keep.id, 'clear');
+      await running.query('BEGIN');
+      await running.query('SELECT 1 FROM contacts WHERE id=ANY($1::uuid[]) FOR UPDATE', [[keep.contactId, other.contactId]]);
+      const answers = Promise.allSettled([previewMerge(asAdmin, keep.contactId, other.contactId), mergeContacts(asAdmin, keep.contactId, other.contactId)]);
+      const first = await Promise.race([answers, new Promise<'waits'>((resolve) => setTimeout(() => resolve('waits'), 5_000))]);
+      await running.query('ROLLBACK');
+      await answers;
+      expect(first).toMatchObject([{ reason: busy }, { reason: busy }]);
+    } finally {
+      await running.end();
+    }
+    await q("DELETE FROM jobs WHERE tenant_id=$1 AND type=$2", [A, CHAT_DELETE_JOB]);
+
     // The merge is under way (held at the contact's row) when an admin asks to clear the chat it moves messages into.
     const holder = new pg.Client({ connectionString: ownerUrl });
     await holder.connect();
@@ -389,6 +414,69 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       expect(await jobsOf(c.id)).toEqual([]);
       expect(await count("audit_logs WHERE resource_id=$1 AND action IN ('inbox.chat_cleared','inbox.chat_deleted')", [c.id])).toBe(1);
     }
+  });
+
+  it('leaves everything that belongs to messages after the request, also when the late look runs hours later', async () => {
+    const c = await chat();
+    await message(c.id);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question) VALUES($1,$2,$3,$3)", [A, c.id, SECRET]);
+    await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body) VALUES($1,$2,'automation_notice',$3,'Notice',$4)", [A, adminA, c.id, SECRET]);
+    await arrive(c, 'Hi again');
+    const fresh = (await one("SELECT id FROM messages WHERE conversation_id=$1 AND content_text='Hi again'", [c.id])).id as string;
+    const rows = async () => Object.fromEntries(await Promise.all([
+      ['hook', "jobs WHERE tenant_id=$2 AND type='webhook.delivery' AND strpos(payload->>'payload',$1::text)>0"],
+      ['reply', 'scheduled_replies WHERE account_id=$2 AND conversation_id=$1::uuid'],
+      ['question', 'ai_unanswered_questions WHERE account_id=$2 AND conversation_id=$1::uuid'],
+      ['notice', "notifications WHERE account_id=$2 AND conversation_id=$1::uuid AND type='automation_notice'"],
+      ['noticeEvent', "outbox_events WHERE account_id=$2 AND event_type='notifications.INSERT' AND payload->'new'->>'conversation_id'=$1::text"],
+      ['suggestion', 'ai_suggestions WHERE account_id=$2 AND conversation_id=$1::uuid'],
+      ['assessment', 'ai_assessments WHERE account_id=$2 AND conversation_id=$1::uuid'],
+      ['note', 'conversation_notes WHERE account_id=$2 AND conversation_id=$1::uuid'],
+      ['export', "chat_exports WHERE account_id=$2 AND conversation_id=$1::uuid AND status='queued'"],
+      ['log', "report_runs WHERE $1::uuid IS NOT NULL AND account_id=$2 AND kind='message_log' AND expires_at>now()"],
+      ['failed', 'webhook_failed_payloads WHERE $1::uuid IS NOT NULL AND account_id=$2'],
+      ['handover', 'conversations WHERE id=$1::uuid AND account_id=$2 AND ai_handoff_summary IS NOT NULL'],
+    ].map(async ([name, from]) => [name, await count(from, [c.id, A])])));
+    // The website chat names its message by the row's id. A question asked before is counted again, with the new words.
+    const hook = JSON.stringify({ event: 'message.received', data: { conversation_id: c.id, webchat_message_id: fresh, text: 'Hi again' } });
+    await q("INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('webhook.delivery',$1,$2,$3)", [A, JSON.stringify({ endpointId: randomUUID(), event: 'message.received', payload: hook }), `hook:${fresh}`]);
+    await q("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status) VALUES($1,$2,'whatsapp',$3,'New reply',now(),'cancelled')", [A, c.id, adminA]);
+    await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,question,normalized_question,created_at,last_asked_at) VALUES($1,$2,'New question',$3,now() - interval '1 day',now() + interval '1 second')", [A, c.id, `new ${seed}`]);
+    await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,title,body,created_at) VALUES($1,$2,'automation_notice',$3,'Notice','New notice',now() + interval '1 second')", [A, adminA, c.id]);
+    expect(await work(c.id)).toBe('cleared');
+    expect(await whereIsSecret()).toEqual([]);
+    const kept = { hook: 1, reply: 1, question: 1, notice: 1, noticeEvent: 1 };
+    expect(await rows()).toMatchObject(kept);
+
+    // The late look was tried again for hours; meanwhile the chat went on.
+    const later = "now() + interval '1 hour'";
+    await q(`INSERT INTO ai_suggestions(account_id,conversation_id,kind,prompt_version,created_by,output,created_at) VALUES($1,$2,'reply','v1',$3,'{}',${later})`, [A, c.id, adminA]);
+    await q(`INSERT INTO ai_assessments(account_id,contact_id,conversation_id,intent,intent_confidence,qualification,rationale,source_message_ids,source,prompt_version,created_at)
+      VALUES($1,$2,$3,'pricing',80,'{}','New',$4,'model','v1',${later})`, [A, c.contactId, c.id, [fresh]]);
+    await q(`INSERT INTO conversation_notes(id,account_id,conversation_id,author_id,body,mentions,created_at) VALUES($1,$2,$3,$4,'New summary','{}',${later})`, [summaryNoteId(A, c.id, 0), A, c.id, adminA]);
+    await q(`INSERT INTO chat_exports(account_id,conversation_id,requested_by,format,timezone,created_at) VALUES($1,$2,$3,'csv','Asia/Kolkata',${later})`, [A, c.id, adminA]);
+    await q(`INSERT INTO report_runs(account_id,kind,requested_by,status,created_at) VALUES($1,'message_log',$2,'running',${later})`, [A, adminA]);
+    const endpoint = (await one("INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events) VALUES($1,$2,'https://example.invalid/h','test-only','{message.received}') RETURNING id", [A, adminA])).id;
+    await q(`INSERT INTO webhook_failed_payloads(account_id,endpoint_id,delivery_id,event,payload_encrypted,created_at) VALUES($1,$2,$3,'message.received',$4,${later})`, [A, endpoint, randomUUID(), encrypt(hook)]);
+    await q(`UPDATE conversations SET ai_handoff_summary='New hand-over', ai_handoff_at=${later} WHERE id=$1`, [c.id]);
+    expect(await tidy(c.id)).toBe('cleared');
+    expect(await rows()).toEqual({ ...kept, suggestion: 1, assessment: 1, note: 1, export: 1, log: 1, failed: 1, handover: 1 });
+    await q('DELETE FROM webhook_failed_payloads WHERE account_id=$1', [A]);
+    await q('DELETE FROM report_runs WHERE account_id=$1', [A]);
+  });
+
+  it('a late look that fails for good says nothing: the chat was cleared', async () => {
+    const c = await chat();
+    await message(c.id);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    expect(await work(c.id)).toBe('cleared');
+    const [job] = await jobsOf(c.id);
+    h.failExports = true;
+    await expect(handleJob({ id: job.id, type: CHAT_DELETE_JOB, tenant_id: A, payload: job.payload, attempts: 8, max_attempts: 8, lease_token: randomUUID() })).rejects.toThrow('database down');
+    expect(await count('notifications WHERE account_id=$1 AND conversation_id=$2', [A, c.id])).toBe(0);
+    expect((await q('SELECT action FROM audit_logs WHERE resource_id=$1 ORDER BY created_at', [c.id])).rows.map((row) => row.action)).toEqual(['inbox.chat_clear_requested', 'inbox.chat_cleared']);
+    await q('DELETE FROM jobs WHERE id=$1', [job.id]);
   });
 
   it('counts removed messages and their customers until the month ends', async () => {
