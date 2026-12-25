@@ -259,6 +259,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'form' WHERE EXISTS (SELECT 1 FROM whatsapp_forms WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`definition::text`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch'
       AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})
+    -- A campaign's card pictures are in its own variables.
+    UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid
+      AND status IN ('scheduled','sending','paused') AND ${has(Prisma.sql`template_variables::text`)})
     -- An A/B campaign keeps its header and card media per version, not in the job payload.
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_variants v JOIN broadcasts b ON b.account_id=v.account_id AND b.id=v.broadcast_id
       WHERE v.account_id=${accountId}::uuid AND b.status IN ('scheduled','sending','paused')

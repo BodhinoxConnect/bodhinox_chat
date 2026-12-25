@@ -221,6 +221,19 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcast]);
   });
 
+  it("keeps the pictures of an ordinary campaign's cards while it can still send", async () => {
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('carousel.png')));
+    // Shaped like create-campaign: the cards are only in the campaign's own variables.
+    const broadcast = (await owner.query(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,scheduled_at,template_variables)
+      VALUES($1,$2,'Cards','tpl','scheduled',now() + interval '1 day',$3) RETURNING id`,
+      [accountA, adminA, JSON.stringify({ _send: { cards: [{ headerMediaUrl: `https://app.example.invalid${mediaObjectUrl('chat-media', key('carousel.png'))}` }] } })])).rows[0].id;
+    for (const status of ['scheduled', 'sending', 'paused', 'sent']) {
+      await owner.query('UPDATE broadcasts SET status=$2 WHERE id=$1', [broadcast, status]);
+      expect(await refs(), status).toEqual(status === 'sent' ? [] : ['campaign']);
+    }
+    await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcast]);
+  });
+
   it('finds every other record that delivers or sends a stored file', async () => {
     const url = (name: string) => mediaObjectUrl('chat-media', key(name));
     const refs = (name: string) => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key(name)));
